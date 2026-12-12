@@ -268,6 +268,9 @@ impl State {
         self.slide = None;
         self.expansion.strip.hovered = None;
         self.expansion.strip.moving = None;
+        for (_, desktop, _) in &mut self.hidden_panels {
+            *desktop = index_after(*desktop);
+        }
         reindex_origins(&self.desktops, index_after);
     }
 

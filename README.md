@@ -51,7 +51,7 @@ slides up and fades out when it closes; an alert grows from .9 past 1 and settle
 as it fades in, and shrinks as it fades out; menus and popovers close at once, as Finder measured. The window under a sheet keeps
 the look of the main window. A BarrierKit panel, as Finder's View Options, tells the compositor through
 `limitless_window_style_v1` how it behaves, as `NSPanel`: it never becomes the main window, it floats above its
-app's windows, a press does not take the keyboard to it, and it hides while another app is active. A window's
+app's windows, a press does not take the keyboard to it unless it asks with an `xdg_activation_v1` token from that press, and it hides while another app is active and comes back on its own Desktop. A window's
 `set_parent` children stay above it when it is raised. Through `limitless_focus_manager_v1` it tells
 such an app the average colour of the wallpaper behind its window, so the
 app tints its background as macOS does.

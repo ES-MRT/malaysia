@@ -30,6 +30,7 @@ use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
+use smithay::wayland::xdg_activation::XdgActivationState;
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
@@ -494,7 +495,7 @@ pub struct State {
     pub output: Output,
     pub desktops: Vec<Space<Window>>,
     pub current_desktop: usize,
-    pub hidden_panels: Vec<(Window, Point<i32, Logical>)>,
+    pub hidden_panels: Vec<(Window, usize, Point<i32, Logical>)>,
     pub slide: Option<Slide>,
     pub swipe: Option<Swipe>,
     pub growth: Option<Growth>,
@@ -509,6 +510,7 @@ pub struct State {
     pub dmabuf_state: DmabufState,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,
+    pub xdg_activation_state: XdgActivationState,
     pub seat: Seat<State>,
     pub needs_redraw: bool,
     pub popovers_unsettled: bool,

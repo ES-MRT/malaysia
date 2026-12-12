@@ -491,32 +491,33 @@ impl State {
     }
 
     fn sync_hidden_panels(&mut self, active: Option<Client>) {
-        let desktop = &mut self.desktops[self.current_desktop];
         let away = |window: &Window| window.toplevel().unwrap().wl_surface().client() != active;
-        for (window, location) in self
+        for (window, desktop, location) in self
             .hidden_panels
-            .extract_if(.., |(window, _)| window.alive() && !away(window))
+            .extract_if(.., |(window, _, _)| window.alive() && !away(window))
         {
             window.on_commit();
-            desktop.map_element(window, location, false);
+            self.desktops[desktop].map_element(window, location, false);
         }
-        self.hidden_panels.retain(|(window, _)| window.alive());
-        loop {
-            let Some(window) = desktop
-                .elements()
-                .find(|window| {
-                    window
-                        .panel()
-                        .is_some_and(|flags| flags.contains(Panel::HidesOnDeactivate))
-                        && away(window)
-                })
-                .cloned()
-            else {
-                break;
-            };
-            let location = desktop.element_location(&window).unwrap_or_default();
-            desktop.unmap_elem(&window);
-            self.hidden_panels.push((window, location));
+        self.hidden_panels.retain(|(window, _, _)| window.alive());
+        for (index, desktop) in self.desktops.iter_mut().enumerate() {
+            loop {
+                let Some(window) = desktop
+                    .elements()
+                    .find(|window| {
+                        window
+                            .panel()
+                            .is_some_and(|flags| flags.contains(Panel::HidesOnDeactivate))
+                            && away(window)
+                    })
+                    .cloned()
+                else {
+                    break;
+                };
+                let location = desktop.element_location(&window).unwrap_or_default();
+                desktop.unmap_elem(&window);
+                self.hidden_panels.push((window, index, location));
+            }
         }
     }
 

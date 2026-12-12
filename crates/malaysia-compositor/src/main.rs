@@ -44,6 +44,7 @@ use smithay::wayland::shell::xdg::dialog::XdgDialogState;
 use smithay::wayland::shm::ShmState;
 use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::xdg_activation::XdgActivationState;
 use tracing_subscriber::{filter::Targets, fmt, prelude::*};
 use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager;
 
@@ -196,6 +197,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         shm_state: ShmState::new::<State>(&display_handle, []),
         dmabuf_state,
         data_device_state: DataDeviceState::new::<State>(&display_handle),
+        xdg_activation_state: XdgActivationState::new::<State>(&display_handle),
         seat_state,
         seat,
         display_handle,

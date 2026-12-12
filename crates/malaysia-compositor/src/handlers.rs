@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::input::InputTime;
 use smithay::backend::renderer::ImportDma;
@@ -34,6 +36,9 @@ use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ToplevelSurface, XDG_POPUP_ROLE, XdgShellHandler, XdgShellState,
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
+use smithay::wayland::xdg_activation::{
+    XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
+};
 
 use crate::protocols::window_style;
 use crate::state::{Backend, ClientState, DndIcon, State};
@@ -41,6 +46,8 @@ use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::full_screen::is_full_screen;
+
+const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
@@ -532,6 +539,68 @@ impl FractionalScaleHandler for State {
         with_states(&surface, |states| {
             with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale))
         });
+    }
+}
+
+impl XdgActivationHandler for State {
+    fn activation_state(&mut self) -> &mut XdgActivationState {
+        &mut self.xdg_activation_state
+    }
+
+    fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
+        self.xdg_activation_state
+            .retain_tokens(|_, token| token.timestamp.elapsed() < ACTIVATION_TOKEN_LIFETIME);
+        self.token_holds_focus(&data)
+    }
+
+    fn request_activation(
+        &mut self,
+        token: XdgActivationToken,
+        data: XdgActivationTokenData,
+        surface: WlSurface,
+    ) {
+        self.xdg_activation_state.remove_token(&token);
+        if data.timestamp.elapsed() >= ACTIVATION_TOKEN_LIFETIME
+            || !self.token_holds_focus(&data)
+            || self.exclusive_layer().is_some()
+        {
+            return;
+        }
+        let Some(window) = self.desktops[self.current_desktop]
+            .elements()
+            .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
+            .cloned()
+        else {
+            return;
+        };
+        let serial = SERIAL_COUNTER.next_serial();
+        if window
+            .panel()
+            .is_some_and(|panel| panel.contains(window_style::Panel::KeyOnlyIfNeeded))
+        {
+            let keyboard = self.seat.get_keyboard().unwrap();
+            keyboard.set_focus(self, Some(surface), serial);
+            self.needs_redraw = true;
+        } else {
+            self.focus_window(&window, serial);
+        }
+    }
+}
+
+impl State {
+    fn token_holds_focus(&self, data: &XdgActivationTokenData) -> bool {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let (Some((serial, seat)), Some(surface), Some(focus), Some(last_enter)) = (
+            &data.serial,
+            &data.surface,
+            keyboard.current_focus(),
+            keyboard.last_enter(),
+        ) else {
+            return false;
+        };
+        Seat::from_resource(seat).as_ref() == Some(&self.seat)
+            && serial.is_no_older_than(&last_enter)
+            && surface.client() == focus.client()
     }
 }
 
