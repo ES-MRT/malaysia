@@ -62,19 +62,35 @@ void main() {
     vec2 position = floor(frame_origin + v_coords.x * frame_across + v_coords.y * frame_down) + 0.5;
     vec2 far_side = frame_size - position;
     float point = rim_rows.x;
-    float top_glow = clamp(1.0 - (position.y - 2.0 * point) / rim_rows.y, 0.0, 1.0);
-    float bottom_glow = clamp(1.0 - (far_side.y - point) / rim_rows.y, 0.0, 1.0);
-    float lift = position.y < point ? 0.0 : position.y < 2.0 * point ? rim.x : far_side.y < point ? rim.y : rim.z * max(top_glow, bottom_glow);
+    float distance = shape_distance(position, frame_size, radius);
+    float up = 0.0;
+    float down = 0.0;
+    if (outline.a > 0.0 || any(notEqual(rim, vec3(0.0)))) {
+        vec2 across = vec2(0.25, 0.0);
+        vec2 below = vec2(0.0, 0.25);
+        vec2 gradient = vec2(
+            shape_distance(position + across, frame_size, radius) - shape_distance(position - across, frame_size, radius),
+            shape_distance(position + below, frame_size, radius) - shape_distance(position - below, frame_size, radius)
+        );
+        float facing = gradient.y * inversesqrt(max(dot(gradient, gradient), 1e-12));
+        up = max(facing, 0.0);
+        down = max(-facing, 0.0);
+    }
+    float edge_row = clamp(point - distance + 0.5, 0.0, 1.0);
+    float past_one = clamp(distance - point + 0.5, 0.0, 1.0);
+    float past_two = clamp(distance - 2.0 * point + 0.5, 0.0, 1.0);
+    float top_lift = rim.x * (past_one - past_two)
+        + rim.z * past_two * clamp(1.0 - (distance - 2.0 * point) / rim_rows.y, 0.0, 1.0);
+    float bottom_lift = rim.y * edge_row
+        + rim.z * past_one * clamp(1.0 - (distance - point) / rim_rows.y, 0.0, 1.0);
+    float lift = up * top_lift + down * bottom_lift;
     bool marked = all(greaterThanEqual(position, mark.xy)) && all(lessThan(position, mark.zw));
     color = clamp(color + lift + (marked ? mark_lift : 0.0), 0.0, 1.0);
-    float coverage = clamp(shape_distance(position, frame_size, radius) + 0.5, 0.0, 1.0);
-    if (outline.a > 0.0 && far_side.y >= point && shape_distance(position, frame_size, radius) < point) {
-        gl_FragColor = outline * coverage;
-        return;
-    }
+    float coverage = clamp(distance + 0.5, 0.0, 1.0);
+    float outlined = outline.a > 0.0 ? edge_row * (1.0 - down) : 0.0;
     float thinned = through(position.x) + through(position.y) + through(far_side.x) + through(far_side.y);
     float opacity = clamp(veil.a - thinned, 0.0, veil.a);
     color = max(min(veil.rgb * (opacity / max(veil.a, 0.0001)) + color * (1.0 - opacity), cap), floor_level);
     float faded = min(fade.x > 0.0 ? clamp(position.y / fade.x, 0.0, 1.0) : 1.0, fade.y > 0.0 ? clamp(far_side.y / fade.y, 0.0, 1.0) : 1.0);
-    gl_FragColor = vec4(color, 1.0) * coverage * faded;
+    gl_FragColor = mix(vec4(color, 1.0) * faded, outline, outlined) * coverage;
 }
