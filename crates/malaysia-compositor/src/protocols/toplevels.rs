@@ -133,6 +133,7 @@ impl State {
                 .chain(
                     self.minimized
                         .iter()
+                        .filter(|minimized| minimized.window.alive())
                         .map(|minimized| (&minimized.window, true)),
                 );
             for (window, minimized) in windows {
@@ -145,10 +146,14 @@ impl State {
         }
     }
 
-    fn activate_toplevel(&mut self, window: &Window) {
+    pub fn activate_toplevel(&mut self, window: &Window) {
         let time = InputTime::now();
         self.end_swipe(true, time);
         if self.expansion.open {
+            return;
+        }
+        if self.is_minimized(window) {
+            self.restore(window);
             return;
         }
         match self.entry_holding(window) {
@@ -227,7 +232,6 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for ToplevelHandle {
     ) {
         use zwlr_foreign_toplevel_handle_v1::Request;
         match request {
-            Request::Activate { .. } if state.is_minimized(&self.0) => state.restore(&self.0),
             Request::Activate { .. } => state.activate_toplevel(&self.0),
             Request::SetMinimized => state.minimize(&self.0),
             Request::UnsetMinimized => state.restore(&self.0),

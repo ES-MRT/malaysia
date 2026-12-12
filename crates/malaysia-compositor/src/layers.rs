@@ -81,7 +81,7 @@ fn bar_bottom(layers: &LayerMap) -> i32 {
         .unwrap_or(0)
 }
 
-fn drawn_at(
+pub(crate) fn drawn_at(
     surface: &LayerSurface,
     layers: &LayerMap,
     shell: ShellShown,
@@ -163,7 +163,7 @@ pub fn push_shell(
                 Kind::Unspecified,
             ));
             if is_dock(surface) {
-                effects.push_dock(surface, location, scale, frame);
+                effects.push_dock(surface, location, alpha, scale, frame);
             }
         }
     }

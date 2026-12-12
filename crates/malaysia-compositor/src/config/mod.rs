@@ -22,6 +22,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                     .any(|event| matches!(event, Change::Defaults(_)))
                 {
                     state.set_key_repeat();
+                    state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
                 }
                 Ok(PostAction::Continue)
             }

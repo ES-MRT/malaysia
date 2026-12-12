@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ferricast_player::{Clock, Due, Player};
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
@@ -208,6 +208,7 @@ fn open<T>(
         let mut decoder = ImageReader::open(path)?
             .with_guessed_format()?
             .into_decoder()?;
+        Limits::default().reserve(decoder.total_bytes())?;
         let orientation = decoder.orientation()?;
         let mut image = DynamicImage::from_decoder(decoder)?;
         image.apply_orientation(orientation);
@@ -247,7 +248,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .init();
     let path = std::env::args_os()
         .nth(1)
-        .ok_or("usage: malaysia-wallpaper <image.heic | video>")?;
+        .ok_or("usage: malaysia-wallpaper <image.heic | image.png | image.jpg | video>")?;
     let (gpu, video) = open(Path::new(&path), Gpu::new)?;
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;

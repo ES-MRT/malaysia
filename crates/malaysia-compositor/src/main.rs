@@ -228,6 +228,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
         minimized: Vec::new(),
+        minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
     };
     if let Err(error) = config::watch(&state.loop_handle) {

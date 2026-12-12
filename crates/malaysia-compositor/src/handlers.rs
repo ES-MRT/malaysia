@@ -345,7 +345,7 @@ impl XdgShellHandler for State {
 }
 
 impl State {
-    fn root_surface(&self, surface: &WlSurface) -> WlSurface {
+    pub fn root_surface(&self, surface: &WlSurface) -> WlSurface {
         self.popups
             .find_popup(surface)
             .and_then(|popup| find_popup_root_surface(&popup).ok())
@@ -572,32 +572,28 @@ impl XdgActivationHandler for State {
         {
             return;
         }
-        if let Some(window) = self
-            .minimized
-            .iter()
-            .map(|minimized| minimized.window.clone())
-            .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
-        {
-            self.restore(&window);
-            return;
-        }
-        let Some(window) = self.desktops[self.current_desktop]
-            .elements()
-            .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
+        let Some(window) = self
+            .window_for_surface(&surface)
+            .or_else(|| {
+                self.minimized
+                    .iter()
+                    .map(|minimized| &minimized.window)
+                    .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
+            })
             .cloned()
         else {
             return;
         };
-        let serial = SERIAL_COUNTER.next_serial();
-        if window
+        if !window
             .panel()
             .is_some_and(|panel| panel.contains(window_style::Panel::KeyOnlyIfNeeded))
         {
+            self.activate_toplevel(&window);
+        } else if !self.expansion.open && self.entry_holding(&window) == Some(self.current_desktop)
+        {
             let keyboard = self.seat.get_keyboard().unwrap();
-            keyboard.set_focus(self, Some(surface), serial);
+            keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
             self.needs_redraw = true;
-        } else {
-            self.focus_window(&window, serial);
         }
     }
 }

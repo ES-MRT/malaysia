@@ -86,6 +86,7 @@ pub struct Backdrop {
     pub(in crate::effects) material: Material,
     pub(in crate::effects) trim: Trim,
     pub(in crate::effects) scale: f64,
+    pub(in crate::effects) opacity: f32,
     pub(in crate::effects) programs: Programs,
 }
 
@@ -298,6 +299,10 @@ impl Element for Backdrop {
     fn is_framebuffer_effect(&self) -> bool {
         true
     }
+
+    fn alpha(&self) -> f32 {
+        self.opacity
+    }
 }
 
 impl RenderElement<GlesRenderer> for Backdrop {
@@ -395,7 +400,7 @@ impl RenderElement<GlesRenderer> for Backdrop {
             damage,
             &[],
             transform,
-            1.0,
+            self.opacity,
             Some(&self.programs.finish),
             &[
                 Uniform::new("texel", texel(smallest)),

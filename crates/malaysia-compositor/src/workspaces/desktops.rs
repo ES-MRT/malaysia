@@ -271,6 +271,9 @@ impl State {
         for (_, desktop, _) in &mut self.hidden_panels {
             *desktop = index_after(*desktop);
         }
+        for minimized in &mut self.minimized {
+            minimized.entry = index_after(minimized.entry);
+        }
         reindex_origins(&self.desktops, index_after);
     }
 

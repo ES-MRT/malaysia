@@ -193,7 +193,11 @@ struct Cut {
     arrow: Option<(Rectangle<i32, Logical>, Arrow)>,
 }
 
-struct DockPlate(Id);
+struct DockPlate {
+    id: Id,
+    seen: (CommitCounter, CommitCounter),
+    commit: CommitCounter,
+}
 
 fn drawn(data: &UserDataMap, look: Look) -> RefMut<'_, Drawn> {
     let mut drawn = data
@@ -575,7 +579,7 @@ impl Effects {
             opacity,
             blurred: true,
             main: true,
-            commit: CommitCounter::default(),
+            commit: self.style,
             arrow: None,
         };
         self.push_popups(
@@ -592,6 +596,7 @@ impl Effects {
         &self,
         layer: &LayerSurface,
         location: Point<i32, Physical>,
+        opacity: f32,
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
@@ -608,13 +613,24 @@ impl Effects {
             let start = (separator.loc - area.loc).to_f64();
             let end = start + separator.size.to_f64().to_point();
             let tone = usize::from(self.dark);
+            let seen = (effect.commit, self.style);
+            let mut plate = states
+                .data_map
+                .get_or_insert(|| {
+                    RefCell::new(DockPlate {
+                        id: Id::new(),
+                        seen,
+                        commit: CommitCounter::default(),
+                    })
+                })
+                .borrow_mut();
+            if plate.seen != seen {
+                plate.seen = seen;
+                plate.commit.increment();
+            }
             frame.push(Element::Backdrop(Backdrop {
-                id: states
-                    .data_map
-                    .get_or_insert(|| DockPlate(Id::new()))
-                    .0
-                    .clone(),
-                commit: effect.commit,
+                id: plate.id.clone(),
+                commit: plate.commit,
                 area,
                 capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                 shape: self.shape(area, effect.radius as f32 * scale as f32),
@@ -624,6 +640,7 @@ impl Effects {
                     ..blur::DOCK_TRIM[tone]
                 },
                 scale,
+                opacity,
                 programs: programs.clone(),
             }));
         });
@@ -723,7 +740,7 @@ impl Effects {
                     arrow: shape.arrow,
                 },
             );
-            let lines = Lines::new(
+            let mut lines = Lines::new(
                 drawn.lines.clone(),
                 drawn.commit,
                 shape,
@@ -731,6 +748,7 @@ impl Effects {
                 lining,
                 self.lines.clone(),
             );
+            lines.opacity = cut.opacity;
             let mut shadow = Shadow::new(
                 drawn.shadow.clone(),
                 drawn.commit,
@@ -936,6 +954,7 @@ impl Effects {
                     material,
                     trim: blur::NO_TRIM,
                     scale,
+                    opacity: cut.opacity,
                     programs: programs.clone(),
                 })),
                 _ if flat.a == 0.0 => None,

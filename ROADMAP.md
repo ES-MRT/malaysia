@@ -111,6 +111,7 @@ and nested.
 | 85 | Portal Wallpaper backend, PNG and JPEG | "Set Desktop Picture" swaps the picture. | done |
 | 86 | Minimize into the Dock, BarrierKit `fa156be` | Genie or Scale in 500 ms; a tile before the Trash restores it. | done |
 | 87 | Trash empty or full | The Trash icon follows `$XDG_DATA_HOME/Trash/files`. | done |
+| 88 | Audit of steps 61–87 | A restored window returns to its own Desktop; minimize releases popup grabs and skips a window with a sheet; Dock thumbnails follow the Dock; the Dock plate fades and follows dark/light; oversized wallpapers are refused. Seen in the box: Genie out and back from the tile. | done |
 
 ## Next
 

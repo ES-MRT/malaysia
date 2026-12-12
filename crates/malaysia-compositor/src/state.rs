@@ -1,6 +1,7 @@
 use std::iter;
 use std::time::{Duration, Instant};
 
+use malaysia_config::MinimizeEffect;
 use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -38,7 +39,7 @@ use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Name, Placement, Shadow, Title,
     round_edges,
 };
-use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
+use crate::layers::{BarReveal, ShellShown, bar_alpha, push_desktop, push_shell};
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
 use crate::wallpaper::tint::Sample;
@@ -117,9 +118,12 @@ pub fn elements(
     let scale = output.current_scale().fractional_scale();
     if let Some(screen) = desktops[current].output_geometry(output) {
         frame.extend(
-            minimized.iter().filter_map(|minimized| {
-                minimized.element(&effects.genie, layers, screen, scale, now)
-            }),
+            minimized
+                .iter()
+                .filter(|minimized| minimized.moving(now) || bar_alpha(expansion) >= 1.0)
+                .filter_map(|minimized| {
+                    minimized.element(&effects.genie, layers, shell_shown, screen, scale, now)
+                }),
         );
     }
     push_shell(
@@ -532,6 +536,7 @@ pub struct State {
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
     pub minimized: Vec<Minimized>,
+    pub minimize_effect: MinimizeEffect,
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_changed: bool,
     pub global_menu: GlobalMenu,

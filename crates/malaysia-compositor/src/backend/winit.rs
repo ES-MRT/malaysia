@@ -136,7 +136,9 @@ impl Winit {
             CursorImageStatus::Named(icon) => *icon,
             _ => CursorIcon::Default,
         };
-        self.backend.window().set_cursor(icon.into());
+        let window = self.backend.window();
+        window.set_cursor_visible(!matches!(cursor, CursorImageStatus::Hidden));
+        window.set_cursor(icon.into());
     }
 
     pub fn request_redraw(&self) {

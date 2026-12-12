@@ -28,7 +28,7 @@ impl App {
         let entry = data_dirs().find_map(|dir| std::fs::read_to_string(dir.join(&file)).ok())?;
         let name = language::requested_languages(None, language::locale_languages)
             .iter()
-            .flat_map(|tag| [tag.replace('-', "_"), tag.chars().take(2).collect()])
+            .flat_map(|tag| name_locales(tag))
             .find_map(|locale| value(&entry, &format!("Name[{locale}]")))
             .or_else(|| value(&entry, "Name"))?;
         Some(App {
@@ -109,6 +109,11 @@ impl App {
             Err(error) => eprintln!("{} did not open: {error}", self.name),
         }
     }
+}
+
+fn name_locales(tag: &str) -> [String; 2] {
+    let language = tag.split(['-', '_']).next().unwrap_or(tag);
+    [tag.replace('-', "_"), language.to_owned()]
 }
 
 fn object_path(id: &str) -> String {
@@ -194,6 +199,11 @@ mod tests {
     #[test]
     fn the_exec_line_takes_the_files_drops_the_other_codes_and_keeps_a_literal_percent() {
         assert_eq!(command_line("app %i --at 50%% %U"), r#"app  --at 50% "$@""#);
+    }
+
+    #[test]
+    fn a_language_tag_gives_its_locale_then_its_language_subtag() {
+        assert_eq!(name_locales("ast-ES"), ["ast_ES", "ast"]);
     }
 
     #[test]

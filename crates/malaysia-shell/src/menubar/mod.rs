@@ -3,6 +3,9 @@ mod focus;
 mod items;
 mod window;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use bk::menu::{MenuItem, pop_up};
@@ -49,13 +52,17 @@ pub fn run() -> Result<(), RunError> {
 struct Bar(Followed, Option<LimitlessArrangeV1>);
 
 impl Bar {
-    fn active_app(&self) -> Option<String> {
+    fn active_app(&self, names: &RefCell<HashMap<String, String>>) -> Option<String> {
         let toplevels = self.0.toplevels.read();
         let id = toplevels
             .iter()
             .find(|toplevel| toplevel.active && !toplevel.app_id.is_empty())
             .map(|toplevel| &toplevel.app_id)?;
-        Some(DesktopApp::find(id).map_or_else(|| id.clone(), |app| app.name))
+        let mut names = names.borrow_mut();
+        let name = names
+            .entry(id.clone())
+            .or_insert_with(|| DesktopApp::find(id).map_or_else(|| id.clone(), |app| app.name));
+        Some(name.clone())
     }
 }
 
@@ -65,7 +72,8 @@ impl App for Bar {
         let shown = shown.read().clone();
         let address = self.0.menu.read().clone();
         let current = shown.address == address.or_fushi();
-        let menus = window::with_window_menu(match self.active_app() {
+        let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
+        let menus = window::with_window_menu(match self.active_app(&names) {
             Some(name) if address.service.is_empty() => titled(name, Vec::new()),
             Some(name) if current => titled(name, shown.menus),
             _ => shown.menus,

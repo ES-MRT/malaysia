@@ -23,6 +23,7 @@ uniform vec2 rim_rows;
 uniform vec4 outline;
 uniform vec4 mark;
 uniform float mark_lift;
+uniform float alpha;
 
 float shape_distance(vec2 position, vec2 size, float corner_radius);
 
@@ -33,18 +34,18 @@ float through(float distance) {
 void main() {
     vec2 inside = clamp(v_coords, 0.5 * texel, (valid - 0.5) * texel);
     vec3 color = texture2D(tex, inside).rgb;
-    vec2 cell = floor(frame_origin + v_coords.x * frame_across + v_coords.y * frame_down) + 0.5;
-    float from_edge = fade.y > 0.0 ? cell.y : (fade.x > 0.0 ? frame_size.y - cell.y : -1.0);
+    vec2 position = floor(frame_origin + v_coords.x * frame_across + v_coords.y * frame_down) + 0.5;
+    vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+    float from_edge = fade.y > 0.0 ? position.y : (fade.x > 0.0 ? frame_size.y - position.y : -1.0);
     float hidden = from_edge < 0.0 ? 0.0 : fade.w * smoothstep(fade.z, fade.z + max(fade.x, fade.y), from_edge);
     if (hidden > 0.0) {
         vec2 unit = vec2(valid.x * texel.x / frame_size.x, valid.y * texel.y / frame_size.y);
-        vec3 weights = vec3(0.2126, 0.7152, 0.0722);
         vec3 darkest = color;
         vec3 lightest = color;
         float mean = 0.0;
         for (int i = 0; i < 12; i++) {
             float angle = float(i) * 0.5236;
-            vec2 at = inside + 12.0 * vec2(cos(angle), sin(angle)) * unit;
+            vec2 at = inside + 12.0 * rim_rows.x * vec2(cos(angle), sin(angle)) * unit;
             vec3 near = texture2D(tex, clamp(at, 0.5 * texel, (valid - 0.5) * texel)).rgb;
             float level = dot(near, weights);
             darkest = level < dot(darkest, weights) ? near : darkest;
@@ -54,12 +55,10 @@ void main() {
         vec3 ground = mean / 12.0 < 0.5 ? darkest : lightest;
         color = mix(color, ground, hidden);
     }
-    vec3 weights709 = vec3(0.2126, 0.7152, 0.0722);
     vec3 ground = pow(color, vec3(channel_mix.w));
-    color = clamp(channel_mix.x * ground + channel_mix.y * dot(ground, weights709) + channel_mix.z, 0.0, 1.0);
-    float luma = dot(color, weights709);
+    color = clamp(channel_mix.x * ground + channel_mix.y * dot(ground, weights) + channel_mix.z, 0.0, 1.0);
+    float luma = dot(color, weights);
     color = clamp(luma + saturation * (color - luma), 0.0, 1.0);
-    vec2 position = floor(frame_origin + v_coords.x * frame_across + v_coords.y * frame_down) + 0.5;
     vec2 far_side = frame_size - position;
     float point = rim_rows.x;
     float distance = shape_distance(position, frame_size, radius);
@@ -92,5 +91,5 @@ void main() {
     float opacity = clamp(veil.a - thinned, 0.0, veil.a);
     color = max(min(veil.rgb * (opacity / max(veil.a, 0.0001)) + color * (1.0 - opacity), cap), floor_level);
     float faded = min(fade.x > 0.0 ? clamp(position.y / fade.x, 0.0, 1.0) : 1.0, fade.y > 0.0 ? clamp(far_side.y / fade.y, 0.0, 1.0) : 1.0);
-    gl_FragColor = mix(vec4(color, 1.0) * faded, outline, outlined) * coverage;
+    gl_FragColor = mix(vec4(color, 1.0) * faded, outline, outlined) * coverage * alpha;
 }

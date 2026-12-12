@@ -315,6 +315,7 @@ impl Effects {
                 material: blur::STRIP,
                 trim: blur::NO_TRIM,
                 scale,
+                opacity: 1.0,
                 programs: programs.clone(),
             }),
             None => solid(

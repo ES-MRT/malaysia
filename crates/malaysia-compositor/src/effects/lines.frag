@@ -23,16 +23,21 @@ float rim_share(float depth) {
 void main() {
     vec2 position = floor(v_coords * size) + 0.5;
     vec2 edge = min(position, size - position);
-    float outer_shape = coverage(edge, radius + width);
-    float frame_shape = coverage(edge - width, radius);
-    float inner_shape = coverage(edge - 2.0 * width, radius - width);
-    float depth = edge.y - width;
+    float outer_shape;
+    float frame_shape;
+    float inner_shape;
+    float depth;
     if (arrowed()) {
         float frame_distance = shape_distance(position - width, size - 2.0 * width, radius);
         outer_shape = clamp(frame_distance + width + 0.5, 0.0, 1.0);
         frame_shape = clamp(frame_distance + 0.5, 0.0, 1.0);
         inner_shape = clamp(frame_distance - width + 0.5, 0.0, 1.0);
         depth = frame_distance;
+    } else {
+        outer_shape = coverage(edge, radius + width);
+        frame_shape = coverage(edge - width, radius);
+        inner_shape = coverage(edge - 2.0 * width, radius - width);
+        depth = edge.y - width;
     }
     vec4 ring = edge.x < edge.y ? side_outline : outline;
     gl_FragColor = (ring * (outer_shape - frame_shape) + inner_line * (frame_shape - inner_shape)

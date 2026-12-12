@@ -37,9 +37,11 @@ float blurred_row(float x, float y, vec2 half_size, float corner) {
 void main() {
     vec2 window = v_coords * size - origin;
     vec2 inside = min(window, bounds - window);
-    float hidden = coverage(inside - width, radius - width);
+    float hidden;
     if (arrowed()) {
         hidden = clamp(shape_distance(window, bounds, radius) - width + 0.5, 0.0, 1.0);
+    } else {
+        hidden = coverage(inside - width, radius - width);
     }
     if (hidden >= 1.0) {
         gl_FragColor = vec4(0.0);

@@ -1,24 +1,29 @@
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use malaysia_config::MinimizeEffect;
+use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::gles::{GlesTexProgram, GlesTexture};
 use smithay::backend::renderer::utils::CommitCounter;
-use smithay::desktop::{LayerMap, WindowSurfaceType};
+use smithay::desktop::{LayerMap, PopupManager, WindowSurfaceType};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 
 use crate::effects::Genie;
+use crate::layers::{ShellShown, drawn_at};
+use crate::spring::REDUCED_MOTION;
 use crate::state::{Element, State};
 use crate::windows::frame::Window;
-use crate::windows::sheet::{progress, sheet_parent};
+use crate::windows::sheet::{modal_child, sheet_parent};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
 
-const DURATION: u32 = ctdesign::DOCK_MINIMIZE_MS as u32;
+const DURATION: Duration = Duration::from_millis(ctdesign::DOCK_MINIMIZE_MS);
 
 pub struct Minimized {
     pub window: Window,
+    pub entry: usize,
     location: Point<i32, Logical>,
     picture: GlesTexture,
     area: Rectangle<i32, Logical>,
@@ -31,21 +36,26 @@ pub struct Minimized {
 }
 
 impl Minimized {
+    fn moved(&self, now: Duration) -> f32 {
+        (now.saturating_sub(self.started).as_secs_f32() / DURATION.as_secs_f32()).min(1.0)
+    }
+
     fn travelled(&self, now: Duration) -> f32 {
-        let moved = progress(now.saturating_sub(self.started), DURATION);
+        let moved = self.moved(now);
         match self.restoring {
             true => 1.0 - moved,
             false => moved,
         }
     }
 
-    fn moving(&self, now: Duration) -> bool {
-        progress(now.saturating_sub(self.started), DURATION) < 1.0
+    pub fn moving(&self, now: Duration) -> bool {
+        self.moved(now) < 1.0
     }
 
     fn target(
         &self,
         layers: &LayerMap,
+        shell: ShellShown,
         output: Rectangle<i32, Logical>,
     ) -> Rectangle<f64, Logical> {
         let slot = self
@@ -53,10 +63,10 @@ impl Minimized {
             .as_ref()
             .and_then(|(surface, slot)| {
                 let layer = layers.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)?;
-                let placed = layers.layer_geometry(layer)?;
+                let placed = drawn_at(layer, layers, shell)?;
                 Some(Rectangle::new(
-                    output.loc + placed.loc + slot.loc,
-                    slot.size,
+                    output.loc.to_f64() + placed + slot.loc.to_f64(),
+                    slot.size.to_f64(),
                 ))
             })
             .unwrap_or_else(|| {
@@ -68,19 +78,26 @@ impl Minimized {
                         .into(),
                     (1, 1).into(),
                 )
+                .to_f64()
             });
-        fitted(slot.to_f64(), self.area.size.to_f64())
+        fitted(slot, self.area.size.to_f64())
     }
 
     pub fn element(
         &self,
         program: &GlesTexProgram,
         layers: &LayerMap,
+        shell: ShellShown,
         output: Rectangle<i32, Logical>,
         scale: f64,
         now: Duration,
     ) -> Option<Element> {
-        if !self.moving(now) && (self.restoring || self.slot.is_none()) {
+        let moving = self.moving(now);
+        if !moving && (self.restoring || self.slot.is_none()) {
+            return None;
+        }
+        let slot = self.target(layers, shell, output);
+        if !moving && slot.loc.y >= f64::from(output.loc.y + output.size.h) {
             return None;
         }
         let travelled = self.travelled(now);
@@ -96,7 +113,7 @@ impl Minimized {
             commit: self.commit,
             texture: self.picture.clone(),
             window: self.area.to_f64().to_physical(scale),
-            slot: self.target(layers, output).to_physical(scale),
+            slot: slot.to_physical(scale),
             pinch,
             slide,
             funnel,
@@ -110,6 +127,17 @@ fn genie(travelled: f32) -> (f32, f32, f32) {
     let pinch = ctdesign::smoothstep((travelled / share).min(1.0));
     let slide = ctdesign::ease_in_out(((travelled - share) / (1.0 - share)).clamp(0.0, 1.0));
     (pinch, slide, 0.0)
+}
+
+fn started(now: Duration, elapsed: Duration) -> Duration {
+    match REDUCED_MOTION.load(Ordering::Relaxed) {
+        true => now.saturating_sub(DURATION),
+        false => now.saturating_sub(elapsed),
+    }
+}
+
+fn reversed(elapsed: Duration) -> Duration {
+    DURATION.saturating_sub(elapsed)
 }
 
 fn fitted(slot: Rectangle<f64, Logical>, picture: Size<f64, Logical>) -> Rectangle<f64, Logical> {
@@ -133,6 +161,9 @@ impl State {
         let Some(entry) = self.entry_holding(window) else {
             return;
         };
+        if modal_child(&self.desktops[entry], window).is_some() {
+            return;
+        }
         let Some(geometry) = self.desktops[entry].element_geometry(window) else {
             return;
         };
@@ -142,15 +173,17 @@ impl State {
         self.desktops[entry].unmap_elem(window);
         window.set_activated(false);
         send_changed_state(window);
+        self.release_popups(window);
         self.minimized.push(Minimized {
             window: window.clone(),
+            entry,
             location: geometry.loc,
             picture,
             area,
             slot: None,
-            effect: malaysia_config::Dock::load().minimize_effect,
+            effect: self.minimize_effect,
             restoring: false,
-            started: self.start_time.elapsed(),
+            started: started(self.start_time.elapsed(), Duration::ZERO),
             id: Id::new(),
             commit: CommitCounter::default(),
         });
@@ -167,11 +200,34 @@ impl State {
         else {
             return;
         };
-        let left = Duration::from_millis(u64::from(DURATION))
-            .saturating_sub(now.saturating_sub(minimized.started));
         minimized.restoring = true;
-        minimized.started = now.saturating_sub(left);
+        minimized.started = started(now, reversed(now.saturating_sub(minimized.started)));
+        let entry = minimized.entry;
         self.needs_redraw = true;
+        if !self.expansion.open {
+            self.go_to_desktop(self.restored_entry(entry), InputTime::now());
+        }
+    }
+
+    fn restored_entry(&self, entry: usize) -> usize {
+        match self.is_desktop(entry) {
+            true => entry,
+            false => self.heir(entry).unwrap_or(self.current_desktop),
+        }
+    }
+
+    fn release_popups(&mut self, window: &Window) {
+        let surface = window.toplevel().unwrap().wl_surface().clone();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let grabbed = keyboard
+            .current_focus()
+            .is_some_and(|focus| self.root_surface(&focus) == surface);
+        for (popup, _) in PopupManager::popups_for_surface(&surface) {
+            let _ = PopupManager::dismiss_popup(&surface, &popup);
+        }
+        if grabbed {
+            keyboard.unset_grab(self);
+        }
     }
 
     pub fn set_minimize_slot(
@@ -199,18 +255,21 @@ impl State {
             })
             .collect();
         for minimized in returned {
+            let entry = self.restored_entry(minimized.entry);
+            let top = self.work_area().map_or(i32::MIN, |area| area.loc.y);
+            let location = (minimized.location.x, minimized.location.y.max(top));
             minimized.window.on_commit();
-            self.desktops[self.current_desktop].map_element(
-                minimized.window.clone(),
-                minimized.location,
-                false,
-            );
-            self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());
+            self.desktops[entry].map_element(minimized.window.clone(), location, false);
+            if entry == self.current_desktop && !self.expansion.open {
+                self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());
+            }
+            self.arrange_expansion();
         }
+        let dock_sliding = self.slide.is_some();
         for minimized in self
             .minimized
             .iter_mut()
-            .filter(|minimized| minimized.moving(now))
+            .filter(|minimized| dock_sliding || minimized.moving(now))
         {
             minimized.commit.increment();
             self.needs_redraw = true;
@@ -228,6 +287,12 @@ mod tests {
         let fit = fitted(slot, (1600.0, 1000.0).into());
         assert_eq!(fit.size, Size::from((60.0, 37.5)));
         assert_eq!(fit.loc, Point::from((100.0, 61.25)));
+    }
+
+    #[test]
+    fn restoring_at_30_percent_continues_from_30_percent_and_after_the_end_starts_at_0() {
+        assert_eq!(reversed(DURATION * 3 / 10), DURATION * 7 / 10);
+        assert_eq!(reversed(DURATION * 2), Duration::ZERO);
     }
 
     #[test]
