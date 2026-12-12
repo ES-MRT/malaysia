@@ -260,13 +260,25 @@ software or virtual GPU they draw on the CPU.
 
 `malaysia-wallpaper` is the desktop's wallpaper, a client of its own that
 draws with `wgpu` on Vulkan only, one wlr-layer-shell Background surface per
-display, the picture filling it. It shows a HEIC still through libheif, or loops an MP4, MOV, MKV or WebM video through
+display, the picture filling it. It shows a HEIC still through libheif, a PNG or JPEG through `image`, or loops an MP4, MOV, MKV or WebM video through
 [ferricast](https://github.com/SergioRibera/ferricast), H.264 decoded on the
 GPU with VA-API; other codecs decode on the CPU. A video follows the
 compositor's frame callbacks: covered by a full-screen window it drops to
 one frame a second. Its buffer has the display's own pixels at any scale,
 and a frame that fails to decode restarts the loop. To change the
-wallpaper, start a second one and end the first.
+wallpaper, start a second one and end the first, or ask the portal.
+
+It also serves xdg-desktop-portal's Wallpaper backend,
+`org.freedesktop.impl.portal.Wallpaper` on the session bus as
+`org.freedesktop.impl.portal.desktop.malaysia`, so an app's "Set Desktop
+Picture" swaps the picture in place; a second `malaysia-wallpaper` takes the name over. `data/portal` holds `malaysia.portal` and
+`malaysia-portals.conf`, which keeps gtk for every other portal; the portal
+reads them with `XDG_CURRENT_DESKTOP=malaysia`. The first request from an app
+shows the portal's own access dialog, which needs `xdg-permission-store` and
+an Access backend (gtk). `set-on` `lockscreen` fails, as there is no lock
+screen yet, and `both` sets only the background; `show-preview` is not
+honoured, as there is no preview. The picture is not kept: the next session
+shows the one it is started with.
 
 ```sh
 nix develop -c ./dev.sh demo ~/Pictures/wallpaper.heic

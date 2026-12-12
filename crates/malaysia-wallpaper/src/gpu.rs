@@ -58,19 +58,7 @@ impl Gpu {
             ..Default::default()
         }))
         .ok_or("the device request is pending")??;
-        let (source, color) = match &picture {
-            Picture::Still(plane) => {
-                let still = texture(
-                    &device,
-                    wgpu::TextureFormat::Rgba8Unorm,
-                    plane.width,
-                    plane.height,
-                );
-                write(&queue, &still, plane.data, plane.stride as u32);
-                (Source::Still(still), None)
-            }
-            Picture::Video { frame, color } => (planes(&device, frame), *color),
-        };
+        let (source, color) = source(&device, &queue, &picture)?;
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -82,13 +70,7 @@ impl Gpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        for (column, values) in (1..).zip(yuv_to_rgb(color)) {
-            queue.write_buffer(
-                &uniforms,
-                column * size_of::<[f32; 4]>() as u64,
-                values.map(f32::to_ne_bytes).as_flattened(),
-            );
-        }
+        write_color(&queue, &uniforms, color);
         let mut gpu = Self {
             instance,
             adapter,
@@ -105,6 +87,18 @@ impl Gpu {
             gpu.show(frame);
         }
         Ok(gpu)
+    }
+
+    pub fn set_picture(&mut self, picture: Picture) -> Result<(), Box<dyn Error>> {
+        let (source, color) = source(&self.device, &self.queue, &picture)?;
+        self.source = source;
+        write_color(&self.queue, &self.uniforms, color);
+        self.pipeline = None;
+        self.bind_group = None;
+        if let Picture::Video { frame, .. } = picture {
+            self.show(frame);
+        }
+        Ok(())
     }
 
     pub fn show(&mut self, frame: &RawFrame) {
@@ -231,6 +225,43 @@ impl Gpu {
         committing();
         self.queue.present(frame);
         true
+    }
+}
+
+fn source(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    picture: &Picture,
+) -> Result<(Source, Option<Color>), Box<dyn Error>> {
+    let (width, height) = match picture {
+        Picture::Still(plane) => (plane.width, plane.height),
+        Picture::Video { frame, .. } => (frame.width, frame.height),
+    };
+    if width.max(height) > device.limits().max_texture_dimension_2d {
+        return Err("the picture is larger than the GPU's textures".into());
+    }
+    Ok(match picture {
+        Picture::Still(plane) => {
+            let still = texture(
+                device,
+                wgpu::TextureFormat::Rgba8Unorm,
+                plane.width,
+                plane.height,
+            );
+            write(queue, &still, plane.data, plane.stride as u32);
+            (Source::Still(still), None)
+        }
+        Picture::Video { frame, color } => (planes(device, frame), *color),
+    })
+}
+
+fn write_color(queue: &wgpu::Queue, uniforms: &wgpu::Buffer, color: Option<Color>) {
+    for (column, values) in (1..).zip(yuv_to_rgb(color)) {
+        queue.write_buffer(
+            uniforms,
+            column * size_of::<[f32; 4]>() as u64,
+            values.map(f32::to_ne_bytes).as_flattened(),
+        );
     }
 }
 

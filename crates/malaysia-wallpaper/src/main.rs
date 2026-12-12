@@ -1,16 +1,19 @@
 mod fill;
 mod gpu;
+mod portal;
 
 use std::error::Error;
 use std::path::Path;
 use std::time::Duration;
 
 use ferricast_player::{Clock, Due, Player};
-use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
+use image::{DynamicImage, ImageDecoder, ImageReader};
+use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
 use sctk::reexports::calloop::EventLoop;
+use sctk::reexports::calloop::channel::{self, Event};
 use sctk::reexports::calloop_wayland_source::WaylandSource;
 use sctk::reexports::client::globals::registry_queue_init;
 use sctk::reexports::client::protocol::wl_output::{Transform, WlOutput};
@@ -140,6 +143,24 @@ impl App {
         }
     }
 
+    fn show(&mut self, path: &Path, qh: &QueueHandle<App>) -> bool {
+        let opened = open(path, |picture| self.gpu.set_picture(picture));
+        match opened {
+            Ok(((), video)) => {
+                self.video = video;
+                for wallpaper in &mut self.wallpapers {
+                    wallpaper.buffer = (0, 0);
+                    wallpaper.draw(&mut self.gpu, qh);
+                }
+                true
+            }
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "the wallpaper is not shown");
+                false
+            }
+        }
+    }
+
     fn draw_ready(&mut self, qh: &QueueHandle<App>) {
         for wallpaper in &mut self.wallpapers {
             wallpaper.draw(&mut self.gpu, qh);
@@ -161,7 +182,10 @@ fn wallpaper_of<'a>(
         .find(|wallpaper| wallpaper.layer.wl_surface() == surface)
 }
 
-fn open(path: &Path) -> Result<(Gpu, Option<Video>), Box<dyn Error>> {
+fn open<T>(
+    path: &Path,
+    use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
+) -> Result<(T, Option<Video>), Box<dyn Error>> {
     let still = path.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("heic") || extension.eq_ignore_ascii_case("heif")
     });
@@ -173,7 +197,31 @@ fn open(path: &Path) -> Result<(Gpu, Option<Video>), Box<dyn Error>> {
             None,
         )?;
         let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
-        return Ok((Gpu::new(Picture::Still(plane))?, None));
+        return Ok((use_picture(Picture::Still(plane))?, None));
+    }
+    let raster = path.extension().is_some_and(|extension| {
+        ["png", "jpg", "jpeg"]
+            .iter()
+            .any(|name| extension.eq_ignore_ascii_case(name))
+    });
+    if raster {
+        let mut decoder = ImageReader::open(path)?
+            .with_guessed_format()?
+            .into_decoder()?;
+        let orientation = decoder.orientation()?;
+        let mut image = DynamicImage::from_decoder(decoder)?;
+        image.apply_orientation(orientation);
+        let image = image.into_rgba8();
+        let (width, height) = image.dimensions();
+        let plane = Plane {
+            data: image.as_raw().as_slice(),
+            width,
+            height,
+            stride: width as usize * 4,
+            bits_per_pixel: 32,
+            storage_bits_per_pixel: 32,
+        };
+        return Ok((use_picture(Picture::Still(plane))?, None));
     }
     let mut player = Player::open(path)?;
     let first = player.next_frame()?.ok_or("the video has no frame")?;
@@ -185,11 +233,11 @@ fn open(path: &Path) -> Result<(Gpu, Option<Video>), Box<dyn Error>> {
         }
         None => (first, None),
     };
-    let gpu = Gpu::new(Picture::Video {
+    let shown = use_picture(Picture::Video {
         frame: &frame.into_cpu()?,
         color,
     })?;
-    Ok((gpu, video))
+    Ok((shown, video))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -200,7 +248,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args_os()
         .nth(1)
         .ok_or("usage: malaysia-wallpaper <image.heic | video>")?;
-    let (gpu, video) = open(Path::new(&path))?;
+    let (gpu, video) = open(Path::new(&path), Gpu::new)?;
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
@@ -217,6 +265,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut event_loop = EventLoop::try_new()?;
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
+        .map_err(|error| error.error)?;
+    let (requests, received) = channel::channel();
+    let _portal =
+        portal::serve(requests).inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
+    let portal_qh = qh.clone();
+    event_loop
+        .handle()
+        .insert_source(received, move |event, _, app: &mut App| {
+            if let Event::Msg((path, shown)) = event {
+                let _ = shown.send(app.show(&path, &portal_qh));
+            }
+        })
         .map_err(|error| error.error)?;
     loop {
         event_loop.dispatch(app.playing().then_some(Duration::ZERO), &mut app)?;

@@ -43,6 +43,8 @@
             postInstall = ''
               install -Dm644 crates/malaysia-compositor/malaysia-expansion.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
+              install -Dm644 data/portal/malaysia.portal -t $out/share/xdg-desktop-portal/portals
+              install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
             '';
             postFixup = ''
               patchelf --add-rpath ${pkgs.vulkan-loader}/lib $out/bin/malaysia-wallpaper
