@@ -24,7 +24,8 @@ send theirs because the bar serves `com.canonical.AppMenu.Registrar`. An app wit
 menus, or one that does not answer, shows only its name, and a dialog keeps the menus of its app. A click on the wallpaper, or a Desktop with no window, gives the bar to Fushi, as
 Finder on macOS; the bar starts Fushi through D-Bus and starts it again if it ends. The Dock,
 `malaysia-shell dock`, shows Fushi, Expansion and foot when they are installed, the other open apps and the
-Trash, with a dot under each open app; a click opens the app or goes to its last used window, on any Desktop.
+Trash, which shows the icon theme's `user-trash` or `user-trash-full` as the trash empties or fills, with a dot
+under each open app; a click opens the app or goes to its last used window, on any Desktop.
 A minimized window, from its yellow button, Super+M or Window ▸ Minimize, goes into the Dock with macOS's Genie
 effect and stays there as a picture of its last frame before the Trash; a click on it, or on its app, brings it
 back.

@@ -120,9 +120,12 @@ fn data_dirs() -> impl Iterator<Item = PathBuf> {
 }
 
 fn value<'a>(entry: &'a str, key: &str) -> Option<&'a str> {
-    entry
-        .lines()
-        .skip_while(|line| *line != "[Desktop Entry]")
+    group_value(entry, "[Desktop Entry]", key)
+}
+
+fn group_value<'a>(text: &'a str, group: &str, key: &str) -> Option<&'a str> {
+    text.lines()
+        .skip_while(|line| *line != group)
         .skip(1)
         .take_while(|line| !line.starts_with('['))
         .filter_map(|line| line.split_once('='))
@@ -143,6 +146,28 @@ fn themed_icon(name: &str) -> Option<Bytes> {
             .flat_map(|folder| ["svg", "png"].map(|kind| format!("{folder}/{name}.{kind}")))
             .find_map(|file| read(&dir.join(file)))
     })
+}
+
+pub fn place_icon(name: &str) -> Option<PathBuf> {
+    let theme = icon_theme();
+    [theme.as_str(), "Adwaita"]
+        .into_iter()
+        .flat_map(|theme| {
+            data_dirs()
+                .map(move |dir| dir.join(format!("icons/{theme}/scalable/places/{name}.svg")))
+        })
+        .find(|path| path.is_file())
+}
+
+fn icon_theme() -> String {
+    xdg::config_home()
+        .into_iter()
+        .flat_map(|dir| ["gtk-4.0", "gtk-3.0"].map(|gtk| dir.join(gtk).join("settings.ini")))
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .find_map(|settings| {
+            group_value(&settings, "[Settings]", "gtk-icon-theme-name").map(str::to_owned)
+        })
+        .unwrap_or_else(|| "Adwaita".to_owned())
 }
 
 fn command_line(exec: &str) -> String {

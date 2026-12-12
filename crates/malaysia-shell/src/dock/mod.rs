@@ -1,7 +1,8 @@
 use std::rc::Rc;
+use std::time::Duration;
 
 use bk::modifiers::ViewModifiers;
-use bk::platform::RunError;
+use bk::platform::{RunError, Timers};
 use bk::style::continuous_corner;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
@@ -13,7 +14,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI};
+use crate::apps::{App as DesktopApp, FUSHI, place_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
@@ -27,6 +28,7 @@ const RADIUS: f32 = 21.0;
 const SEPARATOR_SLOT: f32 = 28.0;
 const SEPARATOR_LENGTH: f32 = 51.0;
 const DOT: f32 = 3.0;
+const TRASH_POLL: Duration = Duration::from_secs(1);
 
 pub fn run() -> Result<(), RunError> {
     let mut kept = malaysia_config::Dock::load().persistent_apps;
@@ -221,12 +223,31 @@ struct TrashTile;
 
 impl Component for TrashTile {
     fn render(&self) -> impl IntoElement {
-        let icon = Image::system(Symbol::Trash)
-            .size(ICON / 2.0)
-            .color(resolved().shell.text);
-        tile(tr!("trash").to_owned(), icon, false).on_press(|_| {
-            if let Some((fushi, data)) = DesktopApp::find(FUSHI).zip(xdg::data_home()) {
-                fushi.open(&[data.join("Trash/files")]);
+        let trash = xdg::data_home().map(|data| data.join("Trash/files"));
+        let has_files = |trash: &Option<std::path::PathBuf>| {
+            trash
+                .as_ref()
+                .and_then(|trash| std::fs::read_dir(trash).ok())
+                .is_some_and(|mut entries| entries.next().is_some())
+        };
+        let full = use_state(|| has_files(&trash));
+        let icons = use_hook(|| Rc::new([place_icon("user-trash"), place_icon("user-trash-full")]));
+        use_hook(|| {
+            let trash = trash.clone();
+            Timers::get().every(TRASH_POLL, move || {
+                let mut full = full;
+                full.set_if_modified(has_files(&trash));
+            })
+        });
+        let icon = match &icons[*full.read() as usize] {
+            Some(path) => Image::contents_of_file(path).size(ICON),
+            None => Image::system(Symbol::Trash)
+                .size(ICON / 2.0)
+                .color(resolved().shell.text),
+        };
+        tile(tr!("trash").to_owned(), icon, false).on_press(move |_| {
+            if let Some((fushi, trash)) = DesktopApp::find(FUSHI).zip(trash.clone()) {
+                fushi.open(&[trash]);
             }
         })
     }
