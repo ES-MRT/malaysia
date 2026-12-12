@@ -371,8 +371,8 @@ and a headless desktop:
 ```sh
 ./vm.sh up
 ./vm.sh run nix develop -c cargo run -- /dev/dri/card0
-./vm.sh shot screen.png        # capture the virtual display
-./vm.sh test shots             # the NixOS machine check, with screenshots
+./vm.sh shot /tmp/screen.png   # capture the virtual display
+./vm.sh test /tmp/shots        # the NixOS machine check, with screenshots
 ```
 
 The box is created with 1 GB of shared memory, because a headless compositor

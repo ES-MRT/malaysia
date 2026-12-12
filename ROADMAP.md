@@ -49,12 +49,6 @@ built; what is left of it is in «Known gaps». The proposal is in
 `linux-dmabuf`. Nested, the compositor has run on the development laptop's GPU; directly
 on a real display it has not run yet.
 
-The display after step 11 (on a NixOS machine whose display reports a
-180x100 mm panel at 1600x900, directly on the display, a terminal drawn at a
-scale of 5/3):
-
-![The display after step 11](screen.png)
-
 | Step | What it adds | What can be seen | State |
 |---|---|---|---|
 | 1 | Smithay, event loop, Wayland socket | a window with one color, nested | done `8bbad9a` |
