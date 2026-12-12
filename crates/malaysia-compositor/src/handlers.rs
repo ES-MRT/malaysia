@@ -187,6 +187,12 @@ impl XdgShellHandler for State {
         self.request_full_screen(&surface);
     }
 
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for_surface(surface.wl_surface()).cloned() {
+            self.minimize(&window);
+        }
+    }
+
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         self.request_leave_full_screen(&surface);
     }
@@ -564,6 +570,15 @@ impl XdgActivationHandler for State {
             || !self.token_holds_focus(&data)
             || self.exclusive_layer().is_some()
         {
+            return;
+        }
+        if let Some(window) = self
+            .minimized
+            .iter()
+            .map(|minimized| minimized.window.clone())
+            .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
+        {
+            self.restore(&window);
             return;
         }
         let Some(window) = self.desktops[self.current_desktop]

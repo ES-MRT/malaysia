@@ -12,7 +12,7 @@ use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::effects::{Placement, round_edges};
 use crate::state::{Element, State};
-use crate::windows::frame::shown;
+use crate::windows::frame::{Window, shown};
 use crate::windows::sheet::{eased, is_alert, settle_presenting, sheet_parent};
 
 pub struct Closing {
@@ -105,6 +105,26 @@ impl State {
             return;
         };
         settle_presenting(&window);
+        let Some((texture, area)) = self.picture(&window, geometry) else {
+            return;
+        };
+        let scale = self.output.current_scale().fractional_scale();
+        let bounds = geometry.to_physical_precise_round(scale);
+        let renderer = self.backend.renderer();
+        self.closing.push(Closing {
+            texture: TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None),
+            area,
+            centre: bounds.loc + bounds.size.downscale(2).to_point(),
+            alert: is_alert(&window),
+            started: self.start_time.elapsed(),
+        });
+    }
+
+    pub fn picture(
+        &mut self,
+        window: &Window,
+        geometry: Rectangle<i32, Logical>,
+    ) -> Option<(GlesTexture, Rectangle<i32, Logical>)> {
         let scale = self.output.current_scale().fractional_scale();
         let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();
@@ -118,40 +138,30 @@ impl State {
         };
         effects.push_window(
             renderer,
-            &window,
+            window,
             placement(Point::default()),
             scale,
             false,
             &mut elements,
         );
-        let Some(drawn) = elements
+        let drawn = elements
             .iter()
             .map(|element| element.geometry(scale.into()))
             .reduce(|area, other| area.merge(other))
-            .filter(|area| !area.is_empty())
-        else {
-            return;
-        };
+            .filter(|area| !area.is_empty())?;
         let logical = drawn.to_f64().to_logical(scale);
         let area = Rectangle::from_extremities(
             logical.loc.to_i32_floor(),
             (logical.loc + logical.size).to_i32_ceil(),
         );
         let texels = round_edges(area.to_f64().to_physical(scale));
-        let bounds = geometry.to_physical_precise_round(scale);
         elements.clear();
         let at_origin = placement(texels.loc.upscale(-1));
-        effects.push_window(renderer, &window, at_origin, scale, false, &mut elements);
-        match snapshot(renderer, &elements, texels.size, scale) {
-            Ok(texture) => self.closing.push(Closing {
-                texture: TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None),
-                area,
-                centre: bounds.loc + bounds.size.downscale(2).to_point(),
-                alert: is_alert(&window),
-                started: self.start_time.elapsed(),
-            }),
-            Err(error) => tracing::warn!(%error, "closing snapshot failed"),
-        }
+        effects.push_window(renderer, window, at_origin, scale, false, &mut elements);
+        snapshot(renderer, &elements, texels.size, scale)
+            .inspect_err(|error| tracing::warn!(%error, "window snapshot failed"))
+            .ok()
+            .map(|texture| (texture, area))
     }
 
     pub fn advance_closing(&mut self, now: Duration) {

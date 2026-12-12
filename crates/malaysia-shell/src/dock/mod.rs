@@ -59,6 +59,12 @@ fn separator(apps: usize) -> [i32; 4] {
     [x as i32, y as i32, 1, SEPARATOR_LENGTH as i32]
 }
 
+fn slot(apps: usize, index: usize) -> [i32; 4] {
+    let x = END_PADDING + (apps + index) as f32 * TILE + SEPARATOR_SLOT + (TILE - ICON) / 2.0;
+    let y = (HEIGHT - 2.0 * DOT - ICON) / 2.0;
+    [x as i32, y as i32, ICON as i32, ICON as i32]
+}
+
 fn shown_apps<'a>(kept: &'a [String], running: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
     let mut apps: Vec<&str> = kept.iter().map(String::as_str).collect();
     for id in running {
@@ -80,10 +86,21 @@ impl App for Dock {
         let toplevels = self.toplevels.read();
         let running = toplevels.iter().map(|toplevel| toplevel.app_id.as_str());
         let apps = shown_apps(&self.kept, running);
+        let minimized: Vec<Toplevel> = toplevels
+            .iter()
+            .filter(|toplevel| toplevel.minimized)
+            .cloned()
+            .collect();
         let strip = self.strip.clone();
-        use_side_effect_with_deps(&apps.len(), move |apps| {
-            strip.resize(size(*apps), &[separator(*apps)]);
-        });
+        use_side_effect_with_deps(
+            &(apps.len(), minimized.clone()),
+            move |(apps, minimized)| {
+                strip.resize(size(apps + minimized.len()), &[separator(*apps)]);
+                for (index, toplevel) in minimized.iter().enumerate() {
+                    toplevel.set_slot(&strip.surface, slot(*apps, index));
+                }
+            },
+        );
         let resolved = resolved();
         let palette = resolved.shell;
         let separator_fill = match resolved.reduce_transparency {
@@ -120,6 +137,13 @@ impl App for Dock {
                             .background(color(separator_fill)),
                     ),
             )
+            .children(minimized.into_iter().map(|toplevel| {
+                MinimizedTile {
+                    toplevel,
+                    strip: self.strip.clone(),
+                }
+                .into_element()
+            }))
             .child(TrashTile)
     }
 }
@@ -178,6 +202,21 @@ impl Component for AppTile {
 }
 
 #[derive(PartialEq)]
+struct MinimizedTile {
+    toplevel: Toplevel,
+    strip: StripHandle,
+}
+
+impl Component for MinimizedTile {
+    fn render(&self) -> impl IntoElement {
+        let picture = rect().width(Size::px(ICON)).height(Size::px(ICON));
+        let (toplevel, seat) = (self.toplevel.clone(), self.strip.seat.clone());
+        tile(self.toplevel.title.clone(), picture, false)
+            .on_press(move |_| toplevel.activate(&seat))
+    }
+}
+
+#[derive(PartialEq)]
 struct TrashTile;
 
 impl Component for TrashTile {
@@ -193,7 +232,7 @@ impl Component for TrashTile {
     }
 }
 
-fn tile(name: String, icon: Image, running: bool) -> Rect {
+fn tile(name: String, icon: impl IntoElement, running: bool) -> Rect {
     let dot = rect()
         .width(Size::px(DOT))
         .height(Size::px(DOT))

@@ -42,6 +42,7 @@ enum KeyAction {
     Tile(Tile),
     TileTogether(&'static [Tile]),
     RestoreTiled,
+    Minimize,
     OpenExpansion,
     CloseExpansion,
     Preview,
@@ -61,6 +62,7 @@ fn key_action(
     let control_super = modifiers.ctrl && modifiers.logo && !modifiers.alt && !modifiers.shift;
     let control_alt = modifiers.ctrl && modifiers.alt && !modifiers.shift && !modifiers.logo;
     let control_shift_super = modifiers.ctrl && modifiers.shift && modifiers.logo && !modifiers.alt;
+    let super_only = modifiers.logo && !modifiers.ctrl && !modifiers.alt && !modifiers.shift;
     let unmodified = !modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
     match keysym.raw() {
         vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
@@ -90,6 +92,7 @@ fn key_action(
         keysyms::KEY_Up if control_super => Some(KeyAction::Tile(Tile::Top)),
         keysyms::KEY_Down if control_super => Some(KeyAction::Tile(Tile::Bottom)),
         keysyms::KEY_r | keysyms::KEY_R if control_super => Some(KeyAction::RestoreTiled),
+        keysyms::KEY_m | keysyms::KEY_M if super_only => Some(KeyAction::Minimize),
         keysyms::KEY_Left if control_shift_super => Some(KeyAction::TileTogether(LEFT_RIGHT)),
         keysyms::KEY_Right if control_shift_super => Some(KeyAction::TileTogether(RIGHT_LEFT)),
         keysyms::KEY_Up if control_shift_super => Some(KeyAction::TileTogether(TOP_BOTTOM)),
@@ -179,6 +182,11 @@ impl State {
                     Some(KeyAction::Tile(tile)) => self.tile(tile),
                     Some(KeyAction::TileTogether(tiles)) => self.tile_together(tiles),
                     Some(KeyAction::RestoreTiled) => self.restore_tiled(),
+                    Some(KeyAction::Minimize) => {
+                        if let Some(window) = self.top_window() {
+                            self.minimize(&window);
+                        }
+                    }
                     Some(KeyAction::OpenExpansion) => self.open_expansion(None, event.time()),
                     Some(KeyAction::CloseExpansion) => self.close_expansion(None, event.time()),
                     Some(KeyAction::Preview) => self.toggle_preview(),

@@ -187,7 +187,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
             &display_handle,
-            [WmCapabilities::Fullscreen],
+            [WmCapabilities::Fullscreen, WmCapabilities::Minimize],
         ),
         kde_decoration_state: KdeDecorationState::new::<State>(
             &display_handle,
@@ -227,6 +227,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         wallpaper_changed: false,
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
+        minimized: Vec::new(),
         bar_reveal: BarReveal::default(),
     };
     if let Err(error) = config::watch(&state.loop_handle) {

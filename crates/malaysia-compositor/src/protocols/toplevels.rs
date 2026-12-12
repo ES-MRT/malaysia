@@ -9,7 +9,7 @@ use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwl
     self, ZwlrForeignToplevelManagerV1,
 };
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
-use smithay::utils::{IsAlive, SERIAL_COUNTER};
+use smithay::utils::{IsAlive, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
@@ -30,7 +30,7 @@ struct Listed {
     window: Window,
     handle: ZwlrForeignToplevelHandleV1,
     app_id: String,
-    active: bool,
+    states: (bool, bool),
 }
 
 pub struct ToplevelManager;
@@ -38,7 +38,7 @@ pub struct ToplevelManager;
 struct ToplevelHandle(Window);
 
 impl Follower {
-    fn list(&mut self, display: &DisplayHandle, window: &Window, active: bool) {
+    fn list(&mut self, display: &DisplayHandle, window: &Window, states: (bool, bool)) {
         let known = self
             .listed
             .iter()
@@ -62,7 +62,7 @@ impl Follower {
                     window: window.clone(),
                     handle,
                     app_id: String::new(),
-                    active: false,
+                    states: (false, false),
                 });
                 self.listed.len() - 1
             }
@@ -85,20 +85,24 @@ impl Follower {
         if renamed {
             listed.handle.app_id(listed.app_id.clone());
         }
-        let activation_changed = listed.active != active;
-        if activation_changed {
-            listed.active = active;
-            let activated = zwlr_foreign_toplevel_handle_v1::State::Activated as u32;
-            listed.handle.state(if active {
-                activated.to_ne_bytes().to_vec()
-            } else {
-                Vec::new()
-            });
+        let states_changed = listed.states != states;
+        if states_changed {
+            listed.states = states;
+            listed.handle.state(state_bytes(states));
         }
-        if known.is_none() || renamed || activation_changed {
+        if known.is_none() || renamed || states_changed {
             listed.handle.done();
         }
     }
+}
+
+fn state_bytes((active, minimized): (bool, bool)) -> Vec<u8> {
+    use zwlr_foreign_toplevel_handle_v1::State as Flag;
+    [(active, Flag::Activated), (minimized, Flag::Minimized)]
+        .into_iter()
+        .filter(|(set, _)| *set)
+        .flat_map(|(_, flag)| (flag as u32).to_ne_bytes())
+        .collect()
 }
 
 impl State {
@@ -124,12 +128,18 @@ impl State {
                     window.alive()
                         && !window.geometry().size.is_empty()
                         && sheet_parent(window).is_none()
-                });
-            for window in windows {
+                })
+                .map(|window| (window, false))
+                .chain(
+                    self.minimized
+                        .iter()
+                        .map(|minimized| (&minimized.window, true)),
+                );
+            for (window, minimized) in windows {
                 follower.list(
                     &self.display_handle,
                     window,
-                    active.as_ref() == Some(window),
+                    (active.as_ref() == Some(window), minimized),
                 );
             }
         }
@@ -215,8 +225,28 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for ToplevelHandle {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        if let zwlr_foreign_toplevel_handle_v1::Request::Activate { .. } = request {
-            state.activate_toplevel(&self.0);
+        use zwlr_foreign_toplevel_handle_v1::Request;
+        match request {
+            Request::Activate { .. } if state.is_minimized(&self.0) => state.restore(&self.0),
+            Request::Activate { .. } => state.activate_toplevel(&self.0),
+            Request::SetMinimized => state.minimize(&self.0),
+            Request::UnsetMinimized => state.restore(&self.0),
+            Request::SetRectangle {
+                surface,
+                x,
+                y,
+                width,
+                height,
+            } => {
+                let slot = (width > 0 && height > 0).then(|| {
+                    (
+                        surface,
+                        Rectangle::new((x, y).into(), (width, height).into()),
+                    )
+                });
+                state.set_minimize_slot(&self.0, slot);
+            }
+            _ => {}
         }
     }
 }

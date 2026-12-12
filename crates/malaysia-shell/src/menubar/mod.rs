@@ -71,6 +71,7 @@ impl App for Bar {
             _ => shown.menus,
         });
         let arrange = self.1.clone();
+        let toplevels = self.0.toplevels;
         let clock = use_clock();
         let palette = resolved().shell;
         let (fill, ink) = if *self.0.over_full_screen.read() {
@@ -83,6 +84,10 @@ impl App for Bar {
                 let _ = requests.unbounded_send(Request::Click(shown.address.clone(), id));
             } else if let Some((arrange, layout)) = arrange.as_ref().zip(window::arrangement(&id)) {
                 arrange.arrange(layout);
+            } else if id == "minimize"
+                && let Some(toplevel) = toplevels.peek().iter().find(|toplevel| toplevel.active)
+            {
+                toplevel.minimize();
             }
         });
         let titles = menus.into_iter().enumerate().map(|(index, menu)| {

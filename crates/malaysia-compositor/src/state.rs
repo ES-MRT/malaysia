@@ -35,7 +35,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::effects::{
-    Backdrop, Badge, Clipped, Effects, Glass, Light, Lines, Name, Placement, Shadow, Title,
+    Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Name, Placement, Shadow, Title,
     round_edges,
 };
 use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
@@ -45,6 +45,7 @@ use crate::wallpaper::tint::Sample;
 use crate::wallpaper::{send_wallpaper_frames, update_wallpaper_scanout, wallpapers};
 use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
+use crate::windows::minimize::Minimized;
 use crate::windows::sheet::main_window;
 use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, stride};
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
@@ -71,6 +72,7 @@ render_elements! {
     BarTitle=CropRenderElement<RescaleRenderElement<TextureRenderElement<GlesTexture>>>,
     Rescaled=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Closing=RescaleRenderElement<TextureRenderElement<GlesTexture>>,
+    Genie=Genie,
 }
 
 pub struct Row<'a> {
@@ -84,6 +86,7 @@ pub struct Row<'a> {
     pub shell_shown: ShellShown,
     pub focused: bool,
     pub closing: &'a [Closing],
+    pub minimized: &'a [Minimized],
     pub now: Duration,
 }
 
@@ -105,12 +108,20 @@ pub fn elements(
         shell_shown,
         focused,
         closing,
+        minimized,
         now,
     } = row;
     let position = slide.map_or(current as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
     let scale = output.current_scale().fractional_scale();
+    if let Some(screen) = desktops[current].output_geometry(output) {
+        frame.extend(
+            minimized.iter().filter_map(|minimized| {
+                minimized.element(&effects.genie, layers, screen, scale, now)
+            }),
+        );
+    }
     push_shell(
         renderer,
         effects,
@@ -520,6 +531,7 @@ pub struct State {
     pub dnd_icon: Option<DndIcon>,
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
+    pub minimized: Vec<Minimized>,
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_changed: bool,
     pub global_menu: GlobalMenu,
@@ -559,6 +571,7 @@ impl State {
         self.advance_popovers(now);
         self.advance_panels(now);
         self.advance_closing(now);
+        self.advance_minimized(now);
         self.tint_windows();
         self.frame_pending = true;
         let pointer = self.seat.get_pointer().unwrap().current_location();
@@ -578,6 +591,7 @@ impl State {
                 .as_ref()
                 .is_some_and(|toplevel| self.window_for_surface(toplevel).is_some()),
             closing: &self.closing,
+            minimized: &self.minimized,
             now,
         };
         if let Backend::Drm(drm) = &mut self.backend {

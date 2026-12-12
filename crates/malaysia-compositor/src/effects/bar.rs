@@ -18,8 +18,7 @@ use super::shaded::Shaded;
 use super::{Badge, Cut, Effects, Placement, material_area, pixels, placed};
 use crate::state::Element;
 use crate::windows::frame::Window;
-
-const MINIMIZE_DISABLED: bool = true;
+use crate::workspaces::full_screen::is_full_screen;
 
 pub type Light = Shaded<18>;
 
@@ -242,7 +241,7 @@ impl Effects {
             group_hovered: pointer.hovered() || (cut.main && look.glyphs_always_shown),
             pressed: pointer.pressed_visual(),
             zoom_supported: window.resizable(),
-            fullscreen: MINIMIZE_DISABLED,
+            fullscreen: is_full_screen(window),
         };
         let mut drawn = window
             .user_data()

@@ -45,7 +45,7 @@ pub struct StripHandle {
     pub seat: WlSeat,
     pub arrange: Option<LimitlessArrangeV1>,
     layer: ZwlrLayerSurfaceV1,
-    surface: WlSurface,
+    pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
 }
 

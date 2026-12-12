@@ -35,9 +35,7 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             .iter()
             .position(|menu| is(menu, [tr!("help"), "Help"]));
         let mut items = vec![
-            MenuItem::action("minimize", tr!("minimize"))
-                .with_shortcut("Super+M")
-                .with_enabled(false),
+            MenuItem::action("minimize", tr!("minimize")).with_shortcut("Super+M"),
             arrange(Layout::Zoom, tr!("zoom"), None, None),
         ];
         items.extend(system_items());

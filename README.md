@@ -25,6 +25,9 @@ menus, or one that does not answer, shows only its name, and a dialog keeps the 
 Finder on macOS; the bar starts Fushi through D-Bus and starts it again if it ends. The Dock,
 `malaysia-shell dock`, shows Fushi, Expansion and foot when they are installed, the other open apps and the
 Trash, with a dot under each open app; a click opens the app or goes to its last used window, on any Desktop.
+A minimized window, from its yellow button, Super+M or Window ▸ Minimize, goes into the Dock with macOS's Genie
+effect and stays there as a picture of its last frame before the Trash; a click on it, or on its app, brings it
+back.
 An app whose desktop entry says `DBusActivatable=true` opens through `org.freedesktop.Application`, as GNOME and
 Plasma do, and any other through its `Exec` line; a launch that fails is written to the Dock's log. It
 draws app icons as macOS 27 does, through BarrierKit: an app that installs an Icon Composer document,
@@ -218,6 +221,7 @@ Two more files in that folder, with their defaults:
 ```toml
 # dock.domain, read when the Dock starts
 persistent-apps = ["org.malaysia.Fushi", "malaysia-expansion", "foot"]
+minimize-effect = "genie"  # or "scale", read on each minimize
 
 # keyboard.domain, followed live
 repeat-delay = 200       # milliseconds

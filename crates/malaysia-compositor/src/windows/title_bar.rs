@@ -97,7 +97,7 @@ impl State {
         if let Part::Lights(Some(kind)) = part {
             let enabled = match kind {
                 ButtonKind::Close => true,
-                ButtonKind::Minimize => false,
+                ButtonKind::Minimize => !is_full_screen(window),
                 ButtonKind::Maximize => window.resizable(),
             };
             if enabled {
@@ -156,7 +156,7 @@ impl State {
                 self.request_leave_full_screen(toplevel)
             }
             ButtonKind::Maximize => self.request_full_screen(toplevel),
-            ButtonKind::Minimize => {}
+            ButtonKind::Minimize => self.minimize(&window),
         }
     }
 

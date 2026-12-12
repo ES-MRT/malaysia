@@ -3,6 +3,7 @@ mod bar;
 mod blur;
 mod clip;
 mod corner;
+mod genie;
 mod label;
 mod lines;
 mod shaded;
@@ -36,6 +37,7 @@ pub use blur::Backdrop;
 pub use blur::glass::Glass;
 use clip::scaled_about;
 pub use clip::{Clipped, round_edges};
+pub use genie::Genie;
 pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
 pub use shadow::Shadow;
@@ -67,6 +69,7 @@ pub enum Title {
 }
 
 pub struct Effects {
+    pub genie: GlesTexProgram,
     clip: GlesTexProgram,
     lines: GlesPixelProgram,
     shadow: GlesPixelProgram,
@@ -296,6 +299,7 @@ impl Effects {
     pub fn new(renderer: &mut GlesRenderer) -> Result<Effects, GlesError> {
         let blur = blur::compile(renderer)?;
         Ok(Effects {
+            genie: genie::compile(renderer)?,
             clip: clip::compile(renderer)?,
             lines: lines::compile(renderer)?,
             shadow: shadow::compile(renderer)?,

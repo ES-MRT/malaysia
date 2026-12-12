@@ -1,6 +1,7 @@
 use bk::extension::Runtime;
 use freya_core::prelude::State;
 use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle, event_created_child};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::{
     self, ZwlrForeignToplevelHandleV1,
@@ -15,13 +16,23 @@ use crate::layer::{Followed, Shell};
 pub struct Toplevel {
     handle: ZwlrForeignToplevelHandleV1,
     pub app_id: String,
+    pub title: String,
     pub active: bool,
+    pub minimized: bool,
     pub last_active: u32,
 }
 
 impl Toplevel {
     pub fn activate(&self, seat: &WlSeat) {
         self.handle.activate(seat);
+    }
+
+    pub fn minimize(&self) {
+        self.handle.set_minimized();
+    }
+
+    pub fn set_slot(&self, surface: &WlSurface, [x, y, width, height]: [i32; 4]) {
+        self.handle.set_rectangle(surface, x, y, width, height);
     }
 }
 
@@ -47,7 +58,9 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, Shell> for Runtime {
                 toplevels.push(Toplevel {
                     handle: toplevel,
                     app_id: String::new(),
+                    title: String::new(),
                     active: false,
+                    minimized: false,
                     last_active: 0,
                 })
             });
@@ -75,9 +88,12 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, Shell> for Runtime {
             };
             match event {
                 Event::AppId { app_id } => toplevels[index].app_id = app_id,
+                Event::Title { title } => toplevels[index].title = title,
                 Event::State { state } => {
-                    let activated = (Flag::Activated as u32).to_ne_bytes();
-                    let active = state.as_chunks::<4>().0.contains(&activated);
+                    let flags = state.as_chunks::<4>().0;
+                    let active = flags.contains(&(Flag::Activated as u32).to_ne_bytes());
+                    toplevels[index].minimized =
+                        flags.contains(&(Flag::Minimized as u32).to_ne_bytes());
                     toplevels[index].active = active;
                     if active {
                         let latest = toplevels.iter().map(|known| known.last_active).max();
