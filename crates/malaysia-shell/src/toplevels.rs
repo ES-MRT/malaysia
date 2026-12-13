@@ -1,8 +1,10 @@
+use std::sync::Mutex;
+
 use bk::extension::Runtime;
 use freya_core::prelude::State;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, QueueHandle, event_created_child};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, event_created_child};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::{
     self, ZwlrForeignToplevelHandleV1,
 };
@@ -12,17 +14,25 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_m
 
 use crate::layer::{Followed, Shell};
 
+pub struct Title(Mutex<String>);
+
 #[derive(Clone, PartialEq)]
 pub struct Toplevel {
     handle: ZwlrForeignToplevelHandleV1,
     pub app_id: String,
-    pub title: String,
     pub active: bool,
     pub minimized: bool,
     pub last_active: u32,
 }
 
 impl Toplevel {
+    pub fn title(&self) -> String {
+        self.handle
+            .data::<Title>()
+            .map(|title| title.0.lock().unwrap().clone())
+            .unwrap_or_default()
+    }
+
     pub fn activate(&self, seat: &WlSeat) {
         self.handle.activate(seat);
     }
@@ -58,7 +68,6 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, Shell> for Runtime {
                 toplevels.push(Toplevel {
                     handle: toplevel,
                     app_id: String::new(),
-                    title: String::new(),
                     active: false,
                     minimized: false,
                     last_active: 0,
@@ -68,27 +77,40 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, Shell> for Runtime {
     }
 
     event_created_child!(Runtime, ZwlrForeignToplevelManagerV1, [
-        zwlr_foreign_toplevel_manager_v1::EVT_TOPLEVEL_OPCODE => (ZwlrForeignToplevelHandleV1, Shell),
+        zwlr_foreign_toplevel_manager_v1::EVT_TOPLEVEL_OPCODE => (ZwlrForeignToplevelHandleV1, Title(Mutex::new(String::new()))),
     ]);
 }
 
-impl Dispatch<ZwlrForeignToplevelHandleV1, Shell> for Runtime {
+impl Dispatch<ZwlrForeignToplevelHandleV1, Title> for Runtime {
     fn event(
         rt: &mut Self,
         handle: &ZwlrForeignToplevelHandleV1,
         event: zwlr_foreign_toplevel_handle_v1::Event,
-        _: &Shell,
+        title: &Title,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         use zwlr_foreign_toplevel_handle_v1::{Event, State as Flag};
+        if let Event::Title { title: new } = event {
+            *title.0.lock().unwrap() = new;
+            let shown = rt.extension::<Followed>().is_some_and(|followed| {
+                followed
+                    .toplevels
+                    .peek()
+                    .iter()
+                    .any(|known| known.handle == *handle && known.minimized)
+            });
+            if shown {
+                update(rt, |_| {});
+            }
+            return;
+        }
         update(rt, |toplevels| {
             let Some(index) = toplevels.iter().position(|known| known.handle == *handle) else {
                 return;
             };
             match event {
                 Event::AppId { app_id } => toplevels[index].app_id = app_id,
-                Event::Title { title } => toplevels[index].title = title,
                 Event::State { state } => {
                     let flags = state.as_chunks::<4>().0;
                     let active = flags.contains(&(Flag::Activated as u32).to_ne_bytes());

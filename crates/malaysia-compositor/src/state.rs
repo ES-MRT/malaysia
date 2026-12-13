@@ -551,6 +551,7 @@ pub struct State {
     pub wallpaper_changed: bool,
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,
+    pub toplevels_changed: bool,
     pub bar_reveal: BarReveal,
     pub pick: Option<Pick>,
 }

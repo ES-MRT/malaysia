@@ -8,7 +8,7 @@ use smithay::backend::input::{
 use smithay::desktop::WindowSurfaceType;
 use smithay::input::SeatHandler;
 use smithay::input::dnd::DnDGrab;
-use smithay::input::keyboard::{FilterResult, Keysym, ModifiersState, keysyms};
+use smithay::input::keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
 use smithay::reexports::input::event::gesture::{
     GestureEventCoordinates, GestureSwipeUpdateEvent as LibinputSwipeUpdate,
@@ -103,6 +103,12 @@ fn key_action(
 }
 
 impl State {
+    pub fn release_keys(&mut self) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        keyboard.release_source(self, KeyboardSource::Physical);
+        self.suppressed_keys.clear();
+    }
+
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
         match event {
             InputEvent::Keyboard { event, .. } => {

@@ -30,6 +30,7 @@ struct Listed {
     window: Window,
     handle: ZwlrForeignToplevelHandleV1,
     app_id: String,
+    title: String,
     states: (bool, bool),
 }
 
@@ -62,35 +63,39 @@ impl Follower {
                     window: window.clone(),
                     handle,
                     app_id: String::new(),
+                    title: String::new(),
                     states: (false, false),
                 });
                 self.listed.len() - 1
             }
         };
         let listed = &mut self.listed[index];
-        let renamed = with_states(window.toplevel().unwrap().wl_surface(), |states| {
+        let (app_id, title) = with_states(window.toplevel().unwrap().wl_surface(), |states| {
             let role = states
                 .data_map
                 .get::<XdgToplevelSurfaceData>()
                 .unwrap()
                 .lock()
                 .unwrap();
-            let app_id = role.app_id.as_deref().unwrap_or_default();
-            let renamed = listed.app_id != app_id;
-            if renamed {
-                app_id.clone_into(&mut listed.app_id);
-            }
-            renamed
+            (role.app_id.clone(), role.title.clone())
         });
+        let (app_id, title) = (app_id.unwrap_or_default(), title.unwrap_or_default());
+        let renamed = listed.app_id != app_id;
         if renamed {
-            listed.handle.app_id(listed.app_id.clone());
+            listed.handle.app_id(app_id.clone());
+            listed.app_id = app_id;
+        }
+        let retitled = listed.title != title;
+        if retitled {
+            listed.handle.title(title.clone());
+            listed.title = title;
         }
         let states_changed = listed.states != states;
         if states_changed {
             listed.states = states;
             listed.handle.state(state_bytes(states));
         }
-        if known.is_none() || renamed || states_changed {
+        if known.is_none() || renamed || retitled || states_changed {
             listed.handle.done();
         }
     }
@@ -180,6 +185,7 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ToplevelManager {
     ) {
         let manager = data_init.init(resource, ToplevelManager);
         if sibling::runs_sibling(client, handle, "malaysia-shell") {
+            state.toplevels_changed = true;
             state.toplevel_followers.push(Follower {
                 manager,
                 listed: Vec::new(),

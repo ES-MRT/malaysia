@@ -1,11 +1,15 @@
+use std::io;
+use std::os::fd::AsFd;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
+use async_io::Async;
 use bk::modifiers::ViewModifiers;
-use bk::platform::{RunError, Timers};
+use bk::platform::RunError;
 use bk::style::continuous_corner;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
+use ctappearance::watch::AppearanceWatch;
 use ctappearance::xdg;
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -25,7 +29,6 @@ use ctdesign::{
     DOCK_SEPARATOR_LENGTH as SEPARATOR_LENGTH, DOCK_SEPARATOR_SLOT as SEPARATOR_SLOT,
     DOCK_TILE_SIZE as TILE,
 };
-const TRASH_POLL: Duration = Duration::from_secs(1);
 
 pub fn run() -> Result<(), RunError> {
     let mut kept = malaysia_config::Dock::load().persistent_apps;
@@ -138,6 +141,7 @@ impl App for Dock {
             )
             .children(minimized.into_iter().map(|toplevel| {
                 MinimizedTile {
+                    title: toplevel.title(),
                     toplevel,
                     strip: self.strip.clone(),
                 }
@@ -202,6 +206,7 @@ impl Component for AppTile {
 
 #[derive(PartialEq)]
 struct MinimizedTile {
+    title: String,
     toplevel: Toplevel,
     strip: StripHandle,
 }
@@ -210,8 +215,7 @@ impl Component for MinimizedTile {
     fn render(&self) -> impl IntoElement {
         let picture = rect().width(Size::px(ICON)).height(Size::px(ICON));
         let (toplevel, seat) = (self.toplevel.clone(), self.strip.seat.clone());
-        tile(self.toplevel.title.clone(), picture, false)
-            .on_press(move |_| toplevel.activate(&seat))
+        tile(self.title.clone(), picture, false).on_press(move |_| toplevel.activate(&seat))
     }
 }
 
@@ -221,20 +225,16 @@ struct TrashTile;
 impl Component for TrashTile {
     fn render(&self) -> impl IntoElement {
         let trash = xdg::data_home().map(|data| data.join("Trash/files"));
-        let has_files = |trash: &Option<std::path::PathBuf>| {
-            trash
-                .as_ref()
-                .and_then(|trash| std::fs::read_dir(trash).ok())
-                .is_some_and(|mut entries| entries.next().is_some())
-        };
-        let full = use_state(|| has_files(&trash));
+        let full = use_state(|| trash.as_deref().is_some_and(has_files));
         let icons = use_hook(|| Rc::new([place_icon("user-trash"), place_icon("user-trash-full")]));
         use_hook(|| {
-            let trash = trash.clone();
-            Timers::get().every(TRASH_POLL, move || {
-                let mut full = full;
-                full.set_if_modified(has_files(&trash));
-            })
+            if let Some(trash) = trash.clone() {
+                spawn(async move {
+                    if let Err(error) = follow_trash(trash, full).await {
+                        eprintln!("the Trash is not followed: {error}");
+                    }
+                });
+            }
         });
         let icon = match &icons[*full.read() as usize] {
             Some(path) => Image::contents_of_file(path).size(ICON),
@@ -247,6 +247,21 @@ impl Component for TrashTile {
                 fushi.open(&[trash]);
             }
         })
+    }
+}
+
+fn has_files(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some())
+}
+
+async fn follow_trash(trash: PathBuf, mut full: State<bool>) -> io::Result<()> {
+    let mut watch = AppearanceWatch::new()?;
+    watch.watch_app_folder(&trash)?;
+    let changes = Async::new(watch.as_fd().try_clone_to_owned()?)?;
+    loop {
+        changes.readable().await?;
+        watch.drain()?;
+        full.set_if_modified(has_files(&trash));
     }
 }
 

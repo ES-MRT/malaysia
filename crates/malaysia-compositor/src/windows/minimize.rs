@@ -188,6 +188,7 @@ impl State {
             commit: CommitCounter::default(),
         });
         self.focus_top_window(SERIAL_COUNTER.next_serial());
+        self.toplevels_changed = true;
         self.needs_redraw = true;
     }
 
@@ -260,6 +261,7 @@ impl State {
             let location = (minimized.location.x, minimized.location.y.max(top));
             minimized.window.on_commit();
             self.desktops[entry].map_element(minimized.window.clone(), location, false);
+            self.toplevels_changed = true;
             if entry == self.current_desktop && !self.expansion.open {
                 self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());
             }

@@ -185,7 +185,10 @@ impl Drm {
                 return;
             };
             match event {
-                SessionEvent::PauseSession => drm.pause(),
+                SessionEvent::PauseSession => {
+                    drm.pause();
+                    state.release_keys();
+                }
                 SessionEvent::ActivateSession => {
                     if let Err(error) = drm.activate() {
                         tracing::error!(%error, "session resume failed");

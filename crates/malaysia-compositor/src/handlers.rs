@@ -86,12 +86,13 @@ impl CompositorHandler for State {
             root = parent;
         }
         if let Some(window) = self.window_for_surface(&root).cloned() {
+            self.toplevels_changed = true;
             window.on_commit();
             self.reconcile_full_screen(&window);
             self.place_new_window(&window);
             let toplevel = window.toplevel().unwrap();
             if !toplevel.is_initial_configure_sent() {
-                if !self.expansion.open {
+                if !self.expansion.open && !self.seat.get_keyboard().unwrap().is_grabbed() {
                     self.focus_window(&window, SERIAL_COUNTER.next_serial());
                 }
                 toplevel.send_configure();
@@ -158,9 +159,15 @@ impl XdgShellHandler for State {
 
     fn title_changed(&mut self, _surface: ToplevelSurface) {
         self.needs_redraw = true;
+        self.toplevels_changed = true;
+    }
+
+    fn app_id_changed(&mut self, _surface: ToplevelSurface) {
+        self.toplevels_changed = true;
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.toplevels_changed = true;
         self.capture_closing(&surface);
         self.needs_redraw = true;
         self.forget_full_screen(&surface);
@@ -310,7 +317,6 @@ impl XdgShellHandler for State {
         let focused_root = keyboard
             .current_focus()
             .map(|focus| self.root_surface(&focus));
-        // Panels that take the keyboard only if needed open menus from a pointer press, as on macOS.
         let pressed_client = self
             .pointer_press
             .as_ref()

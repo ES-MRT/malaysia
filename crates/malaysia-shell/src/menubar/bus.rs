@@ -1,5 +1,5 @@
 use std::pin::pin;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection, export};
 use freya_core::prelude::*;
@@ -17,6 +17,7 @@ const DBUSMENU: &str = "com.canonical.dbusmenu";
 const REGISTRAR: &str = "com.canonical.AppMenu.Registrar";
 const REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
 const RESTART_DELAY: Duration = Duration::from_secs(1);
+const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
 const PATIENCE: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Default, PartialEq)]
@@ -107,10 +108,12 @@ async fn keep_fushi_running(connection: zbus::Connection) -> zbus::Result<()> {
     let mut owners = bus
         .receive_name_owner_changed_with_args(&[(0, FUSHI)])
         .await?;
+    let mut delay = RESTART_DELAY;
     loop {
         if let Err(error) = bus.start_service_by_name(FUSHI.try_into()?, 0).await {
             eprintln!("Fushi did not start: {error}");
         }
+        let started = Instant::now();
         loop {
             let Some(change) = owners.next().await else {
                 return Ok(());
@@ -119,7 +122,11 @@ async fn keep_fushi_running(connection: zbus::Connection) -> zbus::Result<()> {
                 break;
             }
         }
-        async_io::Timer::after(RESTART_DELAY).await;
+        if started.elapsed() > RESTART_DELAY_LIMIT {
+            delay = RESTART_DELAY;
+        }
+        async_io::Timer::after(delay).await;
+        delay = (delay * 2).min(RESTART_DELAY_LIMIT);
     }
 }
 

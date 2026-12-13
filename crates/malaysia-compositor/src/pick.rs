@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::mpsc;
+
+use futures_channel::oneshot;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -20,15 +21,13 @@ use crate::state::{Backend, Element, State};
 const LOUPE_PIXELS: i32 = 15;
 const LOUPE_CELL: i32 = 8;
 const LOUPE_RIM: i32 = 2;
-// NSColorSampler keeps its loupe rim light in both light and dark appearance.
 const LOUPE_RIM_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(255, 255, 255, 1.0);
-// Faint enough to read the colour through, like the Mac loupe's pixel grid.
 const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(0, 0, 0, 0.15);
 
 const SUCCESS: u32 = 0;
 const CANCELLED: u32 = 1;
 
-pub type Reply = mpsc::Sender<Option<[u8; 3]>>;
+pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 
 pub struct Pick {
     reply: Reply,
@@ -40,16 +39,19 @@ struct Portal(Sender<Reply>);
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Screenshot")]
 impl Portal {
-    fn pick_color(
+    async fn pick_color(
         &self,
         _handle: OwnedObjectPath,
         _app_id: &str,
         _parent_window: &str,
         _options: HashMap<String, OwnedValue>,
     ) -> (u32, HashMap<String, OwnedValue>) {
-        let (reply, picked) = mpsc::channel();
-        let color = self.0.send(reply).ok().and_then(|()| picked.recv().ok());
-        response(color.flatten())
+        let (reply, picked) = oneshot::channel();
+        let color = match self.0.send(reply) {
+            Ok(()) => picked.await.ok().flatten(),
+            Err(_) => None,
+        };
+        response(color)
     }
 }
 

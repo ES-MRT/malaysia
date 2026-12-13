@@ -104,6 +104,7 @@ impl State {
     }
 
     pub fn send_menu(&mut self) {
+        self.toplevels_changed = true;
         let GlobalMenu {
             toplevel,
             sent,

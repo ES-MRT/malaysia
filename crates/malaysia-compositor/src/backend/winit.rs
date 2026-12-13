@@ -5,7 +5,6 @@ use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
 use smithay::desktop::{Space, layer_map_for_output};
-use smithay::input::keyboard::KeyboardSource;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
@@ -104,11 +103,7 @@ impl Winit {
                     state.loop_signal.stop();
                 }
                 WinitEvent::Input(event) => state.process_input_event(event),
-                WinitEvent::Focus(false) => {
-                    let keyboard = state.seat.get_keyboard().unwrap();
-                    keyboard.release_source(state, KeyboardSource::Physical);
-                    state.suppressed_keys.clear();
-                }
+                WinitEvent::Focus(false) => state.release_keys(),
                 _ => {}
             }
         })?;

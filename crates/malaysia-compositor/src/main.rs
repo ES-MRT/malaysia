@@ -231,6 +231,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         wallpaper_changed: false,
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
+        toplevels_changed: false,
         minimized: Vec::new(),
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
@@ -256,7 +257,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             desktop.refresh();
         }
         state.popups.cleanup();
-        state.refresh_toplevels();
+        if std::mem::take(&mut state.toplevels_changed) {
+            state.refresh_toplevels();
+        }
         state.redraw_if_needed();
         if let Err(error) = state.display_handle.flush_clients() {
             tracing::warn!(%error, "client flush failed");

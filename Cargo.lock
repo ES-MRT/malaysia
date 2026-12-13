@@ -2134,6 +2134,7 @@ dependencies = [
  "cosmic-text",
  "ctappearance",
  "ctdesign",
+ "futures-channel",
  "i18n-embed",
  "i18n-embed-fl",
  "limitless",
