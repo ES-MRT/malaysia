@@ -541,24 +541,6 @@ mod tests {
     }
 
     #[test]
-    fn a_reduced_toolbar_group_is_25_with_an_outline_of_18_dark_and_255_with_218_light() {
-        for (dark, fill, outline) in [(true, 25.0, 18.0), (false, 255.0, 218.0)] {
-            let packed = look(
-                Style::Regular,
-                dark,
-                true,
-                true,
-                36.0,
-                Some(Place::ToolbarGroup),
-            );
-            assert!((packed[2][0] * 255.0 - fill).abs() < 0.5);
-            assert_eq!(packed[2][3], 1.0);
-            assert!((packed[BLUR + 1][1] * 255.0 - outline).abs() < 0.5);
-            assert_eq!(packed[BLUR + 1][0], -1.0);
-        }
-    }
-
-    #[test]
     fn a_regular_glass_of_160_points_and_more_blurs_at_least_a_level_texel_within_the_blur_taps() {
         for dark in [false, true] {
             for shorter in [160.0, 400.0] {

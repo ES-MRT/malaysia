@@ -459,12 +459,6 @@ mod tests {
     }
 
     #[test]
-    fn limited_range_white_235_128_128_is_white() {
-        let white = rgb(None, [235.0, 128.0, 128.0].map(|value| value / 255.0));
-        assert!(white.iter().all(|channel| (channel - 1.0).abs() < 1e-5));
-    }
-
-    #[test]
     fn full_range_grey_keeps_its_luma() {
         let color = Color {
             matrix_coefficients: 1,

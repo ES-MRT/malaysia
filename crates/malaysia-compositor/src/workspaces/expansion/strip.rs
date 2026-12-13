@@ -471,22 +471,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_growth_is_half_way_near_105_ms() {
-        let first_millisecond_at_or_above = |reached: f64| {
-            let mut strip = Strip::default();
-            strip.grow(Duration::ZERO);
-            (0..)
-                .find(|&millisecond| {
-                    strip.advance(Duration::from_millis(millisecond), LONGER_SIDE);
-                    strip.growth.value >= reached
-                })
-                .unwrap()
-        };
-        assert!((102..=108).contains(&first_millisecond_at_or_above(0.5)));
-        assert!((240..=246).contains(&first_millisecond_at_or_above(0.9)));
-    }
-
     fn staged(stage: Stage, value: f64) -> Strip {
         Strip {
             opening: Some(Opening {

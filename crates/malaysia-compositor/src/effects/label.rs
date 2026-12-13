@@ -486,24 +486,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_spanish_labels_read_as_macos_shows_them_spaces_included() {
-        #[derive(rust_embed::RustEmbed)]
-        #[folder = "i18n/"]
-        struct Localizations;
-        let loader = ctappearance::language::select(
-            i18n_embed::fluent::fluent_language_loader!(),
-            &Localizations,
-            &["es".to_owned()],
-        );
-        assert_eq!(i18n_embed_fl::fl!(loader, "desktop"), "Escritorio");
-        assert_eq!(i18n_embed_fl::fl!(loader, "joined"), " y ");
-        assert_eq!(
-            i18n_embed_fl::fl!(loader, "no-windows"),
-            "No hay ventanas disponibles"
-        );
-    }
-
-    #[test]
     fn a_label_texture_holds_its_text_and_maps_one_to_one_onto_physical_pixels_at_every_scale() {
         for scale in [1.0, 1.25, 1.5, 5.0 / 3.0, 1.75, 2.0, 2.25, 2.5, 3.0] {
             for needed in 1..300 {

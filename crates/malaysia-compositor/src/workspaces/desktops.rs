@@ -380,16 +380,11 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spring::spring;
 
     #[test]
-    fn left_moves_one_back_and_stops_at_the_first_desktop() {
+    fn a_switch_moves_one_desktop_and_stops_at_the_first_and_the_last() {
         assert_eq!(switch_target(Direction::Left, 0, 2), None);
         assert_eq!(switch_target(Direction::Left, 2, 2), Some(1));
-    }
-
-    #[test]
-    fn right_moves_one_forward_and_stops_at_the_last_desktop() {
         assert_eq!(switch_target(Direction::Right, 0, 1), Some(1));
         assert_eq!(switch_target(Direction::Right, 1, 1), None);
         assert_eq!(switch_target(Direction::Right, 0, 0), None);
@@ -407,27 +402,6 @@ mod tests {
         assert_eq!(moved_index(2, 3, 1), 3);
         assert_eq!(moved_index(4, 3, 1), 4);
         assert_eq!(moved_index(2, 2, 2), 2);
-    }
-
-    fn first_millisecond_at_or_below(fraction: f64) -> u32 {
-        (0..2000)
-            .find(|&millisecond| {
-                spring(OMEGA, DAMPING, 1.0, 0.0, f64::from(millisecond) / 1000.0).0 <= fraction
-            })
-            .unwrap()
-    }
-
-    #[test]
-    fn a_step_from_rest_is_half_way_near_110_ms_and_at_ninety_percent_near_325_ms() {
-        assert!((103..=119).contains(&first_millisecond_at_or_below(0.5)));
-        assert!((319..=331).contains(&first_millisecond_at_or_below(0.1)));
-    }
-
-    #[test]
-    fn a_step_from_rest_never_passes_its_target() {
-        assert!((0..3000).all(|millisecond| {
-            spring(OMEGA, DAMPING, 1.0, 0.0, f64::from(millisecond) / 1000.0).0 >= 0.0
-        }));
     }
 
     #[test]

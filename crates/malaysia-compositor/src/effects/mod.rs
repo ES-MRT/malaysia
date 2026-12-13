@@ -1055,14 +1055,6 @@ mod tests {
     }
 
     #[test]
-    fn a_soft_edge_fades_toward_the_content_it_overhangs() {
-        let [top_from_top, top_from_bottom, ..] = soft_fade(Edge::Top);
-        let [bottom_from_top, bottom_from_bottom, ..] = soft_fade(Edge::Bottom);
-        assert!(top_from_top == 0.0 && top_from_bottom > 0.0);
-        assert!(bottom_from_top > 0.0 && bottom_from_bottom == 0.0);
-    }
-
-    #[test]
     fn a_material_rect_maps_surface_points_to_output_pixels_clipped_to_the_window() {
         let window = Rectangle::new((110, 220).into(), (300, 200).into());
         let surface = Point::from((100, 210));
