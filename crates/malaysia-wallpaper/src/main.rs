@@ -182,6 +182,31 @@ fn wallpaper_of<'a>(
         .find(|wallpaper| wallpaper.layer.wl_surface() == surface)
 }
 
+// shortcut: reads the image's top 3 %, not the band the screen's crop puts under the bar; sample the crop if they differ.
+fn top_luma(plane: &Plane<&[u8]>) -> f32 {
+    let rows = (plane.height * 3 / 100).max(1) as usize;
+    let (sum, count) = (0..rows)
+        .flat_map(|row| {
+            (0..plane.width as usize)
+                .step_by(4)
+                .map(move |x| row * plane.stride + x * 4)
+        })
+        .filter_map(|at| plane.data.get(at..at + 3))
+        .fold((0.0, 0u32), |(sum, count), rgb| {
+            let luma = 0.2126 * f32::from(rgb[0])
+                + 0.7152 * f32::from(rgb[1])
+                + 0.0722 * f32::from(rgb[2]);
+            (sum + luma / 255.0, count + 1)
+        });
+    sum / count.max(1) as f32
+}
+
+fn remember_bar_luma(plane: &Plane<&[u8]>) {
+    if let Err(error) = ctappearance::store_bar_luma(top_luma(plane)) {
+        tracing::warn!(%error, "the menu bar keeps its ink: the wallpaper state was not written");
+    }
+}
+
 fn open<T>(
     path: &Path,
     use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
@@ -197,6 +222,7 @@ fn open<T>(
             None,
         )?;
         let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
+        remember_bar_luma(&plane);
         return Ok((use_picture(Picture::Still(plane))?, None));
     }
     let raster = path.extension().is_some_and(|extension| {
@@ -222,6 +248,7 @@ fn open<T>(
             bits_per_pixel: 32,
             storage_bits_per_pixel: 32,
         };
+        remember_bar_luma(&plane);
         return Ok((use_picture(Picture::Still(plane))?, None));
     }
     let mut player = Player::open(path)?;
@@ -436,3 +463,29 @@ impl<I: Proxy> Dispatch2<I, App> for NoEvents {
 
 delegate_registry!(App);
 delegate_dispatch2!(App);
+
+#[cfg(test)]
+mod bar_luma_tests {
+    use super::*;
+
+    fn plane(data: &[u8], width: u32, height: u32) -> Plane<&[u8]> {
+        Plane {
+            data,
+            width,
+            height,
+            stride: width as usize * 4,
+            bits_per_pixel: 32,
+            storage_bits_per_pixel: 32,
+        }
+    }
+
+    #[test]
+    fn the_bar_luma_reads_only_the_top_rows() {
+        let (width, height) = (8, 100);
+        let mut data = vec![0u8; width * height * 4];
+        data[..width * 3 * 4].fill(255);
+        assert!((top_luma(&plane(&data, width as u32, height as u32)) - 1.0).abs() < 1e-3);
+        data[..width * 3 * 4].fill(0);
+        assert_eq!(top_luma(&plane(&data, width as u32, height as u32)), 0.0);
+    }
+}
