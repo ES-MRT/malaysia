@@ -8,18 +8,19 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use bk::menu::{MenuItem, pop_up};
+use bk::menu::{MenuItem, pop_up_tracking};
 use bk::platform::{RunError, Timers};
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{
-    BODY, Font, HEADLINE, MENU_DARK_INK_ABOVE, MENUBAR_HEIGHT, MENUBAR_INK_OVER_DARK,
-    MENUBAR_INK_OVER_LIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, Rgba,
+    BODY, Font, HEADLINE, MENUBAR_DARK_INK_ABOVE, MENUBAR_HEIGHT, MENUBAR_INK_OVER_DARK,
+    MENUBAR_INK_OVER_LIGHT, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP,
+    MENUBAR_TITLE_OPEN_OUTSET_X, MENUBAR_TITLE_OPEN_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_LIGHT, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
@@ -83,13 +84,16 @@ impl App for Bar {
         let toplevels = self.0.toplevels;
         let clock = use_clock();
         let palette = resolved().shell;
-        let (fill, ink) = if *self.0.over_full_screen.read() {
-            (palette.full_screen_bar, palette.full_screen_text)
+        let solid_pill = resolved().menu.bar_title_open_bg;
+        let (fill, ink, pill) = if *self.0.over_full_screen.read() {
+            let ink = palette.full_screen_text;
+            (palette.full_screen_bar, ink, MENUBAR_TITLE_OPEN_OVER_DARK)
         } else if palette.bar.a == 0.0 {
-            let ink = ink_over_wallpaper(ctappearance::load_bar_luma());
-            (palette.bar, ink.unwrap_or(palette.text))
+            let (ink, pill) = ink_over_wallpaper(ctappearance::load_bar_luma())
+                .unwrap_or((palette.text, solid_pill));
+            (palette.bar, ink, pill)
         } else {
-            (palette.bar, palette.text)
+            (palette.bar, palette.text, solid_pill)
         };
         let choose = Callback::new(move |id: String| {
             if let Ok(id) = id.parse() {
@@ -109,6 +113,7 @@ impl App for Bar {
                 items: menu.items,
                 on_choose: choose.clone(),
                 ink,
+                pill,
             }
             .into_element()
         });
@@ -120,6 +125,7 @@ impl App for Bar {
             .width(Size::fill())
             .height(Size::px(MENUBAR_HEIGHT as f32))
             .background(color(fill))
+            .padding(Gaps::new_symmetric(0.0, MENUBAR_INSET_X))
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
@@ -128,6 +134,7 @@ impl App for Bar {
                 items: system_items(),
                 on_choose: Callback::new(|_| {}),
                 ink,
+                pill,
             })
             .children(titles)
             .child(rect().width(Size::flex(1.0)))
@@ -179,11 +186,13 @@ struct Title {
     items: Vec<MenuItem>,
     on_choose: Callback<String, ()>,
     ink: Rgba,
+    pill: Rgba,
 }
 
 impl Component for Title {
     fn render(&self) -> impl IntoElement {
         let mut area = use_state(Area::default);
+        let mut open = use_state(|| false);
         let items = self.items.clone();
         let on_choose = self.on_choose.clone();
         let ink = self.ink;
@@ -194,12 +203,27 @@ impl Component for Title {
             ),
             Heading::Text(label, face) => (text(label.clone(), *face, ink).into(), label),
         };
+        // The pill overhangs the title cell, as the measured macOS 27 one does.
+        let menu = resolved().menu;
+        let pill = (*open.read()).then(|| {
+            let top = (MENUBAR_HEIGHT as f32 - menu.bar_title_open_height) / 2.0;
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .left(-MENUBAR_TITLE_OPEN_OUTSET_X)
+                        .top(top),
+                )
+                .width(Size::px(
+                    area.read().width() + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X,
+                ))
+                .height(Size::px(menu.bar_title_open_height))
+                .corner_radius(menu.bar_title_open_radius)
+                .background(color(self.pill))
+        });
         rect()
             .a11y_role(AccessibilityRole::MenuItem)
             .a11y_alt(alt)
             .height(Size::fill())
-            .padding(ITEM_PADDING)
-            .center()
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_press(move |_| {
                 if items.is_empty() {
@@ -207,17 +231,31 @@ impl Component for Title {
                 }
                 let mut title_and_gap = *area.peek();
                 title_and_gap.size.height += MENUBAR_MENU_GAP;
-                pop_up(items.clone(), title_and_gap, on_choose.clone())
+                open.set(true);
+                pop_up_tracking(items.clone(), title_and_gap, on_choose.clone(), move || {
+                    let mut open = open;
+                    if let Some(mut open) = open.try_write() {
+                        *open = false;
+                    }
+                })
             })
-            .child(heading)
+            .maybe_child(pill)
+            // Padded inside so the pill's absolute origin is the cell's own edge.
+            .child(
+                rect()
+                    .height(Size::fill())
+                    .padding(ITEM_PADDING)
+                    .center()
+                    .child(heading),
+            )
     }
 }
 
-// A clear bar (macOS 27, Reduce Transparency off) reads over the wallpaper's top.
-fn ink_over_wallpaper(luma: Option<f32>) -> Option<Rgba> {
-    luma.map(|luma| match luma > MENU_DARK_INK_ABOVE {
-        true => MENUBAR_INK_OVER_LIGHT,
-        false => MENUBAR_INK_OVER_DARK,
+// A clear bar (macOS 27, Reduce Transparency off) reads over the wallpaper's top: its ink and open-title pill.
+fn ink_over_wallpaper(luma: Option<f32>) -> Option<(Rgba, Rgba)> {
+    luma.map(|luma| match luma > MENUBAR_DARK_INK_ABOVE {
+        true => (MENUBAR_INK_OVER_LIGHT, MENUBAR_TITLE_OPEN_OVER_LIGHT),
+        false => (MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK),
     })
 }
 
@@ -227,8 +265,18 @@ mod ink_tests {
 
     #[test]
     fn a_clear_bar_takes_dark_ink_over_a_light_wallpaper_and_white_over_a_dark_one() {
-        assert_eq!(ink_over_wallpaper(Some(0.9)), Some(MENUBAR_INK_OVER_LIGHT));
-        assert_eq!(ink_over_wallpaper(Some(0.1)), Some(MENUBAR_INK_OVER_DARK));
+        let ink = |luma| ink_over_wallpaper(Some(luma)).map(|(ink, _)| ink);
+        assert_eq!(ink(0.9), Some(MENUBAR_INK_OVER_LIGHT));
+        assert_eq!(ink(0.1), Some(MENUBAR_INK_OVER_DARK));
         assert_eq!(ink_over_wallpaper(None), None);
+    }
+
+    #[test]
+    fn the_sonoma_top_keeps_white_ink_as_on_macos_27() {
+        let (ink, pill) = ink_over_wallpaper(Some(0.5178)).unwrap();
+        assert_eq!(
+            (ink, pill),
+            (MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK)
+        );
     }
 }
