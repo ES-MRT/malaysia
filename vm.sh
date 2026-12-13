@@ -12,7 +12,8 @@ up() {
 	podman machine list --format '{{.Running}}' | grep -q true || podman machine start
 	card=$(podman machine ssh "sudo modprobe vkms enable_writeback=1 enable_cursor=1 enable_overlay=1; until [ -e $VKMS ]; do sleep 0.2; done; sudo chmod 666 $VKMS; readlink -f $VKMS")
 	podman container exists "$NAME" || podman run -d --init --shm-size=1g --name "$NAME" -p 127.0.0.1:5901:5900 --device "$card" \
-		-v "$REPO":/work -v malaysia-nix:/nix -v malaysia-cache:/cache -w /work \
+		--security-opt 'unmask=/proc/*' --security-opt label=disable \
+		-v "$REPO":/work -v "$REPO/..":/src -v malaysia-nix:/nix -v malaysia-cache:/cache -w /work \
 		-e CARGO_TARGET_DIR=/cache/target -e LIBGL_ALWAYS_SOFTWARE=1 -e LIBSEAT_BACKEND=noop \
 		-e NIX_CONFIG="experimental-features = nix-command flakes" \
 		-e XDG_RUNTIME_DIR=/run/user/0 -e WAYLAND_DISPLAY=wayland-1 \
@@ -32,6 +33,8 @@ up() {
 	in_box sh -c "mkdir -p /etc/dbus-1 && grep -v /etc/dbus-1/session.conf $PROFILE/share/dbus-1/session.conf >/etc/dbus-1/session.conf"
 	in_box sh -c "command -v fc-match >/dev/null" || in_box nix profile install \
 		'nixpkgs#fontconfig^bin,out' nixpkgs#noto-fonts nixpkgs#noto-fonts-cjk-sans
+	in_box sh -c "command -v papers-thumbnailer >/dev/null" || in_box nix profile install \
+		nixpkgs#bubblewrap nixpkgs#ffmpegthumbnailer nixpkgs#papers
 	in_box sh -c "mkdir -p /etc/fonts && echo '<fontconfig><dir>$PROFILE/share/fonts</dir><include>$PROFILE/etc/fonts/conf.d</include><cachedir>/tmp/fontconfig</cachedir></fontconfig>' >/etc/fonts/fonts.conf && fc-cache -f"
 	in_box pgrep -x sway >/dev/null || podman exec -d -e DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/0/bus \
 		-e WLR_BACKENDS=headless -e WLR_RENDERER=pixman -e WLR_LIBINPUT_NO_DEVICES=1 "$NAME" \
