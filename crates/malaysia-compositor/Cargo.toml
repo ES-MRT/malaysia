@@ -10,8 +10,11 @@ calloop.workspace = true
 cosmic-text.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true
+i18n-embed = { version = "0.16", features = ["fluent-system"] }
+i18n-embed-fl = "0.10"
 limitless.workspace = true
 malaysia-config.workspace = true
+rust-embed = "8"
 smithay.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

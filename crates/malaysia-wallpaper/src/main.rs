@@ -201,9 +201,25 @@ fn top_luma(plane: &Plane<&[u8]>) -> f32 {
     sum / count.max(1) as f32
 }
 
-fn remember_bar_luma(plane: &Plane<&[u8]>) {
-    if let Err(error) = ctappearance::store_bar_luma(top_luma(plane)) {
-        tracing::warn!(%error, "the menu bar keeps its ink: the wallpaper state was not written");
+// About 256×256 opaque pixels: enough for the dominant colour, and fast on a 6K picture.
+fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
+    let step = |length: u32| (length as usize / 256).max(1);
+    (0..plane.height as usize)
+        .step_by(step(plane.height))
+        .flat_map(|row| {
+            (0..plane.width as usize)
+                .step_by(step(plane.width))
+                .map(move |x| row * plane.stride + x * 4)
+        })
+        .filter_map(|at| plane.data.get(at..at + 3))
+        .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+        .collect()
+}
+
+fn remember_wallpaper(plane: &Plane<&[u8]>) {
+    let dominant = ctappearance::backdrop::dominant_from_pixels(&sampled_rgba8(plane));
+    if let Err(error) = ctappearance::store_wallpaper_state(top_luma(plane), dominant) {
+        tracing::warn!(%error, "the menu bar ink and the window tint keep their last values: the wallpaper state was not written");
     }
 }
 
@@ -222,7 +238,7 @@ fn open<T>(
             None,
         )?;
         let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
-        remember_bar_luma(&plane);
+        remember_wallpaper(&plane);
         return Ok((use_picture(Picture::Still(plane))?, None));
     }
     let raster = path.extension().is_some_and(|extension| {
@@ -248,7 +264,7 @@ fn open<T>(
             bits_per_pixel: 32,
             storage_bits_per_pixel: 32,
         };
-        remember_bar_luma(&plane);
+        remember_wallpaper(&plane);
         return Ok((use_picture(Picture::Still(plane))?, None));
     }
     let mut player = Player::open(path)?;
@@ -288,7 +304,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 bits_per_pixel: 32,
                 storage_bits_per_pixel: 32,
             };
-            remember_bar_luma(&plain);
+            remember_wallpaper(&plain);
             (Gpu::new(Picture::Still(plain))?, None)
         }
     };
@@ -502,5 +518,14 @@ mod bar_luma_tests {
         assert!((top_luma(&plane(&data, width as u32, height as u32)) - 1.0).abs() < 1e-3);
         data[..width * 3 * 4].fill(0);
         assert_eq!(top_luma(&plane(&data, width as u32, height as u32)), 0.0);
+    }
+
+    #[test]
+    fn the_dominant_sample_is_small_and_opaque_whatever_the_picture() {
+        let (width, height) = (1024, 600);
+        let data = vec![9u8; width * height * 4];
+        let sample = sampled_rgba8(&plane(&data, width as u32, height as u32));
+        assert_eq!(sample.len() / 4, 256 * 300);
+        assert!(sample.chunks(4).all(|pixel| pixel == [9, 9, 9, 255]));
     }
 }

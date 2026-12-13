@@ -19,15 +19,12 @@ use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
 
-const ICON: f32 = 59.0;
-const TILE: f32 = 63.0;
-const HEIGHT: f32 = 79.0;
-const EDGE_GAP: f32 = 6.0;
-const END_PADDING: f32 = 8.0;
-const RADIUS: f32 = 21.0;
-const SEPARATOR_SLOT: f32 = 28.0;
-const SEPARATOR_LENGTH: f32 = 51.0;
-const DOT: f32 = 3.0;
+use ctdesign::{
+    DOCK_DOT as DOT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_END_PADDING as END_PADDING,
+    DOCK_HEIGHT as HEIGHT, DOCK_ICON as ICON, DOCK_RADIUS as RADIUS,
+    DOCK_SEPARATOR_LENGTH as SEPARATOR_LENGTH, DOCK_SEPARATOR_SLOT as SEPARATOR_SLOT,
+    DOCK_TILE_SIZE as TILE,
+};
 const TRASH_POLL: Duration = Duration::from_secs(1);
 
 pub fn run() -> Result<(), RunError> {

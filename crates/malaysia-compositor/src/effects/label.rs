@@ -1,13 +1,19 @@
 use std::cell::RefCell;
 use std::fmt::Write;
+use std::sync::{LazyLock, OnceLock};
 use std::thread::{self, JoinHandle};
 
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
     Shaping, SwashCache, Weight, Wrap,
 };
+use ctappearance::language;
 use ctappearance::traffic::button_rect;
 use ctdesign::{Font, Rgba, TITLEBAR};
+use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
+use i18n_embed::unic_langid::LanguageIdentifier;
+use i18n_embed_fl::fl;
+use rust_embed::RustEmbed;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
@@ -23,9 +29,31 @@ use crate::state::Element;
 use crate::windows::frame::Window;
 use crate::workspaces::desktops::MAX_DESKTOPS;
 
-const DESKTOP: &str = "Desktop";
-const JOINED: &str = " and ";
-const NO_WINDOWS: &str = "No Available Windows";
+// The shell's `bk::localize!` without BarrierKit: same crates, same language pick.
+#[derive(RustEmbed)]
+#[folder = "i18n/"]
+struct Localizations;
+
+static LOADER: LazyLock<FluentLanguageLoader> = LazyLock::new(|| {
+    let loader = fluent_language_loader!();
+    let requested: Vec<LanguageIdentifier> =
+        language::requested_languages(None, language::locale_languages)
+            .iter()
+            .filter_map(|tag| tag.parse().ok())
+            .collect();
+    if let Err(error) = i18n_embed::select(&loader, &Localizations, &requested) {
+        tracing::warn!(%error, "could not load the translations");
+    }
+    loader.set_use_isolating(false);
+    loader
+});
+
+macro_rules! tr {
+    ($id:literal) => {{
+        static TEXT: OnceLock<&'static str> = OnceLock::new();
+        *TEXT.get_or_init(|| fl!(LOADER, $id).leak())
+    }};
+}
 
 pub enum Name<'a> {
     Desktop(usize),
@@ -68,14 +96,14 @@ fn fit(pixels: i32, scale: f64) -> (i32, i32) {
 }
 
 fn names_desktop(text: &str, number: usize) -> bool {
-    text.strip_prefix(DESKTOP)
+    text.strip_prefix(tr!("desktop"))
         .and_then(|rest| rest.trim_start().parse().ok())
         == Some(number)
 }
 
 fn names_pair(text: &str, left: &str, right: &str) -> bool {
     text.strip_prefix(left)
-        .and_then(|rest| rest.strip_prefix(JOINED))
+        .and_then(|rest| rest.strip_prefix(tr!("joined")))
         == Some(right)
 }
 
@@ -244,7 +272,7 @@ impl Labels {
             names: Default::default(),
             title: Label::default(),
             empty: Label {
-                text: NO_WINDOWS.to_owned(),
+                text: tr!("no-windows").to_owned(),
                 ..Label::default()
             },
         }
@@ -268,7 +296,7 @@ impl Labels {
         match name {
             Name::Desktop(number) if !names_desktop(&label.text, number) => {
                 label.text.clear();
-                let _ = write!(label.text, "{DESKTOP} {number}");
+                let _ = write!(label.text, "{} {number}", tr!("desktop"));
                 label.made_for = None;
             }
             Name::Desktop(_) => {}
@@ -277,7 +305,7 @@ impl Labels {
                 with_text(right, app_name, |right| {
                     if !names_pair(&label.text, left, right) {
                         label.text.clear();
-                        let _ = write!(label.text, "{left}{JOINED}{right}");
+                        let _ = write!(label.text, "{left}{}{right}", tr!("joined"));
                         label.made_for = None;
                     }
                 })
@@ -487,6 +515,16 @@ impl Effects {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_spanish_labels_read_as_macos_shows_them_spaces_included() {
+        let loader = fluent_language_loader!();
+        i18n_embed::select(&loader, &Localizations, &["es".parse().unwrap()]).unwrap();
+        loader.set_use_isolating(false);
+        assert_eq!(fl!(loader, "desktop"), "Escritorio");
+        assert_eq!(fl!(loader, "joined"), " y ");
+        assert_eq!(fl!(loader, "no-windows"), "No hay ventanas disponibles");
+    }
 
     #[test]
     fn a_label_texture_holds_its_text_and_maps_one_to_one_onto_physical_pixels_at_every_scale() {
