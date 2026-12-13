@@ -276,7 +276,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args_os()
         .nth(1)
         .ok_or("usage: malaysia-wallpaper <image.heic | image.png | image.jpg | video>")?;
-    let (gpu, video) = open(Path::new(&path), Gpu::new)?;
+    let (gpu, video) = match open(Path::new(&path), Gpu::new) {
+        Ok(opened) => opened,
+        Err(error) => {
+            tracing::warn!(?path, %error, "the wallpaper is not shown; a plain fill stands in");
+            let plain = Plane {
+                data: &[0, 0, 0, 255][..],
+                width: 1,
+                height: 1,
+                stride: 4,
+                bits_per_pixel: 32,
+                storage_bits_per_pixel: 32,
+            };
+            remember_bar_luma(&plain);
+            (Gpu::new(Picture::Still(plain))?, None)
+        }
+    };
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
