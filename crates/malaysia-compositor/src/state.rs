@@ -23,7 +23,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::ClientData;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::render_elements;
-use smithay::utils::{IsAlive, Logical, Physical, Point, Rectangle, Size};
+use smithay::utils::{IsAlive, Logical, Physical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, SurfaceData};
 use smithay::wayland::dmabuf::DmabufState;
 use smithay::wayland::selection::data_device::DataDeviceState;
@@ -537,6 +537,8 @@ pub struct State {
     pub seat: Seat<State>,
     pub needs_redraw: bool,
     pub popovers_unsettled: bool,
+    pub pointer_press: Option<(Serial, WlSurface)>,
+    pub popup_return_focus: Option<(WlSurface, Option<WlSurface>)>,
     pub frame_pending: bool,
     pub suppressed_keys: Vec<Keycode>,
     pub cursor_status: CursorImageStatus,

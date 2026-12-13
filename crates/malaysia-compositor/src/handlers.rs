@@ -91,6 +91,9 @@ impl CompositorHandler for State {
             self.place_new_window(&window);
             let toplevel = window.toplevel().unwrap();
             if !toplevel.is_initial_configure_sent() {
+                if !self.expansion.open {
+                    self.focus_window(&window, SERIAL_COUNTER.next_serial());
+                }
                 toplevel.send_configure();
             }
             self.anchor_resized(&window);
@@ -146,10 +149,7 @@ impl XdgShellHandler for State {
         let bounds = self.work_area().map(|area| area.size);
         surface.with_pending_state(|state| state.bounds = bounds);
         let window = Window::new(surface);
-        self.desktops[self.current_desktop].map_element(window.clone(), (0, 0), false);
-        if !self.expansion.open {
-            self.focus_window(&window, SERIAL_COUNTER.next_serial());
-        }
+        self.desktops[self.current_desktop].map_element(window, (0, 0), false);
     }
 
     fn parent_changed(&mut self, _surface: ToplevelSurface) {
@@ -262,6 +262,17 @@ impl XdgShellHandler for State {
             keyboard.set_focus(self, Some(parent), SERIAL_COUNTER.next_serial());
         }
         self.popups.cleanup();
+        if let Some((root, _)) = &self.popup_return_focus
+            && (!root.alive() || PopupManager::popups_for_surface(root).next().is_none())
+        {
+            let (_, previous) = self.popup_return_focus.take().unwrap();
+            keyboard.unset_grab(self);
+            keyboard.set_focus(
+                self,
+                previous.filter(IsAlive::alive),
+                SERIAL_COUNTER.next_serial(),
+            );
+        }
         let pointer = self.seat.get_pointer().unwrap();
         if pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<State>>()) == Some(true) {
             self.move_pointer(pointer.current_location(), InputTime::now());
@@ -299,9 +310,17 @@ impl XdgShellHandler for State {
         let focused_root = keyboard
             .current_focus()
             .map(|focus| self.root_surface(&focus));
+        // Panels that take the keyboard only if needed open menus from a pointer press, as on macOS.
+        let pressed_client = self
+            .pointer_press
+            .as_ref()
+            .filter(|(press, _)| *press == serial)
+            .and_then(|(_, focus)| focus.client());
         let kind = PopupKind::Xdg(surface.clone());
         let Some(root) = find_popup_root_surface(&kind).ok().filter(|root| {
-            self.window_for_surface(root).is_some() && focused_root.as_ref() == Some(root)
+            self.window_for_surface(root).is_some()
+                && (focused_root.as_ref() == Some(root)
+                    || pressed_client.is_some() && pressed_client == root.client())
                 || self.shell_layer(root).is_some()
         }) else {
             surface.send_popup_done();
@@ -310,6 +329,8 @@ impl XdgShellHandler for State {
         let keyboardless_layer = self
             .shell_layer(&root)
             .is_some_and(|layer| !layer.can_receive_keyboard_focus());
+        let return_focus = (focused_root.as_ref() != Some(&root))
+            .then(|| (root.clone(), keyboard.current_focus()));
         let Ok(mut grab) = self.popups.grab_popup(root, kind, &self.seat, serial) else {
             return;
         };
@@ -324,6 +345,9 @@ impl XdgShellHandler for State {
         }
         pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
         if !keyboardless_layer {
+            if self.popup_return_focus.is_none() {
+                self.popup_return_focus = return_focus;
+            }
             keyboard.set_focus(self, grab.current_grab(), serial);
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }

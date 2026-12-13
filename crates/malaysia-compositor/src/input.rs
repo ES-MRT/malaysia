@@ -280,6 +280,9 @@ impl State {
                     },
                 );
                 pointer.frame(self);
+                if state == ButtonState::Pressed {
+                    self.pointer_press = pointer.current_focus().map(|focus| (serial, focus));
+                }
                 if event.button() == Some(MouseButton::Left) {
                     if state == ButtonState::Released {
                         self.release_lights();

@@ -219,6 +219,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         popups: PopupManager::default(),
         needs_redraw: true,
         popovers_unsettled: false,
+        pointer_press: None,
+        popup_return_focus: None,
         frame_pending: false,
         suppressed_keys: Vec::new(),
         cursor_status: CursorImageStatus::default_named(),
