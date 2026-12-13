@@ -30,7 +30,7 @@ use sctk::{delegate_dispatch2, delegate_registry, registry_handlers};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
-use crate::gpu::{Gpu, Picture};
+use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 
@@ -201,7 +201,6 @@ fn top_luma(plane: &Plane<&[u8]>) -> f32 {
     sum / count.max(1) as f32
 }
 
-// About 256×256 opaque pixels: enough for the dominant colour, and fast on a 6K picture.
 fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
     let step = |length: u32| (length as usize / 256).max(1);
     (0..plane.height as usize)
@@ -232,14 +231,13 @@ fn open<T>(
     });
     if still {
         let context = HeifContext::read_from_file(&path.to_string_lossy())?;
-        let image = LibHeif::new().decode(
-            &context.primary_image_handle()?,
-            ColorSpace::Rgb(RgbChroma::Rgba),
-            None,
-        )?;
+        let handle = context.primary_image_handle()?;
+        Limits::default().reserve(u64::from(handle.width()) * u64::from(handle.height()) * 4)?;
+        let image = LibHeif::new().decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)?;
         let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
+        let shown = use_picture(Picture::Still(&plane))?;
         remember_wallpaper(&plane);
-        return Ok((use_picture(Picture::Still(plane))?, None));
+        return Ok((shown, None));
     }
     let raster = path.extension().is_some_and(|extension| {
         ["png", "jpg", "jpeg"]
@@ -264,8 +262,9 @@ fn open<T>(
             bits_per_pixel: 32,
             storage_bits_per_pixel: 32,
         };
+        let shown = use_picture(Picture::Still(&plane))?;
         remember_wallpaper(&plane);
-        return Ok((use_picture(Picture::Still(plane))?, None));
+        return Ok((shown, None));
     }
     let mut player = Player::open(path)?;
     let first = player.next_frame()?.ok_or("the video has no frame")?;
@@ -277,10 +276,20 @@ fn open<T>(
         }
         None => (first, None),
     };
+    let frame = frame.into_cpu()?;
     let shown = use_picture(Picture::Video {
-        frame: &frame.into_cpu()?,
+        frame: &frame,
         color,
     })?;
+    let (rgba, width, height) = video_rgba(&frame, color);
+    remember_wallpaper(&Plane {
+        data: rgba.as_slice(),
+        width,
+        height,
+        stride: width as usize * 4,
+        bits_per_pixel: 32,
+        storage_bits_per_pixel: 32,
+    });
     Ok((shown, video))
 }
 
@@ -304,8 +313,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 bits_per_pixel: 32,
                 storage_bits_per_pixel: 32,
             };
+            let gpu = Gpu::new(Picture::Still(&plain))?;
             remember_wallpaper(&plain);
-            (Gpu::new(Picture::Still(plain))?, None)
+            (gpu, None)
         }
     };
     let connection = Connection::connect_to_env()?;

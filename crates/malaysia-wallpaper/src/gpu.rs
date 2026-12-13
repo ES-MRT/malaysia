@@ -12,7 +12,7 @@ use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, Wayland
 use crate::fill::uv_window;
 
 pub enum Picture<'a> {
-    Still(Plane<&'a [u8]>),
+    Still(&'a Plane<&'a [u8]>),
     Video {
         frame: &'a RawFrame,
         color: Option<Color>,
@@ -272,6 +272,40 @@ fn ready<T>(future: impl Future<Output = T>) -> Option<T> {
     }
 }
 
+pub fn video_rgba(frame: &RawFrame, color: Option<Color>) -> (Vec<u8>, u32, u32) {
+    let step = (frame.width.max(frame.height) / 256).max(1);
+    let (stride, matrix) = (frame.stride as usize, yuv_to_rgb(color));
+    let chroma = stride * frame.height as usize;
+    let byte = |at: usize| f32::from(frame.data.get(at).copied().unwrap_or(0)) / 255.0;
+    let rgba = (0..frame.height as usize)
+        .step_by(step as usize)
+        .flat_map(|row| {
+            (0..frame.width as usize)
+                .step_by(step as usize)
+                .map(move |x| (row, x))
+        })
+        .flat_map(|(row, x)| {
+            let uv = chroma + row / 2 * stride + x / 2 * 2;
+            let yuv = [byte(row * stride + x), byte(uv), byte(uv + 1), 1.0];
+            let channel = |row: [f32; 4]| {
+                let value: f32 = row
+                    .iter()
+                    .zip(yuv)
+                    .map(|(weight, value)| weight * value)
+                    .sum();
+                (value.clamp(0.0, 1.0) * 255.0).round() as u8
+            };
+            let [r, g, b] = matrix.map(channel);
+            [r, g, b, 255]
+        })
+        .collect();
+    (
+        rgba,
+        frame.width.div_ceil(step),
+        frame.height.div_ceil(step),
+    )
+}
+
 fn yuv_to_rgb(color: Option<Color>) -> [[f32; 4]; 3] {
     let (kr, kb) = match color.map(|color| color.matrix_coefficients) {
         Some(5 | 6) => (0.299, 0.114),
@@ -416,9 +450,9 @@ fn bind_group(
 
 #[cfg(test)]
 mod tests {
-    use ferricast_player::Color;
+    use ferricast_player::{Color, PixelFormat, RawFrame};
 
-    use super::yuv_to_rgb;
+    use super::{video_rgba, yuv_to_rgb};
 
     fn rgb(color: Option<Color>, yuv: [f32; 3]) -> [f32; 3] {
         yuv_to_rgb(color).map(|row| row[0] * yuv[0] + row[1] * yuv[1] + row[2] * yuv[2] + row[3])
@@ -438,5 +472,18 @@ mod tests {
         };
         let grey = rgb(Some(color), [0.4, 128.0 / 255.0, 128.0 / 255.0]);
         assert!(grey.iter().all(|channel| (channel - 0.4).abs() < 1e-5));
+    }
+
+    #[test]
+    fn a_limited_range_white_video_frame_samples_as_opaque_white() {
+        let frame = RawFrame {
+            width: 2,
+            height: 2,
+            stride: 2,
+            format: PixelFormat::Nv12,
+            data: vec![235, 235, 235, 235, 128, 128].into(),
+            timestamp_us: 0,
+        };
+        assert_eq!(video_rgba(&frame, None), (vec![255; 16], 2, 2));
     }
 }
