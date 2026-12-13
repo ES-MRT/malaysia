@@ -40,6 +40,7 @@ use crate::effects::{
     round_edges,
 };
 use crate::layers::{BarReveal, ShellShown, bar_alpha, push_desktop, push_shell};
+use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
 use crate::wallpaper::tint::Sample;
@@ -74,6 +75,7 @@ render_elements! {
     Rescaled=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Closing=RescaleRenderElement<TextureRenderElement<GlesTexture>>,
     Genie=Genie,
+    Loupe=TextureRenderElement<GlesTexture>,
 }
 
 pub struct Row<'a> {
@@ -89,15 +91,17 @@ pub struct Row<'a> {
     pub closing: &'a [Closing],
     pub minimized: &'a [Minimized],
     pub now: Duration,
+    pub pick: Option<&'a mut Pick>,
 }
 
 pub fn elements(
     renderer: &mut GlesRenderer,
     effects: &Effects,
-    row: Row,
+    mut row: Row,
     output: &Output,
     frame: &mut Vec<Element>,
 ) {
+    let pick = row.pick.take();
     let Row {
         desktops,
         current,
@@ -111,6 +115,7 @@ pub fn elements(
         closing,
         minimized,
         now,
+        ..
     } = row;
     let position = slide.map_or(current as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
@@ -327,6 +332,9 @@ pub fn elements(
             frame,
         );
     }
+    if let Some(pick) = pick {
+        pick.push_loupe(renderer, pointer, output, frame);
+    }
 }
 
 fn split_name<'a>(left: &'a Window, right: &'a Window) -> Name<'a> {
@@ -542,6 +550,7 @@ pub struct State {
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,
     pub bar_reveal: BarReveal,
+    pub pick: Option<Pick>,
 }
 
 #[derive(Default)]
@@ -598,8 +607,11 @@ impl State {
             closing: &self.closing,
             minimized: &self.minimized,
             now,
+            pick: self.pick.as_mut(),
         };
-        if let Backend::Drm(drm) = &mut self.backend {
+        if let Backend::Drm(drm) = &mut self.backend
+            && row.pick.is_none()
+        {
             drm.push_cursor(
                 &self.output,
                 &self.cursor_status,

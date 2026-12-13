@@ -451,7 +451,9 @@ impl SeatHandler for State {
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
-        if let Backend::Winit(winit) = &self.backend {
+        if let Backend::Winit(winit) = &self.backend
+            && self.pick.is_none()
+        {
             winit.show_cursor(&image);
         }
         self.cursor_status = image;

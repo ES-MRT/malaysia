@@ -4,6 +4,7 @@ mod effects;
 mod handlers;
 mod input;
 mod layers;
+mod pick;
 mod protocols;
 mod spring;
 mod state;
@@ -26,6 +27,7 @@ use smithay::backend::renderer::ImportDma;
 use smithay::desktop::{PopupManager, Space};
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{SeatState, keyboard::XkbConfig};
+use smithay::reexports::calloop::channel;
 use smithay::reexports::calloop::signals::{Signal, Signals};
 use smithay::reexports::calloop::{EventLoop, Interest, Mode, PostAction, generic::Generic};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities;
@@ -230,11 +232,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimized: Vec::new(),
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
+        pick: None,
     };
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");
     }
     state.restyle();
+    let (picks, pick_requests) = channel::channel();
+    state
+        .loop_handle
+        .insert_source(pick_requests, |event, _, state| {
+            if let channel::Event::Msg(reply) = event {
+                state.start_pick(reply);
+            }
+        })?;
+    let _pick_portal = pick::serve(picks)
+        .inspect_err(|error| tracing::warn!(%error, "no color picking portal"))
+        .ok();
     event_loop.run(None, &mut state, |state| {
         for desktop in &mut state.desktops {
             desktop.refresh();

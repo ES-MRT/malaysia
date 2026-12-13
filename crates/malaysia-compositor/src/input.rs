@@ -50,6 +50,7 @@ enum KeyAction {
     ToggleFullScreen,
     Split(Direction),
     CancelDrag,
+    CancelPick,
 }
 
 fn key_action(
@@ -132,9 +133,10 @@ impl State {
                                     None => FilterResult::Forward,
                                 };
                             }
-                            let action = if handle.modified_sym().raw() == keysyms::KEY_Escape
-                                && state.dragging()
-                            {
+                            let escape = handle.modified_sym().raw() == keysyms::KEY_Escape;
+                            let action = if escape && state.pick.is_some() {
+                                Some(KeyAction::CancelPick)
+                            } else if escape && state.dragging() {
                                 Some(KeyAction::CancelDrag)
                             } else {
                                 key_action(
@@ -201,6 +203,7 @@ impl State {
                         let pointer = self.seat.get_pointer().unwrap();
                         pointer.unset_grab(self, serial, event.time());
                     }
+                    Some(KeyAction::CancelPick) => self.finish_pick(false),
                     None => {}
                 }
             }
@@ -218,6 +221,12 @@ impl State {
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
+                if self.pick.is_some() {
+                    if event.state() == ButtonState::Released {
+                        self.finish_pick(true);
+                    }
+                    return;
+                }
                 let pointer = self.seat.get_pointer().unwrap();
                 let serial = SERIAL_COUNTER.next_serial();
                 let state = event.state();
@@ -404,7 +413,7 @@ impl State {
     }
 
     pub fn move_pointer(&mut self, location: Point<f64, Logical>, time: InputTime) {
-        let under = self.surface_under(location);
+        let under = self.surface_under(location).filter(|_| self.pick.is_none());
         let pointer = self.seat.get_pointer().unwrap();
         pointer.motion(
             self,
@@ -423,7 +432,7 @@ impl State {
         if let Backend::Drm(_) = self.backend {
             self.needs_redraw = true;
         }
-        self.needs_redraw |= self.dnd_icon.is_some();
+        self.needs_redraw |= self.dnd_icon.is_some() || self.pick.is_some();
         self.track_bar(location);
     }
 

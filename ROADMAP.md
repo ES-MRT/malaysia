@@ -112,6 +112,7 @@ and nested.
 | 86 | Minimize into the Dock, BarrierKit `fa156be` | Genie or Scale in 500 ms; a tile before the Trash restores it. | done |
 | 87 | Trash empty or full | The Trash icon follows `$XDG_DATA_HOME/Trash/files`. | done |
 | 88 | Audit of steps 61–87 | A restored window returns to its own Desktop; minimize releases popup grabs and skips a window with a sheet; Dock thumbnails follow the Dock; the Dock plate fades and follows dark/light; oversized wallpapers are refused. Seen in the box: Genie out and back from the tile. | done |
+| 89 | Portal Screenshot `PickColor` in the compositor | A loupe follows the pointer; a click gives BarrierKit's Colors panel the exact pixel, Escape cancels. | done |
 
 ## Next
 
@@ -431,6 +432,8 @@ and nested.
   CPU. A lost GPU device ends the client and nothing restarts it.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
+- Color picking: no `Screenshot` method; the loupe is square, samples one
+  display and sets nearest filtering on every upscaled texture while it is open.
 - `limitless_focus_v1`'s `desktop` and `glass` events are not sent.
   `limitless_window_style_v1` versions beyond 3 are not served.
 

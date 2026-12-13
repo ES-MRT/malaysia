@@ -15,7 +15,7 @@ a Wayland client.
 
 | Program | Role |
 |---|---|
-| `malaysia-compositor` | Runs directly on DRM/KMS (libseat, udev, libinput) or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion and the effects below. |
+| `malaysia-compositor` | Runs directly on DRM/KMS (libseat, udev, libinput) or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion, the effects below and the color picking portal. |
 | `malaysia-expansion` | Opens or closes Expansion, Malaysia's Mission Control, through `limitless_expansion_v1`. Installed with a desktop entry and the icon `org.malaysia.Expansion`. |
 | `malaysia-shell menubar` | The global menu bar: the focused app's menus and the clock. Serves `com.canonical.AppMenu.Registrar`. Starts Fushi through D-Bus and restarts it when it ends. |
 | `malaysia-shell dock` | The Dock: pinned and open apps, minimized windows and the Trash (`user-trash` or `user-trash-full` from the GTK icon theme). Opens an app through `org.freedesktop.Application` when its entry says `DBusActivatable=true`, otherwise through `Exec`; failures go to its log. Draws an app's Icon Composer document (`icons/hicolor/scalable/apps/<Icon>.icon`) per icon style, or its SVG. |
@@ -244,6 +244,12 @@ The portal backend is `org.freedesktop.impl.portal.Wallpaper`, named
 `malaysia.portal` and `malaysia-portals.conf`, which keeps gtk for every
 other portal. The first request shows the portal's access dialog, which needs
 `xdg-permission-store` and the gtk Access backend.
+
+The compositor serves `org.freedesktop.impl.portal.Screenshot` `PickColor` as
+`org.freedesktop.impl.portal.desktop.malaysia.compositor`
+(`malaysia-compositor.portal`), on the session bus it finds at start. A loupe
+magnifies the pixels under the pointer; a click picks the middle one and
+Escape cancels.
 
 ### Requirements on a real machine
 
