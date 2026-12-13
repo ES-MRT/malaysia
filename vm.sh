@@ -33,8 +33,12 @@ up() {
 	in_box sh -c "mkdir -p /etc/dbus-1 && grep -v /etc/dbus-1/session.conf $PROFILE/share/dbus-1/session.conf >/etc/dbus-1/session.conf"
 	in_box sh -c "command -v fc-match >/dev/null" || in_box nix profile install \
 		'nixpkgs#fontconfig^bin,out' nixpkgs#noto-fonts nixpkgs#noto-fonts-cjk-sans
-	in_box sh -c "command -v papers-thumbnailer >/dev/null" || in_box nix profile install \
-		nixpkgs#bubblewrap nixpkgs#ffmpegthumbnailer nixpkgs#papers
+	in_box sh -c "command -v bwrap >/dev/null" || in_box nix profile install \
+		nixpkgs#bubblewrap nixpkgs#ffmpegthumbnailer
+	in_box sh -c "test -x /root/.local/bin/bk-thumbnailer" || in_box nix develop /src/barrierkit -c sh -c 'cd /src/barrierkit &&
+		cargo build --release -p simple --features thumbnailing &&
+		install -Dm755 /cache/target/release/bk-thumbnailer /root/.local/bin/bk-thumbnailer && mkdir -p /root/.local/share/thumbnailers &&
+		sed "s|bk-thumbnailer|/root/.local/bin/bk-thumbnailer|g" crates/simple/data/bk-thumbnailer.thumbnailer >/root/.local/share/thumbnailers/bk-thumbnailer.thumbnailer'
 	in_box sh -c "mkdir -p /etc/fonts && echo '<fontconfig><dir>$PROFILE/share/fonts</dir><include>$PROFILE/etc/fonts/conf.d</include><cachedir>/tmp/fontconfig</cachedir></fontconfig>' >/etc/fonts/fonts.conf && fc-cache -f"
 	in_box pgrep -x sway >/dev/null || podman exec -d -e DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/0/bus \
 		-e WLR_BACKENDS=headless -e WLR_RENDERER=pixman -e WLR_LIBINPUT_NO_DEVICES=1 "$NAME" \
