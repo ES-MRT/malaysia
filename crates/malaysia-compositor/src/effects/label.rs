@@ -29,7 +29,6 @@ use crate::state::Element;
 use crate::windows::frame::Window;
 use crate::workspaces::desktops::MAX_DESKTOPS;
 
-// The shell's `bk::localize!` without BarrierKit: same crates, same language pick.
 #[derive(RustEmbed)]
 #[folder = "i18n/"]
 struct Localizations;

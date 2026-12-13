@@ -210,7 +210,6 @@ impl RenderElement<GlesRenderer> for Magnified {
         _opaque_regions: &[Rectangle<i32, Physical>],
         _cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
-        // GLES takes the filter from the renderer at each draw, so only this draw is Nearest.
         frame
             .renderer()
             .as_mut()

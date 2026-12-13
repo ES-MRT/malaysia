@@ -39,7 +39,6 @@ impl Component for Title {
             ),
             Heading::Text(label, face) => (text(label.clone(), *face, ink).into(), label),
         };
-        // The pill overhangs the title cell, as the measured macOS 27 one does.
         let menu = resolved().menu;
         let pill = (*open.read()).then(|| {
             let top = (MENUBAR_HEIGHT as f32 - menu.bar_title_open_height) / 2.0;
@@ -76,7 +75,6 @@ impl Component for Title {
                 })
             })
             .maybe_child(pill)
-            // Padded inside so the pill's absolute origin is the cell's own edge.
             .child(
                 rect()
                     .height(Size::fill())
