@@ -1,6 +1,6 @@
 use std::io;
 use std::os::fd::AsFd;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use async_io::Async;
@@ -9,8 +9,8 @@ use bk::platform::RunError;
 use bk::style::continuous_corner;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
+use bk::trash::{has_items, trash_directory};
 use ctappearance::watch::AppearanceWatch;
-use ctappearance::xdg;
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Direction, Gaps, Size};
@@ -224,8 +224,8 @@ struct TrashTile;
 
 impl Component for TrashTile {
     fn render(&self) -> impl IntoElement {
-        let trash = xdg::data_home().map(|data| data.join("Trash/files"));
-        let full = use_state(|| trash.as_deref().is_some_and(has_files));
+        let trash = trash_directory();
+        let full = use_state(|| trash.as_deref().is_some_and(has_items));
         let icons =
             use_hook(|| Rc::new([themed_icon("user-trash"), themed_icon("user-trash-full")]));
         use_hook(|| {
@@ -251,10 +251,6 @@ impl Component for TrashTile {
     }
 }
 
-fn has_files(folder: &Path) -> bool {
-    std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some())
-}
-
 async fn follow_trash(trash: PathBuf, mut full: State<bool>) -> io::Result<()> {
     let mut watch = AppearanceWatch::new()?;
     watch.watch_app_folder(&trash)?;
@@ -262,7 +258,7 @@ async fn follow_trash(trash: PathBuf, mut full: State<bool>) -> io::Result<()> {
     loop {
         changes.readable().await?;
         watch.drain()?;
-        full.set_if_modified(has_files(&trash));
+        full.set_if_modified(has_items(&trash));
     }
 }
 
