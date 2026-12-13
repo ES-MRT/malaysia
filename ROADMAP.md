@@ -488,7 +488,7 @@ scale, on a rotated output, or in the NixOS machine check.
   reads #818184 where macOS gives #818181. The Dock's shadow, and whether
   macOS blurs under the plate, are not measured.
 - Dock (steps 68, 80, 86): light, more apps than fit the width, the log of a
-  failed `Exec`.
+  failed `Exec`, an `Exec` with a spaced file name on screen.
 - Key repeat (step 71) on a real keyboard.
 - Wallpaper (steps 45, 46, 85): a decode error mid-video, a wallpaper client
   that resizes, more than one display.

@@ -1,51 +1,46 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use bk::extension::connection;
+use ctappearance::desktop_entry::DesktopEntry;
+use ctappearance::icon_theme::{self, Icons};
 use ctappearance::{file_uri, language, xdg};
-use freya_core::prelude::Bytes;
 use zbus::zvariant::Value;
 
 pub const FUSHI: &str = "org.malaysia.Fushi";
 const APPLICATION: &str = "org.freedesktop.Application";
-const ICON_SIZES: [&str; 6] = [
-    "scalable", "512x512", "256x256", "128x128", "64x64", "48x48",
-];
+const ICON_PIXELS: u32 = 256;
 
 #[derive(Clone)]
 pub struct App {
     pub name: String,
     id: String,
-    icon: Option<String>,
-    exec: String,
-    dbus_activatable: bool,
+    entry: DesktopEntry,
 }
 
 impl App {
     pub fn find(id: &str) -> Option<App> {
         let file = format!("applications/{id}.desktop");
-        let entry = data_dirs().find_map(|dir| std::fs::read_to_string(dir.join(&file)).ok())?;
-        let name = language::requested_languages(None, language::locale_languages)
-            .iter()
-            .flat_map(|tag| name_locales(tag))
-            .find_map(|locale| value(&entry, &format!("Name[{locale}]")))
-            .or_else(|| value(&entry, "Name"))?;
+        let (path, text) = data_dirs().find_map(|dir| {
+            let path = dir.join(&file);
+            std::fs::read_to_string(&path).ok().map(|text| (path, text))
+        })?;
+        let languages = language::requested_languages(None, language::locale_languages);
+        let entry = DesktopEntry::parse(format!("{id}.desktop"), path, &text, &languages)?;
         Some(App {
-            name: name.to_owned(),
+            name: entry.name.clone(),
             id: id.to_owned(),
-            icon: value(&entry, "Icon").map(str::to_owned),
-            exec: value(&entry, "Exec")?.replace(r"\\", r"\"),
-            dbus_activatable: value(&entry, "DBusActivatable") == Some("true"),
+            entry,
         })
     }
 
-    pub fn icon(&self) -> Option<Bytes> {
-        themed_icon(self.icon.as_deref()?)
+    pub fn icon(&self) -> Option<PathBuf> {
+        themed_icon(self.entry.icon.as_deref()?)
     }
 
     pub fn icon_document(&self) -> Option<PathBuf> {
-        let name = self.icon.as_deref()?;
+        let name = self.entry.icon.as_deref()?;
         data_dirs()
             .map(|dir| dir.join(format!("icons/hicolor/scalable/apps/{name}.icon")))
             .find(|path| path.join("icon.json").is_file())
@@ -55,6 +50,7 @@ impl App {
         let (app, files) = (self.clone(), files.to_vec());
         std::thread::spawn(move || {
             let bus = app
+                .entry
                 .dbus_activatable
                 .then(|| async_io::block_on(connection()).ok())
                 .flatten();
@@ -97,23 +93,17 @@ impl App {
     }
 
     fn execute(&self, files: &[PathBuf]) {
-        let exited = Command::new("sh")
-            .args(["-c", &command_line(&self.exec), "sh"])
-            .args(files)
-            .status();
-        match exited {
-            Ok(status) if !status.success() => {
-                eprintln!("{} ({}) ended with {status}", self.name, self.exec)
+        for argv in self.entry.command_lines(files) {
+            let exited = Command::new(&argv[0]).args(&argv[1..]).status();
+            match exited {
+                Ok(status) if !status.success() => {
+                    eprintln!("{} ({}) ended with {status}", self.name, self.entry.exec)
+                }
+                Ok(_) => {}
+                Err(error) => eprintln!("{} did not open: {error}", self.name),
             }
-            Ok(_) => {}
-            Err(error) => eprintln!("{} did not open: {error}", self.name),
         }
     }
-}
-
-fn name_locales(tag: &str) -> [String; 2] {
-    let language = tag.split(['-', '_']).next().unwrap_or(tag);
-    [tag.replace('-', "_"), language.to_owned()]
 }
 
 fn object_path(id: &str) -> String {
@@ -124,92 +114,14 @@ fn data_dirs() -> impl Iterator<Item = PathBuf> {
     xdg::data_home().into_iter().chain(xdg::data_dirs())
 }
 
-fn value<'a>(entry: &'a str, key: &str) -> Option<&'a str> {
-    group_value(entry, "[Desktop Entry]", key)
-}
-
-fn group_value<'a>(text: &'a str, group: &str, key: &str) -> Option<&'a str> {
-    text.lines()
-        .skip_while(|line| *line != group)
-        .skip(1)
-        .take_while(|line| !line.starts_with('['))
-        .filter_map(|line| line.split_once('='))
-        .find(|(name, _)| name.trim_end() == key)
-        .map(|(_, value)| value.trim())
-}
-
-fn themed_icon(name: &str) -> Option<Bytes> {
-    let read = |path: &Path| std::fs::read(path).ok().map(Bytes::from);
+pub fn themed_icon(name: &str) -> Option<PathBuf> {
     if name.starts_with('/') {
-        return read(Path::new(name));
+        return Some(PathBuf::from(name));
     }
-    data_dirs().find_map(|dir| {
-        ICON_SIZES
-            .iter()
-            .map(|size| format!("icons/hicolor/{size}/apps"))
-            .chain(["pixmaps".to_owned()])
-            .flat_map(|folder| ["svg", "png"].map(|kind| format!("{folder}/{name}.{kind}")))
-            .find_map(|file| read(&dir.join(file)))
-    })
-}
-
-pub fn place_icon(name: &str) -> Option<PathBuf> {
-    let theme = icon_theme();
-    [theme.as_str(), "Adwaita"]
-        .into_iter()
-        .flat_map(|theme| {
-            data_dirs()
-                .map(move |dir| dir.join(format!("icons/{theme}/scalable/places/{name}.svg")))
-        })
-        .find(|path| path.is_file())
-}
-
-fn icon_theme() -> String {
-    xdg::config_home()
-        .into_iter()
-        .flat_map(|dir| ["gtk-4.0", "gtk-3.0"].map(|gtk| dir.join(gtk).join("settings.ini")))
-        .filter_map(|path| std::fs::read_to_string(path).ok())
-        .find_map(|settings| {
-            group_value(&settings, "[Settings]", "gtk-icon-theme-name").map(str::to_owned)
-        })
-        .unwrap_or_else(|| "Adwaita".to_owned())
-}
-
-fn command_line(exec: &str) -> String {
-    let mut line = String::new();
-    let mut chars = exec.chars();
-    while let Some(next) = chars.next() {
-        if next != '%' {
-            line.push(next);
-            continue;
-        }
-        match chars.next() {
-            Some('%') => line.push('%'),
-            Some('f' | 'F' | 'u' | 'U') => line.push_str("\"$@\""),
-            _ => {}
-        }
-    }
-    line
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_exec_line_takes_the_files_drops_the_other_codes_and_keeps_a_literal_percent() {
-        assert_eq!(command_line("app %i --at 50%% %U"), r#"app  --at 50% "$@""#);
-    }
-
-    #[test]
-    fn a_language_tag_gives_its_locale_then_its_language_subtag() {
-        assert_eq!(name_locales("ast-ES"), ["ast_ES", "ast"]);
-    }
-
-    #[test]
-    fn a_value_is_read_from_the_main_group_and_never_from_an_action() {
-        let entry = "[Desktop Entry]\nName = Files\n[Desktop Action new]\nExec=files --new\n";
-        assert_eq!(value(entry, "Name"), Some("Files"));
-        assert_eq!(value(entry, "Exec"), None);
-    }
+    Icons::new(icon_theme::base_dirs()).find(
+        &[name],
+        ICON_PIXELS,
+        1,
+        icon_theme::user_theme().as_deref(),
+    )
 }

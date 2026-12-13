@@ -18,7 +18,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI, place_icon};
+use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
@@ -164,8 +164,8 @@ impl Component for AppTile {
             let app = DesktopApp::find(&self.id);
             let icon = app.as_ref().and_then(|app| {
                 app.icon_document()
+                    .or_else(|| app.icon())
                     .map(Image::contents_of_file)
-                    .or_else(|| app.icon().map(Image::data))
             });
             (Rc::new(app), icon)
         });
@@ -226,7 +226,8 @@ impl Component for TrashTile {
     fn render(&self) -> impl IntoElement {
         let trash = xdg::data_home().map(|data| data.join("Trash/files"));
         let full = use_state(|| trash.as_deref().is_some_and(has_files));
-        let icons = use_hook(|| Rc::new([place_icon("user-trash"), place_icon("user-trash-full")]));
+        let icons =
+            use_hook(|| Rc::new([themed_icon("user-trash"), themed_icon("user-trash-full")]));
         use_hook(|| {
             if let Some(trash) = trash.clone() {
                 spawn(async move {

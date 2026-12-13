@@ -1,7 +1,7 @@
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.barrierkit = {
-    url = "github:HBlanqueto/barrierkit/08300dea41fdc187c49a428c1ed96d8d0122803e";
+    url = "github:HBlanqueto/barrierkit/07d3223a69fa2ea05d4172914486386bd0196d60";
     inputs.nixpkgs.follows = "nixpkgs";
   };
 

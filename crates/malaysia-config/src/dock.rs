@@ -1,7 +1,5 @@
 use serde::Deserialize;
 
-use crate::load;
-
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Dock {
@@ -30,6 +28,6 @@ impl Default for Dock {
 
 impl Dock {
     pub fn load() -> Dock {
-        load("dock")
+        ctappearance::load_domain("dock")
     }
 }

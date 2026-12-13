@@ -469,7 +469,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41#1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=07d3223a69fa2ea05d4172914486386bd0196d60#07d3223a69fa2ea05d4172914486386bd0196d60"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -493,6 +493,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "limitless",
+ "nix",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -866,9 +867,10 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41#1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=07d3223a69fa2ea05d4172914486386bd0196d60#07d3223a69fa2ea05d4172914486386bd0196d60"
 dependencies = [
  "ctdesign",
+ "i18n-embed",
  "libc",
  "nix",
  "serde",
@@ -879,7 +881,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41#1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=07d3223a69fa2ea05d4172914486386bd0196d60#07d3223a69fa2ea05d4172914486386bd0196d60"
 dependencies = [
  "serde",
  "serde_json",
@@ -2072,7 +2074,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41#1a79c59d69f7a9dee6aa06d29021bfd9f9f7dd41"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=07d3223a69fa2ea05d4172914486386bd0196d60#07d3223a69fa2ea05d4172914486386bd0196d60"
 dependencies = [
  "bitflags",
  "wayland-backend",
@@ -2155,7 +2157,6 @@ dependencies = [
  "ctappearance",
  "serde",
  "toml 1.2.3+spec-1.1.0",
- "tracing",
 ]
 
 [[package]]

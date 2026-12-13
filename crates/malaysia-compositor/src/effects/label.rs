@@ -1,19 +1,13 @@
 use std::cell::RefCell;
 use std::fmt::Write;
-use std::sync::{LazyLock, OnceLock};
 use std::thread::{self, JoinHandle};
 
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
     Shaping, SwashCache, Weight, Wrap,
 };
-use ctappearance::language;
 use ctappearance::traffic::button_rect;
 use ctdesign::{Font, Rgba, TITLEBAR};
-use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
-use i18n_embed::unic_langid::LanguageIdentifier;
-use i18n_embed_fl::fl;
-use rust_embed::RustEmbed;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
@@ -25,34 +19,10 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{XdgToplevelSurfaceData, XdgToplevelSurfaceRoleAttributes};
 
 use super::{Badge, Cut, Effects, pixels};
+use crate::localize::tr;
 use crate::state::Element;
 use crate::windows::frame::Window;
 use crate::workspaces::desktops::MAX_DESKTOPS;
-
-#[derive(RustEmbed)]
-#[folder = "i18n/"]
-struct Localizations;
-
-static LOADER: LazyLock<FluentLanguageLoader> = LazyLock::new(|| {
-    let loader = fluent_language_loader!();
-    let requested: Vec<LanguageIdentifier> =
-        language::requested_languages(None, language::locale_languages)
-            .iter()
-            .filter_map(|tag| tag.parse().ok())
-            .collect();
-    if let Err(error) = i18n_embed::select(&loader, &Localizations, &requested) {
-        tracing::warn!(%error, "could not load the translations");
-    }
-    loader.set_use_isolating(false);
-    loader
-});
-
-macro_rules! tr {
-    ($id:literal) => {{
-        static TEXT: OnceLock<&'static str> = OnceLock::new();
-        *TEXT.get_or_init(|| fl!(LOADER, $id).leak())
-    }};
-}
 
 pub enum Name<'a> {
     Desktop(usize),
@@ -517,12 +487,20 @@ mod tests {
 
     #[test]
     fn the_spanish_labels_read_as_macos_shows_them_spaces_included() {
-        let loader = fluent_language_loader!();
-        i18n_embed::select(&loader, &Localizations, &["es".parse().unwrap()]).unwrap();
-        loader.set_use_isolating(false);
-        assert_eq!(fl!(loader, "desktop"), "Escritorio");
-        assert_eq!(fl!(loader, "joined"), " y ");
-        assert_eq!(fl!(loader, "no-windows"), "No hay ventanas disponibles");
+        #[derive(rust_embed::RustEmbed)]
+        #[folder = "i18n/"]
+        struct Localizations;
+        let loader = ctappearance::language::select(
+            i18n_embed::fluent::fluent_language_loader!(),
+            &Localizations,
+            &["es".to_owned()],
+        );
+        assert_eq!(i18n_embed_fl::fl!(loader, "desktop"), "Escritorio");
+        assert_eq!(i18n_embed_fl::fl!(loader, "joined"), " y ");
+        assert_eq!(
+            i18n_embed_fl::fl!(loader, "no-windows"),
+            "No hay ventanas disponibles"
+        );
     }
 
     #[test]

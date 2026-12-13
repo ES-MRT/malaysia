@@ -4,6 +4,9 @@ mod effects;
 mod handlers;
 mod input;
 mod layers;
+mod localize {
+    ctappearance::localize!();
+}
 mod pick;
 mod protocols;
 mod spring;

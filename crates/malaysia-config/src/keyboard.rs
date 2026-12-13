@@ -1,7 +1,5 @@
 use serde::Deserialize;
 
-use crate::load;
-
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Keyboard {
@@ -20,7 +18,7 @@ impl Default for Keyboard {
 
 impl Keyboard {
     pub fn load() -> Keyboard {
-        load("keyboard")
+        ctappearance::load_domain("keyboard")
     }
 }
 
