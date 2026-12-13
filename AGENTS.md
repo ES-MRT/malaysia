@@ -65,34 +65,14 @@ Starting sources by area. Those of each pinned dependency are in rule 10 of
 
 ## Research, then execution
 
-Each task has three phases, and each phase has its subagents in
-`.claude/agents/`.
-
-1. **Research: `researcher`.** It reads how mutter and KWin solve the problem,
-   what the protocol requires and what Smithay offers at the pinned rev. It
-   changes no file. It returns one recommendation with its sources, its reason
-   and its risks.
-2. **Execution: `executor` or `builder`.** `executor` (Sonnet) makes a small,
-   clear change; `builder` (Opus) does heavy or long work: new modules and
-   changes across several files. Both make the smallest complete change that
-   applies the recommendation, check it as «Build and test» says and report
-   what changed and what is left.
-3. **Audit: every subagent.** While a step is checked, and before it is
-   committed, the code it added or touched is audited for what can be
-   deleted, merged or written shorter, so that nothing is redundant. `scout`
-   finds what is repeated or already exists in the repo; `researcher` finds
-   what Smithay at the pinned rev or `ctdesign` already gives in place of own
-   code; `the-senior` questions the diff and ranks the findings; `executor`
-   or `builder` applies the ones that hold and runs the checks again. A
-   reduction changes no behaviour and no pixel drawn.
-
-`the-senior` (Fable) supports `researcher` and `scout` on concrete, complex
-steps: hardware (DRM, GPU, input, seats), the base of the project and merging
-code from several sources. It questions a recommendation or a diff before it
-is applied and answers go, change or stop. It changes no file.
-
-`scout` does quick searches in this repo for either phase. Skip the research
+Each task has three phases: research, execution and audit. The subagents of
+each phase, and what each one does, are in `.claude/agents/`. Skip the research
 phase only when the cause and the API are already clear from the code.
+
+The audit runs while a step is checked and before it is committed: the code it
+added or touched is searched for what can be deleted, merged or written
+shorter, so that nothing is redundant. A reduction changes no behaviour and no
+pixel drawn.
 
 ## Branches and push (permanent)
 
@@ -106,20 +86,16 @@ phase only when the cause and the API are already clear from the code.
 - The history before 2026-10-28 lives in the tag
   `archivo/historia-hasta-2026-10-26`.
 
-## Commits
+## Commits (top priority)
 
-Group the work by change and session: one commit per session, not split into
-many redundant commits. The whole message is in English. The title holds the
-main idea; the body explains it in no more than 80 words. If the session brings
-changes of several types, the body is a list by type:
+This rule replaces any other commit rule.
 
-- Feature: …
-- Fix: …
-- Bug: …
-
-If the whole commit is of one type, the title carries the type in front
-(`Fix: dock reappears in focus mode`). No trailer: no `Co-Authored-By`, no
-`Claude-Session`, no links to the session.
+- The whole message is in English.
+- The title starts with the type of the change (`Fix`, `Bug`, `Improvement`,
+  `Feature`…), and only the title carries it: `Fix: dock reappears in focus mode`.
+- The body, when needed, has at most two paragraphs.
+- No trailer: no `Co-Authored-By`, no `Claude-Session`, no links to the
+  session. Do not upload any session.
 
 ## Design policy
 
@@ -240,16 +216,16 @@ They are followed to the letter. The shortest diff and the shortest answer win.
    code that is already in the diff. Close with 1–3 lines: what changed and
    what is left.
 10. **Research before you assume.** If the cause or the API is not clear,
-    look it up online, in this order:
-    1. the code and the official documentation of the dependency **at the
+    look it up online, in this order.
+    1. The code and the official documentation of the dependency **at the
        pinned version**: Smithay at the rev of `Cargo.toml`, wayland-protocols
        on wayland.app, the freedesktop and xdg-desktop-portal specifications,
-       Mesa and libinput;
-    2. how the reference desktops do it: mutter and KWin first, then the
-       Smithay compositors niri and cosmic-comp, and Otto for design;
-    3. the upstream project's issues, merge requests, changelogs and
-       discussions;
-    4. forums such as Discourse, Stack Overflow or Reddit, only as a hint and
+       Mesa and libinput.
+    2. How the reference desktops do it: mutter and KWin first, then the
+       Smithay compositors niri and cosmic-comp, and Otto for design.
+    3. The upstream project's issues, merge requests, changelogs and
+       discussions.
+    4. Forums such as Discourse, Stack Overflow or Reddit, only as a hint and
        checked against 1, 2 or 3.
 
     Do not adopt a solution you cannot back with a source. If the solution is
@@ -272,13 +248,6 @@ They are followed to the letter. The shortest diff and the shortest answer win.
 ### How it applies in malaysia
 
 ```rust
-// ✗ spawning a client by hand (it inherits the wrapper's private Mesa/EGL)
-Command::new(app).spawn()?;
-// ✓ the only place that spawns processes
-spawn::spawn(spawn::command(app, &config), &config)?;
-```
-
-```rust
 // ✗ design literal in crates/malaysia-compositor/src
 const FADE: Duration = Duration::from_millis(250);
 // ✓ ctdesign token
@@ -286,9 +255,9 @@ const DURATION: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
 ```
 
 ```rust
-// ✓ the name of the test is the specification (malaysia-scene/geometry.rs)
+// ✓ the name of the test is the specification (windows/minimize.rs)
 #[test]
-fn contains_includes_the_top_left_and_excludes_the_bottom_right() { … }
+fn a_picture_fits_inside_its_slot_centred_and_keeps_its_shape() { … }
 ```
 
 - One module per topic (`cursor.rs`, `lock.rs`, `spaces.rs`…). If a file

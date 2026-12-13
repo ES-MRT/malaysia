@@ -27,8 +27,6 @@ a Wayland client.
 The code lives in `crates/`, one crate per program. Inside the compositor each
 area has a folder: `backend/`, `config/`, `effects/` (blur in
 `effects/blur/`), `protocols/`, `wallpaper/`, `windows/` and `workspaces/`.
-The design of full screen, Expansion and Split View is in
-[the workspaces README](crates/malaysia-compositor/src/workspaces/README.md).
 
 ### What the compositor does for apps
 

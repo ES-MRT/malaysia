@@ -5,114 +5,21 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-12.
+Last update: 2026-12-13.
 
 ## Status
 
-Steps 1 to 87 are done; [Next](#next) lists what comes. Nested, it has run on the development laptop's AMD GPU; directly on a
-real display it has not run yet.
+Steps 1 to 89 are done but 55; [Next](#next) lists what comes. Nested, it has
+run on the development laptop's AMD GPU; directly on a real display it has not
+run yet.
 
 ## Steps
 
-Steps 1 to 8b were the first stage: the compositor runs directly on hardware
-and nested.
-
-| Step | What it adds | Result and verification | State |
-|---|---|---|---|
-| 1 | Smithay, event loop, Wayland socket | One colour in a nested window. | done `8bbad9a` |
-| 2 | DRM/KMS through GBM and GLES | The same colour directly on a display. | done `da8a2c9` |
-| 3 | Logging with `tracing` | Smithay's and the compositor's messages. | done `017f0a4` |
-| 4 | `wl_compositor`, `wl_shm`, `xdg_shell`, `wl_output` | An app drawn on screen. | done `80a5b31` |
-| 5 | The winit backend shares the frame code with DRM | The compositor inside another desktop. | done `7f75682` |
-| 6 | Seat: keyboard and pointer | Typing in a window. | done `9427c17` |
-| 7a | Nix package and NixOS test machine | The compositor on a virtual GPU in a full session. | done `8c058c3` |
-| 7b | libseat | Start from a TTY as a user; pause and resume on VT switch. | done `447a64a` |
-| 8a | udev and libinput | Real keyboard and mouse, GPU found alone, Ctrl+Alt+Fn and Ctrl+Alt+Backspace. | done `983e166` |
-| 8b | Cursor | A visible pointer on a real display. | done `aa62ca9` |
-| review | Code read against Smithay's source | Fixes for focus, hidden errors and a retried frame. | done `afa81d4` |
-| 9 | `xdg_popup` with grabs | Menus, submenus and context menus kept inside the display. | done `5c5d116` |
-| 10 | Integer output scale with mutter's rule; nested, the host's | Windows, menus and cursor at 2 on HiDPI. | done `17d9fe9` |
-| 11 | `wp_fractional_scale_v1`, `wp_viewporter`, mutter's fractional rule | A sharp terminal at 5/3. | done `44fba23` |
-| 12 | `limitless_window_style_v1` version 1 | A BarrierKit app leaves its frame to the compositor. | done `da4b026` |
-| 13 | `calloop` signals | SIGTERM, SIGINT and SIGHUP stop cleanly and remove the socket. | done `6c0389c` |
-| review | Audit on the Linux laptop | Nested, stops when the host goes and releases keys; a refused menu grab closes the menu. | done |
-| 14 | `ctdesign` and the effects module | The continuous corner, outline and inner line, light and dark. | done `e43b9a5` |
-| 15 | Window shadow from `WINDOW_SHADOW_*` | The macOS shadow, stronger under the main window. | done `2ed869e` |
-| 16 | One `Space` per Desktop | Ctrl+Left and Ctrl+Right switch Desktops. | done `5837b11` |
-| 17 | Animation clock and `DESKTOP_SWITCH_*` spring | Desktops slide with a black band of 64; a second press carries on. | done `174f353` |
-| 18 | `suspended` for hidden Desktops | Hidden clients are told they are suspended and shown again. | done `8b5cf44` |
-| 19 | `xdg_toplevel.move` | A window dragged by its title bar. | done `bbbedb9` |
-| 20 | A dragged window goes along | Ctrl+arrow while holding a window takes it to that Desktop. | done `ca36aeb` |
-| 21 | Cascade with `WINDOW_CASCADE_STEP` and `WINDOW_CENTER_TOP` | First window centred, next ones 29 right and down, dialogs over their parent. | done `f0df1b9` |
-| 22 | `xdg_toplevel.resize` | Resize by edges and corners. | done `1ee5505` |
-| 23 | Keyboard tiling | Fill, Center, halves and Return to Previous Size. | done `219f8d3` |
-| 24 | Expansion on a key | Ctrl+Up spreads windows with no overlap on a spring of ω0 25. | done `6b8fa7c` |
-| 25 | Expansion's strip | Live thumbnails of every Space, "+" and close. | done `dc70f98` |
-| 26 | Drag to a Space in Expansion | A window dropped on a thumbnail moves there. | done `1d0bd89` |
-| 27 | Hover ring, Ctrl+arrows in Expansion | Accent ring; spread windows slide to the next Desktop. | done |
-| 28 | Nothing jumps in Expansion | Windows move to new slots on the spring; a drop on "+" makes a Desktop. | done |
-| 29 | Text with `cosmic-text` | Desktop names and the hovered window's title. | done |
-| 30 | Blur under the strip | The strip is macOS's material. | done |
-| 31 | Full screen from a client | A Space of its own after its Desktop; leaving restores the frame. | done |
-| 32 | `malaysia-expansion` and `limitless_expansion_v1` | A program and desktop entry that toggle Expansion. | done |
-| 33 | Ctrl+Alt+F | Full screen and back by key. | done |
-| 34 | Full-screen transition | The window grows in place while the row slides. | done |
-| 35 | Split View by key | Two windows side by side with a black divider of 12. | done |
-| 36 | The divider | Drag to resize, stop at 87, double-click to equalise. | done |
-| 37 | Three-finger swipes | Open, close and slide the row, following the fingers. | done |
-| 38 | The rest of Expansion | Alt+click, Ctrl+digit, the "+" preview, reorder, drop into Split View, Space, App Exposé, "No Available Windows". | done |
-| 39 | Expansion as measured, passes 3 and 4 | A held window shrinks toward the strip; Split View preview; ring 3 outside. | done |
-| 40 | Expansion's drop as measured | A released window flies to where it lands. | done |
-| 41 | `ctappearance` read by `config/` | `color_scheme` and `reduced_motion` from `appearance.domain`. | done |
-| 42 | The store followed live | Scheme, accent and Reduce Motion change with no restart. | done |
-| 43 | wlr-layer-shell Background layer | A wallpaper under every Desktop, in thumbnails and under the strip. | done |
-| 44 | `linux-dmabuf` | `eglgears_wayland` and `vkcube` draw on a hardware GPU; not offered on a software one. | done |
-| 45 | `malaysia-wallpaper` with `wgpu` and `libheif-rs` | A HEIC fills one surface per display, on RADV or lavapipe. | done |
-| 46 | Video with `ferricast-player` and VA-API | A looping video; H.264 1080p30 costs 6 to 7 % of a core on the GPU against 47 % in software. | done |
-| 47 | `limitless_effects_v1`: the `sidebar` material | Fushi's sidebar blurs what is behind it. | done |
-| 48 | `limitless_focus_manager_v1` version 3, `wallpaper` event | BarrierKit windows take the wallpaper's tint. | done |
-| 49 | Every material and glass, on any surface and popup | Fushi's toolbar capsules are blurred and veiled. | done |
-| 50 | Reduced fills | With Reduce Transparency each region is its kind's opaque fill. | done |
-| 51 | Scroll edge | Content under Fushi's bars is blurred and toned. | done |
-| 52 | Small Liquid Glass (under 64 points) | Toolbar capsules bend what is under them, with tone and rim. | done |
-| 53 | Large Liquid Glass body, BarrierKit `5a58ae20` | A large glass blurs more toward its centre. | done |
-| 54 | Popover spring | Edit Tags grows from its button. | done |
-| 55 | Menus and popovers as glass | | planned |
-| 56 | Drag and drop | A folder dragged in Fushi carries its icon; Escape, a Desktop switch or Expansion cancel. | done |
-| 57 | `limitless_effects_v1` version 2: glass place, `inspector`, BarrierKit `3993d9fa` | In dark, toolbar capsules take Finder's look. | done |
-| 58 | `xdg_wm_dialog_v1` sheets | A sheet has its own shadow; its parent stays main. | done |
-| 59 | Top and Overlay layers, work area | Shell panels sit over the top; windows start below them. | done |
-| 60 | `org_kde_kwin_appmenu`, `limitless_focus_v1` version 6, BarrierKit `a3dfec22` | The shell learns the focused window's menus. | done |
-| 61 | `malaysia-shell menubar` | A 30-point bar with the app's menus and the clock. | done |
-| 62 | Menu bar in full screen, BarrierKit `50654479` | The bar slides down at the top edge with the app's title bar. | done |
-| 63 | `limitless_window_style_v1` version 2: popup frames, popover arrow | Popups get outline, shadow and arrow from the compositor. | done |
-| 64 | Finder's dark menu and popover frames | Measured outline, inner rim and menu shadow. | done |
-| 65 | Option alternates in bar menus | Holding Option swaps items. | done |
-| 66 | Bar menus open one point below the bar | As macOS draws them. | done |
-| 67 | A dark menu's outline all around | The owner's choice; Finder has none at top and bottom. | done |
-| 68 | `malaysia-shell dock`, `zwlr_foreign_toplevel_manager_v1` | The Dock opens apps and windows; with nothing focused the bar is Fushi's. | done |
-| 69 | Server-side title bars, BarrierKit `626e1fa4` | foot, Qt, KDE and GTK 3 apps get macOS's bar. | done |
-| 70 | `com.canonical.AppMenu.Registrar`, frozen-app worker | Qt and KDE menus in the bar; a frozen app shows only its name. | done |
-| 71 | `malaysia-config`, macOS's solid default look | Neutral colours; Dock apps and key repeat from files. | done |
-| 72 | Reduce Transparency on by default | Menu bar #202020 and #dadada; solid sidebars. | done |
-| 73 | `limitless_arrange_v1`: the Window menu | Fill, Center, Move & Resize and Full Screen Tile. | done |
-| 74 | Black menu bar over full screen | `bar` sent while a full-screen Space is current. | done |
-| 75 | Server-side bar under the full-screen menu bar | foot's bar comes down and the window moves with it. | done |
-| 76 | Nothing behind the menu bar; top edge opens Expansion | Held 180 ms at the top (not measured on macOS). | done |
-| 77 | `windows/closing.rs` snapshots | Sheets slide in and out; alerts fade and shrink. | done |
-| 78 | BarrierKit `2cacc42`: alert grow | .9 to 1.017 at 161 ms to 1 at 245 ms. | done |
-| 79 | BarrierKit `17e4296`: Icon Composer documents in the Dock | Own art per icon style and tone. | done |
-| 80 | BarrierKit `320b1ea`: the Dock under Reduce Transparency | Luma wash, outline, inner glow and separator; light within 5 of macOS. | done |
-| 80 | D-Bus activation in the Dock | `Activate` and `Open` through `org.freedesktop.Application`. | done |
-| 81 | Bottom layer for Fushi's desktop, BarrierKit `75439a8` | Fushi's desktop under the windows, still while Desktops slide. | done |
-| 82 | BarrierKit `3735658`: Dock wash power | Dark Dock #3b0000 over red, as macOS. | done |
-| 83 | `limitless_window_style_v1` version 3: `set_panel`, children above parent | Panels never become main and float above their app. | done |
-| 84 | `xdg_activation_v1` | A key-only-if-needed panel takes the keyboard with a valid token. | done |
-| 85 | Portal Wallpaper backend, PNG and JPEG | "Set Desktop Picture" swaps the picture. | done |
-| 86 | Minimize into the Dock, BarrierKit `fa156be` | Genie or Scale in 500 ms; a tile before the Trash restores it. | done |
-| 87 | Trash empty or full | The Trash icon follows `$XDG_DATA_HOME/Trash/files`. | done |
-| 88 | Audit of steps 61–87 | A restored window returns to its own Desktop; minimize releases popup grabs and skips a window with a sheet; Dock thumbnails follow the Dock; the Dock plate fades and follows dark/light; oversized wallpapers are refused. Seen in the box: Genie out and back from the tile. | done |
-| 89 | Portal Screenshot `PickColor` in the compositor | A loupe follows the pointer; a click gives BarrierKit's Colors panel the exact pixel, Escape cancels. | done |
+Steps 1 to 8b brought the compositor up directly on hardware and nested; the
+steps after them added the effects, Desktops, full screen, Split View,
+Expansion, the wallpaper, the menu bar, the Dock, minimizing and the color
+picking portal, one dependency or feature at a time. The step numbers below
+refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ## Next
 
@@ -443,8 +350,12 @@ and nested.
   greyed; the shell does not know which window was arranged. The open title's
   highlight is not drawn. About and System Settings are greyed. The system
   symbol is a stand-in. A menu opened with Option held starts unswapped until
-  the next Option event (BarrierKit). The full audit is in
-  [docs/menubar-audit.md](docs/menubar-audit.md).
+  the next Option event (BarrierKit). Fushi is not started again if it fails
+  before it owns its name. Icons sent by name are ignored, nothing limits what
+  an app sends, and the menu worker has no test.
+- When Empty Trash, Force Quit, power and Quit return, `main`'s code is not a
+  model: it could delete outside the Trash, kill the wrong app, power off
+  without asking apps and close other apps' windows.
 - Dock: no blur outside Reduce Transparency, magnification, auto-hide, slot
   motion, launch bounce or minimize into the app icon. It hides in full screen.
   An app whose `app_id` is not its desktop entry name gets a question mark. Its
@@ -515,7 +426,8 @@ scale, on a rotated output, or in the NixOS machine check.
   the fonts do not cover; the blurred copy's orientation on the DRM backend
   with something behind the strip; a real launcher for `malaysia-expansion`.
 - Swipes (step 37): only a uinput touchpad in the machine check. A real
-  touchpad, its feel, and a swipe across a VT switch.
+  touchpad, its feel, and a swipe across a VT switch. The release rule is
+  gnome-shell's (progress is distance over 300), not measured on macOS.
 - Covered only by tests: a click on a window mapped under a still pointer, a
   held window that dies, a flight whose Space closes, a full-screen Space
   opened during a move, libinput failing on a VT return, the protocol toggle
@@ -551,14 +463,14 @@ scale, on a rotated output, or in the NixOS machine check.
   backend, a second `start_drag` with the same click, scale above 1.
 - Toolbar place (step 57): the curved ends' outline against Finder, a coloured
   backdrop, the inspector pane over a black and white edge and its saturation.
-- Sheets (step 58): a sheet from a menu (the parent may not be told it is
-  active until the next click); one not-active frame as it opens; a window
-  between a sheet and its parent; a parent returning from full screen or a
-  split while Expansion is open or its Desktop hidden (mapped over the sheet);
-  two sheets of one parent (only the lower is raised); a sheet over a tiled or
-  full-screen parent; GTK and Qt modal dialogs; a sheet of a sheet; a hint
-  that changes on a mapped window; a parent on another Desktop; the shadow on
-  a brighter ground in dark; a window active without the keyboard in
+- Sheets (step 58): a sheet from a menu, whose parent may not be told it is
+  active until the next click. One not-active frame as it opens. A window
+  between a sheet and its parent. A parent returning from full screen or a
+  split while Expansion is open or its Desktop hidden (mapped over the sheet).
+  Two sheets of one parent (only the lower is raised). A sheet over a tiled or
+  full-screen parent, GTK and Qt modal dialogs, and a sheet of a sheet. A hint
+  that changes on a mapped window, and a parent on another Desktop. The shadow
+  on a brighter ground in dark, and a window active without the keyboard in
   BarrierKit.
 - Alerts: light, the inspector's fills, the toolbar rim from `ctdesign`, a
   64-point glass.
@@ -584,26 +496,6 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ## macOS measurements
 
-The measured values (shadows, springs, gaps, cascade, Mission Control, Split
-View, materials, menu bar and Dock colours) are design tokens in `ctdesign`.
-The tables are in BarrierKit's
+The measured values are in BarrierKit's
 [measurements](https://github.com/HBlanqueto/barrierkit/blob/main/docs/research/macos-measurements-2026-11-26.md)
 and [Mission Control research](https://github.com/HBlanqueto/barrierkit/blob/main/docs/research/macos-mission-control-2026-11-26.md).
-Measured on macOS 27.2.1, 2560×1440 at 180 Hz; sizes are points. Not yet in
-code:
-
-- Dock: 79 high, 6 above the bottom, reserves 85 (at 960×540: 66 and 72, width
-  the screen minus 36 per side); nothing with auto-hide. Magnification 59 to
-  128 in about 115 ms, radius 207; auto-hide waits about 250 ms; glass blur
-  about 16.
-- The Mission Control scale and cascade rule is not found: the best fit matches
-  78 of 116 arrangements.
-- Desktops: up to 16; an emptied Desktop stays; a window can be assigned to
-  all, one or no Desktop
-  ([Apple](https://support.apple.com/guide/mac-help/mh14112/mac)).
-- Not understood: why the first window after a mode change opens at x 316; no
-  scale animation on window open; the menu bar ink and Control Center ignore
-  the light scheme.
-- Not measured: banners, Notification Center, glass at slider 0, the system
-  switches, mouse drag and snap, swipes, light Mission Control, other display
-  sizes and several displays.
