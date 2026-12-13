@@ -7,20 +7,23 @@ use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::{CommitCounter, draw_render_elements};
-use smithay::backend::renderer::{
-    Bind, Color32F, ExportMem, Frame, Offscreen, Renderer, Texture, TextureFilter,
-};
+use smithay::backend::renderer::{Bind, ExportMem, Frame, Offscreen, Renderer, Texture};
 use smithay::input::pointer::CursorImageStatus;
 use smithay::output::Output;
 use smithay::reexports::calloop::channel::Sender;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
+use crate::effects::Effects;
 use crate::state::{Backend, Element, State};
 
 const LOUPE_PIXELS: i32 = 15;
 const LOUPE_CELL: i32 = 8;
 const LOUPE_RIM: i32 = 2;
+// NSColorSampler keeps its loupe rim light in both light and dark appearance.
+const LOUPE_RIM_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(255, 255, 255, 1.0);
+// Faint enough to read the colour through, like the Mac loupe's pixel grid.
+const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(0, 0, 0, 0.15);
 
 const SUCCESS: u32 = 0;
 const CANCELLED: u32 = 1;
@@ -75,6 +78,7 @@ impl Pick {
     pub fn push_loupe(
         &mut self,
         renderer: &mut GlesRenderer,
+        effects: &Effects,
         pointer: Point<f64, Logical>,
         output: &Output,
         frame: &mut Vec<Element>,
@@ -101,7 +105,7 @@ impl Pick {
         );
         let centre = Rectangle::new(loupe.loc + half.upscale(cell), (cell, cell).into());
         let magnified = |source: Rectangle<i32, Physical>, at: Rectangle<i32, Physical>| {
-            Element::Loupe(TextureRenderElement::from_static_texture(
+            let element = TextureRenderElement::from_static_texture(
                 Id::new(),
                 renderer.context_id(),
                 at.loc.to_f64(),
@@ -119,14 +123,15 @@ impl Pick {
                 Some(at.size.to_f64().to_logical(scale).to_i32_round()),
                 None,
                 Kind::Unspecified,
-            ))
+            );
+            (element, screen.clone())
         };
-        let solid = |area: Rectangle<i32, Physical>, color: Color32F| {
+        let solid = |area: Rectangle<i32, Physical>, color: ctdesign::Rgba| {
             Element::Solid(SolidColorRenderElement::new(
                 Id::new(),
                 area,
                 CommitCounter::default(),
-                color,
+                color.premultiplied(),
                 Kind::Unspecified,
             ))
         };
@@ -136,14 +141,27 @@ impl Pick {
                 area.size + Size::from((2 * by, 2 * by)),
             )
         };
-        let white = ctdesign::CURSOR_FALLBACK_COLOR.premultiplied().into();
+        let (pixel, pixel_texture) = magnified(Rectangle::new(middle, (1, 1).into()), centre);
+        let (lens, lens_texture) = magnified(area, loupe);
+        let radius = f64::from(side) / 2.0;
+        let grid = (1..LOUPE_PIXELS).flat_map(|line| {
+            let across = line * cell;
+            let reach = (radius * radius - (f64::from(across) - radius).powi(2)).sqrt() as i32;
+            let from = side / 2 - reach;
+            [
+                (Point::from((across, from)), Size::from((1, 2 * reach))),
+                (Point::from((from, across)), Size::from((2 * reach, 1))),
+            ]
+            .map(|(at, size)| solid(Rectangle::new(loupe.loc + at, size), LOUPE_GRID_COLOR))
+        });
         let loupe_elements = [
-            magnified(Rectangle::new(middle, (1, 1).into()), centre),
-            solid(grown(centre, 1), white),
-            magnified(area, loupe),
-            solid(grown(loupe, rim), white),
-            solid(grown(loupe, rim + 1), Color32F::BLACK),
-        ];
+            effects.magnified(pixel, pixel_texture, centre, 0.0),
+            solid(grown(centre, 1), LOUPE_RIM_COLOR),
+        ]
+        .into_iter()
+        .chain(grid)
+        .chain([effects.magnified(lens, lens_texture, loupe, radius as f32)])
+        .chain(effects.loupe_frame(loupe, rim, LOUPE_RIM_COLOR, scale));
         frame.splice(0..0, loupe_elements);
     }
 
@@ -194,10 +212,6 @@ impl State {
         if let Some(earlier) = self.pick.replace(pick) {
             let _ = earlier.reply.send(None);
         }
-        let _ = self
-            .backend
-            .renderer()
-            .upscale_filter(TextureFilter::Nearest);
         if let Backend::Winit(winit) = &self.backend {
             winit.show_cursor(&CursorImageStatus::Hidden);
         }
@@ -216,7 +230,6 @@ impl State {
             }),
             false => None,
         };
-        let _ = renderer.upscale_filter(TextureFilter::Linear);
         let _ = pick.reply.send(color);
         if let Backend::Winit(winit) = &self.backend {
             winit.show_cursor(&self.cursor_status);

@@ -18,9 +18,12 @@ use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
+use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
 use smithay::backend::renderer::element::{Element as _, Id, Kind};
-use smithay::backend::renderer::gles::{GlesError, GlesPixelProgram, GlesRenderer, GlesTexProgram};
+use smithay::backend::renderer::gles::{
+    GlesError, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture,
+};
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::desktop::{LayerSurface, PopupKind, PopupManager};
@@ -36,7 +39,7 @@ pub use bar::Light;
 pub use blur::Backdrop;
 pub use blur::glass::Glass;
 use clip::scaled_about;
-pub use clip::{Clipped, round_edges};
+pub use clip::{Clipped, Magnified, round_edges};
 pub use genie::Genie;
 pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
@@ -357,6 +360,52 @@ impl Effects {
             curve,
             arrow: Arrow::default(),
         }
+    }
+
+    pub fn magnified(
+        &self,
+        element: TextureRenderElement<GlesTexture>,
+        texture: GlesTexture,
+        bounds: Rectangle<i32, Physical>,
+        radius: f32,
+    ) -> Element {
+        Element::Loupe(Magnified {
+            element,
+            texture,
+            shape: self.shape(bounds, radius),
+            program: self.clip.clone(),
+        })
+    }
+
+    pub fn loupe_frame(
+        &self,
+        circle: Rectangle<i32, Physical>,
+        rim: i32,
+        rim_color: ctdesign::Rgba,
+        scale: f64,
+    ) -> [Element; 2] {
+        let shape = self.shape(circle, circle.size.w as f32 / 2.0);
+        let lining = Lining::plain(rim_color, ctdesign::Rgba::TRANSPARENT);
+        let shadow = shadow::scaled(self.shadow_scheme.inactive, scale);
+        [
+            Element::Lines(Lines::new(
+                Id::new(),
+                CommitCounter::default(),
+                shape,
+                rim,
+                lining,
+                self.lines.clone(),
+            )),
+            Element::Shadow(Shadow::new(
+                Id::new(),
+                CommitCounter::default(),
+                shape,
+                0,
+                shadow,
+                0.0,
+                self.shadow.clone(),
+            )),
+        ]
     }
 
     pub fn push_gap(&self, geometry: Rectangle<i32, Physical>, frame: &mut Vec<Element>) {

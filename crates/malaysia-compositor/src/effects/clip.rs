@@ -1,12 +1,14 @@
-use smithay::backend::renderer::Texture;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, WaylandSurfaceTexture,
 };
+use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement};
 use smithay::backend::renderer::gles::{
-    GlesError, GlesFrame, GlesRenderer, GlesTexProgram, Uniform, UniformName, UniformType,
+    GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
+    UniformType,
 };
 use smithay::backend::renderer::utils::{CommitCounter, DamageSet, OpaqueRegions};
+use smithay::backend::renderer::{FrameContext, Renderer, Texture, TextureFilter};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Transform};
 
@@ -157,34 +159,113 @@ impl RenderElement<GlesRenderer> for Clipped {
                 .surface
                 .draw(frame, src, dst, damage, opaque_regions, cache);
         };
-        let texture_size = texture.size().to_f64();
-        let dst_per_src_x = dst.size.w as f64 / src.size.w;
-        let dst_per_src_y = dst.size.h as f64 / src.size.h;
-        let scale_x = (texture_size.w * dst_per_src_x) as f32;
-        let scale_y = (texture_size.h * dst_per_src_y) as f32;
-        let offset_x =
-            ((dst.loc.x - self.shape.bounds.loc.x) as f64 - src.loc.x * dst_per_src_x) as f32;
-        let offset_y =
-            ((dst.loc.y - self.shape.bounds.loc.y) as f64 - src.loc.y * dst_per_src_y) as f32;
-        let size = self.shape.bounds.size;
-        frame.render_texture_from_to(
+        draw_clipped(
+            frame,
             texture,
-            src,
-            dst,
+            (src, dst),
             damage,
             opaque_regions,
-            Transform::Normal,
             self.surface.alpha(),
-            Some(&self.program),
-            &[
-                Uniform::new("frame_from_texture", [scale_x, scale_y, offset_x, offset_y]),
-                Uniform::new("frame_size", [size.w as f32, size.h as f32]),
-                Uniform::new("radius", self.shape.radius),
-                Uniform::new("curve", self.shape.curve.bezier),
-                Uniform::new("rise", self.shape.curve.rise),
-            ],
+            (self.shape, &self.program),
         )
     }
+}
+
+pub struct Magnified {
+    pub(super) element: TextureRenderElement<GlesTexture>,
+    pub(super) texture: GlesTexture,
+    pub(super) shape: Shape,
+    pub(super) program: GlesTexProgram,
+}
+
+impl Element for Magnified {
+    fn id(&self) -> &Id {
+        self.element.id()
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.element.current_commit()
+    }
+
+    fn src(&self) -> Rectangle<f64, Buffer> {
+        self.element.src()
+    }
+
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.element.geometry(scale)
+    }
+
+    fn kind(&self) -> Kind {
+        self.element.kind()
+    }
+}
+
+impl RenderElement<GlesRenderer> for Magnified {
+    fn draw(
+        &self,
+        frame: &mut GlesFrame<'_, '_>,
+        src: Rectangle<f64, Buffer>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        _opaque_regions: &[Rectangle<i32, Physical>],
+        _cache: Option<&UserDataMap>,
+    ) -> Result<(), GlesError> {
+        // GLES takes the filter from the renderer at each draw, so only this draw is Nearest.
+        frame
+            .renderer()
+            .as_mut()
+            .upscale_filter(TextureFilter::Nearest)?;
+        let drawn = draw_clipped(
+            frame,
+            &self.texture,
+            (src, dst),
+            damage,
+            &[],
+            1.0,
+            (self.shape, &self.program),
+        );
+        frame
+            .renderer()
+            .as_mut()
+            .upscale_filter(TextureFilter::Linear)?;
+        drawn
+    }
+}
+
+fn draw_clipped(
+    frame: &mut GlesFrame<'_, '_>,
+    texture: &GlesTexture,
+    (src, dst): (Rectangle<f64, Buffer>, Rectangle<i32, Physical>),
+    damage: &[Rectangle<i32, Physical>],
+    opaque_regions: &[Rectangle<i32, Physical>],
+    alpha: f32,
+    (shape, program): (Shape, &GlesTexProgram),
+) -> Result<(), GlesError> {
+    let texture_size = texture.size().to_f64();
+    let dst_per_src_x = dst.size.w as f64 / src.size.w;
+    let dst_per_src_y = dst.size.h as f64 / src.size.h;
+    let scale_x = (texture_size.w * dst_per_src_x) as f32;
+    let scale_y = (texture_size.h * dst_per_src_y) as f32;
+    let offset_x = ((dst.loc.x - shape.bounds.loc.x) as f64 - src.loc.x * dst_per_src_x) as f32;
+    let offset_y = ((dst.loc.y - shape.bounds.loc.y) as f64 - src.loc.y * dst_per_src_y) as f32;
+    let size = shape.bounds.size;
+    frame.render_texture_from_to(
+        texture,
+        src,
+        dst,
+        damage,
+        opaque_regions,
+        Transform::Normal,
+        alpha,
+        Some(program),
+        &[
+            Uniform::new("frame_from_texture", [scale_x, scale_y, offset_x, offset_y]),
+            Uniform::new("frame_size", [size.w as f32, size.h as f32]),
+            Uniform::new("radius", shape.radius),
+            Uniform::new("curve", shape.curve.bezier),
+            Uniform::new("rise", shape.curve.rise),
+        ],
+    )
 }
 
 #[cfg(test)]

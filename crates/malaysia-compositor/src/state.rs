@@ -36,8 +36,8 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::effects::{
-    Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Name, Placement, Shadow, Title,
-    round_edges,
+    Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
+    Shadow, Title, round_edges,
 };
 use crate::layers::{BarReveal, ShellShown, bar_alpha, push_desktop, push_shell};
 use crate::pick::Pick;
@@ -75,7 +75,7 @@ render_elements! {
     Rescaled=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Closing=RescaleRenderElement<TextureRenderElement<GlesTexture>>,
     Genie=Genie,
-    Loupe=TextureRenderElement<GlesTexture>,
+    Loupe=Magnified,
 }
 
 pub struct Row<'a> {
@@ -333,7 +333,7 @@ pub fn elements(
         );
     }
     if let Some(pick) = pick {
-        pick.push_loupe(renderer, pointer, output, frame);
+        pick.push_loupe(renderer, effects, pointer, output, frame);
     }
 }
 

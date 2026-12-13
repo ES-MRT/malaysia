@@ -432,8 +432,7 @@ and nested.
   CPU. A lost GPU device ends the client and nothing restarts it.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
-- Color picking: no `Screenshot` method; the loupe is square, samples one
-  display and sets nearest filtering on every upscaled texture while it is open.
+- Color picking: no `Screenshot` method; the loupe samples one display.
 - `limitless_focus_v1`'s `desktop` and `glass` events are not sent.
   `limitless_window_style_v1` versions beyond 3 are not served.
 
