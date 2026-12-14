@@ -952,6 +952,12 @@ impl App for Haibara {
                 .max(0.0);
             let left = (x + (group_width - SPOTLIGHT_QUICK_LOOK_WIDTH) / 2.0)
                 .clamp(0.0, (screen_size.0 - SPOTLIGHT_QUICK_LOOK_WIDTH).max(0.0));
+            plates.push([
+                left as i32,
+                top as i32,
+                SPOTLIGHT_QUICK_LOOK_WIDTH as i32,
+                SPOTLIGHT_QUICK_LOOK_HEIGHT as i32,
+            ]);
             let mut looking = session.looking;
             rect()
                 .position(Position::new_absolute().left(left).top(top))
