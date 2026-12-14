@@ -8,7 +8,7 @@ mod localize {
     bk::localize!();
 }
 
-use bk::app::{CLOSE_WINDOW, CommandGroup, CommandGroupPlacement, Commands, Launch};
+use bk::app::{CLOSE_WINDOW, CommandGroup, CommandGroupPlacement, Commands, Instance, Launch};
 use bk::patterns::settings::{PaneGroup, SEARCH, SettingsWindow};
 use bk::prelude::*;
 use bk::views::navigation::{GO_BACK, GO_FORWARD};
@@ -21,13 +21,17 @@ use crate::localize::tr;
 const APP_ID: &str = "org.malaysia.Settings";
 
 fn main() -> Result<(), RunError> {
-    if let Ok(Launch::Forwarded) = bk::app::launch(APP_ID) {
-        return Ok(());
-    }
+    let instance = match bk::app::launch(APP_ID) {
+        Ok(Launch::Forwarded) => return Ok(()),
+        Ok(Launch::Primary(instance)) => Some(instance),
+        Err(_) => None,
+    };
     Application::new(APP_ID)
         .name(tr!("system-settings"))
         .commands(commands())
-        .window(tr!("system-settings"), settings_view)
+        .window(tr!("system-settings"), move || {
+            settings_view(instance.clone())
+        })
         .options(|window| {
             window
                 .size((SETTINGS.window_width, SETTINGS.window_height))
@@ -53,7 +57,8 @@ fn commands() -> Commands {
         ))
 }
 
-fn settings_view() -> impl IntoElement {
+fn settings_view(instance: Option<Instance>) -> impl IntoElement {
+    use_hook(|| instance.as_ref().map(Instance::listen));
     let account = use_hook(account::Account::read);
     let battery = use_hook(power::has_battery);
     let nm = use_live();

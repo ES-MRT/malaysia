@@ -73,12 +73,12 @@ impl Component for Title {
                 let mut title_and_gap = *area.peek();
                 title_and_gap.size.height += MENUBAR_MENU_GAP;
                 open.set(true);
-                pop_up_tracking(items.clone(), title_and_gap, on_choose.clone(), move || {
+                _ = pop_up_tracking(items.clone(), title_and_gap, on_choose.clone(), move || {
                     let mut open = open;
                     if let Some(mut open) = open.try_write() {
                         *open = false;
                     }
-                })
+                });
             })
             .maybe_child(pill)
             .child(

@@ -1,13 +1,12 @@
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use cursetools::bus::{Feed, Live, report, run};
-use cursetools::power::{self, POWER_SAVER, Profiles, Supply};
+use cursetools::power::{self, Profiles, Supply};
 use malaysia_config::{Energy, LowPowerMode};
 
 use crate::controls::GREEN;
 use crate::localize::tr;
 
-const BALANCED: &str = "balanced";
 const HEALTHY_CAPACITY: f64 = 80.0;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -37,19 +36,6 @@ pub fn pane(power: Power, battery: bool) -> Pane {
     match battery {
         true => Pane::new("energy", tr!("battery"), Symbol::Battery, GREEN, form),
         false => Pane::new("energy", tr!("energy"), Symbol::Bolt, GREEN, form),
-    }
-}
-
-pub fn profile_change(
-    mode: LowPowerMode,
-    on_battery: bool,
-    active: &str,
-    before: Option<&str>,
-) -> Option<(String, Option<String>)> {
-    match (mode.applies(on_battery), active == POWER_SAVER) {
-        (true, false) => Some((POWER_SAVER.to_owned(), Some(active.to_owned()))),
-        (false, true) => Some((before.unwrap_or(BALANCED).to_owned(), None)),
-        _ => None,
     }
 }
 
@@ -97,22 +83,10 @@ impl Component for LowPower {
             if previous.is_none() || previous == Some((chosen, on_battery)) {
                 return;
             }
-            let mode = modes[chosen];
-            if let Err(error) = malaysia_config::store("energy", "low-power-mode", mode.key()) {
-                eprintln!("low-power-mode was not saved: {error}");
-            }
-            let before = Energy::load().profile_before_low_power;
-            let Some((profile, remembered)) =
-                profile_change(mode, on_battery, &offered.active, before.as_deref())
+            let Some(profile) = power::choose_low_power(modes[chosen], on_battery, &offered.active)
             else {
                 return;
             };
-            if let Some(remembered) = remembered
-                && let Err(error) =
-                    malaysia_config::store("energy", "profile-before-low-power", remembered)
-            {
-                eprintln!("the power profile was not saved: {error}");
-            }
             run(
                 move |bus| power::set_profile(bus, profile),
                 report("power profile"),
@@ -167,34 +141,5 @@ impl Component for BatteryValue {
             _ => tr!("none").to_owned(),
         };
         Text::new(value).foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn low_power_saves_the_profile_it_replaces_and_turning_it_off_restores_it() {
-        assert_eq!(
-            profile_change(LowPowerMode::Always, false, "performance", None),
-            Some((POWER_SAVER.to_owned(), Some("performance".to_owned())))
-        );
-        assert_eq!(
-            profile_change(LowPowerMode::Never, false, POWER_SAVER, Some("performance")),
-            Some(("performance".to_owned(), None))
-        );
-        assert_eq!(
-            profile_change(LowPowerMode::Never, false, POWER_SAVER, None),
-            Some((BALANCED.to_owned(), None))
-        );
-        assert_eq!(
-            profile_change(LowPowerMode::OnBattery, false, BALANCED, None),
-            None
-        );
-        assert_eq!(
-            profile_change(LowPowerMode::OnAdapter, true, POWER_SAVER, Some(BALANCED)),
-            Some((BALANCED.to_owned(), None))
-        );
     }
 }
