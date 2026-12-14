@@ -3,7 +3,10 @@ mod calc;
 mod hits;
 mod place;
 mod rank;
+mod scope;
+mod views;
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -20,10 +23,12 @@ use bk::theme::{color, resolved};
 use ctdesign::{
     LARGE_TITLE, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_BAR_HEIGHT as BAR,
     SPOTLIGHT_BUTTON as BUTTON, SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS,
-    SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET, SPOTLIGHT_GLYPH as GLYPH,
+    SPOTLIGHT_CLIPBOARD_HEIGHT, SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET,
+    SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT, SPOTLIGHT_GLYPH as GLYPH,
     SPOTLIGHT_GLYPH_INSET as GLYPH_INSET, SPOTLIGHT_GROW_MS, SPOTLIGHT_LIST_PADDING,
-    SPOTLIGHT_OPEN_MS, SPOTLIGHT_RADIUS, SPOTLIGHT_RESULTS_HEIGHT, SPOTLIGHT_ROW_HEIGHT as ROW,
-    SPOTLIGHT_TEXT_INSET as TEXT_INSET, SPOTLIGHT_WIDTH as WIDTH,
+    SPOTLIGHT_OPEN_MS, SPOTLIGHT_QUICK_LOOK_HEIGHT, SPOTLIGHT_QUICK_LOOK_WIDTH, SPOTLIGHT_RADIUS,
+    SPOTLIGHT_RESULTS_HEIGHT, SPOTLIGHT_ROW_HEIGHT as ROW, SPOTLIGHT_TEXT_INSET as TEXT_INSET,
+    SPOTLIGHT_WIDTH as WIDTH,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -42,10 +47,13 @@ use apps_view::AppsView;
 use ctdesign::SPOTLIGHT_APPS_COLUMNS as COLUMNS;
 use hits::{Highlight, Hit, Row, Target};
 use rank::History;
+use scope::{FileKind, Scope};
 
 const NAME: &str = "org.malaysia.Haibara";
 const PATH: &str = "/org/malaysia/Haibara";
 const DRAG_EDGE: f32 = 8.0;
+const BROWSED: [View; 4] = [View::Apps, View::Files, View::Actions, View::Clipboard];
+const VIEW_KEYS: [&str; 4] = ["1", "2", "3", "4"];
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -55,7 +63,7 @@ pub fn run() -> Result<(), RunError> {
         size: (0, 0),
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::None,
-        plate: None,
+        plate: Some((SPOTLIGHT_RADIUS as u32, 0)),
     };
     layer::run(strip, |_, strip| {
         strip.show(false);
@@ -90,6 +98,9 @@ enum Phase {
 enum View {
     Search,
     Apps,
+    Files,
+    Actions,
+    Clipboard,
 }
 
 #[derive(Clone, Copy)]
@@ -102,6 +113,9 @@ struct Session {
     recalled: State<usize>,
     opened: State<u32>,
     command_held: State<bool>,
+    tokens: State<Vec<String>>,
+    scope: State<Scope>,
+    looking: State<bool>,
 }
 
 impl Session {
@@ -134,13 +148,32 @@ impl Session {
         self.selected.set(0);
         self.chosen.set(false);
         self.recalled.set(0);
+        self.tokens.set(Vec::new());
+        self.scope.set(Scope::Everything);
+        self.looking.set(false);
+    }
+
+    fn browse(mut self, view: View) {
+        self.view.set(view);
+        self.clear();
+    }
+
+    fn refocus(mut self) {
+        spawn(async move {
+            async_io::Timer::after(Duration::from_millis(SPOTLIGHT_CLOSE_MS)).await;
+            *self.opened.write() += 1;
+        });
     }
 
     fn escape(mut self, strip: &StripHandle) {
-        if *self.view.peek() != View::Search {
-            self.view.set(View::Search);
-        } else if !self.query.peek().is_empty() {
+        if *self.looking.peek() {
+            self.looking.set(false);
+        } else if *self.view.peek() != View::Search {
+            self.browse(View::Search);
+            self.refocus();
+        } else if !self.query.peek().is_empty() || !self.tokens.peek().is_empty() {
             self.clear();
+            self.refocus();
         } else {
             self.close(strip, SPOTLIGHT_CLOSE_MS);
         }
@@ -213,6 +246,17 @@ fn search_in_fushi(text: &str) {
     }
 }
 
+fn file_hit(path: &std::path::Path) -> Hit {
+    Hit {
+        title: hits::name(path),
+        subtitle: String::new(),
+        target: Target::File {
+            path: path.to_path_buf(),
+            folder: path.is_dir(),
+        },
+    }
+}
+
 fn results_height(rows: usize) -> f32 {
     match rows {
         0 => BAR,
@@ -235,7 +279,13 @@ impl App for Haibara {
             recalled: use_state(|| 0),
             opened: use_state(|| 0),
             command_held: use_state(|| false),
+            tokens: use_state(Vec::new),
+            scope: use_state(Scope::default),
+            looking: use_state(|| false),
         };
+        let file_kind = use_state(|| None::<FileKind>);
+        let mut file_recents = use_state(Vec::<PathBuf>::new);
+        let files_loaded = use_hook(|| Rc::new(std::cell::Cell::new(u32::MAX)));
         let mut history = use_state(History::load);
         let apps = use_hook(|| Rc::new(DesktopApp::installed()));
         let mut screen = use_state(|| (0.0f32, 0.0f32));
@@ -266,9 +316,44 @@ impl App for Haibara {
                 });
             }
         });
+        let last_plate =
+            use_hook(|| Rc::new(std::cell::RefCell::new((0u32, Vec::<[i32; 4]>::new()))));
         let last_query = use_hook(|| Rc::new(std::cell::RefCell::new(String::new())));
-        let typed = session.query.read().clone();
+        let mut typed = session.query.read().clone();
+        let previewable_at = use_hook(|| Rc::new(std::cell::RefCell::new(None::<String>)));
+        let spaced = previewable_at.borrow_mut().take();
+        if let Some(before) = spaced
+            && typed == format!("{before} ")
+        {
+            let (mut query, mut looking) = (session.query, session.looking);
+            query.set(before.clone());
+            let shown = *looking.peek();
+            looking.set(!shown);
+            typed = before;
+        }
         let view = *session.view.read();
+        let opened_count = *session.opened.read();
+        if view == View::Files && files_loaded.get() != opened_count {
+            files_loaded.set(opened_count);
+            file_recents.set(views::recent_files());
+        }
+        if session.tokens.read().is_empty() && *session.scope.peek() != Scope::Everything {
+            let mut scope = session.scope;
+            scope.set(Scope::Everything);
+        }
+        let scope_now = session.scope.read().clone();
+        let (slash_kind, searched) = scope::parse(&typed);
+        let searched = searched.to_owned();
+        let mut kinds: Vec<FileKind> = slash_kind.into_iter().collect();
+        let folder = match &scope_now {
+            Scope::App(app_kinds) => {
+                kinds.extend(app_kinds);
+                None
+            }
+            Scope::Folder(path) => Some(path.clone()),
+            Scope::Everything => None,
+        };
+        let scoped = slash_kind.is_some() || scope_now != Scope::Everything;
         let asked = format!("{}{typed}", view as u8);
         if *last_query.borrow() != asked {
             *last_query.borrow_mut() = asked;
@@ -278,11 +363,29 @@ impl App for Haibara {
             scroll.set(ScrollPosition::default());
         }
         let files = bk::search::use_metadata_query(
-            hits::file_query(&typed).filter(|_| view == View::Search),
+            hits::file_query(&searched, &kinds, folder).filter(|_| view == View::Search),
         );
         let found = match view {
-            View::Search => hits::gather(&apps, &files.read(), &typed, &history.read()),
-            View::Apps => Vec::new(),
+            View::Search => hits::gather(&apps, &files.read(), &searched, !scoped, &history.read()),
+            _ => Vec::new(),
+        };
+        let file_grid: Vec<PathBuf> = match view {
+            View::Files => {
+                let kind = *file_kind.read();
+                let suggested = views::suggested_files(&history.read());
+                suggested
+                    .iter()
+                    .chain(
+                        file_recents
+                            .read()
+                            .iter()
+                            .filter(|path| !suggested.contains(path)),
+                    )
+                    .filter(|path| views::wanted(path, &typed, kind))
+                    .cloned()
+                    .collect()
+            }
+            _ => Vec::new(),
         };
         let (grid, recents) = match view {
             View::Apps => {
@@ -291,11 +394,16 @@ impl App for Haibara {
                 let count = recents.len();
                 (recents.into_iter().chain(all).collect(), count)
             }
-            View::Search => (Vec::new(), 0),
+            _ => (Vec::new(), 0),
         };
         let phase = *session.phase.read();
-        let selected =
-            (*session.selected.read()).min(found.len().max(grid.len()).saturating_sub(1));
+        let selected = (*session.selected.read()).min(
+            found
+                .len()
+                .max(grid.len())
+                .max(file_grid.len())
+                .saturating_sub(1),
+        );
         let chosen = *session.chosen.read();
         let command_held = *session.command_held.read();
         let showing_hits = view == View::Search && !found.is_empty();
@@ -304,6 +412,8 @@ impl App for Haibara {
             View::Search if browsing => (WIDTH - 4.0 * PITCH, BAR),
             View::Search => (WIDTH, results_height(found.len())),
             View::Apps => (SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_HEIGHT),
+            View::Files | View::Actions => (WIDTH, SPOTLIGHT_FILES_HEIGHT),
+            View::Clipboard => (WIDTH, SPOTLIGHT_CLIPBOARD_HEIGHT),
         };
         let last_height = use_hook(|| Rc::new(std::cell::Cell::new(BAR)));
         let resize = match height >= last_height.get() {
@@ -338,7 +448,7 @@ impl App for Haibara {
             false => SPOTLIGHT_RADIUS,
         };
         let screen_size = *screen.read();
-        let wide = view == View::Apps;
+        let wide = view != View::Search;
         let group_width = WIDTH.max(width);
         let spot_now = spot
             .read()
@@ -351,6 +461,13 @@ impl App for Haibara {
         let palette = Palette::current();
         let shell = resolved().shell;
         let top_hit = found.get(selected).cloned();
+        let previewable = matches!(
+            top_hit.as_ref().map(|hit| &hit.target),
+            Some(Target::File { .. })
+        );
+        if view == View::Search && (*session.looking.peek() || (chosen && previewable)) {
+            *previewable_at.borrow_mut() = Some(typed.clone());
+        }
 
         let on_key_down = {
             let strip = strip.clone();
@@ -372,9 +489,9 @@ impl App for Haibara {
                             session.close(&strip, SPOTLIGHT_CLOSE_MS);
                         }
                     }
-                    Key::Character(c) if command && c == "1" => {
-                        let mut view = session.view;
-                        view.set(View::Apps);
+                    Key::Character(c) if command && VIEW_KEYS.contains(&c.as_str()) => {
+                        let index = VIEW_KEYS.iter().position(|key| key == c).unwrap_or(0);
+                        session.browse(BROWSED[index]);
                     }
                     Key::Character(c) if command && c.eq_ignore_ascii_case("c") => {
                         if let Some(Target::Answer(answer)) =
@@ -397,10 +514,38 @@ impl App for Haibara {
             let strip = strip.clone();
             let found = found.clone();
             let grid = grid.clone();
+            let file_grid = file_grid.clone();
             let typed = typed.clone();
             move |key: NamedKey| {
                 let (mut selected_state, mut chosen_state) = (session.selected, session.chosen);
                 let count = found.len();
+                if view == View::Files {
+                    let last = file_grid.len().saturating_sub(1);
+                    let next = match (key, chosen) {
+                        (NamedKey::Enter, _) => {
+                            if let Some(path) = file_grid.get(if chosen { selected } else { 0 }) {
+                                launch(&file_hit(path), &mut history, "");
+                                session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                            }
+                            return;
+                        }
+                        (_, false) => 0,
+                        (NamedKey::ArrowDown, true) => {
+                            (selected + SPOTLIGHT_FILES_COLUMNS).min(last)
+                        }
+                        (NamedKey::ArrowUp, true) => {
+                            selected.saturating_sub(SPOTLIGHT_FILES_COLUMNS)
+                        }
+                        (NamedKey::Tab, true) => (selected + 1).min(last),
+                        _ => selected,
+                    };
+                    selected_state.set(next);
+                    chosen_state.set(true);
+                    return;
+                }
+                if view != View::Apps && view != View::Search {
+                    return;
+                }
                 if view == View::Apps {
                     let last = grid.len().saturating_sub(1);
                     let next = match (key, chosen) {
@@ -448,6 +593,25 @@ impl App for Haibara {
                         let bottom = (next + 1) as f32 * ROW;
                         scroll.set(ScrollPosition::at(0.0, (bottom - visible).max(0.0)));
                     }
+                    NamedKey::Tab => {
+                        let narrowed = match found.get(selected).map(|hit| &hit.target) {
+                            Some(Target::App(app)) => Some((
+                                app.name.clone(),
+                                Scope::App(scope::app_kinds(&app.entry.mime_types)),
+                            )),
+                            Some(Target::File { path, folder: true }) => {
+                                Some((hits::name(path), Scope::Folder(path.clone())))
+                            }
+                            _ => None,
+                        };
+                        if let Some((token, narrowed)) = narrowed {
+                            let (mut tokens, mut scope_state, mut query_state) =
+                                (session.tokens, session.scope, session.query);
+                            tokens.set(vec![token]);
+                            scope_state.set(narrowed);
+                            query_state.set(String::new());
+                        }
+                    }
                     NamedKey::Enter => {
                         if let Some(hit) = found.get(selected) {
                             launch(hit, &mut history, &typed);
@@ -474,12 +638,16 @@ impl App for Haibara {
         let (glyph, placeholder) = match view {
             View::Search => (Symbol::MagnifyingGlass, tr!("placeholder")),
             View::Apps => (Symbol::AppStore, tr!("apps")),
+            View::Files => (Symbol::Folder, tr!("files")),
+            View::Actions => (Symbol::Bolt, tr!("actions")),
+            View::Clipboard => (Symbol::DocOnDoc, tr!("clipboard")),
         };
         let field = SearchField::new(session.query, placeholder)
             .style(field_style)
             .auto_focus(true)
+            .tokens(session.tokens)
             .on_navigate(on_navigate)
-            .key(*session.opened.read());
+            .key(*session.opened.read() * 8 + view as u32);
         let completion = top_hit
             .as_ref()
             .filter(|_| showing_hits && !typed.is_empty())
@@ -594,6 +762,28 @@ impl App for Haibara {
                 }),
             }
             .into(),
+            View::Files => {
+                let suggested: Vec<PathBuf> = views::suggested_files(&history.read())
+                    .into_iter()
+                    .filter(|path| file_grid.contains(path))
+                    .collect();
+                views::FilesView {
+                    recents: file_grid[suggested.len()..].to_vec(),
+                    suggested,
+                    selected: chosen.then_some(selected),
+                    kind: file_kind,
+                    on_open: Callback::new({
+                        let strip = strip.clone();
+                        move |path: PathBuf| {
+                            launch(&file_hit(&path), &mut history, "");
+                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                        }
+                    }),
+                }
+                .into()
+            }
+            View::Actions => views::actions().into(),
+            View::Clipboard => views::clipboard(move |_| session.browse(View::Search)).into(),
             View::Search => {
                 let rows = found.iter().enumerate().map(|(index, hit)| {
                     let highlight = match (index == selected, chosen) {
@@ -636,11 +826,18 @@ impl App for Haibara {
             .child(header)
             .maybe_child((showing_hits || wide).then_some(divider))
             .child(body);
-        let buttons = [(Symbol::AppStore, View::Apps, tr!("apps"))]
+        let buttons = BROWSED
             .into_iter()
+            .zip([
+                Symbol::AppStore,
+                Symbol::Folder,
+                Symbol::Bolt,
+                Symbol::DocOnDoc,
+            ])
+            .zip([tr!("apps"), tr!("files"), tr!("actions"), tr!("clipboard")])
+            .map(|((target, symbol), name)| (symbol, target, name))
             .filter(|_| browsing)
             .map(|(symbol, target, name)| {
-                let mut view_state = session.view;
                 rect()
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_alt(name)
@@ -651,7 +848,7 @@ impl App for Haibara {
                     .background(color(shell.dock))
                     .border(hairline(palette.separator))
                     .center()
-                    .on_press(move |_| view_state.set(target))
+                    .on_press(move |_| session.browse(target))
                     .child(
                         Image::system(symbol)
                             .size(GLYPH)
@@ -668,6 +865,46 @@ impl App for Haibara {
             .on_pointer_leave(move |_| hovered.set(false))
             .child(glass)
             .children(buttons);
+        let looked = found
+            .get(selected)
+            .and_then(Hit::path)
+            .filter(|_| view == View::Search && *session.looking.read());
+        let mut plates = vec![[x as i32, y as i32, shown_width as i32, shown_height as i32]];
+        if browsing {
+            plates.extend((0..BROWSED.len()).map(|index| {
+                let left = x + shown_width + PITCH - BUTTON + index as f32 * PITCH;
+                [left as i32, y as i32, BUTTON as i32, BUTTON as i32]
+            }));
+        }
+        let quick_look = looked.map(|path| {
+            let below = y + shown_height + SPOTLIGHT_DIVIDER_INSET;
+            let top = match below + SPOTLIGHT_QUICK_LOOK_HEIGHT <= screen_size.1 {
+                true => below,
+                false => (y - SPOTLIGHT_DIVIDER_INSET - SPOTLIGHT_QUICK_LOOK_HEIGHT).max(0.0),
+            };
+            let left = (x + (group_width - SPOTLIGHT_QUICK_LOOK_WIDTH) / 2.0)
+                .clamp(0.0, (screen_size.0 - SPOTLIGHT_QUICK_LOOK_WIDTH).max(0.0));
+            let mut looking = session.looking;
+            plates.push([
+                left as i32,
+                top as i32,
+                SPOTLIGHT_QUICK_LOOK_WIDTH as i32,
+                SPOTLIGHT_QUICK_LOOK_HEIGHT as i32,
+            ]);
+            rect()
+                .position(Position::new_absolute().left(left).top(top))
+                .child(views::quick_look(path, shell.dock, move |_| {
+                    looking.set(false)
+                }))
+        });
+        if phase == Phase::Hidden {
+            plates.clear();
+        }
+        let plate = (corner as u32, plates);
+        if *last_plate.borrow() != plate {
+            strip.plate(plate.0, &plate.1);
+            *last_plate.borrow_mut() = plate;
+        }
         rect()
             .width(Size::fill())
             .height(Size::fill())
@@ -697,6 +934,7 @@ impl App for Haibara {
                     }
                 }
             })
-            .maybe_child((phase != Phase::Hidden).then_some(group))
+            .child(group)
+            .maybe_child(quick_look.filter(|_| phase != Phase::Hidden))
     }
 }

@@ -16,6 +16,7 @@ use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::calc;
 use super::rank::{self, Fit, History};
+use super::scope::FileKind;
 use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
 use crate::localize::tr;
 
@@ -53,28 +54,49 @@ impl Hit {
     }
 }
 
-pub fn file_query(text: &str) -> Option<Query> {
+pub fn file_query(text: &str, kinds: &[FileKind], folder: Option<PathBuf>) -> Option<Query> {
     let pattern = escape(&text.trim().replace('"', ""));
-    if pattern.is_empty() {
+    let mut clauses = Vec::new();
+    if !pattern.is_empty() {
+        clauses.push(format!(
+            r#"(kMDItemFSName == "*{pattern}*"cd || kMDItemTextContent == "{pattern}*"cdw)"#
+        ));
+    }
+    let extensions: Vec<String> = kinds
+        .iter()
+        .flat_map(|kind| kind.extensions())
+        .map(|extension| format!(r#"kMDItemFSName == "*.{extension}"c"#))
+        .collect();
+    if !extensions.is_empty() {
+        clauses.push(format!("({})", extensions.join(" || ")));
+    }
+    let folders_only = kinds == [FileKind::Folder];
+    if clauses.is_empty() && folder.is_none() && !folders_only {
         return None;
     }
-    Query::parse(&format!(
-        r#"kMDItemFSName == "*{pattern}*"cd || kMDItemTextContent == "{pattern}*"cdw"#
-    ))
-    .ok()
+    if clauses.is_empty() {
+        clauses.push(r#"kMDItemFSName == "*""#.to_owned());
+    }
+    let mut query = Query::parse(&clauses.join(" && ")).ok()?;
+    query.scope = folder;
+    if folders_only {
+        query.kinds = vec![Kind::Folder];
+    }
+    Some(query)
 }
 
 pub fn gather(
     apps: &[DesktopApp],
     files: &[MetadataItem],
     text: &str,
+    apps_wanted: bool,
     history: &History,
 ) -> Vec<Hit> {
     let text = text.trim();
     let at = rank::now();
     let shown_apps = apps
         .iter()
-        .filter(|_| !text.is_empty())
+        .filter(|_| apps_wanted && !text.is_empty())
         .filter(|app| rank::fit(&app.name, text) != Fit::Content)
         .map(|app| Hit {
             title: app.name.clone(),
@@ -130,7 +152,7 @@ fn subtitle(item: &MetadataItem) -> String {
     }
 }
 
-fn ago(seconds: u64) -> String {
+pub fn ago(seconds: u64) -> String {
     let days = seconds / (24 * 60 * 60);
     match days {
         0 => tr!("today").to_owned(),

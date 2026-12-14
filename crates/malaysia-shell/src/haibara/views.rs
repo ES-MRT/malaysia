@@ -1,0 +1,406 @@
+use std::path::{Path, PathBuf};
+
+use bk::prelude::{Palette, ScrollView};
+use bk::symbol::Image;
+use bk::theme::color;
+use ctdesign::{
+    BODY, CALLOUT, HEADLINE, SPOTLIGHT_APPS_CELL_HEIGHT as CELL_HEIGHT,
+    SPOTLIGHT_CHIP_HEIGHT as CHIP, SPOTLIGHT_DIVIDER_INSET as INSET,
+    SPOTLIGHT_FILES_COLUMNS as COLUMNS, SPOTLIGHT_QUICK_LOOK_HEIGHT as LOOK_HEIGHT,
+    SPOTLIGHT_QUICK_LOOK_WIDTH as LOOK_WIDTH, SPOTLIGHT_ROW_RADIUS as RADIUS, SPOTLIGHT_WIDTH,
+    SUBHEADLINE, TITLE_2, TITLE_3,
+};
+use freya_core::prelude::*;
+use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
+
+use super::hits::{self, name};
+use super::rank::History;
+use super::scope::FileKind;
+use crate::localize::tr;
+
+const RECENTS_KEPT: usize = 20;
+const THUMBNAIL: f32 = (SPOTLIGHT_WIDTH - 2.0 * INSET) / COLUMNS as f32 - INSET / 2.0;
+
+type Label = fn() -> &'static str;
+
+pub const FILTERS: [(FileKind, Label); 4] = [
+    (FileKind::Document, || tr!("kind-documents")),
+    (FileKind::Pdf, || tr!("kind-pdf")),
+    (FileKind::Image, || tr!("kind-images")),
+    (FileKind::Folder, || tr!("kind-folders")),
+];
+
+pub fn recent_files() -> Vec<PathBuf> {
+    let Some(text) = ctappearance::xdg::data_home()
+        .and_then(|home| std::fs::read_to_string(home.join("recently-used.xbel")).ok())
+    else {
+        return Vec::new();
+    };
+    let attribute = |tag: &str, key: &str| {
+        let start = tag.find(&format!("{key}=\""))? + key.len() + 2;
+        tag[start..].split('"').next().map(str::to_owned)
+    };
+    let mut marks: Vec<(String, PathBuf)> = text
+        .split("<bookmark ")
+        .skip(1)
+        .filter_map(|tag| {
+            let tag = tag.split('>').next()?;
+            let path = ctappearance::file_path(&attribute(tag, "href")?)?;
+            Some((attribute(tag, "modified").unwrap_or_default(), path))
+        })
+        .filter(|(_, path)| path.exists())
+        .collect();
+    marks.sort_by(|a, b| b.0.cmp(&a.0));
+    marks
+        .into_iter()
+        .map(|(_, path)| path)
+        .take(RECENTS_KEPT)
+        .collect()
+}
+
+pub fn suggested_files(history: &History) -> Vec<PathBuf> {
+    history
+        .recent()
+        .filter_map(|key| key.strip_prefix("file:"))
+        .map(PathBuf::from)
+        .filter(|path| path.exists())
+        .take(COLUMNS)
+        .collect()
+}
+
+pub fn wanted(path: &Path, filter: &str, kind: Option<FileKind>) -> bool {
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let kind_fits = kind.is_none_or(|kind| match kind {
+        FileKind::Folder => path.is_dir(),
+        kind => kind.extensions().contains(&extension.as_str()),
+    });
+    kind_fits
+        && bk::menu::search::fold(&name(path)).contains(&bk::menu::search::fold(filter.trim()))
+}
+
+pub fn chip(label: &str, on: bool, on_press: impl FnMut(Event<PressEventData>) + 'static) -> Rect {
+    let palette = Palette::current();
+    let (fill, ink) = match on {
+        true => (palette.accent, palette.on_accent),
+        false => (palette.system_fill, palette.secondary_label),
+    };
+    rect()
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(label.to_owned())
+        .height(Size::px(CHIP))
+        .padding(Gaps::new_symmetric(0.0, CHIP / 3.0))
+        .corner_radius(CHIP / 2.0)
+        .background(color(fill))
+        .center()
+        .on_press(on_press)
+        .child(bk::style::text(label.to_owned(), SUBHEADLINE, ink))
+}
+
+fn heading(title: &str) -> Rect {
+    let palette = Palette::current();
+    rect()
+        .width(Size::fill())
+        .padding(Gaps::new(INSET / 2.0, INSET, INSET / 4.0, INSET))
+        .child(bk::style::text(title.to_owned(), HEADLINE, palette.label))
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(1.0))
+                .background(color(palette.separator)),
+        )
+}
+
+#[derive(PartialEq)]
+pub struct FilesView {
+    pub suggested: Vec<PathBuf>,
+    pub recents: Vec<PathBuf>,
+    pub selected: Option<usize>,
+    pub kind: State<Option<FileKind>>,
+    pub on_open: Callback<PathBuf, ()>,
+}
+
+impl Component for FilesView {
+    fn render(&self) -> impl IntoElement {
+        let mut kind = self.kind;
+        let chosen = *kind.read();
+        let chips = FILTERS.iter().map(|(filter, label)| {
+            let (filter, on) = (*filter, chosen == Some(*filter));
+            chip(label(), on, move |_| kind.set((!on).then_some(filter)))
+                .width(Size::flex(1.0))
+                .into_element()
+        });
+        let grid = |start: usize, paths: &[PathBuf]| -> Vec<Element> {
+            paths
+                .chunks(COLUMNS)
+                .enumerate()
+                .map(|(row, chunk)| {
+                    rect()
+                        .direction(Direction::Horizontal)
+                        .spacing(INSET / 2.0)
+                        .children(chunk.iter().enumerate().map(|(column, path)| {
+                            FileCell {
+                                path: path.clone(),
+                                selected: self.selected == Some(start + row * COLUMNS + column),
+                                on_open: self.on_open.clone(),
+                            }
+                            .into_element()
+                        }))
+                        .into_element()
+                })
+                .collect()
+        };
+        rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .child(
+                rect()
+                    .direction(Direction::Horizontal)
+                    .content(Content::flex())
+                    .spacing(INSET / 2.0)
+                    .padding(Gaps::new_symmetric(INSET / 2.0, INSET))
+                    .children(chips),
+            )
+            .child(
+                ScrollView::new().child(
+                    rect()
+                        .a11y_role(AccessibilityRole::Grid)
+                        .width(Size::fill())
+                        .maybe_child(
+                            (!self.suggested.is_empty()).then(|| heading(tr!("suggestions"))),
+                        )
+                        .child(
+                            rect()
+                                .padding(Gaps::new_symmetric(0.0, INSET))
+                                .children(grid(0, &self.suggested)),
+                        )
+                        .child(heading(tr!("recents")))
+                        .child(
+                            rect()
+                                .padding(Gaps::new_symmetric(0.0, INSET))
+                                .children(grid(self.suggested.len(), &self.recents)),
+                        ),
+                ),
+            )
+    }
+}
+
+#[derive(PartialEq)]
+struct FileCell {
+    path: PathBuf,
+    selected: bool,
+    on_open: Callback<PathBuf, ()>,
+}
+
+impl Component for FileCell {
+    fn render(&self) -> impl IntoElement {
+        let palette = Palette::current();
+        let picture = use_hook(|| picture(&self.path, THUMBNAIL));
+        let (on_open, opened) = (self.on_open.clone(), self.path.clone());
+        rect()
+            .a11y_role(AccessibilityRole::Button)
+            .a11y_alt(name(&self.path))
+            .width(Size::px(THUMBNAIL))
+            .height(Size::px(
+                THUMBNAIL + CELL_HEIGHT - THUMBNAIL.min(CELL_HEIGHT) + INSET,
+            ))
+            .corner_radius(RADIUS)
+            .background(color(match self.selected {
+                true => palette.system_fill,
+                false => ctdesign::Rgba::TRANSPARENT,
+            }))
+            .cross_align(Alignment::Center)
+            .on_press(move |_| on_open.call(opened.clone()))
+            .child(
+                rect()
+                    .width(Size::px(THUMBNAIL))
+                    .height(Size::px(THUMBNAIL))
+                    .center()
+                    .child(picture),
+            )
+            .child(
+                label()
+                    .text(name(&self.path))
+                    .max_lines(2)
+                    .text_overflow(TextOverflow::Ellipsis)
+                    .text_align(TextAlign::Center)
+                    .font_size(CALLOUT.size as f32)
+                    .color(color(palette.label))
+                    .width(Size::fill()),
+            )
+    }
+
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.path.display().to_string())
+    }
+}
+
+pub fn thumbnail(path: &Path, pixels: u32) -> Option<Vec<u8>> {
+    let modified = std::fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs()
+        .to_string();
+    let uri = ctappearance::file_uri(path);
+    let cache = ctappearance::xdg::cache_home()?;
+    simple::thumbnailing::cache::candidates(&cache, &uri, pixels)
+        .into_iter()
+        .find_map(|file| {
+            let png = std::fs::read(file).ok()?;
+            simple::thumbnailing::cache::is_current(&png, &uri, &modified).then_some(png)
+        })
+}
+
+pub fn picture(path: &Path, size: f32) -> Element {
+    match thumbnail(path, (size * 2.0) as u32) {
+        Some(png) => Image::data(png).size(size).into(),
+        None => hits::icon(
+            &hits::Target::File {
+                path: path.to_path_buf(),
+                folder: path.is_dir(),
+            },
+            hits::file_icon(path, path.is_dir()).as_ref(),
+            size * 0.8,
+        ),
+    }
+}
+
+pub fn actions() -> Rect {
+    let palette = Palette::current();
+    rect()
+        .width(Size::fill())
+        .height(Size::fill())
+        .child(heading(tr!("suggestions")))
+        .child(heading(tr!("shortcuts")))
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::flex(1.0))
+                .center()
+                .child(bk::style::text(
+                    tr!("no-actions"),
+                    BODY,
+                    palette.secondary_label,
+                )),
+        )
+}
+
+pub fn clipboard(on_answer: impl FnMut(Event<PressEventData>) + Clone + 'static) -> Rect {
+    let palette = Palette::current();
+    let button = |label: &str, fill: ctdesign::Rgba, ink: ctdesign::Rgba| {
+        rect()
+            .a11y_role(AccessibilityRole::Button)
+            .a11y_alt(label.to_owned())
+            .padding(Gaps::new_symmetric(INSET / 4.0, INSET))
+            .corner_radius(RADIUS / 2.0)
+            .background(color(fill))
+            .on_press(on_answer.clone())
+            .child(bk::style::text(label.to_owned(), BODY, ink))
+    };
+    rect()
+        .width(Size::fill())
+        .height(Size::fill())
+        .padding(Gaps::new_all(INSET * 2.0))
+        .center()
+        .spacing(INSET / 2.0)
+        .child(bk::style::text(
+            tr!("clipboard-title"),
+            TITLE_3,
+            palette.label,
+        ))
+        .child(
+            label()
+                .text(tr!("clipboard-explain"))
+                .text_align(TextAlign::Center)
+                .font_size(BODY.size as f32)
+                .color(color(palette.secondary_label))
+                .width(Size::fill()),
+        )
+        .child(
+            rect()
+                .direction(Direction::Horizontal)
+                .spacing(INSET / 2.0)
+                .child(button(tr!("not-now"), palette.accent, palette.on_accent)),
+        )
+}
+
+fn size_label(bytes: u64) -> String {
+    match bytes {
+        bytes if bytes >= 1 << 30 => format!("{:.1} GB", bytes as f64 / 1e9),
+        bytes if bytes >= 1 << 20 => format!("{:.1} MB", bytes as f64 / 1e6),
+        bytes if bytes >= 1 << 10 => format!("{:.0} KB", bytes as f64 / 1e3),
+        bytes => tr!("bytes", count = bytes),
+    }
+}
+
+pub fn quick_look(
+    path: &Path,
+    fill: ctdesign::Rgba,
+    on_close: impl FnMut(Event<PressEventData>) + 'static,
+) -> Rect {
+    let palette = Palette::current();
+    let metadata = std::fs::metadata(path).ok();
+    let kind = match path.is_dir() {
+        true => tr!("folder").to_owned(),
+        false => path
+            .extension()
+            .map(|extension| {
+                tr!(
+                    "kind-document",
+                    kind = extension.to_string_lossy().to_uppercase()
+                )
+            })
+            .unwrap_or_else(|| tr!("document").to_owned()),
+    };
+    let size = metadata.as_ref().map(|metadata| size_label(metadata.len()));
+    let modified = metadata
+        .as_ref()
+        .and_then(|metadata| metadata.modified().ok())
+        .and_then(|modified| std::time::SystemTime::now().duration_since(modified).ok())
+        .map(|age| hits::ago(age.as_secs()));
+    let line = |text: String| bk::style::text(text, BODY, palette.secondary_label);
+    rect()
+        .a11y_role(AccessibilityRole::Dialog)
+        .a11y_alt(name(path))
+        .width(Size::px(LOOK_WIDTH))
+        .height(Size::px(LOOK_HEIGHT))
+        .corner_radius(RADIUS + INSET / 4.0)
+        .background(color(fill))
+        .shadow(Shadow::new().blur(INSET * 2.0).color(color(palette.scrim)))
+        .padding(Gaps::new_all(INSET))
+        .child(
+            rect()
+                .a11y_role(AccessibilityRole::Button)
+                .a11y_alt(tr!("close"))
+                .on_press(on_close)
+                .child(
+                    Image::system(bk::symbol::Symbol::XMark)
+                        .size(INSET / 1.5)
+                        .color(palette.secondary_label),
+                ),
+        )
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::flex(1.0))
+                .direction(Direction::Horizontal)
+                .cross_align(Alignment::Center)
+                .spacing(INSET)
+                .child(picture(path, LOOK_HEIGHT - 3.0 * INSET))
+                .child(
+                    rect()
+                        .width(Size::flex(1.0))
+                        .spacing(INSET / 4.0)
+                        .child(bk::style::text(name(path), TITLE_2, palette.label))
+                        .child(line(kind))
+                        .maybe_child(size.map(line))
+                        .maybe_child(modified.map(line)),
+                ),
+        )
+        .content(Content::flex())
+}

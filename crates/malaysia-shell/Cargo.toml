@@ -17,6 +17,7 @@ i18n-embed-fl = "0.10"
 limitless.workspace = true
 malaysia-config.workspace = true
 rust-embed = "8"
+simple = { workspace = true, features = ["thumbnailing"] }
 sctk = { package = "smithay-client-toolkit", version = "0.20", default-features = false }
 torin = "=0.5.3"
 wayland-client = "0.31"

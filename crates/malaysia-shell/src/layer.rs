@@ -64,6 +64,13 @@ impl StripHandle {
         self.surface.commit();
     }
 
+    pub fn plate(&self, radius: u32, rects: &[[i32; 4]]) {
+        if let Some((plate, ..)) = &self.plate {
+            let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
+            plate.set_shape(radius, edges.collect());
+        }
+    }
+
     pub fn show(&self, shown: bool) {
         let keyboard = match shown {
             true => KeyboardInteractivity::Exclusive,

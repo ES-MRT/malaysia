@@ -385,10 +385,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Spotlight; step 91 the Spotlight query language, live renames, moves,
   deletions and tag changes, and the change journal; step 92 contents, read
   by a sandboxed extractor into a word index; step 93 the Command-Space
-  window, Haibara: the bar, results, keys and the Apps view. Next: the Files,
-  Actions and Clipboard views, Quick Look, scopes, then Settings.
-- Haibara: no blur behind the glass and no fade blur on close, as the Dock;
-  no drag of a result out of the list; the browse buttons show only Apps; the
+  window, Haibara: the bar, results, keys, the Apps, Files, Actions and
+  Clipboard views, Quick Look and scopes. Next: Settings.
+- Haibara: no fade blur on close; typing right after Escape leaves a view can
+  be lost while the field takes the focus back;
+  no drag of a result out of the list; no filter chips in the results list;
+  Actions has no source and Clipboard no history, by design until opted in; the
   file icons come from a short extension table, not the MIME database; the
   last row hands Fushi a `.savedSearch` that Fushi only selects; Malaysia has
   no Settings app, so no settings panes appear; no GNOME `SearchProvider2` or
