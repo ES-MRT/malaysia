@@ -17,7 +17,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 use crate::protocols::sibling;
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::sheet::sheet_parent;
+use crate::windows::sheet::attached;
 
 pub const VERSION: u32 = 1;
 
@@ -111,21 +111,30 @@ fn state_bytes((active, minimized): (bool, bool)) -> Vec<u8> {
         .collect()
 }
 
+fn app_window<T>(
+    shown: Option<T>,
+    parent: impl FnMut(&T) -> Option<T>,
+    attached: impl FnOnce(&T) -> bool,
+) -> Option<T> {
+    successors(shown, parent)
+        .last()
+        .filter(|root| !attached(root))
+}
+
 impl State {
     pub fn refresh_toplevels(&mut self) {
-        let active = successors(self.global_menu.toplevel.clone(), |surface| {
-            sheet_parent(self.window_for_surface(surface)?)
-        })
-        .last()
+        let active = app_window(
+            self.global_menu.toplevel.clone(),
+            |surface| self.window_for_surface(surface)?.toplevel()?.parent(),
+            |surface| self.window_for_surface(surface).is_none_or(attached),
+        )
         .and_then(|surface| self.window_for_surface(&surface).cloned());
         let windows = || {
             self.desktops
                 .iter()
                 .flat_map(Space::elements)
                 .filter(|window| {
-                    window.alive()
-                        && !window.geometry().size.is_empty()
-                        && sheet_parent(window).is_none()
+                    window.alive() && !window.geometry().size.is_empty() && !attached(window)
                 })
                 .map(|window| (window, false))
                 .chain(
@@ -277,5 +286,20 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for ToplevelHandle {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_window;
+
+    #[test]
+    fn a_sheet_over_a_sheet_counts_as_the_window_under_both_and_a_sheet_with_no_window_as_none() {
+        let parent = |window: &u8| [None, Some(0), Some(1), None][usize::from(*window)];
+        let attached = |window: &u8| *window != 0;
+        assert_eq!(app_window(Some(2), parent, attached), Some(0));
+        assert_eq!(app_window(Some(0), parent, attached), Some(0));
+        assert_eq!(app_window(Some(3), parent, attached), None);
+        assert_eq!(app_window(None, parent, attached), None);
     }
 }

@@ -43,7 +43,7 @@ use smithay::wayland::xdg_activation::{
 use crate::protocols::window_style;
 use crate::state::{Backend, ClientState, DndIcon, State};
 use crate::windows::frame::Window;
-use crate::windows::sheet::main_window;
+use crate::windows::sheet::{attached, main_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -414,6 +414,18 @@ impl State {
         Some((start_data, window, location))
     }
 
+    fn keeps_app_menu(&self, focused: &WlSurface) -> bool {
+        let orphan = self.window_for_surface(focused).is_some_and(|window| {
+            attached(window) && window.toplevel().unwrap().parent().is_none()
+        });
+        orphan
+            && self
+                .global_menu
+                .toplevel
+                .as_ref()
+                .is_some_and(|shown| shown.alive() && shown.id().same_client_as(&focused.id()))
+    }
+
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<&Window> {
         self.desktops
             .iter()
@@ -472,6 +484,7 @@ impl SeatHandler for State {
         set_data_device_focus(&self.display_handle, seat, client);
         match focused {
             None => self.global_menu.toplevel = None,
+            Some(surface) if self.keeps_app_menu(surface) => return,
             Some(surface)
                 if self.window_for_surface(surface).is_some() || self.is_desktop_layer(surface) =>
             {

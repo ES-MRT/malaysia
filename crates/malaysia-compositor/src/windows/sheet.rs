@@ -126,6 +126,19 @@ pub fn sheet_parent(window: &Window) -> Option<WlSurface> {
     })
 }
 
+pub fn attached(window: &Window) -> bool {
+    let named = with_states(window.toplevel().unwrap().wl_surface(), |states| {
+        let role = states
+            .data_map
+            .get::<XdgToplevelSurfaceData>()
+            .unwrap()
+            .lock()
+            .unwrap();
+        role.parent.is_some() || role.dialog_hint == ToplevelDialogHint::Modal
+    });
+    named || panel_effect(window).is_some()
+}
+
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {
     let mut main = desktop
         .elements()
