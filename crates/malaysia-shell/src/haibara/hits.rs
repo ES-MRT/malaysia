@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
+use bk::drag::{DragPayload, use_drag_source};
 use bk::search::{Kind, MetadataItem, Query, escape};
 use bk::style::{Palette, text};
 use bk::symbol::{Image, Symbol};
@@ -247,6 +248,7 @@ impl Component for Row {
     fn render(&self) -> impl IntoElement {
         let target = self.hit.target.clone();
         let found = use_hook(|| Rc::new(icon_path(&target)));
+        let drag = use_drag_source();
         let palette = Palette::current();
         let chosen = self.highlight == Highlight::Chosen;
         let (title_ink, subtitle_ink) = match chosen {
@@ -296,7 +298,7 @@ impl Component for Row {
                             .child(text(key, BODY, subtitle_ink)),
                     )
             });
-        rect()
+        let row = rect()
             .a11y_role(AccessibilityRole::ListItem)
             .a11y_alt(format!("{} {}", self.hit.title, subtitle))
             .width(Size::fill())
@@ -321,7 +323,11 @@ impl Component for Row {
                     )
                     .child(lines)
                     .maybe_child(action),
-            )
+            );
+        match self.hit.path().map(Path::to_path_buf) {
+            Some(path) => drag.attach(row, move || DragPayload::Files(vec![path.clone()])),
+            None => row,
+        }
     }
 
     fn render_key(&self) -> DiffKey {
