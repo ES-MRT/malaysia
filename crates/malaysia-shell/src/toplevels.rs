@@ -26,6 +26,10 @@ pub struct Toplevel {
 }
 
 impl Toplevel {
+    pub fn key(&self) -> String {
+        format!("window {}", self.handle.id().protocol_id())
+    }
+
     pub fn title(&self) -> String {
         self.handle
             .data::<Title>()

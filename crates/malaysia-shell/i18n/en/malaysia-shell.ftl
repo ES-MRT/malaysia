@@ -92,3 +92,4 @@ view-fan = Fan
 view-grid = Grid
 view-list = List
 view-automatic = Automatic
+running-in-background = Running in background

@@ -92,3 +92,4 @@ view-fan = Abanico
 view-grid = Cuadrícula
 view-list = Lista
 view-automatic = Automático
+running-in-background = Ejecutándose en segundo plano

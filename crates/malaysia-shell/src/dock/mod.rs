@@ -21,7 +21,7 @@ use bk::theme::{color, resolved};
 use bk::trash::{has_items, trash_directory};
 use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctappearance::xdg;
-use ctdesign::{BODY, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_RADIUS};
+use ctdesign::{BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_RADIUS};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackView};
@@ -39,9 +39,11 @@ use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
 use motion::{Bounces, Slides, Tween};
 
-const LABEL_SPACE: f32 = 44.0;
+const LABEL_SPACE: f32 = 56.0;
 const LABEL_BOX: f32 = 480.0;
 const LABEL_TAIL: f32 = 6.0;
+const SUBTITLE_SHARE_OF_INK: f32 = 0.6;
+const MINIMIZED_BADGE_SHARE: f32 = 0.38;
 const DRAG_START: f32 = 4.0;
 const FRAME: Duration = Duration::from_millis(16);
 const POOF_TIME: Duration = Duration::from_millis(400);
@@ -428,7 +430,7 @@ impl App for Dock {
             let at = placed[index];
             let key = match item {
                 Item::App(id) => id.clone(),
-                Item::Minimized(toplevel) => toplevel.title(),
+                Item::Minimized(toplevel) => toplevel.key(),
                 Item::Folder(folder) => folder.display().to_string(),
                 Item::Trash => "trash".to_owned(),
                 Item::Separator => {
@@ -592,8 +594,15 @@ impl App for Dock {
             let at = placed[index];
             let lift =
                 EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot + at.size + 6.0;
+            let in_background = match order[index] {
+                Item::App(id) => {
+                    id == FUSHI && !toplevels.iter().any(|toplevel| toplevel.app_id == *id)
+                }
+                _ => false,
+            };
             children.push(label(
                 name,
+                in_background.then(|| tr!("running-in-background")),
                 &frame,
                 at.center(),
                 lift,
@@ -849,6 +858,7 @@ fn label_of(item: &Item) -> Option<String> {
 
 fn label(
     name: String,
+    subtitle: Option<&'static str>,
     frame: &Frame,
     main: f32,
     cross: f32,
@@ -859,7 +869,15 @@ fn label(
         .padding((4.0, 10.0))
         .corner_radius(continuous_corner(DOCK_LABEL_RADIUS))
         .background(color(fill))
-        .child(text(name, BODY, ink));
+        .cross_align(Alignment::Center)
+        .child(text(name, BODY, ink))
+        .children(subtitle.map(|subtitle| {
+            let faint = ctdesign::Rgba {
+                a: ink.a * SUBTITLE_SHARE_OF_INK,
+                ..ink
+            };
+            text(subtitle, CAPTION, faint)
+        }));
     let (x, y, width, height, align) = match frame.orientation {
         Orientation::Bottom => {
             let [x, y, width, height] =
@@ -1001,9 +1019,19 @@ impl Component for Tile {
                     .into()
             }
             (Item::Trash, _) => trash_icon(*full.read(), self.size),
-            (Item::Minimized(_), _) => rect()
+            (Item::Minimized(_), icon) => rect()
                 .width(Size::px(self.size))
                 .height(Size::px(self.size))
+                .children(icon.clone().map(|icon| {
+                    let badge = self.size * MINIMIZED_BADGE_SHARE;
+                    rect()
+                        .position(
+                            Position::new_absolute()
+                                .left(self.size - badge)
+                                .top(self.size - badge),
+                        )
+                        .child(Image::contents_of_file(icon).size(badge).app_icon())
+                }))
                 .into(),
             (_, Some(icon)) => Image::contents_of_file(icon)
                 .size(self.size)
@@ -1096,7 +1124,7 @@ impl Component for Tile {
     fn render_key(&self) -> DiffKey {
         match &self.item {
             Item::App(id) => DiffKey::from(id),
-            Item::Minimized(toplevel) => DiffKey::from(&toplevel.title()),
+            Item::Minimized(toplevel) => DiffKey::from(&toplevel.key()),
             Item::Folder(folder) => DiffKey::from(&folder.display().to_string()),
             Item::Trash => DiffKey::from(&"trash".to_owned()),
             Item::Separator => DiffKey::from(&"separator".to_owned()),
@@ -1111,6 +1139,8 @@ fn icon_of(item: &Item) -> Option<PathBuf> {
                 .or_else(|| app.icon())
                 .or_else(|| themed_icon("application-x-executable"))
         }),
+        Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id)
+            .and_then(|app| app.icon_document().or_else(|| app.icon())),
         Item::Folder(folder) => match xdg::home().map(|home| home.join("Downloads")) {
             Some(downloads) if *folder == downloads => themed_icon("folder-download"),
             _ => themed_icon("folder"),

@@ -383,7 +383,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Hide minimizes, Show All Windows raises the app's windows
   instead of App Exposé, Empty Trash asks in a menu instead of an alert, and
   nothing reads Open at Login's autostart entry or `AppleActionOnDoubleClick`
-  yet. The hover label has no subtitle. It hides in full screen. An app whose
+  yet. It hides in full screen. An app whose
   `app_id` is not its desktop entry name gets a question mark. Its measures
   scale the 59-point Mac measures; the magnification reach (3.75 icons), the label tail and the
   label are shell constants until `ctdesign` has them. New Fushi Window does
