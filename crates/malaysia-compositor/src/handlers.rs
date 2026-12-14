@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::time::Duration;
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -51,6 +52,8 @@ const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 
 struct Mapped;
 
+struct Listed(Cell<bool>);
+
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor_state
@@ -88,8 +91,14 @@ impl CompositorHandler for State {
             root = parent;
         }
         if let Some(window) = self.window_for_surface(&root).cloned() {
-            self.toplevels_changed = true;
             window.on_commit();
+            let listed = !window.geometry().size.is_empty() && !attached(&window);
+            self.toplevels_changed |= window
+                .user_data()
+                .get_or_insert(|| Listed(Cell::new(false)))
+                .0
+                .replace(listed)
+                != listed;
             self.reconcile_full_screen(&window);
             self.place_new_window(&window);
             let toplevel = window.toplevel().unwrap();
