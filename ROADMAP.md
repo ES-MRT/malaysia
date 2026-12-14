@@ -195,8 +195,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   shadows, corners and frame lines of the windows in thumbnails.
 - Show Desktop (Super+F11 or Alt and the Mission Control key, macOS's fn+F11
   and Command+Mission Control) pushes each window past the display edge
-  nearest its centre with Expansion's spring; macOS leaves the windows' edges
-  in view and its motion is not measured. The keys again, a focused window,
+  nearest its centre with Expansion's spring, leaving `EXPANSION_REVEAL_EDGE`
+  of it in view; that token is 0 until macOS's edge is measured, and the
+  motion is not measured. The keys again, a focused window,
   a Space switch or Expansion bring them back; a click on the desktop does
   not.
 - Super+Space opens Haibara over Expansion, as Spotlight opens over Mission
@@ -246,8 +247,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   into it (low confidence). Reordered thumbnails snap with no motion.
 - A window dropped on "+", or on the bar while the "+" preview shows, opens a
   new Desktop holding it. Dropped on the bar's empty part it goes full screen
-  in a new Space and Expansion stays on its Desktop. It flies back to its slot
-  first, where macOS flies it into the new thumbnail. Not measured on macOS:
+  in a new Space and Expansion stays on its Desktop. It waits where it was
+  dropped and flies into the new thumbnail once the Space opens. Not measured on macOS:
   the empty-bar drop, and whether Mission Control follows the new Space.
 - The windows of a removed Desktop land above the heir's, and the top one takes
   the focus.

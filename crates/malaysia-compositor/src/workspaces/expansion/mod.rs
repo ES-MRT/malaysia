@@ -7,6 +7,7 @@ use std::time::Duration;
 use smithay::backend::input::InputTime;
 use smithay::desktop::Space;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
@@ -28,6 +29,7 @@ const DROP_DAMPING: f64 = ctdesign::EXPANSION_DROP_DAMPING as f64;
 const LABEL_FADE_MS: f64 = ctdesign::SPACES_SPLIT_LABEL_FADE_MS as f64;
 const DRAG_THRESHOLD: f64 = ctdesign::DRAG.threshold as f64;
 const DRAG_FLOOR_SCALE: f64 = ctdesign::EXPANSION_DRAG_FLOOR_SCALE as f64;
+const REVEAL_EDGE: i32 = ctdesign::EXPANSION_REVEAL_EDGE;
 const STRIP_ENTRY: (f64, f64) = (
     ctdesign::SPACES_STRIP_ENTRY_OMEGA as f64,
     ctdesign::SPACES_STRIP_ENTRY_DAMPING as f64,
@@ -77,6 +79,7 @@ pub struct Dragged {
 pub struct Flight {
     window: Window,
     from: (Point<f64, Logical>, f64),
+    size: Size<i32, Logical>,
     landing: Landing,
     flown: Spring,
 }
@@ -86,6 +89,7 @@ enum Landing {
     Slot,
     Desktop(usize),
     Split(usize, Direction, f64),
+    FullScreen,
 }
 
 pub struct Lifted<'a> {
@@ -107,6 +111,10 @@ fn pushed_out(
     frame: Rectangle<i32, Logical>,
     screen: Rectangle<i32, Logical>,
 ) -> Point<f64, Logical> {
+    let screen = Rectangle::new(
+        screen.loc + Point::from((REVEAL_EDGE, REVEAL_EDGE)),
+        screen.size - Size::from((2 * REVEAL_EDGE, 2 * REVEAL_EDGE)),
+    );
     let (frame, screen) = (frame.to_f64(), screen.to_f64());
     let centre = |area: Rectangle<f64, Logical>| area.loc + area.size.to_point().downscale(2.0);
     let off = centre(frame) - centre(screen);
@@ -365,6 +373,7 @@ impl Expansion {
         };
         match flight.landing {
             Landing::Slot => Some(self.drawn(&flight.window, frame)),
+            Landing::FullScreen => Some(flight.from),
             Landing::Desktop(id) => {
                 thumbnail(id).map(|thumbnail| miniature(thumbnail, frame.loc.to_f64(), output))
             }
@@ -549,7 +558,8 @@ impl State {
             return;
         };
         if !flight.flown.moving() {
-            if !(flight.window.alive() && waiting(&flight.window)) {
+            let held = waiting(&flight.window) || matches!(flight.landing, Landing::FullScreen);
+            if !(flight.window.alive() && held) {
                 self.expansion.flight = None;
             }
             return;
@@ -576,7 +586,7 @@ impl State {
         });
         match moving {
             Some(true) => self.needs_redraw = true,
-            _ if matches!(flight.landing, Landing::Split(..)) => {
+            _ if matches!(flight.landing, Landing::Split(..) | Landing::FullScreen) => {
                 flight.flown = Spring::resting(1.0);
                 self.needs_redraw = true;
                 if let Some(flight) = &self.expansion.flight {
@@ -602,7 +612,7 @@ impl State {
         };
         self.needs_redraw = true;
         match flight.landing {
-            Landing::Slot => {
+            Landing::Slot | Landing::FullScreen => {
                 let Some(output) = self.output_geometry() else {
                     return;
                 };
@@ -1097,6 +1107,7 @@ impl State {
             .filter(|_| dragged.window.alive())?;
         Some(Flight {
             from: self.expansion.held_drawn(&dragged, frame.size, location),
+            size: frame.size,
             window: dragged.window,
             landing: Landing::Slot,
             flown: Spring::new(0.0, 0.0, self.start_time.elapsed()),
@@ -1120,14 +1131,41 @@ impl State {
                 Some(Hit::Add) => self.add_desktop_for_drop(),
                 Some(Hit::Bar) if self.expansion.strip.peeking() => self.add_desktop_for_drop(),
                 Some(Hit::Bar) => {
-                    self.request_full_screen(flight.window.toplevel().unwrap());
-                    Landing::Slot
+                    let toplevel = flight.window.toplevel().unwrap();
+                    self.request_full_screen(toplevel);
+                    if toplevel.with_pending_state(|state| {
+                        state.states.contains(ToplevelState::Fullscreen)
+                    }) {
+                        Landing::FullScreen
+                    } else {
+                        Landing::Slot
+                    }
                 }
                 _ => Landing::Slot,
             }
         };
         flight.landing = landing;
         self.expansion.flight = Some(flight);
+    }
+
+    pub fn fly_to_space(&mut self, index: usize) {
+        let id = self.desktops[index].id();
+        let now = self.start_time.elapsed();
+        let Some(flight) = self.expansion.flight.as_mut().filter(|flight| {
+            matches!(flight.landing, Landing::FullScreen)
+                && self.desktops[index]
+                    .elements()
+                    .any(|window| *window == flight.window)
+        }) else {
+            return;
+        };
+        if let Some(frame) = self.desktops[index].element_geometry(&flight.window) {
+            flight.from.1 *= f64::from(flight.size.w) / f64::from(frame.size.w.max(1));
+            flight.size = frame.size;
+        }
+        flight.landing = Landing::Desktop(id);
+        flight.flown = Spring::new(0.0, 0.0, now);
+        self.needs_redraw = true;
     }
 
     fn add_desktop_for_drop(&mut self) -> Landing {

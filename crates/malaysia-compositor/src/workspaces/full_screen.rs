@@ -662,6 +662,7 @@ impl State {
         pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
         if self.expansion.open {
             self.wake_desktops();
+            self.fly_to_space(index);
         } else {
             self.show_desktop(index, time);
         }
