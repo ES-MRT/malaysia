@@ -673,6 +673,7 @@ impl Effects {
                 plate.seen = seen;
                 plate.commit.increment();
             }
+            let spotlight = layer.namespace() == "haibara";
             let plates = match dock {
                 true => &effect.rects[..1],
                 false => &effect.rects[..],
@@ -683,6 +684,21 @@ impl Effects {
                     continue;
                 }
                 let shape = self.shape(area, effect.radius as f32 * scale as f32);
+                if spotlight && !self.transparency_reduced {
+                    frame.push(Element::Backdrop(Backdrop {
+                        id: id.clone(),
+                        commit: plate.commit,
+                        area,
+                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                        shape,
+                        material: blur::SPOTLIGHT[tone],
+                        trim: blur::NO_TRIM,
+                        scale,
+                        opacity,
+                        programs: programs.clone(),
+                    }));
+                    continue;
+                }
                 if !self.transparency_reduced {
                     let Some(program) = &self.glass else {
                         return;

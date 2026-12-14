@@ -19,7 +19,7 @@ pub mod glass;
 mod material;
 
 pub use material::{
-    DOCK, DOCK_TRIM, Material, NO_TRIM, POCKET, SOFT_POCKET, STRIP, Trim, material,
+    DOCK, DOCK_TRIM, Material, NO_TRIM, POCKET, SOFT_POCKET, SPOTLIGHT, STRIP, Trim, material,
 };
 
 #[derive(Clone)]
@@ -73,6 +73,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
                 UniformName::new("arrow", UniformType::_4f),
                 UniformName::new("arrow_slope", UniformType::_1f),
                 UniformName::new("arrow_edge", UniformType::_1f),
+                UniformName::new("luma_cap", UniformType::_1f),
             ],
         )?,
     }))
@@ -434,6 +435,7 @@ impl RenderElement<GlesRenderer> for Backdrop {
                 ),
                 Uniform::new("fade_span", fade_span(self.area, self.shape.bounds.loc)),
                 Uniform::new("channel_mix", material.mix),
+                Uniform::new("luma_cap", material.luma_cap.unwrap_or(-1.0)),
                 Uniform::new("rim", self.trim.rim),
                 Uniform::new("rim_rows", [scale, self.trim.glow_depth.max(1.0) * scale]),
                 Uniform::new("outline", self.trim.outline.premultiplied()),

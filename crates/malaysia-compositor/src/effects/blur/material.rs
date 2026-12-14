@@ -24,6 +24,7 @@ pub struct Material {
     pub halvings: usize,
     pub mix: [f32; 4],
     pub fade: [f32; 4],
+    pub luma_cap: Option<f32>,
 }
 
 const HALVINGS: usize = 3;
@@ -60,6 +61,7 @@ const fn dock(mix: [f32; 4]) -> Material {
         halvings: HALVINGS,
         mix,
         fade: UNFADED,
+        luma_cap: None,
     }
 }
 
@@ -85,6 +87,49 @@ pub const DOCK_TRIM: [Trim; 2] = [
     },
 ];
 
+const fn spotlight(
+    blur: f32,
+    saturation: f32,
+    veil: Rgba,
+    lift: f32,
+    luma_cap: f32,
+    reduced: Rgba,
+) -> Material {
+    Material {
+        blur,
+        saturation,
+        veil,
+        cap: 1.0,
+        floor: 0.0,
+        solid: reduced,
+        reduced,
+        edge: None,
+        halvings: HALVINGS,
+        mix: [1.0, 0.0, lift, 1.0],
+        fade: UNFADED,
+        luma_cap: Some(luma_cap),
+    }
+}
+
+pub const SPOTLIGHT: [Material; 2] = [
+    spotlight(
+        ctdesign::SPOTLIGHT_GLASS_BLUR_LIGHT,
+        ctdesign::SPOTLIGHT_GLASS_SATURATION_LIGHT,
+        ctdesign::SPOTLIGHT_GLASS_TINT_LIGHT,
+        ctdesign::SPOTLIGHT_GLASS_LIFT_LIGHT,
+        ctdesign::SPOTLIGHT_GLASS_LUMA_CAP_LIGHT,
+        ctdesign::BG_WINDOW_LIGHT,
+    ),
+    spotlight(
+        ctdesign::SPOTLIGHT_GLASS_BLUR_DARK,
+        ctdesign::SPOTLIGHT_GLASS_SATURATION_DARK,
+        ctdesign::SPOTLIGHT_GLASS_TINT_DARK,
+        ctdesign::SPOTLIGHT_GLASS_LIFT_DARK,
+        ctdesign::SPOTLIGHT_GLASS_LUMA_CAP_DARK,
+        ctdesign::BG_WINDOW_DARK,
+    ),
+];
+
 pub const STRIP: Material = Material {
     blur: ctdesign::SPACES_STRIP_BLUR,
     saturation: ctdesign::SPACES_STRIP_SATURATION,
@@ -97,6 +142,7 @@ pub const STRIP: Material = Material {
     halvings: HALVINGS,
     mix: UNMIXED,
     fade: UNFADED,
+    luma_cap: None,
 };
 
 const SIDEBAR: [Material; 2] = [
@@ -117,6 +163,7 @@ const SIDEBAR: [Material; 2] = [
         halvings: HALVINGS,
         mix: UNMIXED,
         fade: UNFADED,
+        luma_cap: None,
     },
     Material {
         blur: ctdesign::MATERIAL_SIDEBAR_BLUR,
@@ -135,6 +182,7 @@ const SIDEBAR: [Material; 2] = [
         halvings: HALVINGS,
         mix: UNMIXED,
         fade: UNFADED,
+        luma_cap: None,
     },
 ];
 
@@ -160,6 +208,7 @@ const fn measured(
             halvings: HALVINGS,
             mix: UNMIXED,
             fade: UNFADED,
+            luma_cap: None,
         },
         Material {
             blur,
@@ -173,6 +222,7 @@ const fn measured(
             halvings: HALVINGS,
             mix: UNMIXED,
             fade: UNFADED,
+            luma_cap: None,
         },
     ]
 }
@@ -392,6 +442,7 @@ const fn pocket(scale: f32, offset: f32, reduced: Rgba) -> Material {
         halvings: 1,
         mix: UNMIXED,
         fade: UNFADED,
+        luma_cap: None,
     }
 }
 

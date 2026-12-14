@@ -25,6 +25,7 @@ uniform vec4 outline;
 uniform vec4 mark;
 uniform float mark_lift;
 uniform float alpha;
+uniform float luma_cap;
 
 float shape_distance(vec2 position, vec2 size, float corner_radius);
 
@@ -62,7 +63,8 @@ void main() {
     vec3 ground = pow(color, vec3(channel_mix.w));
     color = clamp(channel_mix.x * ground + channel_mix.y * dot(ground, weights) + channel_mix.z, 0.0, 1.0);
     float luma = dot(color, weights);
-    color = clamp(luma + saturation * (color - luma), 0.0, 1.0);
+    color = luma + saturation * (color - luma);
+    color = luma_cap < 0.0 ? clamp(color, 0.0, 1.0) : color;
     vec2 far_side = frame_size - position;
     float point = rim_rows.x;
     float distance = shape_distance(position, frame_size, radius);
@@ -88,12 +90,16 @@ void main() {
         + rim.z * past_one * clamp(1.0 - (distance - point) / rim_rows.y, 0.0, 1.0);
     float lift = up * top_lift + down * bottom_lift;
     bool marked = all(greaterThanEqual(position, mark.xy)) && all(lessThan(position, mark.zw));
-    color = clamp(color + lift + (marked ? mark_lift : 0.0), 0.0, 1.0);
+    color += lift + (marked ? mark_lift : 0.0);
+    color = luma_cap < 0.0 ? clamp(color, 0.0, 1.0) : color;
     float coverage = clamp(distance + 0.5, 0.0, 1.0);
     float outlined = outline.a > 0.0 ? edge_row * (1.0 - down) : 0.0;
     float thinned = through(position.x) + through(position.y) + through(far_side.x) + through(far_side.y);
     float opacity = clamp(veil.a - thinned, 0.0, veil.a);
-    color = max(min(veil.rgb * (opacity / max(veil.a, 0.0001)) + color * (1.0 - opacity), cap), floor_level);
+    color = veil.rgb * (opacity / max(veil.a, 0.0001)) + color * (1.0 - opacity);
+    float shown = dot(color, weights);
+    color *= luma_cap >= 0.0 && shown > luma_cap ? luma_cap / shown : 1.0;
+    color = max(min(color, cap), floor_level);
     float faded = ramp > 0.0 ? clamp(from_foot / ramp, 0.0, 1.0) : 1.0;
     gl_FragColor = mix(vec4(color, 1.0) * faded, outline, outlined) * coverage * alpha;
 }

@@ -21,7 +21,7 @@ use bk::style::continuous_corner;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{
-    LARGE_TITLE, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_BAR_HEIGHT as BAR,
+    LARGE_TITLE, Rgba, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_BAR_HEIGHT as BAR,
     SPOTLIGHT_BUTTON as BUTTON, SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS,
     SPOTLIGHT_CLIPBOARD_HEIGHT, SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET,
     SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT, SPOTLIGHT_GLYPH as GLYPH,
@@ -221,11 +221,37 @@ fn copy(answer: &str) -> bool {
     bk::pasteboard::Pasteboard::general().copy(&answer.to_owned())
 }
 
-fn hairline(ink: ctdesign::Rgba) -> Border {
-    Border::new()
-        .width(ctdesign::HAIRLINE)
-        .alignment(BorderAlignment::Inner)
-        .fill(color(ink))
+fn edge(view: Rect, dark: bool) -> Rect {
+    let pick = |light, dark_one| if dark { dark_one } else { light };
+    let line = |alignment, ink| {
+        Border::new()
+            .width(ctdesign::HAIRLINE)
+            .alignment(alignment)
+            .fill(color(ink))
+    };
+    view.border(line(
+        BorderAlignment::Outer,
+        pick(
+            ctdesign::SPOTLIGHT_OUTLINE_LIGHT,
+            ctdesign::SPOTLIGHT_OUTLINE_DARK,
+        ),
+    ))
+    .border(line(
+        BorderAlignment::Inner,
+        pick(ctdesign::SPOTLIGHT_RIM_LIGHT, ctdesign::SPOTLIGHT_RIM_DARK),
+    ))
+    .shadow(
+        Shadow::new()
+            .y(ctdesign::SPOTLIGHT_SHADOW_Y)
+            .blur(match dark {
+                true => ctdesign::SPOTLIGHT_SHADOW_BLUR_DARK,
+                false => ctdesign::SPOTLIGHT_SHADOW_BLUR_LIGHT,
+            })
+            .color(color(pick(
+                ctdesign::SPOTLIGHT_SHADOW_LIGHT,
+                ctdesign::SPOTLIGHT_SHADOW_DARK,
+            ))),
+    )
 }
 
 fn reveal(hit: &Hit) {
@@ -517,10 +543,10 @@ impl App for Haibara {
             dock,
         );
         let palette = Palette::current();
-        let shell = resolved().shell;
+        let dark = resolved().scheme.is_dark();
         let floating = match resolved().reduce_transparency {
             true => palette.window_background,
-            false => shell.dock,
+            false => Rgba::TRANSPARENT,
         };
         let top_hit = found.get(selected).cloned();
         let previewable = matches!(
@@ -912,14 +938,13 @@ impl App for Haibara {
                     .into()
             }
         };
-        let glass = rect()
+        let glass = edge(rect(), dark)
             .a11y_role(AccessibilityRole::Dialog)
             .a11y_alt(tr!("haibara"))
             .width(Size::px(shown_width))
             .height(Size::px(shown_height))
             .corner_radius(continuous_corner(corner))
             .background(color(floating))
-            .border(hairline(palette.separator))
             .overflow(Overflow::Clip)
             .on_mouse_down(grab)
             .child(header)
@@ -936,7 +961,7 @@ impl App for Haibara {
             .zip([tr!("apps"), tr!("files"), tr!("actions"), tr!("clipboard")])
             .map(|((target, symbol), name)| (symbol, target, name))
             .map(|(symbol, target, name)| {
-                rect()
+                edge(rect(), dark)
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_alt(name)
                     .margin(Gaps::new(0.0, 0.0, 0.0, PITCH - BUTTON))
@@ -944,7 +969,6 @@ impl App for Haibara {
                     .height(Size::px(BUTTON))
                     .corner_radius(BUTTON / 2.0)
                     .background(color(floating))
-                    .border(hairline(palette.separator))
                     .center()
                     .on_press(move |_| session.browse(target))
                     .child(
@@ -969,6 +993,10 @@ impl App for Haibara {
             .and_then(Hit::path)
             .filter(|_| view == View::Search && *session.looking.read());
         let mut plates = vec![[x as i32, y as i32, shown_width as i32, shown_height as i32]];
+        plates.extend((0..BROWSED.len()).filter(|_| browsing).map(|index| {
+            let left = x + shown_width + index as f32 * PITCH + PITCH - BUTTON;
+            [left as i32, y as i32, BUTTON as i32, BUTTON as i32]
+        }));
         let quick_look = looked.map(|path| {
             let top = (y + BAR + SPOTLIGHT_LIST_PADDING + ROW)
                 .min(screen_size.1 - SPOTLIGHT_QUICK_LOOK_HEIGHT)
