@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] && [ "$1" = demo ] || { echo "Usage: dev.sh demo [wallpaper]" >&2; exit 2; }
+[ -n "${DEMO_BUS:-}" ] || DEMO_BUS=1 exec dbus-run-session -- "$0" "$@"
 picture=${2:+$(realpath "$2")}
 cd "$(dirname "$0")"
 cargo build
@@ -20,7 +21,7 @@ while [ -z "$socket" ]; do
     sleep 0.1
     socket=$(sed -n '/listening/s/.*\(wayland-[0-9]*\).*/\1/p' "$log")
 done
-PATH=$bin:$PATH WAYLAND_DISPLAY=$socket dbus-run-session -- sh -c '
+PATH=$bin:$PATH WAYLAND_DISPLAY=$socket sh -c '
     [ -z "$2" ] || "$1/malaysia-wallpaper" "$2" &
     "$1/malaysia-shell" dock &
     "$1/malaysia-shell" haibara &
