@@ -198,7 +198,9 @@ impl State {
         let shell = self.shell_shown();
         shown(&layers, &self.expansion, shell)
             .map(|(surface, _)| surface)
-            .filter(|surface| !self.expansion.open || is_dock(surface))
+            .filter(|surface| {
+                !self.expansion.open || is_dock(surface) || surface.layer() == Layer::Overlay
+            })
             .find_map(|surface| {
                 let origin = output + drawn_at(surface, &layers, shell)?;
                 let (hit, at) = surface.surface_under(location - origin, WindowSurfaceType::ALL)?;
@@ -446,7 +448,7 @@ impl State {
             && keyboard.current_focus().as_ref() == Some(layer.wl_surface())
         {
             let serial = SERIAL_COUNTER.next_serial();
-            match self.top_window() {
+            match self.top_window().filter(|_| !self.expansion.open) {
                 Some(window) => self.focus_window(&window, serial),
                 None => self.clear_focus(serial),
             }

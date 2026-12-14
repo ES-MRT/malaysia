@@ -124,23 +124,24 @@ impl Strip {
         if point.y >= height {
             return None;
         }
-        if self.grown {
-            if let Some(index) = self.close() {
-                let offset = point - close_centre(self.thumbnail(index, count, output));
-                if offset.x * offset.x + offset.y * offset.y <= CLOSE_RADIUS * CLOSE_RADIUS {
-                    return Some(Hit::Close(index));
-                }
-            }
-            if let Some(index) =
-                (0..count).find(|&index| self.thumbnail(index, count, output).contains(point))
-            {
-                return Some(Hit::Thumbnail(index));
+        if self.grown
+            && let Some(index) = self.close()
+        {
+            let offset = point - close_centre(self.thumbnail(index, count, output));
+            if offset.x * offset.x + offset.y * offset.y <= CLOSE_RADIUS * CLOSE_RADIUS {
+                return Some(Hit::Close(index));
             }
         }
         let corner =
             add_centre(self.growth.value, output) - Point::from((ADD_SIZE / 2.0, ADD_SIZE / 2.0));
         if Rectangle::new(corner, Size::from((ADD_SIZE, ADD_SIZE))).contains(point) {
             return Some(Hit::Add);
+        }
+        if self.grown
+            && let Some(index) =
+                (0..count).find(|&index| self.thumbnail(index, count, output).contains(point))
+        {
+            return Some(Hit::Thumbnail(index));
         }
         Some(Hit::Bar)
     }
@@ -624,6 +625,15 @@ mod tests {
         assert_eq!(slot_at(1280.0 + 97.0, 3, display()), 2);
         assert_eq!(slot_at(0.0, 3, display()), 0);
         assert_eq!(slot_at(2560.0, 3, display()), 2);
+    }
+
+    #[test]
+    fn a_new_desktop_docking_from_under_the_plus_leaves_the_plus_its_click() {
+        let mut strip = grown();
+        strip.dock(3, Duration::ZERO);
+        let on_plus = add_centre(1.0, display());
+        assert!(strip.thumbnail(3, 4, display()).contains(on_plus));
+        assert_eq!(strip.hit(on_plus, 4, display()), Some(Hit::Add));
     }
 
     #[test]

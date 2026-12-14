@@ -199,6 +199,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   in view and its motion is not measured. The keys again, a focused window,
   a Space switch or Expansion bring them back; a click on the desktop does
   not.
+- Super+Space opens Haibara over Expansion, as Spotlight opens over Mission
+  Control. While Haibara holds the keyboard, Expansion's keys go to it, and
+  opening Expansion leaves the keyboard with it.
 - The Mission Control key is `XF86LaunchA`, what Linux reads from a Mac
   keyboard's F3; a plain F3 stays the app's.
 - The Dock stays shown in Expansion and App Exposé, as on macOS 27, and the

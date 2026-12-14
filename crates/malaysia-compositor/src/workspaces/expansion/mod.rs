@@ -727,8 +727,10 @@ impl State {
         pointer.unset_grab(self, serial, time);
         self.growth = None;
         self.dismiss_popups();
-        let keyboard = self.seat.get_keyboard().unwrap();
-        keyboard.set_focus(self, None, serial);
+        if self.exclusive_layer().is_none() {
+            let keyboard = self.seat.get_keyboard().unwrap();
+            keyboard.set_focus(self, None, serial);
+        }
         self.aim_expansion(true);
         self.rearrange_expansion();
         self.move_pointer(pointer.current_location(), time);
