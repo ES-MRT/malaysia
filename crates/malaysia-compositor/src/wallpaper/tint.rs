@@ -9,6 +9,7 @@ use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::draw_render_elements;
 use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, Offscreen, Renderer};
 use smithay::desktop::{LayerMap, Space, layer_map_for_output};
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
 use super::wallpapers;
@@ -24,6 +25,7 @@ pub struct Sample {
     height: i32,
     rgba: Vec<u8>,
     taken: Instant,
+    resample_timed: bool,
     tinted: Vec<(Window, Rectangle<i32, Logical>)>,
 }
 
@@ -100,6 +102,7 @@ fn sample(
         height,
         rgba,
         taken: Instant::now(),
+        resample_timed: false,
         tinted: Vec::new(),
     }))
 }
@@ -118,10 +121,19 @@ impl State {
                 Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
             }
         }
-        self.needs_redraw |= self.wallpaper_changed;
         let Some(sample) = &mut self.wallpaper_sample else {
             return;
         };
+        if self.wallpaper_changed && !std::mem::replace(&mut sample.resample_timed, true) {
+            let stale_in = SAMPLE_INTERVAL.saturating_sub(sample.taken.elapsed());
+            let resample = Timer::from_duration(stale_in);
+            if let Err(error) = self.loop_handle.insert_source(resample, |_, _, state| {
+                state.needs_redraw = true;
+                TimeoutAction::Drop
+            }) {
+                tracing::warn!(%error, "wallpaper resample timer failed");
+            }
+        }
         let frames = || {
             self.desktops.iter().flat_map(|desktop| {
                 desktop

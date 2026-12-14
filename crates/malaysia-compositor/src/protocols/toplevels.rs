@@ -70,26 +70,27 @@ impl Follower {
             }
         };
         let listed = &mut self.listed[index];
-        let (app_id, title) = with_states(window.toplevel().unwrap().wl_surface(), |states| {
+        let (renamed, retitled) = with_states(window.toplevel().unwrap().wl_surface(), |states| {
             let role = states
                 .data_map
                 .get::<XdgToplevelSurfaceData>()
                 .unwrap()
                 .lock()
                 .unwrap();
-            (role.app_id.clone(), role.title.clone())
+            let app_id = role.app_id.as_deref().unwrap_or_default();
+            let renamed = listed.app_id != app_id;
+            if renamed {
+                listed.handle.app_id(app_id.to_owned());
+                app_id.clone_into(&mut listed.app_id);
+            }
+            let title = role.title.as_deref().unwrap_or_default();
+            let retitled = listed.title != title;
+            if retitled {
+                listed.handle.title(title.to_owned());
+                title.clone_into(&mut listed.title);
+            }
+            (renamed, retitled)
         });
-        let (app_id, title) = (app_id.unwrap_or_default(), title.unwrap_or_default());
-        let renamed = listed.app_id != app_id;
-        if renamed {
-            listed.handle.app_id(app_id.clone());
-            listed.app_id = app_id;
-        }
-        let retitled = listed.title != title;
-        if retitled {
-            listed.handle.title(title.clone());
-            listed.title = title;
-        }
         let states_changed = listed.states != states;
         if states_changed {
             listed.states = states;

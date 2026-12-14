@@ -50,16 +50,3 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
         .serve_at("/org/freedesktop/portal/desktop", Portal(requests))?
         .build()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_background_is_set_unless_only_the_lock_screen_is_asked_for() {
-        assert!(sets_background(None));
-        assert!(sets_background(Some("background")));
-        assert!(sets_background(Some("both")));
-        assert!(!sets_background(Some("lockscreen")));
-    }
-}

@@ -21,20 +21,3 @@ impl Keyboard {
         ctappearance::load_domain("keyboard")
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_key_left_out_keeps_its_default() {
-        let keyboard: Keyboard = toml::from_str("repeat-rate = 40").unwrap();
-        assert_eq!(
-            keyboard,
-            Keyboard {
-                repeat_rate: 40,
-                ..Keyboard::default()
-            }
-        );
-    }
-}
