@@ -274,6 +274,7 @@ impl App for Dock {
         let landing = use_hook(|| Rc::new(RefCell::new(Landing::default())));
         let mut stack = use_state(|| None::<stack::Opened>);
         let mut focused = use_state(|| None::<usize>);
+        let mut confirming = use_state(|| false);
         use_hook(|| focus::follow(focused));
         let now = Instant::now();
 
@@ -295,6 +296,10 @@ impl App for Dock {
         };
         let stack_extent = stack.read().as_ref().map_or(0.0, stack::extent);
         let depth = depth(&metrics, icon, largesize, current.orientation) as f32 + stack_extent;
+        let depth = match *confirming.read() {
+            true => frame_size.1.max(depth),
+            false => depth,
+        };
         let frame = Frame {
             orientation: current.orientation,
             depth,
@@ -342,12 +347,16 @@ impl App for Dock {
             Orientation::Bottom => (0, depth as u32),
             _ => (depth as u32, 0),
         };
-        use_side_effect_with_deps(&(current.orientation, size, exclusive), {
+        let whole_screen = *confirming.read();
+        use_side_effect_with_deps(&(current.orientation, size, exclusive, whole_screen), {
             let strip = strip.clone();
             let mut pointer = pointer;
-            move |(orientation, size, exclusive)| {
+            move |(orientation, size, exclusive, whole_screen)| {
                 pointer.set(None);
-                strip.place(anchor(*orientation), *size, *exclusive)
+                match whole_screen {
+                    true => strip.place(Anchor::all(), (0, 0), *exclusive),
+                    false => strip.place(anchor(*orientation), *size, *exclusive),
+                }
             }
         });
         let bar = frame.place(bar_start, EDGE_GAP + slide, bar_length, metrics.thickness);
@@ -371,7 +380,9 @@ impl App for Dock {
             (true, false) => EDGE_GAP + metrics.thickness,
         };
         let input = match (*menu_open.read(), drag.read().is_some()) {
-            _ if stack.read().is_some() => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
+            _ if stack.read().is_some() || whole_screen => {
+                [0, 0, frame_size.0 as i32, frame_size.1 as i32]
+            }
             (true, _) => [0; 4],
             (false, true) => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
             (false, false) => whole(frame.place(bar_start, 0.0, bar_length, reach)),
@@ -500,6 +511,7 @@ impl App for Dock {
                             dropped,
                             menu_open,
                             stack,
+                            confirming,
                             badge: match item {
                                 Item::App(id) => badges::count_of(&badges.read(), id),
                                 _ => None,
@@ -566,7 +578,10 @@ impl App for Dock {
             ));
         }
         let stack_open = opened.is_some();
-        let keys_wanted = stack_open || focused.read().is_some();
+        let keys_wanted = stack_open || whole_screen || focused.read().is_some();
+        if whole_screen {
+            children.push(menu::empty_trash_alert(confirming));
+        }
         use_side_effect_with_deps(&keys_wanted, {
             let strip = self.strip.clone();
             move |wanted| strip.take_keys(*wanted)
@@ -689,6 +704,9 @@ impl App for Dock {
                         _ => (NamedKey::ArrowUp, NamedKey::ArrowDown),
                     };
                     match (&event.key, at) {
+                        (Key::Named(NamedKey::Escape), _) if *confirming.peek() => {
+                            confirming.set(false)
+                        }
                         (Key::Named(NamedKey::Escape), _) if stack.peek().is_some() => {
                             stack.set(None)
                         }
@@ -977,6 +995,7 @@ struct Tile {
     dropped: State<bool>,
     menu_open: State<bool>,
     stack: State<Option<stack::Opened>>,
+    confirming: State<bool>,
     badge: Option<i64>,
 }
 
@@ -1052,6 +1071,7 @@ impl Component for Tile {
         let strip = self.strip.clone();
         let stacked = self.strip.clone();
         let mut stack = self.stack;
+        let confirming = self.confirming;
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(name)
@@ -1069,9 +1089,13 @@ impl Component for Tile {
                     return;
                 };
                 match (mouse.button, &item) {
-                    (Some(MouseButton::Right), _) => {
-                        menu::pop_up(&item, *area.peek(), toplevels, strip.clone(), menu_open)
-                    }
+                    (Some(MouseButton::Right), _) => menu::pop_up(
+                        &item,
+                        *area.peek(),
+                        toplevels,
+                        strip.clone(),
+                        (menu_open, confirming),
+                    ),
                     (Some(MouseButton::Left), Item::App(id)) => {
                         dropped.set(false);
                         let location = mouse.global_location;

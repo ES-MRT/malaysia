@@ -93,3 +93,4 @@ view-grid = Grid
 view-list = List
 view-automatic = Automatic
 running-in-background = Running in background
+empty-trash-detail = You can’t undo this action.

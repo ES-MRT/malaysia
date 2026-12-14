@@ -93,3 +93,4 @@ view-grid = Cuadrícula
 view-list = Lista
 view-automatic = Automático
 running-in-background = Ejecutándose en segundo plano
+empty-trash-detail = No podrás deshacer esta acción.

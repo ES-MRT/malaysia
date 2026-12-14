@@ -2,12 +2,13 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_tracking};
-use bk::symbol::Symbol;
+use bk::symbol::{Image, Symbol};
 use bk::trash::{empty_trash, trash_directory, trash_item};
+use bk::views::feedback::Alert;
 use ctappearance::xdg;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, StackSort, StackView};
-use torin::prelude::Area;
+use torin::prelude::{Area, Position, Size};
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::motion::{Bounces, remembered};
@@ -166,7 +167,7 @@ pub fn pop_up(
     area: Area,
     toplevels: State<Vec<Toplevel>>,
     strip: StripHandle,
-    mut menu_open: State<bool>,
+    (mut menu_open, confirming): (State<bool>, State<bool>),
 ) {
     let settings = Settings::load();
     let items = match item {
@@ -186,7 +187,7 @@ pub fn pop_up(
     pop_up_tracking(
         items,
         area,
-        move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, area, menu_open),
+        move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, confirming),
         move || {
             closed.take_keys(false);
             let mut menu_open = menu_open;
@@ -234,13 +235,12 @@ fn choose(
     choice: &str,
     toplevels: &[Toplevel],
     strip: &StripHandle,
-    area: Area,
-    menu_open: State<bool>,
+    mut confirming: State<bool>,
 ) {
     let settings = Settings::load();
     match (item, choice) {
         (Item::Trash, "open") => open_trash(),
-        (Item::Trash, "empty-trash") => confirm_empty(area, strip.clone(), menu_open),
+        (Item::Trash, "empty-trash") => confirming.set(true),
         (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
         (Item::Folder(folder), OPEN_FOLDER) => open_from_stack(folder, folder),
         (Item::Folder(_), choice) => {
@@ -257,35 +257,34 @@ fn choose(
     }
 }
 
-fn confirm_empty(area: Area, strip: StripHandle, menu_open: State<bool>) {
-    let items = vec![
-        MenuItem::header(tr!("empty-trash-confirm")),
-        MenuItem::Separator,
-        MenuItem::action("cancel", tr!("cancel")),
-        MenuItem::action("confirm-empty", tr!("empty-trash")),
-    ];
-    let mut opened = menu_open;
-    opened.set(true);
-    strip.take_keys(true);
-    pop_up_tracking(
-        items,
-        area,
-        move |choice: String| {
-            if choice == "confirm-empty"
-                && let Some(trash) = trash_directory()
+pub fn empty_trash_alert(confirming: State<bool>) -> Element {
+    let close = move || {
+        let mut confirming = confirming;
+        confirming.set(false);
+    };
+    let icon =
+        DesktopApp::find(FUSHI).and_then(|fushi| fushi.icon_document().or_else(|| fushi.icon()));
+    let alert = Alert::new(tr!("empty-trash-confirm"), tr!("empty-trash-detail"))
+        .confirm(tr!("empty-trash"), move |_| {
+            if let Some(trash) = trash_directory()
                 && let Err(error) = empty_trash(&trash)
             {
                 eprintln!("the Trash was not emptied: {error}");
             }
-        },
-        move || {
-            strip.take_keys(false);
-            let mut menu_open = menu_open;
-            if let Some(mut open) = menu_open.try_write() {
-                *open = false;
-            }
-        },
-    );
+            close();
+        })
+        .cancel(tr!("cancel"), move |_| close());
+    let alert = match icon {
+        Some(icon) => alert.icon(Image::contents_of_file(icon).size(ALERT_ICON).app_icon()),
+        None => alert,
+    };
+    rect()
+        .position(Position::new_absolute().left(0.0).top(0.0))
+        .width(Size::fill())
+        .height(Size::fill())
+        .center()
+        .child(alert)
+        .into()
 }
 
 fn choose_for_app(
@@ -445,6 +444,7 @@ pub fn open_stack(
     );
 }
 
+const ALERT_ICON: f32 = 64.0;
 const OPEN_FOLDER: &str = "open-folder";
 
 pub fn open_from_stack(folder: &Path, chosen: &Path) {
