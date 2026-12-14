@@ -23,6 +23,7 @@ done
 PATH=$bin:$PATH WAYLAND_DISPLAY=$socket dbus-run-session -- sh -c '
     [ -z "$2" ] || "$1/malaysia-wallpaper" "$2" &
     "$1/malaysia-shell" dock &
+    "$1/malaysia-shell" haibara &
     foot &
     exec "$1/malaysia-shell" menubar
 ' sh "$bin" "$picture" &

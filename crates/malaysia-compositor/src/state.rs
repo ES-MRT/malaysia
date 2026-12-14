@@ -554,7 +554,7 @@ pub struct State {
     pub toplevels_changed: bool,
     pub bar_reveal: BarReveal,
     pub pick: Option<Pick>,
-    pub session_bus: Option<zbus::blocking::Connection>,
+    pub search: std::sync::mpsc::Sender<()>,
 }
 
 #[derive(Default)]

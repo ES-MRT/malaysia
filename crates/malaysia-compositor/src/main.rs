@@ -9,6 +9,7 @@ mod localize {
 }
 mod pick;
 mod protocols;
+mod search;
 mod spring;
 mod state;
 mod wallpaper;
@@ -239,7 +240,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
         pick: None,
-        session_bus: None,
+        search: search::spawn(),
     };
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");
@@ -253,7 +254,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 state.start_pick(reply);
             }
         })?;
-    state.session_bus = pick::serve(picks)
+    let _pick_portal = pick::serve(picks)
         .inspect_err(|error| tracing::warn!(%error, "no color picking portal"))
         .ok();
     event_loop.run(None, &mut state, |state| {

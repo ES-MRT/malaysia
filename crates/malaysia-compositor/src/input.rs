@@ -105,22 +105,6 @@ fn key_action(
 }
 
 impl State {
-    fn toggle_search(&self) {
-        let toggle = zbus::Message::method_call("/org/malaysia/Haibara", "Toggle")
-            .and_then(|call| call.destination("org.malaysia.Haibara"))
-            .and_then(|call| call.interface("org.malaysia.Haibara"))
-            .and_then(|call| call.with_flags(zbus::message::Flags::NoReplyExpected))
-            .and_then(|call| call.build(&()));
-        let sent = match (&self.session_bus, toggle) {
-            (Some(bus), Ok(toggle)) => bus.send(&toggle),
-            (None, _) => Err(zbus::Error::Unsupported),
-            (_, Err(error)) => Err(error),
-        };
-        if let Err(error) = sent {
-            tracing::warn!(%error, "⌘Space did not reach Haibara");
-        }
-    }
-
     pub fn release_keys(&mut self) {
         let keyboard = self.seat.get_keyboard().unwrap();
         keyboard.release_source(self, KeyboardSource::Physical);
@@ -228,7 +212,7 @@ impl State {
                         pointer.unset_grab(self, serial, event.time());
                     }
                     Some(KeyAction::CancelPick) => self.finish_pick(false),
-                    Some(KeyAction::ToggleSearch) => self.toggle_search(),
+                    Some(KeyAction::ToggleSearch) => _ = self.search.send(()),
                     None => {}
                 }
             }
