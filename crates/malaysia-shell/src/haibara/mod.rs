@@ -430,12 +430,15 @@ impl App for Haibara {
         let command_held = *session.command_held.read();
         let showing_hits = view == View::Search && !found.is_empty();
         let browsing = view == View::Search && typed.is_empty() && *hovered.read();
-        let chip_kinds: Vec<_> = views::FILTERS
+        let mut chip_kinds: Vec<_> = views::FILTERS
             .iter()
             .filter(|_| showing_hits && session.tokens.read().is_empty())
             .filter(|(kind, _)| found.iter().any(|hit| of_kind(hit, *kind)))
             .copied()
             .collect();
+        if chip_kinds.len() < 2 {
+            chip_kinds.clear();
+        }
         let chip_row = match chip_kinds.is_empty() {
             true => 0.0,
             false => ctdesign::SPOTLIGHT_CHIP_HEIGHT + SPOTLIGHT_DIVIDER_INSET,
