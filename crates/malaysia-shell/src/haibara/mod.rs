@@ -460,6 +460,10 @@ impl App for Haibara {
         );
         let palette = Palette::current();
         let shell = resolved().shell;
+        let floating = match resolved().reduce_transparency {
+            true => palette.window_background,
+            false => shell.dock,
+        };
         let top_hit = found.get(selected).cloned();
         let previewable = matches!(
             top_hit.as_ref().map(|hit| &hit.target),
@@ -845,7 +849,7 @@ impl App for Haibara {
                     .width(Size::px(BUTTON))
                     .height(Size::px(BUTTON))
                     .corner_radius(BUTTON / 2.0)
-                    .background(color(shell.dock))
+                    .background(color(floating))
                     .border(hairline(palette.separator))
                     .center()
                     .on_press(move |_| session.browse(target))
@@ -870,12 +874,6 @@ impl App for Haibara {
             .and_then(Hit::path)
             .filter(|_| view == View::Search && *session.looking.read());
         let mut plates = vec![[x as i32, y as i32, shown_width as i32, shown_height as i32]];
-        if browsing {
-            plates.extend((0..BROWSED.len()).map(|index| {
-                let left = x + shown_width + PITCH - BUTTON + index as f32 * PITCH;
-                [left as i32, y as i32, BUTTON as i32, BUTTON as i32]
-            }));
-        }
         let quick_look = looked.map(|path| {
             let below = y + shown_height + SPOTLIGHT_DIVIDER_INSET;
             let top = match below + SPOTLIGHT_QUICK_LOOK_HEIGHT <= screen_size.1 {
@@ -885,15 +883,9 @@ impl App for Haibara {
             let left = (x + (group_width - SPOTLIGHT_QUICK_LOOK_WIDTH) / 2.0)
                 .clamp(0.0, (screen_size.0 - SPOTLIGHT_QUICK_LOOK_WIDTH).max(0.0));
             let mut looking = session.looking;
-            plates.push([
-                left as i32,
-                top as i32,
-                SPOTLIGHT_QUICK_LOOK_WIDTH as i32,
-                SPOTLIGHT_QUICK_LOOK_HEIGHT as i32,
-            ]);
             rect()
                 .position(Position::new_absolute().left(left).top(top))
-                .child(views::quick_look(path, shell.dock, move |_| {
+                .child(views::quick_look(path, floating, move |_| {
                     looking.set(false)
                 }))
         });
