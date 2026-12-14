@@ -5,6 +5,7 @@ uniform sampler2D tex;
 varying vec2 v_coords;
 
 uniform vec2 texel;
+uniform float alpha;
 uniform vec2 valid;
 uniform vec2 frame_origin;
 uniform vec2 frame_across;
@@ -134,5 +135,5 @@ void main() {
         + angled(angle_bin, rim_angle_2_0, rim_angle_2_1, rim_angle_2_2)
             * distanced(distance_bin, rim_distance_2_0, rim_distance_2_1, rim_distance_2_2,
                 rim_distance_2_3, rim_distance_2_4);
-    gl_FragColor = vec4(clamp(shown + rim * step(rim_layout.w, outward) / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(clamp(shown + rim * step(rim_layout.w, outward) / 255.0, 0.0, 1.0), 1.0) * alpha;
 }

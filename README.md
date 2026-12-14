@@ -44,7 +44,8 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
   window, a bar or a popup. With Reduce Transparency each region is an opaque
-  fill instead.
+  fill instead. A shell surface's plates fade with the surface through
+  `set_opacity`, and every rect after the Dock's first is a plate of its own.
 - **Wallpaper tint.** Through `limitless_focus_manager_v1` the compositor tells
   a BarrierKit app the average colour of the wallpaper behind its window.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
@@ -229,7 +230,7 @@ Resize and Full Screen Tile.
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
-| `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (2), `limitless_arrange_v1` | BarrierKit's private protocols. |
+| `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (4), `limitless_arrange_v1` | BarrierKit's private protocols. |
 | `limitless_expansion_v1` | Only `malaysia-expansion`. |
 
 A client is identified by the file behind `/proc/<pid>/exe`, which must be the

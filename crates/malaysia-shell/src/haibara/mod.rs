@@ -339,7 +339,7 @@ impl App for Haibara {
             }
         });
         let last_plate =
-            use_hook(|| Rc::new(std::cell::RefCell::new((0u32, Vec::<[i32; 4]>::new()))));
+            use_hook(|| Rc::new(std::cell::RefCell::new((0u32, Vec::<[i32; 4]>::new(), 1.0))));
         let last_query = use_hook(|| Rc::new(std::cell::RefCell::new(String::new())));
         let mut typed = session.query.read().clone();
         let previewable_at = use_hook(|| Rc::new(std::cell::RefCell::new(None::<String>)));
@@ -963,9 +963,9 @@ impl App for Haibara {
         if phase == Phase::Hidden {
             plates.clear();
         }
-        let plate = (corner as u32, plates);
+        let plate = (corner as u32, plates, opacity);
         if *last_plate.borrow() != plate {
-            strip.plate(plate.0, &plate.1);
+            strip.plate(plate.0, &plate.1, plate.2);
             *last_plate.borrow_mut() = plate;
         }
         rect()

@@ -198,8 +198,8 @@ struct Cut {
     arrow: Option<(Rectangle<i32, Logical>, Arrow)>,
 }
 
-struct DockPlate {
-    id: Id,
+struct ShellPlates {
+    ids: [Id; effects::MAX_RECTS],
     seen: (CommitCounter, CommitCounter),
     commit: CommitCounter,
 }
@@ -648,11 +648,12 @@ impl Effects {
         );
     }
 
-    pub fn push_dock(
+    pub fn push_plates(
         &self,
         layer: &LayerSurface,
         location: Point<i32, Physical>,
         opacity: f32,
+        dock: bool,
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
@@ -661,20 +662,14 @@ impl Effects {
         };
         with_states(layer.wl_surface(), |states| {
             let effect = effects::committed(states);
-            let area = placed(effect.rects[0], location, location, scale, 1.0);
-            if area.is_empty() {
-                return;
-            }
-            let separator = placed(effect.rects[1], location, location, scale, 1.0);
-            let start = (separator.loc - area.loc).to_f64();
-            let end = start + separator.size.to_f64().to_point();
+            let opacity = opacity * effect.opacity.unwrap_or(1.0);
             let tone = usize::from(self.dark);
             let seen = (effect.commit, self.style);
             let mut plate = states
                 .data_map
                 .get_or_insert(|| {
-                    RefCell::new(DockPlate {
-                        id: Id::new(),
+                    RefCell::new(ShellPlates {
+                        ids: std::array::from_fn(|_| Id::new()),
                         seen,
                         commit: CommitCounter::default(),
                     })
@@ -684,42 +679,66 @@ impl Effects {
                 plate.seen = seen;
                 plate.commit.increment();
             }
-            let shape = self.shape(area, effect.radius as f32 * scale as f32);
-            if !self.transparency_reduced {
-                let Some(program) = &self.glass else {
-                    return;
+            let plates = match dock {
+                true => &effect.rects[..1],
+                false => &effect.rects[..],
+            };
+            for (rect, id) in plates.iter().zip(&plate.ids) {
+                let area = placed(*rect, location, location, scale, 1.0);
+                if area.is_empty() {
+                    continue;
+                }
+                let shape = self.shape(area, effect.radius as f32 * scale as f32);
+                if !self.transparency_reduced {
+                    let Some(program) = &self.glass else {
+                        return;
+                    };
+                    let outset = blur::glass::outset(scale);
+                    let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
+                    let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
+                    frame.push(Element::Glass(Glass {
+                        id: id.clone(),
+                        commit: plate.commit,
+                        area,
+                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                        shape,
+                        scale,
+                        look: blur::glass::look(
+                            self.dock_glass,
+                            self.dark,
+                            false,
+                            true,
+                            shorter,
+                            None,
+                        ),
+                        program: program.clone(),
+                        blur: programs.blur.clone(),
+                        opacity,
+                    }));
+                    continue;
+                }
+                let separator = match dock {
+                    true => placed(effect.rects[1], location, location, scale, 1.0),
+                    false => Rectangle::default(),
                 };
-                let outset = blur::glass::outset(scale);
-                let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
-                let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
-                frame.push(Element::Glass(Glass {
-                    id: plate.id.clone(),
+                let start = (separator.loc - area.loc).to_f64();
+                let end = start + separator.size.to_f64().to_point();
+                frame.push(Element::Backdrop(Backdrop {
+                    id: id.clone(),
                     commit: plate.commit,
                     area,
                     capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                     shape,
+                    material: blur::DOCK[tone],
+                    trim: blur::Trim {
+                        mark: [start.x, start.y, end.x, end.y].map(|edge| edge as f32),
+                        ..blur::DOCK_TRIM[tone]
+                    },
                     scale,
-                    look: blur::glass::look(self.dock_glass, self.dark, false, true, shorter, None),
-                    program: program.clone(),
-                    blur: programs.blur.clone(),
+                    opacity,
+                    programs: programs.clone(),
                 }));
-                return;
             }
-            frame.push(Element::Backdrop(Backdrop {
-                id: plate.id.clone(),
-                commit: plate.commit,
-                area,
-                capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
-                shape,
-                material: blur::DOCK[tone],
-                trim: blur::Trim {
-                    mark: [start.x, start.y, end.x, end.y].map(|edge| edge as f32),
-                    ..blur::DOCK_TRIM[tone]
-                },
-                scale,
-                opacity,
-                programs: programs.clone(),
-            }));
         });
     }
 
@@ -999,6 +1018,7 @@ impl Effects {
                         ),
                         program: program.clone(),
                         blur: programs.blur.clone(),
+                        opacity: 1.0,
                     })
                 }));
                 continue;

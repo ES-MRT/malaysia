@@ -171,9 +171,7 @@ pub fn push_shell(
             alpha,
             Kind::Unspecified,
         ));
-        if is_dock(surface) {
-            effects.push_dock(surface, location, alpha, scale, frame);
-        }
+        effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {
         let location = location.to_physical_precise_round(scale);

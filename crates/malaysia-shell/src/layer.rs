@@ -83,10 +83,11 @@ impl StripHandle {
         self.surface.commit();
     }
 
-    pub fn plate(&self, radius: u32, rects: &[[i32; 4]]) {
+    pub fn plate(&self, radius: u32, rects: &[[i32; 4]], opacity: f32) {
         if let Some((plate, ..)) = &self.plate {
             let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
             plate.set_shape(radius, edges.collect());
+            plate.set_opacity(f64::from(opacity));
         }
     }
 
@@ -166,7 +167,7 @@ pub fn run(
         focus.get_focus_surface(&surface, &qh, Shell);
     }
     let plate = strip.plate.and_then(|(radius, height)| {
-        let effects: LimitlessEffectsV1 = globals.bind(&qh, 1..=2, ()).ok()?;
+        let effects: LimitlessEffectsV1 = globals.bind(&qh, 1..=4, ()).ok()?;
         Some((
             effects.create_visual_effect(&surface, &qh, ()),
             radius,

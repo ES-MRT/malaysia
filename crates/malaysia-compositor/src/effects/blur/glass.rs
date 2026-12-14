@@ -115,6 +115,7 @@ pub struct Glass {
     pub(in crate::effects) look: Look,
     pub(in crate::effects) program: GlesTexProgram,
     pub(in crate::effects) blur: GlesTexProgram,
+    pub(in crate::effects) opacity: f32,
 }
 
 pub fn compile(renderer: &mut GlesRenderer) -> Option<GlesTexProgram> {
@@ -441,7 +442,7 @@ impl RenderElement<GlesRenderer> for Glass {
             damage,
             &[],
             transform,
-            1.0,
+            self.opacity,
             Some(&self.program),
             &uniforms,
         )
