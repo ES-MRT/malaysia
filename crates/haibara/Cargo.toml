@@ -1,5 +1,5 @@
 [package]
-name = "malaysia-search"
+name = "haibara"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,11 +8,11 @@ license.workspace = true
 path = "src/lib.rs"
 
 [[bin]]
-name = "malaysia-searchd"
+name = "haibarad"
 path = "src/main.rs"
 
 [[bin]]
-name = "malaysia-search-extract"
+name = "haibara-extract"
 path = "src/extract.rs"
 
 [dependencies]

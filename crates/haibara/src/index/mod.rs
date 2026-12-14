@@ -21,9 +21,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use ctappearance::xdg;
-use malaysia_config::Search;
-use malaysia_search::formats::{Format, MAX_FILE};
-use malaysia_search::frame::Confinement;
+use haibara::formats::{Format, MAX_FILE};
+use haibara::frame::Confinement;
+use malaysia_config::Haibara;
 
 use crate::system::{self, lock};
 use extraction::Ran;
@@ -218,7 +218,7 @@ enum Message {
     Done(Work, io::Result<Outcome>),
     Extracted(Batch),
     Flush(Sender<()>),
-    Settings(Search),
+    Settings(Haibara),
     Rebuild,
     Stop,
 }
@@ -251,7 +251,7 @@ fn write<T>(lock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
 }
 
 fn cache_dir() -> Option<PathBuf> {
-    Some(xdg::cache_home()?.join("malaysia").join("search"))
+    Some(xdg::cache_home()?.join("malaysia").join("haibara"))
 }
 
 fn nanoseconds(seconds: i64, nanoseconds: i64) -> i64 {
@@ -388,7 +388,7 @@ fn crawl_root(fs: &Fs, home: Option<&(PathBuf, (u64, u64))>) -> PathBuf {
 }
 
 impl Index {
-    pub fn start(settings: Search, changed: impl Fn() + Send + 'static) -> Self {
+    pub fn start(settings: Haibara, changed: impl Fn() + Send + 'static) -> Self {
         let cache = cache_dir();
         if let Some(cache) = &cache {
             prune(cache);
@@ -412,7 +412,7 @@ impl Index {
     fn new(
         cache: Option<PathBuf>,
         config: Config,
-        settings: Search,
+        settings: Haibara,
         changed: Box<dyn Fn() + Send>,
     ) -> Self {
         let (engine, inbox) = mpsc::channel();
@@ -491,7 +491,7 @@ impl Index {
         }
     }
 
-    pub fn configure(&self, settings: Search) {
+    pub fn configure(&self, settings: Haibara) {
         let _ = self.engine.send(Message::Settings(settings));
     }
 
@@ -675,7 +675,7 @@ struct Engine {
     added: u64,
     opened: HashSet<PathBuf>,
     home: Option<Option<(PathBuf, (u64, u64))>>,
-    settings: Search,
+    settings: Haibara,
     excluded: Arc<[PathBuf]>,
     changed: Box<dyn Fn() + Send>,
     notify: bool,
@@ -1174,7 +1174,7 @@ impl Engine {
                 if self.counters.sandbox.swap(sandbox as u8, Ordering::Relaxed) != sandbox as u8 {
                     self.notify = true;
                     if sandbox != Sandbox::Confined {
-                        eprintln!("malaysia-searchd: content extractor {}", sandbox.name());
+                        eprintln!("haibarad: content extractor {}", sandbox.name());
                     }
                 }
             }
@@ -1324,7 +1324,7 @@ impl Engine {
         }
     }
 
-    fn configure(&mut self, settings: Search) {
+    fn configure(&mut self, settings: Haibara) {
         let excluded_changed = settings.excluded != self.settings.excluded;
         self.excluded = Arc::from(settings.excluded.as_slice());
         self.settings = settings;
@@ -1418,7 +1418,7 @@ pub fn locate(arguments: &[String]) {
                 match ctappearance::query::parse(arguments.next().map_or("", String::as_str)) {
                     Ok(predicate) => query.predicate = Some(predicate),
                     Err(error) => {
-                        eprintln!("malaysia-searchd: {error}");
+                        eprintln!("haibarad: {error}");
                         std::process::exit(2);
                     }
                 }
@@ -1430,11 +1430,11 @@ pub fn locate(arguments: &[String]) {
     let prepared = match Prepared::new(&query) {
         Ok(prepared) => prepared,
         Err(error) => {
-            eprintln!("malaysia-searchd: {error}");
+            eprintln!("haibarad: {error}");
             std::process::exit(2);
         }
     };
-    let index = Index::start(Search::load(), || {});
+    let index = Index::start(Haibara::load(), || {});
     if let Some(scope) = &query.scope {
         index.add_root(scope);
     }
@@ -1513,7 +1513,7 @@ mod tests {
                 merge_after: Duration::ZERO,
                 rescan: Duration::from_secs(3600),
             },
-            Search::default(),
+            Haibara::default(),
             Box::new(|| {}),
         )
     }
@@ -1785,9 +1785,9 @@ mod tests {
         let index = index(&scratch.0.join("cache"));
         index.add(root.clone(), local(&root));
         index.wait_idle();
-        index.configure(Search {
+        index.configure(Haibara {
             excluded: vec![root.join("Docs/Deep")],
-            ..Search::default()
+            ..Haibara::default()
         });
         let begun = Instant::now();
         while !names(&index, text("report")).is_empty() || names(&index, text("readme")).is_empty()

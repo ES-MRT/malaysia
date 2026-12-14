@@ -1620,6 +1620,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "haibara"
+version = "0.1.0"
+dependencies = [
+ "async-io",
+ "crc32fast",
+ "ctappearance",
+ "flate2",
+ "libc",
+ "malaysia-config",
+ "nix",
+ "quick-xml",
+ "simple",
+ "zbus",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2158,22 +2174,6 @@ dependencies = [
  "ctappearance",
  "serde",
  "toml 1.2.3+spec-1.1.0",
-]
-
-[[package]]
-name = "malaysia-search"
-version = "0.1.0"
-dependencies = [
- "async-io",
- "crc32fast",
- "ctappearance",
- "flate2",
- "libc",
- "malaysia-config",
- "nix",
- "quick-xml",
- "simple",
- "zbus",
 ]
 
 [[package]]

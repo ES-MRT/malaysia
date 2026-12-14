@@ -17,8 +17,8 @@ use zbus::{Connection, ObjectServer, fdo};
 use crate::index::{ContentStatus, Index, Match, Prepared, Query, State};
 use crate::system::lock;
 
-const NAME: &str = "org.malaysia.Search1";
-const PATH: &str = "/org/malaysia/Search1";
+const NAME: &str = "org.malaysia.Haibara1";
+const PATH: &str = "/org/malaysia/Haibara1";
 const BATCH: usize = 200;
 const SETTLE: Duration = Duration::from_millis(250);
 const KINDS: [&str; 4] = ["file", "folder", "link", "other"];
@@ -54,7 +54,7 @@ struct QueryObject {
     updates: Sender<Update>,
 }
 
-#[zbus::interface(name = "org.malaysia.Search1")]
+#[zbus::interface(name = "org.malaysia.Haibara1")]
 impl Search {
     async fn create_query(
         &self,
@@ -178,7 +178,7 @@ impl Search {
     }
 }
 
-#[zbus::interface(name = "org.malaysia.Search1.Query")]
+#[zbus::interface(name = "org.malaysia.Haibara1.Query")]
 impl QueryObject {
     fn stop(&self, #[zbus(header)] header: Header<'_>) -> fdo::Result<()> {
         if header.sender() != Some(&*self.owner) {

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use malaysia_search::formats::Format;
+use haibara::formats::Format;
 
 use super::volume::Kind;
 

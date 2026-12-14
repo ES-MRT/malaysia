@@ -1,10 +1,10 @@
 [Unit]
-Description=Malaysia search service
+Description=Haibara, Malaysia's search service
 
 [Service]
 Type=dbus
-BusName=org.malaysia.Search1
-ExecStart=@bindir@/malaysia-searchd
+BusName=org.malaysia.Haibara1
+ExecStart=@bindir@/haibarad
 Slice=background.slice
 CPUWeight=1
 IOWeight=1

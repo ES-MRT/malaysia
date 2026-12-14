@@ -45,9 +45,9 @@
               cp -r data/icons $out/share/icons
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
-              install -Dm644 data/dbus-1/services/org.malaysia.Search1.service -t $out/share/dbus-1/services
-              install -Dm644 data/systemd/user/malaysia-searchd.service -t $out/share/systemd/user
-              substituteInPlace $out/share/dbus-1/services/org.malaysia.Search1.service $out/share/systemd/user/malaysia-searchd.service \
+              install -Dm644 data/dbus-1/services/org.malaysia.Haibara1.service -t $out/share/dbus-1/services
+              install -Dm644 data/systemd/user/haibarad.service -t $out/share/systemd/user
+              substituteInPlace $out/share/dbus-1/services/org.malaysia.Haibara1.service $out/share/systemd/user/haibarad.service \
                 --subst-var-by bindir $out/bin
             '';
             postFixup = ''

@@ -366,7 +366,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Search
 
-- Step 90 brought the search service, the first phase of Malaysia's
+- Step 90 brought the search service, Haibara, the first phase of Malaysia's
   Spotlight; step 91 the Spotlight query language, live renames, moves,
   deletions and tag changes, and the change journal; step 92 contents, read
   by a sandboxed extractor into a word index. Next: the Command-Space window

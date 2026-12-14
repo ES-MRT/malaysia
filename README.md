@@ -20,8 +20,8 @@ a Wayland client.
 | `malaysia-shell menubar` | The global menu bar: the focused app's menus and the clock. Serves `com.canonical.AppMenu.Registrar`. Starts Fushi through D-Bus and restarts it when it ends. |
 | `malaysia-shell dock` | The Dock: pinned and open apps, minimized windows and the Trash (`user-trash` or `user-trash-full` from the GTK icon theme, its `Inherits` and `hicolor`, by BarrierKit's `ctappearance::icon_theme`). Opens an app through `org.freedesktop.Application` when its entry says `DBusActivatable=true`, otherwise runs the argv of its `Exec` without a shell (BarrierKit's `ctappearance::desktop_entry`, so a spaced file name stays one argument); failures go to its log. Draws an app's Icon Composer document (`icons/hicolor/scalable/apps/<Icon>.icon`) per icon style, or its themed icon. |
 | `malaysia-wallpaper` | The wallpaper of every Desktop, drawn with `wgpu` on Vulkan. Also the xdg-desktop-portal Wallpaper backend. |
-| `malaysia-searchd` | The search service, Malaysia's Spotlight. Indexes the names under the home folder and each local volume a client asks about, and the words inside its documents, and answers `org.malaysia.Search1` on the session bus. D-Bus starts it on the first call. |
-| `malaysia-search-extract` | The content extractor `malaysia-searchd` starts for each batch of documents: reads their text in a sandbox and hands it back over its stdout. |
+| `haibarad` | Haibara, the search service: Malaysia's Spotlight. Indexes the names under the home folder and each local volume a client asks about, and the words inside its documents, and answers `org.malaysia.Haibara1` on the session bus. D-Bus starts it on the first call. |
+| `haibara-extract` | The content extractor `haibarad` starts for each batch of documents: reads their text in a sandbox and hands it back over its stdout. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | [BarrierKit](https://github.com/HBlanqueto/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
@@ -174,7 +174,7 @@ hand. A missing file or key takes its default.
 | | `minimize-effect` | `genie`, `scale` | `genie` | each minimize |
 | `keyboard.domain` | `repeat-delay` | milliseconds | `200` | live |
 | | `repeat-rate` | keys per second | `25` | live |
-| `search.domain` | `excluded` | absolute folder paths, never indexed | `[]` | live, rebuilds the index |
+| `haibara.domain` | `excluded` | absolute folder paths, never indexed | `[]` | live, rebuilds the index |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` | live |
 
 ### Keys and gestures
@@ -255,23 +255,23 @@ Escape cancels.
 
 ### Search
 
-`malaysia-searchd` is one process per user. Two threads at idle CPU and I/O
+`haibarad` is one process per user. Two threads at idle CPU and I/O
 priority read folders; no new crawl starts on battery or while paused. The
 index keeps names, kinds, sizes, dates and `user.xdg.tags`, and skips hidden items, other users' homes, network, FUSE, kernel and snapshot
-file systems. One file per volume lives in `$XDG_CACHE_HOME/malaysia/search/`
-(folder 0700, files 0600), with a journal beside it: each change the index
+file systems. One file per volume lives in `$XDG_CACHE_HOME/malaysia/haibara/`
+(folder 0700, files 0600; at its first start Haibara moves `malaysia/search/` and `search.domain` there, so nothing is rebuilt), with a journal beside it: each change the index
 applies is appended there at once, and merged into the file after a minute
 without changes, or ten seconds once the journal passes 8 MiB. At start the
 journal is replayed over the file, a torn last record dropped, and only folders
 whose time stamp changed are read again. fanotify marks keep it current, inotify where fanotify refuses,
 each up to 80 % of the user's limit; folders past both are checked every 15
-minutes. `malaysia-searchd --locate [--prefix] [--files] [--folders] [--tag
+minutes. `haibarad --locate [--prefix] [--files] [--folders] [--tag
 TAG] [--predicate QUERY] [--in FOLDER] [--tags] [WORDS…]` brings the index up to date, prints the
 matches and a line of numbers on stderr.
 
 Contents are read only while the index is idle, the system's load is below
-half its CPUs, on mains power and not paused. `malaysia-searchd` starts
-`malaysia-search-extract` (beside its own binary) for up to 32 documents or
+half its CPUs, on mains power and not paused. `haibarad` starts
+`haibara-extract` (beside its own binary) for up to 32 documents or
 32 MiB, sends their paths on stdin and reads their text from stdout, in
 length-checked frames of at most 1 MiB of text per document. The child runs
 as the user at nice 19 and idle CPU and I/O priority, with 30 s of CPU,
@@ -293,7 +293,7 @@ stop at 256 levels. The words, folded for case and accents, go in a second
 file per volume beside the index (`.words`, at most 8 million word
 occurrences, 20 000 distinct words per document), through the same journal.
 
-`org.malaysia.Search1` at `/org/malaysia/Search1`. Paths travel as bytes
+`org.malaysia.Haibara1` at `/org/malaysia/Haibara1`. Paths travel as bytes
 (`ay`). Sandboxed callers (a `/.flatpak-info` in the caller's root) get
 `AccessDenied`.
 
@@ -323,7 +323,7 @@ so `kMDItemTextContent == "inform*"cdw` finds «Informe»); another
 other keys become a predicate too. A predicate is at most 4096 bytes, 128
 comparisons and 32 levels deep.
 
-The query object (`org.malaysia.Search1.Query`) sends its signals to its
+The query object (`org.malaysia.Haibara1.Query`) sends its signals to its
 caller only: `Added` and `Changed` (`a(aystx)`: path, kind, size, modification
 time in nanoseconds), `Removed` (`aay`), at most 200 rows each, then
 `Gathered` (`tb`: total, whether the index covers the whole scope), then live

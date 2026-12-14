@@ -4,13 +4,13 @@ use serde::Deserialize;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
-pub struct Search {
+pub struct Haibara {
     pub excluded: Vec<PathBuf>,
     pub paused: bool,
 }
 
-impl Search {
-    pub fn load() -> Search {
-        ctappearance::load_domain("search")
+impl Haibara {
+    pub fn load() -> Haibara {
+        ctappearance::load_domain("haibara")
     }
 }

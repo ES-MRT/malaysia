@@ -226,7 +226,7 @@ mod tests {
 
     use super::*;
 
-    const PROBE: &str = "MALAYSIA_SEARCH_SANDBOX_PROBE";
+    const PROBE: &str = "HAIBARA_SANDBOX_PROBE";
 
     fn probe(full: bool) -> ! {
         let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");

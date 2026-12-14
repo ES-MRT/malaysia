@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use malaysia_search::formats::Format;
-use malaysia_search::frame::{self, Confinement, Replies, Reply};
-use malaysia_search::sandbox;
+use haibara::formats::Format;
+use haibara::frame::{self, Confinement, Replies, Reply};
+use haibara::sandbox;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 
 use crate::system;
@@ -30,7 +30,7 @@ pub struct Ran {
 pub fn program() -> Option<PathBuf> {
     let program = std::env::current_exe()
         .ok()?
-        .with_file_name("malaysia-search-extract");
+        .with_file_name("haibara-extract");
     program.is_file().then_some(program)
 }
 

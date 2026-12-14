@@ -3,9 +3,9 @@ use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 
-use malaysia_search::formats::{self, MAX_FILE};
-use malaysia_search::frame::{self, Reply};
-use malaysia_search::sandbox;
+use haibara::formats::{self, MAX_FILE};
+use haibara::frame::{self, Reply};
+use haibara::sandbox;
 
 fn open(path: &std::path::Path) -> Option<File> {
     let file = File::options()
