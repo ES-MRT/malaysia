@@ -10,9 +10,9 @@ mod words;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, Metadata};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -45,6 +45,8 @@ const STALE_FILE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 const BATCH_FILES: usize = 32;
 const BATCH_BYTES: u64 = 32 << 20;
 const EXTRACTOR_STARTS: u8 = 3;
+const HIDDEN_BYTES: u64 = 64 << 10;
+const OPENED: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FsClass {
@@ -268,8 +270,22 @@ fn stamp(metadata: &Metadata) -> i64 {
     }
 }
 
+fn hidden_names(dir: &Path) -> String {
+    let mut names = String::new();
+    let file = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(dir.join(".hidden"));
+    if let Ok(file) = file
+        && file.metadata().is_ok_and(|metadata| metadata.is_file())
+    {
+        let _ = file.take(HIDDEN_BYTES).read_to_string(&mut names);
+    }
+    names
+}
+
 fn list(dir: &Path, device: u64, excluded: &[PathBuf]) -> io::Result<Vec<Child>> {
-    let hidden = fs::read_to_string(dir.join(".hidden")).unwrap_or_default();
+    let hidden = hidden_names(dir);
     let hidden: HashSet<&str> = hidden
         .lines()
         .map(str::trim)
@@ -707,6 +723,9 @@ impl Engine {
                     self.added += 1;
                 }
                 Ok(Message::Open(path)) => {
+                    if self.opened.len() >= OPENED {
+                        self.opened.clear();
+                    }
                     if self.opened.insert(path.clone())
                         && let Some(fs) = system::index_volume(&path)
                         && matches!(fs.class, FsClass::Local | FsClass::Volatile)
@@ -864,6 +883,10 @@ impl Engine {
             return;
         }
         let root = self.root(work.root);
+        if !read(&root.volume).alive(work.folder) {
+            self.finish(work.root);
+            return;
+        }
         match outcome {
             Err(_) => {}
             Ok(Outcome::Gone) if work.folder == ROOT => self.lose(work.root),
@@ -1291,6 +1314,7 @@ impl Engine {
         self.generation[index] = self.generation[index].wrapping_add(1);
         self.jobs.retain(|&(at, _), _| at != index);
         self.pending[index] = 0;
+        self.words_full[index] = false;
         self.queue(index, ROOT, Job::Check { descend: true }, false);
     }
 
@@ -1305,7 +1329,6 @@ impl Engine {
                 let _ = fs::remove_file(words_file(file));
                 journal::remove(file);
             }
-            self.words_full[index] = false;
             self.reset(
                 index,
                 Root {
@@ -1560,6 +1583,9 @@ mod tests {
             fs::write(root.join(file), file).unwrap();
         }
         fs::write(root.join("Docs/.hidden"), "Secret.txt\n").unwrap();
+        let fifo =
+            std::ffi::CString::new(root.join("Docs/Deep/.hidden").into_os_string().into_vec());
+        assert_eq!(unsafe { libc::mkfifo(fifo.unwrap().as_ptr(), 0o600) }, 0);
     }
 
     #[test]

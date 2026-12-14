@@ -80,7 +80,7 @@ impl Search {
         lock(&self.queries).insert(
             path.clone(),
             Live {
-                owner,
+                owner: owner.clone(),
                 query: Arc::new(prepared),
                 scope: query.scope,
                 rows: HashMap::new(),
@@ -88,6 +88,13 @@ impl Search {
             },
         );
         let _ = self.updates.send(Update::Fresh(path.clone()));
+        let present = fdo::DBusProxy::new(connection)
+            .await?
+            .name_has_owner(BusName::from(owner.as_ref()))
+            .await?;
+        if !present {
+            let _ = self.updates.send(Update::Departed(owner));
+        }
         Ok(path)
     }
 
