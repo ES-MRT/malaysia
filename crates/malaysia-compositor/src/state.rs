@@ -43,7 +43,7 @@ use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
-use crate::wallpaper::tint::Sample;
+use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{send_wallpaper_frames, update_wallpaper_scanout, wallpapers};
 use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
@@ -564,6 +564,7 @@ pub struct State {
     pub hidden: Vec<Hidden>,
     pub minimize_effect: MinimizeEffect,
     pub wallpaper_sample: Option<Sample>,
+    pub wallpaper_reading: Reading,
     pub wallpaper_changed: bool,
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,

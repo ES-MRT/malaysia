@@ -6,9 +6,9 @@ use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
-use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
+use smithay::backend::renderer::gles::{GlesError, GlesMapping, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::draw_render_elements;
-use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, Offscreen, Renderer};
+use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, Offscreen, Renderer, Texture};
 use smithay::desktop::{LayerMap, Space, layer_map_for_output};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
@@ -31,6 +31,12 @@ pub struct Sample {
     tinted: Vec<Tinted>,
     stepped: Duration,
     following: bool,
+}
+
+#[derive(Default)]
+pub struct Reading {
+    texture: Option<GlesTexture>,
+    mapping: Option<GlesMapping>,
 }
 
 struct Tinted {
@@ -83,11 +89,12 @@ fn average(rgba: &[u8], width: i32, height: i32, frame: Rectangle<i32, Logical>)
     Some(red << 16 | green << 8 | blue)
 }
 
-fn sample(
+fn read(
     renderer: &mut GlesRenderer,
     layers: &LayerMap,
     output: Size<i32, Logical>,
-) -> Result<Option<Sample>, GlesError> {
+    kept: &mut Option<GlesTexture>,
+) -> Result<Option<GlesMapping>, GlesError> {
     let scale = 1.0 / f64::from(POINTS_PER_TEXEL);
     let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = wallpapers(layers)
         .flat_map(|(surface, geometry)| {
@@ -106,9 +113,15 @@ fn sample(
         return Ok(None);
     }
     let (width, height) = (texels(output.w), texels(output.h));
-    let mut texture: GlesTexture =
-        renderer.create_buffer(Fourcc::Abgr8888, Size::from((width, height)))?;
-    let mut framebuffer = renderer.bind(&mut texture)?;
+    let texture = match kept
+        .take()
+        .filter(|kept| kept.size() == Size::from((width, height)))
+    {
+        Some(texture) => texture,
+        None => renderer.create_buffer(Fourcc::Abgr8888, Size::from((width, height)))?,
+    };
+    let texture = kept.insert(texture);
+    let mut framebuffer = renderer.bind(texture)?;
     let whole = Rectangle::from_size(Size::from((width, height)));
     let mut frame = renderer.render(
         &mut framebuffer,
@@ -118,26 +131,44 @@ fn sample(
     frame.clear(Color32F::BLACK, &[whole])?;
     draw_render_elements::<GlesRenderer, _, _>(&mut frame, scale, &elements, &[whole])?;
     drop(frame.finish()?);
-    let mapping = renderer.copy_framebuffer(
-        &framebuffer,
-        Rectangle::from_size(Size::from((width, height))),
-        Fourcc::Abgr8888,
-    )?;
-    let rgba = renderer.map_texture(&mapping)?.to_vec();
-    Ok(Some(Sample {
-        width,
-        height,
-        rgba,
+    renderer
+        .copy_framebuffer(
+            &framebuffer,
+            Rectangle::from_size(Size::from((width, height))),
+            Fourcc::Abgr8888,
+        )
+        .map(Some)
+}
+
+fn sample(renderer: &mut GlesRenderer, mapping: &GlesMapping) -> Result<Sample, GlesError> {
+    let size = mapping.size();
+    Ok(Sample {
+        width: size.w,
+        height: size.h,
+        rgba: renderer.map_texture(mapping)?.to_vec(),
         taken: Instant::now(),
         resample_timed: false,
         tinted: Vec::new(),
         stepped: Duration::ZERO,
         following: false,
-    }))
+    })
 }
 
 impl State {
     pub fn tint_windows(&mut self, now: Duration) {
+        if let Some(mapping) = self.wallpaper_reading.mapping.take() {
+            match sample(self.backend.renderer(), &mapping) {
+                Ok(sample) => {
+                    let mut tinted = self
+                        .wallpaper_sample
+                        .take()
+                        .map_or_else(Vec::new, |stale| stale.tinted);
+                    tinted.iter_mut().for_each(|tinted| tinted.frame = None);
+                    self.wallpaper_sample = Some(Sample { tinted, ..sample });
+                }
+                Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
+            }
+        }
         let fresh = |sample: &Sample| sample.taken.elapsed() < SAMPLE_INTERVAL;
         if self.wallpaper_changed && !self.wallpaper_sample.as_ref().is_some_and(fresh) {
             self.wallpaper_changed = false;
@@ -145,15 +176,18 @@ impl State {
                 .output_geometry(&self.output)
                 .map_or_else(Size::default, |geometry| geometry.size);
             let layers = layer_map_for_output(&self.output);
-            match sample(self.backend.renderer(), &layers, output) {
-                Ok(sample) => {
-                    let mut tinted = self
-                        .wallpaper_sample
-                        .take()
-                        .map_or_else(Vec::new, |stale| stale.tinted);
-                    tinted.iter_mut().for_each(|tinted| tinted.frame = None);
-                    self.wallpaper_sample = sample.map(|sample| Sample { tinted, ..sample });
+            let reading = &mut self.wallpaper_reading;
+            match read(
+                self.backend.renderer(),
+                &layers,
+                output,
+                &mut reading.texture,
+            ) {
+                Ok(Some(mapping)) => {
+                    reading.mapping = Some(mapping);
+                    self.needs_redraw = true;
                 }
+                Ok(None) => self.wallpaper_sample = None,
                 Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
             }
         }

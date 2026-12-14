@@ -232,6 +232,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         frame_elements: Vec::new(),
         closing: Vec::new(),
         wallpaper_sample: None,
+        wallpaper_reading: Default::default(),
         wallpaper_changed: false,
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
