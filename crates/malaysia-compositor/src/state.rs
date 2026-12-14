@@ -392,6 +392,18 @@ fn push_strip(
             ghost.opacity as f32,
         ))
     });
+    let slot = strip
+        .gap(count, output)
+        .zip(row.expansion.gap_window())
+        .filter(|_| strip.grown);
+    let slot_name = slot.map(|(tile, window)| {
+        (
+            MAX_DESKTOPS + 1,
+            on_screen(tile),
+            Name::App(window.toplevel().unwrap().wl_surface()),
+            1.0,
+        )
+    });
     let cells = (0..count).map(|index| {
         let entry = &row.desktops[index];
         let joined = split_at(index).and_then(|(_, window, side, _)| {
@@ -409,7 +421,7 @@ fn push_strip(
     });
     effects.push_desktop_names(
         renderer,
-        ghost.into_iter().chain(cells),
+        ghost.into_iter().chain(slot_name).chain(cells),
         strip.grown,
         bar,
         scale,
@@ -428,7 +440,7 @@ fn push_strip(
                 let (left_share, right_share) = split_shares(thumbnail, left);
                 let (placeholder, rest) = side.left_right(left_share, right_share);
                 shown = on_screen(rest);
-                effects.push_split_placeholder(on_screen(placeholder), bar, scale, frame);
+                effects.push_placeholder(0, on_screen(placeholder), bar, scale, frame);
             }
             let Some(clip) = shown.intersection(bar) else {
                 continue;
@@ -449,6 +461,9 @@ fn push_strip(
                 effects.push_thumbnail(renderer, surface, placement, clip, scale, frame);
             }
             effects.push_backdrop(index, clip, !is_desktop(index), frame);
+        }
+        if let Some((tile, _)) = slot {
+            effects.push_placeholder(1, on_screen(tile), bar, scale, frame);
         }
     }
     let add = (add_centre(strip.growth.value, output) + shift).to_physical(scale);

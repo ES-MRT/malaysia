@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::thread::{self, JoinHandle};
 
@@ -6,7 +7,9 @@ use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
     Shaping, SwashCache, Weight, Wrap,
 };
+use ctappearance::desktop_entry::DesktopEntry;
 use ctappearance::traffic::button_rect;
+use ctappearance::{language, xdg};
 use ctdesign::{Font, Rgba, TITLEBAR};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
@@ -54,7 +57,8 @@ struct Fonts {
 
 pub struct Labels {
     fonts: Fonts,
-    names: [[Label; MAX_DESKTOPS + 1]; 2],
+    names: [[Label; MAX_DESKTOPS + 2]; 2],
+    app_names: HashMap<String, String>,
     title: Label,
     empty: Label,
 }
@@ -96,13 +100,43 @@ fn copy_text(
     surface: &WlSurface,
     pick: fn(&XdgToplevelSurfaceRoleAttributes) -> Option<&str>,
 ) -> Option<()> {
-    with_text(surface, pick, |text| {
-        if label.text != text {
-            label.text.clear();
-            label.text.push_str(text);
-            label.made_for = None;
+    with_text(surface, pick, |text| set_text(label, text))
+}
+
+fn set_text(label: &mut Label, text: &str) {
+    if label.text != text {
+        label.text.clear();
+        label.text.push_str(text);
+        label.made_for = None;
+    }
+}
+
+fn remember_name(names: &mut HashMap<String, String>, surface: &WlSurface) {
+    with_text(surface, app_name, |id| {
+        if !names.contains_key(id) {
+            let shown = display_name(id).unwrap_or_else(|| id.to_owned());
+            names.insert(id.to_owned(), shown);
         }
-    })
+    });
+}
+
+fn known_name<'a>(names: &'a HashMap<String, String>, surface: &WlSurface) -> Option<&'a str> {
+    with_text(surface, app_name, |id| names.get(id).map(String::as_str)).flatten()
+}
+
+fn display_name(app_id: &str) -> Option<String> {
+    let id = format!("{app_id}.desktop");
+    let languages = language::requested_languages(None, language::locale_languages);
+    xdg::data_home()
+        .into_iter()
+        .chain(xdg::data_dirs())
+        .find_map(|dir| {
+            let path = dir.join("applications").join(&id);
+            let text = std::fs::read_to_string(&path).ok()?;
+            DesktopEntry::parse(id.clone(), path, &text, &languages)
+        })
+        .map(|entry| entry.name)
+        .filter(|name| !name.is_empty())
 }
 
 pub fn app_id(data: &XdgToplevelSurfaceRoleAttributes) -> Option<&str> {
@@ -239,6 +273,7 @@ impl Labels {
                 cache: SwashCache::new(),
             },
             names: Default::default(),
+            app_names: HashMap::new(),
             title: Label::default(),
             empty: Label {
                 text: tr!("no-windows").to_owned(),
@@ -269,16 +304,21 @@ impl Labels {
                 label.made_for = None;
             }
             Name::Desktop(_) => {}
-            Name::App(surface) => copy_text(label, surface, app_name)?,
-            Name::Split(left, right) => with_text(left, app_name, |left| {
-                with_text(right, app_name, |right| {
-                    if !names_pair(&label.text, left, right) {
-                        label.text.clear();
-                        let _ = write!(label.text, "{left}{}{right}", tr!("joined"));
-                        label.made_for = None;
-                    }
-                })
-            })??,
+            Name::App(surface) => {
+                remember_name(&mut self.app_names, surface);
+                set_text(label, known_name(&self.app_names, surface)?);
+            }
+            Name::Split(left, right) => {
+                remember_name(&mut self.app_names, left);
+                remember_name(&mut self.app_names, right);
+                let left = known_name(&self.app_names, left)?;
+                let right = known_name(&self.app_names, right)?;
+                if !names_pair(&label.text, left, right) {
+                    label.text.clear();
+                    let _ = write!(label.text, "{left}{}{right}", tr!("joined"));
+                    label.made_for = None;
+                }
+            }
         }
         self.fonts.refresh(
             label,

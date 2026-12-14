@@ -172,7 +172,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   full-screen app it goes to Desktop 1.
 - The row holds 16 entries; with 16, full screen is answered without the
   state. Expansion draws no black behind a full-screen window and has no
-  button to leave full screen; a full-screen Space is named by its `app_id`.
+  button to leave full screen; a full-screen Space is named by its app's
+  desktop entry, or by its `app_id` when it has none.
 - An app that draws its own bar without `set_overlay` is not moved down when
   the menu bar comes down.
 - Split View: each window is told it is tiled on all four edges; a client that
@@ -181,7 +182,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   or a window that does not fit, makes the key do nothing. A window whose
   minimum width passes half the display gets a wider tile. The divider does not
   snap and keeps its width in pixels. A double-click on another Split View's
-  divider at the same place counts. The strip joins both `app_id`s with "and"
+  divider at the same place counts. The strip joins both names with "and"
   in English. macOS's green-button menu for Split View is not built.
 - A window dropped into a Split View is fitted to its width, where macOS
   stretches it, and keeps its own width as tile (one macOS run). One that never
@@ -249,10 +250,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   click on another thumbnail slides the row as Expansion closes; macOS closes
   into it (low confidence). Reordered thumbnails snap with no motion.
 - A window dropped on "+", or on the bar while the "+" preview shows, opens a
-  new Desktop holding it. Dropped on the bar's empty part it goes full screen
-  in a new Space and Expansion stays on its Desktop. It waits where it was
-  dropped and flies into the new thumbnail once the Space opens. Not measured on macOS:
-  the empty-bar drop, and whether Mission Control follows the new Space.
+  new Desktop holding it. Held over the bar between or past the thumbnails it
+  opens a slot there, named by its app, and the others slide aside; dropped
+  there it goes full screen in a new Space at that place and Expansion stays
+  on its Desktop. It waits where it was dropped and flies into the new
+  thumbnail once the Space opens. Moving to another gap closes the first slot
+  at once. Not measured on macOS: the slot's motion, and whether Mission
+  Control follows the new Space.
 - The windows of a removed Desktop land above the heir's, and the top one takes
   the focus.
 - Ctrl+arrows, Ctrl+digit and Alt+click are ignored during a window drag; a

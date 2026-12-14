@@ -35,8 +35,8 @@ pub struct Chrome {
     pub ring_color: Rgba,
     close: Id,
     backdrops: [Id; MAX_DESKTOPS + 1],
-    placeholder: Id,
-    placeholder_plus: [Id; 2],
+    placeholders: [Id; 2],
+    placeholder_plus: [[Id; 2]; 2],
 }
 
 impl Chrome {
@@ -52,8 +52,8 @@ impl Chrome {
             ring_color: ctdesign::ACCENTS[0].colors(false, false).ring,
             close: Id::new(),
             backdrops: std::array::from_fn(|_| Id::new()),
-            placeholder: Id::new(),
-            placeholder_plus: [Id::new(), Id::new()],
+            placeholders: [Id::new(), Id::new()],
+            placeholder_plus: std::array::from_fn(|_| [Id::new(), Id::new()]),
         }
     }
 }
@@ -226,17 +226,16 @@ impl Effects {
         )));
     }
 
-    pub fn push_split_placeholder(
+    pub fn push_placeholder(
         &self,
+        which: usize,
         share: Rectangle<i32, Physical>,
         clip: Rectangle<i32, Physical>,
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
         let centre = share.loc.to_f64() + share.size.to_f64().downscale(2.0).to_point();
-        for (id, bar) in self
-            .strip
-            .placeholder_plus
+        for (id, bar) in self.strip.placeholder_plus[which]
             .iter()
             .zip(plus_bars(centre, scale))
         {
@@ -248,7 +247,7 @@ impl Effects {
             return;
         };
         let mut placeholder = Badge::new(
-            self.strip.placeholder.clone(),
+            self.strip.placeholders[which].clone(),
             self.shape(share, 0.0),
             ctdesign::SPACES_SPLIT_PLACEHOLDER_LEFT.premultiplied(),
             Rgba::TRANSPARENT.premultiplied(),

@@ -89,7 +89,7 @@ enum Landing {
     Slot,
     Desktop(usize),
     Split(usize, Direction, f64),
-    FullScreen,
+    FullScreen(usize),
 }
 
 pub struct Lifted<'a> {
@@ -261,6 +261,30 @@ impl Expansion {
             .filter(|slot| slot.opening.get() == self.openings)
     }
 
+    fn space_flight(&self) -> Option<(&Window, usize)> {
+        match &self.flight {
+            Some(Flight {
+                window,
+                landing: Landing::FullScreen(at),
+                ..
+            }) => Some((window, *at)),
+            _ => None,
+        }
+    }
+
+    pub fn space_index(&self, window: &Window) -> Option<usize> {
+        self.space_flight()
+            .filter(|(flown, _)| *flown == window)
+            .map(|(_, at)| at)
+    }
+
+    pub fn gap_window(&self) -> Option<&Window> {
+        self.dragged
+            .as_ref()
+            .map(|dragged| &dragged.window)
+            .or_else(|| self.space_flight().map(|(window, _)| window))
+    }
+
     pub fn area(&self, output: Rectangle<i32, Logical>) -> Rectangle<f64, Logical> {
         let strip_height = if self.app.is_some() {
             0
@@ -373,7 +397,7 @@ impl Expansion {
         };
         match flight.landing {
             Landing::Slot => Some(self.drawn(&flight.window, frame)),
-            Landing::FullScreen => Some(flight.from),
+            Landing::FullScreen(_) => Some(flight.from),
             Landing::Desktop(id) => {
                 thumbnail(id).map(|thumbnail| miniature(thumbnail, frame.loc.to_f64(), output))
             }
@@ -558,7 +582,7 @@ impl State {
             return;
         };
         if !flight.flown.moving() {
-            let held = waiting(&flight.window) || matches!(flight.landing, Landing::FullScreen);
+            let held = waiting(&flight.window) || matches!(flight.landing, Landing::FullScreen(_));
             if !(flight.window.alive() && held) {
                 self.expansion.flight = None;
             }
@@ -586,7 +610,7 @@ impl State {
         });
         match moving {
             Some(true) => self.needs_redraw = true,
-            _ if matches!(flight.landing, Landing::Split(..) | Landing::FullScreen) => {
+            _ if matches!(flight.landing, Landing::Split(..) | Landing::FullScreen(_)) => {
                 flight.flown = Spring::resting(1.0);
                 self.needs_redraw = true;
                 if let Some(flight) = &self.expansion.flight {
@@ -612,7 +636,7 @@ impl State {
         };
         self.needs_redraw = true;
         match flight.landing {
-            Landing::Slot | Landing::FullScreen => {
+            Landing::Slot | Landing::FullScreen(_) => {
                 let Some(output) = self.output_geometry() else {
                     return;
                 };
@@ -931,6 +955,15 @@ impl State {
         self.expansion
             .strip
             .hover(point, self.desktops.len(), addable, output, now);
+        let gap = match self.expansion.space_flight() {
+            _ if self.expansion.dragged.is_some() && split.is_none() && addable => self
+                .expansion
+                .strip
+                .gap_at(point, self.desktops.len(), output),
+            Some((_, at)) if self.expansion.dragged.is_none() => Some(at),
+            _ => None,
+        };
+        self.expansion.strip.hold_gap(gap, now);
         if self.expansion.dragged.is_some()
             || self.expansion.strip.moving.is_some()
             || self
@@ -1131,12 +1164,20 @@ impl State {
                 Some(Hit::Add) => self.add_desktop_for_drop(),
                 Some(Hit::Bar) if self.expansion.strip.peeking() => self.add_desktop_for_drop(),
                 Some(Hit::Bar) => {
+                    let at = self
+                        .on_strip(location)
+                        .and_then(|(point, output)| {
+                            self.expansion
+                                .strip
+                                .gap_at(point, self.desktops.len(), output)
+                        })
+                        .unwrap_or(self.expansion.desktop + 1);
                     let toplevel = flight.window.toplevel().unwrap();
                     self.request_full_screen(toplevel);
                     if toplevel.with_pending_state(|state| {
                         state.states.contains(ToplevelState::Fullscreen)
                     }) {
-                        Landing::FullScreen
+                        Landing::FullScreen(at)
                     } else {
                         Landing::Slot
                     }
@@ -1152,7 +1193,7 @@ impl State {
         let id = self.desktops[index].id();
         let now = self.start_time.elapsed();
         let Some(flight) = self.expansion.flight.as_mut().filter(|flight| {
-            matches!(flight.landing, Landing::FullScreen)
+            matches!(flight.landing, Landing::FullScreen(_))
                 && self.desktops[index]
                     .elements()
                     .any(|window| *window == flight.window)

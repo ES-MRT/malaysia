@@ -590,7 +590,12 @@ impl State {
                 .filter(|_| own == self.current_desktop)
                 .map(Rectangle::to_f64)
         });
-        self.open_space(std::slice::from_ref(window), own);
+        let index = self
+            .expansion
+            .space_index(window)
+            .filter(|at| *at <= self.desktops.len())
+            .unwrap_or(own + 1);
+        self.open_space(std::slice::from_ref(window), own, index);
         self.grow(window, from);
     }
 
@@ -621,7 +626,7 @@ impl State {
         } else {
             [partner, window.clone()]
         };
-        self.open_space(&pair, own);
+        self.open_space(&pair, own, own + 1);
     }
 
     fn join_drop(&mut self, target: usize) {
@@ -646,7 +651,7 @@ impl State {
         self.rearrange_expansion();
     }
 
-    fn open_space(&mut self, windows: &[Window], own: usize) {
+    fn open_space(&mut self, windows: &[Window], own: usize, index: usize) {
         let mut entry = Space::default();
         let origin = self.origin_of(own);
         for window in windows {
@@ -654,7 +659,6 @@ impl State {
             marker(window).origin.set(origin);
             move_window(window, &mut self.desktops[own], &mut entry);
         }
-        let index = own + 1;
         self.desktops.insert(index, entry);
         self.reindex(|other| after_insertion(index, other));
         self.expansion.dragged = None;

@@ -43,6 +43,7 @@ enum Stage {
     Preview,
     Docking { at: usize, peek: f64 },
     Removal { at: usize },
+    Gap { at: usize },
 }
 
 impl Opening {
@@ -94,8 +95,9 @@ impl Strip {
                 longer_side,
             )
         {
-            let previewed = matches!(opening.stage, Stage::Preview) && opening.wanted;
-            if !moving && !previewed {
+            let held =
+                matches!(opening.stage, Stage::Preview | Stage::Gap { .. }) && opening.wanted;
+            if !moving && !held {
                 self.opening = None;
             }
         }
@@ -229,7 +231,7 @@ impl Strip {
             .map(|opening| (opening.stage, opening.progress.value));
         let (at, gap, peek) = match opening {
             Some((Stage::Docking { at, peek }, gap)) => (at, gap, Some(peek)),
-            Some((Stage::Removal { at }, gap)) => (at, gap, None),
+            Some((Stage::Removal { at } | Stage::Gap { at }, gap)) => (at, gap, None),
             _ => (count, 0.0, None),
         };
         let docking = peek.is_some();
@@ -260,6 +262,61 @@ impl Strip {
             .as_ref()
             .filter(|opening| matches!(opening.stage, Stage::Preview))
             .map(|opening| entering(opening.progress.value, width, output))
+    }
+
+    pub fn gap_at(
+        &self,
+        point: Point<f64, Logical>,
+        count: usize,
+        output: Size<f64, Logical>,
+    ) -> Option<usize> {
+        if !self.grown || point.y >= self.height() || point.x >= output.w - ADD_PREVIEW_REACH {
+            return None;
+        }
+        let mut at = 0;
+        for index in 0..count {
+            let thumbnail = self.thumbnail(index, count, output);
+            if (thumbnail.loc.x..thumbnail.loc.x + thumbnail.size.w).contains(&point.x) {
+                return None;
+            }
+            if point.x >= thumbnail.loc.x + thumbnail.size.w {
+                at = index + 1;
+            }
+        }
+        Some(at)
+    }
+
+    pub fn hold_gap(&mut self, at: Option<usize>, now: Duration) {
+        if let Some(opening) = &mut self.opening {
+            match opening.stage {
+                Stage::Gap { at: open } if at.is_none_or(|at| at == open) => {
+                    return opening.aim(at.is_some(), now);
+                }
+                Stage::Gap { .. } => {}
+                _ => return,
+            }
+        }
+        if let Some(at) = at {
+            self.opening = Some(Opening::new(Stage::Gap { at }, 0.0, true, now));
+        }
+    }
+
+    pub fn gap(&self, count: usize, output: Size<f64, Logical>) -> Option<Rectangle<f64, Logical>> {
+        let Some(Opening {
+            stage: Stage::Gap { at },
+            progress,
+            ..
+        }) = &self.opening
+        else {
+            return None;
+        };
+        let (first, slot, width) = row(count, progress.value, output);
+        let full = entering(0.0, width, output);
+        let inset = full.size.to_point().upscale((1.0 - progress.value) / 2.0);
+        Some(Rectangle::new(
+            Point::from((first + *at as f64 * slot, full.loc.y)) + inset,
+            full.size.upscale(progress.value),
+        ))
     }
 
     pub fn moved(
@@ -494,6 +551,29 @@ mod tests {
             strip.hit(Point::from((2533.5, 77.5)), 1, display()),
             Some(Hit::Add)
         );
+    }
+
+    #[test]
+    fn a_window_held_off_the_thumbnails_opens_a_slot_where_its_new_space_lands() {
+        let strip = grown();
+        let at = |x: f64| strip.gap_at(Point::from((x, 60.0)), 3, display());
+        assert_eq!(at(900.0), Some(0));
+        assert_eq!(at(1180.0), Some(1));
+        assert_eq!(at(1050.0), None);
+        assert_eq!(at(1700.0), Some(3));
+        assert_eq!(at(2500.0), None);
+        let open = staged(Stage::Gap { at: 1 }, 1.0);
+        assert_eq!(
+            open.gap_at(Point::from((1180.0, 60.0)), 3, display()),
+            Some(1)
+        );
+        assert_eq!(
+            open.gap(3, display()),
+            Some(Strip::default().thumbnail(1, 4, display()))
+        );
+        let mut docking = staged(Stage::Docking { at: 3, peek: 1.0 }, 0.5);
+        docking.hold_gap(Some(1), Duration::ZERO);
+        assert!(docking.gap(3, display()).is_none());
     }
 
     fn staged(stage: Stage, value: f64) -> Strip {
