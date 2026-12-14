@@ -9,6 +9,8 @@ use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::Limi
 use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
 use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::LimitlessVisualEffectV1;
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
+use sctk::compositor::Region;
+use wayland_client::protocol::wl_region::WlRegion;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
@@ -33,6 +35,7 @@ pub struct Followed {
 
 pub struct Strip {
     pub namespace: &'static str,
+    pub layer: zwlr_layer_shell_v1::Layer,
     pub anchor: Anchor,
     pub size: (u32, u32),
     pub exclusive_zone: i32,
@@ -47,6 +50,7 @@ pub struct StripHandle {
     layer: ZwlrLayerSurfaceV1,
     pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
+    no_input: WlRegion,
 }
 
 impl StripHandle {
@@ -57,6 +61,17 @@ impl StripHandle {
             let rects = std::iter::once(&rect).chain(marks).flatten();
             plate.set_shape(*radius, rects.flat_map(|edge| edge.to_ne_bytes()).collect());
         }
+        self.surface.commit();
+    }
+
+    pub fn show(&self, shown: bool) {
+        let keyboard = match shown {
+            true => KeyboardInteractivity::Exclusive,
+            false => KeyboardInteractivity::None,
+        };
+        self.layer.set_keyboard_interactivity(keyboard);
+        self.surface
+            .set_input_region((!shown).then_some(&self.no_input));
         self.surface.commit();
     }
 }
@@ -103,7 +118,7 @@ pub fn run(
     let layer = layer_shell.get_layer_surface(
         &surface,
         None,
-        zwlr_layer_shell_v1::Layer::Top,
+        strip.layer,
         strip.namespace.to_owned(),
         &qh,
         Shell,
@@ -123,12 +138,15 @@ pub fn run(
             height,
         ))
     });
+    let no_input =
+        Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
     let handle = StripHandle {
         seat,
         arrange: globals.bind(&qh, 1..=1, Shell).ok(),
         layer: layer.clone(),
         surface: surface.clone(),
         plate,
+        no_input: no_input.wl_region().clone(),
     };
     handle.resize(strip.size, &[]);
     let app = AppInstance::new(
@@ -143,6 +161,7 @@ pub fn run(
     let role = LayerRole {
         layer,
         surface: surface.clone(),
+        _no_input: no_input,
     };
     let window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
     rt.surfaces.push(window);
@@ -153,6 +172,7 @@ pub fn run(
 struct LayerRole {
     layer: ZwlrLayerSurfaceV1,
     surface: WlSurface,
+    _no_input: Region,
 }
 
 impl Drop for LayerRole {

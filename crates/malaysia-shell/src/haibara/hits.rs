@@ -1,0 +1,336 @@
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::SystemTime;
+
+use bk::search::{Kind, MetadataItem, Query, escape};
+use bk::style::{Palette, text};
+use bk::symbol::{Image, Symbol};
+use bk::theme::color;
+use ctdesign::{
+    BODY, SPOTLIGHT_APP_ICON as APP_ICON, SPOTLIGHT_FILE_ICON as FILE_ICON,
+    SPOTLIGHT_ROW_HEIGHT as ROW, SPOTLIGHT_ROW_INSET as ROW_INSET,
+    SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_TITLE_INSET as TITLE_INSET, TITLE_2,
+};
+use freya_core::prelude::*;
+use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
+
+use super::calc;
+use super::rank::{self, Fit, History};
+use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
+use crate::localize::tr;
+
+const SHOWN: usize = 40;
+
+#[derive(Clone, PartialEq)]
+pub enum Target {
+    App(Box<DesktopApp>),
+    File { path: PathBuf, folder: bool },
+    Answer(String),
+    Fushi(String),
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Hit {
+    pub title: String,
+    pub subtitle: String,
+    pub target: Target,
+}
+
+impl Hit {
+    pub fn key(&self) -> Option<String> {
+        match &self.target {
+            Target::App(app) => Some(format!("app:{}", app.id)),
+            Target::File { path, .. } => Some(format!("file:{}", path.display())),
+            _ => None,
+        }
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        match &self.target {
+            Target::File { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+}
+
+pub fn file_query(text: &str) -> Option<Query> {
+    let pattern = escape(&text.trim().replace('"', ""));
+    if pattern.is_empty() {
+        return None;
+    }
+    Query::parse(&format!(
+        r#"kMDItemFSName == "*{pattern}*"cd || kMDItemTextContent == "{pattern}*"cdw"#
+    ))
+    .ok()
+}
+
+pub fn gather(
+    apps: &[DesktopApp],
+    files: &[MetadataItem],
+    text: &str,
+    history: &History,
+) -> Vec<Hit> {
+    let text = text.trim();
+    let at = rank::now();
+    let shown_apps = apps
+        .iter()
+        .filter(|_| !text.is_empty())
+        .filter(|app| rank::fit(&app.name, text) != Fit::Content)
+        .map(|app| Hit {
+            title: app.name.clone(),
+            subtitle: String::new(),
+            target: Target::App(Box::new(app.clone())),
+        });
+    let found = files.iter().map(|item| Hit {
+        title: name(&item.path),
+        subtitle: subtitle(item),
+        target: Target::File {
+            path: item.path.clone(),
+            folder: item.kind == Kind::Folder,
+        },
+    });
+    let mut ranked: Vec<Hit> = shown_apps.chain(found).collect();
+    rank::order(&mut ranked, |hit| {
+        let boost = hit.key().map_or(0, |key| history.boost(&key, at));
+        (rank::fit(&hit.title, text), boost, &hit.title)
+    });
+    ranked.truncate(SHOWN);
+    let answer = calc::answer(text).map(|answer| Hit {
+        title: answer.clone(),
+        subtitle: text.to_owned(),
+        target: Target::Answer(answer),
+    });
+    let fushi = Hit {
+        title: tr!("search-in-fushi").to_owned(),
+        subtitle: String::new(),
+        target: Target::Fushi(text.to_owned()),
+    };
+    answer
+        .into_iter()
+        .chain(ranked)
+        .chain((!text.is_empty() || !files.is_empty()).then_some(fushi))
+        .collect()
+}
+
+pub fn name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+fn subtitle(item: &MetadataItem) -> String {
+    let folder = item.path.parent().map(name).unwrap_or_default();
+    match item
+        .modified
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+    {
+        Some(age) => format!("{} · {folder}", ago(age.as_secs())),
+        None => folder,
+    }
+}
+
+fn ago(seconds: u64) -> String {
+    let days = seconds / (24 * 60 * 60);
+    match days {
+        0 => tr!("today").to_owned(),
+        1 => tr!("yesterday").to_owned(),
+        days => tr!("days-ago", days = days),
+    }
+}
+
+pub fn breadcrumb(path: &Path) -> String {
+    path.parent()
+        .into_iter()
+        .flat_map(Path::components)
+        .filter_map(|part| match part {
+            std::path::Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ▸ ")
+}
+
+const FILE_ICONS: &[(&[&str], &str)] = &[
+    (&["pdf"], "application-pdf"),
+    (
+        &[
+            "png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "bmp", "tiff",
+        ],
+        "image-x-generic",
+    ),
+    (
+        &["mp3", "flac", "ogg", "opus", "wav", "m4a"],
+        "audio-x-generic",
+    ),
+    (&["mp4", "mkv", "webm", "mov", "avi"], "video-x-generic"),
+    (
+        &["zip", "tar", "gz", "xz", "zst", "7z"],
+        "package-x-generic",
+    ),
+    (&["odt", "doc", "docx", "rtf"], "x-office-document"),
+    (&["ods", "xls", "xlsx", "csv"], "x-office-spreadsheet"),
+    (&["odp", "ppt", "pptx"], "x-office-presentation"),
+    (&["html", "htm"], "text-html"),
+];
+
+pub fn file_icon(path: &Path, folder: bool) -> Option<PathBuf> {
+    if folder {
+        return themed_icon("folder");
+    }
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let name = FILE_ICONS
+        .iter()
+        .find(|(extensions, _)| extensions.contains(&extension.as_str()))
+        .map_or("text-x-generic", |(_, name)| name);
+    themed_icon(name)
+}
+
+pub fn icon_path(target: &Target) -> Option<PathBuf> {
+    match target {
+        Target::App(app) => app.icon_document().or_else(|| app.icon()),
+        Target::File { path, folder } => file_icon(path, *folder),
+        Target::Answer(_) => themed_icon("accessories-calculator"),
+        Target::Fushi(_) => DesktopApp::find(FUSHI).and_then(|app| app.icon()),
+    }
+}
+
+pub fn icon(target: &Target, path: Option<&PathBuf>, size: f32) -> Element {
+    match (target, path) {
+        (Target::App(_), Some(path)) => Image::contents_of_file(path).size(size).app_icon().into(),
+        (_, Some(path)) => Image::contents_of_file(path).size(size).into(),
+        (_, None) => Image::system(Symbol::Document).size(size / 2.0).into(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Highlight {
+    None,
+    TopHit,
+    Chosen,
+}
+
+#[derive(PartialEq)]
+pub struct Row {
+    pub hit: Hit,
+    pub highlight: Highlight,
+    pub command_held: bool,
+    pub on_press: Callback<(), ()>,
+}
+
+impl Component for Row {
+    fn render(&self) -> impl IntoElement {
+        let target = self.hit.target.clone();
+        let found = use_hook(|| Rc::new(icon_path(&target)));
+        let palette = Palette::current();
+        let chosen = self.highlight == Highlight::Chosen;
+        let (title_ink, subtitle_ink) = match chosen {
+            true => (palette.on_accent, palette.on_accent),
+            false => (palette.label, palette.secondary_label),
+        };
+        let fill = match self.highlight {
+            Highlight::None => ctdesign::Rgba::TRANSPARENT,
+            Highlight::TopHit => palette.system_fill,
+            Highlight::Chosen => palette.accent,
+        };
+        let revealing = self.command_held && self.highlight != Highlight::None;
+        let (subtitle, icon_target, found) = match (revealing, self.hit.path()) {
+            (true, Some(path)) => {
+                let fushi = Target::Fushi(String::new());
+                let found = Rc::new(icon_path(&fushi));
+                (breadcrumb(path), fushi, found)
+            }
+            _ => (self.hit.subtitle.clone(), target, found),
+        };
+        let size = match icon_target {
+            Target::App(_) => APP_ICON,
+            _ => FILE_ICON,
+        };
+        let on_press = self.on_press.clone();
+        let mut lines =
+            rect()
+                .width(Size::flex(1.0))
+                .child(text(self.hit.title.clone(), TITLE_2, title_ink));
+        if !subtitle.is_empty() {
+            lines = lines.child(text(subtitle.clone(), BODY, subtitle_ink));
+        }
+        let action = (self.highlight != Highlight::None)
+            .then(|| action(&self.hit.target))
+            .flatten()
+            .map(|(label, key)| {
+                rect()
+                    .direction(Direction::Horizontal)
+                    .cross_align(Alignment::Center)
+                    .spacing(6.0)
+                    .child(text(label, BODY, subtitle_ink))
+                    .child(
+                        rect()
+                            .padding(Gaps::new_symmetric(1.0, 5.0))
+                            .corner_radius(4.0)
+                            .background(color(palette.system_fill))
+                            .child(text(key, BODY, subtitle_ink)),
+                    )
+            });
+        rect()
+            .a11y_role(AccessibilityRole::ListItem)
+            .a11y_alt(format!("{} {}", self.hit.title, subtitle))
+            .width(Size::fill())
+            .height(Size::px(ROW))
+            .padding(Gaps::new_symmetric(0.0, ROW_INSET))
+            .on_press(move |_| on_press.call(()))
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::fill())
+                    .corner_radius(ROW_RADIUS)
+                    .background(color(fill))
+                    .direction(Direction::Horizontal)
+                    .content(Content::flex())
+                    .cross_align(Alignment::Center)
+                    .padding(Gaps::new(0.0, ROW_INSET + 6.0, 0.0, 0.0))
+                    .child(
+                        rect()
+                            .width(Size::px(TITLE_INSET - ROW_INSET))
+                            .center()
+                            .child(icon(&icon_target, (*found).as_ref(), size)),
+                    )
+                    .child(lines)
+                    .maybe_child(action),
+            )
+    }
+
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.hit.key().unwrap_or_else(|| self.hit.title.clone()))
+    }
+}
+
+fn action(target: &Target) -> Option<(String, String)> {
+    match target {
+        Target::App(app) => Some((tr!("search-in", name = app.name.as_str()), "⇥".into())),
+        Target::File { path, folder: true } => {
+            Some((tr!("search-in", name = name(path)), "⇥".into()))
+        }
+        Target::File { .. } => Some((tr!("show-in-fushi").to_owned(), "⌘R".into())),
+        _ => None,
+    }
+}
+
+pub fn completion(hit: &Hit, typed: &str) -> String {
+    let verb = match &hit.target {
+        Target::Answer(answer) => return format!("= {answer}"),
+        Target::Fushi(_) => return format!("— {}", hit.title),
+        _ => tr!("open"),
+    };
+    let typed_chars = typed.chars().count();
+    let starts = bk::menu::search::fold(&hit.title).starts_with(&bk::menu::search::fold(typed));
+    match starts {
+        true => {
+            let rest: String = hit.title.chars().skip(typed_chars).collect();
+            format!("{rest} — {verb}")
+        }
+        false => format!("— {} — {verb}", hit.title),
+    }
+}

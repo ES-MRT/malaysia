@@ -9,7 +9,7 @@ Last update: 2026-12-13.
 
 ## Status
 
-Steps 1 to 91 are done but 55; [Next](#next) lists what comes. Nested, it has
+Steps 1 to 93 are done but 55; [Next](#next) lists what comes. Nested, it has
 run on the development laptop's AMD GPU; directly on a real display it has not
 run yet.
 
@@ -339,9 +339,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   CPU. A lost GPU device ends the client and nothing restarts it.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
-- Color picking: no `Screenshot` method; the loupe samples one display. No
-  `Request` object is served, so an app that cancels leaves the loupe up
-  until a click or Escape.
+- Color picking: no `Screenshot` method; the loupe samples one display.
 - `limitless_focus_v1`'s `desktop` and `glass` events are not sent.
   `limitless_window_style_v1` versions beyond 3 are not served.
 
@@ -371,8 +369,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Step 90 brought the search service, Haibara, the first phase of Malaysia's
   Spotlight; step 91 the Spotlight query language, live renames, moves,
   deletions and tag changes, and the change journal; step 92 contents, read
-  by a sandboxed extractor into a word index. Next: the Command-Space window
-  and Settings.
+  by a sandboxed extractor into a word index; step 93 the Command-Space
+  window, Haibara: the bar, results, keys and the Apps view. Next: the Files,
+  Actions and Clipboard views, Quick Look, scopes, then Settings.
+- Haibara: no blur behind the glass and no fade blur on close, as the Dock;
+  no drag of a result out of the list; the browse buttons show only Apps; the
+  file icons come from a short extension table, not the MIME database; the
+  last row hands Fushi a `.savedSearch` that Fushi only selects; Malaysia has
+  no Settings app, so no settings panes appear; no GNOME `SearchProvider2` or
+  KDE `krunner1` results, actions, clipboard history, quick keys or network
+  results.
 - Contents are matched word by word: a pattern with a space, such as a
   phrase, matches no document.
 - A live query runs again in full after each change the index applies, at

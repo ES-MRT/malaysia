@@ -432,6 +432,14 @@ impl State {
             && keyboard.current_focus() != Some(exclusive.clone())
         {
             keyboard.set_focus(self, Some(exclusive), SERIAL_COUNTER.next_serial());
+        } else if layer.cached_state().keyboard_interactivity == KeyboardInteractivity::None
+            && keyboard.current_focus().as_ref() == Some(layer.wl_surface())
+        {
+            let serial = SERIAL_COUNTER.next_serial();
+            match self.top_window() {
+                Some(window) => self.focus_window(&window, serial),
+                None => self.clear_focus(serial),
+            }
         }
     }
 }

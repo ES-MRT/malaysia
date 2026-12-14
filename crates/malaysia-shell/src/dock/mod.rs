@@ -14,6 +14,7 @@ use ctappearance::watch::AppearanceWatch;
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Direction, Gaps, Size};
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
@@ -35,6 +36,7 @@ pub fn run() -> Result<(), RunError> {
     kept.retain(|id| DesktopApp::find(id).is_some());
     let strip = Strip {
         namespace: "dock",
+        layer: Layer::Top,
         anchor: Anchor::Bottom,
         size: size(kept.len()),
         exclusive_zone: (HEIGHT + EDGE_GAP) as i32,

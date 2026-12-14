@@ -18,7 +18,8 @@ a Wayland client.
 | `malaysia-compositor` | Runs directly on DRM/KMS (libseat, udev, libinput) or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion, the effects below and the color picking portal. |
 | `malaysia-expansion` | Opens or closes Expansion, Malaysia's Mission Control, through `limitless_expansion_v1`. Installed with a desktop entry and the icon `org.malaysia.Expansion`. |
 | `malaysia-shell menubar` | The global menu bar: the focused app's menus and the clock. Serves `com.canonical.AppMenu.Registrar`. Starts Fushi through D-Bus and restarts it when it ends. |
-| `malaysia-shell dock` | The Dock: pinned and open apps, minimized windows and the Trash (`user-trash` or `user-trash-full` from the GTK icon theme, its `Inherits` and `hicolor`, by BarrierKit's `ctappearance::icon_theme`). Opens an app through `org.freedesktop.Application` when its entry says `DBusActivatable=true`, otherwise runs the argv of its `Exec` without a shell (BarrierKit's `ctappearance::desktop_entry`, so a spaced file name stays one argument); failures go to its log. Draws an app's Icon Composer document (`icons/hicolor/scalable/apps/<Icon>.icon`) per icon style, or its themed icon. |
+| `malaysia-shell dock` | The Dock: pinned and open apps, minimized windows and the Trash (`user-trash` or `user-trash-full` from the GTK icon theme, its `Inherits` and `hicolor`, by BarrierKit's `ctappearance::icon_theme`). Opens an app through `org.freedesktop.Application` when its entry says `DBusActivatable=true`, otherwise runs the argv of its `Exec` without a shell, with an xdg-activation token in both cases (BarrierKit's `ctappearance::desktop_entry`, so a spaced file name stays one argument); failures go to its log. Draws an app's Icon Composer document (`icons/hicolor/scalable/apps/<Icon>.icon`) per icon style, or its themed icon. |
+| `malaysia-shell haibara` | Haibara's ⌘Space window, Malaysia's Spotlight: a glass bar on the Overlay layer that ⌘Space (the compositor's Super+Space, sent to `org.malaysia.Haibara`) opens and closes. It finds apps by name, files by name and content through `bk::search` and `haibarad`, and answers sums and unit conversions; ↑ ↓ choose, Return opens, ⌘R shows a file in Fushi, Esc clears then closes, ↑ in an empty field recalls the last search, and the last row searches in Fushi. ⌘1, or the button that shows when the pointer is over the empty bar, opens Apps, the grid that replaces Launchpad. Apps open as the Dock opens them, now with an xdg-activation token. The bar drags from its magnifier and rim, stays on screen and under the menu bar, and keeps its place in `~/.config/malaysia/haibara-position`; the last 64 opened items and 16 searches live in `~/.local/share/malaysia/haibara-history`. |
 | `malaysia-wallpaper` | The wallpaper of every Desktop, drawn with `wgpu` on Vulkan. Also the xdg-desktop-portal Wallpaper backend. |
 | `haibarad` | Haibara, the search service: Malaysia's Spotlight. Indexes the names under the home folder and each local volume a client asks about, and the words inside its documents, and answers `org.malaysia.Haibara1` on the session bus. D-Bus starts it on the first call. |
 | `haibara-extract` | The content extractor `haibarad` starts for each batch of documents: reads their text in a sandbox and hands it back over its stdout. |
@@ -74,50 +75,6 @@ comes.
 | Idle | `ext-idle-notify`, idle inhibit, logind's idle hint, `org.freedesktop.ScreenSaver`. |
 | Keyboard | The compositor applies the xkb layout, defaulting to localed's. |
 | Settings | One process owns the settings files and announces changes on D-Bus. |
-
-## Using the desktop
-
-Super stands in for macOS's fn, and Alt for Command.
-
-- **Dock.** A click opens an app, or brings its most recent window forward
-  when it is open; a dot marks a running app. Minimized windows sit before
-  the Trash, and a click brings one back. The Trash opens in Fushi. The kept
-  apps are `persistent-apps` in `dock.domain`.
-- **Menu bar.** It shows the focused app's menus and the clock. The Window
-  menu adds Fill, Center, Move & Resize, halves, quarters, arrangements and
-  Full Screen Tile. Over a full-screen window, hold the pointer at the top
-  edge to bring the bar down.
-- **Expansion**, Malaysia's Mission Control: Ctrl+Up, three fingers up, or a
-  window held at the top edge for 180 ms.
-  Drag a window onto a thumbnail to move it there, onto "+" for a new
-  Desktop, or onto a full-screen thumbnail for a Split View; drag thumbnails
-  to reorder them. Space enlarges the window under the pointer; Escape
-  closes.
-- **Haibara**, Malaysia's Spotlight: Super+Space opens the search bar. Type
-  an app's name, a file's name, a word inside a document or a sum; ↑ ↓
-  choose, Return opens and Escape closes.
-- **Reduce Transparency** is on by default, so bars, menus, the Dock and glass
-  are opaque. Set `reduce_transparency = false` in `appearance.domain` to see
-  the materials; the change applies live.
-
-| Input | Action |
-|---|---|
-| Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
-| Ctrl+Up | Open or close Expansion. |
-| Ctrl+Down | App Exposé: the front app's windows. In Expansion, close it. |
-| Escape | Close Expansion or App Exposé; cancel a drag. |
-| Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
-| Space | In Expansion, enlarge the window under the pointer, or return it. |
-| Ctrl+Super+F, C, R | Fill the display, centre, return to the previous frame. |
-| Ctrl+Super+arrow | Tile the focused window to that half. |
-| Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. |
-| Ctrl+Alt+F | Enter or leave full screen. |
-| Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
-| Super+M | Minimize into the Dock. |
-| Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
-| Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
-| Ctrl+Alt+Backspace | Quit. Only directly on a display. |
-| Ctrl+Alt+F1 to F12 | Switch VT. Only directly on a display. |
 
 ## Build
 
@@ -220,6 +177,34 @@ hand. A missing file or key takes its default.
 | | `repeat-rate` | keys per second | `25` | live |
 | `haibara.domain` | `excluded` | absolute folder paths, never indexed | `[]` | live, rebuilds the index |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` | live |
+
+### Keys and gestures
+
+Super stands in for macOS's fn, and Alt for Command.
+
+| Input | Action |
+|---|---|
+| Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
+| Ctrl+Up | Open or close Expansion. |
+| Ctrl+Down | App Exposé: the front app's windows. In Expansion, close it. |
+| Escape | Close Expansion or App Exposé; cancel a drag. |
+| Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
+| Space | In Expansion, enlarge the window under the pointer, or return it. |
+| Ctrl+Super+F, C, R | Fill the display, centre, return to the previous frame. |
+| Ctrl+Super+arrow | Tile the focused window to that half. |
+| Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. |
+| Ctrl+Alt+F | Enter or leave full screen. |
+| Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
+| Super+M | Minimize into the Dock. |
+| Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
+| Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
+| Ctrl+Alt+Backspace | Quit. Only directly on a display. |
+| Ctrl+Alt+F1 to F12 | Switch VT. Only directly on a display. |
+
+In Expansion you can also drag a window onto a thumbnail or "+", drag
+thumbnails to reorder them, and drop a window on a full-screen thumbnail to
+make a Split View. The menu bar's Window menu adds Fill, Center, Move &
+Resize and Full Screen Tile.
 
 ### Protocols served
 

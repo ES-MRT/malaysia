@@ -51,6 +51,7 @@ enum KeyAction {
     Split(Direction),
     CancelDrag,
     CancelPick,
+    ToggleSearch,
 }
 
 fn key_action(
@@ -94,6 +95,7 @@ fn key_action(
         keysyms::KEY_Down if control_super => Some(KeyAction::Tile(Tile::Bottom)),
         keysyms::KEY_r | keysyms::KEY_R if control_super => Some(KeyAction::RestoreTiled),
         keysyms::KEY_m | keysyms::KEY_M if super_only => Some(KeyAction::Minimize),
+        keysyms::KEY_space if super_only => Some(KeyAction::ToggleSearch),
         keysyms::KEY_Left if control_shift_super => Some(KeyAction::TileTogether(LEFT_RIGHT)),
         keysyms::KEY_Right if control_shift_super => Some(KeyAction::TileTogether(RIGHT_LEFT)),
         keysyms::KEY_Up if control_shift_super => Some(KeyAction::TileTogether(TOP_BOTTOM)),
@@ -103,6 +105,22 @@ fn key_action(
 }
 
 impl State {
+    fn toggle_search(&self) {
+        let toggle = zbus::Message::method_call("/org/malaysia/Haibara", "Toggle")
+            .and_then(|call| call.destination("org.malaysia.Haibara"))
+            .and_then(|call| call.interface("org.malaysia.Haibara"))
+            .and_then(|call| call.with_flags(zbus::message::Flags::NoReplyExpected))
+            .and_then(|call| call.build(&()));
+        let sent = match (&self.session_bus, toggle) {
+            (Some(bus), Ok(toggle)) => bus.send(&toggle),
+            (None, _) => Err(zbus::Error::Unsupported),
+            (_, Err(error)) => Err(error),
+        };
+        if let Err(error) = sent {
+            tracing::warn!(%error, "⌘Space did not reach Haibara");
+        }
+    }
+
     pub fn release_keys(&mut self) {
         let keyboard = self.seat.get_keyboard().unwrap();
         keyboard.release_source(self, KeyboardSource::Physical);
@@ -210,6 +228,7 @@ impl State {
                         pointer.unset_grab(self, serial, event.time());
                     }
                     Some(KeyAction::CancelPick) => self.finish_pick(false),
+                    Some(KeyAction::ToggleSearch) => self.toggle_search(),
                     None => {}
                 }
             }

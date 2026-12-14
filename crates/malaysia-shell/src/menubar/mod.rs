@@ -22,6 +22,7 @@ use ctdesign::{
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
@@ -41,6 +42,7 @@ const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
         namespace: "menubar",
+        layer: Layer::Top,
         anchor: Anchor::Top | Anchor::Left | Anchor::Right,
         size: (0, MENUBAR_HEIGHT as u32),
         exclusive_zone: MENUBAR_HEIGHT,

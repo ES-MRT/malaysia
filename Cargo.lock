@@ -469,7 +469,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=fbe4459b2bc27502e85d35725936f077686430ce#fbe4459b2bc27502e85d35725936f077686430ce"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=e5931e30faf40fea807c0349eedfe7db51adc7b7#e5931e30faf40fea807c0349eedfe7db51adc7b7"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -868,7 +868,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=fbe4459b2bc27502e85d35725936f077686430ce#fbe4459b2bc27502e85d35725936f077686430ce"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=e5931e30faf40fea807c0349eedfe7db51adc7b7#e5931e30faf40fea807c0349eedfe7db51adc7b7"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -882,7 +882,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=fbe4459b2bc27502e85d35725936f077686430ce#fbe4459b2bc27502e85d35725936f077686430ce"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=e5931e30faf40fea807c0349eedfe7db51adc7b7#e5931e30faf40fea807c0349eedfe7db51adc7b7"
 dependencies = [
  "serde",
  "serde_json",
@@ -2091,7 +2091,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=fbe4459b2bc27502e85d35725936f077686430ce#fbe4459b2bc27502e85d35725936f077686430ce"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=e5931e30faf40fea807c0349eedfe7db51adc7b7#e5931e30faf40fea807c0349eedfe7db51adc7b7"
 dependencies = [
  "bitflags",
  "wayland-backend",
@@ -2192,6 +2192,7 @@ dependencies = [
  "limitless",
  "malaysia-config",
  "rust-embed",
+ "smithay-client-toolkit 0.20.0",
  "torin",
  "wayland-client",
  "wayland-protocols",
@@ -3625,7 +3626,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=c13fb75a40269f2bf8f72a60f32ecd59266e28c6#c13fb75a40269f2bf8f72a60f32ecd59266e28c6"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=e5931e30faf40fea807c0349eedfe7db51adc7b7#e5931e30faf40fea807c0349eedfe7db51adc7b7"
 dependencies = [
  "flate2",
  "thiserror 2.0.21",
