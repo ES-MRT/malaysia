@@ -5,17 +5,17 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
+use cursetools::bus::{Feed, Live, report, run};
+use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
 use malaysia_config::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
-use crate::bus::{Feed, Live, report, run};
 use crate::controls::{
     BLUE, LiveSwitch, busy_header, embedded, more, pane_form, signal, spinner, symbol, trailing,
     unavailable,
 };
 use crate::localize::tr;
-use crate::nm::{self, Join, Joined, Link, Network, Nm};
 
 pub fn pane(nm: Live<Nm>) -> Pane {
     let settings = Wifi::load();

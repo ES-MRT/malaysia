@@ -38,8 +38,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 4. Hotplug and several displays.
 5. Laptop needs: display power, idle and touchpad settings such as
    tap-to-click.
-6. The rest of window management, the shell and the apps, with the first
-   system-service proxy (`cursetools`).
+6. The rest of window management, the shell and the apps.
 
 ## Known gaps
 

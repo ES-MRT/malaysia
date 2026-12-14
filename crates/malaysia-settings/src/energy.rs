@@ -1,11 +1,11 @@
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
+use cursetools::bus::{Feed, Live, report, run};
+use cursetools::power::{self, POWER_SAVER, Profiles, Supply};
 use malaysia_config::{Energy, LowPowerMode};
 
-use crate::bus::{Feed, Live, report, run};
 use crate::controls::GREEN;
 use crate::localize::tr;
-use crate::power::{self, POWER_SAVER, Profiles, Supply};
 
 const BALANCED: &str = "balanced";
 const HEALTHY_CAPACITY: f64 = 80.0;

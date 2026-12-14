@@ -5,11 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-async-io = "2"
 bk.workspace = true
 ctdesign.workspace = true
-futures-channel = "0.3"
-futures-util = "0.3"
+cursetools.workspace = true
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
 malaysia-config.workspace = true

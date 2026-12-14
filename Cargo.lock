@@ -889,6 +889,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cursetools"
+version = "0.1.0"
+dependencies = [
+ "async-io",
+ "freya-core",
+ "futures-channel",
+ "futures-util",
+ "zbus",
+ "zeroize",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2180,11 +2192,9 @@ dependencies = [
 name = "malaysia-settings"
 version = "0.1.0"
 dependencies = [
- "async-io",
  "bk",
  "ctdesign",
- "futures-channel",
- "futures-util",
+ "cursetools",
  "i18n-embed",
  "i18n-embed-fl",
  "malaysia-config",

@@ -1,12 +1,8 @@
 mod account;
 mod bluetooth;
-mod bluez;
-mod bus;
 mod controls;
 mod energy;
 mod network;
-mod nm;
-mod power;
 mod wifi;
 mod localize {
     bk::localize!();
@@ -17,8 +13,8 @@ use bk::patterns::settings::{PaneGroup, SEARCH, SettingsWindow};
 use bk::prelude::*;
 use bk::views::navigation::{GO_BACK, GO_FORWARD};
 use ctdesign::SETTINGS;
-
-use crate::bus::use_live;
+use cursetools::bus::use_live;
+use cursetools::power;
 
 use crate::localize::tr;
 

@@ -26,6 +26,7 @@ a Wayland client.
 | `haibarad` | Haibara, the search service: Malaysia's Spotlight. Indexes the names under the home folder and each local volume a client asks about, and the words inside its documents, and answers `org.malaysia.Haibara1` on the session bus. D-Bus starts it on the first call. |
 | `haibara-extract` | The content extractor `haibarad` starts for each batch of documents: reads their text in a sandbox and hands it back over its stdout. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
+| `cursetools` | The crate of hand-written `zbus` proxies to NetworkManager, BlueZ, UPower and power-profiles-daemon, which follow each service's signals on a thread of their own; System Settings uses it. |
 | [BarrierKit](https://github.com/HBlanqueto/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
 
@@ -59,13 +60,13 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 
 ### Design decisions
 
-These decisions were made on 2026-11-25 and 2026-12-10. Only the process model
-and the menu bar's use of `zbus` are built; the roadmap says when each part
-comes.
+These decisions were made on 2026-11-25 and 2026-12-10. Only the process model,
+the menu bar's use of `zbus` and `cursetools` are built; the roadmap says when
+each part comes.
 
 | Part | Decision |
 |---|---|
-| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, logind, localed and accountsservice; they become the crate `cursetools` when a second crate needs them. |
+| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, logind, localed and accountsservice, in the crate `cursetools`. |
 | Start | systemd user units. Most shell components are D-Bus activated; `auth` and `lock` start with `graphical-session.target`. |
 | Agents | The `auth` component: polkit agent, NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |

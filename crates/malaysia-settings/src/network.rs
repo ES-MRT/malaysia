@@ -5,14 +5,14 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
+use cursetools::bus::{Feed, Live, report, run};
+use cursetools::nm::{self, Link, Nm, Service};
 use zbus::zvariant::OwnedObjectPath;
 
-use crate::bus::{Feed, Live, report, run};
 use crate::controls::{
     BLUE, GRAY, GREEN, LiveSwitch, ORANGE, embedded, more, pane_form, unavailable,
 };
 use crate::localize::tr;
-use crate::nm::{self, Link, Nm, Service};
 use crate::wifi::details_form;
 
 const FIREWALL: &str = "org.fedoraproject.FirewallD1";

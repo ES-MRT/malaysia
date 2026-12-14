@@ -1,0 +1,13 @@
+[package]
+name = "cursetools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-io = "2"
+freya-core = "=0.5.3"
+futures-channel = "0.3"
+futures-util = "0.3"
+zbus.workspace = true
+zeroize = "1"

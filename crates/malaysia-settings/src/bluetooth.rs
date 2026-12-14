@@ -2,10 +2,10 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
+use cursetools::bluez::{self, Bluetooth, Device};
+use cursetools::bus::{Feed, Live, detach, report, run};
 use zbus::zvariant::OwnedObjectPath;
 
-use crate::bluez::{self, Bluetooth, Device};
-use crate::bus::{Feed, Live, detach, report, run};
 use crate::controls::{
     BLUE, LiveSwitch, busy_header, embedded, pane_form, spinner, symbol, unavailable,
 };
