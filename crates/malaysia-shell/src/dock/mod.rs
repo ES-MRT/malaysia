@@ -550,14 +550,20 @@ fn reordered<'a>(
         .iter()
         .take_while(|item| matches!(item, Item::App(_)))
         .count();
-    if let Some(from) = order[..kept]
+    let Some(from) = order
         .iter()
         .position(|item| matches!(item, Item::App(id) if *id == drag.id))
-    {
-        let to = slot_at(rest, drag.at.0).unwrap_or(from).min(kept - 1);
-        let moved = order.remove(from);
-        order.insert(to, moved);
-    }
+    else {
+        return order;
+    };
+    let to = slot_at(rest, drag.at.0).unwrap_or(from);
+    let to = match from < kept {
+        true => to.min(kept - 1),
+        false if to <= kept => to,
+        false => return order,
+    };
+    let moved = order.remove(from);
+    order.insert(to, moved);
     order
 }
 
@@ -568,20 +574,19 @@ fn kept_after_drop(
     rest: &[Placed],
     off: bool,
 ) -> Option<Vec<String>> {
-    if !kept.contains(&drag.id) || (off && drag.id == FUSHI) {
+    if off && (drag.id == FUSHI || !kept.contains(&drag.id)) {
         return None;
     }
-    let order = reordered(items, rest, Some(drag), off);
-    let still_kept = |id: &String| kept.contains(id) && !(off && *id == drag.id);
-    Some(
-        order
-            .into_iter()
-            .filter_map(|item| match item {
-                Item::App(id) if still_kept(id) => Some(id.clone()),
-                _ => None,
-            })
-            .collect(),
-    )
+    let pinned: Vec<String> = reordered(items, rest, Some(drag), off)
+        .into_iter()
+        .map_while(|item| match item {
+            Item::App(id) => Some(id),
+            _ => None,
+        })
+        .filter(|id| !(off && **id == drag.id))
+        .cloned()
+        .collect();
+    (pinned != kept).then_some(pinned)
 }
 
 fn set_minimize_targets(
@@ -874,8 +879,10 @@ mod tests {
         }
     }
 
-    fn dock_of(kept: &[String]) -> (Vec<Item>, Vec<Placed>) {
+    fn dock_of(kept: &[String], running: &[&str]) -> (Vec<Item>, Vec<Placed>) {
         let mut items: Vec<Item> = kept.iter().cloned().map(Item::App).collect();
+        items.push(Item::Separator);
+        items.extend(running.iter().map(|id| Item::App((*id).to_owned())));
         items.extend([Item::Separator, Item::Trash]);
         let slots: Vec<Slot> = items.iter().map(slot).collect();
         let mut rest = Vec::new();
@@ -892,9 +899,10 @@ mod tests {
     }
 
     #[test]
-    fn an_icon_dropped_on_another_slot_is_kept_there_and_one_dragged_off_leaves() {
+    fn an_icon_dropped_on_another_slot_is_kept_there_a_running_one_dropped_among_them_is_pinned_and_one_dragged_off_leaves()
+     {
         let kept = [FUSHI, "mail", "notes"].map(str::to_owned);
-        let (items, rest) = dock_of(&kept);
+        let (items, rest) = dock_of(&kept, &["foot"]);
         let first = rest[0].center();
         assert_eq!(
             kept_after_drop(&dragged("notes", first, 30.0), &kept, &items, &rest, false),
@@ -910,6 +918,20 @@ mod tests {
         );
         assert_eq!(
             kept_after_drop(&dragged("other", first, 30.0), &kept, &items, &rest, false),
+            None
+        );
+        assert_eq!(
+            kept_after_drop(
+                &dragged("foot", rest[1].center(), 30.0),
+                &kept,
+                &items,
+                &rest,
+                false
+            ),
+            Some([FUSHI, "foot", "mail", "notes"].map(str::to_owned).into())
+        );
+        assert_eq!(
+            kept_after_drop(&dragged("foot", first, 400.0), &kept, &items, &rest, true),
             None
         );
     }
