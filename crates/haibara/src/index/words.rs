@@ -126,6 +126,19 @@ impl Words {
         strike.1 = strike.1.saturating_add(1);
     }
 
+    pub fn retain(&mut self, alive: impl Fn(u32) -> bool) {
+        self.strikes.retain(|&id, _| alive(id));
+        let dead: Vec<u32> = self
+            .files
+            .keys()
+            .copied()
+            .filter(|&id| !alive(id))
+            .collect();
+        for id in dead {
+            self.remove(id);
+        }
+    }
+
     fn remove(&mut self, id: u32) {
         if let Some(file) = self.files.remove(&id) {
             self.pairs -= file.words.len();

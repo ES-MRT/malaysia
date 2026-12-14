@@ -36,21 +36,17 @@ fn c_path(path: &Path) -> Option<CString> {
 }
 
 fn open_folder(path: &CString) -> Option<OwnedFd> {
-    // SAFETY: `path` is NUL-terminated; a non-negative result is a descriptor this call owns.
     let fd = unsafe {
         libc::open(
             path.as_ptr(),
             libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
         )
     };
-    // SAFETY: as above.
     (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 fn subvolume(path: &CString, btrfs: bool) -> u64 {
-    // SAFETY: an all-zero statx is a valid value for the call to fill.
     let mut stx: libc::statx = unsafe { std::mem::zeroed() };
-    // SAFETY: `path` is NUL-terminated and `stx` is writable.
     let done = unsafe {
         libc::statx(
             libc::AT_FDCWD,
@@ -71,7 +67,6 @@ fn subvolume(path: &CString, btrfs: bool) -> u64 {
         objectid: BTRFS_FIRST_FREE_OBJECTID,
         name: [0; 4080],
     };
-    // SAFETY: `args` matches `struct btrfs_ioctl_ino_lookup_args` and is writable.
     let done = unsafe { libc::ioctl(folder.as_raw_fd(), BTRFS_IOC_INO_LOOKUP, &mut args) } == 0;
     if done { args.treeid } else { 0 }
 }
@@ -81,7 +76,6 @@ fn read_only_subvolume(point: &Path) -> bool {
         return false;
     };
     let mut flags = 0u64;
-    // SAFETY: the ioctl writes one u64; it fails with EINVAL unless `point` is a subvolume's root.
     let done =
         unsafe { libc::ioctl(folder.as_raw_fd(), BTRFS_IOC_SUBVOL_GETFLAGS, &mut flags) } == 0;
     done && flags & BTRFS_SUBVOL_RDONLY != 0
@@ -99,9 +93,7 @@ pub fn index_volume(path: &Path) -> Option<Fs> {
         });
     }
     let c_path = c_path(path)?;
-    // SAFETY: all-zero is a valid statfs/statvfs for the calls to fill; `c_path` is NUL-terminated.
     let (mut vfs, mut sfs): (libc::statvfs, libc::statfs) = unsafe { std::mem::zeroed() };
-    // SAFETY: as above.
     if unsafe { libc::statvfs(c_path.as_ptr(), &mut vfs) | libc::statfs(c_path.as_ptr(), &mut sfs) }
         != 0
     {
@@ -119,7 +111,6 @@ pub fn index_volume(path: &Path) -> Option<Fs> {
 }
 
 pub fn idle_priority() {
-    // SAFETY: plain syscalls on the calling thread with valid arguments.
     unsafe {
         libc::syscall(
             libc::SYS_ioprio_set,
@@ -238,7 +229,6 @@ fn handle(path: &CString) -> Option<Vec<u8>> {
             handle: [0; MAX_HANDLE_SZ],
         };
         let mut mount = 0;
-        // SAFETY: `Handle` is `struct file_handle` with room for MAX_HANDLE_SZ bytes, as `bytes` says.
         let done = unsafe {
             libc::name_to_handle_at(
                 libc::AT_FDCWD,
@@ -256,7 +246,6 @@ fn handle(path: &CString) -> Option<Vec<u8>> {
 fn open_source(fanotify: bool) -> Option<Source> {
     let flags =
         libc::FAN_CLASS_NOTIF | libc::FAN_CLOEXEC | libc::FAN_NONBLOCK | libc::FAN_REPORT_DFID_NAME;
-    // SAFETY: plain syscalls; a non-negative result is a descriptor this call owns.
     let fd = unsafe {
         match fanotify {
             true => libc::fanotify_init(flags, (libc::O_RDONLY | libc::O_CLOEXEC) as u32),
@@ -264,7 +253,6 @@ fn open_source(fanotify: bool) -> Option<Source> {
         }
     };
     (fd >= 0).then(|| Source {
-        // SAFETY: `fd` was just opened and is owned here alone.
         fd: unsafe { OwnedFd::from_raw_fd(fd) },
         fanotify,
         capacity: match fanotify {
@@ -278,7 +266,6 @@ impl Shared {
     fn drain(&self, index: usize, buffer: &mut [u8], changed: &impl Fn(Option<(u64, bool)>)) {
         let source = &self.sources[index];
         loop {
-            // SAFETY: `buffer` is writable for its length.
             let read = unsafe {
                 libc::read(
                     source.fd.as_raw_fd(),
@@ -322,13 +309,11 @@ impl Shared {
     fn mark(&self, source: &Source, path: &CString) -> Option<Vec<u8>> {
         let fd = source.fd.as_raw_fd();
         if !source.fanotify {
-            // SAFETY: `path` is NUL-terminated; the watch is on the inotify descriptor this watch owns.
             let wd = unsafe { libc::inotify_add_watch(fd, path.as_ptr(), IN_EVENTS) };
             return (wd >= 0).then(|| wd.to_ne_bytes().to_vec());
         }
         let mark = |events| {
             let flags = libc::FAN_MARK_ADD | libc::FAN_MARK_ONLYDIR;
-            // SAFETY: as above, on the fanotify descriptor.
             unsafe { libc::fanotify_mark(fd, flags, events, libc::AT_FDCWD, path.as_ptr()) == 0 }
         };
         let mut marked = self.rename.load(Ordering::Relaxed) && mark(FAN_EVENTS | libc::FAN_RENAME);
@@ -338,7 +323,6 @@ impl Shared {
         marked = marked || mark(FAN_EVENTS);
         let key = marked.then(|| handle(path)).flatten();
         if marked && key.is_none() {
-            // SAFETY: as above; the mark is useless without a handle to match its events.
             unsafe {
                 libc::fanotify_mark(
                     fd,
@@ -435,7 +419,6 @@ impl IndexWatch {
         if !source.fanotify
             && let Ok(wd) = <[u8; 4]>::try_from(&key[1..])
         {
-            // SAFETY: a watch descriptor of the inotify descriptor this watch owns; a stale one fails harmlessly.
             unsafe { libc::inotify_rm_watch(source.fd.as_raw_fd(), i32::from_ne_bytes(wd)) };
         }
     }
@@ -449,13 +432,11 @@ pub fn tags(path: &Path) -> Vec<String> {
     let Some(path) = c_path(path) else {
         return Vec::new();
     };
-    // SAFETY: both strings are NUL-terminated; a null buffer of size 0 asks only for the value's size.
     let size = unsafe { libc::getxattr(path.as_ptr(), TAGS.as_ptr(), std::ptr::null_mut(), 0) };
     let Ok(size) = usize::try_from(size) else {
         return Vec::new();
     };
     let mut value = vec![0u8; size];
-    // SAFETY: `value` holds `value.len()` writable bytes for the call to fill.
     let read = unsafe {
         libc::getxattr(
             path.as_ptr(),
@@ -472,7 +453,6 @@ pub fn tags(path: &Path) -> Vec<String> {
 pub fn set_tags(path: &Path, tags: &[String]) -> io::Result<()> {
     let path = c_path(path).ok_or(io::ErrorKind::InvalidInput)?;
     let value = tags.join(",");
-    // SAFETY: both strings are NUL-terminated and `value` is readable for its length.
     let result = unsafe {
         libc::setxattr(
             path.as_ptr(),

@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 use std::os::fd::AsFd;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -14,6 +14,8 @@ use crate::system;
 
 const PER_FILE: Duration = Duration::from_secs(10);
 const PER_BATCH: Duration = Duration::from_secs(60);
+const STRIKE_CPU: Duration = Duration::from_secs(5);
+const USER_HZ: u64 = 100;
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
@@ -46,7 +48,6 @@ pub fn run(program: &Path, files: &[(Format, PathBuf)]) -> Ran {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    // SAFETY: the hook only makes syscalls, which is sound between fork and exec.
     unsafe {
         command.pre_exec(|| {
             sandbox::limit_child();
@@ -72,6 +73,7 @@ pub fn run(program: &Path, files: &[(Format, PathBuf)]) -> Ran {
     let begun = Instant::now();
     let (mut replies, mut current, mut file_deadline) =
         (Replies::default(), None, begun + PER_FILE);
+    let (mut file_cpu, mut timed_out) = (Duration::ZERO, false);
     let mut buffer = vec![0; 64 << 10];
     let finished = 'reading: loop {
         let deadline = file_deadline.min(begun + PER_BATCH);
@@ -80,7 +82,10 @@ pub fn run(program: &Path, files: &[(Format, PathBuf)]) -> Ran {
             PollTimeout::try_from(left.as_millis().min(60_000) as i32).unwrap_or(PollTimeout::ZERO);
         let mut fds = [PollFd::new(output.as_fd(), PollFlags::POLLIN)];
         match poll(&mut fds, timeout) {
-            Ok(0) => break false,
+            Ok(0) => {
+                timed_out = true;
+                break false;
+            }
             Ok(_) => {}
             Err(nix::errno::Errno::EINTR) => continue,
             Err(_) => break false,
@@ -97,6 +102,7 @@ pub fn run(program: &Path, files: &[(Format, PathBuf)]) -> Ran {
                 Ok(Some(Reply::Begin(file))) => {
                     current = Some(file as usize);
                     file_deadline = Instant::now() + PER_FILE;
+                    file_cpu = cpu_time(child.id());
                 }
                 Ok(Some(Reply::Text(file, text))) => {
                     ran.outcomes[file as usize] = Outcome::Text(text);
@@ -107,12 +113,28 @@ pub fn run(program: &Path, files: &[(Format, PathBuf)]) -> Ran {
             }
         }
     };
+    let busy = cpu_time(child.id()).saturating_sub(file_cpu) >= STRIKE_CPU;
     if !finished {
         let _ = child.kill();
-        if let Some(file) = current {
-            ran.outcomes[file] = Outcome::Failed;
-        }
     }
-    let _ = child.wait();
+    let status = child.wait();
+    let out_of_time =
+        timed_out || status.is_ok_and(|status| status.signal() == Some(libc::SIGXCPU));
+    if let Some(file) = current.filter(|_| !finished && (busy || !out_of_time)) {
+        ran.outcomes[file] = Outcome::Failed;
+    }
     ran
+}
+
+fn cpu_time(pid: u32) -> Duration {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let ticks: u64 = stat.rsplit_once(')').map_or(0, |(_, fields)| {
+        fields
+            .split_whitespace()
+            .skip(11)
+            .take(2)
+            .filter_map(|field| field.parse::<u64>().ok())
+            .sum()
+    });
+    Duration::from_millis(ticks * 1000 / USER_HZ)
 }

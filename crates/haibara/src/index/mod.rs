@@ -107,11 +107,12 @@ pub enum ContentState {
     Extracting,
     Paused,
     Disabled,
+    Full,
 }
 
 impl ContentState {
     pub fn name(self) -> &'static str {
-        ["idle", "extracting", "paused", "disabled"][self as usize]
+        ["idle", "extracting", "paused", "disabled", "full"][self as usize]
     }
 }
 
@@ -173,6 +174,7 @@ struct Idle {
 enum Job {
     Read { verify: bool },
     Check { descend: bool },
+    Relist,
 }
 
 impl Job {
@@ -180,11 +182,13 @@ impl Job {
         match self {
             Job::Read { verify } => verify,
             Job::Check { descend } => descend,
+            Job::Relist => true,
         }
     }
 
     fn merge(self, other: Job) -> Job {
         match (self, other) {
+            (Job::Relist, _) | (_, Job::Relist) => Job::Relist,
             (Job::Check { .. }, Job::Check { .. }) => Job::Check {
                 descend: self.deep() || other.deep(),
             },
@@ -274,7 +278,7 @@ fn hidden_names(dir: &Path) -> String {
     let mut names = String::new();
     let file = fs::File::options()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(dir.join(".hidden"));
     if let Ok(file) = file
         && file.metadata().is_ok_and(|metadata| metadata.is_file())
@@ -383,7 +387,7 @@ fn prune(dir: &Path) {
             .ok()
             .and_then(|modified| SystemTime::now().duration_since(modified).ok())
             .unwrap_or_default();
-        let temporary = name.to_string_lossy().contains(".idx.tmp");
+        let temporary = name.to_string_lossy().ends_with(".tmp");
         if (temporary && age > Duration::from_secs(24 * 60 * 60))
             || (!temporary && age > STALE_FILE)
         {
@@ -545,6 +549,7 @@ impl Index {
             ContentState::Extracting,
             ContentState::Paused,
             ContentState::Disabled,
+            ContentState::Full,
         ][usize::from(self.counters.content_state.load(Ordering::Relaxed))];
         let sandbox = [
             Sandbox::Unknown,
@@ -929,6 +934,9 @@ impl Engine {
                 self.unmark(work.root, &applied.removed);
                 for (folder, changed) in applied.subfolders {
                     match changed {
+                        _ if work.job == Job::Relist => {
+                            self.queue(work.root, folder, Job::Relist, false)
+                        }
                         true => self.queue(work.root, folder, Job::Read { verify: true }, false),
                         false if work.job.deep() => {
                             self.queue(work.root, folder, Job::Check { descend: true }, false)
@@ -1019,7 +1027,7 @@ impl Engine {
     fn changed(&mut self, token: Option<(u64, bool)>) {
         let Some((token, own)) = token else {
             for root in 0..self.pending.len() {
-                self.queue(root, ROOT, Job::Check { descend: true }, true);
+                self.queue(root, ROOT, Job::Relist, true);
             }
             return;
         };
@@ -1059,7 +1067,7 @@ impl Engine {
             self.rescan_at = now + self.config.rescan;
             let unwatched: Vec<(usize, u32)> = self.unwatched.iter().copied().collect();
             for (root, folder) in unwatched {
-                self.queue(root, folder, Job::Check { descend: false }, false);
+                self.queue(root, folder, Job::Read { verify: false }, false);
             }
         }
         let journaled =
@@ -1085,6 +1093,13 @@ impl Engine {
         }
     }
 
+    fn resting(&self) -> ContentState {
+        match self.words_full.contains(&true) {
+            true => ContentState::Full,
+            false => ContentState::Idle,
+        }
+    }
+
     fn extract(&mut self) {
         if self.extracting {
             return;
@@ -1100,16 +1115,16 @@ impl Engine {
         if self.held() || !self.quiet() || !system::idle() {
             return self.publish_content(
                 match self.counters.content_pending.load(Ordering::Relaxed) {
-                    0 if !self.content_scan => ContentState::Idle,
+                    0 if !self.content_scan => self.resting(),
                     _ => ContentState::Paused,
                 },
             );
         }
         if !std::mem::take(&mut self.content_scan) {
-            return self.publish_content(ContentState::Idle);
+            return self.publish_content(self.resting());
         }
         let Some((root, picked)) = self.next_batch() else {
-            return self.publish_content(ContentState::Idle);
+            return self.publish_content(self.resting());
         };
         self.publish_content(ContentState::Extracting);
         self.extracting = true;
@@ -1216,8 +1231,11 @@ impl Engine {
                         seen,
                         words: found.clone(),
                     });
-                    if !write(&root.words).set(id, seen, &found) {
-                        self.words_full[index] = true;
+                    let volume = read(&root.volume);
+                    let mut words = write(&root.words);
+                    if !words.set(id, seen, &found) {
+                        words.retain(|id| volume.alive(id));
+                        self.words_full[index] = !words.set(id, seen, &found);
                     }
                 }
                 extraction::Outcome::Failed => {
@@ -1269,8 +1287,10 @@ impl Engine {
                         .and_then(|bytes| Words::decode(&bytes, &saved.volume))
                         .unwrap_or_default();
                     journal::replay(&mut saved.volume, &mut words, records);
-                    let opened = fs::File::options().append(true).open(file);
-                    let _ = opened.and_then(|opened| opened.set_modified(SystemTime::now()));
+                    for kept in [file.clone(), words_file(file)] {
+                        let opened = fs::File::options().append(true).open(kept);
+                        let _ = opened.and_then(|opened| opened.set_modified(SystemTime::now()));
+                    }
                 }
             }
             saved
@@ -1365,7 +1385,8 @@ impl Engine {
             let volume = read(&root.volume);
             volume.slots() - volume.live() > volume.live() / 4
         };
-        let wasteful = waste && self.jobs.is_empty() && self.in_flight == 0;
+        let wasteful =
+            waste && self.jobs.is_empty() && self.in_flight == 0 && self.gathered.is_empty();
         let compaction_waits = waste && !wasteful;
         if compaction_waits && !always {
             return;
@@ -1749,9 +1770,12 @@ mod tests {
         for n in 0..30 {
             fs::remove_file(root.join(format!("Docs/file{n}.txt"))).unwrap();
         }
+        fs::write(root.join("Docs/Deep/report.pdf"), "rewritten in place").unwrap();
         let _ = index.engine.send(Message::Watch(None));
         let begun = Instant::now();
-        while names(&index, text("file")).len() != 10 {
+        while names(&index, text("file")).len() != 10
+            || hits(&index, &text("report")).0[0].size != 18
+        {
             assert!(begun.elapsed() < Duration::from_secs(5), "no re-check");
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -1862,6 +1886,7 @@ mod tests {
         assert_eq!(check(false).merge(check(true)), check(true));
         assert_eq!(check(true).merge(read(false)), read(true));
         assert_eq!(read(false).merge(read(false)), read(false));
+        assert_eq!(check(true).merge(Job::Relist), Job::Relist);
         assert_eq!(token(3, 0x1ff_ffff, 9) >> 56, 3);
     }
 }

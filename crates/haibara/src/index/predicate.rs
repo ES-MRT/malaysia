@@ -421,7 +421,6 @@ fn glob(tokens: &[Token], text: &str) -> bool {
 fn local(seconds: i64) -> libc::tm {
     let time = seconds as libc::time_t;
     let mut tm = blank();
-    // SAFETY: both pointers come from live locals for the length of the call.
     unsafe { libc::localtime_r(&time, &mut tm) };
     tm.tm_hour = 0;
     tm.tm_min = 0;
@@ -457,12 +456,10 @@ fn resolve(time: &Time, now: i64) -> Option<i64> {
 }
 
 fn blank() -> libc::tm {
-    // SAFETY: `tm` is plain integers and, on glibc, a nullable zone pointer: all zeros is a valid value.
     unsafe { std::mem::zeroed() }
 }
 
 fn seconds(tm: &mut libc::tm, utc: bool) -> i64 {
-    // SAFETY: `tm` is a live, initialized struct the call may normalize in place.
     (unsafe {
         match utc {
             true => libc::timegm(tm),

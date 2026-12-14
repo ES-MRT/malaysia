@@ -17,7 +17,6 @@ fn open(path: &std::path::Path) -> Option<File> {
 }
 
 fn main() {
-    // SAFETY: closes inherited descriptors above stdio; nothing in this process holds them.
     unsafe { libc::syscall(libc::SYS_close_range, 3, u32::MAX, 0) };
     let Ok(batch) = frame::read_batch(&mut io::stdin().lock()) else {
         std::process::exit(2);

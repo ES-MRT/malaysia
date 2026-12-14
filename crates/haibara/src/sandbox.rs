@@ -71,14 +71,12 @@ pub fn limit_child() {
             rlim_cur: value,
             rlim_max: value,
         };
-        // SAFETY: setrlimit reads `limit`, which outlives the call.
         unsafe { libc::setrlimit(resource, &limit) };
     };
     limit(libc::RLIMIT_CPU, MAX_CPU_SECONDS);
     limit(libc::RLIMIT_AS, MAX_MEMORY);
     limit(libc::RLIMIT_FSIZE, 0);
     limit(libc::RLIMIT_CORE, 0);
-    // SAFETY: plain syscalls with valid arguments, safe between fork and exec.
     unsafe {
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
         libc::setpriority(libc::PRIO_PROCESS, 0, 19);
@@ -86,7 +84,6 @@ pub fn limit_child() {
 }
 
 pub fn confine(files: &[RawFd]) -> Confinement {
-    // SAFETY: PR_SET_NO_NEW_PRIVS takes integer arguments only.
     let private = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } == 0;
     Confinement {
         landlock: landlock(files),
@@ -95,7 +92,6 @@ pub fn confine(files: &[RawFd]) -> Confinement {
 }
 
 pub fn landlock(files: &[RawFd]) -> u32 {
-    // SAFETY: the version query takes no attribute.
     let abi = unsafe {
         libc::syscall(
             libc::SYS_landlock_create_ruleset,
@@ -117,7 +113,6 @@ pub fn landlock(files: &[RawFd]) -> u32 {
         4 | 5 => 16,
         _ => size_of::<RulesetAttr>(),
     };
-    // SAFETY: `attr` is valid for `size` bytes, a prefix the kernel of this ABI reads.
     let ruleset = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, &attr, size, 0) };
     let Ok(ruleset) = RawFd::try_from(ruleset) else {
         return 0;
@@ -127,7 +122,6 @@ pub fn landlock(files: &[RawFd]) -> u32 {
             allowed_access: READ_FILE,
             parent_fd: file,
         };
-        // SAFETY: `rule` is a valid path-beneath attribute for the call.
         let added = unsafe {
             libc::syscall(
                 libc::SYS_landlock_add_rule,
@@ -139,10 +133,8 @@ pub fn landlock(files: &[RawFd]) -> u32 {
         };
         added == 0
     });
-    // SAFETY: `ruleset` is the descriptor made above; it is closed once the domain holds it.
     let restricted =
         added && unsafe { libc::syscall(libc::SYS_landlock_restrict_self, ruleset, 0) } == 0;
-    // SAFETY: as above.
     unsafe { libc::close(ruleset) };
     if restricted { abi as u32 } else { 0 }
 }
@@ -213,7 +205,6 @@ pub fn seccomp() -> bool {
         len: program.len() as u16,
         filter: program.as_mut_ptr(),
     };
-    // SAFETY: `prog` points at `program`, which outlives the call.
     unsafe { libc::syscall(libc::SYS_seccomp, libc::SECCOMP_SET_MODE_FILTER, 0, &prog) == 0 }
 }
 
@@ -239,7 +230,6 @@ mod tests {
                 confinement.landlock
             }
             false => {
-                // SAFETY: PR_SET_NO_NEW_PRIVS takes integer arguments only.
                 unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
                 landlock(&[allowed.as_raw_fd()])
             }
@@ -249,7 +239,6 @@ mod tests {
         let created = File::create(&elsewhere).is_ok();
         let rewritten = File::options().write(true).open(manifest).is_ok();
         let other = File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).is_ok();
-        // SAFETY: socket takes integer arguments; a descriptor it returns is leaked on purpose.
         let socket = |domain| unsafe { libc::socket(domain, libc::SOCK_STREAM, 0) } >= 0;
         let sockets = socket(libc::AF_INET) || socket(libc::AF_UNIX);
         let refused = !created && !rewritten && !other && !(full && sockets);

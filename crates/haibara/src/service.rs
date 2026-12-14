@@ -20,6 +20,8 @@ use crate::system::lock;
 const NAME: &str = "org.malaysia.Haibara1";
 const PATH: &str = "/org/malaysia/Haibara1";
 const BATCH: usize = 200;
+const MAX_ROWS: usize = 10_000;
+const MAX_QUERIES: usize = 64;
 const SETTLE: Duration = Duration::from_millis(250);
 const KINDS: [&str; 4] = ["file", "folder", "link", "other"];
 
@@ -64,6 +66,14 @@ impl Search {
         #[zbus(object_server)] server: &ObjectServer,
     ) -> fdo::Result<OwnedObjectPath> {
         let owner = admit(connection, &header).await?;
+        if lock(&self.queries)
+            .values()
+            .filter(|live| live.owner == owner)
+            .count()
+            >= MAX_QUERIES
+        {
+            return Err(fdo::Error::LimitsExceeded("too many queries".into()));
+        }
         let query = query(&options)?;
         let prepared = Prepared::new(&query).map_err(fdo::Error::InvalidArgs)?;
         if let Some(scope) = &query.scope {
@@ -239,10 +249,13 @@ fn sandboxed(pid: u32) -> bool {
 
 fn folder(bytes: Vec<u8>) -> fdo::Result<PathBuf> {
     let path = PathBuf::from(OsString::from_vec(bytes));
-    match path.is_absolute() && !path.as_os_str().as_bytes().contains(&0) {
+    let parent = path
+        .components()
+        .any(|part| part == std::path::Component::ParentDir);
+    match path.is_absolute() && !parent && !path.as_os_str().as_bytes().contains(&0) {
         true => Ok(path),
         false => Err(fdo::Error::InvalidArgs(
-            "a path is absolute and has no NUL".into(),
+            "a path is absolute, without .. and NUL".into(),
         )),
     }
 }
@@ -439,7 +452,12 @@ async fn refresh(connection: &Connection, index: &Index, queries: &Queries, path
         .await;
         return;
     }
-    let (hits, complete) = index.hits(&query, scope.as_deref());
+    let (mut hits, complete) = index.hits(&query, scope.as_deref());
+    let complete = complete && hits.len() <= MAX_ROWS;
+    if hits.len() > MAX_ROWS {
+        hits.select_nth_unstable_by(MAX_ROWS, |one, other| one.path.cmp(&other.path));
+        hits.truncate(MAX_ROWS);
+    }
     let rows: HashMap<Vec<u8>, Found> = hits
         .into_iter()
         .map(|hit| {
