@@ -1,0 +1,18 @@
+[package]
+name = "malaysia-search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "malaysia-searchd"
+path = "src/main.rs"
+
+[dependencies]
+async-io = "2"
+crc32fast = "1"
+ctappearance.workspace = true
+libc = "0.2"
+malaysia-config.workspace = true
+nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "signal"] }
+zbus.workspace = true

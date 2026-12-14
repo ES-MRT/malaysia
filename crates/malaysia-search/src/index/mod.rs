@@ -1,0 +1,1463 @@
+mod fold;
+mod format;
+mod volume;
+
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::{self, Metadata};
+use std::io::{self, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Condvar, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime};
+
+use ctappearance::xdg;
+use malaysia_config::Search;
+
+use crate::system::{self, lock};
+use volume::{Child, Prepared, ROOT, Volume};
+pub use volume::{Hit, Kind, Match, Query};
+
+const WORKERS: usize = 2;
+const IN_FLIGHT: usize = 16;
+const SEARCH_THREADS: usize = 4;
+const GATHER: Duration = Duration::from_millis(100);
+const BATTERY_CHECK: Duration = Duration::from_secs(30);
+const SAVE_AFTER: Duration = Duration::from_secs(10);
+const RESCAN: Duration = Duration::from_secs(15 * 60);
+const STALE_FILE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FsClass {
+    Local,
+    Volatile,
+    Remote,
+    Pseudo,
+    Snapshot,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fs {
+    pub id: (u64, u64),
+    pub class: FsClass,
+    pub mount: PathBuf,
+}
+
+struct Root {
+    path: PathBuf,
+    id: (u64, u64),
+    file: Option<PathBuf>,
+    device: u64,
+    volume: RwLock<Volume>,
+    ready: AtomicBool,
+    full: AtomicBool,
+    gone: AtomicBool,
+}
+
+#[derive(Default)]
+struct Counters {
+    read: AtomicU64,
+    checked: AtomicU64,
+    saved: AtomicU64,
+    pending: AtomicU64,
+    state: AtomicU8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Idle,
+    Crawling,
+    Paused,
+}
+
+impl State {
+    pub fn name(self) -> &'static str {
+        ["idle", "crawling", "paused"][self as usize]
+    }
+}
+
+#[derive(Default)]
+struct Idle {
+    state: Mutex<(bool, u64)>,
+    changed: Condvar,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Job {
+    Read { verify: bool },
+    Check { descend: bool },
+}
+
+impl Job {
+    fn deep(self) -> bool {
+        match self {
+            Job::Read { verify } => verify,
+            Job::Check { descend } => descend,
+        }
+    }
+
+    fn merge(self, other: Job) -> Job {
+        match (self, other) {
+            (Job::Check { .. }, Job::Check { .. }) => Job::Check {
+                descend: self.deep() || other.deep(),
+            },
+            _ => Job::Read {
+                verify: self.deep() || other.deep(),
+            },
+        }
+    }
+}
+
+struct Work {
+    root: usize,
+    folder: u32,
+    path: PathBuf,
+    device: u64,
+    check: Option<i64>,
+    job: Job,
+    generation: u32,
+    excluded: Arc<[PathBuf]>,
+}
+
+enum Outcome {
+    Same,
+    Listed(i64, Vec<Child>, Vec<String>),
+    Gone,
+}
+
+enum Message {
+    #[cfg(test)]
+    Add(PathBuf, Fs),
+    Open(PathBuf),
+    Watch(Option<(u64, bool)>),
+    Done(Work, io::Result<Outcome>),
+    Flush(Sender<()>),
+    Settings(Search),
+    Rebuild,
+    Stop,
+}
+
+#[derive(Clone, Copy)]
+struct Config {
+    save_after: Duration,
+    rescan: Duration,
+}
+
+pub struct Index {
+    roots: Arc<RwLock<Vec<Arc<Root>>>>,
+    engine: Sender<Message>,
+    counters: Arc<Counters>,
+    idle: Arc<Idle>,
+    adds: AtomicU64,
+    last_opened: Mutex<PathBuf>,
+    thread: Option<JoinHandle<()>>,
+}
+
+fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+    lock.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn write<T>(lock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
+    lock.write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn cache_dir() -> Option<PathBuf> {
+    Some(xdg::cache_home()?.join("malaysia").join("search"))
+}
+
+fn nanoseconds(seconds: i64, nanoseconds: i64) -> i64 {
+    seconds
+        .saturating_mul(1_000_000_000)
+        .saturating_add(nanoseconds)
+}
+
+fn stamp(metadata: &Metadata) -> i64 {
+    let modified = nanoseconds(metadata.mtime(), metadata.mtime_nsec());
+    match metadata.is_dir() {
+        true => modified.max(nanoseconds(metadata.ctime(), metadata.ctime_nsec())),
+        false => modified,
+    }
+}
+
+fn list(dir: &Path, device: u64, excluded: &[PathBuf]) -> io::Result<Vec<Child>> {
+    let hidden = fs::read_to_string(dir.join(".hidden")).unwrap_or_default();
+    let hidden: HashSet<&str> = hidden
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let mut children = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let Ok(entry) = entry else { continue };
+        let name = entry.file_name();
+        if name.as_bytes().starts_with(b".")
+            || name.to_str().is_some_and(|name| hidden.contains(name))
+            || excluded.iter().any(|path| *path == entry.path())
+        {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        let file_type = metadata.file_type();
+        let kind = if file_type.is_dir() {
+            Kind::Folder
+        } else if file_type.is_file() {
+            Kind::File
+        } else if file_type.is_symlink() {
+            Kind::Link
+        } else {
+            Kind::Other
+        };
+        let mount = kind == Kind::Folder && metadata.dev() != device;
+        children.push(Child {
+            tags: match kind == Kind::Link || mount {
+                true => Vec::new(),
+                false => system::tags(&entry.path()),
+            },
+            name: name.into_vec(),
+            kind,
+            mount,
+            size: metadata.len(),
+            blocks: metadata.blocks(),
+            stamp: stamp(&metadata),
+        });
+    }
+    Ok(children)
+}
+
+fn visit(work: &Work) -> io::Result<Outcome> {
+    let metadata = match fs::symlink_metadata(&work.path) {
+        Ok(metadata) if metadata.is_dir() => metadata,
+        Ok(_) => return Ok(Outcome::Gone),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(Outcome::Gone);
+        }
+        Err(error) => return Err(error),
+    };
+    let stamp = stamp(&metadata);
+    if work.check == Some(stamp) {
+        return Ok(Outcome::Same);
+    }
+    let children = list(&work.path, work.device, &work.excluded)?;
+    Ok(Outcome::Listed(stamp, children, system::tags(&work.path)))
+}
+
+fn worker(jobs: Arc<Mutex<Receiver<Work>>>, engine: Sender<Message>) {
+    system::idle_priority();
+    loop {
+        let Ok(work) = lock(&jobs).recv() else { return };
+        let outcome = visit(&work);
+        if engine.send(Message::Done(work, outcome)).is_err() {
+            return;
+        }
+    }
+}
+
+fn write_atomic(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    ctappearance::create_private_dir(dir)?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    ctappearance::replace_file(file, bytes, 0o600)
+}
+
+fn prune(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let age = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+            .unwrap_or_default();
+        let temporary = name.to_string_lossy().contains(".idx.tmp");
+        if (temporary && age > Duration::from_secs(24 * 60 * 60))
+            || (!temporary && age > STALE_FILE)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+fn crawl_root(fs: &Fs, home: Option<&(PathBuf, (u64, u64))>) -> PathBuf {
+    match home {
+        Some((home, id)) if *id == fs.id => home.clone(),
+        _ => fs.mount.clone(),
+    }
+}
+
+impl Index {
+    pub fn start(settings: Search, changed: impl Fn() + Send + 'static) -> Self {
+        let cache = cache_dir();
+        if let Some(cache) = &cache {
+            prune(cache);
+        }
+        let index = Index::new(
+            cache,
+            Config {
+                save_after: SAVE_AFTER,
+                rescan: RESCAN,
+            },
+            settings,
+            Box::new(changed),
+        );
+        if let Some(home) = xdg::home() {
+            index.add_root(&home);
+        }
+        index
+    }
+
+    fn new(
+        cache: Option<PathBuf>,
+        config: Config,
+        settings: Search,
+        changed: Box<dyn Fn() + Send>,
+    ) -> Self {
+        let (engine, inbox) = mpsc::channel();
+        let (work, jobs) = mpsc::channel();
+        let jobs = Arc::new(Mutex::new(jobs));
+        for _ in 0..WORKERS {
+            let (jobs, engine) = (jobs.clone(), engine.clone());
+            std::thread::spawn(move || worker(jobs, engine));
+        }
+        let watch_inbox = engine.clone();
+        let watch = system::IndexWatch::new(move |token| {
+            let _ = watch_inbox.send(Message::Watch(token));
+        })
+        .ok();
+        let (roots, counters, idle) = (Arc::default(), Arc::default(), Arc::default());
+        let state = Engine {
+            roots: Arc::clone(&roots),
+            counters: Arc::clone(&counters),
+            idle: Arc::clone(&idle),
+            config,
+            cache,
+            work,
+            jobs: HashMap::new(),
+            live: VecDeque::new(),
+            crawl: VecDeque::new(),
+            pending: Vec::new(),
+            generation: Vec::new(),
+            dirty: Vec::new(),
+            in_flight: 0,
+            gathered: HashSet::new(),
+            gathered_since: None,
+            watch,
+            marked: HashSet::new(),
+            unwatched: HashSet::new(),
+            changed_at: Instant::now(),
+            battery: (false, None),
+            rescan_at: Instant::now() + config.rescan,
+            added: 0,
+            home: None,
+            opened: HashSet::new(),
+            excluded: Arc::from(settings.excluded.as_slice()),
+            settings,
+            changed,
+            notify: false,
+        };
+        Self {
+            roots,
+            engine,
+            counters,
+            idle,
+            adds: AtomicU64::new(0),
+            last_opened: Mutex::default(),
+            thread: Some(std::thread::spawn(move || state.run(inbox))),
+        }
+    }
+
+    #[cfg(test)]
+    fn add(&self, root: PathBuf, fs: Fs) {
+        self.adds.fetch_add(1, Ordering::SeqCst);
+        let _ = self.engine.send(Message::Add(root, fs));
+    }
+
+    pub fn add_root(&self, path: &Path) {
+        let mut last = lock(&self.last_opened);
+        if *last != path {
+            path.clone_into(&mut last);
+            self.adds.fetch_add(1, Ordering::SeqCst);
+            let _ = self.engine.send(Message::Open(path.to_path_buf()));
+        }
+    }
+
+    pub fn configure(&self, settings: Search) {
+        let _ = self.engine.send(Message::Settings(settings));
+    }
+
+    pub fn rebuild(&self) {
+        let _ = self.engine.send(Message::Rebuild);
+    }
+
+    pub fn status(&self) -> (State, u64, u64) {
+        let indexed = read(&self.roots)
+            .iter()
+            .map(|root| read(&root.volume).live() as u64)
+            .sum();
+        let state = [State::Idle, State::Crawling, State::Paused]
+            [usize::from(self.counters.state.load(Ordering::Relaxed))];
+        (
+            state,
+            indexed,
+            self.counters.pending.load(Ordering::Relaxed),
+        )
+    }
+
+    fn covering(&self, path: &Path) -> Option<(Arc<Root>, u32)> {
+        let roots = read(&self.roots);
+        roots.iter().find_map(|root| {
+            let relative = path.strip_prefix(&root.path).ok()?;
+            let usable = root.ready.load(Ordering::Relaxed)
+                && !root.full.load(Ordering::Relaxed)
+                && !root.gone.load(Ordering::Relaxed);
+            let id = usable
+                .then(|| read(&root.volume).lookup(relative))
+                .flatten()?;
+            Some((root.clone(), id))
+        })
+    }
+
+    pub fn measure(&self, path: &Path) -> Option<(u64, u64, u64)> {
+        let (root, id) = self.covering(path)?;
+        Some(read(&root.volume).measure(id))
+    }
+
+    pub fn tags_within(&self, scope: &Path) -> Option<Vec<String>> {
+        let (root, id) = self.covering(scope)?;
+        let volume = read(&root.volume);
+        Some(
+            volume
+                .tags_within(id)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
+    fn wait_idle(&self) {
+        let wanted = self.adds.load(Ordering::SeqCst);
+        let mut state = lock(&self.idle.state);
+        while !(state.0 && state.1 >= wanted) {
+            state = self
+                .idle
+                .changed
+                .wait(state)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    pub fn flush(&self) {
+        let (done, wait) = mpsc::channel();
+        if self.engine.send(Message::Flush(done)).is_ok() {
+            let _ = wait.recv();
+        }
+    }
+
+    pub fn hits(&self, query: &Query) -> (Vec<Hit>, bool) {
+        let prepared = Prepared::new(query);
+        let roots: Vec<Arc<Root>> = read(&self.roots)
+            .iter()
+            .filter(|root| !root.gone.load(Ordering::Relaxed))
+            .cloned()
+            .collect();
+        let mut complete = false;
+        let mut hits = Vec::new();
+        for root in roots {
+            let volume = read(&root.volume);
+            let scope = match &query.scope {
+                None => Some(ROOT),
+                Some(scope) => match scope.strip_prefix(&root.path) {
+                    Ok(relative) => {
+                        let found = volume.lookup(relative);
+                        complete |= found.is_some()
+                            && root.ready.load(Ordering::Relaxed)
+                            && !root.full.load(Ordering::Relaxed);
+                        found
+                    }
+                    Err(_) => root.path.starts_with(scope).then_some(ROOT),
+                },
+            };
+            let Some(scope) = scope else { continue };
+            let ids = volume.find(&prepared, scope, SEARCH_THREADS);
+            hits.extend(ids.into_iter().map(|id| volume.hit(&root.path, id)));
+        }
+        (hits, complete)
+    }
+
+    pub fn known_tags(&self) -> Vec<String> {
+        let mut tags: Vec<String> = Vec::new();
+        for root in read(&self.roots).iter() {
+            for tag in read(&root.volume).tags_in_use() {
+                if !tags.iter().any(|known| known == tag) {
+                    tags.push(tag.to_owned());
+                }
+            }
+        }
+        tags
+    }
+}
+
+impl Drop for Index {
+    fn drop(&mut self) {
+        let _ = self.engine.send(Message::Stop);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Engine {
+    roots: Arc<RwLock<Vec<Arc<Root>>>>,
+    counters: Arc<Counters>,
+    idle: Arc<Idle>,
+    config: Config,
+    cache: Option<PathBuf>,
+    work: Sender<Work>,
+    jobs: HashMap<(usize, u32), Job>,
+    live: VecDeque<(usize, u32)>,
+    crawl: VecDeque<(usize, u32)>,
+    pending: Vec<usize>,
+    generation: Vec<u32>,
+    dirty: Vec<bool>,
+    in_flight: usize,
+    gathered: HashSet<(usize, u32)>,
+    gathered_since: Option<Instant>,
+    watch: Option<system::IndexWatch>,
+    marked: HashSet<u64>,
+    unwatched: HashSet<(usize, u32)>,
+    changed_at: Instant,
+    battery: (bool, Option<Instant>),
+    rescan_at: Instant,
+    added: u64,
+    opened: HashSet<PathBuf>,
+    home: Option<Option<(PathBuf, (u64, u64))>>,
+    settings: Search,
+    excluded: Arc<[PathBuf]>,
+    changed: Box<dyn Fn() + Send>,
+    notify: bool,
+}
+
+fn token(root: usize, generation: u32, folder: u32) -> u64 {
+    (root as u64) << 56 | u64::from(generation & 0xff_ffff) << 32 | u64::from(folder)
+}
+
+impl Engine {
+    fn run(mut self, inbox: Receiver<Message>) {
+        loop {
+            self.dispatch();
+            self.publish_idle();
+            let wait = match self.gathered_since {
+                Some(since) => GATHER.saturating_sub(since.elapsed()),
+                None => Duration::from_secs(1),
+            };
+            match inbox.recv_timeout(wait) {
+                #[cfg(test)]
+                Ok(Message::Add(path, fs)) => {
+                    self.add(path, fs);
+                    self.added += 1;
+                }
+                Ok(Message::Open(path)) => {
+                    if self.opened.insert(path.clone())
+                        && let Some(fs) = system::index_volume(&path)
+                        && matches!(fs.class, FsClass::Local | FsClass::Volatile)
+                    {
+                        let home = self.home.get_or_insert_with(|| {
+                            let home = xdg::home()?;
+                            let id = system::index_volume(&home)?.id;
+                            Some((home, id))
+                        });
+                        let root = crawl_root(&fs, home.as_ref());
+                        self.add(root, fs);
+                    }
+                    self.added += 1;
+                }
+                Ok(Message::Watch(token)) => self.changed(token),
+                Ok(Message::Done(work, outcome)) => self.done(work, outcome),
+                Ok(Message::Flush(done)) => {
+                    self.save(true);
+                    let _ = done.send(());
+                }
+                Ok(Message::Settings(settings)) => self.configure(settings),
+                Ok(Message::Rebuild) => self.rebuild(),
+                Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            self.tick();
+            if std::mem::take(&mut self.notify) {
+                (self.changed)();
+            }
+        }
+        self.save(true);
+    }
+
+    fn root(&self, index: usize) -> Arc<Root> {
+        read(&self.roots)[index].clone()
+    }
+
+    fn on_battery(&mut self) -> bool {
+        if self
+            .battery
+            .1
+            .is_none_or(|at| at.elapsed() >= BATTERY_CHECK)
+        {
+            self.battery = (system::on_battery(), Some(Instant::now()));
+        }
+        self.battery.0
+    }
+
+    fn held(&mut self) -> bool {
+        self.settings.paused || self.on_battery()
+    }
+
+    fn quiet(&mut self) -> bool {
+        self.in_flight == 0
+            && self.gathered.is_empty()
+            && self.live.is_empty()
+            && (self.jobs.is_empty() || self.held())
+    }
+
+    fn publish_idle(&mut self) {
+        let idle = self.quiet();
+        let state = match (idle, self.jobs.is_empty()) {
+            (false, _) => State::Crawling,
+            (true, false) => State::Paused,
+            (true, true) => State::Idle,
+        };
+        let pending = self.jobs.len() as u64 + self.in_flight as u64;
+        let published = self.counters.state.swap(state as u8, Ordering::Relaxed);
+        if published != state as u8 {
+            self.notify = true;
+        }
+        self.counters.pending.store(pending, Ordering::Relaxed);
+        let mut state = lock(&self.idle.state);
+        if *state != (idle, self.added) {
+            *state = (idle, self.added);
+            self.idle.changed.notify_all();
+        }
+    }
+
+    fn queue(&mut self, root: usize, folder: u32, job: Job, live: bool) {
+        match self.jobs.entry((root, folder)) {
+            Entry::Occupied(mut queued) => {
+                let merged = queued.get().merge(job);
+                queued.insert(merged);
+                if !live {
+                    return;
+                }
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(job);
+                self.pending[root] += 1;
+            }
+        }
+        match live {
+            true => self.live.push_back((root, folder)),
+            false => self.crawl.push_back((root, folder)),
+        }
+    }
+
+    fn finish(&mut self, root: usize) {
+        self.pending[root] -= 1;
+        if self.pending[root] == 0 {
+            self.root(root).ready.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn dispatch(&mut self) {
+        while self.in_flight < IN_FLIGHT {
+            let key = match self.live.pop_front() {
+                Some(key) => key,
+                None if self.crawl.is_empty() || self.held() => break,
+                None => match self.crawl.pop_front() {
+                    Some(key) => key,
+                    None => break,
+                },
+            };
+            let Some(job) = self.jobs.remove(&key) else {
+                continue;
+            };
+            let (index, folder) = key;
+            let root = self.root(index);
+            let target = {
+                let volume = read(&root.volume);
+                (!root.gone.load(Ordering::Relaxed) && volume.entered(folder)).then(|| {
+                    let check = matches!(job, Job::Check { .. }).then(|| volume.stamp(folder));
+                    (volume.path(&root.path, folder), check)
+                })
+            };
+            let Some((path, check)) = target else {
+                self.finish(index);
+                continue;
+            };
+            self.mark(index, folder, &path);
+            let work = Work {
+                root: index,
+                folder,
+                path,
+                device: root.device,
+                check,
+                job,
+                generation: self.generation[index],
+                excluded: Arc::clone(&self.excluded),
+            };
+            if self.work.send(work).is_err() {
+                return;
+            }
+            self.in_flight += 1;
+        }
+    }
+
+    fn done(&mut self, work: Work, outcome: io::Result<Outcome>) {
+        self.in_flight -= 1;
+        if work.generation != self.generation[work.root] {
+            return;
+        }
+        let root = self.root(work.root);
+        match outcome {
+            Err(_) => {}
+            Ok(Outcome::Gone) if work.folder == ROOT => self.lose(work.root),
+            Ok(Outcome::Gone) => {
+                let removed = write(&root.volume).forget(work.folder);
+                self.unmark(work.root, &removed);
+                self.touch(work.root);
+            }
+            Ok(Outcome::Same) => {
+                self.counters.checked.fetch_add(1, Ordering::Relaxed);
+                if work.job.deep() {
+                    let subfolders = read(&root.volume).subfolders(work.folder);
+                    for folder in subfolders {
+                        self.queue(work.root, folder, Job::Check { descend: true }, false);
+                    }
+                }
+            }
+            Ok(Outcome::Listed(stamp, children, own_tags)) => {
+                if work.check.is_some() {
+                    self.counters.checked.fetch_add(1, Ordering::Relaxed);
+                }
+                self.counters.read.fetch_add(1, Ordering::Relaxed);
+                let applied = {
+                    let mut volume = write(&root.volume);
+                    if work.folder != ROOT {
+                        volume.set_tags(work.folder, &own_tags);
+                    }
+                    volume.apply(work.folder, stamp, children)
+                };
+                if applied.truncated {
+                    root.full.store(true, Ordering::Relaxed);
+                }
+                self.unmark(work.root, &applied.removed);
+                for (folder, changed) in applied.subfolders {
+                    match changed {
+                        true => self.queue(work.root, folder, Job::Read { verify: true }, false),
+                        false if work.job.deep() => {
+                            self.queue(work.root, folder, Job::Check { descend: true }, false)
+                        }
+                        false => {}
+                    }
+                }
+                self.touch(work.root);
+            }
+        }
+        self.finish(work.root);
+    }
+
+    fn lose(&mut self, index: usize) {
+        let root = self.root(index);
+        self.save_root(index, true);
+        root.gone.store(true, Ordering::Relaxed);
+        root.ready.store(false, Ordering::Relaxed);
+        *write(&root.volume) = Volume::default();
+        self.forget_marks(index);
+        self.generation[index] = self.generation[index].wrapping_add(1);
+        self.opened.clear();
+        self.notify = true;
+    }
+
+    fn touch(&mut self, root: usize) {
+        self.dirty[root] = true;
+        self.changed_at = Instant::now();
+        self.notify = true;
+    }
+
+    fn mark(&mut self, root: usize, folder: u32, path: &Path) {
+        let token = token(root, self.generation[root], folder);
+        if self.marked.contains(&token) || self.unwatched.contains(&(root, folder)) {
+            return;
+        }
+        match &self.watch {
+            Some(watch) if watch.add(path, token) => self.marked.insert(token),
+            _ => self.unwatched.insert((root, folder)),
+        };
+    }
+
+    fn unmark(&mut self, root: usize, folders: &[u32]) {
+        for &folder in folders {
+            let token = token(root, self.generation[root], folder);
+            if self.marked.remove(&token)
+                && let Some(watch) = &self.watch
+            {
+                watch.remove(token);
+            }
+            self.unwatched.remove(&(root, folder));
+        }
+    }
+
+    fn forget_marks(&mut self, root: usize) {
+        let mine: Vec<u64> = self
+            .marked
+            .iter()
+            .copied()
+            .filter(|token| (token >> 56) as usize == root)
+            .collect();
+        for token in mine {
+            self.marked.remove(&token);
+            if let Some(watch) = &self.watch {
+                watch.remove(token);
+            }
+        }
+        self.unwatched.retain(|&(index, _)| index != root);
+    }
+
+    fn changed(&mut self, token: Option<(u64, bool)>) {
+        let Some((token, own)) = token else {
+            for root in 0..self.pending.len() {
+                self.queue(root, ROOT, Job::Check { descend: true }, true);
+            }
+            return;
+        };
+        let (root, generation, folder) = (
+            (token >> 56) as usize,
+            (token >> 32) as u32 & 0xff_ffff,
+            token as u32,
+        );
+        if root >= self.generation.len() {
+            return;
+        }
+        if generation != self.generation[root] & 0xff_ffff {
+            self.queue(root, ROOT, Job::Check { descend: true }, true);
+            return;
+        }
+        self.gathered.insert((root, folder));
+        if own && folder != ROOT {
+            let parent = read(&read(&self.roots)[root].volume).parent[folder as usize];
+            self.gathered.insert((root, parent));
+        }
+        self.gathered_since.get_or_insert_with(Instant::now);
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        if self
+            .gathered_since
+            .is_some_and(|since| now.duration_since(since) >= GATHER)
+        {
+            self.gathered_since = None;
+            for (root, folder) in std::mem::take(&mut self.gathered) {
+                self.queue(root, folder, Job::Read { verify: false }, true);
+            }
+        }
+        if now >= self.rescan_at {
+            self.rescan_at = now + self.config.rescan;
+            let unwatched: Vec<(usize, u32)> = self.unwatched.iter().copied().collect();
+            for (root, folder) in unwatched {
+                self.queue(root, folder, Job::Check { descend: false }, false);
+            }
+        }
+        if self.dirty.contains(&true)
+            && self.quiet()
+            && now.duration_since(self.changed_at) >= self.config.save_after
+        {
+            self.save(false);
+        }
+    }
+
+    fn add(&mut self, path: PathBuf, fs: Fs) {
+        let existing = read(&self.roots).iter().position(|root| root.id == fs.id);
+        if existing.is_some_and(|index| !self.root(index).gone.load(Ordering::Relaxed)) {
+            return;
+        }
+        let Ok(metadata) = fs::metadata(&path) else {
+            return;
+        };
+        let file = match (fs.class, &self.cache) {
+            (FsClass::Local, Some(cache)) => {
+                Some(cache.join(format!("{:016x}-{:016x}.idx", fs.id.0, fs.id.1)))
+            }
+            _ => None,
+        };
+        let saved = file.as_ref().and_then(|file| {
+            let bytes = fs::read(file).ok()?;
+            let saved =
+                format::decode(&bytes).filter(|saved| saved.id == fs.id && saved.root == path);
+            match &saved {
+                None => _ = fs::remove_file(file),
+                Some(_) => {
+                    let opened = fs::File::options().append(true).open(file);
+                    let _ = opened.and_then(|opened| opened.set_modified(SystemTime::now()));
+                }
+            }
+            saved
+        });
+        let root = Root {
+            ready: AtomicBool::new(saved.is_some()),
+            volume: RwLock::new(saved.map_or_else(Volume::default, |saved| saved.volume)),
+            path,
+            id: fs.id,
+            file,
+            device: metadata.dev(),
+            full: AtomicBool::new(false),
+            gone: AtomicBool::new(false),
+        };
+        if let Some(index) = existing {
+            self.reset(index, root);
+            return;
+        }
+        let index = {
+            let mut roots = write(&self.roots);
+            if roots.len() > usize::from(u8::MAX) {
+                return;
+            }
+            roots.push(Arc::new(root));
+            roots.len() - 1
+        };
+        self.pending.push(0);
+        self.generation.push(0);
+        self.dirty.push(false);
+        self.queue(index, ROOT, Job::Check { descend: true }, false);
+    }
+
+    fn reset(&mut self, index: usize, root: Root) {
+        self.forget_marks(index);
+        write(&self.roots)[index] = Arc::new(root);
+        self.generation[index] = self.generation[index].wrapping_add(1);
+        self.jobs.retain(|&(at, _), _| at != index);
+        self.pending[index] = 0;
+        self.queue(index, ROOT, Job::Check { descend: true }, false);
+    }
+
+    fn rebuild(&mut self) {
+        let roots: Vec<Arc<Root>> = read(&self.roots).clone();
+        for (index, root) in roots.iter().enumerate() {
+            if root.gone.load(Ordering::Relaxed) {
+                continue;
+            }
+            if let Some(file) = &root.file {
+                let _ = fs::remove_file(file);
+            }
+            self.reset(
+                index,
+                Root {
+                    path: root.path.clone(),
+                    id: root.id,
+                    file: root.file.clone(),
+                    device: root.device,
+                    volume: RwLock::default(),
+                    ready: AtomicBool::new(false),
+                    full: AtomicBool::new(false),
+                    gone: AtomicBool::new(false),
+                },
+            );
+            self.touch(index);
+        }
+    }
+
+    fn configure(&mut self, settings: Search) {
+        let excluded_changed = settings.excluded != self.settings.excluded;
+        self.excluded = Arc::from(settings.excluded.as_slice());
+        self.settings = settings;
+        if excluded_changed {
+            self.rebuild();
+        }
+    }
+
+    fn save_root(&mut self, index: usize, always: bool) {
+        if !self.dirty[index] {
+            return;
+        }
+        let root = self.root(index);
+        let waste = {
+            let volume = read(&root.volume);
+            volume.slots() - volume.live() > volume.live() / 4
+        };
+        let wasteful = waste && self.jobs.is_empty() && self.in_flight == 0;
+        let compaction_waits = waste && !wasteful;
+        if compaction_waits && !always {
+            return;
+        }
+        if root.file.is_none() && !wasteful {
+            self.dirty[index] = compaction_waits;
+            return;
+        }
+        let bytes = format::encode(root.id, &root.path, &read(&root.volume));
+        if let Some(file) = &root.file {
+            if write_atomic(file, &bytes).is_err() {
+                self.changed_at = Instant::now();
+                return;
+            }
+            self.counters.saved.fetch_add(1, Ordering::Relaxed);
+        }
+        self.dirty[index] = compaction_waits;
+        if wasteful {
+            let Some(saved) = format::decode(&bytes) else {
+                return;
+            };
+            {
+                let mut volume = write(&root.volume);
+                *volume = saved.volume;
+            }
+            self.forget_marks(index);
+            self.generation[index] = self.generation[index].wrapping_add(1);
+            let folders: Vec<(u32, PathBuf)> = {
+                let volume = read(&root.volume);
+                volume
+                    .folders()
+                    .into_iter()
+                    .map(|id| (id, volume.path(&root.path, id)))
+                    .collect()
+            };
+            for (folder, path) in folders {
+                self.mark(index, folder, &path);
+            }
+        }
+    }
+
+    fn save(&mut self, always: bool) {
+        if !always && !self.quiet() {
+            return;
+        }
+        for index in 0..self.dirty.len() {
+            self.save_root(index, always);
+        }
+    }
+}
+
+pub fn locate(arguments: &[String]) {
+    let mut query = Query::default();
+    let mut words = Vec::new();
+    let mut tags = false;
+    let mut arguments = arguments.iter();
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--prefix" => query.mode = Match::Prefix,
+            "--files" => query.kinds |= Kind::File.bit(),
+            "--folders" => query.kinds |= Kind::Folder.bit(),
+            "--tag" => query.tag = arguments.next().cloned(),
+            "--in" => query.scope = arguments.next().map(PathBuf::from),
+            "--tags" => tags = true,
+            word => words.push(word.to_owned()),
+        }
+    }
+    query.text = words.join(" ");
+    let index = Index::start(Search::load(), || {});
+    if let Some(scope) = &query.scope {
+        index.add_root(scope);
+    }
+    let begun = Instant::now();
+    index.wait_idle();
+    let updated = begun.elapsed();
+    let begun = Instant::now();
+    let mut out = io::stdout().lock();
+    let mut count = 0;
+    let complete = match tags {
+        true => {
+            for tag in index.known_tags() {
+                count += 1;
+                let _ = writeln!(out, "{tag}");
+            }
+            true
+        }
+        false => {
+            let (hits, complete) = index.hits(&query);
+            count = hits.len();
+            for hit in hits {
+                let _ = writeln!(out, "{}", hit.path.display());
+            }
+            complete
+        }
+    };
+    let searched = begun.elapsed();
+    index.flush();
+    let roots = read(&index.roots);
+    let (names, bytes) = roots.iter().fold((0, 0), |(names, bytes), root| {
+        let volume = read(&root.volume);
+        (names + volume.live(), bytes + volume.bytes())
+    });
+    eprintln!(
+        "found={count} complete={complete} search_ms={:.2} update_ms={} volumes={} names={names} ram_bytes={bytes} \
+         folders_read={} folders_checked={} saves={}",
+        searched.as_secs_f64() * 1000.0,
+        updated.as_millis(),
+        roots.len(),
+        index.counters.read.load(Ordering::Relaxed),
+        index.counters.checked.load(Ordering::Relaxed),
+        index.counters.saved.load(Ordering::Relaxed),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("malaysia-search-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn index(cache: &Path) -> Index {
+        Index::new(
+            Some(cache.to_path_buf()),
+            Config {
+                save_after: Duration::ZERO,
+                rescan: Duration::from_secs(3600),
+            },
+            Search::default(),
+            Box::new(|| {}),
+        )
+    }
+
+    fn local(root: &Path) -> Fs {
+        Fs {
+            id: (7, 1),
+            class: FsClass::Local,
+            mount: root.to_path_buf(),
+        }
+    }
+
+    fn names(index: &Index, query: Query) -> Vec<String> {
+        let mut names: Vec<String> = index
+            .hits(&query)
+            .0
+            .into_iter()
+            .map(|hit| hit.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn text(text: &str) -> Query {
+        Query {
+            text: text.into(),
+            ..Query::default()
+        }
+    }
+
+    fn tree(root: &Path) {
+        fs::create_dir_all(root.join("Docs/Deep")).unwrap();
+        fs::create_dir_all(root.join(".git")).unwrap();
+        for file in [
+            "Docs/Ünïcode.txt",
+            "Docs/Deep/report.pdf",
+            "Docs/Secret.txt",
+            "readme.md",
+            ".git/config",
+        ] {
+            fs::write(root.join(file), file).unwrap();
+        }
+        fs::write(root.join("Docs/.hidden"), "Secret.txt\n").unwrap();
+    }
+
+    #[test]
+    fn a_crawl_indexes_names_and_leaves_hidden_items_out() {
+        let scratch = Scratch::new("crawl");
+        let root = scratch.0.join("root");
+        tree(&root);
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert_eq!(names(&index, text("unicode")), ["Ünïcode.txt"]);
+        assert_eq!(
+            names(&index, text("")),
+            ["Deep", "Docs", "readme.md", "report.pdf", "Ünïcode.txt"]
+        );
+        assert!(
+            names(&index, text("secret")).is_empty() && names(&index, text("config")).is_empty()
+        );
+        let scoped = |folder: &str| Query {
+            scope: Some(root.join(folder)),
+            ..text("")
+        };
+        assert_eq!(names(&index, scoped("Docs/Deep")), ["report.pdf"]);
+        assert!(index.hits(&scoped("Docs/Deep")).1);
+        assert!(
+            !index.hits(&scoped(".git")).1,
+            "a hidden folder is not covered"
+        );
+        assert!(
+            !index.hits(&text("readme")).1,
+            "no scope: not everything is indexed"
+        );
+    }
+
+    #[test]
+    fn a_restart_reads_only_folders_whose_stamp_changed() {
+        let scratch = Scratch::new("resume");
+        let root = scratch.0.join("root");
+        let cache = scratch.0.join("cache");
+        tree(&root);
+        let first = index(&cache);
+        first.add(root.clone(), local(&root));
+        first.wait_idle();
+        assert_eq!(first.counters.read.load(Ordering::Relaxed), 3);
+        drop(first);
+        let file = cache.join(format!("{:016x}-{:016x}.idx", 7, 1));
+        let mode = fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(
+            (
+                mode & 0o777,
+                fs::metadata(&cache).unwrap().permissions().mode() & 0o777
+            ),
+            (0o600, 0o700)
+        );
+
+        let second = index(&cache);
+        assert!(
+            names(&second, text("")).is_empty(),
+            "nothing before the root is added"
+        );
+        second.add(root.clone(), local(&root));
+        second.wait_idle();
+        assert_eq!(second.counters.read.load(Ordering::Relaxed), 0);
+        assert_eq!(second.counters.checked.load(Ordering::Relaxed), 3);
+        assert_eq!(names(&second, text("report")), ["report.pdf"]);
+        drop(second);
+
+        fs::write(root.join("Docs/Deep/new.txt"), "").unwrap();
+        let third = index(&cache);
+        third.add(root.clone(), local(&root));
+        third.wait_idle();
+        assert_eq!(third.counters.read.load(Ordering::Relaxed), 1);
+        assert_eq!(names(&third, text("new")), ["new.txt"]);
+        drop(third);
+        fs::remove_dir_all(root.join("Docs/Deep")).unwrap();
+        let fourth = index(&cache);
+        fourth.add(root.clone(), local(&root));
+        fourth.wait_idle();
+        assert_eq!(fourth.counters.read.load(Ordering::Relaxed), 1);
+        assert!(names(&fourth, text("report")).is_empty());
+    }
+
+    #[test]
+    fn a_damaged_file_is_rebuilt_from_the_disk() {
+        let scratch = Scratch::new("damaged");
+        let root = scratch.0.join("root");
+        let cache = scratch.0.join("cache");
+        tree(&root);
+        fs::create_dir_all(&cache).unwrap();
+        let file = cache.join(format!("{:016x}-{:016x}.idx", 7, 1));
+        fs::write(&file, b"MALAYIDX garbage").unwrap();
+        let index = index(&cache);
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert_eq!(index.counters.read.load(Ordering::Relaxed), 3);
+        index.flush();
+        let saved = format::decode(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!((saved.id, saved.root), ((7, 1), root));
+    }
+
+    #[test]
+    fn live_changes_reach_the_index() {
+        let scratch = Scratch::new("live");
+        let root = scratch.0.join("root");
+        tree(&root);
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        let live = !read(&index.roots).is_empty() && system::IndexWatch::new(|_| {}).is_ok();
+        if !live {
+            return;
+        }
+        fs::write(root.join("Docs/arrived.txt"), "").unwrap();
+        fs::remove_file(root.join("readme.md")).unwrap();
+        let begun = Instant::now();
+        while names(&index, text("arrived")).is_empty() || !names(&index, text("readme")).is_empty()
+        {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no live update");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if system::set_tags(&root.join("Docs/Deep"), &["Green".into()]).is_ok() {
+            let begun = Instant::now();
+            while index.tags_within(&root) != Some(vec!["Green".into()]) {
+                assert!(begun.elapsed() < Duration::from_secs(5), "no live tag");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+
+    #[test]
+    fn tags_are_indexed_when_the_file_system_keeps_them() {
+        let scratch = Scratch::new("tags");
+        let root = scratch.0.join("root");
+        tree(&root);
+        if system::set_tags(&root.join("readme.md"), &["Red".into(), "Work".into()]).is_err() {
+            return;
+        }
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert_eq!(index.known_tags(), ["Red", "Work"]);
+        let tagged = Query {
+            tag: Some("Work".into()),
+            scope: Some(root.clone()),
+            ..Query::default()
+        };
+        assert_eq!(names(&index, tagged), ["readme.md"]);
+    }
+
+    #[test]
+    fn lost_events_recheck_every_folder_and_a_wasteful_table_is_compacted() {
+        let scratch = Scratch::new("compact");
+        let root = scratch.0.join("root");
+        tree(&root);
+        for n in 0..40 {
+            fs::write(root.join(format!("Docs/file{n}.txt")), "").unwrap();
+        }
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        for n in 0..30 {
+            fs::remove_file(root.join(format!("Docs/file{n}.txt"))).unwrap();
+        }
+        let _ = index.engine.send(Message::Watch(None));
+        let begun = Instant::now();
+        while names(&index, text("file")).len() != 10 {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no re-check");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        index.flush();
+        let begun = Instant::now();
+        while read(&read(&index.roots)[0].volume).slots() != 16 {
+            assert!(
+                begun.elapsed() < Duration::from_secs(5),
+                "not compacted to the live entries"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(names(&index, text("deep")), ["Deep"]);
+    }
+
+    #[test]
+    fn measure_and_tags_answer_for_covered_folders() {
+        let scratch = Scratch::new("measure");
+        let root = scratch.0.join("root");
+        tree(&root);
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        let bytes = ("Docs/Ünïcode.txt".len() + "Docs/Deep/report.pdf".len()) as u64;
+        let (counted, disk, items) = index.measure(&root.join("Docs")).unwrap();
+        assert_eq!(
+            (counted, items),
+            (bytes, 4),
+            "hidden Secret.txt is not counted"
+        );
+        assert!(disk >= bytes || disk == 0);
+        assert_eq!(index.measure(&root.join(".git")), None);
+        assert_eq!(index.measure(Path::new("/elsewhere")), None);
+        assert_eq!(index.tags_within(&root), Some(Vec::new()));
+        let tagged = system::set_tags(&root.join("Docs/Deep/report.pdf"), &["Blue".into()]).is_ok();
+        fs::write(root.join("Docs/added.txt"), "").unwrap();
+        let begun = Instant::now();
+        while names(&index, text("added")).is_empty()
+            || (tagged && index.tags_within(&root.join("Docs")) != Some(vec!["Blue".into()]))
+        {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no live update");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(
+            index
+                .tags_within(&root.join("Docs/Deep/report.pdf"))
+                .map(|tags| tags.len()),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn an_excluded_folder_is_left_out_after_a_rebuild() {
+        let scratch = Scratch::new("excluded");
+        let root = scratch.0.join("root");
+        tree(&root);
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        index.configure(Search {
+            excluded: vec![root.join("Docs/Deep")],
+            ..Search::default()
+        });
+        let begun = Instant::now();
+        while !names(&index, text("report")).is_empty() || names(&index, text("readme")).is_empty()
+        {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no rebuild");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(names(&index, text("deep")), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_folder_on_another_device_is_listed_but_not_entered() {
+        let scratch = Scratch::new("mount");
+        tree(&scratch.0);
+        let device = fs::metadata(&scratch.0).unwrap().dev();
+        let same = list(&scratch.0, device, &[]).unwrap();
+        assert!(same.iter().all(|child| !child.mount));
+        let other = list(&scratch.0, device.wrapping_add(1), &[]).unwrap();
+        let docs = other.iter().find(|child| child.name == b"Docs").unwrap();
+        assert!(docs.mount && docs.kind == Kind::Folder);
+        assert!(other.iter().all(|child| child.name != b".git"));
+    }
+
+    #[test]
+    fn the_home_volume_is_crawled_from_home_only() {
+        let fs = |mount: &str| Fs {
+            id: (1, 0),
+            class: FsClass::Local,
+            mount: mount.into(),
+        };
+        let home = (PathBuf::from("/home/ana"), (1, 0));
+        assert_eq!(crawl_root(&fs("/"), Some(&home)), home.0);
+        assert_eq!(crawl_root(&fs("/System/Volumes/Data"), Some(&home)), home.0);
+        let usb = Fs {
+            id: (2, 0),
+            ..fs("/run/media/ana/USB")
+        };
+        assert_eq!(crawl_root(&usb, Some(&home)), usb.mount);
+        assert_eq!(crawl_root(&fs("/"), None), Path::new("/"));
+    }
+
+    #[test]
+    fn jobs_merge_into_the_deepest_one() {
+        let read = |verify| Job::Read { verify };
+        let check = |descend| Job::Check { descend };
+        assert_eq!(check(false).merge(check(true)), check(true));
+        assert_eq!(check(true).merge(read(false)), read(true));
+        assert_eq!(read(false).merge(read(false)), read(false));
+        assert_eq!(token(3, 0x1ff_ffff, 9) >> 56, 3);
+    }
+}

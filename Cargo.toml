@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-config", "crates/malaysia-shell", "crates/malaysia-wallpaper"]
+members = ["crates/malaysia-compositor", "crates/malaysia-config", "crates/malaysia-search", "crates/malaysia-shell", "crates/malaysia-wallpaper"]
 
 [workspace.package]
 version = "0.1.0"

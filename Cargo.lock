@@ -2161,6 +2161,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-search"
+version = "0.1.0"
+dependencies = [
+ "async-io",
+ "crc32fast",
+ "ctappearance",
+ "libc",
+ "malaysia-config",
+ "nix",
+ "zbus",
+]
+
+[[package]]
 name = "malaysia-shell"
 version = "0.1.0"
 dependencies = [
