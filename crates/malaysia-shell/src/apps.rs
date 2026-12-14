@@ -149,15 +149,22 @@ impl App {
     }
 
     fn execute(&self, files: &[PathBuf], token: Option<&str>) {
-        for argv in self.entry.command_lines(files) {
-            let mut command = Command::new(&argv[0]);
-            if let Some(token) = token {
-                command
-                    .env("XDG_ACTIVATION_TOKEN", token)
-                    .env("DESKTOP_STARTUP_ID", token);
-            }
-            let exited = command.args(&argv[1..]).status();
-            match exited {
+        let started: Vec<_> = self
+            .entry
+            .command_lines(files)
+            .into_iter()
+            .map(|argv| {
+                let mut command = Command::new(&argv[0]);
+                if let Some(token) = token {
+                    command
+                        .env("XDG_ACTIVATION_TOKEN", token)
+                        .env("DESKTOP_STARTUP_ID", token);
+                }
+                command.args(&argv[1..]).spawn()
+            })
+            .collect();
+        for child in started {
+            match child.and_then(|mut child| child.wait()) {
                 Ok(status) if !status.success() => {
                     eprintln!("{} ({}) ended with {status}", self.name, self.entry.exec)
                 }

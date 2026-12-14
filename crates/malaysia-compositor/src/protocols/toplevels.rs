@@ -199,8 +199,6 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ToplevelManager {
                 manager,
                 listed: Vec::new(),
             });
-        } else {
-            manager.finished();
         }
     }
 }

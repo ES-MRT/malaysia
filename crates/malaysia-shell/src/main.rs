@@ -11,6 +11,11 @@ mod toplevels;
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        report(panic);
+        std::process::abort();
+    }));
     match std::env::args().nth(1).as_deref() {
         Some("menubar") => Ok(menubar::run()?),
         Some("dock") => Ok(dock::run()?),
