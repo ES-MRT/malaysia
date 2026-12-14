@@ -20,7 +20,7 @@ use ctdesign::{BODY, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_R
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation};
-use torin::prelude::{Alignment, Position, Size};
+use torin::prelude::{Alignment, Direction, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -35,6 +35,7 @@ use motion::{Bounces, Tween};
 
 const LABEL_SPACE: f32 = 44.0;
 const LABEL_BOX: f32 = 480.0;
+const LABEL_TAIL: f32 = 6.0;
 const DRAG_START: f32 = 4.0;
 const FRAME: Duration = Duration::from_millis(16);
 
@@ -653,13 +654,53 @@ fn label(
         Orientation::Bottom => (align, Alignment::Center),
         _ => (Alignment::Center, align),
     };
+    let tail = tail(frame.orientation, fill);
+    let callout = match frame.orientation {
+        Orientation::Bottom => rect()
+            .cross_align(Alignment::Center)
+            .children([capsule.into(), tail]),
+        Orientation::Left => rect()
+            .direction(Direction::Horizontal)
+            .cross_align(Alignment::Center)
+            .children([tail, capsule.into()]),
+        Orientation::Right => rect()
+            .direction(Direction::Horizontal)
+            .cross_align(Alignment::Center)
+            .children([capsule.into(), tail]),
+    };
     rect()
         .position(Position::new_absolute().left(x).top(y))
         .width(Size::px(width))
         .height(Size::px(height))
         .main_align(main_align)
         .cross_align(cross_align)
-        .child(capsule)
+        .child(callout)
+        .into()
+}
+
+fn tail(orientation: Orientation, fill: ctdesign::Rgba) -> Element {
+    let side = LABEL_TAIL * std::f32::consts::SQRT_2;
+    let (width, height, center) = match orientation {
+        Orientation::Bottom => (2.0 * LABEL_TAIL, LABEL_TAIL, (LABEL_TAIL, 0.0)),
+        Orientation::Left => (LABEL_TAIL, 2.0 * LABEL_TAIL, (LABEL_TAIL, LABEL_TAIL)),
+        Orientation::Right => (LABEL_TAIL, 2.0 * LABEL_TAIL, (0.0, LABEL_TAIL)),
+    };
+    rect()
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .overflow(Overflow::Clip)
+        .child(
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .left(center.0 - side / 2.0)
+                        .top(center.1 - side / 2.0),
+                )
+                .width(Size::px(side))
+                .height(Size::px(side))
+                .rotate(45.0)
+                .background(color(fill)),
+        )
         .into()
 }
 

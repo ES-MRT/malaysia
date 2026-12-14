@@ -3,7 +3,7 @@ use ctdesign::{
     DOCK_SEPARATOR_SLOT, DOCK_TILE_SIZE,
 };
 
-pub const MAGNIFY_REACH: f32 = 3.0;
+pub const MAGNIFY_REACH: f32 = 3.75;
 pub const SCREEN_MARGIN: f32 = 0.035;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -159,10 +159,11 @@ mod tests {
     }
 
     #[test]
-    fn the_spread_reaches_three_icons_on_each_side() {
-        assert!(falloff(2.9) > 0.0);
-        assert_eq!(falloff(3.0), 0.0);
+    fn the_spread_fades_out_before_the_fourth_icon_and_the_second_grows_as_on_the_mac() {
+        assert!(falloff(3.7) > 0.0);
+        assert_eq!(falloff(3.75), 0.0);
         assert_eq!(falloff(0.0), 1.0);
+        assert!((falloff(2.0) - 0.45).abs() < 0.01);
     }
 
     #[test]
