@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
@@ -10,10 +11,10 @@ use smithay::desktop::{
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
-use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::wlr_layer::{
-    KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, WlrLayerShellHandler,
-    WlrLayerShellState,
+    Anchor, ExclusiveZone, KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface,
+    LayerSurfaceCachedState, WlrLayerShellHandler, WlrLayerShellState,
 };
 use smithay::wayland::shell::xdg::PopupSurface;
 
@@ -26,6 +27,31 @@ use crate::workspaces::expansion::Expansion;
 use crate::workspaces::full_screen::{full_screen_window, split_windows};
 
 struct Shell(&'static str);
+
+type Placement = (
+    Size<i32, Logical>,
+    Anchor,
+    ExclusiveZone,
+    Option<Anchor>,
+    [i32; 4],
+    KeyboardInteractivity,
+    Layer,
+);
+
+fn placement(state: &LayerSurfaceCachedState) -> Option<Placement> {
+    state.last_acked.map(|_| {
+        let margin = state.margin;
+        (
+            state.size,
+            state.anchor,
+            state.exclusive_zone,
+            state.exclusive_edge,
+            [margin.top, margin.right, margin.bottom, margin.left],
+            state.keyboard_interactivity,
+            state.layer,
+        )
+    })
+}
 
 fn trusted_binary(layer: Layer) -> &'static str {
     match layer {
@@ -431,11 +457,18 @@ impl State {
             layer.layer_surface().send_close();
             return;
         }
-        layers.arrange();
-        layer.layer_surface().send_pending_configure();
+        let placement = placement(&layer.cached_state());
+        let arranged = layer.user_data().get_or_insert(|| Cell::new(None));
+        let moved = arranged.replace(placement) != placement || placement.is_none();
+        if moved {
+            layers.arrange();
+            layer.layer_surface().send_pending_configure();
+        }
         drop(layers);
-        self.keep_below_menu_bar();
-        self.arrange_expansion();
+        if moved {
+            self.keep_below_menu_bar();
+            self.arrange_expansion();
+        }
         self.wallpaper_changed |= wallpaper;
         let keyboard = self.seat.get_keyboard().unwrap();
         if let Some(exclusive) = self.exclusive_layer()
@@ -453,7 +486,7 @@ impl State {
             }
         }
         let pointer = self.seat.get_pointer().unwrap();
-        if pointer.current_focus().is_none() && !pointer.is_grabbed() {
+        if moved && pointer.current_focus().is_none() && !pointer.is_grabbed() {
             self.move_pointer(pointer.current_location(), InputTime::now());
         }
     }

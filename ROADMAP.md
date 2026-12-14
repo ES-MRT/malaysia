@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-13.
+Last update: 2026-12-14.
 
 ## Status
 
@@ -581,6 +581,9 @@ scale, on a rotated output, or in the NixOS machine check.
   and macOS adds its dots and divider to the glass instead of painting them.
 - Dock (steps 68, 80, 86): light, more apps than fit the width, the log of a
   failed `Exec`, an `Exec` with a spaced file name on screen.
+- The Dock animates on frame callbacks and the compositor arranges a layer
+  only when its placement changes: seen nested at 60 Hz in a debug build, not
+  at 120 or 144 Hz, not on DRM.
 - Key repeat (step 71) on a real keyboard.
 - Wallpaper (steps 45, 46, 85): a decode error mid-video, a wallpaper client
   that resizes, more than one display.

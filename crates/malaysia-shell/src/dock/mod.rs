@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use async_io::Async;
-use bk::app::use_timeline;
+use bk::app::use_animation_timeline;
 use bk::platform::{RunError, Timers};
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
@@ -45,7 +45,6 @@ const LABEL_TAIL: f32 = 6.0;
 const SUBTITLE_SHARE_OF_INK: f32 = 0.6;
 const MINIMIZED_BADGE_SHARE: f32 = 0.38;
 const DRAG_START: f32 = 4.0;
-const FRAME: Duration = Duration::from_millis(16);
 const POOF_TIME: Duration = Duration::from_millis(400);
 
 pub fn run() -> Result<(), RunError> {
@@ -543,7 +542,7 @@ impl App for Dock {
                 }
             }
         }
-        use_timeline(animating || slides.sliding(), FRAME);
+        use_animation_timeline(animating || slides.sliding());
         drop(slides);
         if let Some(((main, cross), at)) = poofing {
             let cross = cross.min(depth - icon / 2.0);
