@@ -306,7 +306,8 @@ impl App for Dock {
             orientation: current.orientation,
             depth,
         };
-        let hovering = pointer.read().is_some() && drag.read().is_none();
+        let hovering =
+            pointer.read().is_some() && drag.read().as_ref().is_none_or(|drag| !drag.moving);
         let shown_target = !current.autohide
             || *armed.read()
             || *menu_open.read()
@@ -349,15 +350,15 @@ impl App for Dock {
             Orientation::Bottom => (0, depth as u32),
             _ => (depth as u32, 0),
         };
+        use_side_effect_with_deps(&current.orientation, {
+            let mut pointer = pointer;
+            move |_| pointer.set(None)
+        });
         use_side_effect_with_deps(&(current.orientation, size, exclusive, whole_screen), {
             let strip = strip.clone();
-            let mut pointer = pointer;
-            move |(orientation, size, exclusive, whole_screen)| {
-                pointer.set(None);
-                match whole_screen {
-                    true => strip.place(Anchor::all(), (0, 0), *exclusive),
-                    false => strip.place(anchor(*orientation), *size, *exclusive),
-                }
+            move |(orientation, size, exclusive, whole_screen)| match whole_screen {
+                true => strip.place(Anchor::all(), (0, 0), *exclusive),
+                false => strip.place(anchor(*orientation), *size, *exclusive),
             }
         });
         let bar = frame.place(bar_start, EDGE_GAP + slide, bar_length, metrics.thickness);

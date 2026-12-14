@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::gles::GlesRenderer;
@@ -450,6 +451,10 @@ impl State {
                 Some(window) => self.focus_window(&window, serial),
                 None => self.clear_focus(serial),
             }
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.current_focus().is_none() && !pointer.is_grabbed() {
+            self.move_pointer(pointer.current_location(), InputTime::now());
         }
     }
 }
