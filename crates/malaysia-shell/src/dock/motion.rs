@@ -1,0 +1,150 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use ctdesign::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS, ease_in_out};
+use freya_core::prelude::*;
+
+use crate::toplevels::Toplevel;
+
+pub const MAGNIFY: Duration = Duration::from_millis(120);
+pub const RECENTS: usize = 3;
+pub const REVEAL_STRIP: f32 = 2.0;
+const HIDE: Duration = Duration::from_millis(280);
+const BOUNCE: Duration = Duration::from_millis(DOCK_BOUNCE_MS);
+const LAUNCH_TIMEOUT: Duration = Duration::from_millis(DOCK_LAUNCH_TIMEOUT_MS);
+
+pub fn hide_time(time_modifier: f32) -> Duration {
+    HIDE.mul_f32(time_modifier / 0.5)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Tween {
+    from: f32,
+    to: f32,
+    since: Instant,
+}
+
+impl Tween {
+    pub fn at(value: f32) -> Tween {
+        Tween {
+            from: value,
+            to: value,
+            since: Instant::now(),
+        }
+    }
+
+    pub fn value(&self, now: Instant, duration: Duration) -> f32 {
+        let share = match duration.is_zero() {
+            true => 1.0,
+            false => (now.saturating_duration_since(self.since).as_secs_f32()
+                / duration.as_secs_f32())
+            .min(1.0),
+        };
+        self.from + (self.to - self.from) * ease_in_out(share)
+    }
+
+    pub fn moving(&self, now: Instant, duration: Duration) -> bool {
+        now.saturating_duration_since(self.since) < duration && self.from != self.to
+    }
+}
+
+pub fn aim(tween: &mut State<Tween>, on: bool, now: Instant, duration: Duration) {
+    let current = *tween.peek();
+    let to = f32::from(u8::from(on));
+    if current.to != to {
+        tween.set(Tween {
+            from: current.value(now, duration),
+            to,
+            since: now,
+        });
+    }
+}
+
+struct Bounce {
+    id: String,
+    since: Instant,
+    until: Option<Instant>,
+}
+
+#[derive(Clone, Default)]
+pub struct Bounces(Rc<RefCell<Vec<Bounce>>>);
+
+impl PartialEq for Bounces {
+    fn eq(&self, other: &Bounces) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Bounces {
+    pub fn start(&self, id: &str, now: Instant) {
+        let mut bounces = self.0.borrow_mut();
+        if bounces.iter().all(|bounce| bounce.id != id) {
+            bounces.push(Bounce {
+                id: id.to_owned(),
+                since: now,
+                until: None,
+            });
+        }
+    }
+
+    pub fn settle(&self, toplevels: &[Toplevel], now: Instant) {
+        self.0.borrow_mut().retain_mut(|bounce| {
+            let elapsed = now.saturating_duration_since(bounce.since);
+            let opened = toplevels
+                .iter()
+                .any(|toplevel| toplevel.app_id == bounce.id);
+            if bounce.until.is_none() && (opened || elapsed >= LAUNCH_TIMEOUT) {
+                let cycles = elapsed.as_secs_f32() / BOUNCE.as_secs_f32();
+                bounce.until = Some(bounce.since + BOUNCE.mul_f32(cycles.ceil().max(1.0)));
+            }
+            bounce.until.is_none_or(|until| now < until)
+        });
+    }
+
+    pub fn lift(&self, id: &str, now: Instant) -> f32 {
+        self.0
+            .borrow()
+            .iter()
+            .find(|bounce| bounce.id == id)
+            .map_or(0.0, |bounce| {
+                bounce_lift(now.saturating_duration_since(bounce.since))
+            })
+    }
+
+    pub fn active(&self) -> bool {
+        !self.0.borrow().is_empty()
+    }
+}
+
+pub fn bounce_lift(elapsed: Duration) -> f32 {
+    let phase = (elapsed.as_secs_f32() / BOUNCE.as_secs_f32()).fract();
+    let rise = 1.0 - (2.0 * phase - 1.0).abs();
+    1.0 - (1.0 - rise) * (1.0 - rise)
+}
+
+pub fn remembered(recent: &[String], opened: &str) -> Vec<String> {
+    let mut recent: Vec<String> = recent.iter().filter(|id| *id != opened).cloned().collect();
+    recent.insert(0, opened.to_owned());
+    recent.truncate(RECENTS);
+    recent
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bounce_starts_and_ends_on_the_dock_and_peaks_halfway() {
+        assert_eq!(bounce_lift(Duration::ZERO), 0.0);
+        assert_eq!(bounce_lift(BOUNCE / 2), 1.0);
+        assert!(bounce_lift(BOUNCE.mul_f32(0.99)) < 0.05);
+    }
+
+    #[test]
+    fn the_latest_app_opened_leads_the_three_recent_apps() {
+        let recent = ["a", "b", "c"].map(str::to_owned);
+        assert_eq!(remembered(&recent, "c"), ["c", "a", "b"]);
+        assert_eq!(remembered(&recent, "d"), ["d", "a", "b"]);
+    }
+}

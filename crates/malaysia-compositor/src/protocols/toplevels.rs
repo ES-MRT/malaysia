@@ -250,6 +250,11 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for ToplevelHandle {
             Request::Activate { .. } => state.activate_toplevel(&self.0),
             Request::SetMinimized => state.minimize(&self.0),
             Request::UnsetMinimized => state.restore(&self.0),
+            Request::Close => {
+                if let Some(toplevel) = self.0.toplevel() {
+                    toplevel.send_close();
+                }
+            }
             Request::SetRectangle {
                 surface,
                 x,

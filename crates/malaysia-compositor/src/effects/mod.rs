@@ -12,6 +12,7 @@ mod strip;
 
 use std::cell::{RefCell, RefMut};
 
+use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use limitless::server::effects::limitless_effects_v1::limitless_scroll_edge_effect_v1::Edge;
 use limitless::server::effects::limitless_effects_v1::limitless_visual_effect_v1::Material as Wire;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -81,6 +82,7 @@ pub struct Effects {
     blur: Option<blur::Programs>,
     backdrop: Option<blur::Programs>,
     glass: Option<GlesTexProgram>,
+    dock_glass: Style,
     dark: bool,
     transparency_reduced: bool,
     curve: Curve,
@@ -314,6 +316,7 @@ impl Effects {
             bar: Bar::new(renderer)?,
             backdrop: blur.clone(),
             glass: blur::glass::compile(renderer),
+            dock_glass: Style::Clear,
             blur,
             dark: false,
             transparency_reduced: false,
@@ -342,6 +345,10 @@ impl Effects {
         self.bar.look = bar::Look::new(appearance);
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;
+        self.dock_glass = match malaysia_config::glass_tinted() {
+            true => Style::Regular,
+            false => Style::Clear,
+        };
         self.backdrop = self.blur.clone().filter(|_| !transparency_reduced);
         self.style.increment();
     }
@@ -649,7 +656,7 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let Some(programs) = self.blur.as_ref().filter(|_| self.transparency_reduced) else {
+        let Some(programs) = self.blur.as_ref() else {
             return;
         };
         with_states(layer.wl_surface(), |states| {
@@ -677,12 +684,33 @@ impl Effects {
                 plate.seen = seen;
                 plate.commit.increment();
             }
+            let shape = self.shape(area, effect.radius as f32 * scale as f32);
+            if !self.transparency_reduced {
+                let Some(program) = &self.glass else {
+                    return;
+                };
+                let outset = blur::glass::outset(scale);
+                let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
+                let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
+                frame.push(Element::Glass(Glass {
+                    id: plate.id.clone(),
+                    commit: plate.commit,
+                    area,
+                    capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                    shape,
+                    scale,
+                    look: blur::glass::look(self.dock_glass, self.dark, false, true, shorter, None),
+                    program: program.clone(),
+                    blur: programs.blur.clone(),
+                }));
+                return;
+            }
             frame.push(Element::Backdrop(Backdrop {
                 id: plate.id.clone(),
                 commit: plate.commit,
                 area,
                 capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
-                shape: self.shape(area, effect.radius as f32 * scale as f32),
+                shape,
                 material: blur::DOCK[tone],
                 trim: blur::Trim {
                     mark: [start.x, start.y, end.x, end.y].map(|edge| edge as f32),

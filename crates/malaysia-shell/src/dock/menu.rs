@@ -1,0 +1,304 @@
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use bk::menu::{CheckState, MenuItem, pop_up_tracking};
+use bk::trash::{empty_trash, trash_directory};
+use ctappearance::xdg;
+use freya_core::prelude::*;
+use malaysia_config::Dock as Settings;
+use torin::prelude::Area;
+use wayland_client::protocol::wl_seat::WlSeat;
+
+use super::Item;
+use super::motion::{Bounces, remembered};
+use crate::apps::{App as DesktopApp, FUSHI};
+use crate::layer::StripHandle;
+use crate::localize::tr;
+use crate::toplevels::Toplevel;
+
+pub fn open_item(
+    item: &Item,
+    toplevels: &[Toplevel],
+    seat: &WlSeat,
+    settings: &Settings,
+    mut bounces: State<Bounces>,
+) {
+    match item {
+        Item::App(id) => {
+            let latest = windows(toplevels, id).max_by_key(|toplevel| toplevel.last_active);
+            match (latest, DesktopApp::find(id)) {
+                (Some(toplevel), _) => toplevel.activate(seat),
+                (None, Some(app)) => {
+                    app.open(&[]);
+                    if settings.launchanim {
+                        bounces.peek().start(id, Instant::now());
+                        bounces.write();
+                    }
+                    remember(settings, id);
+                }
+                (None, None) => {}
+            }
+        }
+        Item::Minimized(toplevel) => toplevel.activate(seat),
+        Item::Trash => open_trash(),
+        Item::Separator => {}
+    }
+}
+
+fn remember(settings: &Settings, id: &str) {
+    if settings.persistent_apps.iter().any(|kept| kept == id) {
+        return;
+    }
+    if let Err(error) = Settings::store("recent-apps", remembered(&settings.recent_apps, id)) {
+        eprintln!("the Dock's recent apps are not saved: {error}");
+    }
+}
+
+fn windows<'a>(toplevels: &'a [Toplevel], id: &'a str) -> impl Iterator<Item = &'a Toplevel> {
+    toplevels
+        .iter()
+        .filter(move |toplevel| toplevel.app_id == id)
+}
+
+fn open_trash() {
+    if let Some((fushi, trash)) = DesktopApp::find(FUSHI).zip(trash_directory()) {
+        fushi.open(&[trash]);
+    }
+}
+
+fn autostart(id: &str) -> Option<PathBuf> {
+    Some(
+        xdg::config_home()?
+            .join("autostart")
+            .join(format!("{id}.desktop")),
+    )
+}
+
+fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuItem> {
+    let mut items: Vec<MenuItem> = windows(toplevels, id)
+        .enumerate()
+        .map(|(index, toplevel)| {
+            let check = match (toplevel.minimized, toplevel.active) {
+                (true, _) => CheckState::Minimized,
+                (false, true) => CheckState::Checkbox(true),
+                (false, false) => CheckState::None,
+            };
+            MenuItem::action(format!("window:{index}"), toplevel.title()).with_check(check)
+        })
+        .collect();
+    let running = !items.is_empty();
+    if running {
+        items.push(MenuItem::Separator);
+    }
+    let kept = settings.persistent_apps.iter().any(|kept| kept == id);
+    let at_login = autostart(id).is_some_and(|path| path.exists());
+    items.push(MenuItem::submenu(
+        tr!("options"),
+        vec![
+            MenuItem::action("keep", tr!("keep-in-dock")).with_check(CheckState::Checkbox(kept)),
+            MenuItem::action("login", tr!("open-at-login"))
+                .with_check(CheckState::Checkbox(at_login)),
+            MenuItem::Separator,
+            MenuItem::action("show", tr!("show-in-fushi")),
+        ],
+    ));
+    items.push(MenuItem::Separator);
+    match running {
+        true => {
+            items.push(MenuItem::action("all-windows", tr!("show-all-windows")));
+            items.push(MenuItem::action("hide", tr!("hide")));
+            if id != FUSHI {
+                items.push(MenuItem::action("quit", tr!("quit")));
+                items.push(MenuItem::action("force-quit", tr!("force-quit")).with_alternate(true));
+            }
+        }
+        false => items.push(MenuItem::action("open", tr!("open"))),
+    }
+    items
+}
+
+pub fn pop_up(
+    item: &Item,
+    area: Area,
+    toplevels: State<Vec<Toplevel>>,
+    strip: StripHandle,
+    mut menu_open: State<bool>,
+) {
+    let settings = Settings::load();
+    let items = match item {
+        Item::App(id) => app_items(id, &toplevels.peek(), &settings),
+        Item::Trash => vec![
+            MenuItem::action("open", tr!("open")),
+            MenuItem::Separator,
+            MenuItem::action("empty-trash", tr!("empty-trash")),
+        ],
+        Item::Minimized(_) | Item::Separator => return,
+    };
+    let item = item.clone();
+    menu_open.set(true);
+    pop_up_tracking(
+        items,
+        area,
+        move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, area, menu_open),
+        move || {
+            let mut menu_open = menu_open;
+            if let Some(mut open) = menu_open.try_write() {
+                *open = false;
+            }
+        },
+    );
+}
+
+fn choose(
+    item: &Item,
+    choice: &str,
+    toplevels: &[Toplevel],
+    strip: &StripHandle,
+    area: Area,
+    menu_open: State<bool>,
+) {
+    let settings = Settings::load();
+    match (item, choice) {
+        (Item::Trash, "open") => open_trash(),
+        (Item::Trash, "empty-trash") => confirm_empty(area, menu_open),
+        (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
+        _ => {}
+    }
+}
+
+fn confirm_empty(area: Area, menu_open: State<bool>) {
+    let items = vec![
+        MenuItem::header(tr!("empty-trash-confirm")),
+        MenuItem::Separator,
+        MenuItem::action("cancel", tr!("cancel")),
+        MenuItem::action("confirm-empty", tr!("empty-trash")),
+    ];
+    let mut opened = menu_open;
+    opened.set(true);
+    pop_up_tracking(
+        items,
+        area,
+        move |choice: String| {
+            if choice == "confirm-empty"
+                && let Some(trash) = trash_directory()
+                && let Err(error) = empty_trash(&trash)
+            {
+                eprintln!("the Trash was not emptied: {error}");
+            }
+        },
+        move || {
+            let mut menu_open = menu_open;
+            if let Some(mut open) = menu_open.try_write() {
+                *open = false;
+            }
+        },
+    );
+}
+
+fn choose_for_app(
+    id: &str,
+    choice: &str,
+    toplevels: &[Toplevel],
+    strip: &StripHandle,
+    settings: &Settings,
+) {
+    let app = DesktopApp::find(id);
+    match choice {
+        "keep" => {
+            let mut kept = settings.persistent_apps.clone();
+            match kept.iter().position(|kept| kept == id) {
+                Some(index) => {
+                    kept.remove(index);
+                }
+                None => kept.push(id.to_owned()),
+            }
+            if let Err(error) = Settings::store("persistent-apps", kept) {
+                eprintln!("the Dock's apps are not saved: {error}");
+            }
+        }
+        "login" => {
+            if let (Some(path), Some(app)) = (autostart(id), app) {
+                toggle_autostart(&path, &app.entry.path);
+            }
+        }
+        "show" => {
+            if let (Some(fushi), Some(app)) = (DesktopApp::find(FUSHI), app) {
+                fushi.open(&[app.entry.path]);
+            }
+        }
+        "open" => {
+            if let Some(app) = app {
+                app.open(&[]);
+            }
+        }
+        "all-windows" => windows(toplevels, id).for_each(|toplevel| toplevel.activate(&strip.seat)),
+        "hide" => windows(toplevels, id).for_each(Toplevel::minimize),
+        "quit" => windows(toplevels, id).for_each(Toplevel::close),
+        "force-quit" => {
+            if let Some(app) = app {
+                force_quit(&app);
+            }
+        }
+        window => {
+            let index = window
+                .strip_prefix("window:")
+                .and_then(|index| index.parse::<usize>().ok());
+            if let Some(toplevel) = index.and_then(|index| windows(toplevels, id).nth(index)) {
+                toplevel.activate(&strip.seat);
+            }
+        }
+    }
+}
+
+fn toggle_autostart(path: &Path, entry: &Path) {
+    let done = match path.exists() {
+        true => std::fs::remove_file(path),
+        false => path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::copy(entry, path).map(drop)),
+    };
+    if let Err(error) = done {
+        eprintln!("Open at Login did not change: {error}");
+    }
+}
+
+fn force_quit(app: &DesktopApp) {
+    let Some(program) = app
+        .entry
+        .exec
+        .split_whitespace()
+        .next()
+        .and_then(|program| Path::new(program).file_name())
+    else {
+        return;
+    };
+    let own = std::process::id().to_string();
+    let session: Vec<Vec<u8>> = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
+        .iter()
+        .map(|name| format!("{name}={}", std::env::var(name).unwrap_or_default()).into_bytes())
+        .collect();
+    for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let pid = process.file_name();
+        let Some(pid) = pid
+            .to_str()
+            .filter(|pid| pid.bytes().all(|byte| byte.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let runs_it = std::fs::read_link(process.path().join("exe"))
+            .ok()
+            .is_some_and(|exe| exe.file_name() == Some(program));
+        let environ = std::fs::read(process.path().join("environ")).unwrap_or_default();
+        let ours = session.iter().all(|variable| {
+            environ
+                .split(|byte| *byte == 0)
+                .any(|entry| entry == variable.as_slice())
+        });
+        if runs_it && ours && pid != own {
+            let _ = std::process::Command::new("kill")
+                .args(["-KILL", pid])
+                .status();
+        }
+    }
+}

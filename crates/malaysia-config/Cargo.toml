@@ -7,6 +7,4 @@ license.workspace = true
 [dependencies]
 ctappearance.workspace = true
 serde = { version = "1", features = ["derive"] }
-
-[dev-dependencies]
-toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }

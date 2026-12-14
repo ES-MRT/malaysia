@@ -41,6 +41,10 @@ impl Toplevel {
         self.handle.set_minimized();
     }
 
+    pub fn close(&self) {
+        self.handle.close();
+    }
+
     pub fn set_slot(&self, surface: &WlSurface, [x, y, width, height]: [i32; 4]) {
         self.handle.set_rectangle(surface, x, y, width, height);
     }

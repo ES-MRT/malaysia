@@ -1,19 +1,26 @@
+mod geometry;
+mod menu;
+mod motion;
+
 use std::io;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use async_io::Async;
-use bk::modifiers::ViewModifiers;
-use bk::platform::RunError;
-use bk::style::continuous_corner;
+use bk::app::use_timeline;
+use bk::platform::{RunError, Timers};
+use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use bk::trash::{has_items, trash_directory};
-use ctappearance::watch::AppearanceWatch;
+use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
+use ctdesign::{BODY, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_RADIUS};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use torin::prelude::{Alignment, Direction, Gaps, Size};
+use malaysia_config::{Dock as Settings, Orientation};
+use torin::prelude::{Alignment, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -23,215 +30,661 @@ use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
+use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
+use motion::{Bounces, Tween};
 
-use ctdesign::{
-    DOCK_DOT as DOT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_END_PADDING as END_PADDING,
-    DOCK_HEIGHT as HEIGHT, DOCK_ICON as ICON, DOCK_RADIUS as RADIUS,
-    DOCK_SEPARATOR_LENGTH as SEPARATOR_LENGTH, DOCK_SEPARATOR_SLOT as SEPARATOR_SLOT,
-    DOCK_TILE_SIZE as TILE,
-};
+const LABEL_SPACE: f32 = 44.0;
+const LABEL_BOX: f32 = 480.0;
+const DRAG_START: f32 = 4.0;
+const FRAME: Duration = Duration::from_millis(16);
 
 pub fn run() -> Result<(), RunError> {
-    let mut kept = malaysia_config::Dock::load().persistent_apps;
-    kept.retain(|id| DesktopApp::find(id).is_some());
+    let settings = Settings::load();
+    let icon = settings.tilesize;
+    let size = match settings.orientation {
+        Orientation::Bottom => (
+            0,
+            depth(&Metrics::new(icon), icon, settings.magnified_size()),
+        ),
+        _ => (
+            depth(&Metrics::new(icon), icon, settings.magnified_size()),
+            0,
+        ),
+    };
     let strip = Strip {
         namespace: "dock",
         layer: Layer::Top,
-        anchor: Anchor::Bottom,
-        size: size(kept.len()),
-        exclusive_zone: (HEIGHT + EDGE_GAP) as i32,
+        anchor: anchor(settings.orientation),
+        size,
+        exclusive_zone: 0,
         keyboard: KeyboardInteractivity::None,
-        plate: Some((RADIUS as u32, HEIGHT as u32)),
+        plate: Some((0, 0)),
     };
     layer::run(strip, |Followed { toplevels, .. }, strip| {
-        AppComponent::new(Dock {
-            kept,
-            toplevels,
-            strip,
-        })
+        AppComponent::new(Dock { toplevels, strip })
     })
 }
 
-fn size(apps: usize) -> (u32, u32) {
-    let width = 2.0 * END_PADDING + (apps + 1) as f32 * TILE + SEPARATOR_SLOT;
-    (width as u32, (HEIGHT + EDGE_GAP) as u32)
+fn depth(metrics: &Metrics, icon: f32, largesize: f32) -> u32 {
+    let headroom = (largesize - icon).max(DOCK_BOUNCE_HEIGHT * icon) + LABEL_SPACE;
+    (EDGE_GAP + metrics.thickness + headroom).ceil() as u32
 }
 
-fn separator(apps: usize) -> [i32; 4] {
-    let x = END_PADDING + apps as f32 * TILE + ((SEPARATOR_SLOT - 1.0) / 2.0).floor();
-    let y = ((HEIGHT - SEPARATOR_LENGTH) / 2.0).floor();
-    [x as i32, y as i32, 1, SEPARATOR_LENGTH as i32]
+fn anchor(orientation: Orientation) -> Anchor {
+    match orientation {
+        Orientation::Bottom => Anchor::Bottom | Anchor::Left | Anchor::Right,
+        Orientation::Left => Anchor::Left | Anchor::Top | Anchor::Bottom,
+        Orientation::Right => Anchor::Right | Anchor::Top | Anchor::Bottom,
+    }
 }
 
-fn slot(apps: usize, index: usize) -> [i32; 4] {
-    let x = END_PADDING + (apps + index) as f32 * TILE + SEPARATOR_SLOT + (TILE - ICON) / 2.0;
-    let y = (HEIGHT - 2.0 * DOT - ICON) / 2.0;
-    [x as i32, y as i32, ICON as i32, ICON as i32]
+#[derive(Clone, PartialEq)]
+enum Item {
+    App(String),
+    Separator,
+    Minimized(Toplevel),
+    Trash,
 }
 
-fn shown_apps<'a>(kept: &'a [String], running: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut apps: Vec<&str> = kept.iter().map(String::as_str).collect();
-    for id in running {
-        if !id.is_empty() && !apps.contains(&id) {
+fn items(settings: &Settings, toplevels: &[Toplevel]) -> Vec<Item> {
+    let running = toplevels.iter().map(|toplevel| toplevel.app_id.as_str());
+    let kept = &settings.persistent_apps;
+    let mut items: Vec<Item> = kept.iter().cloned().map(Item::App).collect();
+    let others = shown_apps(kept, running, recents(settings));
+    if settings.show_recents && !others.is_empty() {
+        items.push(Item::Separator);
+    }
+    items.extend(others.into_iter().map(|id| Item::App(id.to_owned())));
+    items.push(Item::Separator);
+    if !settings.minimize_to_application {
+        let minimized = toplevels.iter().filter(|toplevel| toplevel.minimized);
+        items.extend(minimized.cloned().map(Item::Minimized));
+    }
+    items.push(Item::Trash);
+    items
+}
+
+fn recents(settings: &Settings) -> impl Iterator<Item = &str> {
+    let shown = match settings.show_recents {
+        true => motion::RECENTS,
+        false => 0,
+    };
+    settings.recent_apps.iter().map(String::as_str).take(shown)
+}
+
+fn shown_apps<'a>(
+    kept: &[String],
+    running: impl Iterator<Item = &'a str>,
+    recent: impl Iterator<Item = &'a str>,
+) -> Vec<&'a str> {
+    let mut apps: Vec<&str> = Vec::new();
+    for id in running.chain(recent) {
+        if !id.is_empty() && !kept.iter().any(|kept| kept == id) && !apps.contains(&id) {
             apps.push(id);
         }
     }
     apps
 }
 
+fn slot(item: &Item) -> Slot {
+    match item {
+        Item::Separator => Slot::Separator,
+        _ => Slot::Icon,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Frame {
+    orientation: Orientation,
+    depth: f32,
+}
+
+impl Frame {
+    fn place(&self, main: f32, cross: f32, main_length: f32, cross_length: f32) -> [f32; 4] {
+        match self.orientation {
+            Orientation::Bottom => [
+                main,
+                self.depth - cross - cross_length,
+                main_length,
+                cross_length,
+            ],
+            Orientation::Left => [cross, main, cross_length, main_length],
+            Orientation::Right => [
+                self.depth - cross - cross_length,
+                main,
+                cross_length,
+                main_length,
+            ],
+        }
+    }
+
+    fn main_of(&self, x: f64, y: f64) -> f32 {
+        match self.orientation {
+            Orientation::Bottom => x as f32,
+            _ => y as f32,
+        }
+    }
+
+    fn cross_of(&self, x: f64, y: f64) -> f32 {
+        match self.orientation {
+            Orientation::Bottom => self.depth - y as f32,
+            Orientation::Left => x as f32,
+            Orientation::Right => self.depth - x as f32,
+        }
+    }
+}
+
+fn whole([x, y, width, height]: [f32; 4]) -> [i32; 4] {
+    [
+        x.floor() as i32,
+        y.floor() as i32,
+        width.ceil() as i32,
+        height.ceil() as i32,
+    ]
+}
+
+#[derive(Clone, PartialEq)]
+struct Drag {
+    id: String,
+    from: (f64, f64),
+    at: (f32, f32),
+    moving: bool,
+}
+
 struct Dock {
-    kept: Vec<String>,
     toplevels: State<Vec<Toplevel>>,
     strip: StripHandle,
 }
 
 impl App for Dock {
     fn render(&self) -> impl IntoElement {
-        let toplevels = self.toplevels.read();
-        let running = toplevels.iter().map(|toplevel| toplevel.app_id.as_str());
-        let apps = shown_apps(&self.kept, running);
-        let minimized: Vec<Toplevel> = toplevels
-            .iter()
-            .filter(|toplevel| toplevel.minimized)
-            .cloned()
-            .collect();
-        let strip = self.strip.clone();
-        use_side_effect_with_deps(
-            &(apps.len(), minimized.clone()),
-            move |(apps, minimized)| {
-                strip.resize(size(apps + minimized.len()), &[separator(*apps)]);
-                for (index, toplevel) in minimized.iter().enumerate() {
-                    toplevel.set_slot(&strip.surface, slot(*apps, index));
+        let mut settings = use_state(Settings::load);
+        use_hook(|| {
+            spawn(async move {
+                if let Err(error) = follow_settings(settings).await {
+                    eprintln!("the Dock's settings are not followed: {error}");
                 }
-            },
+            })
+        });
+        let mut screen = use_state(|| (0.0f32, 0.0f32));
+        let mut pointer = use_state(|| None::<(f32, f32)>);
+        let mut magnify = use_state(|| Tween::at(0.0));
+        let mut reveal = use_state(|| Tween::at(1.0));
+        let mut drag = use_state(|| None::<Drag>);
+        let mut dropped = use_state(|| false);
+        let mut armed = use_state(|| false);
+        let menu_open = use_state(|| false);
+        let bounces = use_state(Bounces::default);
+        let now = Instant::now();
+
+        let current = settings.read().clone();
+        let toplevels = self.toplevels.read().clone();
+        bounces.read().settle(&toplevels, now);
+        let items = items(&current, &toplevels);
+        let slots: Vec<Slot> = items.iter().map(slot).collect();
+        let frame_size = *screen.read();
+        let main_length = match current.orientation {
+            Orientation::Bottom => frame_size.0,
+            _ => frame_size.1,
+        };
+        let icon = fitted_icon(current.tilesize, main_length, &slots);
+        let metrics = Metrics::new(icon);
+        let largesize = match current.magnification {
+            true => current.magnified_size().max(icon),
+            false => icon,
+        };
+        let depth = depth(&metrics, icon, largesize) as f32;
+        let frame = Frame {
+            orientation: current.orientation,
+            depth,
+        };
+        let hovering = pointer.read().is_some() && drag.read().is_none();
+        let shown_target =
+            !current.autohide || *armed.read() || *menu_open.read() || drag.read().is_some();
+        let hide_time = motion::hide_time(current.autohide_time_modifier);
+        motion::aim(&mut reveal, shown_target, now, hide_time);
+        let shown = reveal.read().value(now, hide_time);
+        motion::aim(
+            &mut magnify,
+            hovering && current.magnification,
+            now,
+            motion::MAGNIFY,
         );
+        let magnified = magnify.read().value(now, motion::MAGNIFY);
+        let pointer_main = (*pointer.read()).map(|(main, _)| main).filter(|_| hovering);
+        let mut placed = Vec::with_capacity(slots.len());
+        let (bar_start, bar_length) = layout(
+            &slots,
+            &metrics,
+            largesize,
+            main_length / 2.0,
+            pointer_main,
+            magnified,
+            &mut placed,
+        );
+        let slide = -(EDGE_GAP + metrics.thickness) * (1.0 - shown);
+        let animating = bounces.peek().active()
+            || reveal.read().moving(now, hide_time)
+            || magnify.read().moving(now, motion::MAGNIFY);
+        use_timeline(animating, FRAME);
+
+        let exclusive = match current.autohide {
+            true => 0,
+            false => (EDGE_GAP + metrics.thickness).round() as i32,
+        };
+        let strip = self.strip.clone();
+        let size = match current.orientation {
+            Orientation::Bottom => (0, depth as u32),
+            _ => (depth as u32, 0),
+        };
+        use_side_effect_with_deps(&(current.orientation, size, exclusive), {
+            let strip = strip.clone();
+            move |(orientation, size, exclusive)| {
+                strip.place(anchor(*orientation), *size, *exclusive)
+            }
+        });
+        let bar = frame.place(bar_start, EDGE_GAP + slide, bar_length, metrics.thickness);
+        let separators: Vec<[i32; 4]> = placed
+            .iter()
+            .zip(&slots)
+            .filter(|(_, slot)| **slot == Slot::Separator)
+            .map(|(placed, _)| {
+                let cross = EDGE_GAP + slide + (metrics.thickness - metrics.separator_length) / 2.0;
+                whole(frame.place(
+                    placed.center().floor(),
+                    cross,
+                    1.0,
+                    metrics.separator_length,
+                ))
+            })
+            .collect();
+        let reach = match (shown > 0.0, hovering) {
+            (false, _) => motion::REVEAL_STRIP,
+            (true, true) => EDGE_GAP + metrics.thickness + largesize - icon,
+            (true, false) => EDGE_GAP + metrics.thickness,
+        };
+        let input = match (*menu_open.read(), drag.read().is_some()) {
+            (true, _) => [0; 4],
+            (false, true) => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
+            (false, false) => whole(frame.place(bar_start, 0.0, bar_length, reach)),
+        };
+        let shape = (
+            metrics.radius.round() as u32,
+            whole(bar),
+            separators.clone(),
+            input,
+        );
+        use_side_effect_with_deps(&shape, move |(radius, bar, separators, input)| {
+            strip.shape(*radius, *bar, separators, *input)
+        });
+        let rest_placed = {
+            let mut rest = Vec::with_capacity(slots.len());
+            layout(
+                &slots,
+                &metrics,
+                icon,
+                main_length / 2.0,
+                None,
+                0.0,
+                &mut rest,
+            );
+            rest
+        };
+        set_minimize_targets(
+            &items,
+            &rest_placed,
+            &metrics,
+            &frame,
+            &toplevels,
+            &self.strip,
+            &current,
+        );
+
         let resolved = resolved();
         let palette = resolved.shell;
         let separator_fill = match resolved.reduce_transparency {
             true => ctdesign::Rgba::TRANSPARENT,
             false => palette.tile,
         };
-        let tiles = apps.into_iter().map(|id| {
-            AppTile {
-                id: id.to_owned(),
-                toplevels: self.toplevels,
-                strip: self.strip.clone(),
+        let dragged = drag.read().clone().filter(|drag| drag.moving);
+        let order = reordered(&items, &rest_placed, dragged.as_ref(), &frame);
+        let hovered = pointer_main.and_then(|main| slot_at(&placed, main));
+        let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
+        for (index, item) in order.iter().enumerate() {
+            let at = placed[index];
+            match item {
+                Item::Separator => {
+                    let cross =
+                        EDGE_GAP + slide + (metrics.thickness - metrics.separator_length) / 2.0;
+                    let [x, y, width, height] =
+                        frame.place(at.center().floor(), cross, 1.0, metrics.separator_length);
+                    children.push(
+                        rect()
+                            .position(Position::new_absolute().left(x).top(y))
+                            .width(Size::px(width))
+                            .height(Size::px(height))
+                            .background(color(separator_fill))
+                            .into(),
+                    );
+                }
+                item => {
+                    let lift = match item {
+                        Item::App(id) if current.launchanim => {
+                            bounces.peek().lift(id, now) * DOCK_BOUNCE_HEIGHT * icon
+                        }
+                        _ => 0.0,
+                    };
+                    let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot;
+                    let running = match item {
+                        Item::App(id) => {
+                            id == FUSHI || toplevels.iter().any(|toplevel| &toplevel.app_id == id)
+                        }
+                        _ => false,
+                    };
+                    let (main, cross) = match (&dragged, item) {
+                        (Some(drag), Item::App(id)) if &drag.id == id => (
+                            drag.at.0 - at.size / 2.0,
+                            (drag.at.1 - at.size / 2.0).max(base),
+                        ),
+                        _ => (at.center() - at.size / 2.0, base + lift),
+                    };
+                    let [x, y, width, height] = frame.place(main, cross, at.size, at.size);
+                    children.push(
+                        Tile {
+                            item: (*item).clone(),
+                            size: at.size,
+                            origin: (x, y),
+                            extent: (width, height),
+                            toplevels: self.toplevels,
+                            strip: self.strip.clone(),
+                            settings,
+                            bounces,
+                            drag,
+                            dropped,
+                            menu_open,
+                        }
+                        .into_element(),
+                    );
+                    if running && current.show_process_indicators {
+                        let dot_cross =
+                            EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 - metrics.dot;
+                        let [x, y, ..] = frame.place(
+                            at.center() - metrics.dot / 2.0,
+                            dot_cross.max(EDGE_GAP + slide + 2.0),
+                            metrics.dot,
+                            metrics.dot,
+                        );
+                        children.push(
+                            rect()
+                                .position(Position::new_absolute().left(x).top(y))
+                                .width(Size::px(metrics.dot))
+                                .height(Size::px(metrics.dot))
+                                .corner_radius(metrics.dot / 2.0)
+                                .background(color(palette.text))
+                                .into(),
+                        );
+                    }
+                }
             }
-            .into_element()
-        });
+        }
+        if let Some(index) = hovered.filter(|_| !*menu_open.read())
+            && let Some(name) = label_of(order[index])
+        {
+            let at = placed[index];
+            let lift =
+                EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot + at.size + 6.0;
+            children.push(label(
+                name,
+                &frame,
+                at.center(),
+                lift,
+                palette.dock,
+                palette.text,
+            ));
+        }
+
         rect()
             .a11y_role(AccessibilityRole::Toolbar)
+            .a11y_alt(tr!("dock"))
             .width(Size::fill())
-            .height(Size::px(HEIGHT))
-            .padding(Gaps::new_symmetric(0.0, END_PADDING))
-            .corner_radius(continuous_corner(RADIUS))
-            .background(color(palette.dock))
-            .direction(Direction::Horizontal)
-            .cross_align(Alignment::Center)
-            .children(tiles)
-            .child(
-                rect()
-                    .width(Size::px(SEPARATOR_SLOT))
-                    .height(Size::fill())
-                    .center()
-                    .child(
-                        rect()
-                            .width(Size::px(1.0))
-                            .height(Size::px(SEPARATOR_LENGTH))
-                            .background(color(separator_fill)),
-                    ),
-            )
-            .children(minimized.into_iter().map(|toplevel| {
-                MinimizedTile {
-                    title: toplevel.title(),
-                    toplevel,
-                    strip: self.strip.clone(),
+            .height(Size::fill())
+            .on_sized(move |event: Event<SizedEventData>| {
+                let area = event.area;
+                screen.set_if_modified((area.width(), area.height()));
+            })
+            .on_mouse_move(move |event: Event<MouseEventData>| {
+                let location = event.element_location;
+                let main = frame.main_of(location.x, location.y);
+                let cross = frame.cross_of(location.x, location.y);
+                pointer.set_if_modified(Some((main, cross)));
+                if !*armed.peek() {
+                    let delay = Duration::from_secs_f32(settings.peek().autohide_delay);
+                    Timers::get().after(delay, move || {
+                        let mut armed = armed;
+                        if pointer.peek().is_some() {
+                            armed.set(true);
+                        }
+                    });
                 }
-                .into_element()
-            }))
-            .child(TrashTile)
+            })
+            .on_pointer_leave(move |_| {
+                if drag.peek().is_none() {
+                    pointer.set(None);
+                    armed.set(false);
+                }
+            })
+            .on_global_pointer_move(move |event: Event<PointerEventData>| {
+                let location = event.global_location();
+                let Some(mut moving) = drag.peek().clone() else {
+                    return;
+                };
+                let at = (
+                    frame.main_of(location.x, location.y),
+                    frame.cross_of(location.x, location.y),
+                );
+                let travelled = (location.x - moving.from.0).hypot(location.y - moving.from.1);
+                moving.moving |= travelled as f32 > DRAG_START;
+                moving.at = at;
+                drag.set(Some(moving));
+            })
+            .on_global_pointer_up(move |_| {
+                let Some(ended) = drag.peek().clone() else {
+                    return;
+                };
+                drag.set(None);
+                dropped.set(ended.moving);
+                if ended.moving {
+                    drop_app(
+                        &ended,
+                        &settings.peek(),
+                        &items,
+                        &rest_placed,
+                        &frame,
+                        &metrics,
+                    );
+                    settings.set(Settings::load());
+                }
+                pointer.set(None);
+            })
+            .children(children)
+    }
+}
+
+fn reordered<'a>(
+    items: &'a [Item],
+    rest: &[Placed],
+    drag: Option<&Drag>,
+    frame: &Frame,
+) -> Vec<&'a Item> {
+    let mut order: Vec<&Item> = items.iter().collect();
+    let Some(drag) = drag else {
+        return order;
+    };
+    let kept = items
+        .iter()
+        .take_while(|item| matches!(item, Item::App(_)))
+        .count();
+    let Some(from) = order[..kept]
+        .iter()
+        .position(|item| matches!(item, Item::App(id) if *id == drag.id))
+    else {
+        return order;
+    };
+    let outside = drag.at.1 > frame.depth;
+    let to = slot_at(rest, drag.at.0).unwrap_or(from).min(kept - 1);
+    if !outside {
+        let moved = order.remove(from);
+        order.insert(to, moved);
+    }
+    order
+}
+
+fn drop_app(
+    drag: &Drag,
+    settings: &Settings,
+    items: &[Item],
+    rest: &[Placed],
+    frame: &Frame,
+    metrics: &Metrics,
+) {
+    let mut kept = settings.persistent_apps.clone();
+    let Some(from) = kept.iter().position(|id| *id == drag.id) else {
+        return;
+    };
+    let removed = drag.at.1 > EDGE_GAP + metrics.thickness * 2.0;
+    match removed {
+        true if drag.id == FUSHI => return,
+        true => {
+            kept.remove(from);
+        }
+        false => {
+            let order = reordered(items, rest, Some(drag), frame);
+            kept = order
+                .iter()
+                .filter_map(|item| match item {
+                    Item::App(id) if kept.contains(id) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect();
+        }
+    }
+    if let Err(error) = Settings::store("persistent-apps", kept) {
+        eprintln!("the Dock's order is not saved: {error}");
+    }
+}
+
+fn set_minimize_targets(
+    items: &[Item],
+    rest: &[Placed],
+    metrics: &Metrics,
+    frame: &Frame,
+    toplevels: &[Toplevel],
+    strip: &StripHandle,
+    settings: &Settings,
+) {
+    let base = EDGE_GAP + (metrics.thickness - metrics.icon) / 2.0 + metrics.dot;
+    for (item, at) in items.iter().zip(rest) {
+        let rect = whole(frame.place(
+            at.center() - metrics.icon / 2.0,
+            base,
+            metrics.icon,
+            metrics.icon,
+        ));
+        match item {
+            Item::Minimized(toplevel) => toplevel.set_slot(&strip.surface, rect),
+            Item::App(id) if settings.minimize_to_application => toplevels
+                .iter()
+                .filter(|toplevel| &toplevel.app_id == id)
+                .for_each(|toplevel| toplevel.set_slot(&strip.surface, rect)),
+            _ => {}
+        }
+    }
+}
+
+fn label_of(item: &Item) -> Option<String> {
+    match item {
+        Item::App(id) => Some(DesktopApp::find(id).map_or_else(|| id.clone(), |app| app.name)),
+        Item::Minimized(toplevel) => Some(toplevel.title()),
+        Item::Trash => Some(tr!("trash").to_owned()),
+        Item::Separator => None,
+    }
+}
+
+fn label(
+    name: String,
+    frame: &Frame,
+    main: f32,
+    cross: f32,
+    fill: ctdesign::Rgba,
+    ink: ctdesign::Rgba,
+) -> Element {
+    let capsule = rect()
+        .padding((4.0, 10.0))
+        .corner_radius(continuous_corner(DOCK_LABEL_RADIUS))
+        .background(color(fill))
+        .child(text(name, BODY, ink));
+    let (x, y, width, height, align) = match frame.orientation {
+        Orientation::Bottom => {
+            let [x, y, width, height] =
+                frame.place(main - LABEL_BOX / 2.0, cross, LABEL_BOX, LABEL_SPACE - 8.0);
+            (x, y, width, height, Alignment::End)
+        }
+        _ => {
+            let [x, y, width, height] =
+                frame.place(main - LABEL_SPACE / 2.0, cross, LABEL_SPACE, LABEL_BOX);
+            (x, y, width, height, Alignment::Start)
+        }
+    };
+    rect()
+        .position(Position::new_absolute().left(x).top(y))
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .main_align(align)
+        .cross_align(Alignment::Center)
+        .child(capsule)
+        .into()
+}
+
+async fn follow_settings(mut settings: State<Settings>) -> io::Result<()> {
+    let mut watch = AppearanceWatch::new()?;
+    let changes = Async::new(watch.as_fd().try_clone_to_owned()?)?;
+    loop {
+        changes.readable().await?;
+        let events = watch.drain()?;
+        if events
+            .iter()
+            .any(|event| matches!(event, AppearanceEvent::Defaults(_)))
+        {
+            settings.set_if_modified(Settings::load());
+        }
     }
 }
 
 #[derive(PartialEq)]
-struct AppTile {
-    id: String,
+struct Tile {
+    item: Item,
+    size: f32,
+    origin: (f32, f32),
+    extent: (f32, f32),
     toplevels: State<Vec<Toplevel>>,
     strip: StripHandle,
+    settings: State<Settings>,
+    bounces: State<Bounces>,
+    drag: State<Option<Drag>>,
+    dropped: State<bool>,
+    menu_open: State<bool>,
 }
 
-impl Component for AppTile {
+impl Component for Tile {
     fn render(&self) -> impl IntoElement {
-        let (app, icon) = use_hook(|| {
-            let app = DesktopApp::find(&self.id);
-            let icon = app.as_ref().and_then(|app| {
-                app.icon_document()
-                    .or_else(|| app.icon())
-                    .map(Image::contents_of_file)
-            });
-            (Rc::new(app), icon)
+        let item = self.item.clone();
+        let icon = use_hook({
+            let item = item.clone();
+            move || Rc::new(icon_of(&item))
         });
-        let name = app
-            .as_ref()
-            .as_ref()
-            .map_or(&self.id, |app| &app.name)
-            .clone();
-        let icon = match icon {
-            Some(icon) => icon.size(ICON).app_icon(),
-            None => Image::system(Symbol::QuestionMark).size(ICON / 2.0),
-        };
-        let running = self.id == FUSHI
-            || self
-                .toplevels
-                .read()
-                .iter()
-                .any(|toplevel| toplevel.app_id == self.id);
-        let (id, toplevels, seat) = (self.id.clone(), self.toplevels, self.strip.seat.clone());
-        tile(name, icon, running).on_press(move |_| {
-            let toplevels = toplevels.peek();
-            let latest = toplevels
-                .iter()
-                .filter(|toplevel| toplevel.app_id == id)
-                .max_by_key(|toplevel| toplevel.last_active);
-            match (latest, app.as_ref()) {
-                (Some(toplevel), _) => toplevel.activate(&seat),
-                (None, Some(app)) => app.open(&[]),
-                (None, None) => {}
-            }
-        })
-    }
-
-    fn render_key(&self) -> DiffKey {
-        DiffKey::from(&self.id)
-    }
-}
-
-#[derive(PartialEq)]
-struct MinimizedTile {
-    title: String,
-    toplevel: Toplevel,
-    strip: StripHandle,
-}
-
-impl Component for MinimizedTile {
-    fn render(&self) -> impl IntoElement {
-        let picture = rect().width(Size::px(ICON)).height(Size::px(ICON));
-        let (toplevel, seat) = (self.toplevel.clone(), self.strip.seat.clone());
-        tile(self.title.clone(), picture, false).on_press(move |_| toplevel.activate(&seat))
-    }
-}
-
-#[derive(PartialEq)]
-struct TrashTile;
-
-impl Component for TrashTile {
-    fn render(&self) -> impl IntoElement {
-        let trash = trash_directory();
-        let full = use_state(|| trash.as_deref().is_some_and(has_items));
-        let icons =
-            use_hook(|| Rc::new([themed_icon("user-trash"), themed_icon("user-trash-full")]));
+        let full = use_state(|| trash_directory().as_deref().is_some_and(has_items));
         use_hook(|| {
-            if let Some(trash) = trash.clone() {
+            if let (Item::Trash, Some(trash)) = (&self.item, trash_directory()) {
                 spawn(async move {
                     if let Err(error) = follow_trash(trash, full).await {
                         eprintln!("the Trash is not followed: {error}");
@@ -239,17 +692,101 @@ impl Component for TrashTile {
                 });
             }
         });
-        let icon = match &icons[*full.read() as usize] {
-            Some(path) => Image::contents_of_file(path).size(ICON),
-            None => Image::system(Symbol::Trash)
-                .size(ICON / 2.0)
-                .color(resolved().shell.text),
+        let picture: Element = match (&item, icon.as_ref()) {
+            (Item::Trash, _) => trash_icon(*full.read(), self.size),
+            (_, Some(icon)) => Image::contents_of_file(icon)
+                .size(self.size)
+                .app_icon()
+                .into(),
+            (Item::Minimized(_), None) => rect()
+                .width(Size::px(self.size))
+                .height(Size::px(self.size))
+                .into(),
+            (_, None) => Image::system(Symbol::QuestionMark)
+                .size(self.size / 2.0)
+                .into(),
         };
-        tile(tr!("trash").to_owned(), icon, false).on_press(move |_| {
-            if let Some((fushi, trash)) = DesktopApp::find(FUSHI).zip(trash.clone()) {
-                fushi.open(&[trash]);
-            }
-        })
+        let mut area = use_state(torin::prelude::Area::default);
+        let name = label_of(&item).unwrap_or_default();
+        let (toplevels, seat) = (self.toplevels, self.strip.seat.clone());
+        let (settings, bounces, mut drag, menu_open) =
+            (self.settings, self.bounces, self.drag, self.menu_open);
+        let dropped = self.dropped;
+        let pressed = item.clone();
+        let strip = self.strip.clone();
+        rect()
+            .a11y_role(AccessibilityRole::Button)
+            .a11y_alt(name)
+            .position(
+                Position::new_absolute()
+                    .left(self.origin.0)
+                    .top(self.origin.1),
+            )
+            .width(Size::px(self.extent.0))
+            .height(Size::px(self.extent.1))
+            .center()
+            .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
+            .on_pointer_down(move |event: Event<PointerEventData>| {
+                let PointerEventData::Mouse(mouse) = &*event else {
+                    return;
+                };
+                match (mouse.button, &item) {
+                    (Some(MouseButton::Right), _) => {
+                        menu::pop_up(&item, *area.peek(), toplevels, strip.clone(), menu_open)
+                    }
+                    (Some(MouseButton::Left), Item::App(id)) => {
+                        let location = mouse.global_location;
+                        drag.set(Some(Drag {
+                            id: id.clone(),
+                            from: (location.x, location.y),
+                            at: (0.0, 0.0),
+                            moving: false,
+                        }));
+                    }
+                    _ => {}
+                }
+            })
+            .on_press(move |_| {
+                if !*dropped.peek() {
+                    menu::open_item(
+                        &pressed,
+                        &toplevels.peek(),
+                        &seat,
+                        &settings.peek(),
+                        bounces,
+                    );
+                }
+            })
+            .child(picture)
+    }
+
+    fn render_key(&self) -> DiffKey {
+        match &self.item {
+            Item::App(id) => DiffKey::from(id),
+            Item::Minimized(toplevel) => DiffKey::from(&toplevel.title()),
+            Item::Trash => DiffKey::from(&"trash".to_owned()),
+            Item::Separator => DiffKey::from(&"separator".to_owned()),
+        }
+    }
+}
+
+fn icon_of(item: &Item) -> Option<PathBuf> {
+    match item {
+        Item::App(id) => {
+            DesktopApp::find(id).and_then(|app| app.icon_document().or_else(|| app.icon()))
+        }
+        Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id).and_then(|app| app.icon()),
+        _ => None,
+    }
+}
+
+fn trash_icon(full: bool, size: f32) -> Element {
+    match themed_icon(["user-trash", "user-trash-full"][usize::from(full)]) {
+        Some(path) => Image::contents_of_file(path).size(size).into(),
+        None => Image::system(Symbol::Trash)
+            .size(size / 2.0)
+            .color(resolved().shell.text)
+            .into(),
     }
 }
 
@@ -264,43 +801,18 @@ async fn follow_trash(trash: PathBuf, mut full: State<bool>) -> io::Result<()> {
     }
 }
 
-fn tile(name: String, icon: impl IntoElement, running: bool) -> Rect {
-    let dot = rect()
-        .width(Size::px(DOT))
-        .height(Size::px(DOT))
-        .corner_radius(DOT / 2.0);
-    rect()
-        .a11y_role(AccessibilityRole::Button)
-        .a11y_alt(name.clone())
-        .width(Size::px(TILE))
-        .height(Size::fill())
-        .cross_align(Alignment::Center)
-        .child(
-            rect()
-                .width(Size::fill())
-                .height(Size::px(HEIGHT - 2.0 * DOT))
-                .center()
-                .child(icon),
-        )
-        .child(if running {
-            dot.background(color(resolved().shell.text))
-        } else {
-            dot
-        })
-        .help(name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn kept_apps_keep_their_place_and_each_other_running_app_follows_once() {
+    fn kept_apps_keep_their_place_and_each_other_running_or_recent_app_follows_once() {
         let kept = ["files".to_owned(), "terminal".to_owned()];
         let running = ["mail", "terminal", "", "mail"];
+        let recent = ["notes", "mail"];
         assert_eq!(
-            shown_apps(&kept, running.into_iter()),
-            ["files", "terminal", "mail"]
+            shown_apps(&kept, running.into_iter(), recent.into_iter()),
+            ["mail", "notes"]
         );
     }
 }

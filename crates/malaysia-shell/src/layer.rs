@@ -51,6 +51,7 @@ pub struct StripHandle {
     pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
     no_input: WlRegion,
+    input: WlRegion,
 }
 
 impl StripHandle {
@@ -61,6 +62,24 @@ impl StripHandle {
             let rects = std::iter::once(&rect).chain(marks).flatten();
             plate.set_shape(*radius, rects.flat_map(|edge| edge.to_ne_bytes()).collect());
         }
+        self.surface.commit();
+    }
+
+    pub fn place(&self, anchor: Anchor, (width, height): (u32, u32), exclusive_zone: i32) {
+        self.layer.set_anchor(anchor);
+        self.layer.set_size(width, height);
+        self.layer.set_exclusive_zone(exclusive_zone);
+    }
+
+    pub fn shape(&self, radius: u32, plate: [i32; 4], marks: &[[i32; 4]], input: [i32; 4]) {
+        if let Some((effect, ..)) = &self.plate {
+            let rects = std::iter::once(&plate).chain(marks).flatten();
+            effect.set_shape(radius, rects.flat_map(|edge| edge.to_ne_bytes()).collect());
+        }
+        let [x, y, width, height] = input;
+        self.input.subtract(0, 0, i32::MAX, i32::MAX);
+        self.input.add(x, y, width, height);
+        self.surface.set_input_region(Some(&self.input));
         self.surface.commit();
     }
 
@@ -147,6 +166,8 @@ pub fn run(
     });
     let no_input =
         Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
+    let input =
+        Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
     let handle = StripHandle {
         seat,
         arrange: globals.bind(&qh, 1..=1, Shell).ok(),
@@ -154,6 +175,7 @@ pub fn run(
         surface: surface.clone(),
         plate,
         no_input: no_input.wl_region().clone(),
+        input: input.wl_region().clone(),
     };
     handle.resize(strip.size, &[]);
     let app = AppInstance::new(
@@ -169,6 +191,7 @@ pub fn run(
         layer,
         surface: surface.clone(),
         _no_input: no_input,
+        _input: input,
     };
     let window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
     rt.surfaces.push(window);
@@ -180,6 +203,7 @@ struct LayerRole {
     layer: ZwlrLayerSurfaceV1,
     surface: WlSurface,
     _no_input: Region,
+    _input: Region,
 }
 
 impl Drop for LayerRole {
