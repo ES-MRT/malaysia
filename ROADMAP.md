@@ -383,7 +383,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   global ⌃⌘Q and ⇧⌘Q. Lock Screen asks logind, and no locker answers its
   `Lock` signal yet. Restart, Shut Down and Log Out do not ask apps to quit
   first, and their alert dims the screen, unlike macOS. About This
-  Computer has no More Info… and reads no processor name on ARM; Recent Items
+  Computer has no More Info…, no model year, no window shadow, cannot be
+  dragged, and names an Apple core only up to M2; Recent Items
   lists only the apps Haibara opened. A menu opened with Option held starts unswapped until
   the next Option event (BarrierKit). Fushi is not started again if it fails
   before it owns its name. Icons sent by name are ignored, nothing limits what

@@ -30,6 +30,7 @@ about-this-computer = Este equipo
 about-screen-size = { $inches } pulgadas
 about-processor = Procesador
 about-memory = Memoria
+about-startup-disk = Disco de arranque
 about-gigabytes = { $size } GB
 about-serial-number = Número de serie
 about-unknown = Desconocido

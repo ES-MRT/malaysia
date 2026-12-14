@@ -7,7 +7,9 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::State;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
-use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::LimitlessVisualEffectV1;
+use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::{
+    LimitlessVisualEffectV1, Material,
+};
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::{
     self, LimitlessExpansionV1,
 };
@@ -92,6 +94,12 @@ impl StripHandle {
             let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
             plate.set_shape(radius, edges.collect());
             plate.set_opacity(f64::from(opacity));
+        }
+    }
+
+    pub fn material(&self, material: Material) {
+        if let Some((plate, ..)) = &self.plate {
+            plate.set_material(material);
         }
     }
 
