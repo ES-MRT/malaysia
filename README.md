@@ -191,11 +191,14 @@ hand. A missing file or key takes its default.
 
 ### Keys and gestures
 
-Super stands in for macOS's fn, and Alt for Command.
+Window keys put Super where macOS has fn and Alt where it has Command.
+Super+Space and Super+M follow the key's place instead: on a Mac keyboard
+Super is the Command key, so they are ⌘Space and ⌘M.
 
 | Input | Action |
 |---|---|
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
+| Super+Space | Open or close Haibara, also over Expansion. |
 | Ctrl+Up, Mission Control key | Open or close Expansion. |
 | Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Expansion, close it. |
 | Escape | Close Expansion or App Exposé; cancel a drag. |
