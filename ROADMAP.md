@@ -213,7 +213,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The strip: blur works on an eighth-size copy that needs OpenGL ES 3; without
   it the strip is a flat veil. Twenty Ctrl+arrow slides cost 2.5 s of CPU
   instead of 1.8 (debug, nested). Only the dark material is measured. A dragged
-  window is drawn above it. More Spaces than fit run off both sides. Every
+  window is drawn above it. When more Spaces than fit, the thumbnails shrink
+  until the row clears "+"; macOS's sizes for a long row are not measured. Every
   client draws at full rate while thumbnails show. With no wallpaper the strip
   and an empty thumbnail are 8 levels apart. The strip does not grow when the
   pointer is already at the top as Expansion opens, until it moves.

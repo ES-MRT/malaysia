@@ -233,8 +233,8 @@ impl Strip {
         };
         let docking = peek.is_some();
         let others = count - usize::from(docking);
-        let (first, slot, _) = row(others, gap, output);
-        let mut thumbnail = entering(peek.unwrap_or_default(), output);
+        let (first, slot, width) = row(others, gap, output);
+        let mut thumbnail = entering(peek.unwrap_or_default(), width, output);
         thumbnail.loc.x = match peek {
             Some(_) if index == at => {
                 let docked = row(others, 1.0, output).0 + at as f64 * slot;
@@ -249,11 +249,16 @@ impl Strip {
         thumbnail
     }
 
-    pub fn preview(&self, output: Size<f64, Logical>) -> Option<Rectangle<f64, Logical>> {
+    pub fn preview(
+        &self,
+        count: usize,
+        output: Size<f64, Logical>,
+    ) -> Option<Rectangle<f64, Logical>> {
+        let width = row(count, 0.0, output).2;
         self.opening
             .as_ref()
             .filter(|opening| matches!(opening.stage, Stage::Preview))
-            .map(|opening| entering(opening.progress.value, output))
+            .map(|opening| entering(opening.progress.value, width, output))
     }
 
     pub fn moved(
@@ -293,17 +298,19 @@ impl Strip {
 }
 
 fn row(others: usize, presence: f64, output: Size<f64, Logical>) -> (f64, f64, f64) {
-    let width = output.w * thumbnail_factor(output);
+    let slots = (others as f64 + presence).max(1.0);
+    let room = output.w - 2.0 * (ADD_INSET + ADD_SIZE / 2.0 + THUMBNAIL_GAP);
+    let fitting = (room - (slots - 1.0) * THUMBNAIL_GAP) / slots;
+    let width = (output.w * thumbnail_factor(output)).min(fitting).max(1.0);
     let slot = width + THUMBNAIL_GAP;
     let row = others as f64 * slot - THUMBNAIL_GAP + presence * slot;
     ((output.w - row) / 2.0, slot, width)
 }
 
-fn entering(peek: f64, output: Size<f64, Logical>) -> Rectangle<f64, Logical> {
-    let width = output.w * thumbnail_factor(output);
+fn entering(peek: f64, width: f64, output: Size<f64, Logical>) -> Rectangle<f64, Logical> {
     Rectangle::new(
         Point::from((output.w - peek * width / 2.0, THUMBNAIL_TOP)),
-        Size::from((width, THUMBNAIL_HEIGHT)),
+        Size::from((width, width * output.h / output.w)),
     )
 }
 
@@ -511,11 +518,11 @@ mod tests {
         let near_edge = Point::from((2500.0, 60.0));
         let mut strip = grown();
         strip.hover(near_edge, 16, false, display(), Duration::ZERO);
-        assert!(strip.opening.is_none() && strip.preview(display()).is_none());
+        assert!(strip.opening.is_none() && strip.preview(3, display()).is_none());
         strip.hover(near_edge, 3, true, display(), Duration::ZERO);
-        assert_eq!(strip.preview(display()), Some(edge_rect(0.0)));
+        assert_eq!(strip.preview(3, display()), Some(edge_rect(0.0)));
         while strip.advance(Duration::from_secs(1), LONGER_SIDE) {}
-        assert_eq!(strip.preview(display()), Some(edge_rect(1.0)));
+        assert_eq!(strip.preview(3, display()), Some(edge_rect(1.0)));
         for index in 0..3 {
             assert_eq!(
                 strip.thumbnail(index, 3, display()),
@@ -620,16 +627,20 @@ mod tests {
     }
 
     #[test]
-    fn on_a_display_too_narrow_for_its_row_the_thumbnails_still_do_not_overlap() {
+    fn sixteen_desktops_on_a_narrow_display_shrink_to_a_row_clear_of_the_plus_with_whole_gaps() {
         let narrow = Size::from((800.0, 600.0));
-        let strip = Strip::default();
+        let strip = grown();
         let first = strip.thumbnail(0, 16, narrow);
         let last = strip.thumbnail(15, 16, narrow);
-        assert!(first.loc.x < 0.0 && last.loc.x + last.size.w > narrow.w);
+        let plus_left = add_centre(1.0, narrow).x - ADD_SIZE / 2.0;
+        assert!(first.loc.x > narrow.w - plus_left && last.loc.x + last.size.w < plus_left);
+        assert!((first.size.w / first.size.h - narrow.w / narrow.h).abs() < 1e-9);
         for index in 1..16 {
             let left = strip.thumbnail(index - 1, 16, narrow);
             let right = strip.thumbnail(index, 16, narrow);
-            assert_eq!(right.loc.x - (left.loc.x + left.size.w), 32.0);
+            assert!((right.loc.x - (left.loc.x + left.size.w) - THUMBNAIL_GAP).abs() < 1e-9);
         }
+        let on_plus = add_centre(1.0, narrow);
+        assert_eq!(strip.hit(on_plus, 16, narrow), Some(Hit::Add));
     }
 }

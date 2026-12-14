@@ -449,7 +449,7 @@ fn push_strip(
     let add = (add_centre(strip.growth.value, output) + shift).to_physical(scale);
     let pill = (!strip.grown).then(|| on_screen(pill(row.current, count, output)));
     effects.push_strip_marks(add, pill, scale, frame);
-    if let Some(preview) = strip.preview(output) {
+    if let Some(preview) = strip.preview(count, output) {
         let whole = on_screen(preview);
         if let Some(clip) = whole.intersection(bar) {
             let factor = preview.size.h / output.h;
