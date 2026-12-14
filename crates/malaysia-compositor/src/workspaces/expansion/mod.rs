@@ -61,6 +61,9 @@ pub struct Expansion {
     pub flight: Option<Flight>,
     pub ghost: Option<Ghost>,
     work: Rectangle<i32, Logical>,
+    pub revealed: bool,
+    reveal: Spring,
+    screen: Rectangle<i32, Logical>,
 }
 
 pub struct Dragged {
@@ -98,6 +101,30 @@ pub struct Ghost {
     pub side: Direction,
     since: Duration,
     pub opacity: f64,
+}
+
+fn pushed_out(
+    frame: Rectangle<i32, Logical>,
+    screen: Rectangle<i32, Logical>,
+) -> Point<f64, Logical> {
+    let (frame, screen) = (frame.to_f64(), screen.to_f64());
+    let centre = |area: Rectangle<f64, Logical>| area.loc + area.size.to_point().downscale(2.0);
+    let off = centre(frame) - centre(screen);
+    if off.x.abs() * screen.size.h >= off.y.abs() * screen.size.w {
+        let x = if off.x >= 0.0 {
+            screen.loc.x + screen.size.w - frame.loc.x
+        } else {
+            screen.loc.x - frame.loc.x - frame.size.w
+        };
+        Point::from((x, 0.0))
+    } else {
+        let y = if off.y >= 0.0 {
+            screen.loc.y + screen.size.h - frame.loc.y
+        } else {
+            screen.loc.y - frame.loc.y - frame.size.h
+        };
+        Point::from((0.0, y))
+    }
 }
 
 fn holding(
@@ -186,6 +213,19 @@ fn laid_out<'a>(
 
 impl Expansion {
     pub fn drawn(
+        &self,
+        window: &Window,
+        frame: Rectangle<i32, Logical>,
+    ) -> (Point<f64, Logical>, f64) {
+        let (loc, scale) = self.spread(window, frame);
+        if self.reveal.value == 0.0 {
+            return (loc, scale);
+        }
+        let pushed = pushed_out(frame, self.screen).upscale(self.reveal.value);
+        (loc + pushed, scale)
+    }
+
+    fn spread(
         &self,
         window: &Window,
         frame: Rectangle<i32, Logical>,
@@ -473,6 +513,11 @@ impl State {
                 expansion.previewed = None;
             }
         }
+        let revealed = f64::from(expansion.revealed);
+        let revealing = expansion
+            .reveal
+            .advance(OMEGA, DAMPING, revealed, now, longest_side);
+        self.needs_redraw |= revealing == Some(true);
         let target = f64::from(expansion.open);
         let (omega, damping) = expansion.strip_spring();
         let strip_in = expansion
@@ -646,7 +691,36 @@ impl State {
         }
     }
 
+    pub fn toggle_reveal(&mut self) {
+        let Some(screen) = self.output_geometry().filter(|_| !self.expansion.open) else {
+            return;
+        };
+        self.expansion.screen = screen;
+        self.dismiss_popups();
+        self.set_revealed(!self.expansion.revealed);
+    }
+
+    pub fn set_revealed(&mut self, revealed: bool) {
+        let expansion = &mut self.expansion;
+        if expansion.revealed == revealed {
+            return;
+        }
+        let now = self.start_time.elapsed();
+        let was = f64::from(expansion.revealed);
+        let (from, velocity) = expansion.reveal.at(OMEGA, DAMPING, was, now);
+        expansion.revealed = revealed;
+        expansion.reveal.motion = Some(Motion::new(from, velocity, now));
+        self.needs_redraw = true;
+        let serial = SERIAL_COUNTER.next_serial();
+        if revealed {
+            self.clear_focus(serial);
+        } else {
+            self.focus_top_window(serial);
+        }
+    }
+
     pub fn open_expansion(&mut self, app: Option<Window>, time: InputTime) {
+        self.set_revealed(false);
         self.expansion.app = app;
         let pointer = self.seat.get_pointer().unwrap();
         let serial = SERIAL_COUNTER.next_serial();
@@ -1149,6 +1223,18 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn show_desktop_pushes_a_window_past_the_screen_edge_nearest_its_centre_along_the_display_shape()
+     {
+        let screen = Rectangle::new(Point::from((0, 0)), Size::from((1600, 1000)));
+        let at = |x, y| Rectangle::new(Point::from((x, y)), Size::from((400, 300)));
+        assert_eq!(pushed_out(at(1000, 350), screen), Point::from((600.0, 0.0)));
+        assert_eq!(pushed_out(at(100, 350), screen), Point::from((-500.0, 0.0)));
+        assert_eq!(pushed_out(at(600, 50), screen), Point::from((0.0, -350.0)));
+        assert_eq!(pushed_out(at(600, 650), screen), Point::from((0.0, 350.0)));
+        assert_eq!(pushed_out(at(1100, 600), screen), Point::from((500.0, 0.0)));
+    }
 
     #[test]
     fn a_held_window_shrinks_linearly_with_the_pointers_rise_to_the_floor_at_the_strips_bottom_and_never_past_its_start_scale()

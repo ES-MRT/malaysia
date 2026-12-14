@@ -191,8 +191,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Expansion
 
 - Missing: hot corner, four-finger and pinch gestures, Spaces ordered by
-  recent use, Show Desktop, Option to show every close button, several
-  displays, and shadows, corners and frame lines of the windows in thumbnails.
+  recent use, Option to show every close button, several displays, and
+  shadows, corners and frame lines of the windows in thumbnails.
+- Show Desktop (Super+F11 or Alt and the Mission Control key, macOS's fn+F11
+  and Command+Mission Control) pushes each window past the display edge
+  nearest its centre with Expansion's spring; macOS leaves the windows' edges
+  in view and its motion is not measured. The keys again, a focused window,
+  a Space switch or Expansion bring them back; a click on the desktop does
+  not.
 - The Mission Control key is `XF86LaunchA`, what Linux reads from a Mac
   keyboard's F3; a plain F3 stays the app's.
 - The Dock stays shown in Expansion and App Exposé, as on macOS 27, and the
@@ -372,7 +378,6 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   measures are shell constants until `ctdesign` has them. New Fushi Window does
   nothing when Fushi has windows and none is focused (BarrierKit turns it into
   Activate).
-- Fushi's desktop: Show Desktop is missing.
 
 ### Search
 

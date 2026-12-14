@@ -47,6 +47,7 @@ impl State {
             .with_grab(|_, grab| !grab.is::<ClickGrab<State>>())
             .unwrap_or(false);
         if self.expansion.open
+            || self.expansion.revealed
             || dragging
             || pointer.current_focus().is_some()
             || self.shell_under(location).is_some()

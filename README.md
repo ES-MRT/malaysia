@@ -196,6 +196,7 @@ Super stands in for macOS's fn, and Alt for Command.
 | Ctrl+Alt+F | Enter or leave full screen. |
 | Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
 | Super+M | Minimize into the Dock. |
+| Super+F11, Alt+Mission Control key | Show Desktop: move every window off the display, or bring them back. |
 | Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
 | Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
 | Ctrl+Alt+Backspace | Quit. Only directly on a display. |

@@ -52,6 +52,7 @@ enum KeyAction {
     CancelDrag,
     CancelPick,
     ToggleSearch,
+    RevealDesktop,
 }
 
 fn key_action(
@@ -65,6 +66,7 @@ fn key_action(
     let control_alt = modifiers.ctrl && modifiers.alt && !modifiers.shift && !modifiers.logo;
     let control_shift_super = modifiers.ctrl && modifiers.shift && modifiers.logo && !modifiers.alt;
     let super_only = modifiers.logo && !modifiers.ctrl && !modifiers.alt && !modifiers.shift;
+    let alt_only = modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.logo;
     let unmodified = !modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
     match keysym.raw() {
         vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
@@ -86,6 +88,8 @@ fn key_action(
         _ if expansion_open => None,
         keysyms::KEY_Up if control_only => Some(KeyAction::OpenExpansion),
         keysyms::KEY_XF86LaunchA if unmodified => Some(KeyAction::OpenExpansion),
+        keysyms::KEY_XF86LaunchA if alt_only => Some(KeyAction::RevealDesktop),
+        keysyms::KEY_F11 if super_only => Some(KeyAction::RevealDesktop),
         keysyms::KEY_Down | keysyms::KEY_XF86LaunchA if control_only => {
             Some(KeyAction::OpenAppExpose)
         }
@@ -217,6 +221,7 @@ impl State {
                         pointer.unset_grab(self, serial, event.time());
                     }
                     Some(KeyAction::CancelPick) => self.finish_pick(false),
+                    Some(KeyAction::RevealDesktop) => self.toggle_reveal(),
                     Some(KeyAction::ToggleSearch) => _ = self.search.send(()),
                     None => {}
                 }
@@ -262,6 +267,7 @@ impl State {
                         Some(_) => {}
                         None => match self.desktops[self.current_desktop]
                             .element_under(pointer.current_location())
+                            .filter(|_| !self.expansion.revealed)
                             .map(|(window, origin)| {
                                 let point = pointer.current_location() - origin.to_f64();
                                 (window.clone(), window.part_at(point))
@@ -469,6 +475,7 @@ impl State {
     }
 
     pub fn focus_window(&mut self, window: &Window, serial: Serial) {
+        self.set_revealed(false);
         let panel = window.panel().unwrap_or(Panel::empty());
         let takes_focus = !panel.contains(Panel::KeyOnlyIfNeeded);
         if takes_focus {
@@ -568,6 +575,9 @@ impl State {
         }
         if self.expansion.open {
             return None;
+        }
+        if self.expansion.revealed {
+            return self.desktop_under(location, WindowSurfaceType::ALL);
         }
         if let Some(popup) = self.desktop_under(location, WindowSurfaceType::POPUP) {
             return Some(popup);
@@ -725,12 +735,29 @@ mod tests {
     }
 
     #[test]
-    fn the_mission_control_key_opens_and_closes_expansion_and_with_ctrl_opens_app_expose() {
+    fn the_mission_control_key_opens_expansion_with_ctrl_app_expose_and_with_alt_or_super_f11_shows_the_desktop()
+     {
         let ctrl = ModifiersState {
             ctrl: true,
             ..Default::default()
         };
         let mission_control = Keysym::new(keysyms::KEY_XF86LaunchA);
+        let alt = ModifiersState {
+            alt: true,
+            ..Default::default()
+        };
+        let fn_key = ModifiersState {
+            logo: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            key_action(&alt, mission_control, 0, false),
+            Some(KeyAction::RevealDesktop)
+        );
+        assert_eq!(
+            key_action(&fn_key, Keysym::new(keysyms::KEY_F11), 0, false),
+            Some(KeyAction::RevealDesktop)
+        );
         assert_eq!(
             key_action(&ModifiersState::default(), mission_control, 0, false),
             Some(KeyAction::OpenExpansion)
