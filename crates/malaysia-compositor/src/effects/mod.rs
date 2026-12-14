@@ -718,6 +718,14 @@ impl Effects {
                     let outset = blur::glass::outset(scale);
                     let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
+                    let mut look =
+                        blur::glass::look(self.dock_glass, self.dark, false, true, shorter, None);
+                    if dock && matches!(self.dock_glass, Style::Clear) {
+                        look[blur::glass::FACE] = [
+                            ctdesign::DOCK_GLASS_FACE_LIGHT,
+                            ctdesign::DOCK_GLASS_FACE_DARK,
+                        ][tone];
+                    }
                     frame.push(Element::Glass(Glass {
                         id: id.clone(),
                         commit: plate.commit,
@@ -725,14 +733,7 @@ impl Effects {
                         capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                         shape,
                         scale,
-                        look: blur::glass::look(
-                            self.dock_glass,
-                            self.dark,
-                            false,
-                            true,
-                            shorter,
-                            None,
-                        ),
+                        look,
                         program: program.clone(),
                         blur: programs.blur.clone(),
                         opacity,

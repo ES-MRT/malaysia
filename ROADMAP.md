@@ -557,6 +557,10 @@ scale, on a rotated output, or in the NixOS machine check.
 - Dark tint borrows dark's Dock and bar values, not measured. The light Dock
   reads #818184 where macOS gives #818181. The Dock's shadow, and whether
   macOS blurs under the plate, are not measured.
+- The Dock's clear glass in light and dark is fitted to one 1× capture over
+  Sonoma; its rim is shared by both. macOS's dark label is a lighter veil
+  (about 40 % black) than Malaysia's, the light label was caught mid-animation,
+  and macOS adds its dots and divider to the glass instead of painting them.
 - Dock (steps 68, 80, 86): light, more apps than fit the width, the log of a
   failed `Exec`, an `Exec` with a spaced file name on screen.
 - Key repeat (step 71) on a real keyboard.
