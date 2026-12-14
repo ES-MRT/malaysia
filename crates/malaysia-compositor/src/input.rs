@@ -18,7 +18,7 @@ use smithay::reexports::wayland_server::protocol::{
 };
 use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
-use smithay::wayland::shell::wlr_layer::KeyboardInteractivity;
+use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::protocols::window_style::Panel;
 use crate::state::{Backend, State};
@@ -85,6 +85,7 @@ fn key_action(
             Some(KeyAction::GoToDesktop((keycode - KEYCODE_1 + 1) as usize))
         }
         keysyms::KEY_space if unmodified && expansion_open => Some(KeyAction::Preview),
+        keysyms::KEY_space if super_only => Some(KeyAction::ToggleSearch),
         _ if expansion_open => None,
         keysyms::KEY_Up if control_only => Some(KeyAction::OpenExpansion),
         keysyms::KEY_XF86LaunchA if unmodified => Some(KeyAction::OpenExpansion),
@@ -104,7 +105,6 @@ fn key_action(
         keysyms::KEY_Down if control_super => Some(KeyAction::Tile(Tile::Bottom)),
         keysyms::KEY_r | keysyms::KEY_R if control_super => Some(KeyAction::RestoreTiled),
         keysyms::KEY_m | keysyms::KEY_M if super_only => Some(KeyAction::Minimize),
-        keysyms::KEY_space if super_only => Some(KeyAction::ToggleSearch),
         keysyms::KEY_Left if control_shift_super => Some(KeyAction::TileTogether(LEFT_RIGHT)),
         keysyms::KEY_Right if control_shift_super => Some(KeyAction::TileTogether(RIGHT_LEFT)),
         keysyms::KEY_Up if control_shift_super => Some(KeyAction::TileTogether(TOP_BOTTOM)),
@@ -162,6 +162,11 @@ impl State {
                                     keycode.raw(),
                                     state.expansion.open,
                                 )
+                                .filter(|action| {
+                                    !state.expansion.open
+                                        || state.exclusive_layer().is_none()
+                                        || *action == KeyAction::ToggleSearch
+                                })
                             };
                             match action {
                                 Some(action) => {
@@ -313,7 +318,11 @@ impl State {
                     }
                     let picking =
                         expansion_open && state == ButtonState::Released && self.expansion.pressed;
-                    self.expansion.pressed = expansion_open && state == ButtonState::Pressed;
+                    let on_overlay = self
+                        .shell_under(pointer.current_location())
+                        .is_some_and(|(layer, ..)| layer.layer() == Layer::Overlay);
+                    self.expansion.pressed =
+                        expansion_open && state == ButtonState::Pressed && !on_overlay;
                     self.needs_redraw |= expansion_open;
                     self.expansion.drag_origin =
                         self.expansion.pressed.then(|| pointer.current_location());
@@ -735,13 +744,21 @@ mod tests {
     }
 
     #[test]
-    fn the_mission_control_key_opens_expansion_with_ctrl_app_expose_and_with_alt_or_super_f11_shows_the_desktop()
+    fn the_mission_control_key_opens_expansion_with_ctrl_app_expose_and_with_alt_or_super_f11_shows_the_desktop_and_super_space_searches_over_it()
      {
         let ctrl = ModifiersState {
             ctrl: true,
             ..Default::default()
         };
         let mission_control = Keysym::new(keysyms::KEY_XF86LaunchA);
+        let command_space = ModifiersState {
+            logo: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            key_action(&command_space, Keysym::new(keysyms::KEY_space), 0, true),
+            Some(KeyAction::ToggleSearch)
+        );
         let alt = ModifiersState {
             alt: true,
             ..Default::default()
