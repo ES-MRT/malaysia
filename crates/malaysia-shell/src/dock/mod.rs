@@ -753,13 +753,13 @@ impl Component for Tile {
         });
         let picture: Element = match (&item, icon.as_ref()) {
             (Item::Trash, _) => trash_icon(*full.read(), self.size),
+            (Item::Minimized(_), _) => rect()
+                .width(Size::px(self.size))
+                .height(Size::px(self.size))
+                .into(),
             (_, Some(icon)) => Image::contents_of_file(icon)
                 .size(self.size)
                 .app_icon()
-                .into(),
-            (Item::Minimized(_), None) => rect()
-                .width(Size::px(self.size))
-                .height(Size::px(self.size))
                 .into(),
             (_, None) => Image::system(Symbol::QuestionMark)
                 .size(self.size / 2.0)
@@ -836,7 +836,6 @@ fn icon_of(item: &Item) -> Option<PathBuf> {
                 .or_else(|| app.icon())
                 .or_else(|| themed_icon("application-x-executable"))
         }),
-        Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id).and_then(|app| app.icon()),
         _ => None,
     }
 }
