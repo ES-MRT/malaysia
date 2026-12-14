@@ -1,3 +1,4 @@
+mod about;
 mod apps;
 mod dock;
 mod haibara;
@@ -6,6 +7,8 @@ mod localize {
     bk::localize!();
 }
 mod menubar;
+mod power;
+mod power_alert;
 mod toplevels;
 
 use std::error::Error;
@@ -23,6 +26,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some("--apps") => Ok(haibara::show_apps()?),
             _ => Ok(haibara::run()?),
         },
-        _ => Err("usage: malaysia-shell menubar|dock|haibara [--apps]".into()),
+        Some("about") => Ok(about::run()?),
+        Some("power") => match std::env::args()
+            .nth(2)
+            .as_deref()
+            .and_then(power::Power::from_arg)
+        {
+            Some(power) if power::Power::CONFIRMED.contains(&power) => Ok(power_alert::run(power)?),
+            _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
+        },
+        _ => Err("usage: malaysia-shell menubar|dock|haibara [--apps]|about|power".into()),
     }
 }

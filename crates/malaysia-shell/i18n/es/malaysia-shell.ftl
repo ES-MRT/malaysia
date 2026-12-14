@@ -1,9 +1,41 @@
 system = Sistema
 about = Acerca de este equipo
-settings = Ajustes del Sistema…
 sleep = Reposo
 restart = Reiniciar…
 shut-down = Apagar…
+recent-items = Ítems recientes
+applications = Aplicaciones
+no-recent-items = Sin ítems recientes
+lock-screen = Bloquear pantalla
+log-out = Cerrar sesión de { $name }…
+restart-question = ¿Seguro que quieres reiniciar el equipo ahora?
+restart-countdown = { $seconds ->
+    [one] Si no haces nada, el equipo se reiniciará automáticamente en 1 segundo.
+   *[other] Si no haces nada, el equipo se reiniciará automáticamente en { $seconds } segundos.
+}
+restart-now = Reiniciar
+shut-down-question = ¿Seguro que quieres apagar el equipo ahora?
+shut-down-countdown = { $seconds ->
+    [one] Si no haces nada, el equipo se apagará automáticamente en 1 segundo.
+   *[other] Si no haces nada, el equipo se apagará automáticamente en { $seconds } segundos.
+}
+shut-down-now = Apagar
+log-out-question = ¿Seguro que quieres salir de todas las apps y cerrar sesión ahora?
+log-out-countdown = { $seconds ->
+    [one] Si no haces nada, la sesión se cerrará automáticamente en 1 segundo.
+   *[other] Si no haces nada, la sesión se cerrará automáticamente en { $seconds } segundos.
+}
+log-out-now = Cerrar sesión
+about-this-computer = Este equipo
+about-screen-size = { $inches } pulgadas
+about-processor = Procesador
+about-memory = Memoria
+about-gigabytes = { $size } GB
+about-serial-number = Número de serie
+about-unknown = Desconocido
+malaysia = Malaysia
+about-copyright = ™ y © 2026 Malaysia
+about-rights = Todos los derechos reservados.
 trash = Basurero
 window = Ventana
 help = Ayuda

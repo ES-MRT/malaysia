@@ -7,12 +7,13 @@ use freya_core::prelude::*;
 use torin::prelude::{Area, Position, Size};
 
 use super::ITEM_PADDING;
-use super::system_menu::SYSTEM_SYMBOL;
+use super::system_menu::{SYSTEM_SYMBOL, system_items};
 use crate::localize::tr;
+use crate::power::Allowed;
 
 #[derive(PartialEq)]
 pub(super) enum Heading {
-    System,
+    System(Allowed),
     Text(String, Font),
 }
 
@@ -30,10 +31,14 @@ impl Component for Title {
         let mut area = use_state(Area::default);
         let mut open = use_state(|| false);
         let items = self.items.clone();
+        let allowed = match self.heading {
+            Heading::System(allowed) => Some(allowed),
+            Heading::Text(..) => None,
+        };
         let on_choose = self.on_choose.clone();
         let ink = self.ink;
         let (heading, alt): (Element, &str) = match &self.heading {
-            Heading::System => (
+            Heading::System(_) => (
                 Image::system(SYSTEM_SYMBOL).font(BODY).color(ink).into(),
                 tr!("system"),
             ),
@@ -61,6 +66,7 @@ impl Component for Title {
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_press(move |_| {
+                let items = allowed.map_or_else(|| items.clone(), system_items);
                 if items.is_empty() {
                     return;
                 }

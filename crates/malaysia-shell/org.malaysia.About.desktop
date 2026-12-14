@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=About This Computer
+Name[es]=Acerca de este equipo
+Exec=malaysia-shell about
+Icon=computer
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

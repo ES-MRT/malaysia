@@ -34,7 +34,7 @@ use clock::use_clock;
 pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
-use system_menu::system_items;
+use system_menu::{choose_system, use_allowed};
 use title::{Heading, Title};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
@@ -106,6 +106,7 @@ impl App for Bar {
             .into_element()
         });
         let time = clock::label(*clock.read());
+        let allowed = *use_allowed().read();
         rect()
             .a11y_role(AccessibilityRole::MenuBar)
             .width(Size::fill())
@@ -116,9 +117,9 @@ impl App for Bar {
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .child(Title {
-                heading: Heading::System,
-                items: system_items(),
-                on_choose: Callback::new(|_| {}),
+                heading: Heading::System(allowed),
+                items: Vec::new(),
+                on_choose: Callback::new(|id: String| choose_system(&id)),
                 ink,
                 pill,
             })

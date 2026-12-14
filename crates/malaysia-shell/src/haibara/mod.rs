@@ -2,9 +2,9 @@ mod apps_view;
 mod calc;
 mod hits;
 mod place;
-mod rank;
+pub mod rank;
 mod scope;
-mod views;
+pub mod views;
 
 use std::path::PathBuf;
 use std::rc::Rc;

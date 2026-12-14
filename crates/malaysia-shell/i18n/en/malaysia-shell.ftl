@@ -1,9 +1,41 @@
 system = System
 about = About This Computer
-settings = System Settings…
 sleep = Sleep
 restart = Restart…
 shut-down = Shut Down…
+recent-items = Recent Items
+applications = Applications
+no-recent-items = No Recent Items
+lock-screen = Lock Screen
+log-out = Log Out { $name }…
+restart-question = Are you sure you want to restart your computer now?
+restart-countdown = { $seconds ->
+    [one] If you do nothing, the computer will restart automatically in 1 second.
+   *[other] If you do nothing, the computer will restart automatically in { $seconds } seconds.
+}
+restart-now = Restart
+shut-down-question = Are you sure you want to shut down your computer now?
+shut-down-countdown = { $seconds ->
+    [one] If you do nothing, the computer will shut down automatically in 1 second.
+   *[other] If you do nothing, the computer will shut down automatically in { $seconds } seconds.
+}
+shut-down-now = Shut Down
+log-out-question = Are you sure you want to quit all apps and log out now?
+log-out-countdown = { $seconds ->
+    [one] If you do nothing, you will be logged out automatically in 1 second.
+   *[other] If you do nothing, you will be logged out automatically in { $seconds } seconds.
+}
+log-out-now = Log Out
+about-this-computer = This Computer
+about-screen-size = { $inches }-inch
+about-processor = Processor
+about-memory = Memory
+about-gigabytes = { $size } GB
+about-serial-number = Serial number
+about-unknown = Unknown
+malaysia = Malaysia
+about-copyright = ™ and © 2026 Malaysia
+about-rights = All rights reserved.
 trash = Trash
 window = Window
 help = Help
