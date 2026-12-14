@@ -237,6 +237,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         toplevel_followers: Vec::new(),
         toplevels_changed: false,
         minimized: Vec::new(),
+        hidden: Vec::new(),
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
         pick: None,

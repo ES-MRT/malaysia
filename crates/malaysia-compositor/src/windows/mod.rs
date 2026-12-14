@@ -1,5 +1,6 @@
 pub mod closing;
 pub mod frame;
+pub mod hide;
 pub mod minimize;
 pub mod placement;
 pub mod popover;

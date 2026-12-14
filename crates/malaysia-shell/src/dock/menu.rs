@@ -324,8 +324,14 @@ fn choose_for_app(
                 app.open(&[]);
             }
         }
-        "all-windows" => windows(toplevels, id).for_each(|toplevel| toplevel.activate(&strip.seat)),
-        "hide" => windows(toplevels, id).for_each(Toplevel::minimize),
+        "all-windows" => match &strip.expansion {
+            Some(expansion) => expansion.show_app_windows(id.to_owned()),
+            None => windows(toplevels, id).for_each(|toplevel| toplevel.activate(&strip.seat)),
+        },
+        "hide" => match &strip.expansion {
+            Some(expansion) => expansion.hide_app(id.to_owned()),
+            None => windows(toplevels, id).for_each(Toplevel::minimize),
+        },
         "quit" => windows(toplevels, id).for_each(Toplevel::close),
         "force-quit" => {
             if let Some(app) = app {

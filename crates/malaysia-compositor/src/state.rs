@@ -47,6 +47,7 @@ use crate::wallpaper::tint::Sample;
 use crate::wallpaper::{send_wallpaper_frames, update_wallpaper_scanout, wallpapers};
 use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
+use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
 use crate::windows::sheet::main_window;
 use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, stride};
@@ -541,6 +542,7 @@ pub struct State {
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
     pub minimized: Vec<Minimized>,
+    pub hidden: Vec<Hidden>,
     pub minimize_effect: MinimizeEffect,
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_changed: bool,

@@ -8,6 +8,9 @@ use freya_core::prelude::State;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
 use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::LimitlessVisualEffectV1;
+use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::{
+    self, LimitlessExpansionV1,
+};
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
 use sctk::compositor::Region;
 use wayland_client::protocol::wl_region::WlRegion;
@@ -47,6 +50,7 @@ pub struct Strip {
 pub struct StripHandle {
     pub seat: WlSeat,
     pub arrange: Option<LimitlessArrangeV1>,
+    pub expansion: Option<LimitlessExpansionV1>,
     layer: ZwlrLayerSurfaceV1,
     pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
@@ -181,6 +185,7 @@ pub fn run(
     let handle = StripHandle {
         seat,
         arrange: globals.bind(&qh, 1..=1, Shell).ok(),
+        expansion: globals.bind(&qh, 2..=2, Shell).ok(),
         layer: layer.clone(),
         surface: surface.clone(),
         plate,
@@ -231,6 +236,18 @@ impl ExtensionRole for LayerRole {
     fn parent_popup(&self, popup: &XdgPopup) -> bool {
         self.layer.get_popup(popup);
         true
+    }
+}
+
+impl Dispatch<LimitlessExpansionV1, Shell> for Runtime {
+    fn event(
+        _: &mut Self,
+        _: &LimitlessExpansionV1,
+        _: limitless_expansion_v1::Event,
+        _: &Shell,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
     }
 }
 

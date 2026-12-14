@@ -380,8 +380,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   without asking apps and close other apps' windows.
 - Dock: stacks without thumbnails, per-stack options or a fan on a side edge,
   no highlight under a file drag, no second display.
-  Hide minimizes, Show All Windows raises the app's windows
-  instead of App Exposé, Empty Trash asks in a menu instead of an alert, and
+  Empty Trash asks in a menu instead of an alert, and
   nothing reads Open at Login's autostart entry or `AppleActionOnDoubleClick`
   yet. It hides in full screen. An app whose
   `app_id` is not its desktop entry name gets a question mark. Its measures

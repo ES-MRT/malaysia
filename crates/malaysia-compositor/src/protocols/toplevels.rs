@@ -134,6 +134,12 @@ impl State {
                         .filter(|minimized| minimized.window.alive())
                         .map(|minimized| (&minimized.window, true)),
                 )
+                .chain(
+                    self.hidden
+                        .iter()
+                        .filter(|hidden| hidden.window.alive())
+                        .map(|hidden| (&hidden.window, false)),
+                )
         };
         let hidden = |listed: &Listed| {
             listed.window.alive()
@@ -170,6 +176,7 @@ impl State {
             self.restore(window);
             return;
         }
+        self.unhide(window);
         match self.entry_holding(window) {
             Some(entry) if entry == self.current_desktop => {
                 self.focus_window(window, SERIAL_COUNTER.next_serial());

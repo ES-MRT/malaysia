@@ -9,11 +9,14 @@ use limitless::server::expansion::limitless_expansion_v1::limitless_expansion_v1
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 pub struct ExpansionToggle;
 
-struct Granted(bool);
+struct Granted {
+    expansion: bool,
+    shell: bool,
+}
 
 impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
     fn bind(
@@ -24,8 +27,11 @@ impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
         resource: New<LimitlessExpansionV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
-        let granted = sibling::runs_sibling(client, handle, "malaysia-expansion");
-        data_init.init(resource, Granted(granted));
+        let granted = Granted {
+            expansion: sibling::runs_sibling(client, handle, "malaysia-expansion"),
+            shell: sibling::runs_sibling(client, handle, "malaysia-shell"),
+        };
+        data_init.init(resource, granted);
     }
 }
 
@@ -39,16 +45,23 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        if self.0
-            && let limitless_expansion_v1::Request::Toggle = request
-        {
-            let time = InputTime::now();
-            state.end_swipe(true, time);
-            if state.expansion.open {
-                state.close_expansion(None, time);
-            } else {
-                state.open_expansion(None, time);
+        match request {
+            limitless_expansion_v1::Request::Toggle if self.expansion => {
+                let time = InputTime::now();
+                state.end_swipe(true, time);
+                if state.expansion.open {
+                    state.close_expansion(None, time);
+                } else {
+                    state.open_expansion(None, time);
+                }
             }
+            limitless_expansion_v1::Request::ShowAppWindows { app_id } if self.shell => {
+                state.show_app_windows(&app_id)
+            }
+            limitless_expansion_v1::Request::HideApp { app_id } if self.shell => {
+                state.hide_app(&app_id)
+            }
+            _ => {}
         }
     }
 }

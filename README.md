@@ -237,7 +237,7 @@ Resize and Full Screen Tile.
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
 | `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (4), `limitless_arrange_v1` | BarrierKit's private protocols. |
-| `limitless_expansion_v1` | Only `malaysia-expansion`. |
+| `limitless_expansion_v1` (2) | `toggle` only from `malaysia-expansion`; `show_app_windows` and `hide_app` only from `malaysia-shell`. |
 
 A client is identified by the file behind `/proc/<pid>/exe`, which must be the
 one installed beside the compositor.
