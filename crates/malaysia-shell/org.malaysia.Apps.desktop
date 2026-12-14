@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Apps
+Exec=malaysia-shell haibara --apps
+Icon=org.malaysia.Apps
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

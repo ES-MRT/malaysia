@@ -71,16 +71,30 @@ pub fn run() -> Result<(), RunError> {
     })
 }
 
-struct Window(UnboundedSender<()>);
+struct Window(UnboundedSender<bool>);
 
 #[zbus::interface(name = "org.malaysia.Haibara")]
 impl Window {
     fn toggle(&self) {
-        let _ = self.0.unbounded_send(());
+        let _ = self.0.unbounded_send(false);
+    }
+
+    fn show_apps(&self) {
+        let _ = self.0.unbounded_send(true);
     }
 }
 
-async fn serve(toggles: UnboundedSender<()>) -> zbus::Result<()> {
+pub fn show_apps() -> zbus::Result<()> {
+    async_io::block_on(async {
+        connection()
+            .await?
+            .call_method(Some(NAME), PATH, Some(NAME), "ShowApps", &())
+            .await
+            .map(drop)
+    })
+}
+
+async fn serve(toggles: UnboundedSender<bool>) -> zbus::Result<()> {
     let connection = connection().await?;
     connection.object_server().at(PATH, Window(toggles)).await?;
     connection.request_name(NAME).await?;
@@ -328,11 +342,18 @@ impl App for Haibara {
                     }
                 });
                 spawn(async move {
-                    while toggled.next().await.is_some() {
-                        let phase = *session.phase.peek();
-                        match phase {
-                            Phase::Shown => session.close(&strip, SPOTLIGHT_CLOSE_MS),
-                            _ => session.open(&strip),
+                    while let Some(apps) = toggled.next().await {
+                        let shown = *session.phase.peek() == Phase::Shown;
+                        let in_apps = *session.view.peek() == View::Apps;
+                        match (shown, apps) {
+                            (true, true) if !in_apps => session.browse(View::Apps),
+                            (true, _) => session.close(&strip, SPOTLIGHT_CLOSE_MS),
+                            (false, _) => {
+                                session.open(&strip);
+                                if apps {
+                                    session.browse(View::Apps);
+                                }
+                            }
                         }
                     }
                 });

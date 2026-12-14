@@ -19,7 +19,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     match std::env::args().nth(1).as_deref() {
         Some("menubar") => Ok(menubar::run()?),
         Some("dock") => Ok(dock::run()?),
-        Some("haibara") => Ok(haibara::run()?),
-        _ => Err("usage: malaysia-shell menubar|dock|haibara".into()),
+        Some("haibara") => match std::env::args().nth(2).as_deref() {
+            Some("--apps") => Ok(haibara::show_apps()?),
+            _ => Ok(haibara::run()?),
+        },
+        _ => Err("usage: malaysia-shell menubar|dock|haibara [--apps]".into()),
     }
 }
