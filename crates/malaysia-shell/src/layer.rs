@@ -90,6 +90,15 @@ impl StripHandle {
         }
     }
 
+    pub fn take_keys(&self, wanted: bool) {
+        let keyboard = match wanted {
+            true => KeyboardInteractivity::OnDemand,
+            false => KeyboardInteractivity::None,
+        };
+        self.layer.set_keyboard_interactivity(keyboard);
+        self.surface.commit();
+    }
+
     pub fn show(&self, shown: bool) {
         let keyboard = match shown {
             true => KeyboardInteractivity::Exclusive,

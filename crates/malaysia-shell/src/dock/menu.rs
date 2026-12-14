@@ -138,11 +138,14 @@ pub fn pop_up(
     };
     let item = item.clone();
     menu_open.set(true);
+    strip.take_keys(true);
+    let closed = strip.clone();
     pop_up_tracking(
         items,
         area,
         move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, area, menu_open),
         move || {
+            closed.take_keys(false);
             let mut menu_open = menu_open;
             if let Some(mut open) = menu_open.try_write() {
                 *open = false;
@@ -162,13 +165,13 @@ fn choose(
     let settings = Settings::load();
     match (item, choice) {
         (Item::Trash, "open") => open_trash(),
-        (Item::Trash, "empty-trash") => confirm_empty(area, menu_open),
+        (Item::Trash, "empty-trash") => confirm_empty(area, strip.clone(), menu_open),
         (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
         _ => {}
     }
 }
 
-fn confirm_empty(area: Area, menu_open: State<bool>) {
+fn confirm_empty(area: Area, strip: StripHandle, menu_open: State<bool>) {
     let items = vec![
         MenuItem::header(tr!("empty-trash-confirm")),
         MenuItem::Separator,
@@ -177,6 +180,7 @@ fn confirm_empty(area: Area, menu_open: State<bool>) {
     ];
     let mut opened = menu_open;
     opened.set(true);
+    strip.take_keys(true);
     pop_up_tracking(
         items,
         area,
@@ -189,6 +193,7 @@ fn confirm_empty(area: Area, menu_open: State<bool>) {
             }
         },
         move || {
+            strip.take_keys(false);
             let mut menu_open = menu_open;
             if let Some(mut open) = menu_open.try_write() {
                 *open = false;
