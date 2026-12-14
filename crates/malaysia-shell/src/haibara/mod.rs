@@ -326,6 +326,7 @@ impl App for Haibara {
         let apps = use_hook(|| Rc::new(DesktopApp::installed()));
         let mut screen = use_state(|| (0.0f32, 0.0f32));
         let mut spot = use_state(place::load);
+        let dock = use_hook(place::dock_edges);
         let mut drag = use_state(|| None::<((f64, f64), (f32, f32))>);
         let mut hovered = use_state(|| false);
         let mut scroll = use_state(ScrollPosition::default);
@@ -513,6 +514,7 @@ impl App for Haibara {
             (spot_now.0 - (group_width - WIDTH) / 2.0, spot_now.1),
             (group_width, height),
             screen_size,
+            dock,
         );
         let palette = Palette::current();
         let shell = resolved().shell;
@@ -1013,7 +1015,7 @@ impl App for Haibara {
                         from.0 + (at.x - start.0) as f32,
                         from.1 + (at.y - start.1) as f32,
                     );
-                    spot.set(Some(place::clamp(moved, (WIDTH, BAR), screen_size)));
+                    spot.set(Some(place::clamp(moved, (WIDTH, BAR), screen_size, dock)));
                 }
             })
             .on_global_pointer_up(move |_| {
