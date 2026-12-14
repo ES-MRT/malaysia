@@ -74,7 +74,9 @@ fn key_action(
         keysyms::KEY_Up | keysyms::KEY_Down if control_only && expansion_open => {
             Some(KeyAction::CloseExpansion)
         }
-        keysyms::KEY_Escape if expansion_open => Some(KeyAction::CloseExpansion),
+        keysyms::KEY_Escape | keysyms::KEY_XF86LaunchA if expansion_open => {
+            Some(KeyAction::CloseExpansion)
+        }
         keysyms::KEY_Left if control_only => Some(KeyAction::SwitchDesktop(Direction::Left)),
         keysyms::KEY_Right if control_only => Some(KeyAction::SwitchDesktop(Direction::Right)),
         _ if control_only && expansion_open && (KEYCODE_1..=KEYCODE_0).contains(&keycode) => {
@@ -83,7 +85,10 @@ fn key_action(
         keysyms::KEY_space if unmodified && expansion_open => Some(KeyAction::Preview),
         _ if expansion_open => None,
         keysyms::KEY_Up if control_only => Some(KeyAction::OpenExpansion),
-        keysyms::KEY_Down if control_only => Some(KeyAction::OpenAppExpose),
+        keysyms::KEY_XF86LaunchA if unmodified => Some(KeyAction::OpenExpansion),
+        keysyms::KEY_Down | keysyms::KEY_XF86LaunchA if control_only => {
+            Some(KeyAction::OpenAppExpose)
+        }
         keysyms::KEY_f | keysyms::KEY_F if control_super => Some(KeyAction::Tile(Tile::Fill)),
         keysyms::KEY_f | keysyms::KEY_F if control_alt => Some(KeyAction::ToggleFullScreen),
         keysyms::KEY_Left if control_alt => Some(KeyAction::Split(Direction::Left)),
@@ -230,11 +235,15 @@ impl State {
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
-                if self.pick.is_some() {
-                    if event.state() == ButtonState::Released {
-                        self.finish_pick(true);
+                if let Some(pick) = &mut self.pick {
+                    if event.state() == ButtonState::Pressed {
+                        pick.pressed = true;
+                        return;
                     }
-                    return;
+                    if pick.pressed {
+                        self.finish_pick(true);
+                        return;
+                    }
                 }
                 let pointer = self.seat.get_pointer().unwrap();
                 let serial = SERIAL_COUNTER.next_serial();
@@ -712,6 +721,27 @@ mod tests {
         assert_eq!(
             key_action(&ctrl, left, 0, true),
             Some(KeyAction::SwitchDesktop(Direction::Left))
+        );
+    }
+
+    #[test]
+    fn the_mission_control_key_opens_and_closes_expansion_and_with_ctrl_opens_app_expose() {
+        let ctrl = ModifiersState {
+            ctrl: true,
+            ..Default::default()
+        };
+        let mission_control = Keysym::new(keysyms::KEY_XF86LaunchA);
+        assert_eq!(
+            key_action(&ModifiersState::default(), mission_control, 0, false),
+            Some(KeyAction::OpenExpansion)
+        );
+        assert_eq!(
+            key_action(&ModifiersState::default(), mission_control, 0, true),
+            Some(KeyAction::CloseExpansion)
+        );
+        assert_eq!(
+            key_action(&ctrl, mission_control, 0, false),
+            Some(KeyAction::OpenAppExpose)
         );
     }
 

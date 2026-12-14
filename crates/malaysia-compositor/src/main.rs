@@ -250,8 +250,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state
         .loop_handle
         .insert_source(pick_requests, |event, _, state| {
-            if let channel::Event::Msg(reply) = event {
-                state.start_pick(reply);
+            if let channel::Event::Msg(request) = event {
+                state.serve_pick(request);
             }
         })?;
     let _pick_portal = pick::serve(picks)

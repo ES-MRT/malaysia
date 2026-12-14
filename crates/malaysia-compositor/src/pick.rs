@@ -29,28 +29,51 @@ const CANCELLED: u32 = 1;
 
 pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 
+pub enum Request {
+    Start(OwnedObjectPath, Reply),
+    Close(OwnedObjectPath),
+}
+
 pub struct Pick {
+    handle: OwnedObjectPath,
     reply: Reply,
+    pub pressed: bool,
     screen: Option<GlesTexture>,
     middle: Option<Point<i32, Physical>>,
 }
 
-struct Portal(Sender<Reply>);
+struct Portal(Sender<Request>);
+
+struct Interaction(Sender<Request>, OwnedObjectPath);
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
+impl Interaction {
+    fn close(&self) {
+        let _ = self.0.send(Request::Close(self.1.clone()));
+    }
+}
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Screenshot")]
 impl Portal {
     async fn pick_color(
         &self,
-        _handle: OwnedObjectPath,
+        #[zbus(object_server)] server: &zbus::ObjectServer,
+        handle: OwnedObjectPath,
         _app_id: &str,
         _parent_window: &str,
         _options: HashMap<String, OwnedValue>,
     ) -> (u32, HashMap<String, OwnedValue>) {
         let (reply, picked) = oneshot::channel();
-        let color = match self.0.send(reply) {
+        let served = server
+            .at(&handle, Interaction(self.0.clone(), handle.clone()))
+            .await;
+        let color = match self.0.send(Request::Start(handle.clone(), reply)) {
             Ok(()) => picked.await.ok().flatten(),
             Err(_) => None,
         };
+        if let Ok(true) = served {
+            let _ = server.remove::<Interaction, _>(&handle).await;
+        }
         response(color)
     }
 }
@@ -67,7 +90,7 @@ fn response(color: Option<[u8; 3]>) -> (u32, HashMap<String, OwnedValue>) {
     }
 }
 
-pub fn serve(requests: Sender<Reply>) -> zbus::Result<zbus::blocking::Connection> {
+pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connection> {
     zbus::blocking::connection::Builder::session()?
         .name("org.freedesktop.impl.portal.desktop.malaysia.compositor")?
         .allow_name_replacements(true)
@@ -205,9 +228,22 @@ impl Pick {
 }
 
 impl State {
-    pub fn start_pick(&mut self, reply: Reply) {
+    pub fn serve_pick(&mut self, request: Request) {
+        match request {
+            Request::Start(handle, reply) => self.start_pick(handle, reply),
+            Request::Close(handle) => {
+                if self.pick.as_ref().is_some_and(|pick| pick.handle == handle) {
+                    self.finish_pick(false);
+                }
+            }
+        }
+    }
+
+    fn start_pick(&mut self, handle: OwnedObjectPath, reply: Reply) {
         let pick = Pick {
+            handle,
             reply,
+            pressed: false,
             screen: None,
             middle: None,
         };
