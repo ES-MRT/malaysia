@@ -28,8 +28,10 @@ pub fn open_item(
             let latest = windows(toplevels, id).max_by_key(|toplevel| toplevel.last_active);
             match (latest, DesktopApp::find(id)) {
                 (Some(toplevel), _) => toplevel.activate(seat),
+                (None, _) if bounces.peek().launching(id) => {}
                 (None, Some(app)) => {
-                    app.open(&[]);
+                    let (ended, opened) = (bounces.peek().ended(), id.clone());
+                    app.open_then(&[], move || ended.lock().unwrap().push(opened));
                     if settings.launchanim {
                         bounces.peek().start(id, Instant::now());
                         bounces.write();

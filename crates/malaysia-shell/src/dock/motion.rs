@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ctdesign::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS, ease_in_out};
@@ -68,7 +69,7 @@ struct Bounce {
 }
 
 #[derive(Clone, Default)]
-pub struct Bounces(Rc<RefCell<Vec<Bounce>>>);
+pub struct Bounces(Rc<RefCell<Vec<Bounce>>>, Arc<Mutex<Vec<String>>>);
 
 impl PartialEq for Bounces {
     fn eq(&self, other: &Bounces) -> bool {
@@ -88,12 +89,25 @@ impl Bounces {
         }
     }
 
+    pub fn launching(&self, id: &str) -> bool {
+        self.0
+            .borrow()
+            .iter()
+            .any(|bounce| bounce.id == id && bounce.until.is_none())
+    }
+
+    pub fn ended(&self) -> Arc<Mutex<Vec<String>>> {
+        self.1.clone()
+    }
+
     pub fn settle(&self, toplevels: &[Toplevel], now: Instant) {
+        let ended = std::mem::take(&mut *self.1.lock().unwrap());
         self.0.borrow_mut().retain_mut(|bounce| {
             let elapsed = now.saturating_duration_since(bounce.since);
             let opened = toplevels
                 .iter()
-                .any(|toplevel| toplevel.app_id == bounce.id);
+                .any(|toplevel| toplevel.app_id == bounce.id)
+                || ended.contains(&bounce.id);
             if bounce.until.is_none() && (opened || elapsed >= LAUNCH_TIMEOUT) {
                 let cycles = elapsed.as_secs_f32() / BOUNCE.as_secs_f32();
                 bounce.until = Some(bounce.since + BOUNCE.mul_f32(cycles.ceil().max(1.0)));

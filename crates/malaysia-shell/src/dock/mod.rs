@@ -44,10 +44,20 @@ pub fn run() -> Result<(), RunError> {
     let size = match settings.orientation {
         Orientation::Bottom => (
             0,
-            depth(&Metrics::new(icon), icon, settings.magnified_size()),
+            depth(
+                &Metrics::new(icon),
+                icon,
+                settings.magnified_size(),
+                settings.orientation,
+            ),
         ),
         _ => (
-            depth(&Metrics::new(icon), icon, settings.magnified_size()),
+            depth(
+                &Metrics::new(icon),
+                icon,
+                settings.magnified_size(),
+                settings.orientation,
+            ),
             0,
         ),
     };
@@ -65,9 +75,16 @@ pub fn run() -> Result<(), RunError> {
     })
 }
 
-fn depth(metrics: &Metrics, icon: f32, largesize: f32) -> u32 {
-    let headroom = (largesize - icon).max(DOCK_BOUNCE_HEIGHT * icon) + LABEL_SPACE;
+fn depth(metrics: &Metrics, icon: f32, largesize: f32, orientation: Orientation) -> u32 {
+    let headroom = (largesize - icon).max(DOCK_BOUNCE_HEIGHT * icon) + label_space(orientation);
     (EDGE_GAP + metrics.thickness + headroom).ceil() as u32
+}
+
+fn label_space(orientation: Orientation) -> f32 {
+    match orientation {
+        Orientation::Bottom => LABEL_SPACE,
+        _ => LABEL_BOX + 8.0,
+    }
 }
 
 fn anchor(orientation: Orientation) -> Anchor {
@@ -233,7 +250,7 @@ impl App for Dock {
             true => current.magnified_size().max(icon),
             false => icon,
         };
-        let depth = depth(&metrics, icon, largesize) as f32;
+        let depth = depth(&metrics, icon, largesize, current.orientation) as f32;
         let frame = Frame {
             orientation: current.orientation,
             depth,
@@ -279,7 +296,9 @@ impl App for Dock {
         };
         use_side_effect_with_deps(&(current.orientation, size, exclusive), {
             let strip = strip.clone();
+            let mut pointer = pointer;
             move |(orientation, size, exclusive)| {
+                pointer.set(None);
                 strip.place(anchor(*orientation), *size, *exclusive)
             }
         });
@@ -347,7 +366,10 @@ impl App for Dock {
             false => palette.tile,
         };
         let dragged = drag.read().clone().filter(|drag| drag.moving);
-        let order = reordered(&items, &rest_placed, dragged.as_ref(), &frame);
+        let off = dragged
+            .as_ref()
+            .is_some_and(|drag| off_dock(drag, &metrics));
+        let order = reordered(&items, &rest_placed, dragged.as_ref(), off);
         let hovered = pointer_main.and_then(|main| slot_at(&placed, main));
         let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
         for (index, item) in order.iter().enumerate() {
@@ -494,83 +516,71 @@ impl App for Dock {
                 drag.set(None);
                 dropped.set(ended.moving);
                 if ended.moving {
-                    drop_app(
-                        &ended,
-                        &settings.peek(),
-                        &items,
-                        &rest_placed,
-                        &frame,
-                        &metrics,
-                    );
+                    let kept = settings.peek().persistent_apps.clone();
+                    let off = off_dock(&ended, &metrics);
+                    if let Some(kept) = kept_after_drop(&ended, &kept, &items, &rest_placed, off)
+                        && let Err(error) = Settings::store("persistent-apps", kept)
+                    {
+                        eprintln!("the Dock's order is not saved: {error}");
+                    }
                     settings.set(Settings::load());
+                    pointer.set(None);
                 }
-                pointer.set(None);
             })
             .children(children)
     }
+}
+
+fn off_dock(drag: &Drag, metrics: &Metrics) -> bool {
+    drag.at.1 > EDGE_GAP + 2.0 * metrics.thickness
 }
 
 fn reordered<'a>(
     items: &'a [Item],
     rest: &[Placed],
     drag: Option<&Drag>,
-    frame: &Frame,
+    off: bool,
 ) -> Vec<&'a Item> {
     let mut order: Vec<&Item> = items.iter().collect();
-    let Some(drag) = drag else {
+    let Some(drag) = drag.filter(|_| !off) else {
         return order;
     };
     let kept = items
         .iter()
         .take_while(|item| matches!(item, Item::App(_)))
         .count();
-    let Some(from) = order[..kept]
+    if let Some(from) = order[..kept]
         .iter()
         .position(|item| matches!(item, Item::App(id) if *id == drag.id))
-    else {
-        return order;
-    };
-    let outside = drag.at.1 > frame.depth;
-    let to = slot_at(rest, drag.at.0).unwrap_or(from).min(kept - 1);
-    if !outside {
+    {
+        let to = slot_at(rest, drag.at.0).unwrap_or(from).min(kept - 1);
         let moved = order.remove(from);
         order.insert(to, moved);
     }
     order
 }
 
-fn drop_app(
+fn kept_after_drop(
     drag: &Drag,
-    settings: &Settings,
+    kept: &[String],
     items: &[Item],
     rest: &[Placed],
-    frame: &Frame,
-    metrics: &Metrics,
-) {
-    let mut kept = settings.persistent_apps.clone();
-    let Some(from) = kept.iter().position(|id| *id == drag.id) else {
-        return;
-    };
-    let removed = drag.at.1 > EDGE_GAP + metrics.thickness * 2.0;
-    match removed {
-        true if drag.id == FUSHI => return,
-        true => {
-            kept.remove(from);
-        }
-        false => {
-            let order = reordered(items, rest, Some(drag), frame);
-            kept = order
-                .iter()
-                .filter_map(|item| match item {
-                    Item::App(id) if kept.contains(id) => Some(id.clone()),
-                    _ => None,
-                })
-                .collect();
-        }
+    off: bool,
+) -> Option<Vec<String>> {
+    if !kept.contains(&drag.id) || (off && drag.id == FUSHI) {
+        return None;
     }
-    if let Err(error) = Settings::store("persistent-apps", kept) {
-        eprintln!("the Dock's order is not saved: {error}");
-    }
+    let order = reordered(items, rest, Some(drag), off);
+    let still_kept = |id: &String| kept.contains(id) && !(off && *id == drag.id);
+    Some(
+        order
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::App(id) if still_kept(id) => Some(id.clone()),
+                _ => None,
+            })
+            .collect(),
+    )
 }
 
 fn set_minimize_targets(
@@ -629,18 +639,26 @@ fn label(
                 frame.place(main - LABEL_BOX / 2.0, cross, LABEL_BOX, LABEL_SPACE - 8.0);
             (x, y, width, height, Alignment::End)
         }
-        _ => {
+        side => {
             let [x, y, width, height] =
                 frame.place(main - LABEL_SPACE / 2.0, cross, LABEL_SPACE, LABEL_BOX);
-            (x, y, width, height, Alignment::Start)
+            let align = match side {
+                Orientation::Left => Alignment::Start,
+                _ => Alignment::End,
+            };
+            (x, y, width, height, align)
         }
+    };
+    let (main_align, cross_align) = match frame.orientation {
+        Orientation::Bottom => (align, Alignment::Center),
+        _ => (Alignment::Center, align),
     };
     rect()
         .position(Position::new_absolute().left(x).top(y))
         .width(Size::px(width))
         .height(Size::px(height))
-        .main_align(align)
-        .cross_align(Alignment::Center)
+        .main_align(main_align)
+        .cross_align(cross_align)
         .child(capsule)
         .into()
 }
@@ -772,9 +790,11 @@ impl Component for Tile {
 
 fn icon_of(item: &Item) -> Option<PathBuf> {
     match item {
-        Item::App(id) => {
-            DesktopApp::find(id).and_then(|app| app.icon_document().or_else(|| app.icon()))
-        }
+        Item::App(id) => DesktopApp::find(id).and_then(|app| {
+            app.icon_document()
+                .or_else(|| app.icon())
+                .or_else(|| themed_icon("application-x-executable"))
+        }),
         Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id).and_then(|app| app.icon()),
         _ => None,
     }
@@ -804,6 +824,55 @@ async fn follow_trash(trash: PathBuf, mut full: State<bool>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn dragged(id: &str, main: f32, cross: f32) -> Drag {
+        Drag {
+            id: id.to_owned(),
+            from: (0.0, 0.0),
+            at: (main, cross),
+            moving: true,
+        }
+    }
+
+    fn dock_of(kept: &[String]) -> (Vec<Item>, Vec<Placed>) {
+        let mut items: Vec<Item> = kept.iter().cloned().map(Item::App).collect();
+        items.extend([Item::Separator, Item::Trash]);
+        let slots: Vec<Slot> = items.iter().map(slot).collect();
+        let mut rest = Vec::new();
+        layout(
+            &slots,
+            &Metrics::new(48.0),
+            48.0,
+            500.0,
+            None,
+            0.0,
+            &mut rest,
+        );
+        (items, rest)
+    }
+
+    #[test]
+    fn an_icon_dropped_on_another_slot_is_kept_there_and_one_dragged_off_leaves() {
+        let kept = [FUSHI, "mail", "notes"].map(str::to_owned);
+        let (items, rest) = dock_of(&kept);
+        let first = rest[0].center();
+        assert_eq!(
+            kept_after_drop(&dragged("notes", first, 30.0), &kept, &items, &rest, false),
+            Some(["notes", FUSHI, "mail"].map(str::to_owned).into())
+        );
+        assert_eq!(
+            kept_after_drop(&dragged("mail", first, 400.0), &kept, &items, &rest, true),
+            Some([FUSHI, "notes"].map(str::to_owned).into())
+        );
+        assert_eq!(
+            kept_after_drop(&dragged(FUSHI, first, 400.0), &kept, &items, &rest, true),
+            None
+        );
+        assert_eq!(
+            kept_after_drop(&dragged("other", first, 30.0), &kept, &items, &rest, false),
+            None
+        );
+    }
 
     #[test]
     fn kept_apps_keep_their_place_and_each_other_running_or_recent_app_follows_once() {

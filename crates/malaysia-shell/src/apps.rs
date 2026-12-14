@@ -83,6 +83,10 @@ impl App {
     }
 
     pub fn open(&self, files: &[PathBuf]) {
+        self.open_then(files, || {});
+    }
+
+    pub fn open_then(&self, files: &[PathBuf], ended: impl FnOnce() + Send + 'static) {
         let (app, files) = (self.clone(), files.to_vec());
         let token = bk::portal::activation_token(&self.id);
         std::thread::spawn(move || {
@@ -100,7 +104,10 @@ impl App {
                         eprintln!("{} did not open: {error}", app.name);
                     }
                 }
-                None => app.execute(&files, token.as_deref()),
+                None => {
+                    app.execute(&files, token.as_deref());
+                    ended();
+                }
             }
         });
     }
