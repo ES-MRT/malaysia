@@ -1,4 +1,5 @@
 mod badges;
+mod focus;
 mod geometry;
 mod menu;
 mod motion;
@@ -268,6 +269,8 @@ impl App for Dock {
         let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
         let landing = use_hook(|| Rc::new(RefCell::new(Landing::default())));
         let mut stack = use_state(|| None::<stack::Opened>);
+        let mut focused = use_state(|| None::<usize>);
+        use_hook(|| focus::follow(focused));
         let now = Instant::now();
 
         let current = settings.read().clone();
@@ -293,8 +296,11 @@ impl App for Dock {
             depth,
         };
         let hovering = pointer.read().is_some() && drag.read().is_none();
-        let shown_target =
-            !current.autohide || *armed.read() || *menu_open.read() || drag.read().is_some();
+        let shown_target = !current.autohide
+            || *armed.read()
+            || *menu_open.read()
+            || drag.read().is_some()
+            || focused.read().is_some();
         let hide_time = motion::hide_time(current.autohide_time_modifier);
         motion::aim(&mut reveal, shown_target, now, hide_time);
         let shown = reveal.read().value(now, hide_time);
@@ -407,7 +413,9 @@ impl App for Dock {
             .as_ref()
             .is_some_and(|drag| off_dock(drag, &metrics));
         let order = reordered(&items, &rest_placed, dragged.as_ref(), off);
-        let hovered = pointer_main.and_then(|main| slot_at(&placed, main));
+        let hovered = pointer_main
+            .and_then(|main| slot_at(&placed, main))
+            .or(*focused.read());
         let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
         let mut slides = slides.borrow_mut();
         let share = slides.step(now);
@@ -542,10 +550,28 @@ impl App for Dock {
             ));
         }
         let stack_open = opened.is_some();
-        use_side_effect_with_deps(&stack_open, {
+        let keys_wanted = stack_open || focused.read().is_some();
+        use_side_effect_with_deps(&keys_wanted, {
             let strip = self.strip.clone();
-            move |open| strip.take_keys(*open)
+            move |wanted| strip.take_keys(*wanted)
         });
+        if let Some(index) = *focused.read()
+            && let Some(at) = placed.get(index)
+        {
+            let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot;
+            let [x, y, width, height] =
+                frame.place(at.center() - at.size / 2.0, base, at.size, at.size);
+            children.insert(
+                0,
+                rect()
+                    .position(Position::new_absolute().left(x - 4.0).top(y - 4.0))
+                    .width(Size::px(width + 8.0))
+                    .height(Size::px(height + 8.0))
+                    .corner_radius(continuous_corner((at.size + 8.0) * 0.225))
+                    .background(color(palette.tile))
+                    .into(),
+            );
+        }
         if let Some(index) = hovered.filter(|_| !*menu_open.read() && !stack_open)
             && let Some(name) = label_of(order[index])
         {
@@ -624,9 +650,62 @@ impl App for Dock {
                     settings.set(Settings::load());
                 }
             })
-            .on_global_key_down(move |event: Event<KeyboardEventData>| {
-                if event.key == Key::Named(NamedKey::Escape) && stack.peek().is_some() {
-                    stack.set(None);
+            .on_global_key_down({
+                let order: Vec<Item> = order.iter().map(|item| (*item).clone()).collect();
+                let separators: Vec<bool> =
+                    order.iter().map(|item| *item == Item::Separator).collect();
+                let (toplevels, seat) = (self.toplevels, self.strip.seat.clone());
+                move |event: Event<KeyboardEventData>| {
+                    let at = *focused.peek();
+                    let orientation = settings.peek().orientation;
+                    let (back, forward) = match orientation {
+                        Orientation::Bottom => (NamedKey::ArrowLeft, NamedKey::ArrowRight),
+                        _ => (NamedKey::ArrowUp, NamedKey::ArrowDown),
+                    };
+                    match (&event.key, at) {
+                        (Key::Named(NamedKey::Escape), _) if stack.peek().is_some() => {
+                            stack.set(None)
+                        }
+                        (Key::Named(NamedKey::Escape), Some(_)) => focused.set(None),
+                        (Key::Named(key), Some(at)) if *key == back => {
+                            focused.set(Some(focus::stepped(&separators, at, false)))
+                        }
+                        (Key::Named(key), Some(at)) if *key == forward => {
+                            focused.set(Some(focus::stepped(&separators, at, true)))
+                        }
+                        (Key::Named(NamedKey::Enter), Some(at)) | (Key::Character(_), Some(at))
+                            if event.key == Key::Named(NamedKey::Enter)
+                                || event.key == Key::Character(" ".into()) =>
+                        {
+                            focused.set(None);
+                            match &order[at] {
+                                Item::Folder(folder) => {
+                                    let current = settings.peek();
+                                    let entries = stack::entries(folder, current.stack_sort);
+                                    match stack::shown_as(
+                                        current.stack_view,
+                                        entries.len(),
+                                        orientation,
+                                    ) {
+                                        StackView::List => menu::open_from_stack(folder, folder),
+                                        view => stack.set(Some(stack::Opened {
+                                            folder: folder.clone(),
+                                            entries,
+                                            view,
+                                        })),
+                                    }
+                                }
+                                item => menu::open_item(
+                                    item,
+                                    &toplevels.peek(),
+                                    &seat,
+                                    &settings.peek(),
+                                    bounces,
+                                ),
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             })
             .on_global_pointer_up(move |_| {

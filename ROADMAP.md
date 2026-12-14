@@ -201,7 +201,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   a Space switch or Expansion bring them back; a click on the desktop does
   not.
 - Ctrl+F3, macOS's Control+F3, asks the Dock for the keyboard through
-  `org.malaysia.Dock.Focus` on the session bus; the Dock does not answer yet.
+  `org.malaysia.Dock.Focus` on the session bus, and the Dock takes it.
 - Super+Space opens Haibara over Expansion, as Spotlight opens over Mission
   Control. While Haibara holds the keyboard, Expansion's keys go to it, and
   opening Expansion leaves the keyboard with it.
@@ -379,7 +379,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   model: it could delete outside the Trash, kill the wrong app, power off
   without asking apps and close other apps' windows.
 - Dock: a new icon appears at full size instead of growing in, no poof, stacks without thumbnails, per-stack options or a fan on a side edge,
-  no highlight under a file drag, no ⌃F3 keyboard focus, no second display.
+  no highlight under a file drag, no second display.
   Hide minimizes, Show All Windows raises the app's windows
   instead of App Exposé, Empty Trash asks in a menu instead of an alert, and
   nothing reads Open at Login's autostart entry or `AppleActionOnDoubleClick`

@@ -93,7 +93,7 @@ impl StripHandle {
 
     pub fn take_keys(&self, wanted: bool) {
         let keyboard = match wanted {
-            true => KeyboardInteractivity::OnDemand,
+            true => KeyboardInteractivity::Exclusive,
             false => KeyboardInteractivity::None,
         };
         self.layer.set_keyboard_interactivity(keyboard);
