@@ -190,10 +190,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Expansion
 
-- Missing: hot corner, Mission Control key, four-finger and pinch gestures,
-  Spaces ordered by recent use, Show Desktop, Option to show every close
-  button, several displays, the menu bar and Dock inside Expansion, and
-  shadows, corners and frame lines of the windows in thumbnails.
+- Missing: hot corner, four-finger and pinch gestures, Spaces ordered by
+  recent use, Show Desktop, Option to show every close button, several
+  displays, and shadows, corners and frame lines of the windows in thumbnails.
+- The Mission Control key is `XF86LaunchA`, what Linux reads from a Mac
+  keyboard's F3; a plain F3 stays the app's.
+- The Dock stays shown in Expansion and App Exposé, as on macOS 27, and the
+  windows keep the 15-point bottom margin above its reserved zone. A click on
+  the Dock closes Expansion before the Dock acts on it.
 - Any client may toggle Expansion through `limitless_expansion_v1` apart from
   the `/proc/<pid>/exe` check; on macOS only the Dock opens Mission Control.
   `security-context-v1` (in Smithay, about 25 lines) would tell only sandboxed
@@ -366,7 +370,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   An app whose `app_id` is not its desktop entry name gets a question mark. Its
   measures are shell constants until `ctdesign` has them. New Fushi Window does
   nothing when Fushi has windows and none is focused (BarrierKit turns it into
-  Activate). The plate does not fade with the Dock when Expansion opens.
+  Activate).
 - Fushi's desktop: Show Desktop is missing.
 
 ### Search

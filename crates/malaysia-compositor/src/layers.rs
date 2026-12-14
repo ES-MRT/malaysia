@@ -56,7 +56,11 @@ pub struct ShellShown {
     dock: f64,
 }
 
-fn shown(expansion: &Expansion, shell: ShellShown) -> impl Iterator<Item = (Layer, f32)> {
+fn shown<'a>(
+    layers: &'a LayerMap,
+    expansion: &Expansion,
+    shell: ShellShown,
+) -> impl Iterator<Item = (&'a LayerSurface, f32)> {
     let top_alpha = if shell.bar > 0.0 {
         bar_alpha(expansion)
     } else {
@@ -64,6 +68,12 @@ fn shown(expansion: &Expansion, shell: ShellShown) -> impl Iterator<Item = (Laye
     };
     [(Layer::Overlay, 1.0), (Layer::Top, top_alpha)]
         .into_iter()
+        .flat_map(move |(layer, alpha)| {
+            layers
+                .layers_on(layer)
+                .rev()
+                .map(move |surface| (surface, if is_dock(surface) { 1.0 } else { alpha }))
+        })
         .filter(|(_, alpha)| *alpha > 0.0)
 }
 
@@ -147,24 +157,22 @@ pub fn push_shell(
     scale: f64,
     frame: &mut Vec<Element>,
 ) {
-    for (layer, alpha) in shown(expansion, shell) {
-        for surface in layers.layers_on(layer).rev() {
-            let Some(drawn_at) = drawn_at(surface, layers, shell) else {
-                continue;
-            };
-            let location = drawn_at.to_physical_precise_round(scale);
-            effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
-            frame.extend(render_elements_from_surface_tree::<_, Element>(
-                renderer,
-                surface.wl_surface(),
-                location,
-                scale,
-                alpha,
-                Kind::Unspecified,
-            ));
-            if is_dock(surface) {
-                effects.push_dock(surface, location, alpha, scale, frame);
-            }
+    for (surface, alpha) in shown(layers, expansion, shell) {
+        let Some(drawn_at) = drawn_at(surface, layers, shell) else {
+            continue;
+        };
+        let location = drawn_at.to_physical_precise_round(scale);
+        effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
+        frame.extend(render_elements_from_surface_tree::<_, Element>(
+            renderer,
+            surface.wl_surface(),
+            location,
+            scale,
+            alpha,
+            Kind::Unspecified,
+        ));
+        if is_dock(surface) {
+            effects.push_dock(surface, location, alpha, scale, frame);
         }
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {
@@ -188,8 +196,9 @@ impl State {
         let output = self.output_geometry()?.loc.to_f64();
         let layers = layer_map_for_output(&self.output);
         let shell = self.shell_shown();
-        shown(&self.expansion, shell)
-            .flat_map(|(layer, _)| layers.layers_on(layer).rev())
+        shown(&layers, &self.expansion, shell)
+            .map(|(surface, _)| surface)
+            .filter(|surface| !self.expansion.open || is_dock(surface))
             .find_map(|surface| {
                 let origin = output + drawn_at(surface, &layers, shell)?;
                 let (hit, at) = surface.surface_under(location - origin, WindowSurfaceType::ALL)?;
@@ -425,6 +434,7 @@ impl State {
         layer.layer_surface().send_pending_configure();
         drop(layers);
         self.keep_below_menu_bar();
+        self.arrange_expansion();
         self.wallpaper_changed |= wallpaper;
         let keyboard = self.seat.get_keyboard().unwrap();
         if let Some(exclusive) = self.exclusive_layer()

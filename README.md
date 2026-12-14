@@ -185,8 +185,8 @@ Super stands in for macOS's fn, and Alt for Command.
 | Input | Action |
 |---|---|
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
-| Ctrl+Up | Open or close Expansion. |
-| Ctrl+Down | App Exposé: the front app's windows. In Expansion, close it. |
+| Ctrl+Up, Mission Control key | Open or close Expansion. |
+| Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Expansion, close it. |
 | Escape | Close Expansion or App Exposé; cancel a drag. |
 | Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
 | Space | In Expansion, enlarge the window under the pointer, or return it. |

@@ -39,7 +39,7 @@ use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
     Shadow, Title, round_edges,
 };
-use crate::layers::{BarReveal, ShellShown, bar_alpha, push_desktop, push_shell};
+use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
@@ -122,14 +122,9 @@ pub fn elements(
     let vacated = slide.and_then(|slide| slide.vacated);
     let scale = output.current_scale().fractional_scale();
     if let Some(screen) = desktops[current].output_geometry(output) {
-        frame.extend(
-            minimized
-                .iter()
-                .filter(|minimized| minimized.moving(now) || bar_alpha(expansion) >= 1.0)
-                .filter_map(|minimized| {
-                    minimized.element(&effects.genie, layers, shell_shown, screen, scale, now)
-                }),
-        );
+        frame.extend(minimized.iter().filter_map(|minimized| {
+            minimized.element(&effects.genie, layers, shell_shown, screen, scale, now)
+        }));
     }
     push_shell(
         renderer,

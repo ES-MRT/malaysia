@@ -60,6 +60,7 @@ pub struct Expansion {
     pub app: Option<Window>,
     pub flight: Option<Flight>,
     pub ghost: Option<Ghost>,
+    work: Rectangle<i32, Logical>,
 }
 
 pub struct Dragged {
@@ -220,8 +221,18 @@ impl Expansion {
         };
         let side = ctdesign::EXPANSION_MARGIN_SIDE;
         let top = strip_height + ctdesign::EXPANSION_MARGIN_TOP;
-        let area = (output - FrameExtents::new(side, side, top, ctdesign::EXPANSION_MARGIN_BOTTOM))
-            .to_f64();
+        let work = self.work.intersection(output).unwrap_or(output);
+        let left = work.loc.x - output.loc.x;
+        let right = output.loc.x + output.size.w - work.loc.x - work.size.w;
+        let bottom = output.loc.y + output.size.h - work.loc.y - work.size.h;
+        let area = (output
+            - FrameExtents::new(
+                left + side,
+                right + side,
+                top,
+                bottom + ctdesign::EXPANSION_MARGIN_BOTTOM,
+            ))
+        .to_f64();
         Rectangle::new(
             area.loc,
             (area.size.w.max(1.0), area.size.h.max(1.0)).into(),
@@ -1053,16 +1064,22 @@ impl State {
         if !self.expansion.open {
             return;
         }
+        let Some(work) = self.work_area() else {
+            return;
+        };
         let desktop = &self.desktops[self.current_desktop];
         let Some(output) = desktop.output_geometry(&self.output) else {
             return;
         };
         let expansion = &mut self.expansion;
+        let reflowed = expansion.work != work;
+        expansion.work = work;
         let settling = expansion.desktop == self.current_desktop || self.slide.is_none();
         expansion.desktop = self.current_desktop;
-        if laid_out(desktop, expansion.app.as_ref())
-            .map(|(_, frame)| frame.to_f64())
-            .eq(expansion.frames.iter().copied())
+        if !reflowed
+            && laid_out(desktop, expansion.app.as_ref())
+                .map(|(_, frame)| frame.to_f64())
+                .eq(expansion.frames.iter().copied())
         {
             return;
         }
