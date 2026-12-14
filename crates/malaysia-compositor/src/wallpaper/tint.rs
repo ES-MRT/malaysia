@@ -14,6 +14,7 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 use super::wallpapers;
 use crate::protocols::focus::send_wallpaper;
 use crate::state::State;
+use crate::windows::frame::Window;
 
 const POINTS_PER_TEXEL: i32 = 32;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
@@ -23,6 +24,7 @@ pub struct Sample {
     height: i32,
     rgba: Vec<u8>,
     taken: Instant,
+    tinted: Vec<(Window, Rectangle<i32, Logical>)>,
 }
 
 fn texels(points: i32) -> i32 {
@@ -98,6 +100,7 @@ fn sample(
         height,
         rgba,
         taken: Instant::now(),
+        tinted: Vec::new(),
     }))
 }
 
@@ -115,21 +118,43 @@ impl State {
                 Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
             }
         }
-        let Some(sample) = &self.wallpaper_sample else {
+        self.needs_redraw |= self.wallpaper_changed;
+        let Some(sample) = &mut self.wallpaper_sample else {
             return;
         };
-        for (window, frame) in self.desktops.iter().flat_map(|desktop| {
-            desktop
-                .elements()
-                .filter_map(|window| Some((window, Space::element_geometry(desktop, window)?)))
-        }) {
+        let frames = || {
+            self.desktops.iter().flat_map(|desktop| {
+                desktop
+                    .elements()
+                    .filter_map(|window| Some((window, Space::element_geometry(desktop, window)?)))
+            })
+        };
+        let unchanged = frames().count() == sample.tinted.len()
+            && frames()
+                .zip(&sample.tinted)
+                .all(|((window, frame), (tinted, tinted_frame))| {
+                    window == tinted && frame == *tinted_frame
+                });
+        if unchanged {
+            return;
+        }
+        sample.tinted.clear();
+        for (window, frame) in frames() {
             if let (Some(toplevel), Some(rgb)) = (
                 window.toplevel(),
                 average(&sample.rgba, sample.width, sample.height, frame),
             ) {
                 send_wallpaper(toplevel.wl_surface(), rgb);
             }
+            sample.tinted.push((window.clone(), frame));
         }
+    }
+
+    pub fn retint_windows(&mut self) {
+        if let Some(sample) = &mut self.wallpaper_sample {
+            sample.tinted.clear();
+        }
+        self.needs_redraw = true;
     }
 }
 

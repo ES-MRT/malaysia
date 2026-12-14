@@ -117,16 +117,8 @@ impl State {
         })
         .last()
         .and_then(|surface| self.window_for_surface(&surface).cloned());
-        for follower in &mut self.toplevel_followers {
-            follower.listed.retain(|listed| {
-                let open = listed.window.alive();
-                if !open {
-                    listed.handle.closed();
-                }
-                open
-            });
-            let windows = self
-                .desktops
+        let windows = || {
+            self.desktops
                 .iter()
                 .flat_map(Space::elements)
                 .filter(|window| {
@@ -140,8 +132,24 @@ impl State {
                         .iter()
                         .filter(|minimized| minimized.window.alive())
                         .map(|minimized| (&minimized.window, true)),
-                );
-            for (window, minimized) in windows {
+                )
+        };
+        let hidden = |listed: &Listed| {
+            listed.window.alive()
+                && self
+                    .hidden_panels
+                    .iter()
+                    .any(|(window, ..)| *window == listed.window)
+        };
+        for follower in &mut self.toplevel_followers {
+            follower.listed.retain(|listed| {
+                let open = hidden(listed) || windows().any(|(window, _)| *window == listed.window);
+                if !open {
+                    listed.handle.closed();
+                }
+                open
+            });
+            for (window, minimized) in windows() {
                 follower.list(
                     &self.display_handle,
                     window,

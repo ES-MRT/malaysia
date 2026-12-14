@@ -170,7 +170,7 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
                     followers.resources.borrow_mut().push(resource);
                     followers.wallpaper.set(None);
                 });
-                state.needs_redraw = true;
+                state.retint_windows();
             }
         }
     }
