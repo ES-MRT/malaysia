@@ -833,7 +833,7 @@ impl App for Haibara {
             .width(Size::px(shown_width))
             .height(Size::px(shown_height))
             .corner_radius(continuous_corner(corner))
-            .background(color(shell.dock))
+            .background(color(floating))
             .border(hairline(palette.separator))
             .overflow(Overflow::Clip)
             .on_mouse_down(grab)
