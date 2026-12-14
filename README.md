@@ -238,7 +238,7 @@ Resize and Full Screen Tile.
 | `xdg_shell`, `xdg_activation_v1`, `xdg_wm_dialog_v1` | Modal dialogs are sheets. |
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
 | `wp_fractional_scale_v1`, `wp_viewporter` | |
-| `linux-dmabuf` | Only with a hardware GPU. |
+| `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |

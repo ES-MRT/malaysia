@@ -477,7 +477,9 @@ scale, on a rotated output, or in the NixOS machine check.
   to move after it is shown is untested; GTK and Qt nested menus closed parent
   first, or closed while a button is held, are not checked.
 - `linux-dmabuf`: only nested on the laptop's AMD GPU. The skip on a software
-  GPU and a buffer that fails to import are not checked.
+  GPU and a buffer that fails to import are not checked. The wait for a
+  buffer's GPU work before its commit applies is not checked on any GPU;
+  explicit sync (`linux-drm-syncobj`) is not offered.
 
 ### Frame, shadow and slide
 
