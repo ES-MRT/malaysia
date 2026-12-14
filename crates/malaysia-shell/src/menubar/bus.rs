@@ -1,10 +1,10 @@
-use std::pin::pin;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection, export};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use futures_util::future::{Either, select};
 use futures_util::{FutureExt, Stream, StreamExt};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
@@ -18,7 +18,6 @@ const REGISTRAR: &str = "com.canonical.AppMenu.Registrar";
 const REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
-const PATIENCE: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Shown {
@@ -27,19 +26,23 @@ pub struct Shown {
 }
 
 pub enum Request {
-    Follow(MenuAddress),
+    Follow(MenuAddress, u64),
     Click(MenuAddress, i32),
 }
 
 pub fn use_app_menus(address: State<MenuAddress>) -> (State<Shown>, UnboundedSender<Request>) {
     let mut shown = use_state(Shown::default);
+    let focus = use_hook(|| Rc::new(Cell::new(0)));
     let requests = use_hook(|| {
         let (requests, incoming) = unbounded();
         let (updates, mut updated) = unbounded();
         std::thread::spawn(move || async_io::block_on(run(incoming, updates)));
+        let focus = focus.clone();
         spawn(async move {
-            while let Some(next) = updated.next().await {
-                shown.set_if_modified(next);
+            while let Some((fetched_for, next)) = updated.next().await {
+                if fetched_for == focus.get() {
+                    shown.set_if_modified(next);
+                }
             }
         });
         requests
@@ -47,13 +50,19 @@ pub fn use_app_menus(address: State<MenuAddress>) -> (State<Shown>, UnboundedSen
     use_side_effect({
         let requests = requests.clone();
         move || {
-            let _ = requests.unbounded_send(Request::Follow(address.read().or_fushi()));
+            let address = address.read().or_fushi();
+            focus.set(focus.get() + 1);
+            shown.set_if_modified(Shown {
+                address: address.clone(),
+                menus: Vec::new(),
+            });
+            let _ = requests.unbounded_send(Request::Follow(address, focus.get()));
         }
     });
     (shown, requests)
 }
 
-async fn run(mut incoming: UnboundedReceiver<Request>, updates: UnboundedSender<Shown>) {
+async fn run(mut incoming: UnboundedReceiver<Request>, updates: UnboundedSender<(u64, Shown)>) {
     let Ok(connection) = connection().await else {
         return;
     };
@@ -64,10 +73,10 @@ async fn run(mut incoming: UnboundedReceiver<Request>, updates: UnboundedSender<
     let mut following = None;
     while let Some(request) = incoming.next().await {
         match request {
-            Request::Follow(address) => {
+            Request::Follow(address, focus) => {
                 drop(following.take());
                 following = Some(connection.executor().spawn(
-                    follow(connection.clone(), address, updates.clone()),
+                    follow(connection.clone(), address, focus, updates.clone()),
                     "menubar-follow",
                 ));
             }
@@ -148,42 +157,29 @@ async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {
 async fn follow(
     connection: zbus::Connection,
     address: MenuAddress,
-    updates: UnboundedSender<Shown>,
+    focus: u64,
+    updates: UnboundedSender<(u64, Shown)>,
 ) -> zbus::Result<()> {
     let show = |menus| {
         let address = address.clone();
-        let _ = updates.unbounded_send(Shown { address, menus });
+        let _ = updates.unbounded_send((focus, Shown { address, menus }));
     };
-    let menu: zbus::Result<zbus::Proxy<'static>> = async {
-        zbus::proxy::Builder::new(&connection)
-            .destination(address.service.clone())?
-            .path(address.path.clone())?
-            .interface(DBUSMENU)?
-            .cache_properties(CacheProperties::No)
-            .build()
-            .await
-    }
-    .await;
-    let menu = menu.inspect_err(|_| show(Vec::new()))?;
+    let menu: zbus::Proxy<'static> = zbus::proxy::Builder::new(&connection)
+        .destination(address.service.clone())?
+        .path(address.path.clone())?
+        .interface(DBUSMENU)?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await?;
     let (changed, mut changes) = unbounded();
     let owners = zbus::fdo::DBusProxy::new(&connection)
         .await?
         .receive_name_owner_changed_with_args(&[(0, address.service.as_str())])
         .await?;
     let _owners = forward(&connection, owners, &changed);
-    let first = async {
-        let signals = menu.receive_all_signals().await?;
-        let signals = forward(&connection, signals, &changed);
-        zbus::Result::Ok((menus(&menu, true).await, signals))
-    };
-    let (first, _signals) = match select(pin!(first), async_io::Timer::after(PATIENCE)).await {
-        Either::Left((first, _)) => first?,
-        Either::Right((_, first)) => {
-            show(Vec::new());
-            first.await?
-        }
-    };
-    show(first);
+    let signals = menu.receive_all_signals().await?;
+    let _signals = forward(&connection, signals, &changed);
+    show(menus(&menu, true).await);
     while changes.next().await.is_some() {
         while let Some(Some(())) = changes.next().now_or_never() {}
         show(menus(&menu, false).await);
