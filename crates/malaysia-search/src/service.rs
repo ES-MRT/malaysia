@@ -14,7 +14,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, ObjectServer, fdo};
 
-use crate::index::{Index, Match, Query, State};
+use crate::index::{Index, Match, Prepared, Query, State};
 use crate::system::lock;
 
 const NAME: &str = "org.malaysia.Search1";
@@ -23,13 +23,14 @@ const BATCH: usize = 200;
 const SETTLE: Duration = Duration::from_millis(250);
 const KINDS: [&str; 4] = ["file", "folder", "link", "other"];
 
-type Found = (&'static str, u64, i64);
+type Found = (&'static str, u64, i64, u32);
 type Row = (Vec<u8>, &'static str, u64, i64);
 type Queries = Arc<Mutex<HashMap<OwnedObjectPath, Live>>>;
 
 struct Live {
     owner: OwnedUniqueName,
-    query: Query,
+    query: Arc<Prepared>,
+    scope: Option<PathBuf>,
     rows: HashMap<Vec<u8>, Found>,
     gathered: bool,
 }
@@ -64,6 +65,7 @@ impl Search {
     ) -> fdo::Result<OwnedObjectPath> {
         let owner = admit(connection, &header).await?;
         let query = query(&options)?;
+        let prepared = Prepared::new(&query).map_err(fdo::Error::InvalidArgs)?;
         if let Some(scope) = &query.scope {
             self.index.add_root(scope);
         }
@@ -79,7 +81,8 @@ impl Search {
             path.clone(),
             Live {
                 owner,
-                query,
+                query: Arc::new(prepared),
+                scope: query.scope,
                 rows: HashMap::new(),
                 gathered: false,
             },
@@ -233,6 +236,12 @@ fn query(options: &HashMap<String, OwnedValue>) -> fdo::Result<Query> {
                 }
             }
             "tag" => query.tag = Some(String::try_from(value).map_err(|_| invalid(key))?),
+            "predicate" => {
+                let text = String::try_from(value).map_err(|_| invalid(key))?;
+                let predicate = ctappearance::query::parse(&text)
+                    .map_err(|error| fdo::Error::InvalidArgs(format!("predicate: {error}")))?;
+                query.predicate = Some(predicate);
+            }
             "scope" => {
                 let bytes = Vec::<u8>::try_from(value).map_err(|_| invalid(key))?;
                 query.scope = Some(folder(bytes)?);
@@ -248,12 +257,11 @@ fn diff(
     new: &HashMap<Vec<u8>, Found>,
 ) -> (Vec<Row>, Vec<Row>, Vec<Vec<u8>>) {
     let (mut added, mut changed) = (Vec::new(), Vec::new());
-    for (path, &(kind, size, stamp)) in new {
+    for (path, &found) in new {
+        let (kind, size, stamp, _) = found;
         match old.get(path) {
             None => added.push((path.clone(), kind, size, stamp)),
-            Some(found) if *found != (kind, size, stamp) => {
-                changed.push((path.clone(), kind, size, stamp))
-            }
+            Some(kept) if *kept != found => changed.push((path.clone(), kind, size, stamp)),
             Some(_) => {}
         }
     }
@@ -368,17 +376,17 @@ fn forget(
 }
 
 async fn refresh(connection: &Connection, index: &Index, queries: &Queries, path: OwnedObjectPath) {
-    let Some((owner, query, gathered)) = lock(queries)
-        .get(&path)
-        .map(|live| (live.owner.clone(), live.query.clone(), live.gathered))
-    else {
+    let Some((owner, query, scope, gathered)) = lock(queries).get(&path).map(|live| {
+        let (query, scope) = (Arc::clone(&live.query), live.scope.clone());
+        (live.owner.clone(), query, scope, live.gathered)
+    }) else {
         return;
     };
     let Ok(emitter) = SignalEmitter::new(connection, path.clone()) else {
         return;
     };
     let emitter = emitter.set_destination(owner.into());
-    if query.scope.as_ref().is_some_and(|scope| !scope.is_dir()) {
+    if scope.as_ref().is_some_and(|scope| !scope.is_dir()) {
         forget(connection, queries, |at, _| *at == path);
         let _ = QueryObject::failed(
             &emitter,
@@ -388,11 +396,11 @@ async fn refresh(connection: &Connection, index: &Index, queries: &Queries, path
         .await;
         return;
     }
-    let (hits, complete) = index.hits(&query);
+    let (hits, complete) = index.hits(&query, scope.as_deref());
     let rows: HashMap<Vec<u8>, Found> = hits
         .into_iter()
         .map(|hit| {
-            let found = (KINDS[hit.kind as usize], hit.size, hit.stamp);
+            let found = (KINDS[hit.kind as usize], hit.size, hit.stamp, hit.tagged);
             (hit.path.into_os_string().into_vec(), found)
         })
         .collect();
@@ -445,18 +453,28 @@ mod tests {
     #[test]
     fn a_refresh_reports_new_changed_and_gone_rows_once() {
         let old = HashMap::from([
-            (b"/a".to_vec(), ("file", 1, 1)),
-            (b"/b".to_vec(), ("file", 2, 2)),
-            (b"/c".to_vec(), ("folder", 0, 3)),
+            (b"/a".to_vec(), ("file", 1, 1, 0)),
+            (b"/b".to_vec(), ("file", 2, 2, 0)),
+            (b"/c".to_vec(), ("folder", 0, 3, 0)),
+            (b"/e".to_vec(), ("file", 7, 7, 0)),
         ]);
         let new = HashMap::from([
-            (b"/a".to_vec(), ("file", 1, 1)),
-            (b"/b".to_vec(), ("file", 5, 4)),
-            (b"/d".to_vec(), ("link", 0, 6)),
+            (b"/a".to_vec(), ("file", 1, 1, 0)),
+            (b"/b".to_vec(), ("file", 5, 4, 0)),
+            (b"/d".to_vec(), ("link", 0, 6, 0)),
+            (b"/e".to_vec(), ("file", 7, 7, 9)),
         ]);
-        let (added, changed, removed) = diff(&old, &new);
+        let (mut added, mut changed, removed) = diff(&old, &new);
+        added.sort();
+        changed.sort();
         assert_eq!(added, [(b"/d".to_vec(), "link", 0, 6)]);
-        assert_eq!(changed, [(b"/b".to_vec(), "file", 5, 4)]);
+        assert_eq!(
+            changed,
+            [
+                (b"/b".to_vec(), "file", 5, 4),
+                (b"/e".to_vec(), "file", 7, 7)
+            ]
+        );
         assert_eq!(removed, [b"/c".to_vec()]);
         assert_eq!(diff(&new, &new), (Vec::new(), Vec::new(), Vec::new()));
     }

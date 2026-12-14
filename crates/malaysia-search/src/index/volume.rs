@@ -3,7 +3,10 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
+use ctappearance::query::Predicate;
+
 use super::fold::fold;
+use super::predicate::Prepared;
 
 pub const ROOT: u32 = 0;
 pub const MAX_ENTRIES: usize = 2_000_000;
@@ -63,40 +66,8 @@ pub struct Query {
     pub mode: Match,
     pub kinds: u8,
     pub tag: Option<String>,
+    pub predicate: Option<Predicate>,
     pub scope: Option<PathBuf>,
-}
-
-pub(super) struct Prepared {
-    needle: String,
-    others: Vec<String>,
-    prefix: bool,
-    kinds: u8,
-    tag: Option<String>,
-}
-
-impl Prepared {
-    pub fn new(query: &Query) -> Self {
-        let text = fold(&query.text.replace('\0', ""));
-        let (needle, others) = match query.mode {
-            Match::Prefix => (text, Vec::new()),
-            Match::Contains => {
-                let mut words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
-                words.sort_by_key(|word| std::cmp::Reverse(word.len()));
-                let needle = match words.is_empty() {
-                    true => String::new(),
-                    false => words.remove(0),
-                };
-                (needle, words)
-            }
-        };
-        Self {
-            needle,
-            others,
-            prefix: query.mode == Match::Prefix,
-            kinds: query.kinds,
-            tag: query.tag.clone(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,6 +76,7 @@ pub struct Hit {
     pub kind: Kind,
     pub size: u64,
     pub stamp: i64,
+    pub tagged: u32,
 }
 
 #[derive(Debug)]
@@ -223,7 +195,7 @@ impl Volume {
             .unwrap_or(rest.len())]
     }
 
-    fn folded_name(&self, id: u32) -> &str {
+    pub(super) fn folded_name(&self, id: u32) -> &str {
         let rest = &self.folded[self.folded_at[id as usize] as usize..];
         &rest[..rest.find('\0').unwrap_or(rest.len())]
     }
@@ -384,12 +356,15 @@ impl Volume {
         }
     }
 
-    #[cfg(test)]
-    pub fn tags(&self, id: u32) -> Vec<&str> {
+    pub(super) fn tags_of(&self, id: u32) -> impl Iterator<Item = &str> {
         self.tagged
             .range((id, 0)..=(id, u16::MAX))
             .map(|&(_, tag)| self.tag_names[usize::from(tag)].as_str())
-            .collect()
+    }
+
+    #[cfg(test)]
+    pub fn tags(&self, id: u32) -> Vec<&str> {
+        self.tags_of(id).collect()
     }
 
     pub fn tags_in_use(&self) -> Vec<&str> {
@@ -439,6 +414,9 @@ impl Volume {
             kind: self.kind(id),
             size: self.size[id as usize],
             stamp: self.stamp(id),
+            tagged: self.tags_of(id).fold(0, |sum, tag| {
+                crc32fast::hash(tag.as_bytes()) ^ sum.rotate_left(5)
+            }),
         }
     }
 
@@ -452,39 +430,36 @@ impl Volume {
         true
     }
 
-    fn keeps(&self, id: u32, query: &Prepared, tag: Option<u16>, scope: u32) -> bool {
-        id != scope
-            && self.alive(id)
-            && (query.kinds == 0 || query.kinds & self.kind(id).bit() != 0)
-            && tag.is_none_or(|tag| self.tagged.contains(&(id, tag)))
-            && (query.others.is_empty() || {
-                let name = self.folded_name(id);
-                query.others.iter().all(|word| name.contains(word.as_str()))
-            })
-            && self.within(id, scope)
+    fn keeps(&self, id: u32, query: &Prepared, root: &Path, scope: u32) -> bool {
+        id != scope && self.alive(id) && self.within(id, scope) && query.holds(self, root, id)
     }
 
-    pub(super) fn find(&self, query: &Prepared, scope: u32, threads: usize) -> Vec<u32> {
-        let tag = match &query.tag {
-            None => None,
-            Some(name) => match self.tag_names.iter().position(|kept| kept == name) {
-                Some(index) => Some(index as u16),
-                None => return Vec::new(),
-            },
-        };
-        if query.needle.is_empty() {
-            let candidates: Vec<u32> = match tag {
-                Some(tag) => self
-                    .tagged
-                    .iter()
-                    .filter(|pair| pair.1 == tag)
-                    .map(|pair| pair.0)
-                    .collect(),
-                None => (0..self.slots() as u32).collect(),
-            };
+    pub(super) fn find(
+        &self,
+        query: &Prepared,
+        root: &Path,
+        scope: u32,
+        threads: usize,
+    ) -> Vec<u32> {
+        if let Some(tag) = &query.tag {
+            let wanted: Vec<u16> = (0..self.tag_names.len() as u16)
+                .filter(|&at| tag.matches(&self.tag_names[usize::from(at)], None))
+                .collect();
+            let mut candidates: Vec<u32> = self
+                .tagged
+                .iter()
+                .filter(|pair| wanted.contains(&pair.1))
+                .map(|pair| pair.0)
+                .collect();
+            candidates.dedup();
             return candidates
                 .into_iter()
-                .filter(|&id| self.keeps(id, query, tag, scope))
+                .filter(|&id| self.keeps(id, query, root, scope))
+                .collect();
+        }
+        if query.needle.is_empty() {
+            return (0..self.slots() as u32)
+                .filter(|&id| self.keeps(id, query, root, scope))
                 .collect();
         }
         let threads = threads.clamp(1, 1 + self.slots() / 65_536);
@@ -504,7 +479,7 @@ impl Volume {
                 .windows(2)
                 .map(|range| {
                     let (start, end) = (range[0], range[1]);
-                    scope_threads.spawn(move || self.scan(start, end, query, tag, scope))
+                    scope_threads.spawn(move || self.scan(start, end, query, root, scope))
                 })
                 .collect();
             parts
@@ -519,7 +494,7 @@ impl Volume {
         start: usize,
         end: usize,
         query: &Prepared,
-        tag: Option<u16>,
+        root: &Path,
         scope: u32,
     ) -> Vec<u32> {
         let mut found = Vec::new();
@@ -533,7 +508,7 @@ impl Volume {
                 - 1;
             let name_start = self.folded_at[id as usize] as usize;
             from = name_start + self.folded_name(id).len() + 1;
-            if (!query.prefix || at == name_start) && self.keeps(id, query, tag, scope) {
+            if self.keeps(id, query, root, scope) {
                 found.push(id);
             }
             if from >= end {
@@ -569,7 +544,12 @@ pub(super) mod tests {
             return Vec::new();
         };
         volume
-            .find(&Prepared::new(&query), scope, threads)
+            .find(
+                &Prepared::new(&query).unwrap(),
+                Path::new("/r"),
+                scope,
+                threads,
+            )
             .into_iter()
             .map(|id| volume.path(Path::new("/r"), id).display().to_string())
             .collect()
@@ -730,15 +710,32 @@ pub(super) mod tests {
             .collect();
         volume.apply(ROOT, 1, listing);
         for words in ["7", "file 19", "99 ñ", "Ñ", "zzz"] {
-            let one = volume.find(&Prepared::new(&text(words)), ROOT, 1);
+            let one = volume.find(
+                &Prepared::new(&text(words)).unwrap(),
+                Path::new("/r"),
+                ROOT,
+                1,
+            );
             assert_eq!(
-                volume.find(&Prepared::new(&text(words)), ROOT, 4),
+                volume.find(
+                    &Prepared::new(&text(words)).unwrap(),
+                    Path::new("/r"),
+                    ROOT,
+                    4
+                ),
                 one,
                 "{words}"
             );
         }
         assert_eq!(
-            volume.find(&Prepared::new(&text("ñ")), ROOT, 4).len(),
+            volume
+                .find(
+                    &Prepared::new(&text("ñ")).unwrap(),
+                    Path::new("/r"),
+                    ROOT,
+                    4
+                )
+                .len(),
             200_000
         );
     }

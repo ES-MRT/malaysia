@@ -259,11 +259,14 @@ priority read folders; no new crawl starts on battery or while paused. The
 index keeps names, kinds, sizes, dates and `user.xdg.tags`, never contents,
 and skips hidden items, other users' homes, network, FUSE, kernel and snapshot
 file systems. One file per volume lives in `$XDG_CACHE_HOME/malaysia/search/`
-(folder 0700, files 0600); at start only folders whose time stamp changed are
-read again. fanotify marks keep it current, inotify where fanotify refuses,
+(folder 0700, files 0600), with a journal beside it: each change the index
+applies is appended there at once, and merged into the file after a minute
+without changes, or ten seconds once the journal passes 8 MiB. At start the
+journal is replayed over the file, a torn last record dropped, and only folders
+whose time stamp changed are read again. fanotify marks keep it current, inotify where fanotify refuses,
 each up to 80 % of the user's limit; folders past both are checked every 15
 minutes. `malaysia-searchd --locate [--prefix] [--files] [--folders] [--tag
-TAG] [--in FOLDER] [--tags] [WORDS…]` brings the index up to date, prints the
+TAG] [--predicate QUERY] [--in FOLDER] [--tags] [WORDS…]` brings the index up to date, prints the
 matches and a line of numbers on stderr.
 
 `org.malaysia.Search1` at `/org/malaysia/Search1`. Paths travel as bytes
@@ -272,17 +275,32 @@ matches and a line of numbers on stderr.
 
 | Member | Signature | Does |
 |---|---|---|
-| `CreateQuery` | `a{sv}` → `o` | Keys: `text` `s`, `mode` `s` (`contains`, `prefix`), `kinds` `as` (`file`, `folder`, `link`, `other`), `tag` `s`, `scope` `ay`. Returns a query object; subscribe to its signals before the call. |
+| `CreateQuery` | `a{sv}` → `o` | Keys: `text` `s`, `mode` `s` (`contains`, `prefix`), `kinds` `as` (`file`, `folder`, `link`, `other`), `tag` `s`, `predicate` `s`, `scope` `ay`; all must hold. Returns a query object; subscribe to its signals before the call. A predicate that does not parse or names what the index cannot compare is `InvalidArgs`, with the reason and the character. |
 | `Tags` | `ay` → `(bas)` | The tags inside a folder, or every tag for an empty path; `false` when the index does not cover it. |
 | `FolderSizes` | `aay` → `a(ayttt)` | Bytes, bytes on disk and items of each covered folder. |
 | `Rebuild` | | Forgets the index and crawls again. |
 | `State`, `Indexed`, `Pending` | `s`, `t`, `t` | `idle`, `crawling` or `paused`; names indexed; folders queued. |
 
+A predicate is Spotlight's query language: `kMDItemFSName == "*x*"cdw`
+(`*` and `?` wildcards; `c`, `d`, `w` ignore case, ignore accents, match at
+word and CamelCase starts), `!=`, `<`, `<=`, `>`, `>=`, `InRange(a, low,
+high)`, `&&`, `||`, `!` and parentheses, with dates as `$time.now(±s)`,
+`$time.today(±days)`, `$time.yesterday`, `$time.this_week(±n)`,
+`$time.this_month(±n)`, `$time.this_year(±n)`, `$time.iso(2026-12-13)` or
+seconds since 2001, fixed when the query starts. It reads `kMDItemFSName` and
+`kMDItemDisplayName`, `kMDItemUserTags`, `kMDItemPath`, `*` (name or tag),
+`kMDItemContentType` and `kMDItemContentTypeTree` (from the extension, in
+Apple's type names), `kMDItemFSSize` and `kMDItemFSContentChangeDate`; another
+`kMDItem…` attribute has no value, so it matches nothing. The text and the
+other keys become a predicate too. A predicate is at most 4096 bytes, 128
+comparisons and 32 levels deep.
+
 The query object (`org.malaysia.Search1.Query`) sends its signals to its
 caller only: `Added` and `Changed` (`a(aystx)`: path, kind, size, modification
 time in nanoseconds), `Removed` (`aay`), at most 200 rows each, then
 `Gathered` (`tb`: total, whether the index covers the whole scope), then live
-changes; `Failed` (`ss`) when its scope goes away. `Stop` ends it, as does
+changes, at most four times a second: a rename or a move is `Removed` and
+`Added`, a new size, date or tag is `Changed`; `Failed` (`ss`) when its scope goes away. `Stop` ends it, as does
 the caller leaving the bus.
 
 `data/dbus-1/services` and `data/systemd/user` hold the D-Bus service file

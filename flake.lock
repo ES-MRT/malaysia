@@ -8,17 +8,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797199823,
-        "narHash": "sha256-6wB6na9euiRNroNgUspQZ3G6TibrIJL6ZJEvvvNoFmQ=",
+        "lastModified": 1797211349,
+        "narHash": "sha256-J+jO+DxirvkyO0VxrDpo0pa582lp53jDVyWix7IIkDI=",
         "owner": "HBlanqueto",
         "repo": "barrierkit",
-        "rev": "5af6c184c51b312c3b50cdcee885d996d07d25a8",
+        "rev": "fbe4459b2bc27502e85d35725936f077686430ce",
         "type": "github"
       },
       "original": {
         "owner": "HBlanqueto",
         "repo": "barrierkit",
-        "rev": "5af6c184c51b312c3b50cdcee885d996d07d25a8",
+        "rev": "fbe4459b2bc27502e85d35725936f077686430ce",
         "type": "github"
       }
     },

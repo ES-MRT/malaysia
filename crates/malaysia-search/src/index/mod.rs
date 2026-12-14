@@ -1,5 +1,8 @@
+mod content;
 mod fold;
 mod format;
+mod journal;
+mod predicate;
 mod volume;
 
 use std::collections::hash_map::Entry;
@@ -19,7 +22,9 @@ use ctappearance::xdg;
 use malaysia_config::Search;
 
 use crate::system::{self, lock};
-use volume::{Child, Prepared, ROOT, Volume};
+use journal::Record;
+pub use predicate::Prepared;
+use volume::{Child, ROOT, Volume};
 pub use volume::{Hit, Kind, Match, Query};
 
 const WORKERS: usize = 2;
@@ -28,6 +33,7 @@ const SEARCH_THREADS: usize = 4;
 const GATHER: Duration = Duration::from_millis(100);
 const BATTERY_CHECK: Duration = Duration::from_secs(30);
 const SAVE_AFTER: Duration = Duration::from_secs(10);
+const MERGE_AFTER: Duration = Duration::from_secs(60);
 const RESCAN: Duration = Duration::from_secs(15 * 60);
 const STALE_FILE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
@@ -144,6 +150,7 @@ enum Message {
 #[derive(Clone, Copy)]
 struct Config {
     save_after: Duration,
+    merge_after: Duration,
     rescan: Duration,
 }
 
@@ -310,6 +317,7 @@ impl Index {
             cache,
             Config {
                 save_after: SAVE_AFTER,
+                merge_after: MERGE_AFTER,
                 rescan: RESCAN,
             },
             settings,
@@ -353,6 +361,7 @@ impl Index {
             pending: Vec::new(),
             generation: Vec::new(),
             dirty: Vec::new(),
+            journaled: Vec::new(),
             in_flight: 0,
             gathered: HashSet::new(),
             gathered_since: None,
@@ -468,8 +477,7 @@ impl Index {
         }
     }
 
-    pub fn hits(&self, query: &Query) -> (Vec<Hit>, bool) {
-        let prepared = Prepared::new(query);
+    pub fn hits(&self, prepared: &Prepared, scope: Option<&Path>) -> (Vec<Hit>, bool) {
         let roots: Vec<Arc<Root>> = read(&self.roots)
             .iter()
             .filter(|root| !root.gone.load(Ordering::Relaxed))
@@ -479,7 +487,7 @@ impl Index {
         let mut hits = Vec::new();
         for root in roots {
             let volume = read(&root.volume);
-            let scope = match &query.scope {
+            let scope = match scope {
                 None => Some(ROOT),
                 Some(scope) => match scope.strip_prefix(&root.path) {
                     Ok(relative) => {
@@ -493,7 +501,7 @@ impl Index {
                 },
             };
             let Some(scope) = scope else { continue };
-            let ids = volume.find(&prepared, scope, SEARCH_THREADS);
+            let ids = volume.find(prepared, &root.path, scope, SEARCH_THREADS);
             hits.extend(ids.into_iter().map(|id| volume.hit(&root.path, id)));
         }
         (hits, complete)
@@ -534,6 +542,7 @@ struct Engine {
     pending: Vec<usize>,
     generation: Vec<u32>,
     dirty: Vec<bool>,
+    journaled: Vec<Option<u64>>,
     in_flight: usize,
     gathered: HashSet<(usize, u32)>,
     gathered_since: Option<Instant>,
@@ -732,6 +741,7 @@ impl Engine {
             Err(_) => {}
             Ok(Outcome::Gone) if work.folder == ROOT => self.lose(work.root),
             Ok(Outcome::Gone) => {
+                self.journal(work.root, &work.path, |folder| Record::Gone { folder });
                 let removed = write(&root.volume).forget(work.folder);
                 self.unmark(work.root, &removed);
                 self.touch(work.root);
@@ -750,6 +760,12 @@ impl Engine {
                     self.counters.checked.fetch_add(1, Ordering::Relaxed);
                 }
                 self.counters.read.fetch_add(1, Ordering::Relaxed);
+                self.journal(work.root, &work.path, |folder| Record::Listed {
+                    folder,
+                    stamp,
+                    tags: own_tags.clone(),
+                    children: children.clone(),
+                });
                 let applied = {
                     let mut volume = write(&root.volume);
                     if work.folder != ROOT {
@@ -786,6 +802,21 @@ impl Engine {
         self.generation[index] = self.generation[index].wrapping_add(1);
         self.opened.clear();
         self.notify = true;
+    }
+
+    fn journal(&mut self, index: usize, path: &Path, record: impl FnOnce(PathBuf) -> Record) {
+        let root = self.root(index);
+        let folder = path.strip_prefix(&root.path).map(Path::to_path_buf);
+        self.journaled[index] = match (&root.file, self.journaled[index], folder) {
+            (Some(file), Some(bytes), Ok(folder))
+                if root.ready.load(Ordering::Relaxed) && bytes < journal::MAX_BYTES =>
+            {
+                journal::append(file, &record(folder))
+                    .ok()
+                    .map(|written| bytes + written)
+            }
+            _ => None,
+        };
     }
 
     fn touch(&mut self, root: usize) {
@@ -878,9 +909,13 @@ impl Engine {
                 self.queue(root, folder, Job::Check { descend: false }, false);
             }
         }
-        if self.dirty.contains(&true)
-            && self.quiet()
-            && now.duration_since(self.changed_at) >= self.config.save_after
+        let journaled =
+            (0..self.dirty.len()).all(|root| !self.dirty[root] || self.journaled[root].is_some());
+        let wait = match journaled {
+            true => self.config.merge_after,
+            false => self.config.save_after,
+        };
+        if self.dirty.contains(&true) && self.quiet() && now.duration_since(self.changed_at) >= wait
         {
             self.save(false);
         }
@@ -900,13 +935,21 @@ impl Engine {
             }
             _ => None,
         };
+        let mut replayed = false;
         let saved = file.as_ref().and_then(|file| {
             let bytes = fs::read(file).ok()?;
-            let saved =
+            let mut saved =
                 format::decode(&bytes).filter(|saved| saved.id == fs.id && saved.root == path);
-            match &saved {
-                None => _ = fs::remove_file(file),
-                Some(_) => {
+            match &mut saved {
+                None => {
+                    _ = fs::remove_file(file);
+                    journal::remove(file);
+                }
+                Some(saved) => {
+                    let records =
+                        journal::decode(&fs::read(journal::file(file)).unwrap_or_default());
+                    replayed = !records.is_empty();
+                    journal::replay(&mut saved.volume, records);
                     let opened = fs::File::options().append(true).open(file);
                     let _ = opened.and_then(|opened| opened.set_modified(SystemTime::now()));
                 }
@@ -925,6 +968,8 @@ impl Engine {
         };
         if let Some(index) = existing {
             self.reset(index, root);
+            self.dirty[index] |= replayed;
+            self.journaled[index] = (!replayed).then_some(0);
             return;
         }
         let index = {
@@ -937,7 +982,8 @@ impl Engine {
         };
         self.pending.push(0);
         self.generation.push(0);
-        self.dirty.push(false);
+        self.dirty.push(replayed);
+        self.journaled.push((!replayed).then_some(0));
         self.queue(index, ROOT, Job::Check { descend: true }, false);
     }
 
@@ -958,6 +1004,7 @@ impl Engine {
             }
             if let Some(file) = &root.file {
                 let _ = fs::remove_file(file);
+                journal::remove(file);
             }
             self.reset(
                 index,
@@ -1009,6 +1056,8 @@ impl Engine {
                 self.changed_at = Instant::now();
                 return;
             }
+            journal::remove(file);
+            self.journaled[index] = Some(0);
             self.counters.saved.fetch_add(1, Ordering::Relaxed);
         }
         self.dirty[index] = compaction_waits;
@@ -1059,10 +1108,26 @@ pub fn locate(arguments: &[String]) {
             "--tag" => query.tag = arguments.next().cloned(),
             "--in" => query.scope = arguments.next().map(PathBuf::from),
             "--tags" => tags = true,
+            "--predicate" => {
+                match ctappearance::query::parse(arguments.next().map_or("", String::as_str)) {
+                    Ok(predicate) => query.predicate = Some(predicate),
+                    Err(error) => {
+                        eprintln!("malaysia-searchd: {error}");
+                        std::process::exit(2);
+                    }
+                }
+            }
             word => words.push(word.to_owned()),
         }
     }
     query.text = words.join(" ");
+    let prepared = match Prepared::new(&query) {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            eprintln!("malaysia-searchd: {error}");
+            std::process::exit(2);
+        }
+    };
     let index = Index::start(Search::load(), || {});
     if let Some(scope) = &query.scope {
         index.add_root(scope);
@@ -1082,7 +1147,7 @@ pub fn locate(arguments: &[String]) {
             true
         }
         false => {
-            let (hits, complete) = index.hits(&query);
+            let (hits, complete) = index.hits(&prepared, query.scope.as_deref());
             count = hits.len();
             for hit in hits {
                 let _ = writeln!(out, "{}", hit.path.display());
@@ -1136,6 +1201,7 @@ mod tests {
             Some(cache.to_path_buf()),
             Config {
                 save_after: Duration::ZERO,
+                merge_after: Duration::ZERO,
                 rescan: Duration::from_secs(3600),
             },
             Search::default(),
@@ -1151,9 +1217,12 @@ mod tests {
         }
     }
 
+    fn hits(index: &Index, query: &Query) -> (Vec<Hit>, bool) {
+        index.hits(&Prepared::new(query).unwrap(), query.scope.as_deref())
+    }
+
     fn names(index: &Index, query: Query) -> Vec<String> {
-        let mut names: Vec<String> = index
-            .hits(&query)
+        let mut names: Vec<String> = hits(index, &query)
             .0
             .into_iter()
             .map(|hit| hit.path.file_name().unwrap().to_string_lossy().into_owned())
@@ -1205,13 +1274,13 @@ mod tests {
             ..text("")
         };
         assert_eq!(names(&index, scoped("Docs/Deep")), ["report.pdf"]);
-        assert!(index.hits(&scoped("Docs/Deep")).1);
+        assert!(hits(&index, &scoped("Docs/Deep")).1);
         assert!(
-            !index.hits(&scoped(".git")).1,
+            !hits(&index, &scoped(".git")).1,
             "a hidden folder is not covered"
         );
         assert!(
-            !index.hits(&text("readme")).1,
+            !hits(&index, &text("readme")).1,
             "no scope: not everything is indexed"
         );
     }

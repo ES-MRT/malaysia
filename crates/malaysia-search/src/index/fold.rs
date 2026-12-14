@@ -38,18 +38,25 @@ static TABLE: LazyLock<Vec<(char, char)>> = LazyLock::new(|| {
 });
 
 pub fn fold(name: &str) -> String {
+    strip(name, true, true)
+}
+
+pub fn strip(name: &str, case: bool, diacritics: bool) -> String {
     let mut folded = String::with_capacity(name.len());
     for c in name.chars() {
-        if ('\u{300}'..='\u{36f}').contains(&c) {
+        if diacritics && ('\u{300}'..='\u{36f}').contains(&c) {
             continue;
         }
-        let base = match c.is_ascii() {
+        let base = match c.is_ascii() || !diacritics {
             true => c,
             false => TABLE
                 .binary_search_by_key(&c, |&(letter, _)| letter)
                 .map_or(c, |found| TABLE[found].1),
         };
-        folded.extend(base.to_lowercase());
+        match case {
+            true => folded.extend(base.to_lowercase()),
+            false => folded.push(base),
+        }
     }
     folded
 }

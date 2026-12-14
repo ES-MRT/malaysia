@@ -9,7 +9,7 @@ Last update: 2026-12-13.
 
 ## Status
 
-Steps 1 to 90 are done but 55; [Next](#next) lists what comes. Nested, it has
+Steps 1 to 91 are done but 55; [Next](#next) lists what comes. Nested, it has
 run on the development laptop's AMD GPU; directly on a real display it has not
 run yet.
 
@@ -367,11 +367,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Search
 
 - Step 90 brought the search service, the first phase of Malaysia's
-  Spotlight. Next: BarrierKit's `bk::search` client, Fushi searching, reading
-  tags and sizing folders through it and deleting its own index, then the
-  Spotlight query language, contents, the Command-Space window and Settings.
+  Spotlight; step 91 the Spotlight query language, live renames, moves,
+  deletions and tag changes, and the change journal. Next: contents, the
+  Command-Space window and Settings.
 - A live query runs again in full after each change the index applies, at
   most four times a second, and keeps its rows in memory.
+- A predicate without a plain name comparison at its top, such as an `||` of
+  names, reads every name: 40 to 60 ms over 115,000 names in the box, against
+  under 1 ms to 20 ms with one.
 - Folders excluded while the service is not running stay in the saved index
   until they change or `Rebuild` runs.
 - The fanotify, inotify and `/.flatpak-info` checks need a Linux kernel; the
