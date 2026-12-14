@@ -13,6 +13,8 @@ pub const VERSION: u32 = 1;
 
 pub struct ExpansionToggle;
 
+struct Granted(bool);
+
 impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
     fn bind(
         &self,
@@ -22,15 +24,12 @@ impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
         resource: New<LimitlessExpansionV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
-        if !sibling::runs_sibling(client, handle, "malaysia-expansion") {
-            data_init.post_error(resource, 0u32, "limitless_expansion_v1 is private");
-            return;
-        }
-        data_init.init(resource, ExpansionToggle);
+        let granted = sibling::runs_sibling(client, handle, "malaysia-expansion");
+        data_init.init(resource, Granted(granted));
     }
 }
 
-impl Dispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
+impl Dispatch2<LimitlessExpansionV1, State> for Granted {
     fn request(
         &self,
         state: &mut State,
@@ -40,7 +39,9 @@ impl Dispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        if let limitless_expansion_v1::Request::Toggle = request {
+        if self.0
+            && let limitless_expansion_v1::Request::Toggle = request
+        {
             let time = InputTime::now();
             state.end_swipe(true, time);
             if state.expansion.open {
