@@ -100,6 +100,12 @@ fn anchor(orientation: Orientation) -> Anchor {
     }
 }
 
+#[derive(Default)]
+struct Landing {
+    target: Option<(usize, Item)>,
+    paths: Vec<PathBuf>,
+}
+
 #[derive(Clone, PartialEq)]
 enum Item {
     App(String),
@@ -259,6 +265,7 @@ impl App for Dock {
         let menu_open = use_state(|| false);
         let bounces = use_state(Bounces::default);
         let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
+        let landing = use_hook(|| Rc::new(RefCell::new(Landing::default())));
         let now = Instant::now();
 
         let current = settings.read().clone();
@@ -564,6 +571,24 @@ impl App for Dock {
                 moving.moving |= travelled as f32 > DRAG_START;
                 moving.at = at;
                 drag.set(Some(moving));
+            })
+            .on_file_drop({
+                let landing = landing.clone();
+                let (placed, items) = (placed.clone(), items.clone());
+                move |event: Event<FileEventData>| {
+                    let main = frame.main_of(event.cursor.x, event.cursor.y);
+                    let mut landing = landing.borrow_mut();
+                    landing.target =
+                        slot_at(&placed, main).map(|index| (index, items[index].clone()));
+                    landing.paths.extend(event.file_paths.iter().cloned());
+                }
+            })
+            .on_global_file_hover_cancelled(move |_| {
+                let landed = std::mem::take(&mut *landing.borrow_mut());
+                if !landed.paths.is_empty() {
+                    menu::drop_files(landed, &settings.peek());
+                    settings.set(Settings::load());
+                }
             })
             .on_global_pointer_up(move |_| {
                 let Some(ended) = drag.peek().clone() else {

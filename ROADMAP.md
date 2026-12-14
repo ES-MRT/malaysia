@@ -376,7 +376,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   model: it could delete outside the Trash, kill the wrong app, power off
   without asking apps and close other apps' windows.
 - Dock: a new icon appears at full size instead of growing in, no poof, folder stacks only as a list (no fan or grid),
-  no drop of files or apps onto it, no ⌃F3 keyboard focus, no second display.
+  no highlight under a file drag, no ⌃F3 keyboard focus, no second display.
   Hide minimizes, Show All Windows raises the app's windows
   instead of App Exposé, Empty Trash asks in a menu instead of an alert, and
   nothing reads Open at Login's autostart entry or `AppleActionOnDoubleClick`

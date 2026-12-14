@@ -3,15 +3,15 @@ use std::time::{Instant, SystemTime};
 
 use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_tracking};
 use bk::symbol::Symbol;
-use bk::trash::{empty_trash, trash_directory};
+use bk::trash::{empty_trash, trash_directory, trash_item};
 use ctappearance::xdg;
 use freya_core::prelude::*;
 use malaysia_config::Dock as Settings;
 use torin::prelude::Area;
 use wayland_client::protocol::wl_seat::WlSeat;
 
-use super::Item;
 use super::motion::{Bounces, remembered};
+use super::{Item, Landing};
 use crate::apps::{App as DesktopApp, FUSHI};
 use crate::layer::StripHandle;
 use crate::localize::tr;
@@ -45,6 +45,47 @@ pub fn open_item(
         Item::Minimized(toplevel) => toplevel.activate(seat),
         Item::Trash => open_trash(),
         Item::Folder(_) | Item::Separator => {}
+    }
+}
+
+pub fn drop_files(landed: Landing, settings: &Settings) {
+    let (apps, files): (Vec<PathBuf>, Vec<PathBuf>) = landed.paths.into_iter().partition(|path| {
+        path.extension()
+            .is_some_and(|extension| extension == "desktop")
+    });
+    match &landed.target {
+        Some((_, Item::Trash)) => {
+            for path in apps.iter().chain(&files) {
+                if let Err(error) = trash_item(path) {
+                    eprintln!("{} is not moved to the Trash: {error}", path.display());
+                }
+            }
+            return;
+        }
+        Some((_, Item::App(id))) if !files.is_empty() => {
+            if let Some(app) = DesktopApp::find(id) {
+                app.open(&files);
+            }
+        }
+        _ => {}
+    }
+    let mut kept = settings.persistent_apps.clone();
+    let at = landed
+        .target
+        .map_or(kept.len(), |(index, _)| index)
+        .min(kept.len())
+        .max(usize::from(kept.first().is_some_and(|id| id == FUSHI)));
+    let new: Vec<String> = apps
+        .iter()
+        .filter_map(|path| path.file_stem()?.to_str().map(str::to_owned))
+        .filter(|id| !kept.contains(id) && DesktopApp::find(id).is_some())
+        .collect();
+    if new.is_empty() {
+        return;
+    }
+    kept.splice(at..at, new);
+    if let Err(error) = Settings::store("persistent-apps", kept) {
+        eprintln!("the Dock's apps are not saved: {error}");
     }
 }
 
