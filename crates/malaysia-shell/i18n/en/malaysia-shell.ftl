@@ -128,3 +128,54 @@ view-list = List
 view-automatic = Automatic
 running-in-background = Running in background
 empty-trash-detail = You can’t undo this action.
+clock = { $weekday ->
+        [1] Mon
+        [2] Tue
+        [3] Wed
+        [4] Thu
+        [5] Fri
+        [6] Sat
+       *[7] Sun
+    } { $month ->
+        [1] Jan
+        [2] Feb
+        [3] Mar
+        [4] Apr
+        [5] May
+        [6] Jun
+        [7] Jul
+        [8] Aug
+        [9] Sep
+        [10] Oct
+        [11] Nov
+       *[12] Dec
+    } { $day }  { $hour }:{ $minute } { $evening ->
+        [yes] PM
+       *[no] AM
+    }
+wifi = Wi‑Fi
+wifi-settings = Wi‑Fi Settings…
+known-network = Known Network
+other-networks = Other Networks
+bluetooth = Bluetooth
+bluetooth-settings = Bluetooth Settings…
+battery = Battery
+power-source-battery = Power Source: Battery
+power-source-adapter = Power Source: Power Adapter
+low-power-mode = Low Power Mode
+battery-settings = Battery Settings…
+control-center = Control Center
+on = On
+off = Off
+not-connected = Not Connected
+dark-mode = Dark Mode
+display = Display
+sound = Sound
+mute = Mute
+now-playing = Now Playing
+not-playing = Not Playing
+previous-track = Previous
+play = Play
+pause = Pause
+next-track = Next
+spotlight = Spotlight

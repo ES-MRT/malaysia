@@ -1,0 +1,308 @@
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use bk::extension::{DbusMenuLayout, LayoutItem};
+use bk::menu::MenuItem;
+use bk::symbol::{Symbol, TemplateRenderingMode};
+use cursetools::bus::{Feed, Properties, get};
+use futures_channel::mpsc::{UnboundedSender, unbounded};
+use futures_util::future::{Either, select};
+use futures_util::{FutureExt, StreamExt};
+use zbus::fdo::DBusProxy;
+use zbus::message::Header;
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::{Connection, MatchRule, MessageStream};
+
+use super::items::app_menu;
+use super::status::Glyph;
+use crate::apps::themed_icon;
+
+const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+const WATCHER_PATH: &str = "/StatusNotifierWatcher";
+const ITEM: &str = "org.kde.StatusNotifierItem";
+const ITEM_PATH: &str = "/StatusNotifierItem";
+const DBUSMENU: &str = "com.canonical.dbusmenu";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const SETTLE: Duration = Duration::from_millis(120);
+
+#[derive(Clone, PartialEq)]
+pub(super) struct TrayItem {
+    pub(super) key: String,
+    pub(super) service: String,
+    pub(super) path: String,
+    pub(super) title: String,
+    pub(super) glyph: Glyph,
+    pub(super) menu_path: Option<String>,
+    pub(super) menu: Vec<MenuItem>,
+}
+
+struct Watcher(UnboundedSender<(String, String)>);
+
+#[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
+impl Watcher {
+    async fn register_status_notifier_item(
+        &self,
+        service: &str,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        let sender = header
+            .sender()
+            .map(|sender| sender.to_string())
+            .unwrap_or_default();
+        let (name, path) = match service.starts_with('/') {
+            true => (sender, service.to_owned()),
+            false => (service.to_owned(), ITEM_PATH.to_owned()),
+        };
+        let _ = Self::status_notifier_item_registered(&emitter, &format!("{name}{path}")).await;
+        let _ = self.0.unbounded_send((name, path));
+    }
+
+    fn register_status_notifier_host(&self, _service: &str) {}
+
+    #[zbus(property)]
+    fn registered_status_notifier_items(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    #[zbus(property)]
+    fn is_status_notifier_host_registered(&self) -> bool {
+        true
+    }
+
+    #[zbus(property)]
+    fn protocol_version(&self) -> i32 {
+        0
+    }
+
+    #[zbus(signal)]
+    async fn status_notifier_item_registered(
+        emitter: &SignalEmitter<'_>,
+        service: &str,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn status_notifier_host_registered(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+}
+
+pub(super) fn watch(sender: UnboundedSender<Feed<Vec<TrayItem>>>) {
+    async_io::block_on(async {
+        if let Err(error) = host(&sender).await {
+            eprintln!("the tray is not served: {error}");
+            let _ = sender.unbounded_send(Feed::Missing);
+        }
+    });
+}
+
+async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()> {
+    let bus = Connection::session().await?;
+    let _ = CLICKS.set(bus.clone());
+    let (registered, mut registrations) = unbounded();
+    bus.object_server()
+        .at(WATCHER_PATH, Watcher(registered))
+        .await?;
+    bus.request_name(WATCHER).await?;
+    let emitter = SignalEmitter::new(&bus, WATCHER_PATH)?;
+    let _ = Watcher::status_notifier_host_registered(&emitter).await;
+    let dbus = DBusProxy::new(&bus).await?;
+    let mut owners = dbus.receive_name_owner_changed().await?;
+    let rule = MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .build();
+    let mut signals = MessageStream::for_match_rule(rule, &bus, None).await?;
+    let mut registered: BTreeMap<String, (String, String, String)> = BTreeMap::new();
+    loop {
+        let mut items = Vec::new();
+        for (key, (service, path, _)) in &registered {
+            if let Some(item) = read(&bus, key, service, path).await {
+                items.push(item);
+            }
+        }
+        if sender.unbounded_send(Feed::Ready(items)).is_err() {
+            return Ok(());
+        }
+        let mut changed = false;
+        while !changed {
+            let next = select(registrations.next(), select(owners.next(), signals.next())).await;
+            match next {
+                Either::Left((Some((service, path)), _)) => {
+                    let owner = match zbus::names::BusName::try_from(service.as_str()) {
+                        Ok(name) => dbus.get_name_owner(name).await.ok(),
+                        Err(_) => None,
+                    };
+                    if let Some(owner) = owner.map(|owner| owner.to_string()) {
+                        registered.insert(format!("{service}{path}"), (service, path, owner));
+                        changed = true;
+                    }
+                }
+                Either::Left((None, _)) => return Ok(()),
+                Either::Right((Either::Left((Some(change), _)), _)) => {
+                    let Ok(args) = change.args() else { continue };
+                    if args.new_owner().is_none() {
+                        let gone = args.name().to_string();
+                        let before = registered.len();
+                        registered.retain(|_, (_, _, owner)| *owner != gone);
+                        changed = registered.len() != before;
+                    }
+                }
+                Either::Right((Either::Right((Some(Ok(signal)), _)), _)) => {
+                    let header = signal.header();
+                    let sender = header.sender().map(|sender| sender.to_string());
+                    let from_item = registered
+                        .values()
+                        .any(|(_, _, owner)| Some(owner) == sender.as_ref());
+                    let interface = header.interface().map(|name| name.to_string());
+                    changed = from_item
+                        && matches!(interface.as_deref(), Some(ITEM | DBUSMENU | PROPERTIES));
+                }
+                _ => return Ok(()),
+            }
+        }
+        async_io::Timer::after(SETTLE).await;
+        while let Some(Some(_)) = signals.next().now_or_never() {}
+    }
+}
+
+async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<TrayItem> {
+    let properties: Properties = bus
+        .call_method(Some(service), path, Some(PROPERTIES), "GetAll", &(ITEM,))
+        .await
+        .ok()?
+        .body()
+        .deserialize()
+        .ok()?;
+    if get::<String>(&properties, "Status").as_deref() == Some("Passive") {
+        return None;
+    }
+    let menu_path = get::<OwnedObjectPath>(&properties, "Menu")
+        .map(|path| path.to_string())
+        .filter(|path| path != "/");
+    let menu = match &menu_path {
+        Some(menu_path) => menu(bus, service, menu_path).await,
+        None => Vec::new(),
+    };
+    Some(TrayItem {
+        key: key.to_owned(),
+        service: service.to_owned(),
+        path: path.to_owned(),
+        title: get(&properties, "Title").unwrap_or_default(),
+        glyph: glyph(&properties).unwrap_or(Glyph::Symbol(Symbol::EllipsisCircle)),
+        menu_path,
+        menu,
+    })
+}
+
+async fn menu(bus: &Connection, service: &str, path: &str) -> Vec<MenuItem> {
+    let layout: zbus::Result<DbusMenuLayout> = async {
+        bus.call_method(
+            Some(service),
+            path,
+            Some(DBUSMENU),
+            "GetLayout",
+            &(0i32, -1i32, Vec::<String>::new()),
+        )
+        .await?
+        .body()
+        .deserialize()
+    }
+    .await;
+    layout
+        .ok()
+        .and_then(|(_, root): (u32, LayoutItem)| app_menu(root))
+        .map(|menu| menu.items)
+        .unwrap_or_default()
+}
+
+fn glyph(properties: &Properties) -> Option<Glyph> {
+    let name: String = get(properties, "IconName").unwrap_or_default();
+    let theme_path: String = get(properties, "IconThemePath").unwrap_or_default();
+    let named = (!name.is_empty())
+        .then(|| {
+            let own = ["svg", "png"]
+                .iter()
+                .map(|extension| {
+                    std::path::Path::new(&theme_path).join(format!("{name}.{extension}"))
+                })
+                .find(|path| !theme_path.is_empty() && path.exists());
+            own.or_else(|| themed_icon(&format!("{name}-symbolic")))
+                .or_else(|| themed_icon(&name))
+        })
+        .flatten()
+        .and_then(|path| {
+            let symbolic = path
+                .file_stem()
+                .is_some_and(|stem| stem.to_string_lossy().ends_with("-symbolic"));
+            let mode = match symbolic {
+                true => TemplateRenderingMode::Template,
+                false => TemplateRenderingMode::Original,
+            };
+            Some(Glyph::Owned(std::fs::read(path).ok()?.into(), mode))
+        });
+    named.or_else(|| pixmap(properties))
+}
+
+fn pixmap(properties: &Properties) -> Option<Glyph> {
+    let pixmaps: Vec<(i32, i32, Vec<u8>)> = get(properties, "IconPixmap")?;
+    let (width, height, argb) = pixmaps.into_iter().max_by_key(|(width, ..)| *width)?;
+    let rgba: Vec<u8> = argb
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|[alpha, red, green, blue]| [*red, *green, *blue, *alpha])
+        .collect();
+    Some(Glyph::Pixels(
+        u32::try_from(width).ok()?,
+        u32::try_from(height).ok()?,
+        rgba.into(),
+    ))
+}
+
+static CLICKS: OnceLock<Connection> = OnceLock::new();
+
+pub(super) fn click(item: &TrayItem, id: &str) {
+    let (Some(menu_path), Ok(id)) = (item.menu_path.clone(), id.parse::<i32>()) else {
+        return;
+    };
+    let service = item.service.clone();
+    call(move |bus| async move {
+        bus.call_method(
+            Some(service.as_str()),
+            menu_path.as_str(),
+            Some(DBUSMENU),
+            "Event",
+            &(id, "clicked", OwnedValue::from(0i32), 0u32),
+        )
+        .await
+        .map(drop)
+    });
+}
+
+pub(super) fn activate(item: &TrayItem) {
+    let (service, path) = (item.service.clone(), item.path.clone());
+    call(move |bus| async move {
+        bus.call_method(
+            Some(service.as_str()),
+            path.as_str(),
+            Some(ITEM),
+            "Activate",
+            &(0i32, 0i32),
+        )
+        .await
+        .map(drop)
+    });
+}
+
+fn call<F: Future<Output = zbus::Result<()>> + Send>(
+    job: impl FnOnce(Connection) -> F + Send + 'static,
+) {
+    let Some(bus) = CLICKS.get().cloned() else {
+        return;
+    };
+    std::thread::spawn(move || {
+        if let Err(error) = async_io::block_on(job(bus)) {
+            eprintln!("the tray item did not answer: {error}");
+        }
+    });
+}

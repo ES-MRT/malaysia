@@ -86,11 +86,11 @@ impl Window {
     }
 }
 
-pub fn show_apps() -> zbus::Result<()> {
+pub fn call(member: &str) -> zbus::Result<()> {
     async_io::block_on(async {
         connection()
             .await?
-            .call_method(Some(NAME), PATH, Some(NAME), "ShowApps", &())
+            .call_method(Some(NAME), PATH, Some(NAME), member, &())
             .await
             .map(drop)
     })

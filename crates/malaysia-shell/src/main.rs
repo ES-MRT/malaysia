@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("menubar") => Ok(menubar::run()?),
         Some("dock") => Ok(dock::run()?),
         Some("haibara") => match std::env::args().nth(2).as_deref() {
-            Some("--apps") => Ok(haibara::show_apps()?),
+            Some("--apps") => Ok(haibara::call("ShowApps")?),
             _ => Ok(haibara::run()?),
         },
         Some("about") => Ok(about::run()?),

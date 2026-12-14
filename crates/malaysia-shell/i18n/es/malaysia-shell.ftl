@@ -128,3 +128,54 @@ view-list = Lista
 view-automatic = Automático
 running-in-background = Ejecutándose en segundo plano
 empty-trash-detail = No podrás deshacer esta acción.
+clock = { $weekday ->
+        [1] Lun
+        [2] Mar
+        [3] Mié
+        [4] Jue
+        [5] Vie
+        [6] Sáb
+       *[7] Dom
+    } { $day } de { $month ->
+        [1] ene
+        [2] feb
+        [3] mar
+        [4] abr
+        [5] may
+        [6] jun
+        [7] jul
+        [8] ago
+        [9] sept
+        [10] oct
+        [11] nov
+       *[12] dic
+    }  { $hour }:{ $minute } { $evening ->
+        [yes] pm
+       *[no] am
+    }
+wifi = Wi‑Fi
+wifi-settings = Configuración de Wi‑Fi…
+known-network = Red conocida
+other-networks = Otras redes
+bluetooth = Bluetooth
+bluetooth-settings = Configuración de Bluetooth…
+battery = Batería
+power-source-battery = Fuente de energía: batería
+power-source-adapter = Fuente de energía: adaptador de corriente
+low-power-mode = Modo de bajo consumo
+battery-settings = Configuración de la batería…
+control-center = Centro de control
+on = Activado
+off = Desactivado
+not-connected = Sin conexión
+dark-mode = Modo oscuro
+display = Pantalla
+sound = Sonido
+mute = Silenciar
+now-playing = En reproducción
+not-playing = Nada en reproducción
+previous-track = Anterior
+play = Reproducir
+pause = Pausa
+next-track = Siguiente
+spotlight = Spotlight

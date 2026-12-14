@@ -2213,6 +2213,7 @@ dependencies = [
  "bk",
  "ctappearance",
  "ctdesign",
+ "cursetools",
  "freya-core",
  "futures-channel",
  "futures-util",

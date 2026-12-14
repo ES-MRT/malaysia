@@ -1,0 +1,188 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use bk::platform::{
+    PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupHandle, PopupId, PopupSpec, Popups,
+};
+use bk::symbol::{Image, Symbol, TemplateRenderingMode};
+use bk::theme::color;
+use ctdesign::{
+    BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_ITEM_OPEN_HEIGHT,
+    MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba,
+};
+use freya_core::integration::AppComponent;
+use freya_core::prelude::*;
+use torin::prelude::{Area, Position, Size};
+
+pub(super) type Opened = State<Option<(String, PopupId)>>;
+pub(super) type Dismissed = Rc<dyn Fn()>;
+pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
+
+#[derive(Clone, PartialEq)]
+pub(super) enum Glyph {
+    Symbol(Symbol),
+    Svg(&'static [u8]),
+    Owned(Bytes, TemplateRenderingMode),
+    Pixels(u32, u32, Bytes),
+}
+
+impl Glyph {
+    pub(super) fn image(&self, ink: Rgba, font: Font) -> Image {
+        let image = match self {
+            Glyph::Symbol(symbol) => Image::system(*symbol),
+            Glyph::Svg(svg) => Image::data(*svg).rendering_mode(TemplateRenderingMode::Template),
+            Glyph::Owned(bytes, mode) => Image::data(bytes.clone()).rendering_mode(*mode),
+            Glyph::Pixels(width, height, pixels) => Image::rgba(*width, *height, pixels.clone()),
+        };
+        image.font(font).color(ink)
+    }
+}
+
+#[derive(PartialEq)]
+pub(super) struct StatusItem {
+    pub(super) id: String,
+    pub(super) glyph: Glyph,
+    pub(super) alt: String,
+    pub(super) ink: Rgba,
+    pub(super) pill: Rgba,
+    pub(super) opened: Opened,
+    pub(super) switches_on_hover: bool,
+    pub(super) open: Opener,
+}
+
+impl Component for StatusItem {
+    fn render(&self) -> impl IntoElement {
+        let mut area = use_state(Area::default);
+        let opened = self.opened;
+        let is_open = opened
+            .read()
+            .as_ref()
+            .is_some_and(|(open, _)| *open == self.id);
+        let (id, open) = (self.id.clone(), self.open.clone());
+        let press = move |_| {
+            let shown = opened.peek().clone();
+            match shown {
+                Some((shown, popup)) if shown == id => close(opened, popup),
+                _ => show(opened, id.clone(), *area.peek(), &open),
+            }
+        };
+        let (id, open) = (self.id.clone(), self.open.clone());
+        let switches = self.switches_on_hover;
+        let enter = move |_| {
+            let other_open = opened
+                .peek()
+                .as_ref()
+                .is_some_and(|(shown, _)| *shown != id);
+            if switches && other_open {
+                show(opened, id.clone(), *area.peek(), &open);
+            }
+        };
+        let pill = is_open.then(|| {
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .left(-MENUBAR_TITLE_OPEN_OUTSET_X)
+                        .top((MENUBAR_HEIGHT as f32 - MENUBAR_STATUS_ITEM_OPEN_HEIGHT) / 2.0),
+                )
+                .width(Size::px(
+                    MENUBAR_STATUS_ITEM_WIDTH + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X,
+                ))
+                .height(Size::px(MENUBAR_STATUS_ITEM_OPEN_HEIGHT))
+                .corner_radius(MENUBAR_STATUS_ITEM_OPEN_HEIGHT / 2.0)
+                .background(color(self.pill))
+        });
+        rect()
+            .a11y_role(AccessibilityRole::MenuItem)
+            .a11y_alt(self.alt.clone())
+            .width(Size::px(MENUBAR_STATUS_ITEM_WIDTH))
+            .height(Size::fill())
+            .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
+            .on_press(press)
+            .on_pointer_enter(enter)
+            .maybe_child(pill)
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::fill())
+                    .center()
+                    .child(self.glyph.image(self.ink, BODY)),
+            )
+    }
+}
+
+fn close(mut opened: Opened, popup: PopupId) {
+    Popups::get().close(popup);
+    opened.set(None);
+}
+
+fn show(mut opened: Opened, id: String, area: Area, open: &Opener) {
+    let previous = opened.peek().clone();
+    if let Some((_, popup)) = previous {
+        Popups::get().close(popup);
+    }
+    let pending = Rc::new(Cell::new(None::<PopupId>));
+    let dismissed: Dismissed = {
+        let pending = pending.clone();
+        Rc::new(move || {
+            let mut opened = opened;
+            let current = opened.peek().as_ref().map(|(_, popup)| *popup);
+            if current.is_some() && current == pending.get() {
+                opened.set(None);
+            }
+        })
+    };
+    let popup = open.call((area, dismissed));
+    pending.set(popup);
+    opened.set(popup.map(|popup| (id, popup)));
+}
+
+fn spec(area: Area, (width, height): (f32, f32)) -> PopupSpec {
+    PopupSpec {
+        anchor_rect: (
+            area.origin.x.round() as i32,
+            area.origin.y.round() as i32,
+            area.size.width.round() as u32,
+            area.size.height.round() as u32,
+        ),
+        anchor: PopupAnchor::BottomLeft,
+        gravity: PopupGravity::BottomRight,
+        offset: (
+            -MENUBAR_TITLE_OPEN_OUTSET_X.round() as i32,
+            MENUBAR_MENU_GAP.round() as i32,
+        ),
+        size: (width.ceil() as u32, height.ceil() as u32),
+        constraint_adjustment: PopupConstraintAdjustment {
+            slide_x: true,
+            ..PopupConstraintAdjustment::default()
+        },
+        grab: true,
+        ..PopupSpec::default()
+    }
+}
+
+pub(super) fn panel(
+    area: Area,
+    size: (f32, f32),
+    dismissed: Dismissed,
+    content: AppComponent,
+) -> PopupId {
+    let spec = PopupSpec {
+        on_dismissed: Some(dismissed),
+        ..spec(area, size)
+    };
+    Popups::get().open(spec, content)
+}
+
+pub(super) fn use_fitted(area: Area, size: (f32, f32)) {
+    let placed = use_hook(|| Rc::new(Cell::new(size)));
+    if placed.get() != size {
+        placed.set(size);
+        PopupHandle::get().reposition(spec(area, size));
+    }
+}
+
+pub(super) fn closes_on_escape(event: Event<KeyboardEventData>) {
+    if event.key == Key::Named(NamedKey::Escape) {
+        PopupHandle::get().close();
+    }
+}

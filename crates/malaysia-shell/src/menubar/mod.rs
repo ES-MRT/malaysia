@@ -1,11 +1,22 @@
 mod app_menu;
+mod battery;
+mod bluetooth;
 mod bus;
 mod clock;
+mod control_center;
+mod extras;
 mod focus;
 mod ink;
 mod items;
+mod mpris;
+mod now_playing;
+mod sound;
+mod status;
+mod status_menu;
 mod system_menu;
 mod title;
+mod tray;
+mod wifi;
 mod window;
 
 use std::cell::RefCell;
@@ -31,6 +42,7 @@ use crate::layer::{self, Followed, Strip};
 use app_menu::titled;
 use bus::{Request, use_app_menus};
 use clock::use_clock;
+use extras::Extras;
 pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
@@ -107,6 +119,7 @@ impl App for Bar {
         });
         let time = clock::label(*clock.read());
         let allowed = *use_allowed().read();
+        let opened = use_state(|| None);
         rect()
             .a11y_role(AccessibilityRole::MenuBar)
             .width(Size::fill())
@@ -125,6 +138,17 @@ impl App for Bar {
             })
             .children(titles)
             .child(rect().width(Size::flex(1.0)))
+            .child(Extras { opened, ink, pill })
             .child(rect().padding(ITEM_PADDING).child(text(time, BODY, ink)))
+    }
+}
+
+fn settings_pane(pane: &'static str) {
+    let opened = std::process::Command::new("malaysia-settings")
+        .arg(format!("x-malaysia-settings:{pane}"))
+        .spawn();
+    match opened {
+        Ok(mut settings) => _ = std::thread::spawn(move || settings.wait()),
+        Err(error) => eprintln!("System Settings did not open: {error}"),
     }
 }

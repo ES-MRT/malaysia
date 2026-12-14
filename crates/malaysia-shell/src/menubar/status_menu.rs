@@ -1,0 +1,239 @@
+use std::rc::Rc;
+
+use bk::controls::Switch;
+use bk::platform::PopupHandle;
+use bk::prelude::ControlSize;
+use bk::style::text;
+use bk::symbol::Symbol;
+use bk::theme::{color, over_glass, resolved};
+use ctdesign::{
+    BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER, MENUBAR_STATUS_MENU_ICON,
+    MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_WIDTH,
+};
+use freya_core::prelude::*;
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
+
+use super::battery::battery_glyph;
+use super::status::{Glyph, closes_on_escape, use_fitted};
+
+#[derive(Clone, PartialEq)]
+pub(super) enum Trailing {
+    None,
+    Battery(u8),
+    Lock,
+    Disclosure(bool),
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) enum Row {
+    Title {
+        label: String,
+        on: bool,
+        toggle: Callback<bool, ()>,
+    },
+    Heading(String, String),
+    Header(String),
+    Separator,
+    Item {
+        leading: Option<(Glyph, bool)>,
+        label: String,
+        trailing: Trailing,
+        enabled: bool,
+        press: Callback<(), ()>,
+    },
+}
+
+impl Row {
+    pub(super) fn action(label: &str, press: impl Fn() + 'static) -> Row {
+        Row::Item {
+            leading: None,
+            label: label.to_owned(),
+            trailing: Trailing::None,
+            enabled: true,
+            press: Callback::new(move |_| press()),
+        }
+    }
+
+    fn height(&self) -> f32 {
+        match self {
+            Row::Title { .. }
+            | Row::Heading(..)
+            | Row::Item {
+                leading: Some(_), ..
+            } => MENUBAR_STATUS_MENU_ROW,
+            Row::Separator => 2.0 * MENU_POPOVER.separator_margin + 1.0,
+            Row::Header(_) | Row::Item { .. } => MENU_POPOVER.item_height,
+        }
+    }
+}
+
+pub(super) fn menu_size(rows: &[Row]) -> (f32, f32) {
+    let rows: f32 = rows.iter().map(Row::height).sum();
+    (MENUBAR_STATUS_MENU_WIDTH, rows + 2.0 * MENU_POPOVER.padding)
+}
+
+pub(super) struct StatusMenu {
+    pub(super) area: Area,
+    pub(super) rows: Rc<dyn Fn() -> Vec<Row>>,
+}
+
+impl App for StatusMenu {
+    fn render(&self) -> impl IntoElement {
+        let rows = (self.rows)();
+        use_fitted(self.area, menu_size(&rows));
+        rect()
+            .expanded()
+            .on_global_key_down(closes_on_escape)
+            .padding(Gaps::new_all(MENU_POPOVER.padding))
+            .children(rows.into_iter().map(|row| MenuRow { row }.into_element()))
+    }
+}
+
+#[derive(PartialEq)]
+struct MenuRow {
+    row: Row,
+}
+
+impl Component for MenuRow {
+    fn render(&self) -> impl IntoElement {
+        let mut hovered = use_state(|| false);
+        let switch_on = match &self.row {
+            Row::Title { on, toggle, .. } => use_mirror(*on, toggle.clone()),
+            _ => use_mirror(false, Callback::new(|_| {})),
+        };
+        let menu = over_glass(resolved().menu);
+        let row = rect()
+            .width(Size::fill())
+            .height(Size::px(self.row.height()))
+            .direction(Direction::Horizontal)
+            .content(Content::flex())
+            .cross_align(Alignment::Center)
+            .padding(Gaps::new_symmetric(0.0, MENU_POPOVER.separator_inset));
+        match &self.row {
+            Row::Title { label, .. } => row
+                .child(text(label.clone(), HEADLINE, menu.fg))
+                .child(rect().width(Size::flex(1.0)))
+                .child(Switch::new(label.clone(), switch_on).size(ControlSize::Small))
+                .into_element(),
+            Row::Heading(label, detail) => row
+                .child(text(label.clone(), HEADLINE, menu.fg))
+                .child(rect().width(Size::flex(1.0)))
+                .child(text(detail.clone(), BODY, menu.shortcut_color))
+                .into_element(),
+            Row::Header(label) => row
+                .child(text(label.clone(), CAPTION, menu.shortcut_color))
+                .into_element(),
+            Row::Separator => rect()
+                .width(Size::fill())
+                .height(Size::px(self.row.height()))
+                .padding(Gaps::new_symmetric(
+                    MENU_POPOVER.separator_margin,
+                    MENU_POPOVER.separator_inset,
+                ))
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .height(Size::px(1.0))
+                        .background(color(menu.separator_color)),
+                )
+                .into_element(),
+            Row::Item {
+                leading,
+                label,
+                trailing,
+                enabled,
+                press,
+            } => {
+                let ink = if *enabled { menu.fg } else { menu.disabled_fg };
+                let closes = !matches!(trailing, Trailing::Disclosure(_));
+                let press = press.clone();
+                let enabled = *enabled;
+                let leading = leading
+                    .as_ref()
+                    .map(|(glyph, lit)| circle(glyph, *lit, ink));
+                row.corner_radius(MENU_POPOVER.item_radius)
+                    .background(color(match *hovered.read() && enabled {
+                        true => resolved().shell.tile,
+                        false => ctdesign::Rgba::TRANSPARENT,
+                    }))
+                    .on_pointer_enter(move |_| hovered.set(true))
+                    .on_pointer_leave(move |_| hovered.set(false))
+                    .on_press(move |_| {
+                        if !enabled {
+                            return;
+                        }
+                        press.call(());
+                        if closes {
+                            PopupHandle::get().close();
+                        }
+                    })
+                    .maybe_child(leading)
+                    .child(text(label.clone(), BODY, ink))
+                    .child(rect().width(Size::flex(1.0)))
+                    .maybe_child(trailing_element(trailing, menu.shortcut_color))
+                    .into_element()
+            }
+        }
+    }
+}
+
+fn circle(glyph: &Glyph, lit: bool, ink: ctdesign::Rgba) -> Element {
+    let shell = resolved().shell;
+    let (fill, glyph_ink) = match lit {
+        true => (shell.tile_active, shell.tile_text_active),
+        false => (shell.tile, ink),
+    };
+    rect()
+        .width(Size::px(MENUBAR_STATUS_MENU_ICON))
+        .height(Size::px(MENUBAR_STATUS_MENU_ICON))
+        .margin(Gaps::new(0.0, MENU_POPOVER.padding + 3.0, 0.0, 0.0))
+        .corner_radius(MENUBAR_STATUS_MENU_ICON / 2.0)
+        .background(color(fill))
+        .center()
+        .child(glyph.image(glyph_ink, CALLOUT))
+        .into_element()
+}
+
+fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element> {
+    let symbol = |symbol| Glyph::Symbol(symbol).image(ink, CALLOUT).into();
+    match trailing {
+        Trailing::None => None,
+        Trailing::Lock => Some(symbol(Symbol::Lock)),
+        Trailing::Disclosure(false) => Some(symbol(Symbol::ChevronRight)),
+        Trailing::Disclosure(true) => Some(symbol(Symbol::ChevronDown)),
+        Trailing::Battery(level) => Some(
+            rect()
+                .direction(Direction::Horizontal)
+                .cross_align(Alignment::Center)
+                .spacing(MENU_POPOVER.padding)
+                .child(text(format!("{level}%"), CALLOUT, ink))
+                .child(
+                    Glyph::Owned(
+                        battery_glyph(f64::from(*level), false).into(),
+                        bk::symbol::TemplateRenderingMode::Template,
+                    )
+                    .image(ink, BODY),
+                )
+                .into_element(),
+        ),
+    }
+}
+
+pub(super) fn use_mirror<T: Clone + PartialEq + 'static>(
+    value: T,
+    changed: Callback<T, ()>,
+) -> State<T> {
+    let mut last = use_state(|| value.clone());
+    let mut shown = use_state(|| value.clone());
+    if *last.peek() != value {
+        last.set(value.clone());
+        shown.set(value);
+    }
+    use_side_effect(move || {
+        let wanted = shown.read().clone();
+        if wanted != *last.peek() {
+            changed.call(wanted);
+        }
+    });
+    shown
+}
