@@ -296,8 +296,10 @@ impl App for Dock {
         };
         let stack_extent = stack.read().as_ref().map_or(0.0, stack::extent);
         let depth = depth(&metrics, icon, largesize, current.orientation) as f32 + stack_extent;
-        let depth = match *confirming.read() {
-            true => frame_size.1.max(depth),
+        let whole_screen = *confirming.read() || stack.read().is_some();
+        let depth = match whole_screen {
+            true if current.orientation == Orientation::Bottom => frame_size.1.max(depth),
+            true => frame_size.0.max(depth),
             false => depth,
         };
         let frame = Frame {
@@ -347,7 +349,6 @@ impl App for Dock {
             Orientation::Bottom => (0, depth as u32),
             _ => (depth as u32, 0),
         };
-        let whole_screen = *confirming.read();
         use_side_effect_with_deps(&(current.orientation, size, exclusive, whole_screen), {
             let strip = strip.clone();
             let mut pointer = pointer;
@@ -579,7 +580,7 @@ impl App for Dock {
         }
         let stack_open = opened.is_some();
         let keys_wanted = stack_open || whole_screen || focused.read().is_some();
-        if whole_screen {
+        if *confirming.read() {
             children.push(menu::empty_trash_alert(confirming));
         }
         use_side_effect_with_deps(&keys_wanted, {
