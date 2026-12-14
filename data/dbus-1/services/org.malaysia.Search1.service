@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.malaysia.Search1
+Exec=@bindir@/malaysia-searchd
+SystemdService=malaysia-searchd.service

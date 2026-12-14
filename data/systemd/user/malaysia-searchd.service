@@ -1,0 +1,13 @@
+[Unit]
+Description=Malaysia search service
+
+[Service]
+Type=dbus
+BusName=org.malaysia.Search1
+ExecStart=@bindir@/malaysia-searchd
+Slice=background.slice
+CPUWeight=1
+IOWeight=1
+MemoryHigh=384M
+MemoryMax=512M
+Restart=on-failure

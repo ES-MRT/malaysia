@@ -9,7 +9,7 @@ Last update: 2026-12-13.
 
 ## Status
 
-Steps 1 to 89 are done but 55; [Next](#next) lists what comes. Nested, it has
+Steps 1 to 90 are done but 55; [Next](#next) lists what comes. Nested, it has
 run on the development laptop's AMD GPU; directly on a real display it has not
 run yet.
 
@@ -364,6 +364,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Activate). The plate does not fade with the Dock when Expansion opens.
 - Fushi's desktop: Show Desktop is missing.
 
+### Search
+
+- Step 90 brought the search service, the first phase of Malaysia's
+  Spotlight. Next: BarrierKit's `bk::search` client, Fushi searching, reading
+  tags and sizing folders through it and deleting its own index, then the
+  Spotlight query language, contents, the Command-Space window and Settings.
+- A live query runs again in full after each change the index applies, at
+  most four times a second, and keeps its rows in memory.
+- Folders excluded while the service is not running stay in the saved index
+  until they change or `Rebuild` runs.
+- The fanotify, inotify and `/.flatpak-info` checks need a Linux kernel; the
+  `vm.sh` box has one, macOS never runs the service.
+
 ## Not verified
 
 Unless an item says otherwise, a step was checked nested, in the `vm.sh` box
@@ -493,6 +506,9 @@ scale, on a rotated output, or in the NixOS machine check.
 - Wallpaper (steps 45, 46, 85): a decode error mid-video, a wallpaper client
   that resizes, more than one display.
 - Store (steps 41, 42): the light scheme over Expansion.
+- Search (step 90): the systemd user unit and its limits (the box has no
+  systemd user session), the battery rule, a removable or Btrfs volume, a
+  real Flatpak app (a bubblewrap root with `/.flatpak-info` was refused).
 
 ## macOS measurements
 
