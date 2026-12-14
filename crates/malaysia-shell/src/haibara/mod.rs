@@ -523,6 +523,10 @@ impl App for Haibara {
             move |key: NamedKey| {
                 let (mut selected_state, mut chosen_state) = (session.selected, session.chosen);
                 let count = found.len();
+                let recalled = *session.recalled.peek();
+                let recalled_shown = !chosen
+                    && recalled > 0
+                    && history.peek().query(recalled - 1) == Some(typed.as_str());
                 if view == View::Files {
                     let last = file_grid.len().saturating_sub(1);
                     let next = match (key, chosen) {
@@ -576,7 +580,7 @@ impl App for Haibara {
                     return;
                 }
                 match key {
-                    NamedKey::ArrowUp if typed.is_empty() => {
+                    NamedKey::ArrowUp if typed.is_empty() || recalled_shown => {
                         let back = *session.recalled.peek();
                         if let Some(query) = history.peek().query(back).map(str::to_owned) {
                             let mut recalled = session.recalled;
@@ -840,7 +844,6 @@ impl App for Haibara {
             ])
             .zip([tr!("apps"), tr!("files"), tr!("actions"), tr!("clipboard")])
             .map(|((target, symbol), name)| (symbol, target, name))
-            .filter(|_| browsing)
             .map(|(symbol, target, name)| {
                 rect()
                     .a11y_role(AccessibilityRole::Button)
@@ -860,31 +863,31 @@ impl App for Haibara {
                     )
                     .help(name)
                     .into_element()
-            });
+            })
+            .collect::<Vec<_>>();
         let group = rect()
             .position(Position::new_absolute().left(x).top(y))
             .width(Size::px(group_width))
             .direction(Direction::Horizontal)
-            .on_pointer_enter(move |_| hovered.set(true))
-            .on_pointer_leave(move |_| hovered.set(false))
+            .on_pointer_over(move |_| hovered.set(true))
+            .on_pointer_out(move |_| hovered.set(false))
             .child(glass)
-            .children(buttons);
+            .children(buttons.into_iter().filter(|_| browsing));
         let looked = found
             .get(selected)
             .and_then(Hit::path)
             .filter(|_| view == View::Search && *session.looking.read());
         let mut plates = vec![[x as i32, y as i32, shown_width as i32, shown_height as i32]];
         let quick_look = looked.map(|path| {
-            let below = y + shown_height + SPOTLIGHT_DIVIDER_INSET;
-            let top = match below + SPOTLIGHT_QUICK_LOOK_HEIGHT <= screen_size.1 {
-                true => below,
-                false => (y - SPOTLIGHT_DIVIDER_INSET - SPOTLIGHT_QUICK_LOOK_HEIGHT).max(0.0),
-            };
+            let top = (y + BAR + SPOTLIGHT_LIST_PADDING + ROW)
+                .min(screen_size.1 - SPOTLIGHT_QUICK_LOOK_HEIGHT)
+                .max(0.0);
             let left = (x + (group_width - SPOTLIGHT_QUICK_LOOK_WIDTH) / 2.0)
                 .clamp(0.0, (screen_size.0 - SPOTLIGHT_QUICK_LOOK_WIDTH).max(0.0));
             let mut looking = session.looking;
             rect()
                 .position(Position::new_absolute().left(left).top(top))
+                .layer(bk::prelude::Layer::Overlay)
                 .child(views::quick_look(path, floating, move |_| {
                     looking.set(false)
                 }))
