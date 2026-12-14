@@ -621,7 +621,13 @@ impl App for Haibara {
                         }
                     }
                     NamedKey::Enter => {
-                        if let Some(hit) = found.get(selected) {
+                        if let (Some(kind), "") = scope::parse(&typed) {
+                            let (mut tokens, mut scope_state, mut query_state) =
+                                (session.tokens, session.scope, session.query);
+                            tokens.set(vec![typed[1..].to_owned()]);
+                            scope_state.set(Scope::App(vec![kind]));
+                            query_state.set(String::new());
+                        } else if let Some(hit) = found.get(selected) {
                             launch(hit, &mut history, &typed);
                             session.close(&strip, SPOTLIGHT_CLOSE_MS);
                         }
@@ -658,7 +664,7 @@ impl App for Haibara {
             .key(*session.opened.read() * 8 + view as u32);
         let completion = top_hit
             .as_ref()
-            .filter(|_| showing_hits && !typed.is_empty())
+            .filter(|_| showing_hits && !typed.is_empty() && session.tokens.read().is_empty())
             .map(|hit| {
                 rect()
                     .position(Position::new_absolute().left(TEXT_INSET).top(0.0))
