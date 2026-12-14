@@ -49,6 +49,8 @@ use crate::workspaces::full_screen::is_full_screen;
 
 const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 
+struct Mapped;
+
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor_state
@@ -92,10 +94,13 @@ impl CompositorHandler for State {
             self.place_new_window(&window);
             let toplevel = window.toplevel().unwrap();
             if !toplevel.is_initial_configure_sent() {
-                if !self.expansion.open && !self.seat.get_keyboard().unwrap().is_grabbed() {
-                    self.focus_window(&window, SERIAL_COUNTER.next_serial());
-                }
                 toplevel.send_configure();
+            } else if !window.geometry().size.is_empty()
+                && window.user_data().insert_if_missing(|| Mapped)
+                && !self.expansion.open
+                && !self.seat.get_keyboard().unwrap().is_grabbed()
+            {
+                self.focus_window(&window, SERIAL_COUNTER.next_serial());
             }
             self.anchor_resized(&window);
             self.finish_move_resize(&window);

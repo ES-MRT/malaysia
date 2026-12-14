@@ -14,6 +14,8 @@ pub const VERSION: u32 = 1;
 
 pub struct Arrange;
 
+struct Granted(bool);
+
 impl GlobalDispatch2<LimitlessArrangeV1, State> for Arrange {
     fn bind(
         &self,
@@ -23,15 +25,12 @@ impl GlobalDispatch2<LimitlessArrangeV1, State> for Arrange {
         resource: New<LimitlessArrangeV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
-        if !sibling::runs_sibling(client, handle, "malaysia-shell") {
-            data_init.post_error(resource, 0u32, "limitless_arrange_v1 is private");
-            return;
-        }
-        data_init.init(resource, Arrange);
+        let granted = sibling::runs_sibling(client, handle, "malaysia-shell");
+        data_init.init(resource, Granted(granted));
     }
 }
 
-impl Dispatch2<LimitlessArrangeV1, State> for Arrange {
+impl Dispatch2<LimitlessArrangeV1, State> for Granted {
     fn request(
         &self,
         state: &mut State,
@@ -41,9 +40,10 @@ impl Dispatch2<LimitlessArrangeV1, State> for Arrange {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        if let limitless_arrange_v1::Request::Arrange {
-            layout: WEnum::Value(layout),
-        } = request
+        if self.0
+            && let limitless_arrange_v1::Request::Arrange {
+                layout: WEnum::Value(layout),
+            } = request
         {
             state.arrange(layout);
         }

@@ -487,8 +487,9 @@ impl WlrLayerShellHandler for State {
             layers.unmap_layer(layer);
         }
         drop(layers);
-        if layer.is_none_or(|layer| layer.user_data().get::<Shell>().is_none()) {
+        if layer.is_some_and(|layer| layer.layer() == Layer::Background) {
             self.wallpaper_sample = None;
+            self.wallpaper_changed = true;
         }
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.current_focus().as_ref() == Some(surface.wl_surface()) {
