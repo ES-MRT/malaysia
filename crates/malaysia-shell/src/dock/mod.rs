@@ -18,6 +18,7 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use bk::trash::{has_items, trash_directory};
 use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
+use ctappearance::xdg;
 use ctdesign::{BODY, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_RADIUS};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -104,6 +105,7 @@ enum Item {
     App(String),
     Separator,
     Minimized(Toplevel),
+    Folder(PathBuf),
     Trash,
 }
 
@@ -117,6 +119,7 @@ fn items(settings: &Settings, toplevels: &[Toplevel]) -> Vec<Item> {
     }
     items.extend(others.into_iter().map(|id| Item::App(id.to_owned())));
     items.push(Item::Separator);
+    items.extend(folders(settings).map(Item::Folder));
     if !settings.minimize_to_application {
         let minimized = toplevels.iter().filter(|toplevel| toplevel.minimized);
         items.extend(minimized.cloned().map(Item::Minimized));
@@ -131,6 +134,17 @@ fn recents(settings: &Settings) -> impl Iterator<Item = &str> {
         false => 0,
     };
     settings.recent_apps.iter().map(String::as_str).take(shown)
+}
+
+fn folders(settings: &Settings) -> impl Iterator<Item = PathBuf> + '_ {
+    settings
+        .persistent_others
+        .iter()
+        .filter_map(|folder| match folder.strip_prefix("~/") {
+            Some(inside) => xdg::home().map(|home| home.join(inside)),
+            None => Some(PathBuf::from(folder)),
+        })
+        .filter(|folder| folder.is_dir())
 }
 
 fn shown_apps<'a>(
@@ -392,6 +406,7 @@ impl App for Dock {
             let key = match item {
                 Item::App(id) => id.clone(),
                 Item::Minimized(toplevel) => toplevel.title(),
+                Item::Folder(folder) => folder.display().to_string(),
                 Item::Trash => "trash".to_owned(),
                 Item::Separator => {
                     separators_seen += 1;
@@ -661,6 +676,9 @@ fn label_of(item: &Item) -> Option<String> {
     match item {
         Item::App(id) => Some(DesktopApp::find(id).map_or_else(|| id.clone(), |app| app.name)),
         Item::Minimized(toplevel) => Some(toplevel.title()),
+        Item::Folder(folder) => folder
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned()),
         Item::Trash => Some(tr!("trash").to_owned()),
         Item::Separator => None,
     }
@@ -807,6 +825,7 @@ impl Component for Tile {
                 .size(self.size)
                 .app_icon()
                 .into(),
+            (Item::Folder(_), None) => Image::system(Symbol::Folder).size(self.size / 2.0).into(),
             (_, None) => Image::system(Symbol::QuestionMark)
                 .size(self.size / 2.0)
                 .into(),
@@ -819,6 +838,7 @@ impl Component for Tile {
         let dropped = self.dropped;
         let pressed = item.clone();
         let strip = self.strip.clone();
+        let stacked = self.strip.clone();
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(name)
@@ -851,15 +871,13 @@ impl Component for Tile {
                     _ => {}
                 }
             })
-            .on_press(move |_| {
-                if !*dropped.peek() {
-                    menu::open_item(
-                        &pressed,
-                        &toplevels.peek(),
-                        &seat,
-                        &settings.peek(),
-                        bounces,
-                    );
+            .on_press(move |_| match &pressed {
+                _ if *dropped.peek() => {}
+                Item::Folder(folder) => {
+                    menu::open_stack(folder, *area.peek(), stacked.clone(), menu_open)
+                }
+                pressed => {
+                    menu::open_item(pressed, &toplevels.peek(), &seat, &settings.peek(), bounces)
                 }
             })
             .child(picture)
@@ -870,6 +888,7 @@ impl Component for Tile {
         match &self.item {
             Item::App(id) => DiffKey::from(id),
             Item::Minimized(toplevel) => DiffKey::from(&toplevel.title()),
+            Item::Folder(folder) => DiffKey::from(&folder.display().to_string()),
             Item::Trash => DiffKey::from(&"trash".to_owned()),
             Item::Separator => DiffKey::from(&"separator".to_owned()),
         }
@@ -883,6 +902,10 @@ fn icon_of(item: &Item) -> Option<PathBuf> {
                 .or_else(|| app.icon())
                 .or_else(|| themed_icon("application-x-executable"))
         }),
+        Item::Folder(folder) => match xdg::home().map(|home| home.join("Downloads")) {
+            Some(downloads) if *folder == downloads => themed_icon("folder-download"),
+            _ => themed_icon("folder"),
+        },
         _ => None,
     }
 }

@@ -80,3 +80,4 @@ force-quit = Forzar salida
 empty-trash = Vaciar basurero
 empty-trash-confirm = ¿Seguro que quieres eliminar permanentemente los ítems del basurero?
 cancel = Cancelar
+open-in-fushi = Abrir en Fushi

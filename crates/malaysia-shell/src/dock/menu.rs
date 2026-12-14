@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
-use bk::menu::{CheckState, MenuItem, pop_up_tracking};
+use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_tracking};
+use bk::symbol::Symbol;
 use bk::trash::{empty_trash, trash_directory};
 use ctappearance::xdg;
 use freya_core::prelude::*;
@@ -43,7 +44,7 @@ pub fn open_item(
         }
         Item::Minimized(toplevel) => toplevel.activate(seat),
         Item::Trash => open_trash(),
-        Item::Separator => {}
+        Item::Folder(_) | Item::Separator => {}
     }
 }
 
@@ -134,6 +135,7 @@ pub fn pop_up(
             MenuItem::Separator,
             MenuItem::action("empty-trash", tr!("empty-trash")),
         ],
+        Item::Folder(folder) => return open_stack(folder, area, strip, menu_open),
         Item::Minimized(_) | Item::Separator => return,
     };
     let item = item.clone();
@@ -306,6 +308,73 @@ fn force_quit(app: &DesktopApp) {
             let _ = std::process::Command::new("kill")
                 .args(["-KILL", pid])
                 .status();
+        }
+    }
+}
+
+const STACK_ITEMS: usize = 30;
+
+pub fn open_stack(folder: &Path, area: Area, strip: StripHandle, mut menu_open: State<bool>) {
+    let mut entries: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .map(|entry| {
+            let added = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            (added, entry.path())
+        })
+        .collect();
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+    let mut items: Vec<MenuItem> = entries
+        .iter()
+        .take(STACK_ITEMS)
+        .map(|(_, path)| {
+            let symbol = match path.is_dir() {
+                true => Symbol::Folder,
+                false => Symbol::Document,
+            };
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            MenuItem::action(path.to_string_lossy(), name.into_owned())
+                .with_icon(MenuIcon::System(symbol))
+        })
+        .collect();
+    if !items.is_empty() {
+        items.push(MenuItem::Separator);
+    }
+    items.push(MenuItem::action(OPEN_FOLDER, tr!("open-in-fushi")));
+    let folder = folder.to_owned();
+    menu_open.set(true);
+    strip.take_keys(true);
+    pop_up_tracking(
+        items,
+        area,
+        move |choice: String| open_from_stack(&folder, &choice),
+        move || {
+            strip.take_keys(false);
+            let mut menu_open = menu_open;
+            if let Some(mut open) = menu_open.try_write() {
+                *open = false;
+            }
+        },
+    );
+}
+
+const OPEN_FOLDER: &str = "open-folder";
+
+fn open_from_stack(folder: &Path, choice: &str) {
+    let chosen = match choice {
+        OPEN_FOLDER => folder.to_owned(),
+        path => PathBuf::from(path),
+    };
+    match (chosen.is_dir(), DesktopApp::find(FUSHI)) {
+        (true, Some(fushi)) => fushi.open(&[chosen]),
+        (true, None) => {}
+        (false, _) => {
+            spawn(bk::portal::open_file(chosen, false));
         }
     }
 }

@@ -80,3 +80,4 @@ force-quit = Force Quit
 empty-trash = Empty Trash
 empty-trash-confirm = Are you sure you want to permanently erase the items in the Trash?
 cancel = Cancel
+open-in-fushi = Open in Fushi

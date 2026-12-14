@@ -8,6 +8,8 @@ use serde::{Deserialize, Deserializer};
 pub struct Dock {
     #[serde(deserialize_with = "lenient")]
     pub persistent_apps: Vec<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub persistent_others: Vec<String>,
     #[serde(
         rename = "mineffect",
         alias = "minimize-effect",
@@ -77,6 +79,7 @@ impl Default for Dock {
             persistent_apps: ["org.malaysia.Fushi", "malaysia-expansion", "foot"]
                 .map(str::to_owned)
                 .into(),
+            persistent_others: vec!["~/Downloads".to_owned()],
             minimize_effect: MinimizeEffect::Genie,
             tilesize: 48.0,
             magnification: false,
