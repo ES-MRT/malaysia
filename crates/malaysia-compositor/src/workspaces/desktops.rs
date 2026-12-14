@@ -274,6 +274,9 @@ impl State {
         for minimized in &mut self.minimized {
             minimized.entry = index_after(minimized.entry);
         }
+        for hidden in &mut self.hidden {
+            hidden.entry = index_after(hidden.entry);
+        }
         reindex_origins(&self.desktops, index_after);
     }
 

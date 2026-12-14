@@ -6,10 +6,11 @@ use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::workspaces::desktops::send_changed_state;
+use crate::workspaces::full_screen::is_full_screen;
 
 pub struct Hidden {
     pub window: Window,
-    entry: usize,
+    pub entry: usize,
     location: Point<i32, Logical>,
 }
 
@@ -39,9 +40,13 @@ impl State {
 
     pub fn hide_app(&mut self, app_id: &str) {
         for (entry, window) in self.app_windows(app_id) {
+            if is_full_screen(&window) {
+                continue;
+            }
             let Some(location) = self.desktops[entry].element_location(&window) else {
                 continue;
             };
+            self.release_popups(&window);
             self.desktops[entry].unmap_elem(&window);
             window.set_activated(false);
             send_changed_state(&window);
@@ -67,9 +72,8 @@ impl State {
                 app_id_of(&hidden.window).as_deref() == Some(&app_id)
             })
             .collect();
-        let last = self.desktops.len().saturating_sub(1);
         for hidden in shown {
-            let entry = hidden.entry.min(last);
+            let entry = self.restored_entry(hidden.entry);
             self.desktops[entry].map_element(hidden.window, hidden.location, false);
         }
         self.needs_redraw = true;

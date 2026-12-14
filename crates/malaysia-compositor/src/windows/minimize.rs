@@ -210,14 +210,14 @@ impl State {
         }
     }
 
-    fn restored_entry(&self, entry: usize) -> usize {
+    pub(crate) fn restored_entry(&self, entry: usize) -> usize {
         match self.is_desktop(entry) {
             true => entry,
             false => self.heir(entry).unwrap_or(self.current_desktop),
         }
     }
 
-    fn release_popups(&mut self, window: &Window) {
+    pub(crate) fn release_popups(&mut self, window: &Window) {
         let surface = window.toplevel().unwrap().wl_surface().clone();
         let keyboard = self.seat.get_keyboard().unwrap();
         let grabbed = keyboard
