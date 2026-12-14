@@ -4,8 +4,10 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bk::theme::color;
 use ctdesign::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS, ease_in_out};
 use freya_core::prelude::*;
+use torin::prelude::{Position, Size};
 
 use crate::toplevels::Toplevel;
 
@@ -16,8 +18,38 @@ const HIDE: Duration = Duration::from_millis(280);
 const SLIDE_TIME_CONSTANT: f32 = 0.06;
 const SLIDE_LONGEST_STEP: f32 = 0.032;
 const SLIDE_SETTLED: f32 = 0.5;
+const POOF_PUFFS: usize = 6;
 const BOUNCE: Duration = Duration::from_millis(DOCK_BOUNCE_MS);
 const LAUNCH_TIMEOUT: Duration = Duration::from_millis(DOCK_LAUNCH_TIMEOUT_MS);
+
+pub fn poof(center: (f32, f32), icon: f32, progress: f32, ink: ctdesign::Rgba) -> Element {
+    let spread = ease_in_out(progress);
+    let puffs = (0..POOF_PUFFS).map(|puff| {
+        let angle = puff as f32 * std::f32::consts::TAU / POOF_PUFFS as f32;
+        let radius = icon * (0.18 + 0.14 * spread);
+        let reach = icon * 0.35 * spread;
+        let (x, y) = (
+            center.0 + angle.cos() * reach,
+            center.1 + angle.sin() * reach,
+        );
+        rect()
+            .position(Position::new_absolute().left(x - radius).top(y - radius))
+            .width(Size::px(2.0 * radius))
+            .height(Size::px(2.0 * radius))
+            .corner_radius(radius)
+            .background(color(ctdesign::Rgba {
+                a: ink.a * 0.85 * (1.0 - progress),
+                ..ink
+            }))
+            .into()
+    });
+    rect()
+        .position(Position::new_absolute().left(0.0).top(0.0))
+        .width(Size::fill())
+        .height(Size::fill())
+        .children(puffs.collect::<Vec<Element>>())
+        .into()
+}
 
 pub fn hide_time(time_modifier: f32) -> Duration {
     HIDE.mul_f32(time_modifier / 0.5)
@@ -167,9 +199,13 @@ mod tests {
     }
 }
 
+const GROWN: f32 = 0.98;
+
 #[derive(Default)]
 pub struct Slides {
     shown: HashMap<String, f32>,
+    grown: HashMap<String, (f32, u64)>,
+    frame: u64,
     stepped: Option<Instant>,
     sliding: bool,
 }
@@ -179,6 +215,7 @@ impl Slides {
         let elapsed = self
             .stepped
             .map_or(0.0, |stepped| (now - stepped).as_secs_f32());
+        self.frame += u64::from(self.stepped.is_some());
         self.stepped = Some(now);
         self.sliding = false;
         1.0 - (-elapsed.min(SLIDE_LONGEST_STEP) / SLIDE_TIME_CONSTANT).exp()
@@ -190,6 +227,21 @@ impl Slides {
         let offset = *shown - target;
         self.sliding |= offset.abs() > SLIDE_SETTLED;
         offset
+    }
+
+    pub fn growth(&mut self, key: &str, share: f32) -> f32 {
+        let (frame, first) = (self.frame, self.frame == 0);
+        let (grown, seen) = self
+            .grown
+            .entry(key.to_owned())
+            .or_insert((f32::from(u8::from(first)), frame));
+        if *seen + 1 < frame {
+            *grown = 0.0;
+        }
+        *seen = frame;
+        *grown += (1.0 - *grown) * share;
+        self.sliding |= *grown < GROWN;
+        grown.min(1.0)
     }
 
     pub fn hold(&mut self, key: &str, at: f32) {

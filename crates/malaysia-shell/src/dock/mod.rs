@@ -44,6 +44,7 @@ const LABEL_BOX: f32 = 480.0;
 const LABEL_TAIL: f32 = 6.0;
 const DRAG_START: f32 = 4.0;
 const FRAME: Duration = Duration::from_millis(16);
+const POOF_TIME: Duration = Duration::from_millis(400);
 
 pub fn run() -> Result<(), RunError> {
     let settings = Settings::load();
@@ -263,6 +264,7 @@ impl App for Dock {
         let mut reveal = use_state(|| Tween::at(1.0));
         let mut drag = use_state(|| None::<Drag>);
         let mut dropped = use_state(|| false);
+        let mut poof = use_state(|| None::<((f32, f32), Instant)>);
         let mut armed = use_state(|| false);
         let menu_open = use_state(|| false);
         let bounces = use_state(Bounces::default);
@@ -323,7 +325,9 @@ impl App for Dock {
             &mut placed,
         );
         let slide = -(EDGE_GAP + metrics.thickness) * (1.0 - shown);
-        let animating = bounces.peek().active()
+        let poofing = (*poof.read()).filter(|(_, at)| now.duration_since(*at) < POOF_TIME);
+        let animating = poofing.is_some()
+            || bounces.peek().active()
             || reveal.read().moving(now, hide_time)
             || magnify.read().moving(now, motion::MAGNIFY);
 
@@ -472,18 +476,18 @@ impl App for Dock {
                         }
                         _ => false,
                     };
+                    let size = at.size * slides.growth(&key, share);
                     let (main, cross) = match (&dragged, item) {
-                        (Some(drag), Item::App(id)) if &drag.id == id => (
-                            drag.at.0 - at.size / 2.0,
-                            (drag.at.1 - at.size / 2.0).max(base),
-                        ),
-                        _ => (center - at.size / 2.0, base + lift),
+                        (Some(drag), Item::App(id)) if &drag.id == id => {
+                            (drag.at.0 - size / 2.0, (drag.at.1 - size / 2.0).max(base))
+                        }
+                        _ => (center - size / 2.0, base + lift),
                     };
-                    let [x, y, width, height] = frame.place(main, cross, at.size, at.size);
+                    let [x, y, width, height] = frame.place(main, cross, size, size);
                     children.push(
                         Tile {
                             item: (*item).clone(),
-                            size: at.size,
+                            size,
                             origin: (x, y),
                             extent: (width, height),
                             toplevels: self.toplevels,
@@ -525,6 +529,16 @@ impl App for Dock {
         }
         use_timeline(animating || slides.sliding(), FRAME);
         drop(slides);
+        if let Some(((main, cross), at)) = poofing {
+            let cross = cross.min(depth - icon / 2.0);
+            let [x, y, ..] = frame.place(main, cross, 0.0, 0.0);
+            children.push(motion::poof(
+                (x, y),
+                icon,
+                now.duration_since(at).as_secs_f32() / POOF_TIME.as_secs_f32(),
+                palette.text,
+            ));
+        }
         let opened = stack.read().clone();
         let stack_folder = opened.as_ref().and_then(|opened| {
             order
@@ -629,6 +643,9 @@ impl App for Dock {
                 );
                 let travelled = (location.x - moving.from.0).hypot(location.y - moving.from.1);
                 moving.moving |= travelled as f32 > DRAG_START;
+                if moving.moving && !*dropped.peek() {
+                    dropped.set(true);
+                }
                 moving.at = at;
                 drag.set(Some(moving));
             })
@@ -717,10 +734,13 @@ impl App for Dock {
                 if ended.moving {
                     let kept = settings.peek().persistent_apps.clone();
                     let off = off_dock(&ended, &metrics);
-                    if let Some(kept) = kept_after_drop(&ended, &kept, &items, &rest_placed, off)
-                        && let Err(error) = Settings::store("persistent-apps", kept)
-                    {
-                        eprintln!("the Dock's order is not saved: {error}");
+                    if let Some(kept) = kept_after_drop(&ended, &kept, &items, &rest_placed, off) {
+                        if off {
+                            poof.set(Some((ended.at, Instant::now())));
+                        }
+                        if let Err(error) = Settings::store("persistent-apps", kept) {
+                            eprintln!("the Dock's order is not saved: {error}");
+                        }
                     }
                     settings.set(Settings::load());
                     pointer.set(None);
@@ -999,7 +1019,7 @@ impl Component for Tile {
         let (toplevels, seat) = (self.toplevels, self.strip.seat.clone());
         let (settings, bounces, mut drag, menu_open) =
             (self.settings, self.bounces, self.drag, self.menu_open);
-        let dropped = self.dropped;
+        let mut dropped = self.dropped;
         let pressed = item.clone();
         let strip = self.strip.clone();
         let stacked = self.strip.clone();
@@ -1025,6 +1045,7 @@ impl Component for Tile {
                         menu::pop_up(&item, *area.peek(), toplevels, strip.clone(), menu_open)
                     }
                     (Some(MouseButton::Left), Item::App(id)) => {
+                        dropped.set(false);
                         let location = mouse.global_location;
                         drag.set(Some(Drag {
                             id: id.clone(),
