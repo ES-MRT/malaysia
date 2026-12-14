@@ -1,12 +1,15 @@
 use std::error::Error;
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags};
+use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement};
 use smithay::backend::drm::exporter::gbm::{GbmFramebufferExporter, NodeFilter};
-use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent};
+use smithay::backend::drm::{
+    DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime,
+};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
@@ -23,15 +26,23 @@ use smithay::reexports::drm::control::{Device, ModeTypeFlags, connector};
 use smithay::reexports::input::Libinput;
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
-use smithay::utils::{DeviceFd, IsAlive, Logical, Point};
+use smithay::desktop::utils::OutputPresentationFeedback;
+use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
+use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Time};
+use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::with_states;
 
 use crate::backend::scale::output_scale;
 use crate::effects::Effects;
+use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, Row, State, elements};
 
-type Compositor =
-    DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
+type Compositor = DrmCompositor<
+    GbmAllocator<DrmDeviceFd>,
+    GbmFramebufferExporter<DrmDeviceFd>,
+    OutputPresentationFeedback,
+    DrmDeviceFd,
+>;
 
 pub struct Drm {
     device: DrmDevice,
@@ -168,15 +179,8 @@ impl Drm {
             LibinputInputBackend::new(libinput.clone()),
             |event, _, state| state.process_input_event(event),
         )?;
-        loop_handle.insert_source(notifier, move |event, _, state| match event {
-            DrmEvent::VBlank(_) => {
-                if let Backend::Drm(drm) = &mut state.backend
-                    && let Err(error) = drm.compositor.frame_submitted()
-                {
-                    tracing::error!(%error, "frame submit failed");
-                }
-                state.frame_done();
-            }
+        loop_handle.insert_source(notifier, move |event, metadata, state| match event {
+            DrmEvent::VBlank(_) => vblank(state, *metadata),
             DrmEvent::Error(error) => tracing::error!(%error, "drm error"),
         })?;
         loop_handle.insert_source(session_notifier, |event, _, state| {
@@ -193,7 +197,7 @@ impl Drm {
                     if let Err(error) = drm.activate() {
                         tracing::error!(%error, "session resume failed");
                     }
-                    state.frame_pending = false;
+                    state.frames.in_flight = 0;
                     state.needs_redraw = true;
                 }
             }
@@ -216,6 +220,14 @@ impl Drm {
             },
             output,
         ))
+    }
+
+    pub fn flip_completed(&mut self) -> Option<OutputPresentationFeedback> {
+        self.compositor
+            .frame_submitted()
+            .inspect_err(|error| tracing::error!(%error, "frame submit failed"))
+            .ok()
+            .flatten()
     }
 
     pub fn is_active(&self) -> bool {
@@ -251,7 +263,8 @@ impl Drm {
         row: Row,
         output: &Output,
         frame: &mut Vec<Element>,
-    ) -> Result<(bool, RenderElementStates), Box<dyn Error>> {
+        scanout: impl FnOnce(&RenderElementStates) -> OutputPresentationFeedback,
+    ) -> Result<(bool, Option<OwnedFd>), Box<dyn Error>> {
         elements(&mut self.renderer, &self.effects, row, output, frame);
         let result = self.compositor.render_frame(
             &mut self.renderer,
@@ -259,10 +272,20 @@ impl Drm {
             ctdesign::DESKTOP_BACKGROUND.premultiplied(),
             FrameFlags::DEFAULT,
         )?;
-        if !result.is_empty {
-            self.compositor.queue_frame(())?;
+        let feedback = scanout(&result.states);
+        if result.is_empty {
+            return Ok((false, None));
         }
-        Ok((!result.is_empty, result.states))
+        let fence = match &result.primary_element {
+            PrimaryPlaneElement::Swapchain(element) if result.needs_sync() => {
+                element.sync.wait()?;
+                None
+            }
+            PrimaryPlaneElement::Swapchain(element) => element.sync.export(),
+            PrimaryPlaneElement::Element(_) => None,
+        };
+        self.compositor.queue_frame(feedback)?;
+        Ok((true, fence))
     }
 
     pub fn push_cursor(
@@ -306,4 +329,23 @@ impl Drm {
             ))),
         }
     }
+}
+
+fn vblank(state: &mut State, metadata: Option<DrmEventMetadata>) {
+    let (time, flags) = match metadata.map(|metadata| metadata.time) {
+        Some(DrmEventTime::Monotonic(time)) if !time.is_zero() => (
+            time,
+            PresentationKind::Vsync | PresentationKind::HwClock | PresentationKind::HwCompletion,
+        ),
+        _ => (monotonic_now(), PresentationKind::Vsync),
+    };
+    let sequence = metadata.map_or(0, |metadata| u64::from(metadata.sequence));
+    let refresh = Refresh::fixed(state.frames.clock.refresh);
+    if let Backend::Drm(drm) = &mut state.backend
+        && let Some(mut feedback) = drm.flip_completed()
+    {
+        feedback.presented(Time::<Monotonic>::from(time), refresh, sequence, flags);
+    }
+    state.frames.clock.presented(time);
+    state.flip_finished();
 }

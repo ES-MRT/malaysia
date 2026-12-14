@@ -14,7 +14,7 @@ use smithay::wayland::shell::wlr_layer::Layer;
 
 pub mod tint;
 
-const HIDDEN_FRAME_INTERVAL: Duration = Duration::from_secs(1);
+pub const HIDDEN_FRAME_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn wallpapers(
     layers: &LayerMap,

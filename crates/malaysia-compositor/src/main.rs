@@ -1,6 +1,7 @@
 mod backend;
 mod config;
 mod effects;
+mod frames;
 mod handlers;
 mod input;
 mod layers;
@@ -38,7 +39,9 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::WmC
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
 use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use smithay::reexports::wayland_server::Display;
+use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::compositor::CompositorState;
+use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
@@ -56,6 +59,7 @@ use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::Org
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
+use crate::frames::Frames;
 use crate::layers::BarReveal;
 use crate::protocols::appmenu::AppmenuManager;
 use crate::protocols::arrange::Arrange;
@@ -189,6 +193,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(reason) => tracing::info!(reason, "no dmabuf global, wl_shm only"),
     }
 
+    PresentationState::new::<State>(&display_handle, Clock::<Monotonic>::new().id() as u32);
+    let frames = Frames::new(&output);
     let mut state = State {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
@@ -225,7 +231,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         popovers_unsettled: false,
         pointer_press: None,
         popup_return_focus: None,
-        frame_pending: false,
+        frames,
         suppressed_keys: Vec::new(),
         cursor_status: CursorImageStatus::default_named(),
         dnd_icon: None,

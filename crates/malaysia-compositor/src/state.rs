@@ -3,21 +3,20 @@ use std::time::{Duration, Instant};
 
 use malaysia_config::MinimizeEffect;
 use smithay::backend::input::InputTime;
-use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
+use smithay::backend::renderer::element::{Kind, RenderElementStates};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
-use smithay::desktop::utils::send_frames_surface_tree;
+use smithay::desktop::utils::{send_frames_surface_tree, surface_primary_scanout_output};
 use smithay::desktop::{LayerMap, PopupManager, Space, layer_map_for_output};
 use smithay::input::keyboard::Keycode;
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatState};
 use smithay::output::Output;
-use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::ClientData;
@@ -39,12 +38,13 @@ use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
     Shadow, Title, round_edges,
 };
+use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
 use crate::wallpaper::tint::{Reading, Sample};
-use crate::wallpaper::{send_wallpaper_frames, update_wallpaper_scanout, wallpapers};
+use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
 use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
@@ -554,7 +554,7 @@ pub struct State {
     pub popovers_unsettled: bool,
     pub pointer_press: Option<(Serial, WlSurface)>,
     pub popup_return_focus: Option<(WlSurface, Option<WlSurface>)>,
-    pub frame_pending: bool,
+    pub frames: Frames,
     pub suppressed_keys: Vec<Keycode>,
     pub cursor_status: CursorImageStatus,
     pub dnd_icon: Option<DndIcon>,
@@ -582,23 +582,10 @@ pub struct ClientState {
 impl ClientData for ClientState {}
 
 impl State {
-    pub fn redraw_if_needed(&mut self) {
-        if !self.needs_redraw || self.frame_pending {
-            return;
-        }
-        match &self.backend {
-            Backend::Drm(drm) if !drm.is_active() => {}
-            Backend::Drm(_) => self.render(),
-            Backend::Winit(winit) => {
-                self.frame_pending = true;
-                winit.request_redraw();
-            }
-        }
-    }
-
-    pub fn render(&mut self) {
+    pub fn render(&mut self, ahead: Duration) {
         self.needs_redraw = false;
-        let now = self.start_time.elapsed();
+        let started = monotonic_now();
+        let now = self.start_time.elapsed() + ahead;
         self.advance_slide(now);
         self.advance_growth(now);
         self.advance_expansion(now);
@@ -608,7 +595,6 @@ impl State {
         self.advance_closing(now);
         self.advance_minimized(now);
         self.tint_windows(now);
-        self.frame_pending = true;
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let layers = layer_map_for_output(&self.output);
         let row = Row {
@@ -654,56 +640,50 @@ impl State {
                     Kind::Unspecified,
                 ));
         }
-        let rendered = match &mut self.backend {
-            Backend::Drm(drm) => drm.render(row, &self.output, &mut self.frame_elements),
-            Backend::Winit(winit) => winit.render(row, &self.output, &mut self.frame_elements),
+        let scanout =
+            |states: &RenderElementStates| scanout(&self.output, &self.desktops, &layers, states);
+        let (rendered, fence) = match &mut self.backend {
+            Backend::Drm(drm) => drm.render(row, &self.output, &mut self.frame_elements, scanout),
+            Backend::Winit(winit) => {
+                winit.render(row, &self.output, &mut self.frame_elements, scanout)
+            }
         }
-        .map(|(rendered, states)| {
-            update_wallpaper_scanout(&layers, &self.output, &states);
-            rendered
-        })
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "render failed");
             self.needs_redraw = true;
-            false
+            (false, None)
         });
         drop(layers);
         self.frame_elements.clear();
-        if !rendered {
-            self.finish_frame_after_one_refresh();
-        } else if let Backend::Winit(_) = self.backend {
-            self.frame_done();
-        }
-    }
-
-    fn finish_frame_after_one_refresh(&self) {
-        let frame_interval = self
-            .output
-            .current_mode()
-            .map(|mode| Duration::from_secs_f64(1000.0 / mode.refresh as f64))
-            .unwrap_or_default();
-        if let Err(error) =
-            self.loop_handle
-                .insert_source(Timer::from_duration(frame_interval), |_, _, state| {
-                    state.frame_done();
-                    TimeoutAction::Drop
-                })
-        {
-            tracing::error!(%error, "frame timer failed");
+        match (&self.backend, rendered) {
+            (Backend::Drm(_), true) => {
+                self.frame_in_flight();
+                self.measure_render(started, fence);
+                self.frame_done();
+            }
+            (Backend::Winit(_), _) => {
+                self.frames.in_flight = 0;
+                if rendered {
+                    self.frame_done();
+                } else {
+                    self.wait_for_estimated_vblank();
+                }
+            }
+            (Backend::Drm(_), false) => self.wait_for_estimated_vblank(),
         }
     }
 
     pub fn frame_done(&mut self) {
-        self.frame_pending = false;
+        self.callbacks_sent();
         let time = self.start_time.elapsed();
         let primary_output = |_: &WlSurface, _: &SurfaceData| Some(self.output.clone());
-        for window in self
-            .desktops
-            .iter()
-            .filter(|desktop| desktop.outputs().next().is_some())
-            .flat_map(Space::elements)
-        {
-            window.send_frame(&self.output, time, Some(Duration::ZERO), primary_output);
+        for window in mapped_windows(&self.desktops) {
+            window.send_frame(
+                &self.output,
+                time,
+                Some(HIDDEN_FRAME_INTERVAL),
+                surface_primary_scanout_output,
+            );
         }
         send_wallpaper_frames(&self.output, time);
         if let (Backend::Drm(_), CursorImageStatus::Surface(surface)) =

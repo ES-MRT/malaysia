@@ -72,9 +72,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no text. Nothing makes it the apps' default. The machine check does not
   install it, because its OCR then misses the text editor, so its names use
   DejaVu Sans.
-- Each frame that renders nothing inserts a one-shot timer for its frame
-  callbacks; a reusable timer is not done.
-- The spring is read when the frame is rendered, not when it is presented.
+- Frames are scheduled per output: a frame starts its estimated render time
+  plus 1 ms before the next vblank, or at once when it is already late; a
+  frame that renders nothing waits for the estimated vblank; a second frame
+  flies only after one took a refresh or more, and ten fast frames end it.
+  Animations are read at the predicted presentation. Frame callbacks go out
+  when a frame is queued; windows that are not shown get one a second. A page
+  flip not reported in 30 refreshes is taken as done: at two, vkms under load
+  raised false alarms whose recovery made the next flip fail.
+- The render time is read from the render fence when the driver exports one;
+  otherwise the fence is waited on and the time includes the CPU work.
+  Nested, the host paces the frames; the render time is not used there.
 
 ### Input and cursor
 
@@ -473,7 +481,10 @@ scale, on a rotated output, or in the NixOS machine check.
 - An absolute pointer ran only as QEMU's USB tablet.
 - Signals on the direct backend, and a second signal while stopping (by
   calloop's code it ends the process with that signal's status).
-- A refused menu grab, a frame lost while paused, a page flip never reported.
+- A refused menu grab, a frame lost while paused, a page flip truly never
+  reported (the watchdog has only fired on late ones). Triple buffering ran
+  only on vkms with llvmpipe; a real GPU, its render fence and VRR (not
+  served) are untested.
 - Scroll and the clipboard.
 - Scale: checked against mutter's table and a virtual 1600x900 panel at 5/3.
   A client's cursor above scale 1 on the direct backend, GTK 4 and Qt 6 at

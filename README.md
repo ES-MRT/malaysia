@@ -238,6 +238,7 @@ Resize and Full Screen Tile.
 | `xdg_shell`, `xdg_activation_v1`, `xdg_wm_dialog_v1` | Modal dialogs are sheets. |
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
 | `wp_fractional_scale_v1`, `wp_viewporter` | |
+| `wp_presentation` | Hardware vblank times on a display; nested, the time of the swap. |
 | `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
@@ -255,6 +256,7 @@ one installed beside the compositor.
 | `WAYLAND_DISPLAY` | When set and no device is given, the compositor runs nested. |
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
 | `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. |
+| `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. |
 | `XDG_CURRENT_DESKTOP=malaysia` | Makes xdg-desktop-portal read `data/portal/malaysia-portals.conf`. |
 

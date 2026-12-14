@@ -1,0 +1,357 @@
+use std::os::fd::OwnedFd;
+use std::time::Duration;
+
+use smithay::backend::renderer::element::{
+    RenderElementStates, default_primary_scanout_output_compare,
+};
+use smithay::desktop::utils::{
+    OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
+    surface_primary_scanout_output, update_surface_primary_scanout_output,
+};
+use smithay::desktop::{LayerMap, Space};
+use smithay::output::Output;
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::calloop::{Interest, Mode, PostAction};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::{Clock, Monotonic};
+use smithay::wayland::compositor::SurfaceData;
+
+use crate::state::{Backend, State};
+use crate::wallpaper::update_wallpaper_scanout;
+use crate::windows::frame::Window;
+
+const FLIP_TIMEOUT_REFRESHES: u32 = 30;
+const RENDER_TIME_FLOOR: Duration = Duration::from_millis(2);
+const RENDER_TIME_CEILING_REFRESHES: u32 = 2;
+const RENDER_TIME_DECAY: u32 = 16;
+const DISPATCH_MARGIN: Duration = Duration::from_millis(1);
+const DOUBLE_BUFFERING_SHARE: f64 = 0.95;
+const FRAMES_BEFORE_DOUBLE_BUFFERING: u8 = 10;
+const TRIPLE_BUFFERING_KILL_SWITCH: &str = "MALAYSIA_DISABLE_TRIPLE_BUFFERING";
+
+pub struct FrameClock {
+    pub refresh: Duration,
+    last_presentation: Option<Duration>,
+    render_time: Duration,
+    triple_buffering_allowed: bool,
+    triple_buffering: bool,
+    frames_under_budget: u8,
+}
+
+impl FrameClock {
+    fn new(refresh: Duration, triple_buffering_allowed: bool) -> FrameClock {
+        FrameClock {
+            refresh,
+            last_presentation: None,
+            render_time: RENDER_TIME_FLOOR,
+            triple_buffering_allowed,
+            triple_buffering: false,
+            frames_under_budget: 0,
+        }
+    }
+
+    pub fn presented(&mut self, time: Duration) {
+        self.last_presentation = Some(time);
+    }
+
+    pub fn next_presentation(&self, now: Duration) -> Duration {
+        let Some(last) = self.last_presentation.filter(|_| !self.refresh.is_zero()) else {
+            return now + self.refresh;
+        };
+        let refreshes = now.saturating_sub(last).as_nanos() / self.refresh.as_nanos() + 1;
+        last + self.refresh * refreshes as u32
+    }
+
+    fn plan(&self, now: Duration, in_flight: u8) -> (Duration, Duration) {
+        if in_flight > 0 {
+            return (
+                now,
+                self.next_presentation(now) + self.refresh * u32::from(in_flight),
+            );
+        }
+        let lead = self.render_time + DISPATCH_MARGIN;
+        let next = self.next_presentation(now);
+        if now + lead <= next {
+            return (next - lead, next);
+        }
+        (now, self.next_presentation(now + lead))
+    }
+
+    fn frames_allowed(&self) -> u8 {
+        1 + u8::from(self.triple_buffering)
+    }
+
+    fn rendered(&mut self, render_time: Duration) {
+        let estimate = if render_time >= self.render_time {
+            render_time
+        } else {
+            self.render_time - (self.render_time - render_time) / RENDER_TIME_DECAY
+        };
+        self.render_time = estimate
+            .min(self.refresh * RENDER_TIME_CEILING_REFRESHES)
+            .max(RENDER_TIME_FLOOR);
+        if !self.triple_buffering_allowed {
+            return;
+        }
+        let triple_buffering = self.triple_buffering;
+        if render_time >= self.refresh {
+            self.triple_buffering = true;
+            self.frames_under_budget = 0;
+        } else if render_time.as_secs_f64() < self.refresh.as_secs_f64() * DOUBLE_BUFFERING_SHARE {
+            self.frames_under_budget = self.frames_under_budget.saturating_add(1);
+            self.triple_buffering &= self.frames_under_budget < FRAMES_BEFORE_DOUBLE_BUFFERING;
+        } else {
+            self.frames_under_budget = 0;
+        }
+        if triple_buffering != self.triple_buffering {
+            tracing::debug!(
+                triple_buffering = self.triple_buffering,
+                render_time = ?self.render_time,
+                "buffering changed"
+            );
+        }
+    }
+}
+
+pub struct Frames {
+    pub clock: FrameClock,
+    pub in_flight: u8,
+    waiting_for_estimated_vblank: bool,
+    waiting_for_dispatch: bool,
+    watching_flips: bool,
+    flip_progress: Duration,
+    callbacks_sent: Duration,
+}
+
+impl Frames {
+    pub fn new(output: &Output) -> Frames {
+        let refresh = output
+            .current_mode()
+            .map(|mode| Duration::from_secs_f64(1000.0 / mode.refresh as f64))
+            .unwrap_or_default();
+        Frames {
+            clock: FrameClock::new(
+                refresh,
+                std::env::var_os(TRIPLE_BUFFERING_KILL_SWITCH).is_none(),
+            ),
+            in_flight: 0,
+            waiting_for_estimated_vblank: false,
+            waiting_for_dispatch: false,
+            watching_flips: false,
+            flip_progress: Duration::ZERO,
+            callbacks_sent: Duration::ZERO,
+        }
+    }
+}
+
+pub fn monotonic_now() -> Duration {
+    Clock::<Monotonic>::new().now().into()
+}
+
+pub fn mapped_windows(desktops: &[Space<Window>]) -> impl Iterator<Item = &Window> {
+    desktops
+        .iter()
+        .filter(|desktop| desktop.outputs().next().is_some())
+        .flat_map(Space::elements)
+}
+
+pub fn scanout(
+    output: &Output,
+    desktops: &[Space<Window>],
+    layers: &LayerMap,
+    states: &RenderElementStates,
+) -> OutputPresentationFeedback {
+    update_wallpaper_scanout(layers, output, states);
+    let mut feedback = OutputPresentationFeedback::new(output);
+    let flags = |surface: &WlSurface, _: &SurfaceData| {
+        surface_presentation_feedback_flags_from_states(surface, None, states)
+    };
+    for window in mapped_windows(desktops) {
+        window.with_surfaces(|surface, data| {
+            update_surface_primary_scanout_output(
+                surface,
+                output,
+                data,
+                None,
+                states,
+                default_primary_scanout_output_compare,
+            );
+        });
+        window.take_presentation_feedback(&mut feedback, surface_primary_scanout_output, flags);
+    }
+    for layer in layers.layers() {
+        layer.take_presentation_feedback(&mut feedback, surface_primary_scanout_output, flags);
+    }
+    feedback
+}
+
+impl State {
+    pub fn redraw_if_needed(&mut self) {
+        if !self.needs_redraw
+            || self.frames.waiting_for_estimated_vblank
+            || self.frames.waiting_for_dispatch
+        {
+            return;
+        }
+        match &self.backend {
+            Backend::Drm(drm) if !drm.is_active() => {}
+            Backend::Drm(_) => self.schedule_render(),
+            Backend::Winit(winit) if self.frames.in_flight == 0 => {
+                winit.request_redraw();
+                self.frame_in_flight();
+            }
+            Backend::Winit(_) => {}
+        }
+    }
+
+    fn schedule_render(&mut self) {
+        if self.frames.in_flight >= self.frames.clock.frames_allowed() {
+            return;
+        }
+        let now = monotonic_now();
+        let (dispatch, target) = self.frames.clock.plan(now, self.frames.in_flight);
+        if dispatch <= now {
+            return self.render(target - now);
+        }
+        let timer = Timer::from_duration(dispatch - now);
+        match self.loop_handle.insert_source(timer, move |_, _, state| {
+            state.frames.waiting_for_dispatch = false;
+            if let Backend::Drm(drm) = &state.backend
+                && drm.is_active()
+            {
+                state.render(target.saturating_sub(monotonic_now()));
+            }
+            TimeoutAction::Drop
+        }) {
+            Ok(_) => self.frames.waiting_for_dispatch = true,
+            Err(error) => tracing::error!(%error, "dispatch timer failed"),
+        }
+    }
+
+    pub fn measure_render(&mut self, started: Duration, fence: Option<OwnedFd>) {
+        let Some(fence) = fence else {
+            return self.frames.clock.rendered(monotonic_now() - started);
+        };
+        let source = Generic::new(fence, Interest::READ, Mode::OneShot);
+        if let Err(error) = self.loop_handle.insert_source(source, move |_, _, state| {
+            state.frames.clock.rendered(monotonic_now() - started);
+            Ok(PostAction::Remove)
+        }) {
+            tracing::error!(%error, "render fence source failed");
+        }
+    }
+
+    pub fn frame_in_flight(&mut self) {
+        if self.frames.in_flight == 0 {
+            self.frames.flip_progress = monotonic_now();
+        }
+        self.frames.in_flight += 1;
+        self.watch_flips();
+    }
+
+    pub fn flip_finished(&mut self) {
+        self.frames.in_flight = self.frames.in_flight.saturating_sub(1);
+        self.frames.flip_progress = monotonic_now();
+    }
+
+    pub fn wait_for_estimated_vblank(&mut self) {
+        if self.frames.waiting_for_estimated_vblank {
+            return;
+        }
+        let now = monotonic_now();
+        let timer = Timer::from_duration(self.frames.clock.next_presentation(now) - now);
+        match self.loop_handle.insert_source(timer, |_, _, state| {
+            state.frames.waiting_for_estimated_vblank = false;
+            let since_callbacks = monotonic_now().saturating_sub(state.frames.callbacks_sent);
+            if since_callbacks >= state.frames.clock.refresh / 2 {
+                state.frame_done();
+            }
+            TimeoutAction::Drop
+        }) {
+            Ok(_) => self.frames.waiting_for_estimated_vblank = true,
+            Err(error) => tracing::error!(%error, "frame timer failed"),
+        }
+    }
+
+    pub fn callbacks_sent(&mut self) {
+        self.frames.callbacks_sent = monotonic_now();
+    }
+
+    fn watch_flips(&mut self) {
+        if self.frames.watching_flips {
+            return;
+        }
+        let timeout = self.frames.clock.refresh * FLIP_TIMEOUT_REFRESHES;
+        match self
+            .loop_handle
+            .insert_source(Timer::from_duration(timeout), move |_, _, state| {
+                if state.frames.in_flight == 0 {
+                    state.frames.watching_flips = false;
+                    return TimeoutAction::Drop;
+                }
+                let stalled = monotonic_now().saturating_sub(state.frames.flip_progress);
+                if stalled < timeout {
+                    return TimeoutAction::ToDuration(timeout - stalled);
+                }
+                tracing::warn!(?stalled, "a frame was never presented");
+                if let Backend::Drm(drm) = &mut state.backend {
+                    drop(drm.flip_completed());
+                }
+                state.flip_finished();
+                TimeoutAction::ToDuration(timeout)
+            }) {
+            Ok(_) => self.frames.watching_flips = true,
+            Err(error) => tracing::error!(%error, "flip watchdog failed"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const REFRESH: Duration = Duration::from_millis(16);
+
+    fn ms(value: u64) -> Duration {
+        Duration::from_millis(value)
+    }
+
+    #[test]
+    fn the_next_presentation_is_the_first_vblank_after_now_on_the_last_ones_grid() {
+        let mut clock = FrameClock::new(REFRESH, true);
+        assert_eq!(clock.next_presentation(ms(100)), ms(116));
+        clock.presented(ms(100));
+        assert_eq!(clock.next_presentation(ms(100)), ms(116));
+        assert_eq!(clock.next_presentation(ms(120)), ms(132));
+        assert_eq!(clock.next_presentation(ms(90)), ms(116));
+    }
+
+    #[test]
+    fn a_frame_starts_its_render_time_and_margin_before_the_next_vblank_or_at_once_when_late() {
+        let mut clock = FrameClock::new(REFRESH, true);
+        clock.presented(ms(100));
+        clock.rendered(ms(5));
+        assert_eq!(clock.plan(ms(101), 0), (ms(110), ms(116)));
+        assert_eq!(clock.plan(ms(112), 0), (ms(112), ms(132)));
+        assert_eq!(clock.plan(ms(101), 1), (ms(101), ms(132)));
+    }
+
+    #[test]
+    fn a_second_frame_flies_only_while_rendering_takes_a_refresh_and_ten_fast_frames_end_it() {
+        let mut clock = FrameClock::new(REFRESH, true);
+        clock.rendered(ms(15));
+        assert_eq!(clock.frames_allowed(), 1);
+        clock.rendered(ms(17));
+        assert_eq!(clock.frames_allowed(), 2);
+        for _ in 0..9 {
+            clock.rendered(ms(4));
+        }
+        assert_eq!(clock.frames_allowed(), 2);
+        clock.rendered(ms(4));
+        assert_eq!(clock.frames_allowed(), 1);
+        let mut killed = FrameClock::new(REFRESH, false);
+        killed.rendered(ms(30));
+        assert_eq!(killed.frames_allowed(), 1);
+    }
+}

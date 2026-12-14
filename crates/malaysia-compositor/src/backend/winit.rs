@@ -1,20 +1,26 @@
 use std::error::Error;
+use std::os::fd::OwnedFd;
+use std::time::Duration;
 
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
+use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::desktop::{Space, layer_map_for_output};
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
+use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Physical, Size, Transform};
+use smithay::utils::{Monotonic, Physical, Size, Time, Transform};
+use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::SurfaceData;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 
 use crate::effects::Effects;
+use crate::frames::monotonic_now;
 use crate::state::{Element, Row, State, elements};
 
 pub struct Winit {
@@ -97,7 +103,7 @@ impl Winit {
                     state.rearrange_expansion();
                     state.needs_redraw = true;
                 }
-                WinitEvent::Redraw => state.render(),
+                WinitEvent::Redraw => state.render(Duration::ZERO),
                 WinitEvent::CloseRequested => {
                     tracing::info!("stopping: the host closed the window");
                     state.loop_signal.stop();
@@ -145,7 +151,8 @@ impl Winit {
         row: Row,
         output: &Output,
         frame: &mut Vec<Element>,
-    ) -> Result<(bool, RenderElementStates), Box<dyn Error>> {
+        scanout: impl FnOnce(&RenderElementStates) -> OutputPresentationFeedback,
+    ) -> Result<(bool, Option<OwnedFd>), Box<dyn Error>> {
         let (renderer, mut framebuffer) = self.backend.bind()?;
         elements(renderer, &self.effects, row, output, frame);
         let result = self.damage_tracker.render_output(
@@ -156,11 +163,18 @@ impl Winit {
             ctdesign::DESKTOP_BACKGROUND.premultiplied(),
         )?;
         drop(framebuffer);
+        let mut feedback = scanout(&result.states);
         let Some(damage) = result.damage else {
-            return Ok((false, result.states));
+            return Ok((false, None));
         };
         self.backend.submit(Some(damage))?;
         self.age = self.backend.buffer_age().unwrap_or(0);
-        Ok((true, result.states))
+        feedback.presented(
+            Time::<Monotonic>::from(monotonic_now()),
+            Refresh::Unknown,
+            0,
+            PresentationKind::empty(),
+        );
+        Ok((true, None))
     }
 }
