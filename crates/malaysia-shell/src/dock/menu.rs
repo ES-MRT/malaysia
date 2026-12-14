@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
 use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_tracking};
 use bk::symbol::Symbol;
 use bk::trash::{empty_trash, trash_directory, trash_item};
 use ctappearance::xdg;
 use freya_core::prelude::*;
-use malaysia_config::Dock as Settings;
+use malaysia_config::{Dock as Settings, StackSort, StackView};
 use torin::prelude::Area;
 use wayland_client::protocol::wl_seat::WlSeat;
 
@@ -176,7 +176,7 @@ pub fn pop_up(
             MenuItem::Separator,
             MenuItem::action("empty-trash", tr!("empty-trash")),
         ],
-        Item::Folder(folder) => return open_stack(folder, area, strip, menu_open),
+        Item::Folder(_) => folder_items(&settings),
         Item::Minimized(_) | Item::Separator => return,
     };
     let item = item.clone();
@@ -197,6 +197,38 @@ pub fn pop_up(
     );
 }
 
+fn folder_items(settings: &Settings) -> Vec<MenuItem> {
+    let sorts = [
+        (StackSort::Name, "sort:name", tr!("sort-name")),
+        (StackSort::Added, "sort:added", tr!("sort-added")),
+        (StackSort::Modified, "sort:modified", tr!("sort-modified")),
+        (StackSort::Created, "sort:created", tr!("sort-created")),
+        (StackSort::Kind, "sort:kind", tr!("sort-kind")),
+    ]
+    .map(|(sort, id, label)| {
+        MenuItem::action(id, label).with_check(CheckState::Checkbox(settings.stack_sort == sort))
+    });
+    let views = [
+        (StackView::Fan, "view:fan", tr!("view-fan")),
+        (StackView::Grid, "view:grid", tr!("view-grid")),
+        (StackView::List, "view:list", tr!("view-list")),
+        (
+            StackView::Automatic,
+            "view:automatic",
+            tr!("view-automatic"),
+        ),
+    ]
+    .map(|(view, id, label)| {
+        MenuItem::action(id, label).with_check(CheckState::Checkbox(settings.stack_view == view))
+    });
+    vec![
+        MenuItem::submenu(tr!("sort-by"), sorts.into()),
+        MenuItem::submenu(tr!("view-content-as"), views.into()),
+        MenuItem::Separator,
+        MenuItem::action(OPEN_FOLDER, tr!("open-in-fushi")),
+    ]
+}
+
 fn choose(
     item: &Item,
     choice: &str,
@@ -210,6 +242,17 @@ fn choose(
         (Item::Trash, "open") => open_trash(),
         (Item::Trash, "empty-trash") => confirm_empty(area, strip.clone(), menu_open),
         (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
+        (Item::Folder(folder), OPEN_FOLDER) => open_from_stack(folder, folder),
+        (Item::Folder(_), choice) => {
+            let stored = match choice.split_once(':') {
+                Some(("sort", sort)) => Settings::store("stack-sort", sort),
+                Some(("view", view)) => Settings::store("stack-view", view),
+                _ => Ok(()),
+            };
+            if let Err(error) = stored {
+                eprintln!("the stack's options are not saved: {error}");
+            }
+        }
         _ => {}
     }
 }
@@ -353,27 +396,16 @@ fn force_quit(app: &DesktopApp) {
     }
 }
 
-const STACK_ITEMS: usize = 30;
-
-pub fn open_stack(folder: &Path, area: Area, strip: StripHandle, mut menu_open: State<bool>) {
-    let mut entries: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
-        .map(|entry| {
-            let added = entry
-                .metadata()
-                .and_then(|metadata| metadata.modified())
-                .unwrap_or(SystemTime::UNIX_EPOCH);
-            (added, entry.path())
-        })
-        .collect();
-    entries.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+pub fn open_stack(
+    folder: &Path,
+    entries: &[PathBuf],
+    area: Area,
+    strip: StripHandle,
+    mut menu_open: State<bool>,
+) {
     let mut items: Vec<MenuItem> = entries
         .iter()
-        .take(STACK_ITEMS)
-        .map(|(_, path)| {
+        .map(|path| {
             let symbol = match path.is_dir() {
                 true => Symbol::Folder,
                 false => Symbol::Document,
@@ -393,7 +425,10 @@ pub fn open_stack(folder: &Path, area: Area, strip: StripHandle, mut menu_open: 
     pop_up_tracking(
         items,
         area,
-        move |choice: String| open_from_stack(&folder, &choice),
+        move |choice: String| match choice.as_str() {
+            OPEN_FOLDER => open_from_stack(&folder, &folder),
+            path => open_from_stack(&folder, Path::new(path)),
+        },
         move || {
             strip.take_keys(false);
             let mut menu_open = menu_open;
@@ -406,11 +441,8 @@ pub fn open_stack(folder: &Path, area: Area, strip: StripHandle, mut menu_open: 
 
 const OPEN_FOLDER: &str = "open-folder";
 
-fn open_from_stack(folder: &Path, choice: &str) {
-    let chosen = match choice {
-        OPEN_FOLDER => folder.to_owned(),
-        path => PathBuf::from(path),
-    };
+pub fn open_from_stack(folder: &Path, chosen: &Path) {
+    let chosen = folder.join(chosen);
     match (chosen.is_dir(), DesktopApp::find(FUSHI)) {
         (true, Some(fushi)) => fushi.open(&[chosen]),
         (true, None) => {}

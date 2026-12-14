@@ -10,6 +10,10 @@ pub struct Dock {
     pub persistent_apps: Vec<String>,
     #[serde(deserialize_with = "lenient")]
     pub persistent_others: Vec<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub stack_view: StackView,
+    #[serde(deserialize_with = "lenient")]
+    pub stack_sort: StackSort,
     #[serde(
         rename = "mineffect",
         alias = "minimize-effect",
@@ -54,6 +58,27 @@ pub enum MinimizeEffect {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
+pub enum StackView {
+    #[default]
+    Automatic,
+    Fan,
+    Grid,
+    List,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum StackSort {
+    #[default]
+    Added,
+    Name,
+    Modified,
+    Created,
+    Kind,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Orientation {
     Left,
     #[default]
@@ -80,6 +105,8 @@ impl Default for Dock {
                 .map(str::to_owned)
                 .into(),
             persistent_others: vec!["~/Downloads".to_owned()],
+            stack_view: StackView::Automatic,
+            stack_sort: StackSort::Added,
             minimize_effect: MinimizeEffect::Genie,
             tilesize: 48.0,
             magnification: false,

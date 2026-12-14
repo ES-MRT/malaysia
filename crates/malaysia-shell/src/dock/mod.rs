@@ -2,6 +2,7 @@ mod badges;
 mod geometry;
 mod menu;
 mod motion;
+mod stack;
 
 use std::cell::RefCell;
 use std::io;
@@ -22,7 +23,7 @@ use ctappearance::xdg;
 use ctdesign::{BODY, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_RADIUS};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use malaysia_config::{Dock as Settings, Orientation};
+use malaysia_config::{Dock as Settings, Orientation, StackView};
 use torin::prelude::{Alignment, Direction, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -266,6 +267,7 @@ impl App for Dock {
         let bounces = use_state(Bounces::default);
         let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
         let landing = use_hook(|| Rc::new(RefCell::new(Landing::default())));
+        let mut stack = use_state(|| None::<stack::Opened>);
         let now = Instant::now();
 
         let current = settings.read().clone();
@@ -284,7 +286,8 @@ impl App for Dock {
             true => current.magnified_size().max(icon),
             false => icon,
         };
-        let depth = depth(&metrics, icon, largesize, current.orientation) as f32;
+        let stack_extent = stack.read().as_ref().map_or(0.0, stack::extent);
+        let depth = depth(&metrics, icon, largesize, current.orientation) as f32 + stack_extent;
         let frame = Frame {
             orientation: current.orientation,
             depth,
@@ -356,6 +359,7 @@ impl App for Dock {
             (true, false) => EDGE_GAP + metrics.thickness,
         };
         let input = match (*menu_open.read(), drag.read().is_some()) {
+            _ if stack.read().is_some() => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
             (true, _) => [0; 4],
             (false, true) => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
             (false, false) => whole(frame.place(bar_start, 0.0, bar_length, reach)),
@@ -481,6 +485,7 @@ impl App for Dock {
                             drag,
                             dropped,
                             menu_open,
+                            stack,
                             badge: match item {
                                 Item::App(id) => badges::count_of(&badges.read(), id),
                                 _ => None,
@@ -512,7 +517,36 @@ impl App for Dock {
         }
         use_timeline(animating || slides.sliding(), FRAME);
         drop(slides);
-        if let Some(index) = hovered.filter(|_| !*menu_open.read())
+        let opened = stack.read().clone();
+        let stack_folder = opened.as_ref().and_then(|opened| {
+            order
+                .iter()
+                .position(|item| matches!(item, Item::Folder(folder) if *folder == opened.folder))
+                .map(|index| (opened, placed[index].center()))
+        });
+        if let Some((opened, anchor)) = stack_folder {
+            let folder = opened.folder.clone();
+            children.push(stack::view(
+                opened,
+                anchor,
+                depth - EDGE_GAP - slide - metrics.thickness,
+                frame_size.0,
+                (palette.dock, palette.text),
+                move |chosen: Option<PathBuf>| {
+                    if let Some(chosen) = chosen {
+                        menu::open_from_stack(&folder, &chosen);
+                    }
+                    let mut stack = stack;
+                    stack.set(None);
+                },
+            ));
+        }
+        let stack_open = opened.is_some();
+        use_side_effect_with_deps(&stack_open, {
+            let strip = self.strip.clone();
+            move |open| strip.take_keys(*open)
+        });
+        if let Some(index) = hovered.filter(|_| !*menu_open.read() && !stack_open)
             && let Some(name) = label_of(order[index])
         {
             let at = placed[index];
@@ -588,6 +622,11 @@ impl App for Dock {
                 if !landed.paths.is_empty() {
                     menu::drop_files(landed, &settings.peek());
                     settings.set(Settings::load());
+                }
+            })
+            .on_global_key_down(move |event: Event<KeyboardEventData>| {
+                if event.key == Key::Named(NamedKey::Escape) && stack.peek().is_some() {
+                    stack.set(None);
                 }
             })
             .on_global_pointer_up(move |_| {
@@ -820,6 +859,7 @@ struct Tile {
     drag: State<Option<Drag>>,
     dropped: State<bool>,
     menu_open: State<bool>,
+    stack: State<Option<stack::Opened>>,
     badge: Option<i64>,
 }
 
@@ -841,6 +881,26 @@ impl Component for Tile {
             }
         });
         let picture: Element = match (&item, icon.as_ref()) {
+            (Item::Folder(folder), _)
+                if self
+                    .stack
+                    .read()
+                    .as_ref()
+                    .is_some_and(|opened| opened.folder == *folder) =>
+            {
+                rect()
+                    .width(Size::px(self.size))
+                    .height(Size::px(self.size))
+                    .corner_radius(continuous_corner(self.size * 0.225))
+                    .background(color(resolved().shell.dock))
+                    .center()
+                    .child(
+                        Image::system(Symbol::ChevronDown)
+                            .size(self.size / 2.0)
+                            .color(resolved().shell.text),
+                    )
+                    .into()
+            }
             (Item::Trash, _) => trash_icon(*full.read(), self.size),
             (Item::Minimized(_), _) => rect()
                 .width(Size::px(self.size))
@@ -864,6 +924,7 @@ impl Component for Tile {
         let pressed = item.clone();
         let strip = self.strip.clone();
         let stacked = self.strip.clone();
+        let mut stack = self.stack;
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(name)
@@ -898,8 +959,31 @@ impl Component for Tile {
             })
             .on_press(move |_| match &pressed {
                 _ if *dropped.peek() => {}
+                Item::Folder(folder)
+                    if stack
+                        .peek()
+                        .as_ref()
+                        .is_some_and(|opened| opened.folder == *folder) =>
+                {
+                    stack.set(None)
+                }
                 Item::Folder(folder) => {
-                    menu::open_stack(folder, *area.peek(), stacked.clone(), menu_open)
+                    let current = settings.peek();
+                    let entries = stack::entries(folder, current.stack_sort);
+                    match stack::shown_as(current.stack_view, entries.len(), current.orientation) {
+                        StackView::List => menu::open_stack(
+                            folder,
+                            &entries,
+                            *area.peek(),
+                            stacked.clone(),
+                            menu_open,
+                        ),
+                        view => stack.set(Some(stack::Opened {
+                            folder: folder.clone(),
+                            entries,
+                            view,
+                        })),
+                    }
                 }
                 pressed => {
                     menu::open_item(pressed, &toplevels.peek(), &seat, &settings.peek(), bounces)
