@@ -7,15 +7,15 @@ use ctdesign::{
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::{Place, Style};
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
 use smithay::backend::renderer::gles::{
-    Capability, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
-    UniformName, UniformType, UniformValue,
+    Capability, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, Uniform, UniformName,
+    UniformType, UniformValue,
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::backend::renderer::{Bind, BlitFrame, Frame, FrameContext, Texture, TextureFilter};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size};
 
-use super::{Textures, blur_pass, halve, on_framebuffer, reduced, sampled, texel, texture};
+use super::{Atlas, Textures, blur_pass, halve, on_framebuffer, reduced, sampled, texel, texture};
 use crate::effects::Shape;
 
 const PACKED_BINS: usize = ((RIM_SHADOW_FROM - RIM_START) / RIM_FINE_STEP - 0.5) as usize;
@@ -322,10 +322,10 @@ impl RenderElement<GlesRenderer> for Glass {
         let halvings = self.halvings();
         let level = halvings.map_or(Size::default(), |halvings| reduced(visible.size, halvings));
         let mut slot = cache
-            .get_or_insert(|| RefCell::new(None::<GlesTexture>))
+            .get_or_insert(|| RefCell::new(None::<Atlas>))
             .borrow_mut();
-        let holds = |kept: &GlesTexture| {
-            let size = kept.size();
+        let holds = |kept: &Atlas| {
+            let size = kept.0.size();
             size.w >= visible.size.w.max(2 * level.w) && size.h >= visible.size.h + level.h
         };
         let atlas = halvings.map_or(self.capacity, |halvings| {
@@ -336,9 +336,9 @@ impl RenderElement<GlesRenderer> for Glass {
         });
         let captured = match slot.take().filter(holds) {
             Some(kept) => kept,
-            None => texture(frame.renderer().as_mut(), atlas)?,
+            None => Atlas(texture(frame.renderer().as_mut(), atlas)?),
         };
-        let captured = slot.insert(captured);
+        let captured = &mut slot.insert(captured).0;
         let mut target = frame.renderer().as_mut().bind(captured)?;
         frame
             .blit_to(
@@ -394,12 +394,14 @@ impl RenderElement<GlesRenderer> for Glass {
         _opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
-        let Some(slot) = cache.and_then(|cache| cache.get::<RefCell<Option<GlesTexture>>>()) else {
+        let Some(slot) = cache.and_then(|cache| cache.get::<RefCell<Option<Atlas>>>()) else {
             return Ok(());
         };
         let slot = slot.borrow();
-        let (Some(captured), Some((visible, whole))) = (slot.as_ref(), on_framebuffer(frame, dst))
-        else {
+        let (Some(captured), Some((visible, whole))) = (
+            slot.as_ref().map(|atlas| &atlas.0),
+            on_framebuffer(frame, dst),
+        ) else {
             return Ok(());
         };
         let (src, [origin, across, down]) = sampled(

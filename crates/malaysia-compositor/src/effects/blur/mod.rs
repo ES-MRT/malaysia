@@ -106,15 +106,56 @@ fn reduced(size: Size<i32, Physical>, halvings: usize) -> Size<i32, Physical> {
     (0..halvings).fold(size, |size, _| halved(size))
 }
 
+const SPARE_TEXTURES: usize = 16;
+
+thread_local! {
+    static SPARE: RefCell<Vec<GlesTexture>> = const { RefCell::new(Vec::new()) };
+}
+
+fn fits_spare(spare: Size<i32, Buffer>, size: Size<i32, Physical>) -> bool {
+    (size.w..=2 * size.w).contains(&spare.w) && (size.h..=2 * size.h).contains(&spare.h)
+}
+
+fn spare(textures: impl IntoIterator<Item = GlesTexture>) {
+    SPARE.with_borrow_mut(|spare| {
+        spare.extend(textures);
+        let surplus = spare.len().saturating_sub(SPARE_TEXTURES);
+        spare.drain(..surplus);
+    });
+}
+
 fn texture(
     renderer: &mut GlesRenderer,
     size: Size<i32, Physical>,
 ) -> Result<GlesTexture, GlesError> {
-    Offscreen::<GlesTexture>::create_buffer(
-        renderer,
-        Fourcc::Abgr8888,
-        Size::from((size.w, size.h)),
-    )
+    let reused = SPARE.with_borrow_mut(|spare| {
+        let found = spare
+            .iter()
+            .rposition(|kept| fits_spare(kept.size(), size))?;
+        Some(spare.swap_remove(found))
+    });
+    match reused {
+        Some(texture) => Ok(texture),
+        None => Offscreen::<GlesTexture>::create_buffer(
+            renderer,
+            Fourcc::Abgr8888,
+            Size::from((size.w, size.h)),
+        ),
+    }
+}
+
+pub(in crate::effects) struct Atlas(pub(in crate::effects) GlesTexture);
+
+impl Drop for Atlas {
+    fn drop(&mut self) {
+        spare([self.0.clone()]);
+    }
+}
+
+impl Drop for Textures {
+    fn drop(&mut self) {
+        spare(self.levels.iter().chain([&self.across]).cloned());
+    }
 }
 
 impl Textures {
