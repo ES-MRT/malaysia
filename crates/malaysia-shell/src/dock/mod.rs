@@ -1,3 +1,4 @@
+mod badges;
 mod geometry;
 mod menu;
 mod motion;
@@ -30,6 +31,7 @@ use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
+use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
 use motion::{Bounces, Tween};
 
@@ -221,6 +223,14 @@ impl App for Dock {
             spawn(async move {
                 if let Err(error) = follow_settings(settings).await {
                     eprintln!("the Dock's settings are not followed: {error}");
+                }
+            })
+        });
+        let badges = use_state(Badges::new);
+        use_hook(|| {
+            spawn(async move {
+                if let Err(error) = badges::follow(badges).await {
+                    eprintln!("the Dock's badges are not followed: {error}");
                 }
             })
         });
@@ -425,6 +435,10 @@ impl App for Dock {
                             drag,
                             dropped,
                             menu_open,
+                            badge: match item {
+                                Item::App(id) => badges::count_of(&badges.read(), id),
+                                _ => None,
+                            },
                         }
                         .into_element(),
                     );
@@ -737,6 +751,7 @@ struct Tile {
     drag: State<Option<Drag>>,
     dropped: State<bool>,
     menu_open: State<bool>,
+    badge: Option<i64>,
 }
 
 impl Component for Tile {
@@ -822,6 +837,7 @@ impl Component for Tile {
                 }
             })
             .child(picture)
+            .children(self.badge.map(|count| badges::badge(count, self.size)))
     }
 
     fn render_key(&self) -> DiffKey {

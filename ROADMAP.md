@@ -376,8 +376,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   model: it could delete outside the Trash, kill the wrong app, power off
   without asking apps and close other apps' windows.
 - Dock: no slot motion when an icon comes or goes, no poof, no folder stacks,
-  no drop of files or apps onto it, no ⌃F3 keyboard focus, no second display
-  and no badges. Hide minimizes, Show All Windows raises the app's windows
+  no drop of files or apps onto it, no ⌃F3 keyboard focus, no second display.
+  Hide minimizes, Show All Windows raises the app's windows
   instead of App Exposé, Empty Trash asks in a menu instead of an alert, and
   nothing reads Open at Login's autostart entry or `AppleActionOnDoubleClick`
   yet. The hover label has no subtitle. It hides in full screen. An app whose
