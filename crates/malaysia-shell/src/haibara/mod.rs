@@ -10,18 +10,20 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use bk::animation::use_reduced_motion;
 use bk::extension::connection;
 use bk::modifiers::ViewModifiers;
 use bk::platform::RunError;
 use bk::prelude::{
     Animation, Palette, ScrollPosition, ScrollView, SearchField, SearchFieldStyle, ShapeStyle,
-    StateValue, use_animated,
+    StateValue, use_animated, use_animated_opacity,
 };
 use bk::style::continuous_corner;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{
-    LARGE_TITLE, Rgba, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_BAR_HEIGHT as BAR,
+    LARGE_TITLE, Rgba, SPOTLIGHT_APPS_CLOSE_MS, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_OPEN_MS,
+    SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_BAR_HEIGHT as BAR,
     SPOTLIGHT_BUTTON as BUTTON, SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS,
     SPOTLIGHT_CLIPBOARD_HEIGHT, SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET,
     SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT, SPOTLIGHT_GLYPH as GLYPH,
@@ -143,6 +145,10 @@ impl Session {
         if *self.phase.peek() != Phase::Shown {
             return;
         }
+        let millis = match *self.view.peek() {
+            View::Apps => SPOTLIGHT_APPS_CLOSE_MS,
+            _ => millis,
+        };
         self.phase.set(Phase::Closing(millis));
         let strip = strip.clone();
         spawn(async move {
@@ -499,9 +505,12 @@ impl App for Haibara {
             View::Clipboard => (WIDTH, SPOTLIGHT_CLIPBOARD_HEIGHT),
         };
         let last_height = use_hook(|| Rc::new(std::cell::Cell::new(BAR)));
-        let resize = match height >= last_height.get() {
-            true => SPOTLIGHT_GROW_MS,
-            false => SPOTLIGHT_COLLAPSE_MS,
+        let last_phase = use_hook(|| Rc::new(std::cell::Cell::new(Phase::Hidden)));
+        let unseen = last_phase.replace(phase) == Phase::Hidden || phase == Phase::Hidden;
+        let resize = match (unseen, height >= last_height.get()) {
+            (true, _) => 0,
+            (false, true) => SPOTLIGHT_GROW_MS,
+            (false, false) => SPOTLIGHT_COLLAPSE_MS,
         };
         last_height.set(height);
         let shown_height = use_animated(
@@ -516,15 +525,30 @@ impl App for Haibara {
                 duration_ms: resize,
             },
         );
-        let fade = match phase {
-            Phase::Shown => SPOTLIGHT_OPEN_MS,
-            Phase::Closing(millis) => millis,
-            Phase::Hidden => 0,
+        let fade = match (phase, view) {
+            (Phase::Shown, View::Apps) => SPOTLIGHT_APPS_OPEN_MS,
+            (Phase::Shown, _) => SPOTLIGHT_OPEN_MS,
+            (Phase::Closing(millis), _) => millis,
+            (Phase::Hidden, _) => 0,
         };
-        let opacity = use_animated(
+        let opacity = use_animated_opacity(
             f32::from(u8::from(phase == Phase::Shown)),
             Animation::Ease { duration_ms: fade },
         );
+        let (zoom_target, zoom_ms) = match phase {
+            Phase::Shown => (1.0, SPOTLIGHT_APPS_OPEN_MS),
+            _ => (SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_APPS_CLOSE_MS),
+        };
+        let zoom = use_animated(
+            zoom_target,
+            Animation::Ease {
+                duration_ms: zoom_ms,
+            },
+        );
+        let zoom = match (view, *use_reduced_motion().read()) {
+            (View::Apps, false) => zoom,
+            _ => 1.0,
+        };
         let rows_opacity = f32::from(u8::from((shown_height - height).abs() < 0.5));
         let corner = match height <= BAR {
             true => shown_height / 2.0,
@@ -982,6 +1006,7 @@ impl App for Haibara {
             .collect::<Vec<_>>();
         let group = rect()
             .position(Position::new_absolute().left(x).top(y))
+            .scale(zoom)
             .width(Size::px(group_width))
             .direction(Direction::Horizontal)
             .on_pointer_over(move |_| hovered.set(true))
@@ -992,7 +1017,13 @@ impl App for Haibara {
             .get(selected)
             .and_then(Hit::path)
             .filter(|_| view == View::Search && *session.looking.read());
-        let mut plates = vec![[x as i32, y as i32, shown_width as i32, shown_height as i32]];
+        let grown = |length: f32| length * (zoom - 1.0) / 2.0;
+        let mut plates = vec![[
+            (x - grown(shown_width)) as i32,
+            (y - grown(shown_height)) as i32,
+            (shown_width * zoom) as i32,
+            (shown_height * zoom) as i32,
+        ]];
         plates.extend((0..BROWSED.len()).filter(|_| browsing).map(|index| {
             let left = x + shown_width + index as f32 * PITCH + PITCH - BUTTON;
             [left as i32, y as i32, BUTTON as i32, BUTTON as i32]
@@ -1020,7 +1051,7 @@ impl App for Haibara {
         if phase == Phase::Hidden {
             plates.clear();
         }
-        let plate = (corner as u32, plates, opacity);
+        let plate = ((corner * zoom) as u32, plates, opacity);
         if *last_plate.borrow() != plate {
             strip.plate(plate.0, &plate.1, plate.2);
             *last_plate.borrow_mut() = plate;

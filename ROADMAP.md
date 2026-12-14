@@ -411,7 +411,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   by a sandboxed extractor into a word index; step 93 the Command-Space
   window, Haibara: the bar, results, keys, the Apps, Files, Actions and
   Clipboard views, Quick Look and scopes. Next: Settings.
-- Haibara: typing right after Escape leaves a view can
+- Haibara: Apps does not blur as it closes, as macOS 27's does, since the
+  toolkit blurs no view's content; typing right after Escape leaves a view can
   be lost while the field takes the focus back;
   no drag of a result out of the list; no filter chips in the results list;
   Actions has no source and Clipboard no history, by design until opted in; the
