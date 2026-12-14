@@ -182,7 +182,6 @@ fn wallpaper_of<'a>(
         .find(|wallpaper| wallpaper.layer.wl_surface() == surface)
 }
 
-// shortcut: reads the image's top 3 %, not the band the screen's crop puts under the bar; sample the crop if they differ.
 fn top_luma(plane: &Plane<&[u8]>) -> f32 {
     let rows = (plane.height * 3 / 100).max(1) as usize;
     let (sum, count) = (0..rows)

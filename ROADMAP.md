@@ -339,7 +339,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   CPU. A lost GPU device ends the client and nothing restarts it.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
-- Color picking: no `Screenshot` method; the loupe samples one display.
+- Color picking: no `Screenshot` method; the loupe samples one display. No
+  `Request` object is served, so an app that cancels leaves the loupe up
+  until a click or Escape.
 - `limitless_focus_v1`'s `desktop` and `glass` events are not sent.
   `limitless_window_style_v1` versions beyond 3 are not served.
 

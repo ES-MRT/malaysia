@@ -75,6 +75,50 @@ comes.
 | Keyboard | The compositor applies the xkb layout, defaulting to localed's. |
 | Settings | One process owns the settings files and announces changes on D-Bus. |
 
+## Using the desktop
+
+Super stands in for macOS's fn, and Alt for Command.
+
+- **Dock.** A click opens an app, or brings its most recent window forward
+  when it is open; a dot marks a running app. Minimized windows sit before
+  the Trash, and a click brings one back. The Trash opens in Fushi. The kept
+  apps are `persistent-apps` in `dock.domain`.
+- **Menu bar.** It shows the focused app's menus and the clock. The Window
+  menu adds Fill, Center, Move & Resize, halves, quarters, arrangements and
+  Full Screen Tile. Over a full-screen window, hold the pointer at the top
+  edge to bring the bar down.
+- **Expansion**, Malaysia's Mission Control: Ctrl+Up, three fingers up, or a
+  window held at the top edge for 180 ms.
+  Drag a window onto a thumbnail to move it there, onto "+" for a new
+  Desktop, or onto a full-screen thumbnail for a Split View; drag thumbnails
+  to reorder them. Space enlarges the window under the pointer; Escape
+  closes.
+- **Haibara**, Malaysia's Spotlight: Super+Space opens the search bar. Type
+  an app's name, a file's name, a word inside a document or a sum; ↑ ↓
+  choose, Return opens and Escape closes.
+- **Reduce Transparency** is on by default, so bars, menus, the Dock and glass
+  are opaque. Set `reduce_transparency = false` in `appearance.domain` to see
+  the materials; the change applies live.
+
+| Input | Action |
+|---|---|
+| Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
+| Ctrl+Up | Open or close Expansion. |
+| Ctrl+Down | App Exposé: the front app's windows. In Expansion, close it. |
+| Escape | Close Expansion or App Exposé; cancel a drag. |
+| Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
+| Space | In Expansion, enlarge the window under the pointer, or return it. |
+| Ctrl+Super+F, C, R | Fill the display, centre, return to the previous frame. |
+| Ctrl+Super+arrow | Tile the focused window to that half. |
+| Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. |
+| Ctrl+Alt+F | Enter or leave full screen. |
+| Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
+| Super+M | Minimize into the Dock. |
+| Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
+| Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
+| Ctrl+Alt+Backspace | Quit. Only directly on a display. |
+| Ctrl+Alt+F1 to F12 | Switch VT. Only directly on a display. |
+
 ## Build
 
 1. Enter the development shell: `nix develop`.
@@ -176,34 +220,6 @@ hand. A missing file or key takes its default.
 | | `repeat-rate` | keys per second | `25` | live |
 | `haibara.domain` | `excluded` | absolute folder paths, never indexed | `[]` | live, rebuilds the index |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` | live |
-
-### Keys and gestures
-
-Super stands in for macOS's fn, and Alt for Command.
-
-| Input | Action |
-|---|---|
-| Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
-| Ctrl+Up | Open or close Expansion. |
-| Ctrl+Down | App Exposé: the front app's windows. In Expansion, close it. |
-| Escape | Close Expansion or App Exposé; cancel a drag. |
-| Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
-| Space | In Expansion, enlarge the window under the pointer, or return it. |
-| Ctrl+Super+F, C, R | Fill the display, centre, return to the previous frame. |
-| Ctrl+Super+arrow | Tile the focused window to that half. |
-| Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. |
-| Ctrl+Alt+F | Enter or leave full screen. |
-| Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
-| Super+M | Minimize into the Dock. |
-| Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
-| Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
-| Ctrl+Alt+Backspace | Quit. Only directly on a display. |
-| Ctrl+Alt+F1 to F12 | Switch VT. Only directly on a display. |
-
-In Expansion you can also drag a window onto a thumbnail or "+", drag
-thumbnails to reorder them, and drop a window on a full-screen thumbnail to
-make a Split View. The menu bar's Window menu adds Fill, Center, Move &
-Resize and Full Screen Tile.
 
 ### Protocols served
 
