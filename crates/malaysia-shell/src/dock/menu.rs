@@ -13,7 +13,7 @@ use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::motion::{Bounces, remembered};
 use super::{Item, Landing};
-use crate::apps::{App as DesktopApp, FUSHI};
+use crate::apps::{APPS, App as DesktopApp, FUSHI};
 use crate::layer::StripHandle;
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
@@ -34,7 +34,7 @@ pub fn open_item(
                 (None, Some(app)) => {
                     let (ended, opened) = (bounces.peek().ended(), id.clone());
                     app.open_then(&[], move || ended.lock().unwrap().push(opened));
-                    if settings.launchanim {
+                    if settings.launchanim && id != APPS {
                         bounces.peek().start(id, Instant::now());
                         bounces.write();
                     }

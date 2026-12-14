@@ -173,7 +173,7 @@ hand. A missing file or key takes its default.
 | | `wallpaper_tinting` | `true`, `false` | `false` | live |
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` | live |
 | `appearance.domain` | `NSGlassTintAmount` | `0` clear, `1` tinted | `0` | live |
-| `dock.domain` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "malaysia-expansion", "foot"]` | live |
+| `dock.domain` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "malaysia-expansion", "foot"]` | live |
 | | `tilesize` | 16 to 128 points | `48` | live |
 | | `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` | live |
 | | `orientation` | `left`, `bottom`, `right` | `bottom` | live |

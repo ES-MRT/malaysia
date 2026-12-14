@@ -101,9 +101,14 @@ const ICON_SIZES: std::ops::RangeInclusive<f32> = 16.0..=128.0;
 impl Default for Dock {
     fn default() -> Dock {
         Dock {
-            persistent_apps: ["org.malaysia.Fushi", "malaysia-expansion", "foot"]
-                .map(str::to_owned)
-                .into(),
+            persistent_apps: [
+                "org.malaysia.Fushi",
+                "org.malaysia.Apps",
+                "malaysia-expansion",
+                "foot",
+            ]
+            .map(str::to_owned)
+            .into(),
             persistent_others: vec!["~/Downloads".to_owned()],
             stack_view: StackView::Automatic,
             stack_sort: StackSort::Added,
