@@ -47,7 +47,7 @@ impl Winit {
         loop_signal: LoopSignal,
     ) -> Result<(Winit, Output), Box<dyn Error>> {
         let (mut backend, event_loop) = winit::init::<GlesRenderer>()?;
-        let effects = Effects::new(backend.renderer())?;
+        let effects = Effects::new(backend.renderer(), loop_handle)?;
         let output = Output::new(
             "winit".to_string(),
             PhysicalProperties {

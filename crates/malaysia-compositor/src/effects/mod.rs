@@ -28,6 +28,7 @@ use smithay::backend::renderer::gles::{
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::desktop::{LayerSurface, PopupKind, PopupManager};
+use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Size};
@@ -49,7 +50,7 @@ pub use shadow::Shadow;
 use crate::protocols::effects::{self, MAX_RECTS};
 use crate::protocols::focus::sent_wallpaper;
 use crate::protocols::window_style::{self, corner_radius};
-use crate::state::Element;
+use crate::state::{Element, State};
 use crate::windows::frame::{Window, shown};
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{Presented, panel_effect, presenting, sheet_parent};
@@ -305,7 +306,10 @@ fn solid(id: &Id, geometry: Rectangle<i32, Physical>, color: ctdesign::Rgba) -> 
 }
 
 impl Effects {
-    pub fn new(renderer: &mut GlesRenderer) -> Result<Effects, GlesError> {
+    pub fn new(
+        renderer: &mut GlesRenderer,
+        loop_handle: &LoopHandle<'static, State>,
+    ) -> Result<Effects, GlesError> {
         let blur = blur::compile(renderer)?;
         Ok(Effects {
             genie: genie::compile(renderer)?,
@@ -327,7 +331,7 @@ impl Effects {
             no_windows: Id::new(),
             split_handle: Id::new(),
             strip: Chrome::new(),
-            labels: RefCell::new(Labels::new()),
+            labels: RefCell::new(Labels::new(loop_handle)),
             lines_scheme: ctdesign::FRAME_LINES_LIGHT,
             shadow_scheme: ctdesign::WINDOW_SHADOW_LIGHT,
             style: CommitCounter::default(),

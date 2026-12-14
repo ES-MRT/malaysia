@@ -503,6 +503,8 @@ scale, on a rotated output, or in the NixOS machine check.
   window. Split View (steps 35, 38): GTK 4 and Qt in a tile, a non-US layout.
 - Title bars (step 69): Split View, sheets and corners. A window that destroys
   its decoration object keeps the bar; hover and cursor update only on motion.
+  A title is drawn again on resize only while it is cut short; until the fonts
+  load, titles and labels are left out for those frames.
 - Full-screen title bar (step 75): the box's VNC drops plain moves, so hovering
   the lights was checked with clicks.
 

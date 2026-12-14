@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write;
+use std::ops::Range;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use cosmic_text::{
@@ -16,6 +18,8 @@ use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderE
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+use smithay::reexports::calloop::LoopHandle;
+use smithay::reexports::calloop::ping::{Ping, make_ping};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 use smithay::wayland::compositor::with_states;
@@ -23,7 +27,7 @@ use smithay::wayland::shell::xdg::{XdgToplevelSurfaceData, XdgToplevelSurfaceRol
 
 use super::{Badge, Cut, Effects, pixels};
 use crate::localize::tr;
-use crate::state::Element;
+use crate::state::{Element, State};
 use crate::windows::frame::Window;
 use crate::workspaces::desktops::MAX_DESKTOPS;
 
@@ -42,7 +46,8 @@ pub struct Text {
 #[derive(Default)]
 struct Label {
     text: String,
-    made_for: Option<(i32, f64, Rgba)>,
+    made_for: Option<(f64, Rgba)>,
+    fits: Range<i32>,
     drawn: Option<Text>,
 }
 
@@ -55,10 +60,17 @@ struct Fonts {
     cache: SwashCache,
 }
 
+struct AppNames {
+    known: HashMap<String, String>,
+    found: Receiver<(String, String)>,
+    finder: Sender<(String, String)>,
+    loaded: Ping,
+}
+
 pub struct Labels {
     fonts: Fonts,
     names: [[Label; MAX_DESKTOPS + 2]; 2],
-    app_names: HashMap<String, String>,
+    app_names: AppNames,
     title: Label,
     empty: Label,
 }
@@ -111,17 +123,31 @@ fn set_text(label: &mut Label, text: &str) {
     }
 }
 
-fn remember_name(names: &mut HashMap<String, String>, surface: &WlSurface) {
-    with_text(surface, app_name, |id| {
-        if !names.contains_key(id) {
-            let shown = display_name(id).unwrap_or_else(|| id.to_owned());
-            names.insert(id.to_owned(), shown);
-        }
-    });
-}
+impl AppNames {
+    fn remember(&mut self, surface: &WlSurface) {
+        self.known.extend(self.found.try_iter());
+        with_text(surface, app_name, |id| {
+            if self.known.contains_key(id) {
+                return;
+            }
+            self.known.insert(id.to_owned(), id.to_owned());
+            let (id, finder, loaded) = (id.to_owned(), self.finder.clone(), self.loaded.clone());
+            thread::spawn(move || {
+                if let Some(name) = display_name(&id)
+                    && finder.send((id, name)).is_ok()
+                {
+                    loaded.ping();
+                }
+            });
+        });
+    }
 
-fn known_name<'a>(names: &'a HashMap<String, String>, surface: &WlSurface) -> Option<&'a str> {
-    with_text(surface, app_name, |id| names.get(id).map(String::as_str)).flatten()
+    fn known(&self, surface: &WlSurface) -> Option<&str> {
+        with_text(surface, app_name, |id| {
+            self.known.get(id).map(String::as_str)
+        })
+        .flatten()
+    }
 }
 
 fn display_name(app_id: &str) -> Option<String> {
@@ -171,6 +197,13 @@ fn blend(pixels: &mut [u8], width: i32, height: i32, (x, y): (i32, i32), color: 
 }
 
 impl Fonts {
+    fn ready(&mut self) -> bool {
+        if self.loading.as_ref().is_some_and(JoinHandle::is_finished) {
+            self.system = self.loading.take().and_then(|loading| loading.join().ok());
+        }
+        self.system.is_some()
+    }
+
     fn draw(
         &mut self,
         renderer: &mut GlesRenderer,
@@ -179,13 +212,15 @@ impl Fonts {
         color: Rgba,
         limit: i32,
         scale: f64,
-    ) -> Option<Text> {
-        let system = self
+    ) -> (Option<Text>, Range<i32>) {
+        let mut fits = limit..limit + 1;
+        let Some(system) = self
             .system
-            .get_or_insert_with(|| self.loading.take().unwrap().join().unwrap());
-        if system.db().is_empty() {
-            return None;
-        }
+            .as_mut()
+            .filter(|system| !system.db().is_empty())
+        else {
+            return (None, fits);
+        };
         let line_height = font.line_height as f32 * scale as f32;
         let mut buffer = Buffer::new(
             system,
@@ -193,12 +228,34 @@ impl Fonts {
         );
         buffer.set_wrap(Wrap::None);
         buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
-        buffer.set_size(Some(limit as f32), None);
+        buffer.set_size(None, None);
         let attrs = Attrs::new()
             .family(Family::Name(font.family))
             .weight(Weight(font.weight));
         buffer.set_text(text, &attrs, Shaping::Advanced, Some(Align::Left));
         buffer.shape_until_scroll(system, false);
+        let natural = buffer.layout_runs().next().map_or(0.0, |run| run.line_w);
+        if natural <= limit as f32 {
+            fits = natural.ceil() as i32..i32::MAX;
+        } else {
+            buffer.set_size(Some(limit as f32), None);
+            buffer.shape_until_scroll(system, false);
+        }
+        (
+            self.raster(renderer, &mut buffer, color, line_height, scale),
+            fits,
+        )
+    }
+
+    fn raster(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        buffer: &mut Buffer,
+        color: Rgba,
+        line_height: f32,
+        scale: f64,
+    ) -> Option<Text> {
+        let system = self.system.as_mut()?;
         let width = buffer.layout_runs().next()?.line_w.ceil() as i32;
         if width <= 0 {
             return None;
@@ -242,10 +299,13 @@ impl Fonts {
         limit: i32,
         scale: f64,
     ) -> Option<&'a Text> {
-        let wanted = Some((limit, scale, color));
-        if label.made_for != wanted {
+        if !self.ready() {
+            return None;
+        }
+        let wanted = Some((scale, color));
+        if label.made_for != wanted || !label.fits.contains(&limit) {
             label.made_for = wanted;
-            label.drawn = self.draw(renderer, &label.text, font, color, limit, scale);
+            (label.drawn, label.fits) = self.draw(renderer, &label.text, font, color, limit, scale);
         }
         label.drawn.as_ref()
     }
@@ -265,15 +325,31 @@ impl Fonts {
 }
 
 impl Labels {
-    pub fn new() -> Labels {
+    pub fn new(loop_handle: &LoopHandle<'static, State>) -> Labels {
+        let (loaded, wake) = make_ping().unwrap();
+        if let Err(error) = loop_handle.insert_source(wake, |_, _, state| state.needs_redraw = true)
+        {
+            tracing::warn!(%error, "label wake-up failed");
+        }
+        let fonts_loaded = loaded.clone();
+        let (finder, found) = mpsc::channel();
         Labels {
             fonts: Fonts {
-                loading: Some(thread::spawn(FontSystem::new)),
+                loading: Some(thread::spawn(move || {
+                    let system = FontSystem::new();
+                    fonts_loaded.ping();
+                    system
+                })),
                 system: None,
                 cache: SwashCache::new(),
             },
             names: Default::default(),
-            app_names: HashMap::new(),
+            app_names: AppNames {
+                known: HashMap::new(),
+                found,
+                finder,
+                loaded,
+            },
             title: Label::default(),
             empty: Label {
                 text: tr!("no-windows").to_owned(),
@@ -305,14 +381,14 @@ impl Labels {
             }
             Name::Desktop(_) => {}
             Name::App(surface) => {
-                remember_name(&mut self.app_names, surface);
-                set_text(label, known_name(&self.app_names, surface)?);
+                self.app_names.remember(surface);
+                set_text(label, self.app_names.known(surface)?);
             }
             Name::Split(left, right) => {
-                remember_name(&mut self.app_names, left);
-                remember_name(&mut self.app_names, right);
-                let left = known_name(&self.app_names, left)?;
-                let right = known_name(&self.app_names, right)?;
+                self.app_names.remember(left);
+                self.app_names.remember(right);
+                let left = self.app_names.known(left)?;
+                let right = self.app_names.known(right)?;
                 if !names_pair(&label.text, left, right) {
                     label.text.clear();
                     let _ = write!(label.text, "{left}{}{right}", tr!("joined"));

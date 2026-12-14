@@ -75,7 +75,7 @@ impl Drm {
         let gbm = GbmDevice::new(fd)?;
         let egl = unsafe { EGLDisplay::new(gbm.clone())? };
         let mut renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
-        let effects = Effects::new(&mut renderer)?;
+        let effects = Effects::new(&mut renderer, loop_handle)?;
 
         let resources = drm.resource_handles()?;
         let connector = resources
