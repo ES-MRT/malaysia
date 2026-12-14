@@ -510,7 +510,9 @@ scale, on a rotated output, or in the NixOS machine check.
   under Reduce Transparency, the dark wallpaper tint.
 - Sidebar edge mask: the top and bottom edges, and the content macOS lets in
   at the divider.
-- Wallpaper tint (step 48): a moved or resized window, a video wallpaper.
+- Wallpaper tint (step 48): a resized window, a video wallpaper, the dark
+  sidebar's share against Finder over a coloured wallpaper (the token is
+  AppKit's sidebar over solid wallpapers).
   Fushi got 41, 35, 35 where macOS gives 37, 35, 35 (BarrierKit's model).
 - Scroll edge (step 51): leading and trailing edges (unit test only), blur
   width against macOS, the reduced fill with an accent window colour,

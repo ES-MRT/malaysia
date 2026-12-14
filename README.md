@@ -48,7 +48,10 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   fill instead. A shell surface's plates fade with the surface through
   `set_opacity`, and every rect after the Dock's first is a plate of its own.
 - **Wallpaper tint.** Through `limitless_focus_manager_v1` the compositor tells
-  a BarrierKit app the average colour of the wallpaper behind its window.
+  a BarrierKit app the average colour of the wallpaper behind its window. The
+  colour follows the window on each frame of a move and nears a new average
+  over `DURATION_FAST_MS`. With `wallpaper_tinting`, a dark sidebar material
+  takes `GLASS_SIDEBAR_TINT_K_DARK` of the same colour.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
   a sheet and animates in and out; a BarrierKit panel behaves as `NSPanel`.
 - **Minimize.** A minimized window goes into the Dock with the Genie effect.

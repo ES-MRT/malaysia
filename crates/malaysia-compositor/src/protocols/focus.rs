@@ -41,6 +41,12 @@ pub fn send_wallpaper(surface: &WlSurface, rgb: u32) {
     });
 }
 
+pub fn sent_wallpaper(surface: &WlSurface) -> Option<u32> {
+    with_states(surface, |states| {
+        states.data_map.get::<Followers>()?.wallpaper.get()
+    })
+}
+
 pub fn send_bar(surface: &WlSurface, revealed: bool, height: u32) {
     with_states(surface, |states| {
         let Some(followers) = states.data_map.get::<Followers>() else {

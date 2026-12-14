@@ -47,6 +47,7 @@ pub use lines::Lines;
 pub use shadow::Shadow;
 
 use crate::protocols::effects::{self, MAX_RECTS};
+use crate::protocols::focus::sent_wallpaper;
 use crate::protocols::window_style::{self, corner_radius};
 use crate::state::Element;
 use crate::windows::frame::{Window, shown};
@@ -85,6 +86,7 @@ pub struct Effects {
     dock_glass: Style,
     dark: bool,
     transparency_reduced: bool,
+    sidebars_tinted: bool,
     curve: Curve,
     gap: Id,
     capsule: Id,
@@ -183,7 +185,7 @@ struct Drawn {
 struct Regions {
     ids: [Id; MAX_RECTS],
     scroll_edge: Id,
-    seen: Option<(CommitCounter, CommitCounter, CommitCounter)>,
+    seen: Option<(CommitCounter, CommitCounter, CommitCounter, Option<u32>)>,
     commit: CommitCounter,
 }
 
@@ -196,6 +198,7 @@ struct Cut {
     main: bool,
     commit: CommitCounter,
     arrow: Option<(Rectangle<i32, Logical>, Arrow)>,
+    wallpaper: Option<u32>,
 }
 
 struct ShellPlates {
@@ -317,6 +320,7 @@ impl Effects {
             blur,
             dark: false,
             transparency_reduced: false,
+            sidebars_tinted: false,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
             gap: Id::new(),
             capsule: Id::new(),
@@ -342,6 +346,8 @@ impl Effects {
         self.bar.look = bar::Look::new(appearance);
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;
+        self.sidebars_tinted =
+            appearance.wallpaper_tinting.is_some() && appearance.tint_parts.sidebars;
         self.dock_glass = match malaysia_config::glass_tinted() {
             true => Style::Regular,
             false => Style::Clear,
@@ -351,7 +357,7 @@ impl Effects {
     }
 
     fn material(&self, kind: effects::Kind) -> blur::Material {
-        blur::material(kind, self.dark)
+        blur::material(kind, self.dark, None)
     }
 
     fn shape(&self, bounds: Rectangle<i32, Physical>, radius: f32) -> Shape {
@@ -538,6 +544,7 @@ impl Effects {
             main,
             commit: drawn.commit,
             arrow: None,
+            wallpaper: None,
         };
         self.push_popups(
             renderer,
@@ -593,6 +600,10 @@ impl Effects {
             main,
             commit: drawn.commit,
             arrow: None,
+            wallpaper: self
+                .sidebars_tinted
+                .then(|| sent_wallpaper(surface))
+                .flatten(),
         };
         self.push_bar(renderer, window, location, &cut, scale, frame);
         self.push_tree(renderer, surface, location, &cut, scale, frame);
@@ -631,6 +642,7 @@ impl Effects {
             main: true,
             commit: self.style,
             arrow: None,
+            wallpaper: None,
         };
         self.push_popups(
             renderer,
@@ -782,6 +794,7 @@ impl Effects {
                 main: base.main,
                 commit: base.commit,
                 arrow: arrow.map(|arrow| (geometry, arrow)),
+                wallpaper: None,
             };
             let (lines, shadow) = self
                 .popup_frame(&popup, geometry, location + offset, &cut, scale)
@@ -945,12 +958,14 @@ impl Effects {
                 })
             })
             .borrow_mut();
-        let seen = Some((effect.commit, scroll_edge.commit, cut.commit));
+        let seen = Some((effect.commit, scroll_edge.commit, cut.commit, cut.wallpaper));
         if regions.seen != seen {
             regions.seen = seen;
             regions.commit.increment();
         }
-        let material = effect.kind.map(|kind| self.material(kind));
+        let material = effect
+            .kind
+            .map(|kind| blur::material(kind, self.dark, cut.wallpaper));
         let (origin, clip) = cut.window.map_or_else(
             || {
                 let origin = cut.grown_from.unwrap_or(surface.loc);

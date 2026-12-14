@@ -606,7 +606,7 @@ impl State {
         self.advance_panels(now);
         self.advance_closing(now);
         self.advance_minimized(now);
-        self.tint_windows();
+        self.tint_windows(now);
         self.frame_pending = true;
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let layers = layer_map_for_output(&self.output);

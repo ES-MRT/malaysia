@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::Fourcc;
@@ -14,6 +15,7 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
 use super::wallpapers;
 use crate::protocols::focus::send_wallpaper;
+use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::Window;
 
@@ -26,7 +28,32 @@ pub struct Sample {
     rgba: Vec<u8>,
     taken: Instant,
     resample_timed: bool,
-    tinted: Vec<(Window, Rectangle<i32, Logical>)>,
+    tinted: Vec<Tinted>,
+    stepped: Duration,
+    following: bool,
+}
+
+struct Tinted {
+    window: Window,
+    frame: Option<Rectangle<i32, Logical>>,
+    target: Option<u32>,
+    shown: Option<[f32; 3]>,
+}
+
+fn channels(rgb: u32) -> [f32; 3] {
+    let [_, red, green, blue] = rgb.to_be_bytes();
+    [red, green, blue].map(f32::from)
+}
+
+fn packed(shown: [f32; 3]) -> u32 {
+    let [red, green, blue] = shown.map(|channel| channel.round() as u32);
+    red << 16 | green << 8 | blue
+}
+
+fn follow(shown: [f32; 3], target: [f32; 3], elapsed: Duration) -> [f32; 3] {
+    let pace = Duration::from_millis(ctdesign::DURATION_FAST_MS);
+    let left = (-elapsed.as_secs_f32() / pace.as_secs_f32()).exp();
+    std::array::from_fn(|channel| target[channel] + (shown[channel] - target[channel]) * left)
 }
 
 fn texels(points: i32) -> i32 {
@@ -104,11 +131,13 @@ fn sample(
         taken: Instant::now(),
         resample_timed: false,
         tinted: Vec::new(),
+        stepped: Duration::ZERO,
+        following: false,
     }))
 }
 
 impl State {
-    pub fn tint_windows(&mut self) {
+    pub fn tint_windows(&mut self, now: Duration) {
         let fresh = |sample: &Sample| sample.taken.elapsed() < SAMPLE_INTERVAL;
         if self.wallpaper_changed && !self.wallpaper_sample.as_ref().is_some_and(fresh) {
             self.wallpaper_changed = false;
@@ -117,7 +146,14 @@ impl State {
                 .map_or_else(Size::default, |geometry| geometry.size);
             let layers = layer_map_for_output(&self.output);
             match sample(self.backend.renderer(), &layers, output) {
-                Ok(sample) => self.wallpaper_sample = sample,
+                Ok(sample) => {
+                    let mut tinted = self
+                        .wallpaper_sample
+                        .take()
+                        .map_or_else(Vec::new, |stale| stale.tinted);
+                    tinted.iter_mut().for_each(|tinted| tinted.frame = None);
+                    self.wallpaper_sample = sample.map(|sample| Sample { tinted, ..sample });
+                }
                 Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
             }
         }
@@ -141,30 +177,59 @@ impl State {
                     .filter_map(|window| Some((window, Space::element_geometry(desktop, window)?)))
             })
         };
-        let unchanged = frames().count() == sample.tinted.len()
-            && frames()
-                .zip(&sample.tinted)
-                .all(|((window, frame), (tinted, tinted_frame))| {
-                    window == tinted && frame == *tinted_frame
-                });
-        if unchanged {
-            return;
-        }
-        sample.tinted.clear();
+        let following = std::mem::replace(&mut sample.following, false);
+        let elapsed = now.saturating_sub(std::mem::replace(&mut sample.stepped, now));
+        let reduced_motion = REDUCED_MOTION.load(Ordering::Relaxed);
+        let mut kept = 0;
         for (window, frame) in frames() {
-            if let (Some(toplevel), Some(rgb)) = (
-                window.toplevel(),
-                average(&sample.rgba, sample.width, sample.height, frame),
-            ) {
-                send_wallpaper(toplevel.wl_surface(), rgb);
+            let found = sample.tinted[kept..]
+                .iter()
+                .position(|tinted| tinted.window == *window)
+                .unwrap_or_else(|| {
+                    sample.tinted.push(Tinted {
+                        window: window.clone(),
+                        frame: None,
+                        target: None,
+                        shown: None,
+                    });
+                    sample.tinted.len() - 1 - kept
+                });
+            sample.tinted.swap(kept, kept + found);
+            let tinted = &mut sample.tinted[kept];
+            kept += 1;
+            let moved = tinted.frame != Some(frame);
+            if moved {
+                tinted.frame = Some(frame);
+                tinted.target = average(&sample.rgba, sample.width, sample.height, frame);
             }
-            sample.tinted.push((window.clone(), frame));
+            let (Some(toplevel), Some(target)) = (window.toplevel(), tinted.target) else {
+                continue;
+            };
+            let settled = tinted.shown.map(packed) == Some(target);
+            if settled && !moved {
+                continue;
+            }
+            let shown = match tinted.shown {
+                Some(shown) if following && !reduced_motion => {
+                    follow(shown, channels(target), elapsed)
+                }
+                Some(shown) if !reduced_motion => shown,
+                _ => channels(target),
+            };
+            tinted.shown = Some(shown);
+            send_wallpaper(toplevel.wl_surface(), packed(shown));
+            sample.following |= packed(shown) != target;
         }
+        sample.tinted.truncate(kept);
+        self.needs_redraw |= sample.following;
     }
 
     pub fn retint_windows(&mut self) {
         if let Some(sample) = &mut self.wallpaper_sample {
-            sample.tinted.clear();
+            sample
+                .tinted
+                .iter_mut()
+                .for_each(|tinted| tinted.frame = None);
         }
         self.needs_redraw = true;
     }
@@ -173,6 +238,25 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shown_tint_nears_its_target_by_the_same_share_however_the_time_is_split_into_frames() {
+        let (shown, target) = ([200.0, 100.0, 0.0], [100.0, 100.0, 255.0]);
+        let frame = Duration::from_millis(8);
+        let once = follow(shown, target, 2 * frame);
+        let twice = follow(follow(shown, target, frame), target, frame);
+        for (once, twice) in once.into_iter().zip(twice) {
+            assert!((once - twice).abs() < 1e-3);
+        }
+        assert!(once[0] < shown[0] && once[0] > target[0]);
+        assert_eq!(once[1], target[1]);
+        assert!(once[2] > shown[2] && once[2] < target[2]);
+        assert_eq!(
+            packed(follow(shown, target, Duration::from_secs(5))),
+            0x6464FF
+        );
+        assert_eq!(channels(0x6464FF), target);
+    }
 
     #[test]
     fn average_is_the_mean_of_the_texels_a_frame_touches_and_nothing_off_the_wallpaper() {

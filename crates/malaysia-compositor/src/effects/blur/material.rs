@@ -480,8 +480,20 @@ impl Material {
     }
 }
 
-pub fn material(kind: Kind, dark: bool) -> Material {
-    (match kind {
+fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
+    let [_, red, green, blue] = wallpaper.to_be_bytes();
+    let wallpaper = Rgba::rgb8(red, green, blue);
+    let [red, green, blue] = ctdesign::GLASS_SIDEBAR_TINT_K_DARK;
+    Rgba {
+        r: color.r + (wallpaper.r - color.r) * red,
+        g: color.g + (wallpaper.g - color.g) * green,
+        b: color.b + (wallpaper.b - color.b) * blue,
+        a: color.a,
+    }
+}
+
+pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
+    let material = (match kind {
         Kind::Material(Wire::Menu) => MENU,
         Kind::Material(Wire::Popover) => POPOVER,
         Kind::Material(Wire::Sheet) => SHEET,
@@ -491,12 +503,42 @@ pub fn material(kind: Kind, dark: bool) -> Material {
         Kind::Material(Wire::Alert) => ALERT,
         Kind::Material(_) => SIDEBAR,
         Kind::Glass(_) => GLASS,
-    })[usize::from(dark)]
+    })[usize::from(dark)];
+    match (kind, wallpaper) {
+        (Kind::Material(Wire::Sidebar), Some(wallpaper)) if dark => Material {
+            veil: tinted(material.veil, wallpaper),
+            solid: tinted(material.solid, wallpaper),
+            ..material
+        },
+        _ => material,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dark_sidebar_takes_the_measured_share_of_its_wallpaper_and_nothing_else_does() {
+        let sidebar = Kind::Material(Wire::Sidebar);
+        let plain = material(sidebar, true, None);
+        let over_red = material(sidebar, true, Some(0xFF0000));
+        let [red, green, _] = ctdesign::GLASS_SIDEBAR_TINT_K_DARK;
+        assert!((over_red.veil.r - (plain.veil.r + (1.0 - plain.veil.r) * red)).abs() < 1e-6);
+        assert!((over_red.veil.g - plain.veil.g * (1.0 - green)).abs() < 1e-6);
+        assert_eq!(over_red.veil.a, plain.veil.a);
+        assert!(over_red.solid.r > plain.solid.r);
+        assert_eq!(over_red.reduced, plain.reduced);
+        assert_eq!(
+            material(sidebar, false, Some(0xFF0000)).veil,
+            material(sidebar, false, None).veil
+        );
+        let menu = Kind::Material(Wire::Menu);
+        assert_eq!(
+            material(menu, true, Some(0xFF0000)).veil,
+            material(menu, true, None).veil
+        );
+    }
 
     #[test]
     fn the_pocket_veil_maps_each_level_to_scale_times_level_plus_offset() {
