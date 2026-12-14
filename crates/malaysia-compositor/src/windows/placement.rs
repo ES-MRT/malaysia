@@ -1,5 +1,6 @@
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
+use crate::protocols::window_style::Panel;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::workspaces::full_screen::is_full_screen;
@@ -20,6 +21,12 @@ fn cascaded(previous: i32, start: i32, free: i32, length: i32) -> i32 {
     } else {
         next
     }
+}
+
+fn centered_on_display(panel: Option<Panel>) -> bool {
+    panel.is_some_and(|flags| {
+        flags.contains(Panel::Floating) && !flags.contains(Panel::KeyOnlyIfNeeded)
+    })
 }
 
 pub fn location(
@@ -62,6 +69,10 @@ impl State {
             return;
         };
         let desktop = &mut self.desktops[index];
+        if centered_on_display(window.panel()) {
+            desktop.relocate_element(window, location(free, size, None, None));
+            return;
+        }
         let parent = window.toplevel().unwrap().parent().and_then(|parent| {
             desktop
                 .elements()
@@ -117,6 +128,22 @@ mod tests {
     #[test]
     fn the_first_window_is_centered_with_a_quarter_of_the_free_height_above_it() {
         assert_eq!(location(display(), window(), None, None), (390, 125).into());
+    }
+
+    #[test]
+    fn a_floating_panel_that_takes_the_keyboard_is_centered_on_the_display_like_a_first_window() {
+        assert!(centered_on_display(Some(
+            Panel::Floating | Panel::HidesOnDeactivate
+        )));
+        assert!(!centered_on_display(Some(
+            Panel::Floating | Panel::HidesOnDeactivate | Panel::KeyOnlyIfNeeded
+        )));
+        assert!(!centered_on_display(Some(Panel::HidesOnDeactivate)));
+        assert!(!centered_on_display(None));
+        assert_eq!(
+            location(display(), (360, 144).into(), None, None),
+            (460, 164).into()
+        );
     }
 
     #[test]
