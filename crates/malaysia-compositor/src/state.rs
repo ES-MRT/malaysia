@@ -549,7 +549,7 @@ pub struct State {
     pub toplevels_changed: bool,
     pub bar_reveal: BarReveal,
     pub pick: Option<Pick>,
-    pub search: std::sync::mpsc::Sender<()>,
+    pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,
 }
 
 #[derive(Default)]

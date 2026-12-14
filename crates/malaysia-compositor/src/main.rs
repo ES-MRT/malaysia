@@ -9,7 +9,7 @@ mod localize {
 }
 mod pick;
 mod protocols;
-mod search;
+mod shell_call;
 mod spring;
 mod state;
 mod wallpaper;
@@ -240,7 +240,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
         pick: None,
-        search: search::spawn(),
+        shell_calls: shell_call::spawn(),
     };
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");

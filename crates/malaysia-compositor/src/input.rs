@@ -21,6 +21,7 @@ use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial,
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::protocols::window_style::Panel;
+use crate::shell_call::{FOCUS_DOCK, TOGGLE_SEARCH};
 use crate::state::{Backend, State};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{child_below, floating_below, main_window, modal_child};
@@ -229,8 +230,8 @@ impl State {
                     }
                     Some(KeyAction::CancelPick) => self.finish_pick(false),
                     Some(KeyAction::RevealDesktop) => self.toggle_reveal(),
-                    Some(KeyAction::FocusDock) => self.focus_dock(),
-                    Some(KeyAction::ToggleSearch) => _ = self.search.send(()),
+                    Some(KeyAction::FocusDock) => _ = self.shell_calls.send(&FOCUS_DOCK),
+                    Some(KeyAction::ToggleSearch) => _ = self.shell_calls.send(&TOGGLE_SEARCH),
                     None => {}
                 }
             }
