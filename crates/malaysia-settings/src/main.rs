@@ -71,5 +71,6 @@ fn settings_view() -> impl IntoElement {
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))
         .sidebar_toggle(false)
+        .sidebar_resizable(false)
         .group(group)
 }

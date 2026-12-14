@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9c9ca3"/>
+      <stop offset="1" stop-color="#6e6e75"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f4f6"/>
+      <stop offset="1" stop-color="#c4c4ca"/>
+    </linearGradient>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 739L0 285C0 135 112 0 285 0L739 0C912 0 1024 135 1024 285L1024 739C1024 889 912 1024 739 1024L285 1024C112 1024 0 889 0 739Z"/>
+  <g filter="url(#lift)">
+    <path fill="url(#metal)" fill-rule="evenodd" d="M752.6 460.9 L808.7 467.7 L808.7 556.3 L752.6 563.1 L746.0 588.0 L791.1 622.0 L746.8 698.8 L694.8 676.6 L676.6 694.8 L698.8 746.8 L622.0 791.1 L588.0 746.0 L563.1 752.6 L556.3 808.7 L467.7 808.7 L460.9 752.6 L436.0 746.0 L402.0 791.1 L325.2 746.8 L347.4 694.8 L329.2 676.6 L277.2 698.8 L232.9 622.0 L278.0 588.0 L271.4 563.1 L215.3 556.3 L215.3 467.7 L271.4 460.9 L278.0 436.0 L232.9 402.0 L277.2 325.2 L329.2 347.4 L347.4 329.2 L325.2 277.2 L402.0 232.9 L436.0 278.0 L460.9 271.4 L467.7 215.3 L556.3 215.3 L563.1 271.4 L588.0 278.0 L622.0 232.9 L698.8 277.2 L676.6 329.2 L694.8 347.4 L746.8 325.2 L791.1 402.0 L746.0 436.0Z M717 512A205 205 0 1 0 307 512A205 205 0 1 0 717 512Z"/>
+    <circle cx="512" cy="512" r="205" fill="#4a4a50"/>
+    <rect x="498" y="307" width="28" height="205" rx="14" fill="#5d5d63" transform="rotate(0 512 512)"/><rect x="498" y="307" width="28" height="205" rx="14" fill="#5d5d63" transform="rotate(60 512 512)"/><rect x="498" y="307" width="28" height="205" rx="14" fill="#5d5d63" transform="rotate(120 512 512)"/><rect x="498" y="307" width="28" height="205" rx="14" fill="#5d5d63" transform="rotate(180 512 512)"/><rect x="498" y="307" width="28" height="205" rx="14" fill="#5d5d63" transform="rotate(240 512 512)"/><rect x="498" y="307" width="28" height="205" rx="14" fill="#5d5d63" transform="rotate(300 512 512)"/>
+    <circle cx="512" cy="512" r="92" fill="url(#metal)"/>
+    <circle cx="512" cy="512" r="40" fill="#5d5d63"/>
+  </g>
+</svg>

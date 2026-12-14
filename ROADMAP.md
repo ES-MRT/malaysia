@@ -421,6 +421,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   buttons, no Obtain details links and no device pictures, and light mode and
   the active window were not measured. The green button zooms only the
   height, over the area the Dock leaves free; an auto-hidden Dock leaves none.
+  A first window taller than the work area opens at its height; the sidebar
+  stays 271 points, whatever width an older version saved.
 - Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,
   and Ask to Join only stores its choice; nothing reads it yet.
 - Bluetooth: no PIN or passkey confirmation agent, so devices that ask for one
