@@ -16,6 +16,7 @@ use crate::effects::{app_id, with_text};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::sheet::system_window;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
 use crate::workspaces::full_screen::{full_screen_window, is_full_screen, waiting};
@@ -755,7 +756,7 @@ impl State {
 
     pub fn open_expansion(&mut self, app: Option<Window>, time: InputTime) {
         self.set_revealed(false);
-        self.expansion.app = app;
+        self.expansion.app = app.filter(|app| !system_window(app));
         let pointer = self.seat.get_pointer().unwrap();
         let serial = SERIAL_COUNTER.next_serial();
         pointer.unset_grab(self, serial, time);

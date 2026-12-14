@@ -17,7 +17,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 use crate::protocols::sibling;
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::sheet::attached;
+use crate::windows::sheet::{attached, system_window};
 
 pub const VERSION: u32 = 1;
 
@@ -149,6 +149,7 @@ impl State {
                         .filter(|hidden| hidden.window.alive())
                         .map(|hidden| (&hidden.window, false)),
                 )
+                .filter(|(window, _)| !system_window(window))
         };
         let hidden = |listed: &Listed| {
             listed.window.alive()

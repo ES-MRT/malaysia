@@ -15,6 +15,9 @@ use crate::protocols::window_style::Panel;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
+use crate::windows::hide::app_id_of;
+
+const SYSTEM_WINDOWS: [&str; 1] = ["org.malaysia.About"];
 
 struct Presenting {
     started: Duration,
@@ -137,6 +140,10 @@ pub fn attached(window: &Window) -> bool {
         role.parent.is_some() || role.dialog_hint == ToplevelDialogHint::Modal
     });
     named || panel_effect(window).is_some()
+}
+
+pub fn system_window(window: &Window) -> bool {
+    app_id_of(window).is_some_and(|id| SYSTEM_WINDOWS.contains(&id.as_str()))
 }
 
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {

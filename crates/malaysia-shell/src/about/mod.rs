@@ -1,27 +1,19 @@
 mod computer;
 
+use bk::WindowGlass;
 use bk::app::Launch;
-use bk::platform::RunError;
+use bk::platform::WindowControls;
 use bk::prelude::*;
-use bk::style::{continuous_corner, text};
-use bk::theme::resolved;
+use bk::style::text;
+use bk::titlebar::use_window_drag;
 use bk::traffic::TrafficLights;
 use ctdesign::{
     ABOUT_COLUMN_GAP, ABOUT_DRAWING_HEIGHT, ABOUT_DRAWING_TOP, ABOUT_DRAWING_WIDTH,
     ABOUT_FOOTER_BOTTOM, ABOUT_HEIGHT, ABOUT_LABEL_WIDTH, ABOUT_NAME, ABOUT_ROW_GAP,
-    ABOUT_SPECS_GAP, ABOUT_TITLE_GAP, ABOUT_VALUE_WIDTH, ABOUT_WIDTH, ButtonKind, CORNER_WINDOW,
-    Rgba, TITLEBAR,
+    ABOUT_SPECS_GAP, ABOUT_TITLE_GAP, ABOUT_VALUE_WIDTH, ABOUT_WIDTH, ButtonKind, TITLEBAR,
 };
-use freya_core::integration::AppComponent;
 use torin::prelude::{Content, Gaps, Position};
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
-    Anchor, KeyboardInteractivity,
-};
 
-use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::Material;
-
-use crate::layer::{self, Strip};
 use crate::localize::tr;
 
 pub const APP_ID: &str = "org.malaysia.About";
@@ -32,23 +24,21 @@ pub fn run() -> Result<(), RunError> {
     if let Ok(Launch::Forwarded) = bk::app::launch(APP_ID) {
         return Ok(());
     }
-    let strip = Strip {
-        namespace: "about",
-        layer: Layer::Top,
-        anchor: Anchor::empty(),
-        size: (ABOUT_WIDTH, ABOUT_HEIGHT),
-        exclusive_zone: 0,
-        keyboard: KeyboardInteractivity::OnDemand,
-        plate: Some((CORNER_WINDOW.radius as u32, ABOUT_HEIGHT)),
-    };
-    layer::run(strip, |_, strip| {
-        strip.material(Material::Sidebar);
-        AppComponent::new(About)
-    })
+    let size = (ABOUT_WIDTH, ABOUT_HEIGHT);
+    Application::new(APP_ID)
+        .window(tr!("about-this-computer"), about_view)
+        .options(move |window| {
+            window
+                .size(size)
+                .min_size(Some(size))
+                .max_size(Some(size))
+                .window_style(WindowStyle::Plain)
+        })
+        .run()
 }
 
 fn close() {
-    std::process::exit(0);
+    WindowControls::get().close();
 }
 
 fn closes(event: &KeyboardEventData) -> bool {
@@ -87,14 +77,6 @@ fn specs() -> Vec<(String, String)> {
     .into_iter()
     .flatten()
     .collect()
-}
-
-struct About;
-
-impl App for About {
-    fn render(&self) -> impl IntoElement {
-        about_view()
-    }
 }
 
 fn about_view() -> impl IntoElement {
@@ -167,15 +149,10 @@ fn about_view() -> impl IntoElement {
                     palette.tertiary_label,
                 )),
         );
-    let ground = match resolved().reduce_transparency {
-        true => palette.window_background,
-        false => Rgba::TRANSPARENT,
-    };
     let lights_inset = TITLEBAR.buttons.inset as f32;
-    rect()
+    let content = rect()
         .expanded()
-        .corner_radius(continuous_corner(CORNER_WINDOW.radius))
-        .background(color(ground))
+        .on_mouse_down(use_window_drag(true))
         .on_global_key_down(|event: Event<KeyboardEventData>| {
             if closes(&event) {
                 close();
@@ -199,5 +176,6 @@ fn about_view() -> impl IntoElement {
                             }
                         }),
                 ),
-        )
+        );
+    WindowGlass::new(content)
 }

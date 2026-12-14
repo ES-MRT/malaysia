@@ -43,7 +43,7 @@ use smithay::wayland::xdg_activation::{
 use crate::protocols::window_style;
 use crate::state::{Backend, ClientState, DndIcon, State};
 use crate::windows::frame::Window;
-use crate::windows::sheet::{attached, main_window};
+use crate::windows::sheet::{attached, main_window, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -415,7 +415,11 @@ impl State {
     }
 
     fn keeps_app_menu(&self, focused: &WlSurface) -> bool {
-        let orphan = self.window_for_surface(focused).is_some_and(|window| {
+        let window = self.window_for_surface(focused);
+        if window.is_some_and(system_window) {
+            return true;
+        }
+        let orphan = window.is_some_and(|window| {
             attached(window) && window.toplevel().unwrap().parent().is_none()
         });
         orphan
