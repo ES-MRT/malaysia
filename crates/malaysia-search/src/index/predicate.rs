@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -6,6 +7,7 @@ use ctappearance::query::{Comparison, Flags, Operator, Predicate, Time, Value, e
 use super::content;
 use super::fold::{fold, strip};
 use super::volume::{Kind, Match, Query, Volume};
+use super::words::Words;
 
 const APPLE_EPOCH: i64 = 978_307_200;
 const NANOSECONDS: i64 = 1_000_000_000;
@@ -29,6 +31,7 @@ enum Attribute {
     Text(Field),
     Types { tree: bool },
     Measure(Measure),
+    Content,
     Missing,
 }
 
@@ -39,6 +42,7 @@ enum Node {
     Text(Field, Pattern),
     Types { mask: u128, tree: bool },
     Number(Measure, Operator, i64),
+    Content(usize),
     Never,
 }
 
@@ -57,8 +61,10 @@ pub(super) struct Pattern {
 
 pub struct Prepared {
     node: Node,
+    contents: Vec<Pattern>,
     pub(super) needle: String,
     pub(super) tag: Option<Pattern>,
+    pub(super) content: Option<usize>,
 }
 
 impl Prepared {
@@ -66,7 +72,8 @@ impl Prepared {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs() as i64);
-        let node = compile(&Predicate::All(parts(query)), now)?;
+        let mut contents = Vec::new();
+        let node = compile(&Predicate::All(parts(query)), now, &mut contents)?;
         let top: &[Node] = match &node {
             Node::All(parts) => parts,
             _ => std::slice::from_ref(&node),
@@ -83,11 +90,34 @@ impl Prepared {
             Node::Text(Field::Tags, pattern) => Some(pattern.clone()),
             _ => None,
         });
-        Ok(Self { node, needle, tag })
+        let content = top.iter().find_map(|part| match part {
+            Node::Content(at) => Some(*at),
+            _ => None,
+        });
+        Ok(Self {
+            node,
+            contents,
+            needle,
+            tag,
+            content,
+        })
     }
 
-    pub(super) fn holds(&self, volume: &Volume, root: &Path, id: u32) -> bool {
-        holds(&self.node, volume, root, id)
+    pub(super) fn matched(&self, words: &Words) -> Vec<HashSet<u32>> {
+        self.contents
+            .iter()
+            .map(|pattern| words.files_with(|word| pattern.matches(word, Some(word))))
+            .collect()
+    }
+
+    pub(super) fn holds(
+        &self,
+        volume: &Volume,
+        root: &Path,
+        id: u32,
+        matched: &[HashSet<u32>],
+    ) -> bool {
+        holds(&self.node, volume, root, id, matched)
     }
 }
 
@@ -136,18 +166,18 @@ fn parts(query: &Query) -> Vec<Predicate> {
     parts
 }
 
-fn compile(predicate: &Predicate, now: i64) -> Result<Node, String> {
-    let all = |parts: &[Predicate]| {
+fn compile(predicate: &Predicate, now: i64, contents: &mut Vec<Pattern>) -> Result<Node, String> {
+    let mut all = |parts: &[Predicate]| {
         parts
             .iter()
-            .map(|part| compile(part, now))
+            .map(|part| compile(part, now, contents))
             .collect::<Result<Vec<Node>, String>>()
     };
     Ok(match predicate {
         Predicate::All(parts) => Node::All(all(parts)?),
         Predicate::Any(parts) => Node::Any(all(parts)?),
-        Predicate::Not(inner) => Node::Not(Box::new(compile(inner, now)?)),
-        Predicate::Compare(comparison) => compare(comparison, now)?,
+        Predicate::Not(inner) => Node::Not(Box::new(compile(inner, now, contents)?)),
+        Predicate::Compare(comparison) => compare(comparison, now, contents)?,
     })
 }
 
@@ -163,12 +193,13 @@ fn attribute(name: &str) -> Result<Attribute, String> {
         "kMDItemFSContentChangeDate" | "kMDItemContentModificationDate" => {
             Attribute::Measure(Measure::Modified)
         }
+        "kMDItemTextContent" => Attribute::Content,
         _ if name.starts_with("kMDItem") => Attribute::Missing,
         _ => return Err(format!("unknown attribute {name}")),
     })
 }
 
-fn compare(comparison: &Comparison, now: i64) -> Result<Node, String> {
+fn compare(comparison: &Comparison, now: i64, contents: &mut Vec<Pattern>) -> Result<Node, String> {
     let Comparison {
         attribute: name,
         operator,
@@ -182,6 +213,15 @@ fn compare(comparison: &Comparison, now: i64) -> Result<Node, String> {
         }
         (Attribute::Text(field), Value::Text { pattern, flags }) => {
             Node::Text(field, Pattern::new(pattern, *flags))
+        }
+        (Attribute::Content, Value::Text { pattern, flags }) => {
+            let folded = Flags {
+                case: true,
+                diacritics: true,
+                ..*flags
+            };
+            contents.push(Pattern::new(pattern, folded));
+            Node::Content(contents.len() - 1)
         }
         (Attribute::Types { tree }, Value::Text { pattern, flags }) => {
             let pattern = Pattern::new(pattern, *flags);
@@ -219,12 +259,17 @@ fn compare(comparison: &Comparison, now: i64) -> Result<Node, String> {
     })
 }
 
-fn holds(node: &Node, volume: &Volume, root: &Path, id: u32) -> bool {
+fn holds(node: &Node, volume: &Volume, root: &Path, id: u32, matched: &[HashSet<u32>]) -> bool {
     match node {
-        Node::All(parts) => parts.iter().all(|part| holds(part, volume, root, id)),
-        Node::Any(parts) => parts.iter().any(|part| holds(part, volume, root, id)),
-        Node::Not(inner) => !holds(inner, volume, root, id),
+        Node::All(parts) => parts
+            .iter()
+            .all(|part| holds(part, volume, root, id, matched)),
+        Node::Any(parts) => parts
+            .iter()
+            .any(|part| holds(part, volume, root, id, matched)),
+        Node::Not(inner) => !holds(inner, volume, root, id, matched),
         Node::Never => false,
+        Node::Content(at) => matched[*at].contains(&id),
         Node::Text(field, pattern) => {
             let name = || {
                 let raw = String::from_utf8_lossy(volume.name(id));
@@ -474,10 +519,49 @@ mod tests {
         };
         let prepared = Prepared::new(&query).unwrap();
         volume
-            .find(&prepared, Path::new("/r"), ROOT, 1)
+            .find(&prepared, Path::new("/r"), ROOT, 1, &[])
             .into_iter()
             .map(|id| volume.path(Path::new("/r"), id).display().to_string())
             .collect()
+    }
+
+    #[test]
+    fn text_content_matches_folded_words_alone_or_beside_names() {
+        let volume = sample();
+        let readme = volume.lookup(Path::new("README")).unwrap();
+        let mut words = Words::default();
+        let seen = super::super::words::Seen { stamp: 1, size: 1 };
+        words.set(
+            readme,
+            seen,
+            &super::super::words::tokens("Informe del Ñandú"),
+        );
+        let find = |predicate: &str| {
+            let query = Query {
+                predicate: Some(ctappearance::query::parse(predicate).unwrap()),
+                ..Query::default()
+            };
+            let prepared = Prepared::new(&query).unwrap();
+            let matched = prepared.matched(&words);
+            let mut found: Vec<String> = volume
+                .find(&prepared, Path::new("/r"), ROOT, 1, &matched)
+                .into_iter()
+                .map(|id| volume.path(Path::new("/r"), id).display().to_string())
+                .collect();
+            found.sort();
+            found
+        };
+        assert_eq!(find(r#"kMDItemTextContent == "ÑAN*"cdw"#), ["/r/README"]);
+        assert_eq!(find(r#"kMDItemTextContent == "informe""#), ["/r/README"]);
+        assert!(find(r#"kMDItemTextContent == "nada*"cdw"#).is_empty());
+        assert_eq!(
+            find(r#"kMDItemFSName == "*e*"cd || kMDItemTextContent == "nandu*"cdw"#),
+            find(r#"kMDItemFSName == "*e*"cd"#)
+        );
+        assert!(
+            find(r#"kMDItemFSName == "*zzz*"cd || kMDItemTextContent == "nandu*"cdw"#)
+                == ["/r/README"]
+        );
     }
 
     fn pattern(pattern: &str, flags: &str) -> Pattern {

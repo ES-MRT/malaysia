@@ -20,7 +20,8 @@ a Wayland client.
 | `malaysia-shell menubar` | The global menu bar: the focused app's menus and the clock. Serves `com.canonical.AppMenu.Registrar`. Starts Fushi through D-Bus and restarts it when it ends. |
 | `malaysia-shell dock` | The Dock: pinned and open apps, minimized windows and the Trash (`user-trash` or `user-trash-full` from the GTK icon theme, its `Inherits` and `hicolor`, by BarrierKit's `ctappearance::icon_theme`). Opens an app through `org.freedesktop.Application` when its entry says `DBusActivatable=true`, otherwise runs the argv of its `Exec` without a shell (BarrierKit's `ctappearance::desktop_entry`, so a spaced file name stays one argument); failures go to its log. Draws an app's Icon Composer document (`icons/hicolor/scalable/apps/<Icon>.icon`) per icon style, or its themed icon. |
 | `malaysia-wallpaper` | The wallpaper of every Desktop, drawn with `wgpu` on Vulkan. Also the xdg-desktop-portal Wallpaper backend. |
-| `malaysia-searchd` | The search service, Malaysia's Spotlight. Indexes the names under the home folder and each local volume a client asks about, and answers `org.malaysia.Search1` on the session bus. D-Bus starts it on the first call. |
+| `malaysia-searchd` | The search service, Malaysia's Spotlight. Indexes the names under the home folder and each local volume a client asks about, and the words inside its documents, and answers `org.malaysia.Search1` on the session bus. D-Bus starts it on the first call. |
+| `malaysia-search-extract` | The content extractor `malaysia-searchd` starts for each batch of documents: reads their text in a sandbox and hands it back over its stdout. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | [BarrierKit](https://github.com/HBlanqueto/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
@@ -256,8 +257,7 @@ Escape cancels.
 
 `malaysia-searchd` is one process per user. Two threads at idle CPU and I/O
 priority read folders; no new crawl starts on battery or while paused. The
-index keeps names, kinds, sizes, dates and `user.xdg.tags`, never contents,
-and skips hidden items, other users' homes, network, FUSE, kernel and snapshot
+index keeps names, kinds, sizes, dates and `user.xdg.tags`, and skips hidden items, other users' homes, network, FUSE, kernel and snapshot
 file systems. One file per volume lives in `$XDG_CACHE_HOME/malaysia/search/`
 (folder 0700, files 0600), with a journal beside it: each change the index
 applies is appended there at once, and merged into the file after a minute
@@ -268,6 +268,30 @@ each up to 80 % of the user's limit; folders past both are checked every 15
 minutes. `malaysia-searchd --locate [--prefix] [--files] [--folders] [--tag
 TAG] [--predicate QUERY] [--in FOLDER] [--tags] [WORDS…]` brings the index up to date, prints the
 matches and a line of numbers on stderr.
+
+Contents are read only while the index is idle, the system's load is below
+half its CPUs, on mains power and not paused. `malaysia-searchd` starts
+`malaysia-search-extract` (beside its own binary) for up to 32 documents or
+32 MiB, sends their paths on stdin and reads their text from stdout, in
+length-checked frames of at most 1 MiB of text per document. The child runs
+as the user at nice 19 and idle CPU and I/O priority, with 30 s of CPU,
+256 MiB of address space, no file writes and no core dumps, and is killed
+after 10 s on one document or 60 s for the batch. It opens its documents,
+then sets `no_new_privs`, a Landlock domain that lets it read only those
+files (and, from Landlock ABI 4 and 6, no TCP and no signals or abstract
+sockets outside it), and a seccomp filter that allows only reading, memory
+and exit system calls, writes to stdout and stderr, and no executable
+memory; a refused call fails with `EPERM`. Without one of the two the
+extractor runs and `Sandbox` says it is degraded; without both it does not
+run. A document that crashes the child or runs out its time twice is
+quarantined until its size or modification time changes (CVE-2025-31199,
+Sploitlight). Plain text and source code (UTF-8, UTF-16 with a BOM,
+otherwise Latin-1), Markdown, HTML, RTF, PDF (BarrierKit's `simple`), docx,
+xlsx (shared strings), pptx, odt, ods, odp and EPUB are read, from scratch;
+packages inflate at most 16 MiB per part and 64 MiB per file, and XML and RTF
+stop at 256 levels. The words, folded for case and accents, go in a second
+file per volume beside the index (`.words`, at most 8 million word
+occurrences, 20 000 distinct words per document), through the same journal.
 
 `org.malaysia.Search1` at `/org/malaysia/Search1`. Paths travel as bytes
 (`ay`). Sandboxed callers (a `/.flatpak-info` in the caller's root) get
@@ -280,6 +304,8 @@ matches and a line of numbers on stderr.
 | `FolderSizes` | `aay` → `a(ayttt)` | Bytes, bytes on disk and items of each covered folder. |
 | `Rebuild` | | Forgets the index and crawls again. |
 | `State`, `Indexed`, `Pending` | `s`, `t`, `t` | `idle`, `crawling` or `paused`; names indexed; folders queued. |
+| `ContentState`, `ContentIndexed`, `ContentPending`, `ContentQuarantined` | `s`, `t`, `t`, `t` | `idle`, `extracting`, `paused` or `disabled`; documents whose words are indexed; documents waiting; documents quarantined. |
+| `Sandbox` | `s` | `unknown` until the first batch, `confined`, `degraded: no landlock`, `degraded: no seccomp` or `refused: no landlock or seccomp`. |
 
 A predicate is Spotlight's query language: `kMDItemFSName == "*x*"cdw`
 (`*` and `?` wildcards; `c`, `d`, `w` ignore case, ignore accents, match at
@@ -290,7 +316,9 @@ high)`, `&&`, `||`, `!` and parentheses, with dates as `$time.now(±s)`,
 seconds since 2001, fixed when the query starts. It reads `kMDItemFSName` and
 `kMDItemDisplayName`, `kMDItemUserTags`, `kMDItemPath`, `*` (name or tag),
 `kMDItemContentType` and `kMDItemContentTypeTree` (from the extension, in
-Apple's type names), `kMDItemFSSize` and `kMDItemFSContentChangeDate`; another
+Apple's type names), `kMDItemFSSize`, `kMDItemFSContentChangeDate` and
+`kMDItemTextContent` (each word of a document, folded for case and accents,
+so `kMDItemTextContent == "inform*"cdw` finds «Informe»); another
 `kMDItem…` attribute has no value, so it matches nothing. The text and the
 other keys become a predicate too. A predicate is at most 4096 bytes, 128
 comparisons and 32 levels deep.

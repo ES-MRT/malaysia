@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use malaysia_search::formats::Format;
+
 use super::volume::Kind;
 
 pub const ITEM: u8 = 0;
@@ -245,4 +247,46 @@ pub fn of(kind: Kind, name: &[u8]) -> u8 {
 
 pub fn tree(id: u8) -> u128 {
     TREES[usize::from(id)]
+}
+
+const FORMATS: [(&str, Format); 13] = [
+    ("net.daringfireball.markdown", Format::Markdown),
+    ("public.plain-text", Format::Text),
+    ("public.json", Format::Text),
+    ("public.html", Format::Html),
+    ("public.rtf", Format::Rtf),
+    ("com.adobe.pdf", Format::Pdf),
+    ("org.openxmlformats.wordprocessingml.document", Format::Docx),
+    ("org.openxmlformats.spreadsheetml.sheet", Format::Xlsx),
+    (
+        "org.openxmlformats.presentationml.presentation",
+        Format::Pptx,
+    ),
+    ("org.oasis-open.opendocument.text", Format::OpenDocument),
+    (
+        "org.oasis-open.opendocument.spreadsheet",
+        Format::OpenDocument,
+    ),
+    (
+        "org.oasis-open.opendocument.presentation",
+        Format::OpenDocument,
+    ),
+    ("org.idpf.epub-container", Format::Epub),
+];
+
+static FORMAT_TREES: LazyLock<Vec<(u8, Format)>> = LazyLock::new(|| {
+    FORMATS
+        .iter()
+        .filter_map(|(name, format)| {
+            let at = TYPES.iter().position(|(kept, _, _)| kept == name)?;
+            Some((at as u8, *format))
+        })
+        .collect()
+});
+
+pub fn format(id: u8) -> Option<Format> {
+    FORMAT_TREES
+        .iter()
+        .find(|(at, _)| tree(id) & 1 << at != 0)
+        .map(|(_, format)| *format)
 }

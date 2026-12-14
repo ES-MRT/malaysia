@@ -368,8 +368,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Step 90 brought the search service, the first phase of Malaysia's
   Spotlight; step 91 the Spotlight query language, live renames, moves,
-  deletions and tag changes, and the change journal. Next: contents, the
-  Command-Space window and Settings.
+  deletions and tag changes, and the change journal; step 92 contents, read
+  by a sandboxed extractor into a word index. Next: the Command-Space window
+  and Settings.
+- Contents are matched word by word: a pattern with a space, such as a
+  phrase, matches no document.
 - A live query runs again in full after each change the index applies, at
   most four times a second, and keeps its rows in memory.
 - A predicate without a plain name comparison at its top, such as an `||` of
@@ -512,6 +515,10 @@ scale, on a rotated output, or in the NixOS machine check.
 - Search (step 90): the systemd user unit and its limits (the box has no
   systemd user session), the battery rule, a removable or Btrfs volume, a
   real Flatpak app (a bubblewrap root with `/.flatpak-info` was refused).
+- Contents (step 92): a document that really crashes the extractor (the
+  quarantine was checked in tests only), a kernel without Landlock or
+  seccomp, and real Office, OpenDocument and EPUB files (generated ones were
+  read).
 
 ## macOS measurements
 

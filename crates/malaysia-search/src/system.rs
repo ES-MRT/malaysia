@@ -132,6 +132,14 @@ pub fn idle_priority() {
     }
 }
 
+pub fn idle() -> bool {
+    let load: Option<f64> = fs::read_to_string("/proc/loadavg")
+        .ok()
+        .and_then(|text| text.split_whitespace().next()?.parse().ok());
+    let cpus = std::thread::available_parallelism().map_or(1, usize::from) as f64;
+    load.is_some_and(|load| load < (cpus / 2.0).max(1.5))
+}
+
 pub fn on_battery() -> bool {
     let Ok(entries) = fs::read_dir("/sys/class/power_supply") else {
         return false;

@@ -12,6 +12,7 @@ smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e4177
 ctdesign = { git = "https://github.com/HBlanqueto/barrierkit", rev = "fbe4459b2bc27502e85d35725936f077686430ce", default-features = false }
 ctappearance = { git = "https://github.com/HBlanqueto/barrierkit", rev = "fbe4459b2bc27502e85d35725936f077686430ce", default-features = false }
 bk = { git = "https://github.com/HBlanqueto/barrierkit", rev = "fbe4459b2bc27502e85d35725936f077686430ce", default-features = false, features = ["a11y", "shell"] }
+simple = { git = "https://github.com/HBlanqueto/barrierkit", rev = "c13fb75a40269f2bf8f72a60f32ecd59266e28c6", default-features = false, features = ["pdf"] }
 limitless = { git = "https://github.com/HBlanqueto/barrierkit", rev = "fbe4459b2bc27502e85d35725936f077686430ce", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }

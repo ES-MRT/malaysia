@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::format::{Reader, put, unzigzag, zigzag};
 use super::volume::{Child, KIND, Kind, MOUNT, ROOT, Volume};
+use super::words::{Seen, Words};
 
 pub const MAX_BYTES: u64 = 8 << 20;
 const FRAME: usize = 8;
@@ -21,6 +22,15 @@ pub enum Record {
     },
     Gone {
         folder: PathBuf,
+    },
+    Text {
+        file: PathBuf,
+        seen: Seen,
+        words: Vec<String>,
+    },
+    Strike {
+        file: PathBuf,
+        seen: Seen,
     },
 }
 
@@ -46,6 +56,19 @@ pub fn encode(record: &Record) -> Vec<u8> {
         Record::Gone { folder } => {
             body.push(0);
             put_bytes(&mut body, folder.as_os_str().as_bytes());
+        }
+        Record::Text { file, seen, words } => {
+            body.push(2);
+            put_bytes(&mut body, file.as_os_str().as_bytes());
+            put(&mut body, zigzag(seen.stamp));
+            put(&mut body, seen.size);
+            put_tags(&mut body, words);
+        }
+        Record::Strike { file, seen } => {
+            body.push(3);
+            put_bytes(&mut body, file.as_os_str().as_bytes());
+            put(&mut body, zigzag(seen.stamp));
+            put(&mut body, seen.size);
         }
         Record::Listed {
             folder,
@@ -88,10 +111,26 @@ fn tags(reader: &mut Reader) -> Option<Vec<String>> {
 
 fn record(body: &[u8]) -> Option<Record> {
     let mut reader = Reader { bytes: body, at: 0 };
-    let listed = reader.byte()? == 1;
+    let kind = reader.byte()?;
     let folder = PathBuf::from(OsStr::from_bytes(&text(&mut reader)?));
-    if !listed {
-        return Some(Record::Gone { folder });
+    match kind {
+        0 => return Some(Record::Gone { folder }),
+        1 => {}
+        2 | 3 => {
+            let seen = Seen {
+                stamp: unzigzag(reader.varint()?),
+                size: reader.varint()?,
+            };
+            return Some(match kind {
+                2 => Record::Text {
+                    file: folder,
+                    seen,
+                    words: tags(&mut reader)?,
+                },
+                _ => Record::Strike { file: folder, seen },
+            });
+        }
+        _ => return None,
     }
     let stamp = unzigzag(reader.varint()?);
     let own = tags(&mut reader)?;
@@ -150,9 +189,23 @@ pub fn append(index: &Path, record: &Record) -> io::Result<u64> {
     Ok(frame.len() as u64)
 }
 
-pub fn replay(volume: &mut Volume, records: Vec<Record>) {
+pub fn replay(volume: &mut Volume, words: &mut Words, records: Vec<Record>) {
     for record in records {
         match record {
+            Record::Text {
+                file,
+                seen,
+                words: found,
+            } => {
+                if let Some(id) = volume.lookup(&file) {
+                    words.set(id, seen, &found);
+                }
+            }
+            Record::Strike { file, seen } => {
+                if let Some(id) = volume.lookup(&file) {
+                    words.strike(id, seen);
+                }
+            }
             Record::Gone { folder } => {
                 if let Some(id) = volume.lookup(&folder) {
                     volume.forget(id);
@@ -222,6 +275,11 @@ mod tests {
                 tags: Vec::new(),
                 children: vec![docs, child("README", Kind::File, 33)],
             },
+            Record::Text {
+                file: PathBuf::from("README"),
+                seen: Seen { stamp: 33, size: 1 },
+                words: vec!["ñandu".into()],
+            },
         ];
         let mut journal: Vec<u8> = records.iter().flat_map(encode).collect();
         let whole = journal.len();
@@ -229,10 +287,13 @@ mod tests {
         assert_eq!(decode(&journal), records);
         let mut damaged = journal[..whole].to_vec();
         damaged[whole - 1] ^= 1;
-        assert_eq!(decode(&damaged).len(), 2);
+        assert_eq!(decode(&damaged).len(), 3);
 
         let mut volume = format::decode(&saved).unwrap().volume;
-        replay(&mut volume, decode(&journal));
+        let mut words = Words::default();
+        replay(&mut volume, &mut words, decode(&journal));
+        let readme = volume.lookup(Path::new("README")).unwrap();
+        assert_eq!(words.files_with(|word| word == "ñandu"), [readme].into());
         let expected = ["Docs", "Docs/Café.txt", "Docs/new.txt", "README"];
         assert_eq!(names(&volume), expected);
         let docs = volume.lookup(Path::new("Docs")).unwrap();
@@ -244,7 +305,7 @@ mod tests {
 
         let merged = format::encode((1, 2), Path::new("/r"), &volume);
         let mut again = format::decode(&merged).unwrap().volume;
-        replay(&mut again, decode(&journal));
+        replay(&mut again, &mut Words::default(), decode(&journal));
         assert_eq!(names(&again), expected);
     }
 }

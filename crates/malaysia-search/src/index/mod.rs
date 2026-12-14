@@ -1,9 +1,11 @@
 mod content;
+mod extraction;
 mod fold;
 mod format;
 mod journal;
 mod predicate;
 mod volume;
+mod words;
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -20,12 +22,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ctappearance::xdg;
 use malaysia_config::Search;
+use malaysia_search::formats::{Format, MAX_FILE};
+use malaysia_search::frame::Confinement;
 
 use crate::system::{self, lock};
+use extraction::Ran;
 use journal::Record;
 pub use predicate::Prepared;
 use volume::{Child, ROOT, Volume};
 pub use volume::{Hit, Kind, Match, Query};
+use words::{Seen, Words};
 
 const WORKERS: usize = 2;
 const IN_FLIGHT: usize = 16;
@@ -36,6 +42,9 @@ const SAVE_AFTER: Duration = Duration::from_secs(10);
 const MERGE_AFTER: Duration = Duration::from_secs(60);
 const RESCAN: Duration = Duration::from_secs(15 * 60);
 const STALE_FILE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+const BATCH_FILES: usize = 32;
+const BATCH_BYTES: u64 = 32 << 20;
+const EXTRACTOR_STARTS: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FsClass {
@@ -59,6 +68,7 @@ struct Root {
     file: Option<PathBuf>,
     device: u64,
     volume: RwLock<Volume>,
+    words: RwLock<Words>,
     ready: AtomicBool,
     full: AtomicBool,
     gone: AtomicBool,
@@ -71,6 +81,9 @@ struct Counters {
     saved: AtomicU64,
     pending: AtomicU64,
     state: AtomicU8,
+    content_pending: AtomicU64,
+    content_state: AtomicU8,
+    sandbox: AtomicU8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +97,68 @@ impl State {
     pub fn name(self) -> &'static str {
         ["idle", "crawling", "paused"][self as usize]
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentState {
+    Idle,
+    Extracting,
+    Paused,
+    Disabled,
+}
+
+impl ContentState {
+    pub fn name(self) -> &'static str {
+        ["idle", "extracting", "paused", "disabled"][self as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sandbox {
+    Unknown,
+    Confined,
+    WithoutLandlock,
+    WithoutSeccomp,
+    Refused,
+}
+
+impl Sandbox {
+    pub fn name(self) -> &'static str {
+        [
+            "unknown",
+            "confined",
+            "degraded: no landlock",
+            "degraded: no seccomp",
+            "refused: no landlock or seccomp",
+        ][self as usize]
+    }
+
+    fn of(confinement: Confinement) -> Self {
+        match (confinement.landlock > 0, confinement.seccomp) {
+            (true, true) => Sandbox::Confined,
+            (false, true) => Sandbox::WithoutLandlock,
+            (true, false) => Sandbox::WithoutSeccomp,
+            (false, false) => Sandbox::Refused,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContentStatus {
+    pub state: ContentState,
+    pub files: u64,
+    pub pending: u64,
+    pub quarantined: u64,
+    pub sandbox: Sandbox,
+}
+
+type Picked = (u32, Seen, Format, PathBuf);
+
+struct Batch {
+    root: usize,
+    generation: u32,
+    files: Vec<(u32, Seen)>,
+    ran: Ran,
 }
 
 #[derive(Default)]
@@ -141,6 +216,7 @@ enum Message {
     Open(PathBuf),
     Watch(Option<(u64, bool)>),
     Done(Work, io::Result<Outcome>),
+    Extracted(Batch),
     Flush(Sender<()>),
     Settings(Search),
     Rebuild,
@@ -300,6 +376,10 @@ fn prune(dir: &Path) {
     }
 }
 
+fn words_file(index: &Path) -> PathBuf {
+    index.with_extension("words")
+}
+
 fn crawl_root(fs: &Fs, home: Option<&(PathBuf, (u64, u64))>) -> PathBuf {
     match home {
         Some((home, id)) if *id == fs.id => home.clone(),
@@ -378,6 +458,12 @@ impl Index {
             settings,
             changed,
             notify: false,
+            extractor: extraction::program(),
+            outbox: engine.clone(),
+            content_scan: true,
+            extracting: false,
+            extractor_starts: 0,
+            words_full: Vec::new(),
         };
         Self {
             roots,
@@ -425,6 +511,39 @@ impl Index {
             indexed,
             self.counters.pending.load(Ordering::Relaxed),
         )
+    }
+
+    pub fn content_status(&self) -> ContentStatus {
+        let (files, quarantined) =
+            read(&self.roots)
+                .iter()
+                .fold((0, 0), |(files, quarantined), root| {
+                    let words = read(&root.words);
+                    (
+                        files + words.files() as u64,
+                        quarantined + words.quarantined() as u64,
+                    )
+                });
+        let state = [
+            ContentState::Idle,
+            ContentState::Extracting,
+            ContentState::Paused,
+            ContentState::Disabled,
+        ][usize::from(self.counters.content_state.load(Ordering::Relaxed))];
+        let sandbox = [
+            Sandbox::Unknown,
+            Sandbox::Confined,
+            Sandbox::WithoutLandlock,
+            Sandbox::WithoutSeccomp,
+            Sandbox::Refused,
+        ][usize::from(self.counters.sandbox.load(Ordering::Relaxed))];
+        ContentStatus {
+            state,
+            files,
+            pending: self.counters.content_pending.load(Ordering::Relaxed),
+            quarantined,
+            sandbox,
+        }
     }
 
     fn covering(&self, path: &Path) -> Option<(Arc<Root>, u32)> {
@@ -501,7 +620,8 @@ impl Index {
                 },
             };
             let Some(scope) = scope else { continue };
-            let ids = volume.find(prepared, &root.path, scope, SEARCH_THREADS);
+            let matched = prepared.matched(&read(&root.words));
+            let ids = volume.find(prepared, &root.path, scope, SEARCH_THREADS, &matched);
             hits.extend(ids.into_iter().map(|id| volume.hit(&root.path, id)));
         }
         (hits, complete)
@@ -559,6 +679,12 @@ struct Engine {
     excluded: Arc<[PathBuf]>,
     changed: Box<dyn Fn() + Send>,
     notify: bool,
+    extractor: Option<PathBuf>,
+    outbox: Sender<Message>,
+    content_scan: bool,
+    extracting: bool,
+    extractor_starts: u8,
+    words_full: Vec<bool>,
 }
 
 fn token(root: usize, generation: u32, folder: u32) -> u64 {
@@ -597,6 +723,7 @@ impl Engine {
                 }
                 Ok(Message::Watch(token)) => self.changed(token),
                 Ok(Message::Done(work, outcome)) => self.done(work, outcome),
+                Ok(Message::Extracted(batch)) => self.extracted(batch),
                 Ok(Message::Flush(done)) => {
                     self.save(true);
                     let _ = done.send(());
@@ -798,6 +925,7 @@ impl Engine {
         root.gone.store(true, Ordering::Relaxed);
         root.ready.store(false, Ordering::Relaxed);
         *write(&root.volume) = Volume::default();
+        *write(&root.words) = Words::default();
         self.forget_marks(index);
         self.generation[index] = self.generation[index].wrapping_add(1);
         self.opened.clear();
@@ -820,6 +948,7 @@ impl Engine {
     }
 
     fn touch(&mut self, root: usize) {
+        self.content_scan = true;
         self.dirty[root] = true;
         self.changed_at = Instant::now();
         self.notify = true;
@@ -892,6 +1021,7 @@ impl Engine {
     }
 
     fn tick(&mut self) {
+        self.extract();
         let now = Instant::now();
         if self
             .gathered_since
@@ -921,6 +1051,166 @@ impl Engine {
         }
     }
 
+    fn publish_content(&mut self, state: ContentState) {
+        if self
+            .counters
+            .content_state
+            .swap(state as u8, Ordering::Relaxed)
+            != state as u8
+        {
+            self.notify = true;
+        }
+    }
+
+    fn extract(&mut self) {
+        if self.extracting {
+            return;
+        }
+        let refused = self.counters.sandbox.load(Ordering::Relaxed) == Sandbox::Refused as u8;
+        let Some(program) = self
+            .extractor
+            .clone()
+            .filter(|_| !refused && self.extractor_starts < EXTRACTOR_STARTS)
+        else {
+            return self.publish_content(ContentState::Disabled);
+        };
+        if self.held() || !self.quiet() || !system::idle() {
+            return self.publish_content(
+                match self.counters.content_pending.load(Ordering::Relaxed) {
+                    0 if !self.content_scan => ContentState::Idle,
+                    _ => ContentState::Paused,
+                },
+            );
+        }
+        if !std::mem::take(&mut self.content_scan) {
+            return self.publish_content(ContentState::Idle);
+        }
+        let Some((root, picked)) = self.next_batch() else {
+            return self.publish_content(ContentState::Idle);
+        };
+        self.publish_content(ContentState::Extracting);
+        self.extracting = true;
+        let generation = self.generation[root];
+        let outbox = self.outbox.clone();
+        std::thread::spawn(move || {
+            let (files, listed): (Vec<_>, Vec<_>) = picked
+                .into_iter()
+                .map(|(id, seen, format, path)| ((id, seen), (format, path)))
+                .unzip();
+            let ran = extraction::run(&program, &listed);
+            let _ = outbox.send(Message::Extracted(Batch {
+                root,
+                generation,
+                files,
+                ran,
+            }));
+        });
+    }
+
+    fn next_batch(&mut self) -> Option<(usize, Vec<Picked>)> {
+        let roots: Vec<Arc<Root>> = read(&self.roots).clone();
+        let (mut pending, mut batch) = (0, None);
+        for (index, root) in roots.iter().enumerate() {
+            if root.gone.load(Ordering::Relaxed)
+                || !root.ready.load(Ordering::Relaxed)
+                || self.words_full[index]
+            {
+                continue;
+            }
+            let (volume, words) = (read(&root.volume), read(&root.words));
+            let (mut files, mut bytes) = (Vec::new(), 0);
+            for id in 1..volume.slots() as u32 {
+                let size = volume.size[id as usize];
+                if !volume.alive(id)
+                    || volume.kind(id) != Kind::File
+                    || size == 0
+                    || size > MAX_FILE
+                {
+                    continue;
+                }
+                let Some(format) = content::format(content::of(Kind::File, volume.name(id))) else {
+                    continue;
+                };
+                let seen = Seen {
+                    stamp: volume.stamp(id),
+                    size,
+                };
+                if !words.needs(id, seen) {
+                    continue;
+                }
+                pending += 1;
+                if batch.is_none()
+                    && files.len() < BATCH_FILES
+                    && (files.is_empty() || bytes + size <= BATCH_BYTES)
+                {
+                    bytes += size;
+                    files.push((id, seen, format, volume.path(&root.path, id)));
+                }
+            }
+            if batch.is_none() && !files.is_empty() {
+                batch = Some((index, files));
+            }
+        }
+        self.counters
+            .content_pending
+            .store(pending, Ordering::Relaxed);
+        batch
+    }
+
+    fn extracted(&mut self, batch: Batch) {
+        self.extracting = false;
+        self.content_scan = true;
+        let Batch {
+            root: index,
+            generation,
+            files,
+            ran,
+        } = batch;
+        match ran.confinement {
+            None => self.extractor_starts += 1,
+            Some(confinement) => {
+                self.extractor_starts = 0;
+                let sandbox = Sandbox::of(confinement);
+                if self.counters.sandbox.swap(sandbox as u8, Ordering::Relaxed) != sandbox as u8 {
+                    self.notify = true;
+                    if sandbox != Sandbox::Confined {
+                        eprintln!("malaysia-searchd: content extractor {}", sandbox.name());
+                    }
+                }
+            }
+        }
+        if generation != self.generation[index] {
+            return;
+        }
+        let root = self.root(index);
+        for ((id, seen), outcome) in files.into_iter().zip(ran.outcomes) {
+            let path = read(&root.volume).path(&root.path, id);
+            match outcome {
+                extraction::Outcome::Text(text) => {
+                    let found = words::tokens(&text);
+                    self.journal(index, &path, |file| Record::Text {
+                        file,
+                        seen,
+                        words: found.clone(),
+                    });
+                    if !write(&root.words).set(id, seen, &found) {
+                        self.words_full[index] = true;
+                    }
+                }
+                extraction::Outcome::Failed => {
+                    self.journal(index, &path, |file| Record::Strike { file, seen });
+                    write(&root.words).strike(id, seen);
+                }
+                extraction::Outcome::Skipped => {}
+            }
+        }
+        self.dirty[index] = true;
+        self.notify = true;
+        if self.journaled[index].is_none() {
+            self.save_root(index, false);
+        }
+    }
+
     fn add(&mut self, path: PathBuf, fs: Fs) {
         let existing = read(&self.roots).iter().position(|root| root.id == fs.id);
         if existing.is_some_and(|index| !self.root(index).gone.load(Ordering::Relaxed)) {
@@ -936,6 +1226,7 @@ impl Engine {
             _ => None,
         };
         let mut replayed = false;
+        let mut words = Words::default();
         let saved = file.as_ref().and_then(|file| {
             let bytes = fs::read(file).ok()?;
             let mut saved =
@@ -943,13 +1234,18 @@ impl Engine {
             match &mut saved {
                 None => {
                     _ = fs::remove_file(file);
+                    _ = fs::remove_file(words_file(file));
                     journal::remove(file);
                 }
                 Some(saved) => {
                     let records =
                         journal::decode(&fs::read(journal::file(file)).unwrap_or_default());
                     replayed = !records.is_empty();
-                    journal::replay(&mut saved.volume, records);
+                    words = fs::read(words_file(file))
+                        .ok()
+                        .and_then(|bytes| Words::decode(&bytes, &saved.volume))
+                        .unwrap_or_default();
+                    journal::replay(&mut saved.volume, &mut words, records);
                     let opened = fs::File::options().append(true).open(file);
                     let _ = opened.and_then(|opened| opened.set_modified(SystemTime::now()));
                 }
@@ -959,6 +1255,7 @@ impl Engine {
         let root = Root {
             ready: AtomicBool::new(saved.is_some()),
             volume: RwLock::new(saved.map_or_else(Volume::default, |saved| saved.volume)),
+            words: RwLock::new(words),
             path,
             id: fs.id,
             file,
@@ -982,6 +1279,7 @@ impl Engine {
         };
         self.pending.push(0);
         self.generation.push(0);
+        self.words_full.push(false);
         self.dirty.push(replayed);
         self.journaled.push((!replayed).then_some(0));
         self.queue(index, ROOT, Job::Check { descend: true }, false);
@@ -1004,8 +1302,10 @@ impl Engine {
             }
             if let Some(file) = &root.file {
                 let _ = fs::remove_file(file);
+                let _ = fs::remove_file(words_file(file));
                 journal::remove(file);
             }
+            self.words_full[index] = false;
             self.reset(
                 index,
                 Root {
@@ -1014,6 +1314,7 @@ impl Engine {
                     file: root.file.clone(),
                     device: root.device,
                     volume: RwLock::default(),
+                    words: RwLock::default(),
                     ready: AtomicBool::new(false),
                     full: AtomicBool::new(false),
                     gone: AtomicBool::new(false),
@@ -1051,8 +1352,12 @@ impl Engine {
             return;
         }
         let bytes = format::encode(root.id, &root.path, &read(&root.volume));
+        let words = read(&root.words).encode(&read(&root.volume));
         if let Some(file) = &root.file {
-            if write_atomic(file, &bytes).is_err() {
+            if write_atomic(file, &bytes)
+                .and_then(|()| write_atomic(&words_file(file), &words))
+                .is_err()
+            {
                 self.changed_at = Instant::now();
                 return;
             }
@@ -1067,6 +1372,7 @@ impl Engine {
             };
             {
                 let mut volume = write(&root.volume);
+                *write(&root.words) = Words::decode(&words, &saved.volume).unwrap_or_default();
                 *volume = saved.volume;
             }
             self.forget_marks(index);
@@ -1160,7 +1466,10 @@ pub fn locate(arguments: &[String]) {
     let roots = read(&index.roots);
     let (names, bytes) = roots.iter().fold((0, 0), |(names, bytes), root| {
         let volume = read(&root.volume);
-        (names + volume.live(), bytes + volume.bytes())
+        (
+            names + volume.live(),
+            bytes + volume.bytes() + read(&root.words).bytes(),
+        )
     });
     eprintln!(
         "found={count} complete={complete} search_ms={:.2} update_ms={} volumes={} names={names} ram_bytes={bytes} \

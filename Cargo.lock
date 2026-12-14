@@ -2167,9 +2167,12 @@ dependencies = [
  "async-io",
  "crc32fast",
  "ctappearance",
+ "flate2",
  "libc",
  "malaysia-config",
  "nix",
+ "quick-xml",
+ "simple",
  "zbus",
 ]
 
@@ -3618,6 +3621,15 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simple"
+version = "0.1.0"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=c13fb75a40269f2bf8f72a60f32ecd59266e28c6#c13fb75a40269f2bf8f72a60f32ecd59266e28c6"
+dependencies = [
+ "flate2",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "siphasher"

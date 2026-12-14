@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
@@ -430,8 +430,18 @@ impl Volume {
         true
     }
 
-    fn keeps(&self, id: u32, query: &Prepared, root: &Path, scope: u32) -> bool {
-        id != scope && self.alive(id) && self.within(id, scope) && query.holds(self, root, id)
+    fn keeps(
+        &self,
+        id: u32,
+        query: &Prepared,
+        root: &Path,
+        scope: u32,
+        matched: &[HashSet<u32>],
+    ) -> bool {
+        id != scope
+            && self.alive(id)
+            && self.within(id, scope)
+            && query.holds(self, root, id, matched)
     }
 
     pub(super) fn find(
@@ -440,7 +450,15 @@ impl Volume {
         root: &Path,
         scope: u32,
         threads: usize,
+        matched: &[HashSet<u32>],
     ) -> Vec<u32> {
+        if let Some(at) = query.content {
+            return matched[at]
+                .iter()
+                .copied()
+                .filter(|&id| self.keeps(id, query, root, scope, matched))
+                .collect();
+        }
         if let Some(tag) = &query.tag {
             let wanted: Vec<u16> = (0..self.tag_names.len() as u16)
                 .filter(|&at| tag.matches(&self.tag_names[usize::from(at)], None))
@@ -454,12 +472,12 @@ impl Volume {
             candidates.dedup();
             return candidates
                 .into_iter()
-                .filter(|&id| self.keeps(id, query, root, scope))
+                .filter(|&id| self.keeps(id, query, root, scope, matched))
                 .collect();
         }
         if query.needle.is_empty() {
             return (0..self.slots() as u32)
-                .filter(|&id| self.keeps(id, query, root, scope))
+                .filter(|&id| self.keeps(id, query, root, scope, matched))
                 .collect();
         }
         let threads = threads.clamp(1, 1 + self.slots() / 65_536);
@@ -479,7 +497,7 @@ impl Volume {
                 .windows(2)
                 .map(|range| {
                     let (start, end) = (range[0], range[1]);
-                    scope_threads.spawn(move || self.scan(start, end, query, root, scope))
+                    scope_threads.spawn(move || self.scan(start, end, query, root, scope, matched))
                 })
                 .collect();
             parts
@@ -496,6 +514,7 @@ impl Volume {
         query: &Prepared,
         root: &Path,
         scope: u32,
+        matched: &[HashSet<u32>],
     ) -> Vec<u32> {
         let mut found = Vec::new();
         let haystack = &self.folded[..end];
@@ -508,7 +527,7 @@ impl Volume {
                 - 1;
             let name_start = self.folded_at[id as usize] as usize;
             from = name_start + self.folded_name(id).len() + 1;
-            if self.keeps(id, query, root, scope) {
+            if self.keeps(id, query, root, scope, matched) {
                 found.push(id);
             }
             if from >= end {
@@ -549,6 +568,7 @@ pub(super) mod tests {
                 Path::new("/r"),
                 scope,
                 threads,
+                &[],
             )
             .into_iter()
             .map(|id| volume.path(Path::new("/r"), id).display().to_string())
@@ -715,13 +735,15 @@ pub(super) mod tests {
                 Path::new("/r"),
                 ROOT,
                 1,
+                &[],
             );
             assert_eq!(
                 volume.find(
                     &Prepared::new(&text(words)).unwrap(),
                     Path::new("/r"),
                     ROOT,
-                    4
+                    4,
+                    &[],
                 ),
                 one,
                 "{words}"
@@ -733,7 +755,8 @@ pub(super) mod tests {
                     &Prepared::new(&text("ñ")).unwrap(),
                     Path::new("/r"),
                     ROOT,
-                    4
+                    4,
+                    &[],
                 )
                 .len(),
             200_000

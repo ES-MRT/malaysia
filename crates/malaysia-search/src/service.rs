@@ -14,7 +14,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, ObjectServer, fdo};
 
-use crate::index::{Index, Match, Prepared, Query, State};
+use crate::index::{ContentStatus, Index, Match, Prepared, Query, State};
 use crate::system::lock;
 
 const NAME: &str = "org.malaysia.Search1";
@@ -150,6 +150,31 @@ impl Search {
     #[zbus(property)]
     fn pending(&self) -> u64 {
         self.index.status().2
+    }
+
+    #[zbus(property)]
+    fn content_state(&self) -> &str {
+        self.index.content_status().state.name()
+    }
+
+    #[zbus(property)]
+    fn content_indexed(&self) -> u64 {
+        self.index.content_status().files
+    }
+
+    #[zbus(property)]
+    fn content_pending(&self) -> u64 {
+        self.index.content_status().pending
+    }
+
+    #[zbus(property)]
+    fn content_quarantined(&self) -> u64 {
+        self.index.content_status().quarantined
+    }
+
+    #[zbus(property)]
+    fn sandbox(&self) -> &str {
+        self.index.content_status().sandbox.name()
     }
 }
 
@@ -318,6 +343,7 @@ pub fn run(connection: zbus::blocking::Connection, updates: Receiver<Update>) {
     };
     let connection = connection.into_inner();
     let mut status = index.status();
+    let mut content = index.content_status();
     while let Ok(update) = updates.recv() {
         let mut all = matches!(update, Update::All);
         if all {
@@ -339,6 +365,16 @@ pub fn run(connection: zbus::blocking::Connection, updates: Receiver<Update>) {
         }
         for path in fresh {
             async_io::block_on(refresh(&connection, &index, &queries, path));
+        }
+        let now_content = index.content_status();
+        if now_content != content {
+            async_io::block_on(announce_content(
+                search.signal_emitter(),
+                &search.get(),
+                now_content,
+                content,
+            ));
+            content = now_content;
         }
         let now = index.status();
         if now != status {
@@ -443,6 +479,29 @@ async fn announce(
     }
     if now.2 != before.2 {
         let _ = search.pending_changed(emitter).await;
+    }
+}
+
+async fn announce_content(
+    emitter: &SignalEmitter<'static>,
+    search: &Search,
+    now: ContentStatus,
+    before: ContentStatus,
+) {
+    if now.state != before.state {
+        let _ = search.content_state_changed(emitter).await;
+    }
+    if now.files != before.files {
+        let _ = search.content_indexed_changed(emitter).await;
+    }
+    if now.pending != before.pending {
+        let _ = search.content_pending_changed(emitter).await;
+    }
+    if now.quarantined != before.quarantined {
+        let _ = search.content_quarantined_changed(emitter).await;
+    }
+    if now.sandbox != before.sandbox {
+        let _ = search.sandbox_changed(emitter).await;
     }
 }
 

@@ -4,15 +4,25 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+path = "src/lib.rs"
+
 [[bin]]
 name = "malaysia-searchd"
 path = "src/main.rs"
+
+[[bin]]
+name = "malaysia-search-extract"
+path = "src/extract.rs"
 
 [dependencies]
 async-io = "2"
 crc32fast = "1"
 ctappearance.workspace = true
+flate2 = "1"
 libc = "0.2"
 malaysia-config.workspace = true
 nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "signal"] }
+quick-xml = { version = "0.41", default-features = false }
+simple.workspace = true
 zbus.workspace = true
