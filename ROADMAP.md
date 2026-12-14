@@ -230,6 +230,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   removed while a new Desktop docks or peeks makes the row jump a frame. A
   click on another thumbnail slides the row as Expansion closes; macOS closes
   into it (low confidence). Reordered thumbnails snap with no motion.
+- A window dropped on "+", or on the bar while the "+" preview shows, opens a
+  new Desktop holding it. Dropped on the bar's empty part it goes full screen
+  in a new Space and Expansion stays on its Desktop. It flies back to its slot
+  first, where macOS flies it into the new thumbnail. Not measured on macOS:
+  the empty-bar drop, and whether Mission Control follows the new Space.
 - The windows of a removed Desktop land above the heir's, and the top one takes
   the focus.
 - Ctrl+arrows, Ctrl+digit and Alt+click are ignored during a window drag; a

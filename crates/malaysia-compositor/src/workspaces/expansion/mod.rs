@@ -1030,14 +1030,23 @@ impl State {
                 {
                     Landing::Desktop(self.desktops[index].id())
                 }
-                Some(Hit::Add) => self.add_desktop().map_or(Landing::Slot, |index| {
-                    Landing::Desktop(self.desktops[index].id())
-                }),
+                Some(Hit::Add) => self.add_desktop_for_drop(),
+                Some(Hit::Bar) if self.expansion.strip.peeking() => self.add_desktop_for_drop(),
+                Some(Hit::Bar) => {
+                    self.request_full_screen(flight.window.toplevel().unwrap());
+                    Landing::Slot
+                }
                 _ => Landing::Slot,
             }
         };
         flight.landing = landing;
         self.expansion.flight = Some(flight);
+    }
+
+    fn add_desktop_for_drop(&mut self) -> Landing {
+        self.add_desktop().map_or(Landing::Slot, |index| {
+            Landing::Desktop(self.desktops[index].id())
+        })
     }
 
     pub fn arrange_expansion(&mut self) {

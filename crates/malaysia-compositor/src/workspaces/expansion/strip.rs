@@ -157,8 +157,19 @@ impl Strip {
         if entered {
             self.grow(now);
         }
+        let docking = match self.opening {
+            Some(Opening {
+                stage: Stage::Docking { at, .. },
+                ..
+            }) => Some(at),
+            _ => None,
+        };
         let hovered = match self.hit(point, count, output) {
-            Some(Hit::Close(index) | Hit::Thumbnail(index)) if count > 1 => Some(index),
+            Some(Hit::Close(index) | Hit::Thumbnail(index))
+                if count > 1 && docking != Some(index) =>
+            {
+                Some(index)
+            }
             _ => None,
         };
         self.hovered = hovered;
@@ -173,6 +184,12 @@ impl Strip {
             None if peeking => self.opening = Some(Opening::new(Stage::Preview, 0.0, true, now)),
             None => {}
         }
+    }
+
+    pub fn peeking(&self) -> bool {
+        self.opening
+            .as_ref()
+            .is_some_and(|opening| matches!(opening.stage, Stage::Preview) && opening.wanted)
     }
 
     pub fn close(&self) -> Option<usize> {

@@ -660,7 +660,11 @@ impl State {
         let time = InputTime::now();
         let pointer = self.seat.get_pointer().unwrap();
         pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
-        self.show_desktop(index, time);
+        if self.expansion.open {
+            self.wake_desktops();
+        } else {
+            self.show_desktop(index, time);
+        }
         self.rearrange_expansion();
     }
 
