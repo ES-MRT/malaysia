@@ -257,10 +257,32 @@ fn file_hit(path: &std::path::Path) -> Hit {
     }
 }
 
-fn results_height(rows: usize) -> f32 {
+fn results_height(rows: usize, chip_row: f32) -> f32 {
     match rows {
         0 => BAR,
-        rows => (BAR + SPOTLIGHT_LIST_PADDING + rows as f32 * ROW).min(SPOTLIGHT_RESULTS_HEIGHT),
+        rows => (BAR + SPOTLIGHT_LIST_PADDING + chip_row + rows as f32 * ROW)
+            .min(SPOTLIGHT_RESULTS_HEIGHT),
+    }
+}
+
+fn of_kind(hit: &Hit, kind: FileKind) -> bool {
+    match (&hit.target, kind) {
+        (Target::File { folder, .. }, FileKind::Folder) => *folder,
+        (
+            Target::File {
+                path,
+                folder: false,
+            },
+            kind,
+        ) => path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                kind.extensions()
+                    .iter()
+                    .any(|known| extension.eq_ignore_ascii_case(known))
+            }),
+        _ => false,
     }
 }
 
@@ -408,9 +430,19 @@ impl App for Haibara {
         let command_held = *session.command_held.read();
         let showing_hits = view == View::Search && !found.is_empty();
         let browsing = view == View::Search && typed.is_empty() && *hovered.read();
+        let chip_kinds: Vec<_> = views::FILTERS
+            .iter()
+            .filter(|_| showing_hits && session.tokens.read().is_empty())
+            .filter(|(kind, _)| found.iter().any(|hit| of_kind(hit, *kind)))
+            .copied()
+            .collect();
+        let chip_row = match chip_kinds.is_empty() {
+            true => 0.0,
+            false => ctdesign::SPOTLIGHT_CHIP_HEIGHT + SPOTLIGHT_DIVIDER_INSET,
+        };
         let (width, height) = match view {
             View::Search if browsing => (WIDTH - 4.0 * PITCH, BAR),
-            View::Search => (WIDTH, results_height(found.len())),
+            View::Search => (WIDTH, results_height(found.len(), chip_row)),
             View::Apps => (SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_HEIGHT),
             View::Files | View::Actions => (WIDTH, SPOTLIGHT_FILES_HEIGHT),
             View::Clipboard => (WIDTH, SPOTLIGHT_CLIPBOARD_HEIGHT),
@@ -597,7 +629,8 @@ impl App for Haibara {
                         };
                         selected_state.set(next);
                         chosen_state.set(true);
-                        let visible = SPOTLIGHT_RESULTS_HEIGHT - BAR - SPOTLIGHT_LIST_PADDING;
+                        let visible =
+                            SPOTLIGHT_RESULTS_HEIGHT - BAR - SPOTLIGHT_LIST_PADDING - chip_row;
                         let bottom = (next + 1) as f32 * ROW;
                         scroll.set(ScrollPosition::at(0.0, (bottom - visible).max(0.0)));
                     }
@@ -656,9 +689,16 @@ impl App for Haibara {
             View::Actions => (Symbol::Bolt, tr!("actions")),
             View::Clipboard => (Symbol::DocOnDoc, tr!("clipboard")),
         };
+        let field_id = use_hook(AccessibilityId::new_unique);
         let field = SearchField::new(session.query, placeholder)
             .style(field_style)
             .auto_focus(true)
+            .a11y_id(field_id)
+            .on_focus_change(move |focused: bool| {
+                if !focused {
+                    field_id.request_focus();
+                }
+            })
             .tokens(session.tokens)
             .on_navigate(on_navigate)
             .key(*session.opened.read() * 8 + view as u32);
@@ -823,6 +863,25 @@ impl App for Haibara {
                     .height(Size::fill())
                     .padding(Gaps::new(SPOTLIGHT_LIST_PADDING / 2.0, 0.0, 0.0, 0.0))
                     .opacity(rows_opacity)
+                    .maybe_child((!chip_kinds.is_empty()).then(|| {
+                        rect()
+                            .direction(Direction::Horizontal)
+                            .spacing(SPOTLIGHT_DIVIDER_INSET / 2.0)
+                            .padding(Gaps::new(
+                                0.0,
+                                SPOTLIGHT_DIVIDER_INSET,
+                                SPOTLIGHT_DIVIDER_INSET,
+                                SPOTLIGHT_DIVIDER_INSET,
+                            ))
+                            .children(chip_kinds.iter().map(|&(kind, label)| {
+                                let (mut tokens, mut scope_state) = (session.tokens, session.scope);
+                                views::chip(label(), false, move |_| {
+                                    tokens.set(vec![label().to_owned()]);
+                                    scope_state.set(Scope::App(vec![kind]));
+                                })
+                                .into_element()
+                            }))
+                    }))
                     .child(ScrollView::new().scroll_position(scroll).children(rows))
                     .into()
             }
