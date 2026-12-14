@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -12,6 +13,9 @@ pub const MAGNIFY: Duration = Duration::from_millis(120);
 pub const RECENTS: usize = 3;
 pub const REVEAL_STRIP: f32 = 2.0;
 const HIDE: Duration = Duration::from_millis(280);
+const SLIDE_TIME_CONSTANT: f32 = 0.06;
+const SLIDE_LONGEST_STEP: f32 = 0.032;
+const SLIDE_SETTLED: f32 = 0.5;
 const BOUNCE: Duration = Duration::from_millis(DOCK_BOUNCE_MS);
 const LAUNCH_TIMEOUT: Duration = Duration::from_millis(DOCK_LAUNCH_TIMEOUT_MS);
 
@@ -160,5 +164,39 @@ mod tests {
         let recent = ["a", "b", "c"].map(str::to_owned);
         assert_eq!(remembered(&recent, "c"), ["c", "a", "b"]);
         assert_eq!(remembered(&recent, "d"), ["d", "a", "b"]);
+    }
+}
+
+#[derive(Default)]
+pub struct Slides {
+    shown: HashMap<String, f32>,
+    stepped: Option<Instant>,
+    sliding: bool,
+}
+
+impl Slides {
+    pub fn step(&mut self, now: Instant) -> f32 {
+        let elapsed = self
+            .stepped
+            .map_or(0.0, |stepped| (now - stepped).as_secs_f32());
+        self.stepped = Some(now);
+        self.sliding = false;
+        1.0 - (-elapsed.min(SLIDE_LONGEST_STEP) / SLIDE_TIME_CONSTANT).exp()
+    }
+
+    pub fn offset(&mut self, key: &str, target: f32, share: f32) -> f32 {
+        let shown = self.shown.entry(key.to_owned()).or_insert(target);
+        *shown += (target - *shown) * share;
+        let offset = *shown - target;
+        self.sliding |= offset.abs() > SLIDE_SETTLED;
+        offset
+    }
+
+    pub fn hold(&mut self, key: &str, at: f32) {
+        self.shown.insert(key.to_owned(), at);
+    }
+
+    pub fn sliding(&self) -> bool {
+        self.sliding
     }
 }

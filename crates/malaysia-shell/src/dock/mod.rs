@@ -3,6 +3,7 @@ mod geometry;
 mod menu;
 mod motion;
 
+use std::cell::RefCell;
 use std::io;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
@@ -33,7 +34,7 @@ use crate::localize::tr;
 use crate::toplevels::Toplevel;
 use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
-use motion::{Bounces, Tween};
+use motion::{Bounces, Slides, Tween};
 
 const LABEL_SPACE: f32 = 44.0;
 const LABEL_BOX: f32 = 480.0;
@@ -243,6 +244,7 @@ impl App for Dock {
         let mut armed = use_state(|| false);
         let menu_open = use_state(|| false);
         let bounces = use_state(Bounces::default);
+        let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
         let now = Instant::now();
 
         let current = settings.read().clone();
@@ -294,7 +296,6 @@ impl App for Dock {
         let animating = bounces.peek().active()
             || reveal.read().moving(now, hide_time)
             || magnify.read().moving(now, motion::MAGNIFY);
-        use_timeline(animating, FRAME);
 
         let exclusive = match current.autohide {
             true => 0,
@@ -383,14 +384,37 @@ impl App for Dock {
         let order = reordered(&items, &rest_placed, dragged.as_ref(), off);
         let hovered = pointer_main.and_then(|main| slot_at(&placed, main));
         let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
+        let mut slides = slides.borrow_mut();
+        let share = slides.step(now);
+        let mut separators_seen = 0;
         for (index, item) in order.iter().enumerate() {
             let at = placed[index];
+            let key = match item {
+                Item::App(id) => id.clone(),
+                Item::Minimized(toplevel) => toplevel.title(),
+                Item::Trash => "trash".to_owned(),
+                Item::Separator => {
+                    separators_seen += 1;
+                    format!("separator {separators_seen}")
+                }
+            };
+            let held = match (&dragged, item) {
+                (Some(drag), Item::App(id)) if &drag.id == id => Some(drag.at.0),
+                _ => None,
+            };
+            let center = match held {
+                Some(at) => {
+                    slides.hold(&key, at);
+                    at
+                }
+                None => at.center() + slides.offset(&key, rest_placed[index].center(), share),
+            };
             match item {
                 Item::Separator => {
                     let cross =
                         EDGE_GAP + slide + (metrics.thickness - metrics.separator_length) / 2.0;
                     let [x, y, width, height] =
-                        frame.place(at.center().floor(), cross, 1.0, metrics.separator_length);
+                        frame.place(center.floor(), cross, 1.0, metrics.separator_length);
                     children.push(
                         rect()
                             .position(Position::new_absolute().left(x).top(y))
@@ -419,7 +443,7 @@ impl App for Dock {
                             drag.at.0 - at.size / 2.0,
                             (drag.at.1 - at.size / 2.0).max(base),
                         ),
-                        _ => (at.center() - at.size / 2.0, base + lift),
+                        _ => (center - at.size / 2.0, base + lift),
                     };
                     let [x, y, width, height] = frame.place(main, cross, at.size, at.size);
                     children.push(
@@ -446,7 +470,7 @@ impl App for Dock {
                         let dot_cross =
                             EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 - metrics.dot;
                         let [x, y, ..] = frame.place(
-                            at.center() - metrics.dot / 2.0,
+                            center - metrics.dot / 2.0,
                             dot_cross.max(EDGE_GAP + slide + 2.0),
                             metrics.dot,
                             metrics.dot,
@@ -464,6 +488,8 @@ impl App for Dock {
                 }
             }
         }
+        use_timeline(animating || slides.sliding(), FRAME);
+        drop(slides);
         if let Some(index) = hovered.filter(|_| !*menu_open.read())
             && let Some(name) = label_of(order[index])
         {

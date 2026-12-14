@@ -375,7 +375,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - When Empty Trash, Force Quit, power and Quit return, `main`'s code is not a
   model: it could delete outside the Trash, kill the wrong app, power off
   without asking apps and close other apps' windows.
-- Dock: no slot motion when an icon comes or goes, no poof, no folder stacks,
+- Dock: a new icon appears at full size instead of growing in, no poof, no folder stacks,
   no drop of files or apps onto it, no ⌃F3 keyboard focus, no second display.
   Hide minimizes, Show All Windows raises the app's windows
   instead of App Exposé, Empty Trash asks in a menu instead of an alert, and
