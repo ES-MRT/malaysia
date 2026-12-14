@@ -28,12 +28,17 @@ fn main() -> Result<(), RunError> {
     if let Ok(Launch::Forwarded) = bk::app::launch(APP_ID) {
         return Ok(());
     }
-    let size = (SETTINGS.window_width, SETTINGS.window_height);
     Application::new(APP_ID)
         .name(tr!("system-settings"))
         .commands(commands())
         .window(tr!("system-settings"), settings_view)
-        .options(move |window| window.size(size).window_style(WindowStyle::HiddenTitleBar))
+        .options(|window| {
+            window
+                .size((SETTINGS.window_width, SETTINGS.window_height))
+                .min_size(Some((SETTINGS.window_width, SETTINGS.window_min_height)))
+                .max_size(Some((SETTINGS.window_width, 0)))
+                .window_style(WindowStyle::HiddenTitleBar)
+        })
         .run()
 }
 

@@ -407,8 +407,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Panes: Wi‑Fi, Bluetooth, Network, VPN and Energy or Battery, with the local
   account at the top; no Apple Account, Family, General or other panes yet.
-  Search lists pane and row titles in the sidebar, not the networks or
-  devices inside a pane.
+  Search lists pane, row and section titles in the sidebar, each with its
+  pane under it, not the networks or devices inside a pane.
+- Layout: the window, sidebar, search field, rows, cards and bar follow
+  macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
+  buttons, no Obtain details links and no device pictures, and light mode and
+  the active window were not measured. The green button zooms only the
+  height, over the area the Dock leaves free; an auto-hidden Dock leaves none.
 - Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,
   and Ask to Join only stores its choice; nothing reads it yet.
 - Bluetooth: no PIN or passkey confirmation agent, so devices that ask for one

@@ -1,17 +1,17 @@
 use std::borrow::Cow;
 
-use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
+use ctdesign::SETTINGS;
 use malaysia_config::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
 use crate::bus::{Feed, Live, report, run};
 use crate::controls::{
-    BLUE, LiveSwitch, busy_header, embedded, pane_form, signal, spinner, symbol, trailing,
+    BLUE, LiveSwitch, busy_header, embedded, more, pane_form, signal, spinner, symbol, trailing,
     unavailable,
 };
 use crate::localize::tr;
@@ -65,6 +65,9 @@ pub fn pane(nm: Live<Nm>) -> Pane {
         )
         .section(Section::new().header(Advanced { nm }));
     Pane::new("wifi", tr!("wifi"), Symbol::Wifi, BLUE, form)
+        .topic(tr!("known-network"))
+        .topic(tr!("other-networks"))
+        .topic(tr!("advanced"))
 }
 
 #[derive(PartialEq)]
@@ -203,7 +206,7 @@ impl Component for Networks {
                 items.push(MenuItem::action("forget", tr!("forget-network")));
             }
             let (network, device, choose) = (network.clone(), device.clone(), choose.clone());
-            MenuButton::system_image(tr!("more"), Symbol::EllipsisCircle, items)
+            more(items)
                 .on_activate(move |id: String| match id.as_str() {
                     "disconnect" => {
                         let device = device.clone();
@@ -229,18 +232,19 @@ impl Component for Networks {
                 children.push(spinner(tr!("joining")).into_element());
             }
             if network.locked {
-                children.push(symbol(Symbol::Lock).into_element());
+                children.push(symbol(Symbol::LockFill).into_element());
             }
             children.push(signal(network.bars).into_element());
             children.push(menu(network));
             trailing(children)
         };
-        let blank = || {
+        let slot = |checked: bool| {
             rect()
-                .width(Size::px(SUBHEADLINE.size as f32))
+                .width(Size::px(SETTINGS.form_check_slot))
+                .main_align(Alignment::End)
+                .maybe_child(checked.then(|| symbol(Symbol::Checkmark)))
                 .into_element()
         };
-        let checkmark = || symbol(Symbol::Checkmark).into_element();
 
         let mut card = Section::new().row(
             Row::new(tr!("wifi"))
@@ -265,7 +269,7 @@ impl Component for Networks {
             };
             let mut children = Vec::new();
             if current.network.locked {
-                children.push(symbol(Symbol::Lock).into_element());
+                children.push(symbol(Symbol::LockFill).into_element());
             }
             children.push(signal(current.network.bars).into_element());
             children.push(
@@ -294,7 +298,7 @@ impl Component for Networks {
                         let current = network.profile == current_profile;
                         section.row(
                             Row::new(network.name.clone())
-                                .icon(if current { checkmark() } else { blank() })
+                                .icon(slot(current))
                                 .control(accessories(network)),
                         )
                     },
@@ -315,7 +319,7 @@ impl Component for Networks {
                     let picked = network.clone();
                     section.row(
                         Row::new(network.name.clone())
-                            .icon(blank())
+                            .icon(slot(false))
                             .hover_control(
                                 Button::new(tr!("connect")).on_press(move |_| pick(picked.clone())),
                             )
@@ -515,18 +519,14 @@ impl Component for Advanced {
                 let rows = known.iter().map(|known| {
                     let profile = known.profile.clone();
                     Row::new(known.name.clone()).control(
-                        MenuButton::system_image(
-                            tr!("more"),
-                            Symbol::EllipsisCircle,
-                            vec![MenuItem::action("forget", tr!("remove-from-list"))],
-                        )
-                        .on_activate(move |_: String| {
-                            let profile = profile.clone();
-                            run(
-                                move |bus| nm::forget(bus, profile.as_str()),
-                                report("Wi-Fi forget"),
-                            );
-                        }),
+                        more(vec![MenuItem::action("forget", tr!("remove-from-list"))])
+                            .on_activate(move |_: String| {
+                                let profile = profile.clone();
+                                run(
+                                    move |bus| nm::forget(bus, profile.as_str()),
+                                    report("Wi-Fi forget"),
+                                );
+                            }),
                     )
                 });
                 VStack::new()

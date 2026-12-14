@@ -84,6 +84,26 @@ fn tiled_frame(
     }
 }
 
+fn filled_frame(
+    free: Rectangle<i32, Logical>,
+    frame: Rectangle<i32, Logical>,
+    fixed_width: bool,
+) -> Rectangle<i32, Logical> {
+    let area = tiled_frame(free, frame.size, Tile::Fill);
+    match fixed_width {
+        true => Rectangle::new(
+            (frame.loc.x, area.loc.y).into(),
+            (frame.size.w, area.size.h).into(),
+        ),
+        false => area,
+    }
+}
+
+fn fixed_width(window: &Window) -> bool {
+    let (min, max) = size_limits(window);
+    min.w > 0 && min.w == max.w
+}
+
 fn within_limits(
     size: Size<i32, Logical>,
     min: Size<i32, Logical>,
@@ -148,7 +168,10 @@ impl State {
         let Some(free) = self.work_area() else {
             return;
         };
-        let target = tiled_frame(free, frame.size, tile);
+        let target = match tile {
+            Tile::Fill => filled_frame(free, frame, fixed_width(window)),
+            tile => tiled_frame(free, frame.size, tile),
+        };
         if !fits(window, window.client_size(target.size)) {
             return;
         }
@@ -183,7 +206,7 @@ impl State {
         let filled = self.work_area().is_some_and(|free| {
             let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
             saved.is_some_and(|(_, tile)| tile == Tile::Fill)
-                && tiled_frame(free, frame.size, Tile::Fill).loc == frame.loc
+                && filled_frame(free, frame, fixed_width(window)).loc == frame.loc
         });
         if filled {
             self.restore_window(window);
@@ -286,6 +309,17 @@ mod tests {
         assert_eq!(half(Tile::TopRight), crossing(Tile::Right, Tile::Top));
         assert_eq!(half(Tile::BottomLeft), crossing(Tile::Left, Tile::Bottom));
         assert_eq!(half(Tile::BottomRight), crossing(Tile::Right, Tile::Bottom));
+    }
+
+    #[test]
+    fn a_fixed_width_window_fills_only_the_height_and_keeps_its_column() {
+        let free = display();
+        let frame = Rectangle::new((300, 200).into(), window());
+        let zoomed = filled_frame(free, frame, true);
+        let filled = tiled_frame(free, window(), Tile::Fill);
+        assert_eq!(zoomed.loc, (300, filled.loc.y).into());
+        assert_eq!(zoomed.size, (500, filled.size.h).into());
+        assert_eq!(filled_frame(free, frame, false), filled);
     }
 
     #[test]

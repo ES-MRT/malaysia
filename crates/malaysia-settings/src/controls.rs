@@ -1,13 +1,17 @@
 use std::borrow::Cow;
 
+use bk::buttons::MenuButton;
+use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
-use ctdesign::{PROGRESS, Rgba, SYSTEM_COLORS};
+use ctdesign::{PROGRESS, Rgba, SETTINGS};
 
-pub const ORANGE: Rgba = SYSTEM_COLORS[SystemColor::Orange as usize];
-pub const GREEN: Rgba = SYSTEM_COLORS[SystemColor::Green as usize];
-pub const BLUE: Rgba = SYSTEM_COLORS[SystemColor::Blue as usize];
-pub const GRAY: Rgba = SYSTEM_COLORS[SystemColor::Gray as usize];
+use crate::localize::tr;
+
+pub const ORANGE: Rgba = SETTINGS.tile_orange;
+pub const GREEN: Rgba = SETTINGS.tile_green;
+pub const BLUE: Rgba = SETTINGS.tile_blue;
+pub const GRAY: Rgba = SETTINGS.tile_gray;
 
 const SIGNAL: [&[u8]; 3] = [
     include_bytes!("symbols/wifi-1.svg"),
@@ -60,6 +64,16 @@ pub fn pane_form(view: impl IntoElement) -> Form {
 
 pub fn symbol(glyph: Symbol) -> Image {
     Image::system(glyph).font(BODY)
+}
+
+pub fn more(items: Vec<MenuItem>) -> MenuButton {
+    MenuButton::system_image(tr!("more"), Symbol::EllipsisCircle, items).style(|style| {
+        MenuButtonStyle {
+            height: SETTINGS.form_more,
+            icon_size: SETTINGS.form_more,
+            ..style
+        }
+    })
 }
 
 pub fn signal(bars: u8) -> Image {

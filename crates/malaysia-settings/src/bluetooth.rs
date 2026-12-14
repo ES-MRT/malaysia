@@ -1,6 +1,7 @@
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
+use ctdesign::SETTINGS;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::bluez::{self, Bluetooth, Device};
@@ -18,6 +19,8 @@ pub fn pane(bluetooth: Live<Bluetooth>) -> Pane {
         BLUE,
         pane_form(Devices { bluetooth }),
     )
+    .topic(tr!("my-devices"))
+    .topic(tr!("nearby-devices"))
 }
 
 const ICONS: [(&str, Symbol); 5] = [
@@ -117,6 +120,11 @@ impl Component for Devices {
                                 .detail(status)
                                 .control(
                                     IconButton::new(Symbol::InfoCircle, tr!("device-details"))
+                                        .style(|style| IconButtonStyle {
+                                            size: (SETTINGS.form_more, SETTINGS.form_more),
+                                            icon_size: SETTINGS.form_more,
+                                            ..style
+                                        })
                                         .on_press(move |_| {
                                             shown.set(Some(picked.clone()));
                                             showing.set(true);

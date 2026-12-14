@@ -8,7 +8,9 @@ use bk::views::feedback::Alert;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::bus::{Feed, Live, report, run};
-use crate::controls::{BLUE, GRAY, GREEN, LiveSwitch, ORANGE, embedded, pane_form, unavailable};
+use crate::controls::{
+    BLUE, GRAY, GREEN, LiveSwitch, ORANGE, embedded, more, pane_form, unavailable,
+};
 use crate::localize::tr;
 use crate::nm::{self, Link, Nm, Service};
 use crate::wifi::details_form;
@@ -23,10 +25,14 @@ pub fn network_pane(nm: Live<Nm>) -> Pane {
         BLUE,
         pane_form(Services { nm }),
     )
+    .topic(tr!("wifi"))
+    .topic(tr!("firewall"))
+    .topic(tr!("other-services"))
+    .topic(tr!("ethernet"))
 }
 
 pub fn vpn_pane(nm: Live<Nm>) -> Pane {
-    Pane::new("vpn", tr!("vpn"), Symbol::Vpn, BLUE, pane_form(Vpns { nm }))
+    Pane::new("vpn", tr!("vpn"), Symbol::Vpn, BLUE, pane_form(Vpns { nm })).topic(tr!("add-vpn"))
 }
 
 fn status(link: Link) -> (SystemColor, &'static str) {
@@ -228,15 +234,11 @@ impl Component for Vpns {
                                 }),
                             })
                             .child(
-                                MenuButton::system_image(
-                                    tr!("more"),
-                                    Symbol::EllipsisCircle,
-                                    vec![MenuItem::action("remove", tr!("remove-vpn"))],
-                                )
-                                .on_activate(move |_: String| {
-                                    removing.set(Some(removed.clone()));
-                                    confirming.set(true);
-                                }),
+                                more(vec![MenuItem::action("remove", tr!("remove-vpn"))])
+                                    .on_activate(move |_: String| {
+                                        removing.set(Some(removed.clone()));
+                                        confirming.set(true);
+                                    }),
                             ),
                     ),
                 )
