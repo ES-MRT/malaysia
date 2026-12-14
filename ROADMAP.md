@@ -200,6 +200,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   motion is not measured. The keys again, a focused window,
   a Space switch or Expansion bring them back; a click on the desktop does
   not.
+- Ctrl+F3 gives the keyboard to the Dock, macOS's Control+F3, once the Dock
+  asks for it on demand; the Dock does not yet.
 - Super+Space opens Haibara over Expansion, as Spotlight opens over Mission
   Control. While Haibara holds the keyboard, Expansion's keys go to it, and
   opening Expansion leaves the keyboard with it.

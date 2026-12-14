@@ -53,6 +53,7 @@ enum KeyAction {
     CancelPick,
     ToggleSearch,
     RevealDesktop,
+    FocusDock,
 }
 
 fn key_action(
@@ -91,6 +92,7 @@ fn key_action(
         keysyms::KEY_XF86LaunchA if unmodified => Some(KeyAction::OpenExpansion),
         keysyms::KEY_XF86LaunchA if alt_only => Some(KeyAction::RevealDesktop),
         keysyms::KEY_F11 if super_only => Some(KeyAction::RevealDesktop),
+        keysyms::KEY_F3 if control_only => Some(KeyAction::FocusDock),
         keysyms::KEY_Down | keysyms::KEY_XF86LaunchA if control_only => {
             Some(KeyAction::OpenAppExpose)
         }
@@ -227,6 +229,7 @@ impl State {
                     }
                     Some(KeyAction::CancelPick) => self.finish_pick(false),
                     Some(KeyAction::RevealDesktop) => self.toggle_reveal(),
+                    Some(KeyAction::FocusDock) => self.focus_dock(),
                     Some(KeyAction::ToggleSearch) => _ = self.search.send(()),
                     None => {}
                 }
@@ -786,6 +789,10 @@ mod tests {
         assert_eq!(
             key_action(&ctrl, mission_control, 0, false),
             Some(KeyAction::OpenAppExpose)
+        );
+        assert_eq!(
+            key_action(&ctrl, Keysym::new(keysyms::KEY_F3), 0, false),
+            Some(KeyAction::FocusDock)
         );
     }
 

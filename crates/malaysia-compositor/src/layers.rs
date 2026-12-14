@@ -399,6 +399,17 @@ impl State {
             .map(|layer| layer.wl_surface().clone())
     }
 
+    pub fn focus_dock(&mut self) {
+        let dock = layer_map_for_output(&self.output)
+            .layers_on(Layer::Top)
+            .find(|layer| is_dock(layer) && layer.can_receive_keyboard_focus())
+            .map(|layer| layer.wl_surface().clone());
+        if let Some(dock) = dock {
+            let keyboard = self.seat.get_keyboard().unwrap();
+            keyboard.set_focus(self, Some(dock), SERIAL_COUNTER.next_serial());
+        }
+    }
+
     pub fn desktop_layer(&self) -> Option<WlSurface> {
         layer_map_for_output(&self.output)
             .layers_on(Layer::Bottom)
