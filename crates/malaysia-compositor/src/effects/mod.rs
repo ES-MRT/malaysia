@@ -273,11 +273,8 @@ fn stepped(length: i32) -> i32 {
 
 fn soft_fade(edge: Edge) -> [f32; 4] {
     let metrics = ctdesign::SCROLL_EDGE;
-    let length = (metrics.pocket_ramp + metrics.pocket_overrun) as f32;
-    let veil = [
-        metrics.pocket_veil_start as f32,
-        metrics.compositor_veil as f32,
-    ];
+    let length = metrics.pocket_ramp as f32;
+    let veil = [metrics.pocket_veil_start as f32, metrics.pocket_veil as f32];
     match edge {
         Edge::Bottom => [length, 0.0, veil[0], veil[1]],
         _ => [0.0, length, veil[0], veil[1]],

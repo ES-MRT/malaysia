@@ -63,6 +63,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
                 UniformName::new("rise", UniformType::_1f),
                 UniformName::new("edge", UniformType::_4f),
                 UniformName::new("fade", UniformType::_4f),
+                UniformName::new("fade_span", UniformType::_2f),
                 UniformName::new("channel_mix", UniformType::_4f),
                 UniformName::new("rim", UniformType::_3f),
                 UniformName::new("rim_rows", UniformType::_2f),
@@ -185,6 +186,11 @@ fn sampled(
             [frame_down.x as f32, frame_down.y as f32],
         ],
     )
+}
+
+fn fade_span(area: Rectangle<i32, Physical>, frame: Point<i32, Physical>) -> [f32; 2] {
+    let top = (area.loc.y - frame.y) as f32;
+    [top, top + area.size.h as f32]
 }
 
 fn texel(texture: &GlesTexture) -> [f32; 2] {
@@ -426,6 +432,7 @@ impl RenderElement<GlesRenderer> for Backdrop {
                         material.fade[3],
                     ],
                 ),
+                Uniform::new("fade_span", fade_span(self.area, self.shape.bounds.loc)),
                 Uniform::new("channel_mix", material.mix),
                 Uniform::new("rim", self.trim.rim),
                 Uniform::new("rim_rows", [scale, self.trim.glow_depth.max(1.0) * scale]),
@@ -437,5 +444,18 @@ impl RenderElement<GlesRenderer> for Backdrop {
                 Uniform::new("arrow_edge", self.shape.arrow.edge),
             ],
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_strip_fades_between_its_own_rows_wherever_it_lies_in_the_frame_that_clips_it() {
+        let window = Point::from((100, 40));
+        let band = Rectangle::new((100, 70).into(), (230, 52).into());
+        assert_eq!(fade_span(band, window), [30.0, 82.0]);
+        assert_eq!(fade_span(band, band.loc), [0.0, 52.0]);
     }
 }
