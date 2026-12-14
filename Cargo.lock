@@ -2206,9 +2206,11 @@ name = "malaysia-wallpaper"
 version = "0.1.0"
 dependencies = [
  "ctappearance",
+ "ctdesign",
  "ferricast-player",
  "image",
  "libheif-rs",
+ "malaysia-config",
  "smithay-client-toolkit 0.21.1",
  "tracing",
  "tracing-subscriber",

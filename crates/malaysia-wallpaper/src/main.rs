@@ -335,8 +335,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .insert(event_loop.handle())
         .map_err(|error| error.error)?;
     let (requests, received) = channel::channel();
-    let _portal =
+    let portal =
         portal::serve(requests).inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
+    if let Ok(connection) = &portal
+        && let Err(error) = portal::publish_appearance(connection.clone(), &event_loop.handle())
+    {
+        tracing::warn!(%error, "the appearance is not published");
+    }
     let portal_qh = qh.clone();
     event_loop
         .handle()

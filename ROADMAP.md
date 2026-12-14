@@ -339,7 +339,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sidebar would tone it too.
 - An automatic scheme changes at its hour only on the next file change (no
   timer). An invalid file falls back to defaults until the next valid save.
-  Nothing is published through `org.freedesktop.appearance` yet.
+  `org.freedesktop.appearance` is served by `malaysia-wallpaper`; while it is
+  not running, apps get gtk's values. Qt apps get no accent, and KDE apps
+  neither the scheme nor the accent (no `kdeglobals`).
 
 ### Layer shell, wallpaper and private globals
 
@@ -548,6 +550,9 @@ scale, on a rotated output, or in the NixOS machine check.
 - Wallpaper (steps 45, 46, 85): a decode error mid-video, a wallpaper client
   that resizes, more than one display.
 - Store (steps 41, 42): the light scheme over Expansion.
+- Appearance portal: seen live in the box with gnome-text-editor (libadwaita
+  1.10); not with a Qt or KDE app, `wallpaper_accent` or a custom
+  `accent_color`.
 - Search (step 90): the systemd user unit and its limits (the box has no
   systemd user session), the battery rule, a removable or Btrfs volume, a
   real Flatpak app (a bubblewrap root with `/.flatpak-info` was refused).

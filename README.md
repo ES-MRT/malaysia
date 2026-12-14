@@ -169,6 +169,7 @@ hand. A missing file or key takes its default.
 | `appearance.domain` | `color_scheme` | `light`, `dark`, `dark_tint` | `light` | live |
 | | `accent` | colour name | `blue` | live |
 | | `reduced_motion` | `true`, `false`: springs land at once | `false` | live |
+| | `contrast` | `true`, `false`: Increase Contrast | `false` | live |
 | | `reduce_transparency` | `true`, `false` | `true` | live |
 | | `wallpaper_tinting` | `true`, `false` | `false` | live |
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` | live |
@@ -265,6 +266,21 @@ The portal backend is `org.freedesktop.impl.portal.Wallpaper`, named
 `malaysia.portal` and `malaysia-portals.conf`, which keeps gtk for every
 other portal. The first request shows the portal's access dialog, which needs
 `xdg-permission-store` and the gtk Access backend.
+
+The same backend serves `org.freedesktop.impl.portal.Settings` with only
+`org.freedesktop.appearance`, read from `appearance.domain`: `color-scheme`
+(1 for `dark` and `dark_tint`, 2 for `light`), `accent-color` (the accent's
+control colour from `ctdesign` in the current scheme, or out of range, which
+means unset, when no accent is chosen), `contrast` and `reduced-motion`. It
+emits `SettingChanged` when the file changes. `malaysia-portals.conf` lists
+`malaysia;gtk` for Settings: xdg-desktop-portal merges both and the first one
+wins a shared key, so gtk keeps serving the `org.gnome.*` keys. With
+`XDG_DESKTOP_PORTAL_DIR` set, xdg-desktop-portal reads `malaysia-portals.conf`
+from that folder. GTK 4 and libadwaita apps follow the scheme and the accent
+live. Qt 6.5 and later read only `color-scheme` from the portal, and only with
+`QT_QPA_PLATFORMTHEME=xdgdesktopportal`, since Qt has no `malaysia` theme; Qt
+6.10 adds `contrast`, and no Qt reads `accent-color`. KDE apps take their
+colours from `kdeglobals`, which Malaysia does not write.
 
 The compositor serves `org.freedesktop.impl.portal.Screenshot` `PickColor` as
 `org.freedesktop.impl.portal.desktop.malaysia.compositor`
