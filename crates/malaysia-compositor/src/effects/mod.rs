@@ -64,7 +64,7 @@ pub struct Placement {
     pub expansion: f64,
     pub ringed: bool,
     pub title: Option<Title>,
-    pub square: bool,
+    pub roundness: f32,
 }
 
 pub enum Title {
@@ -467,7 +467,7 @@ impl Effects {
             expansion,
             ringed,
             title,
-            square,
+            roundness,
         } = placement;
         if geometry.size.w <= 0
             || geometry.size.h <= 0
@@ -507,11 +507,8 @@ impl Effects {
         bounds.size = bounds.size.to_f64().upscale(expansion).to_i32_round();
         let sheet = sheet_parent(window).is_some();
         let panel = sheet.then(|| panel_effect(window)).flatten();
-        let radius = match (square, panel) {
-            (true, _) => 0.0,
-            (false, Some(panel)) => panel.radius as f32,
-            _ => corner_radius(surface),
-        };
+        let radius =
+            panel.map_or_else(|| corner_radius(surface), |panel| panel.radius as f32) * roundness;
         let shape = self.shape(bounds, radius * (scale * expansion) as f32);
         let width = pixels(f64::from(ctdesign::FRAME_LINE_WIDTH), scale);
         let window_shadow = match (panel.and_then(|panel| panel.kind), sheet, main) {
@@ -578,7 +575,7 @@ impl Effects {
                 self.lines.clone(),
             )));
         }
-        if !square {
+        if roundness > 0.0 {
             let mut lines = Lines::new(
                 drawn.lines.clone(),
                 drawn.commit,
@@ -587,7 +584,7 @@ impl Effects {
                 Lining::plain(outline, inner_line),
                 self.lines.clone(),
             );
-            lines.opacity = opacity;
+            lines.opacity = opacity * roundness;
             frame.push(Element::Lines(lines));
         }
         let cut = Cut {
@@ -602,7 +599,7 @@ impl Effects {
         };
         self.push_bar(renderer, window, location, &cut, scale, frame);
         self.push_tree(renderer, surface, location, &cut, scale, frame);
-        if square {
+        if roundness <= 0.0 {
             return;
         }
         let shadow_scale = scale * expansion;
@@ -615,7 +612,7 @@ impl Effects {
             ctdesign::WINDOW_SHADOW_SPREAD * shadow_scale as f32,
             self.shadow.clone(),
         );
-        shadow.opacity *= opacity;
+        shadow.opacity *= opacity * roundness;
         frame.push(Element::Shadow(shadow));
     }
 

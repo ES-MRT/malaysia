@@ -30,13 +30,18 @@ const TILED: [ToplevelState; 4] = [
 pub struct Growth {
     pub window: Window,
     from: Rectangle<f64, Logical>,
-    progress: Spring,
+    pub progress: Spring,
 }
 
 impl Growth {
     pub fn drawn(&self, to: Rectangle<f64, Logical>) -> Rectangle<f64, Logical> {
         mixed(self.from, to, self.progress.value)
     }
+}
+
+pub fn roundness(full_screen: bool, grown: Option<f64>) -> f32 {
+    let grown = grown.map_or(1.0, |grown| grown.clamp(0.0, 1.0)) as f32;
+    if full_screen { 1.0 - grown } else { grown }
 }
 
 fn mixed(
@@ -830,6 +835,17 @@ mod tests {
     use super::*;
 
     const ROW: [bool; 5] = [true, false, true, false, false];
+
+    #[test]
+    fn corners_round_off_with_the_growth_into_full_screen_and_back_and_snap_without_one() {
+        assert_eq!(roundness(true, None), 0.0);
+        assert_eq!(roundness(false, None), 1.0);
+        assert_eq!(roundness(true, Some(0.0)), 1.0);
+        assert_eq!(roundness(true, Some(0.25)), 0.75);
+        assert_eq!(roundness(true, Some(1.02)), 0.0);
+        assert_eq!(roundness(false, Some(0.0)), 0.0);
+        assert_eq!(roundness(false, Some(0.75)), 0.75);
+    }
 
     #[test]
     fn a_growing_window_covers_the_rectangle_mixed_between_its_ends_keeping_its_aspect() {

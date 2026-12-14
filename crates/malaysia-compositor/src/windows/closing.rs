@@ -134,7 +134,7 @@ impl State {
             expansion: 1.0,
             ringed: false,
             title: None,
-            square: false,
+            roundness: 1.0,
         };
         effects.push_window(
             renderer,

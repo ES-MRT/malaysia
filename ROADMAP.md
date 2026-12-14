@@ -158,8 +158,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Expansion or on a layout without a Latin f. A browser hides its toolbar too,
   as Wayland has one full-screen state.
 - The transition scales the client's new buffer, with no snapshot of the old
-  one, no cross-fade and no old title bar. All edges follow one spring; macOS's
-  left and top edges lead, and its slide back is near a 380 ms bezier. Leaving
+  one, no cross-fade and no old title bar. All edges follow one spring, and
+  the corners, edge lines and shadow fade with it, square on the frame the
+  window fills the display and back; macOS's left and top edges lead, and its slide back is near a 380 ms bezier. Leaving
   starts from the whole display. Only the current entry animates, and
   Ctrl+arrow during the slide back removes the black place at once.
 - A window of the same app opened over a full-screen Space stays there; another
