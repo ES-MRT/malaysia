@@ -378,8 +378,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its menu bar when the Registrar exists. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The open title's
   highlight is not drawn. The system
-  symbol is a stand-in. The system menu has no System Settings… or Force
-  Quit… until those return, no Clear Menu, and Lock Screen and Log Out have no
+  symbol is a stand-in. The system menu has no Force
+  Quit… until it returns, no Clear Menu, and Lock Screen and Log Out have no
   global ⌃⌘Q and ⇧⌘Q. Lock Screen asks logind, and no locker answers its
   `Lock` signal yet. Restart, Shut Down and Log Out do not ask apps to quit
   first, and their alert dims the screen, unlike macOS. About This
@@ -403,6 +403,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   nothing when Fushi has windows and none is focused (BarrierKit turns it into
   Activate).
 
+### System Settings
+
+- Panes: Wi‑Fi, Bluetooth, Network, VPN and Energy or Battery, with the local
+  account at the top; no Apple Account, Family, General or other panes yet.
+  Search lists pane and row titles in the sidebar, not the networks or
+  devices inside a pane.
+- Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,
+  and Ask to Join only stores its choice; nothing reads it yet.
+- Bluetooth: no PIN or passkey confirmation agent, so devices that ask for one
+  fail to pair.
+- Network: no per-service settings beyond the details sheet; the firewall row
+  only shows whether firewalld runs. VPN imports WireGuard and OpenVPN files
+  through `nmcli`.
+- Energy: Low Power Mode picks power-profiles-daemon's power-saver; no other
+  energy options, no battery history and no usage chart.
+- Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
+
 ### Search
 
 - Step 90 brought the search service, Haibara, the first phase of Malaysia's
@@ -418,7 +435,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Actions has no source and Clipboard no history, by design until opted in; the
   file icons come from a short extension table, not the MIME database; the
   last row hands Fushi a `.savedSearch` that Fushi only selects; Malaysia has
-  no Settings app, so no settings panes appear; no GNOME `SearchProvider2` or
+  no settings panes from System Settings; no GNOME `SearchProvider2` or
   KDE `krunner1` results, actions, clipboard history, quick keys or network
   results.
 - Contents are matched word by word: a pattern with a space, such as a

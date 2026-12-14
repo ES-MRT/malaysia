@@ -14,6 +14,7 @@ use crate::power::{self, Allowed, Power};
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const RECENTS_SHOWN: usize = 10;
 const ABOUT: &str = "about-this-computer";
+const SETTINGS: &str = "org.malaysia.Settings";
 const NOW: &str = "now:";
 const APP: &str = "app:";
 const FILE: &str = "file:";
@@ -36,6 +37,8 @@ pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
     };
     let mut items = vec![
         MenuItem::action(ABOUT, tr!("about")),
+        MenuItem::Separator,
+        MenuItem::action(format!("{APP}{SETTINGS}"), tr!("system-settings")),
         MenuItem::Separator,
         MenuItem::submenu(tr!("recent-items"), recent_items()),
         MenuItem::Separator,

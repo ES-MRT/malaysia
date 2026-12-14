@@ -1,6 +1,6 @@
 use std::io;
 
-use ctappearance::{config_dir, lenient, replace_file};
+use ctappearance::lenient;
 use serde::{Deserialize, Deserializer};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -152,14 +152,7 @@ impl Dock {
     }
 
     pub fn store(key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
-        let path = config_dir().join("dock.domain");
-        let mut table: toml::Table = match std::fs::read_to_string(&path) {
-            Ok(text) => text.parse().map_err(io::Error::other)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
-            Err(error) => return Err(error),
-        };
-        table.insert(key.to_owned(), value.into());
-        replace_file(&path, table.to_string().as_bytes(), 0o644)
+        crate::store("dock", key, value)
     }
 }
 

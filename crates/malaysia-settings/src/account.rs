@@ -1,0 +1,41 @@
+use std::os::unix::fs::MetadataExt;
+
+#[derive(Clone)]
+pub struct Account {
+    pub name: String,
+    pub initials: String,
+}
+
+impl Account {
+    pub fn read() -> Self {
+        let uid = std::fs::metadata("/proc/self").map(|own| own.uid()).ok();
+        let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+        let name = uid
+            .and_then(|uid| full_name(&passwd, uid))
+            .unwrap_or_else(|| std::env::var("USER").unwrap_or_default());
+        Self {
+            initials: initials(&name),
+            name,
+        }
+    }
+}
+
+fn full_name(passwd: &str, uid: u32) -> Option<String> {
+    passwd.lines().find_map(|line| {
+        let fields: Vec<&str> = line.split(':').collect();
+        let gecos = fields.get(4)?.split(',').next()?;
+        let login = fields.first()?;
+        (fields.get(2)?.parse() == Ok(uid)).then(|| match gecos.trim() {
+            "" => (*login).to_owned(),
+            gecos => gecos.to_owned(),
+        })
+    })
+}
+
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .filter_map(|word| word.chars().find(|letter| letter.is_alphanumeric()))
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
+}

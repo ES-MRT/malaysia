@@ -1,0 +1,221 @@
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use bk::prelude::*;
+use futures_channel::mpsc::{UnboundedSender, unbounded};
+use futures_util::future::{Either, select};
+use futures_util::{FutureExt, StreamExt};
+use zbus::blocking::Connection;
+use zbus::fdo::DBusProxy;
+use zbus::message::Type;
+use zbus::names::BusName;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::{MatchRule, Message, MessageStream};
+
+pub type Properties = HashMap<String, OwnedValue>;
+pub type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
+
+const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const SETTLE: Duration = Duration::from_millis(120);
+
+#[derive(Clone, PartialEq)]
+pub enum Feed<T> {
+    Loading,
+    Missing,
+    Ready(T),
+}
+
+#[derive(PartialEq)]
+pub struct Live<T: 'static> {
+    pub feed: State<Feed<T>>,
+    started: State<bool>,
+}
+
+impl<T> Clone for Live<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Live<T> {}
+
+pub fn use_live<T: 'static>() -> Live<T> {
+    Live {
+        feed: use_state(|| Feed::Loading),
+        started: use_state(|| false),
+    }
+}
+
+impl<T: Send + 'static> Live<T> {
+    pub fn start(mut self, follow: impl FnOnce(UnboundedSender<Feed<T>>) + Send + 'static) {
+        if *self.started.peek() {
+            return;
+        }
+        self.started.set(true);
+        let (sender, mut feeds) = unbounded();
+        std::thread::spawn(move || follow(sender));
+        let mut feed = self.feed;
+        spawn_in_window(async move {
+            while let Some(next) = feeds.next().await {
+                feed.set(next);
+            }
+        });
+    }
+}
+
+pub fn system() -> zbus::Result<Connection> {
+    static SYSTEM: OnceLock<Connection> = OnceLock::new();
+    if let Some(bus) = SYSTEM.get() {
+        return Ok(bus.clone());
+    }
+    let bus = Connection::system()?;
+    Ok(SYSTEM.get_or_init(|| bus).clone())
+}
+
+pub fn run<R: Send + 'static>(
+    job: impl FnOnce(&Connection) -> zbus::Result<R> + Send + 'static,
+    done: impl FnOnce(zbus::Result<R>) + 'static,
+) {
+    let (sender, result) = futures_channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(system().and_then(|bus| job(&bus)));
+    });
+    spawn_in_window(async move {
+        if let Ok(result) = result.await {
+            done(result);
+        }
+    });
+}
+
+pub fn report<R>(action: &'static str) -> impl FnOnce(zbus::Result<R>) {
+    move |result| {
+        if let Err(error) = result {
+            eprintln!("{action}: {error}");
+        }
+    }
+}
+
+pub fn follow<T>(
+    name: &'static str,
+    mut read: impl FnMut(&Connection, &[Message]) -> zbus::Result<T>,
+    sender: UnboundedSender<Feed<T>>,
+) {
+    let send = |feed| sender.unbounded_send(feed).is_ok();
+    let Ok(bus) = system() else {
+        send(Feed::Missing);
+        return;
+    };
+    async_io::block_on(async {
+        let Ok(dbus) = DBusProxy::new(bus.inner()).await else {
+            send(Feed::Missing);
+            return;
+        };
+        let Ok(mut owners) = dbus
+            .receive_name_owner_changed_with_args(&[(0, name)])
+            .await
+        else {
+            send(Feed::Missing);
+            return;
+        };
+        loop {
+            let watched = async {
+                let owner = owner(&dbus, name).await?;
+                let rule = MatchRule::builder()
+                    .msg_type(Type::Signal)
+                    .sender(owner)?
+                    .build();
+                let mut signals = MessageStream::for_match_rule(rule, bus.inner(), None).await?;
+                let mut batch = Vec::new();
+                loop {
+                    if !send(Feed::Ready(read(&bus, &batch)?)) {
+                        return Ok(());
+                    }
+                    batch.clear();
+                    match select(signals.next(), owners.next()).await {
+                        Either::Left((Some(Ok(message)), _)) => batch.push(message),
+                        _ => return Err(zbus::Error::InvalidReply),
+                    }
+                    async_io::Timer::after(SETTLE).await;
+                    while let Some(Some(Ok(message))) = signals.next().now_or_never() {
+                        batch.push(message);
+                    }
+                }
+            };
+            let result: zbus::Result<()> = watched.await;
+            if result.is_ok() || !send(Feed::Missing) {
+                return;
+            }
+            owners.next().await;
+        }
+    });
+}
+
+async fn owner(dbus: &DBusProxy<'_>, name: &'static str) -> zbus::Result<String> {
+    let bus_name = BusName::try_from(name)?;
+    if let Ok(owner) = dbus.get_name_owner(bus_name.clone()).await {
+        return Ok(owner.to_string());
+    }
+    dbus.start_service_by_name(name.try_into()?, 0).await?;
+    Ok(dbus.get_name_owner(bus_name).await?.to_string())
+}
+
+pub fn managed_objects(bus: &Connection, service: &str, path: &str) -> zbus::Result<Objects> {
+    bus.call_method(
+        Some(service),
+        path,
+        Some(OBJECT_MANAGER),
+        "GetManagedObjects",
+        &(),
+    )?
+    .body()
+    .deserialize()
+}
+
+pub fn properties(
+    bus: &Connection,
+    service: &str,
+    path: &str,
+    interface: &str,
+) -> zbus::Result<Properties> {
+    bus.call_method(
+        Some(service),
+        path,
+        Some(PROPERTIES),
+        "GetAll",
+        &(interface,),
+    )?
+    .body()
+    .deserialize()
+}
+
+pub fn set(
+    bus: &Connection,
+    service: &str,
+    path: &str,
+    interface: &str,
+    property: &str,
+    value: impl Into<zbus::zvariant::Value<'static>>,
+) -> zbus::Result<()> {
+    bus.call_method(
+        Some(service),
+        path,
+        Some(PROPERTIES),
+        "Set",
+        &(interface, property, value.into()),
+    )
+    .map(drop)
+}
+
+pub fn get<T: TryFrom<OwnedValue>>(properties: &Properties, key: &str) -> Option<T> {
+    properties.get(key)?.try_clone().ok()?.try_into().ok()
+}
+
+pub fn detach(job: impl FnOnce(&Connection) -> zbus::Result<()> + Send + 'static) {
+    std::thread::spawn(move || {
+        if let Err(error) = system().and_then(|bus| job(&bus)) {
+            eprintln!("{error}");
+        }
+    });
+}

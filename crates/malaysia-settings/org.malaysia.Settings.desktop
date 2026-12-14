@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=System Settings
+Name[es]=Configuración del Sistema
+Exec=malaysia-settings
+Icon=preferences-system
+Categories=Settings;System;
+OnlyShowIn=X-Malaysia;
