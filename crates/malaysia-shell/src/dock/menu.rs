@@ -676,6 +676,9 @@ const OPEN_FOLDER: &str = "open-folder";
 
 pub fn open_from_stack(folder: &Path, chosen: &Path) {
     let chosen = folder.join(chosen);
+    if let Some(app) = super::stack::launcher(&chosen) {
+        return app.open(&[]);
+    }
     match (chosen.is_dir(), DesktopApp::find(FUSHI)) {
         (true, Some(fushi)) => fushi.open(&[chosen]),
         (true, None) => {}

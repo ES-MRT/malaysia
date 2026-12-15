@@ -217,7 +217,7 @@ pub fn pile(icons: &[Bytes], size: f32) -> Element {
         .into()
 }
 
-fn launcher(path: &Path) -> Option<DesktopApp> {
+pub fn launcher(path: &Path) -> Option<DesktopApp> {
     path.extension()
         .filter(|extension| *extension == "desktop")
         .and_then(|_| DesktopApp::find(&path.file_stem()?.to_string_lossy()))
