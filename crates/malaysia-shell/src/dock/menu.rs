@@ -87,11 +87,15 @@ pub fn drop_files(landed: Landing, settings: &Settings) {
         .map_or(kept.len(), |(index, _)| index)
         .min(kept.len())
         .max(usize::from(kept.first().is_some_and(|id| id == FUSHI)));
-    let new: Vec<String> = apps
+    let mut new: Vec<String> = Vec::new();
+    for id in apps
         .iter()
         .filter_map(|path| path.file_stem()?.to_str().map(str::to_owned))
-        .filter(|id| !kept.contains(id) && DesktopApp::find(id).is_some())
-        .collect();
+    {
+        if !kept.contains(&id) && !new.contains(&id) && DesktopApp::find(&id).is_some() {
+            new.push(id);
+        }
+    }
     if new.is_empty() {
         return;
     }
