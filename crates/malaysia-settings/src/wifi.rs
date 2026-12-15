@@ -414,7 +414,8 @@ impl Component for Networks {
                         },
                         tr!("join"),
                         move |_| {
-                            let ssid = hidden_name.peek().as_bytes().to_vec();
+                            let name = hidden_name.peek().clone();
+                            let ssid = name.as_bytes().to_vec();
                             let secret = password.write().take();
                             password.write().reset();
                             hidden_name.set(String::new());
@@ -426,9 +427,17 @@ impl Component for Networks {
                                 profile: None,
                                 password: secret,
                             };
+                            let (mut joining, mut failed, mut failing) = (joining, failed, failing);
+                            joining.set(Some(request.ssid.clone()));
                             run(
                                 move |bus| nm::join(bus, request),
-                                report("hidden Wi-Fi join"),
+                                move |result| {
+                                    joining.set(None);
+                                    if !matches!(result, Ok(Joined::Connected)) {
+                                        failed.set(Some(name));
+                                        failing.set(true);
+                                    }
+                                },
                             );
                         },
                     ))
