@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -25,6 +26,13 @@ const ITEM_PATH: &str = "/StatusNotifierItem";
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const SETTLE: Duration = Duration::from_millis(120);
+const TEMPLATE_SUFFIXES: [&str; 2] = ["-symbolic", "-panel"];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Twin {
+    Wifi,
+    Bluetooth,
+}
 
 #[derive(Clone, PartialEq)]
 pub(super) struct TrayItem {
@@ -33,6 +41,7 @@ pub(super) struct TrayItem {
     pub(super) path: String,
     pub(super) title: String,
     pub(super) glyph: Glyph,
+    pub(super) twin: Option<Twin>,
     pub(super) menu_path: Option<String>,
     pub(super) menu: Vec<MenuItem>,
 }
@@ -222,6 +231,10 @@ async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<
         path: path.to_owned(),
         title: get(&properties, "Title").unwrap_or_default(),
         glyph: glyph(&properties).unwrap_or(Glyph::Symbol(Symbol::EllipsisCircle)),
+        twin: twin(
+            &get::<String>(&properties, "Id").unwrap_or_default(),
+            &get::<String>(&properties, "Category").unwrap_or_default(),
+        ),
         menu_path,
         menu,
     })
@@ -248,32 +261,58 @@ async fn menu(bus: &Connection, service: &str, path: &str) -> Vec<MenuItem> {
         .unwrap_or_default()
 }
 
+pub(super) fn twin(id: &str, category: &str) -> Option<Twin> {
+    if category != "SystemServices" && category != "Hardware" {
+        return None;
+    }
+    match id {
+        "nm-applet" => Some(Twin::Wifi),
+        "blueman" => Some(Twin::Bluetooth),
+        _ => None,
+    }
+}
+
 fn glyph(properties: &Properties) -> Option<Glyph> {
     let name: String = get(properties, "IconName").unwrap_or_default();
     let theme_path: String = get(properties, "IconThemePath").unwrap_or_default();
+    let own = |file: &str| {
+        ["svg", "png"]
+            .iter()
+            .map(|extension| Path::new(&theme_path).join(format!("{file}.{extension}")))
+            .find(|path| !theme_path.is_empty() && path.exists())
+    };
     let named = (!name.is_empty())
         .then(|| {
-            let own = ["svg", "png"]
-                .iter()
-                .map(|extension| {
-                    std::path::Path::new(&theme_path).join(format!("{name}.{extension}"))
-                })
-                .find(|path| !theme_path.is_empty() && path.exists());
-            own.or_else(|| themed_icon(&format!("{name}-symbolic")))
-                .or_else(|| themed_icon(&name))
+            icon_candidates(&name)
+                .into_iter()
+                .find_map(|file| own(&file).or_else(|| themed_icon(&file)))
         })
         .flatten()
         .and_then(|path| {
-            let symbolic = path
-                .file_stem()
-                .is_some_and(|stem| stem.to_string_lossy().ends_with("-symbolic"));
-            let mode = match symbolic {
+            let mode = match is_template(&path) {
                 true => TemplateRenderingMode::Template,
                 false => TemplateRenderingMode::Original,
             };
             Some(Glyph::Owned(std::fs::read(path).ok()?.into(), mode))
         });
     named.or_else(|| pixmap(properties))
+}
+
+fn icon_candidates(name: &str) -> Vec<String> {
+    TEMPLATE_SUFFIXES
+        .iter()
+        .map(|suffix| format!("{name}{suffix}"))
+        .chain([name.to_owned()])
+        .collect()
+}
+
+fn is_template(path: &Path) -> bool {
+    path.file_stem().is_some_and(|stem| {
+        let stem = stem.to_string_lossy();
+        TEMPLATE_SUFFIXES
+            .iter()
+            .any(|suffix| stem.ends_with(suffix))
+    })
 }
 
 fn pixmap(properties: &Properties) -> Option<Glyph> {
@@ -342,7 +381,30 @@ fn call<F: Future<Output = zbus::Result<()>> + Send>(
 
 #[cfg(test)]
 mod tests {
-    use super::register;
+    use std::path::Path;
+
+    use super::{Twin, icon_candidates, is_template, register, twin};
+
+    #[test]
+    fn a_tray_icon_takes_its_symbolic_then_panel_variant_before_the_coloured_one() {
+        assert_eq!(
+            icon_candidates("syncthing"),
+            ["syncthing-symbolic", "syncthing-panel", "syncthing"]
+        );
+        assert!(is_template(Path::new("/a/caffeine-cup-full-symbolic.svg")));
+        assert!(is_template(Path::new("/a/copyq-panel.png")));
+        assert!(!is_template(Path::new("/a/copyq.svg")));
+    }
+
+    #[test]
+    fn network_and_bluetooth_applets_twin_the_system_wifi_and_bluetooth_items_by_id_and_category() {
+        assert_eq!(twin("nm-applet", "SystemServices"), Some(Twin::Wifi));
+        assert_eq!(twin("nm-applet", "Hardware"), Some(Twin::Wifi));
+        assert_eq!(twin("blueman", "Hardware"), Some(Twin::Bluetooth));
+        assert_eq!(twin("nm-applet", "ApplicationStatus"), None);
+        assert_eq!(twin("copyq", "ApplicationStatus"), None);
+        assert_eq!(twin("syncthing", "SystemServices"), None);
+    }
 
     #[test]
     fn a_new_item_goes_left_of_older_ones_and_registering_again_keeps_its_place() {

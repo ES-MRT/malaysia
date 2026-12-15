@@ -392,6 +392,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Playing takes the menu's material and corner. A tray item that does not fit
   is hidden, with no way to reach it. Moving along the bar switches between
   status items only, not app menus.
+- Menu bar right side against macOS 27.2: the Mac's pitch is uneven (Now
+  Playing to Spotlight 32.5, Wi‑Fi to Now Playing 35) where Malaysia keeps 36,
+  so those two sit 4 to 5 px further left; the clock starts 1 px further from
+  Control Center; the open pill may be 1 px shorter (the Mac's read from a
+  scaled JPEG); there is no ⌘-drag to reorder items; tray apps with only a
+  coloured icon stay in colour; no light Mac bar was measured.
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), no scrolling of a list
   taller than the screen (at most 16 glass cards show), no action buttons,
@@ -626,8 +632,9 @@ scale, on a rotated output, or in the NixOS machine check.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, CopyQ, Syncthing Tray, KeePassXC,
-  caffeine-ng and nm-applet (their menus, a quit from a menu, the order and a
-  bar too narrow for them); not against the real services, a backlight, a
+  caffeine-ng and nm-applet (their menus, a quit from a menu, the order, a
+  bar too narrow for them, caffeine-ng's symbolic cup and nm-applet hidden
+  beside Wi‑Fi); blueman's twin rule by its Id only, not run; not against the real services, a backlight, a
   light wallpaper behind the bar or a tray app with no menu. BlueZ's mock does
   not report the connection a click asks for.
 - Dark tint borrows dark's Dock and bar values, not measured. The light Dock

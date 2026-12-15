@@ -7,8 +7,9 @@ use bk::platform::{
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
 use ctdesign::{
-    BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_ITEM_OPEN_HEIGHT,
-    MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba,
+    BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
+    MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TITLE_OPEN_OUTSET_X,
+    MENUBAR_TRAY_ICON, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -22,6 +23,7 @@ pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
 pub(super) enum Glyph {
     Symbol(Symbol),
     Svg(&'static [u8]),
+    Bar(&'static [u8]),
     Owned(Bytes, TemplateRenderingMode),
     Pixels(u32, u32, Bytes),
 }
@@ -30,11 +32,25 @@ impl Glyph {
     pub(super) fn image(&self, ink: Rgba, font: Font) -> Image {
         let image = match self {
             Glyph::Symbol(symbol) => Image::system(*symbol),
-            Glyph::Svg(svg) => Image::data(*svg).rendering_mode(TemplateRenderingMode::Template),
+            Glyph::Svg(svg) | Glyph::Bar(svg) => {
+                Image::data(*svg).rendering_mode(TemplateRenderingMode::Template)
+            }
             Glyph::Owned(bytes, mode) => Image::data(bytes.clone()).rendering_mode(*mode),
             Glyph::Pixels(width, height, pixels) => Image::rgba(*width, *height, pixels.clone()),
         };
-        image.font(font).color(ink)
+        let image = image.font(font).color(ink);
+        match self {
+            Glyph::Bar(_) => image.size(MENUBAR_STATUS_GLYPH),
+            _ => image,
+        }
+    }
+
+    fn in_bar(&self, ink: Rgba) -> Image {
+        let image = self.image(ink, BODY);
+        match self {
+            Glyph::Owned(..) | Glyph::Pixels(..) => image.size(MENUBAR_TRAY_ICON),
+            _ => image,
+        }
     }
 }
 
@@ -105,7 +121,7 @@ impl Component for StatusItem {
                     .width(Size::fill())
                     .height(Size::fill())
                     .center()
-                    .child(self.glyph.image(self.ink, BODY)),
+                    .child(self.glyph.in_bar(self.ink)),
             )
     }
 }

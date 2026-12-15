@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use bk::menu::pop_up_tracking;
-use bk::symbol::Symbol;
 use ctdesign::{MENUBAR_STATUS_ITEM_WIDTH, Rgba};
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
@@ -18,12 +17,15 @@ use super::now_playing::{self, NowPlaying};
 use super::sound::{self, Volume};
 use super::status::{Dismissed, Glyph, Opened, Opener, StatusItem, panel};
 use super::status_menu::{Row, StatusMenu, menu_size};
-use super::tray::{self, TrayItem};
+use super::tray::{self, TrayItem, Twin};
 use super::wifi;
 use crate::haibara;
 use crate::localize::tr;
 
-const CONTROL_CENTER: &[u8] = include_bytes!("symbols/control-center.svg");
+const BLUETOOTH: &[u8] = include_bytes!("symbols/bar-bluetooth.svg");
+const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
+const SPOTLIGHT: &[u8] = include_bytes!("symbols/bar-spotlight.svg");
+const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Extras {
@@ -87,9 +89,22 @@ impl Component for Extras {
         };
         let mut items = Vec::new();
         let mut trayed_shown = 0;
+        let wifi_shown = matches!(&*nm.feed.read(), Feed::Ready(shown) if shown.wifi.is_some());
+        let bluetooth_shown = matches!(
+            &*bluetooth.feed.read(),
+            Feed::Ready(shown) if shown.adapter.is_some()
+        );
         if let Feed::Ready(trayed) = &*trayed.feed.read() {
+            let trayed: Vec<&TrayItem> = trayed
+                .iter()
+                .filter(|tray_item| match tray_item.twin {
+                    Some(Twin::Wifi) => !wifi_shown,
+                    Some(Twin::Bluetooth) => !bluetooth_shown,
+                    None => true,
+                })
+                .collect();
             trayed_shown = trayed.len();
-            items.extend(trayed.iter().map(|tray_item| {
+            items.extend(trayed.into_iter().map(|tray_item| {
                 let shown = tray_item.clone();
                 let open = Callback::new(move |(area, dismissed): (Area, Dismissed)| {
                     if shown.menu.is_empty() {
@@ -117,7 +132,7 @@ impl Component for Extras {
         {
             items.push(item(
                 "bluetooth",
-                Glyph::Symbol(Symbol::Bluetooth),
+                Glyph::Bar(BLUETOOTH),
                 tr!("bluetooth"),
                 menu(move || match &*bluetooth.feed.read() {
                     Feed::Ready(shown) => super::bluetooth::rows(shown),
@@ -161,7 +176,7 @@ impl Component for Extras {
         if matches!(&*playing.feed.read(), Feed::Ready(_)) {
             items.push(item(
                 "now-playing",
-                Glyph::Symbol(Symbol::PlayCircle),
+                Glyph::Bar(NOW_PLAYING),
                 tr!("now-playing"),
                 Callback::new(move |(area, dismissed): (Area, Dismissed)| {
                     let content = AppComponent::new(NowPlaying {
@@ -187,7 +202,7 @@ impl Component for Extras {
         };
         items.push(item(
             "control-center",
-            Glyph::Svg(CONTROL_CENTER),
+            Glyph::Bar(CONTROL_CENTER),
             tr!("control-center"),
             Callback::new(move |(area, dismissed): (Area, Dismissed)| {
                 let backlight = control_center::backlight();
@@ -216,7 +231,7 @@ fn hidden_tray_items(room: f32, items: usize, trayed: usize) -> usize {
 fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
     StatusItem {
         id: "spotlight".to_owned(),
-        glyph: Glyph::Symbol(Symbol::MagnifyingGlass),
+        glyph: Glyph::Bar(SPOTLIGHT),
         alt: tr!("spotlight").to_owned(),
         ink,
         pill,

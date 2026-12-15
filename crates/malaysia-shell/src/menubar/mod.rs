@@ -23,12 +23,13 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use bk::menu::measure_text_weight;
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
 use ctdesign::{
-    BODY, HEADLINE, MENUBAR_HEIGHT, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X,
-    MENUBAR_TITLE_OPEN_OVER_DARK,
+    BODY, HEADLINE, MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_HEIGHT, MENUBAR_INSET_X,
+    MENUBAR_ITEM_PADDING_X, MENUBAR_TITLE_OPEN_OVER_DARK, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -93,7 +94,9 @@ impl App for Bar {
                 .unwrap_or((palette.text, solid_pill));
             (palette.bar, ink, pill)
         } else {
-            (palette.bar, palette.text, solid_pill)
+            let (ink, _) =
+                ink_over_wallpaper(Some(palette.bar.luma())).unwrap_or((palette.text, solid_pill));
+            (palette.bar, ink, solid_pill)
         };
         let choose = Callback::new(move |id: String| {
             if let Ok(id) = id.parse() {
@@ -159,9 +162,19 @@ impl App for Bar {
                     .a11y_role(AccessibilityRole::Button)
                     .padding(ITEM_PADDING)
                     .on_press(|_| _ = std::thread::spawn(toggle_notification_center))
-                    .child(text(time, BODY, ink)),
+                    .child(clock_face(time, ink)),
             )
     }
+}
+
+fn clock_face(time: String, ink: Rgba) -> impl IntoElement {
+    let weight = FontWeight::from(i32::from(BODY.weight));
+    let tracked = MENUBAR_CLOCK_TRACKING * time.chars().count() as f32;
+    let width = measure_text_weight(&time, BODY.size as f32, weight) + tracked;
+    rect()
+        .width(Size::px(width.ceil()))
+        .margin(Gaps::new(-MENUBAR_CLOCK_LIFT, 0.0, MENUBAR_CLOCK_LIFT, 0.0))
+        .child(text(time, BODY, ink).letter_spacing(MENUBAR_CLOCK_TRACKING))
 }
 
 fn toggle_notification_center() {

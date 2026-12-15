@@ -149,7 +149,7 @@ clock = { $weekday ->
         [10] oct
         [11] nov
        *[12] dic
-    }  { $hour }:{ $minute } { $evening ->
+    }  { $hour }:{ $minute } { $evening ->
         [yes] pm
        *[no] am
     }

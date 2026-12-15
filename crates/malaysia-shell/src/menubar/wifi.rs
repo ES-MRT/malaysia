@@ -7,26 +7,31 @@ use super::status::Glyph;
 use super::status_menu::{Row, Trailing};
 use crate::localize::tr;
 
-const BARS: [&[u8]; 4] = [
-    include_bytes!("symbols/wifi-0.svg"),
+const BARS: [&[u8]; 3] = [
     include_bytes!("../../../malaysia-settings/src/symbols/wifi-1.svg"),
     include_bytes!("../../../malaysia-settings/src/symbols/wifi-2.svg"),
     include_bytes!("../../../malaysia-settings/src/symbols/wifi-3.svg"),
 ];
-const OFF: &[u8] = include_bytes!("symbols/wifi-off.svg");
+const IN_BAR: [&[u8]; 4] = [
+    include_bytes!("symbols/bar-wifi-0.svg"),
+    include_bytes!("symbols/bar-wifi-1.svg"),
+    include_bytes!("symbols/bar-wifi-2.svg"),
+    include_bytes!("symbols/bar-wifi-3.svg"),
+];
+const OFF: &[u8] = include_bytes!("symbols/bar-wifi-off.svg");
 
 pub(super) fn glyph(nm: &Nm) -> Glyph {
     match (&nm.current, nm.wifi_enabled) {
-        (_, false) => Glyph::Svg(OFF),
+        (_, false) => Glyph::Bar(OFF),
         (Some(current), true) if current.link == Link::Connected => {
-            Glyph::Svg(BARS[usize::from(current.network.bars.min(3))])
+            Glyph::Bar(IN_BAR[usize::from(current.network.bars.min(3))])
         }
-        _ => Glyph::Svg(BARS[0]),
+        _ => Glyph::Bar(IN_BAR[0]),
     }
 }
 
 pub(super) fn bars(network: &Network) -> Glyph {
-    Glyph::Svg(BARS[usize::from(network.bars.clamp(1, 3))])
+    Glyph::Svg(BARS[usize::from(network.bars.clamp(1, 3)) - 1])
 }
 
 pub(super) fn rows(nm: &Nm, others_shown: State<bool>) -> Vec<Row> {
