@@ -113,6 +113,12 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, Title> for Runtime {
             }
             return;
         }
+        if !matches!(
+            event,
+            Event::AppId { .. } | Event::State { .. } | Event::Closed
+        ) {
+            return;
+        }
         update(rt, |toplevels| {
             let Some(index) = toplevels.iter().position(|known| known.handle == *handle) else {
                 return;
