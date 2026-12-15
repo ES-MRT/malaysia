@@ -60,6 +60,8 @@ struct Fonts {
     cache: SwashCache,
 }
 
+const KNOWN_LIMIT: usize = 256;
+
 struct AppNames {
     known: HashMap<String, String>,
     found: Receiver<(String, String)>,
@@ -126,11 +128,18 @@ fn set_text(label: &mut Label, text: &str) {
 impl AppNames {
     fn remember(&mut self, surface: &WlSurface) {
         self.known.extend(self.found.try_iter());
+        if self.known.len() > KNOWN_LIMIT {
+            self.known.retain(|id, name| id != name);
+        }
+        let titled = with_text(surface, app_id, |_| ()).is_none();
         with_text(surface, app_name, |id| {
             if self.known.contains_key(id) {
                 return;
             }
             self.known.insert(id.to_owned(), id.to_owned());
+            if titled {
+                return;
+            }
             let (id, finder, loaded) = (id.to_owned(), self.finder.clone(), self.loaded.clone());
             thread::spawn(move || {
                 if let Some(name) = display_name(&id)
