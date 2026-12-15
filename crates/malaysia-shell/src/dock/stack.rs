@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -53,6 +54,7 @@ pub struct Opened {
 }
 
 pub fn entries(folder: &Path, sort: StackSort) -> Vec<PathBuf> {
+    PICTURES.with_borrow_mut(HashMap::clear);
     let mut entries: Vec<(Metadata, PathBuf)> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
@@ -231,20 +233,46 @@ pub fn icon_bytes(path: &Path, pixels: u32) -> Option<Vec<u8>> {
         .or_else(|| std::fs::read(file_icon(path, path.is_dir())?).ok())
 }
 
-fn picture(path: &Path, size: f32, ink: ctdesign::Rgba) -> Element {
+#[derive(Clone)]
+enum Picture {
+    Document(Image),
+    Data(Bytes),
+    System(Symbol),
+}
+
+thread_local! {
+    static PICTURES: RefCell<HashMap<PathBuf, (u32, Picture)>> = RefCell::default();
+}
+
+fn read_picture(path: &Path, pixels: u32) -> Picture {
     if let Some(document) = launcher(path).and_then(|app| app.icon_document()) {
-        return Image::contents_of_file(document)
-            .size(size)
-            .app_icon()
-            .into();
+        return Picture::Document(Image::contents_of_file(document));
     }
-    let symbol = match path.is_dir() {
-        true => Symbol::Folder,
-        false => Symbol::Document,
-    };
-    match icon_bytes(path, (size * 2.0) as u32) {
-        Some(bytes) => Image::data(bytes).size(size).into(),
-        None => Image::system(symbol).size(size * 0.7).color(ink).into(),
+    match icon_bytes(path, pixels) {
+        Some(bytes) => Picture::Data(bytes.into()),
+        None if path.is_dir() => Picture::System(Symbol::Folder),
+        None => Picture::System(Symbol::Document),
+    }
+}
+
+fn picture(path: &Path, size: f32, ink: ctdesign::Rgba) -> Element {
+    let pixels = (size * 2.0) as u32;
+    let cached = PICTURES.with_borrow(|pictures| {
+        pictures
+            .get(path)
+            .filter(|(read, _)| *read == pixels)
+            .map(|(_, picture)| picture.clone())
+    });
+    let picture = cached.unwrap_or_else(|| {
+        let read = read_picture(path, pixels);
+        PICTURES
+            .with_borrow_mut(|pictures| pictures.insert(path.to_owned(), (pixels, read.clone())));
+        read
+    });
+    match picture {
+        Picture::Document(image) => image.size(size).app_icon().into(),
+        Picture::Data(bytes) => Image::data(bytes).size(size).into(),
+        Picture::System(symbol) => Image::system(symbol).size(size * 0.7).color(ink).into(),
     }
 }
 
