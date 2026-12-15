@@ -723,7 +723,9 @@ scale, on a rotated output, or in the NixOS machine check.
   for two minutes). The hidden Haibara drew no frames: before, its search
   field stayed mounted and focused and its caret blink redrew the whole
   screen-sized layer about 9 times a second (compositor 20 % CPU and 424
-  wakeups a second, now 0.1 % and 11). Not measured on DRM or a real GPU.
+  wakeups a second, now 0.1 % and 11). `blocking` is held at 1.6.2: its
+  1.7.0 keeps idle pool threads and wakes each twice a second (smol-rs/blocking
+  issue 83, fixed on master, not released). Not measured on DRM or a real GPU.
 
 ## macOS measurements
 
