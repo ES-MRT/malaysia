@@ -163,6 +163,7 @@ pub fn on_battery() -> bool {
 struct Keys {
     tokens: HashMap<Vec<u8>, u64>,
     keys: HashMap<u64, Vec<u8>>,
+    marked_paths: HashMap<u64, CString>,
     counts: [usize; 2],
 }
 
@@ -288,6 +289,7 @@ impl Shared {
             for key in events.ignored {
                 if let Some(token) = keys.tokens.remove(&tagged(key)) {
                     keys.keys.remove(&token);
+                    keys.marked_paths.remove(&token);
                     keys.counts[index] -= 1;
                 }
             }
@@ -323,18 +325,22 @@ impl Shared {
         marked = marked || mark(FAN_EVENTS);
         let key = marked.then(|| handle(path)).flatten();
         if marked && key.is_none() {
-            unsafe {
-                libc::fanotify_mark(
-                    fd,
-                    libc::FAN_MARK_REMOVE,
-                    FAN_EVENTS | libc::FAN_RENAME,
-                    libc::AT_FDCWD,
-                    path.as_ptr(),
-                )
-            };
+            unmark(source, path);
         }
         key
     }
+}
+
+fn unmark(source: &Source, path: &CString) {
+    unsafe {
+        libc::fanotify_mark(
+            source.fd.as_raw_fd(),
+            libc::FAN_MARK_REMOVE,
+            FAN_EVENTS | libc::FAN_RENAME,
+            libc::AT_FDCWD,
+            path.as_ptr(),
+        )
+    };
 }
 
 impl IndexWatch {
@@ -402,6 +408,9 @@ impl IndexWatch {
             if let Some(stale) = keys.keys.insert(token, key) {
                 keys.tokens.remove(&stale);
             }
+            if source.fanotify {
+                keys.marked_paths.insert(token, path);
+            }
             return true;
         }
         false
@@ -416,7 +425,9 @@ impl IndexWatch {
         let index = usize::from(key[0]);
         keys.counts[index] -= 1;
         let source = &self.shared.sources[index];
-        if !source.fanotify
+        if let Some(path) = keys.marked_paths.remove(&token) {
+            unmark(source, &path);
+        } else if !source.fanotify
             && let Ok(wd) = <[u8; 4]>::try_from(&key[1..])
         {
             unsafe { libc::inotify_rm_watch(source.fd.as_raw_fd(), i32::from_ne_bytes(wd)) };
