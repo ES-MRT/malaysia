@@ -3,7 +3,8 @@ use std::pin::pin;
 use std::ptr::NonNull;
 use std::task::{Context, Poll, Waker};
 
-use ferricast_player::{Color, RawFrame};
+use ferricast_core::{YuvColour, YuvMatrix};
+use ferricast_player::RawFrame;
 use libheif_rs::Plane;
 use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
@@ -15,7 +16,7 @@ pub enum Picture<'a> {
     Still(&'a Plane<&'a [u8]>),
     Video {
         frame: &'a RawFrame,
-        color: Option<Color>,
+        color: YuvColour,
     },
 }
 
@@ -232,7 +233,7 @@ fn source(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     picture: &Picture,
-) -> Result<(Source, Option<Color>), Box<dyn Error>> {
+) -> Result<(Source, Option<YuvColour>), Box<dyn Error>> {
     let (width, height) = match picture {
         Picture::Still(plane) => (plane.width, plane.height),
         Picture::Video { frame, .. } => (frame.width, frame.height),
@@ -251,11 +252,14 @@ fn source(
             write(queue, &still, plane.data, plane.stride as u32);
             (Source::Still(still), None)
         }
-        Picture::Video { frame, color } => (planes(device, frame), *color),
+        Picture::Video { frame, color } => (planes(device, frame), Some(*color)),
     })
 }
 
-fn write_color(queue: &wgpu::Queue, uniforms: &wgpu::Buffer, color: Option<Color>) {
+fn write_color(queue: &wgpu::Queue, uniforms: &wgpu::Buffer, color: Option<YuvColour>) {
+    let Some(color) = color else {
+        return;
+    };
     for (column, values) in (1..).zip(yuv_to_rgb(color)) {
         queue.write_buffer(
             uniforms,
@@ -272,7 +276,7 @@ fn ready<T>(future: impl Future<Output = T>) -> Option<T> {
     }
 }
 
-pub fn video_rgba(frame: &RawFrame, color: Option<Color>) -> (Vec<u8>, u32, u32) {
+pub fn video_rgba(frame: &RawFrame, color: YuvColour) -> (Vec<u8>, u32, u32) {
     let step = (frame.width.max(frame.height) / 256).max(1);
     let (stride, matrix) = (frame.stride as usize, yuv_to_rgb(color));
     let chroma = stride * frame.height as usize;
@@ -306,13 +310,13 @@ pub fn video_rgba(frame: &RawFrame, color: Option<Color>) -> (Vec<u8>, u32, u32)
     )
 }
 
-fn yuv_to_rgb(color: Option<Color>) -> [[f32; 4]; 3] {
-    let (kr, kb) = match color.map(|color| color.matrix_coefficients) {
-        Some(5 | 6) => (0.299, 0.114),
-        Some(9) => (0.2627, 0.0593),
-        _ => (0.2126, 0.0722),
+fn yuv_to_rgb(color: YuvColour) -> [[f32; 4]; 3] {
+    let (kr, kb) = match color.matrix {
+        YuvMatrix::Bt601 => (0.299, 0.114),
+        YuvMatrix::Bt709 => (0.2126, 0.0722),
+        YuvMatrix::Bt2020 => (0.2627, 0.0593),
     };
-    let (luma, chroma, black) = if color.is_some_and(|color| color.full_range) {
+    let (luma, chroma, black) = if color.range.is_full() {
         (1.0, 1.0, 0.0)
     } else {
         (255.0 / 219.0, 255.0 / 224.0, 16.0 / 255.0)
@@ -450,21 +454,22 @@ fn bind_group(
 
 #[cfg(test)]
 mod tests {
-    use ferricast_player::{Color, PixelFormat, RawFrame};
+    use ferricast_core::{ColourRange, Damage, YuvColour, YuvMatrix};
+    use ferricast_player::{PixelFormat, RawFrame};
 
     use super::{video_rgba, yuv_to_rgb};
 
-    fn rgb(color: Option<Color>, yuv: [f32; 3]) -> [f32; 3] {
+    fn rgb(color: YuvColour, yuv: [f32; 3]) -> [f32; 3] {
         yuv_to_rgb(color).map(|row| row[0] * yuv[0] + row[1] * yuv[1] + row[2] * yuv[2] + row[3])
     }
 
     #[test]
     fn full_range_grey_keeps_its_luma() {
-        let color = Color {
-            matrix_coefficients: 1,
-            full_range: true,
+        let color = YuvColour {
+            matrix: YuvMatrix::Bt709,
+            range: ColourRange::Full,
         };
-        let grey = rgb(Some(color), [0.4, 128.0 / 255.0, 128.0 / 255.0]);
+        let grey = rgb(color, [0.4, 128.0 / 255.0, 128.0 / 255.0]);
         assert!(grey.iter().all(|channel| (channel - 0.4).abs() < 1e-5));
     }
 
@@ -477,7 +482,13 @@ mod tests {
             format: PixelFormat::Nv12,
             data: vec![235, 235, 235, 235, 128, 128].into(),
             timestamp_us: 0,
+            colour: None,
+            hdr: None,
+            damage: Damage::Full,
         };
-        assert_eq!(video_rgba(&frame, None), (vec![255; 16], 2, 2));
+        assert_eq!(
+            video_rgba(&frame, YuvColour::guess(2)),
+            (vec![255; 16], 2, 2)
+        );
     }
 }

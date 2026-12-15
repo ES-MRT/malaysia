@@ -7,6 +7,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ferricast_core::YuvColour;
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
@@ -120,11 +121,11 @@ impl App {
         };
         let mut rewound = false;
         loop {
-            match video
-                .player
-                .next_frame()
-                .and_then(|frame| frame.map(|frame| frame.into_cpu()).transpose())
-            {
+            match video.player.next_frame().and_then(|frame| {
+                frame
+                    .map(|frame| frame.into_cpu().map_err(Into::into))
+                    .transpose()
+            }) {
                 Ok(Some(frame)) => {
                     if video.clock.wait_for(frame.timestamp_us) != Due::Late {
                         self.gpu.show(&frame);
@@ -297,7 +298,11 @@ fn open<T>(
     }
     let mut player = Player::open(path)?;
     let first = player.next_frame()?.ok_or("the video has no frame")?;
-    let color = player.video().color;
+    let video = player.video();
+    let height = video.height as usize;
+    let color = video
+        .colour
+        .map_or_else(|| YuvColour::guess(height), |colour| colour.yuv(height));
     let (frame, video) = match player.next_frame()? {
         Some(second) => {
             let clock = Clock::new(LATE_FRAME_LIMIT);

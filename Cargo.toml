@@ -20,7 +20,8 @@ cursetools = { path = "crates/cursetools" }
 malaysia-config = { path = "crates/malaysia-config" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
-ferricast-player = { git = "https://github.com/SergioRibera/ferricast", rev = "f1c10b45dec4248491b294e20cb29e7941d94984", default-features = false, features = ["vaapi"] }
+ferricast-core = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false }
+ferricast-player = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false, features = ["vaapi"] }
 libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
 sctk = { package = "smithay-client-toolkit", version = "0.21.1", default-features = false, features = ["calloop", "system"] }
 zbus = "5"
