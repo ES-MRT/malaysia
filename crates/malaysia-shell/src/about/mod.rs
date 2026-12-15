@@ -1,4 +1,6 @@
+mod app_info;
 mod computer;
+pub mod panel;
 
 use bk::WindowGlass;
 use bk::app::Launch;
@@ -41,7 +43,7 @@ fn close() {
     WindowControls::get().close();
 }
 
-fn closes(event: &KeyboardEventData) -> bool {
+pub(crate) fn closes(event: &KeyboardEventData) -> bool {
     let command = event.modifiers.intersects(Modifiers::ALT | Modifiers::META);
     match &event.key {
         Key::Named(NamedKey::Escape) => true,

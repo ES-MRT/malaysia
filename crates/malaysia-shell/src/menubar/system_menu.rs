@@ -185,7 +185,7 @@ pub(super) fn take_shortcuts() {
     });
 }
 
-fn open_shell(args: &[&str]) {
+pub(super) fn open_shell(args: &[&str]) {
     let opened = std::env::current_exe().and_then(|shell| Command::new(shell).args(args).spawn());
     match opened {
         Ok(mut opened) => _ = std::thread::spawn(move || opened.wait()),

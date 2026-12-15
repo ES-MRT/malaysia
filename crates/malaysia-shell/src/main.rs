@@ -31,6 +31,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Ok(haibara::run()?),
         },
         Some("about") => Ok(about::run()?),
+        Some("about-app") => match std::env::args().nth(2) {
+            Some(app) => Ok(about::panel::run(&app)?),
+            None => Err("usage: malaysia-shell about-app <app-id>".into()),
+        },
         Some("force-quit") => Ok(force_quit::run()?),
         Some("notifications") => Ok(notifications::run()?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
@@ -43,7 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|force-quit|power|tray-item".into(),
+            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|about-app|force-quit|power|tray-item".into(),
         ),
     }
 }

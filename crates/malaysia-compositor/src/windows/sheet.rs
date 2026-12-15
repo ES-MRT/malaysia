@@ -18,6 +18,7 @@ use crate::windows::frame::{Window, shown};
 use crate::windows::hide::app_id_of;
 
 const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
+const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct Presenting {
     started: Duration,
@@ -143,7 +144,8 @@ pub fn attached(window: &Window) -> bool {
 }
 
 pub fn system_window(window: &Window) -> bool {
-    app_id_of(window).is_some_and(|id| SYSTEM_WINDOWS.contains(&id.as_str()))
+    app_id_of(window)
+        .is_some_and(|id| SYSTEM_WINDOWS.contains(&id.as_str()) || id.starts_with(ABOUT_PANELS))
 }
 
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {

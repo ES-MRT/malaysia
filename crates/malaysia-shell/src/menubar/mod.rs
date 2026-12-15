@@ -47,14 +47,14 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::layer::{self, Followed, Strip};
-use app_menu::titled;
+use app_menu::{ABOUT_APP, titled};
 use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
 pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
-use system_menu::{choose_system, take_shortcuts, use_allowed, use_recent_apps};
+use system_menu::{choose_system, open_shell, take_shortcuts, use_allowed, use_recent_apps};
 use title::{Heading, Title, kept_titles};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
@@ -85,8 +85,8 @@ impl App for Bar {
         let current = shown.address == address.or_fushi();
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
         let menus = window::with_window_menu(match self.active_app(&names) {
-            Some(name) if address.service.is_empty() => titled(name, Vec::new()),
-            Some(name) if current => titled(name, shown.menus),
+            Some(app) if address.service.is_empty() => titled(app, Vec::new()),
+            Some(app) if current => titled(app, shown.menus),
             _ => shown.menus,
         });
         let arrange = self.1.clone();
@@ -111,6 +111,8 @@ impl App for Bar {
         let choose = Callback::new(move |id: String| {
             if let Ok(id) = id.parse() {
                 let _ = requests.unbounded_send(Request::Click(shown.address.clone(), id));
+            } else if let Some(app) = id.strip_prefix(ABOUT_APP) {
+                open_shell(&["about-app", app]);
             } else if let Some((arrange, layout)) = arrange.as_ref().zip(window::arrangement(&id)) {
                 arrange.arrange(layout);
             } else if id == "minimize"
