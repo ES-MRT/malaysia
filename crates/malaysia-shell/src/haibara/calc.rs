@@ -311,7 +311,10 @@ fn conversion(query: &str) -> Option<String> {
 }
 
 fn number(value: f64) -> String {
-    let rounded = (value * 1e6).round() / 1e6;
+    let rounded = match value * 1e6 {
+        scaled if scaled.is_finite() => scaled.round() / 1e6,
+        _ => value,
+    };
     let text = format!("{rounded:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     match text {
@@ -362,5 +365,10 @@ mod tests {
         assert_eq!(answer("1,5*2").as_deref(), Some("3"));
         assert_eq!(answer("1,000 km").as_deref(), Some("621.371192 mi"));
         assert_eq!(answer("1,2,3+1"), None);
+    }
+
+    #[test]
+    fn a_huge_finite_result_is_not_rounded_into_infinity() {
+        assert!(answer("10^303").is_some_and(|text| text.starts_with("1000")));
     }
 }
