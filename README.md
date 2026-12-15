@@ -170,6 +170,21 @@ opens Expansion by request and by a three-finger swipe on a virtual touchpad,
 adds a Desktop and goes to it. A second machine with a 1600x900 panel checks
 that the compositor picks scale 5/3.
 
+The menu bar's tray is tested with Malaysia's own StatusNotifierItem client,
+never with third-party apps: on the session bus of a running menu bar, run
+`cargo run -p malaysia-shell --example tray-item -- <case>`. The cases are
+`symbolic` (an `IconName` whose `-symbolic` and colour files are in its
+`IconThemePath`),
+`colour` (a colour SVG), `pixmap` (`IconPixmap` at 16 and 22 pixels),
+`no-menu` (only `Activate`, `SecondaryActivate`, `ContextMenu` and `Scroll`),
+`status` (`NewStatus` every 4 s through NeedsAttention, Passive and Active),
+`blink` (`NewIcon`, `NewTitle` and `NewToolTip` every 4 s) and `twin`
+(Category `Hardware`, Id `nm-applet`). All but `no-menu` serve a dbusmenu
+with an item, separators, a checkbox, a disabled item, a submenu and Quit,
+which ends the process. `--id`, `--title` and `--category` override them;
+several processes register as several items, in the order they start. The
+client prints each call it gets.
+
 ## Reference
 
 ### Configuration files

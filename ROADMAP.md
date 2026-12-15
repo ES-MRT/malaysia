@@ -635,12 +635,16 @@ scale, on a rotated output, or in the NixOS machine check.
   apps resolved light), with Reduce Transparency, or on DRM.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
-  a `pactl` stand-in and, in the tray, CopyQ, Syncthing Tray, KeePassXC,
-  caffeine-ng and nm-applet (their menus, a quit from a menu, the order, a
-  bar too narrow for them, caffeine-ng's symbolic cup and nm-applet hidden
-  beside Wi‑Fi); blueman's twin rule by its Id only, not run; not against the real services, a backlight, a
-  light wallpaper behind the bar or a tray app with no menu. BlueZ's mock does
-  not report the connection a click asks for.
+  a `pactl` stand-in and, in the tray, Malaysia's own `tray-item` client: the
+  order, 36-point spacing, template ink in dark and light beside a colour SVG
+  and a pixmap, both buttons, a menu with a checkbox, a disabled item and a
+  submenu, `Activate` of an item with no menu, `NewStatus`, `NewIcon`, a quit
+  from a menu or a signal, 19 items on a 1000-point bar, and `nm-applet` and
+  `blueman` twins hidden beside Wi‑Fi and Bluetooth. Not against the real
+  services, a backlight or a light wallpaper behind the bar. BlueZ's mock
+  does not report the connection a click asks for. The tray shows no tooltip,
+  draws NeedsAttention as Active and sends `Activate` for the right button
+  too.
 - Dark tint borrows dark's Dock and bar values, not measured. The light Dock
   reads #818184 where macOS gives #818181. The Dock's shadow, and whether
   macOS blurs under the plate, are not measured.
