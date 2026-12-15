@@ -1,8 +1,13 @@
+use std::collections::HashMap;
+
 use bk::menu::{MenuItem, pop_up_tracking};
 use bk::style::text;
 use bk::symbol::Image;
 use bk::theme::{color, resolved};
-use ctdesign::{BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba};
+use ctdesign::{
+    BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_ITEM_WIDTH,
+    MENUBAR_TITLE_OPEN_OUTSET_X, Rgba,
+};
 use freya_core::prelude::*;
 use torin::prelude::{Area, Position, Size};
 
@@ -88,5 +93,46 @@ impl Component for Title {
                     .center()
                     .child(heading),
             )
+    }
+}
+
+pub(super) fn kept_titles(
+    names: &[String],
+    widths: &HashMap<String, f32>,
+    (room, measured, measured_kept): &(f32, Vec<String>, usize),
+) -> usize {
+    let widths: Option<Vec<f32>> = names.iter().map(|name| widths.get(name).copied()).collect();
+    match widths {
+        Some(widths) if measured == names => {
+            let shown: f32 = widths.iter().take(*measured_kept).sum();
+            fitting_titles(&widths, room + shown - MENUBAR_STATUS_ITEM_WIDTH)
+        }
+        _ => names.len(),
+    }
+}
+
+fn fitting_titles(widths: &[f32], space: f32) -> usize {
+    let fitting = widths
+        .iter()
+        .scan(0.0, |taken, width| {
+            *taken += width;
+            Some(*taken)
+        })
+        .take_while(|taken| *taken <= space)
+        .count();
+    fitting.max(1).min(widths.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fitting_titles;
+
+    #[test]
+    fn trailing_menus_leave_first_and_the_app_menu_always_stays() {
+        let widths = [60.0, 50.0, 40.0];
+        assert_eq!(fitting_titles(&widths, f32::INFINITY), 3);
+        assert_eq!(fitting_titles(&widths, 149.0), 2);
+        assert_eq!(fitting_titles(&widths, 10.0), 1);
+        assert_eq!(fitting_titles(&[], 10.0), 0);
     }
 }

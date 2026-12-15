@@ -55,7 +55,7 @@ pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use system_menu::{choose_system, take_shortcuts, use_allowed, use_recent_apps};
-use title::{Heading, Title};
+use title::{Heading, Title, kept_titles};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
 
@@ -119,22 +119,38 @@ impl App for Bar {
                 toplevel.minimize();
             }
         });
-        let titles = menus.into_iter().enumerate().map(|(index, menu)| {
-            let face = if index == 0 { HEADLINE } else { BODY };
-            Title {
-                heading: Heading::Text(menu.title, face),
-                items: menu.items,
-                on_choose: choose.clone(),
-                ink,
-                pill,
-            }
-            .into_element()
-        });
+        let mut title_widths = use_state(HashMap::<String, f32>::new);
+        let mut room = use_state(|| (f32::INFINITY, Vec::<String>::new(), 0));
+        let names: Vec<String> = menus.iter().map(|menu| menu.title.clone()).collect();
+        let kept = kept_titles(&names, &title_widths.read(), &room.read());
+        let titles = menus
+            .into_iter()
+            .take(kept)
+            .enumerate()
+            .map(|(index, menu)| {
+                let face = if index == 0 { HEADLINE } else { BODY };
+                let name = menu.title.clone();
+                rect()
+                    .height(Size::fill())
+                    .on_sized(move |event: Event<SizedEventData>| {
+                        let width = event.area.width();
+                        if title_widths.peek().get(&name) != Some(&width) {
+                            title_widths.write().insert(name.clone(), width);
+                        }
+                    })
+                    .child(Title {
+                        heading: Heading::Text(menu.title, face),
+                        items: menu.items,
+                        on_choose: choose.clone(),
+                        ink,
+                        pill,
+                    })
+                    .into_element()
+            });
         let menu_bar = use_menu_bar();
         let time = clock::label(*clock.read(), &menu_bar.read());
         let allowed = *use_allowed().read();
         let opened = use_state(|| None);
-        let mut room = use_state(|| f32::INFINITY);
         rect()
             .a11y_role(AccessibilityRole::MenuBar)
             .width(Size::fill())
@@ -151,7 +167,12 @@ impl App for Bar {
                 ink,
                 pill,
             })
-            .children(titles)
+            .child(
+                rect()
+                    .height(Size::fill())
+                    .direction(Direction::Horizontal)
+                    .children(titles),
+            )
             .child(
                 rect()
                     .width(Size::flex(1.0))
@@ -159,14 +180,14 @@ impl App for Bar {
                     .direction(Direction::Horizontal)
                     .main_align(Alignment::End)
                     .on_sized(move |event: Event<SizedEventData>| {
-                        room.set_if_modified(event.area.size.width)
+                        room.set_if_modified((event.area.size.width, names.clone(), kept))
                     })
                     .child(Extras {
                         menu_bar,
                         opened,
                         ink,
                         pill,
-                        room: *room.read(),
+                        room: room.read().0,
                     }),
             )
             .child(

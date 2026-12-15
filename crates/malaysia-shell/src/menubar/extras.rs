@@ -108,7 +108,6 @@ impl Component for Extras {
         let bar = |svg: &'static [u8]| Some(Glyph::Bar(Bytes::from_static(svg)));
         let mut items = Vec::new();
         let mut widened = 0.0;
-        let mut trayed_shown = 0;
         let nm_ready = match &*nm.feed.read() {
             Feed::Ready(shown) => Some(shown.clone()),
             _ => None,
@@ -128,7 +127,6 @@ impl Component for Extras {
                     None => true,
                 })
                 .collect();
-            trayed_shown = trayed.len();
             items.extend(trayed.into_iter().map(|tray_item| {
                 let shown = tray_item.clone();
                 let open = Callback::new(move |(area, dismissed): (Area, Dismissed)| {
@@ -337,7 +335,7 @@ impl Component for Extras {
                 Some(panel(area, size, dismissed, content, true))
             }),
         ));
-        items.drain(..hidden_tray_items(room - widened, items.len(), trayed_shown));
+        items.drain(..hidden_items(room - widened, items.len()));
         rect()
             .height(Size::fill())
             .direction(Direction::Horizontal)
@@ -355,9 +353,9 @@ fn module(module: Module) -> Opener {
     })
 }
 
-fn hidden_tray_items(room: f32, items: usize, trayed: usize) -> usize {
+fn hidden_items(room: f32, items: usize) -> usize {
     let fitting = (room / MENUBAR_STATUS_ITEM_WIDTH).floor() as usize;
-    items.saturating_sub(fitting).min(trayed)
+    items.saturating_sub(fitting).min(items.saturating_sub(1))
 }
 
 fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
@@ -383,14 +381,15 @@ fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
 
 #[cfg(test)]
 mod tests {
-    use super::hidden_tray_items;
+    use super::hidden_items;
     use ctdesign::MENUBAR_STATUS_ITEM_WIDTH;
 
     #[test]
-    fn the_newest_tray_items_hide_first_and_system_items_never_hide() {
+    fn items_hide_from_the_left_and_control_center_never_hides() {
         let room = 5.5 * MENUBAR_STATUS_ITEM_WIDTH;
-        assert_eq!(hidden_tray_items(f32::INFINITY, 7, 3), 0);
-        assert_eq!(hidden_tray_items(room, 7, 3), 2);
-        assert_eq!(hidden_tray_items(room, 9, 3), 3);
+        assert_eq!(hidden_items(f32::INFINITY, 7), 0);
+        assert_eq!(hidden_items(room, 7), 2);
+        assert_eq!(hidden_items(room, 9), 4);
+        assert_eq!(hidden_items(0.0, 9), 8);
     }
 }

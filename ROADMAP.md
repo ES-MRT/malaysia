@@ -428,8 +428,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   cards as translucent wells whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
-  Playing takes the menu's material and corner. A tray item that does not fit
-  is hidden, with no way to reach it. Moving along the bar switches between
+  Playing takes the menu's material and corner. When the bar is short, app menus
+  that do not fit hide from the right (the app's own menu stays) and status
+  items from the left (Control Center stays), with no way to reach them. Moving along the bar switches between
   status items only, not app menus.
 - Menu bar right side against macOS 27.2: the Mac's pitch is uneven (Now
   Playing to Spotlight 32.5, Wi‑Fi to Now Playing 35) where Malaysia keeps 36,
