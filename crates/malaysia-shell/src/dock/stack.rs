@@ -18,14 +18,18 @@ use freya_core::prelude::*;
 use malaysia_config::{Orientation, StackSort, StackView};
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
+use crate::apps::App as DesktopApp;
+use crate::haibara::hits::file_icon;
+use crate::haibara::views::thumbnail;
 use crate::localize::tr;
 
 const STACK_ITEMS: usize = 30;
 const FAN_ITEMS: usize = 10;
+const FAN_TILE: f32 = 64.0;
 const FAN_ICON: f32 = 56.0;
 const FAN_ROW: f32 = 64.0;
 const FAN_CURVE: f32 = 0.7;
-const FAN_LABEL_GAP: f32 = 8.0;
+const FAN_LABEL_GAP: f32 = 4.0;
 const FAN_LABEL_WIDTH: f32 = 260.0;
 const GRID_ICON: f32 = 56.0;
 const GRID_CELL: f32 = 96.0;
@@ -107,12 +111,37 @@ pub fn extent(opened: &Opened) -> f32 {
     }
 }
 
+fn launcher(path: &Path) -> Option<DesktopApp> {
+    path.extension()
+        .filter(|extension| *extension == "desktop")
+        .and_then(|_| DesktopApp::find(&path.file_stem()?.to_string_lossy()))
+}
+
+pub fn icon_bytes(path: &Path, pixels: u32) -> Option<Vec<u8>> {
+    if let Some(app) = launcher(path) {
+        return std::fs::read(app.icon()?).ok();
+    }
+    path.is_file()
+        .then(|| thumbnail(path, pixels))
+        .flatten()
+        .or_else(|| std::fs::read(file_icon(path, path.is_dir())?).ok())
+}
+
 fn picture(path: &Path, size: f32, ink: ctdesign::Rgba) -> Element {
+    if let Some(document) = launcher(path).and_then(|app| app.icon_document()) {
+        return Image::contents_of_file(document)
+            .size(size)
+            .app_icon()
+            .into();
+    }
     let symbol = match path.is_dir() {
         true => Symbol::Folder,
         false => Symbol::Document,
     };
-    Image::system(symbol).size(size * 0.7).color(ink).into()
+    match icon_bytes(path, (size * 2.0) as u32) {
+        Some(bytes) => Image::data(bytes).size(size).into(),
+        None => Image::system(symbol).size(size * 0.7).color(ink).into(),
+    }
 }
 
 fn name_of(path: &Path) -> String {
@@ -135,7 +164,7 @@ pub type Choose = Rc<dyn Fn(Option<PathBuf>)>;
 
 enum Look {
     Name(String),
-    Icon(Option<Symbol>),
+    OpenFolder,
     Grid(Opened),
 }
 
@@ -227,43 +256,72 @@ fn label_width(name: &str) -> f32 {
         .min(FAN_LABEL_WIDTH)
 }
 
-fn fan(placement: &Placement) -> Vec<Piece> {
+fn fan_rows(placement: &Placement) -> impl Iterator<Item = (PathBuf, String, f32, f32)> + '_ {
     let opened = &placement.opened;
-    let open_folder = (
-        opened.folder.clone(),
-        tr!("open-in-fushi").to_owned(),
-        Some(Symbol::ArrowRight),
-    );
-    let rows = opened
+    let open_folder = (opened.folder.clone(), tr!("open-in-fushi").to_owned());
+    opened
         .entries
         .iter()
         .take(FAN_ITEMS)
-        .map(|path| (path.clone(), name_of(path), None))
-        .chain([open_folder]);
-    let height = BODY.line_height as f32 + 2.0 * DOCK_LABEL_PADDING_Y;
-    rows.enumerate()
-        .flat_map(|(row, (path, name, symbol))| {
+        .map(|path| (path.clone(), name_of(path)))
+        .chain([open_folder])
+        .enumerate()
+        .map(|(row, (path, name))| {
             let top = placement.bottom as f32 - (row + 1) as f32 * FAN_ROW;
-            let right = placement.anchor as f32 + FAN_CURVE * (row * row) as f32 + FAN_ICON / 2.0;
+            let right = placement.anchor as f32 + FAN_CURVE * (row * row) as f32 + FAN_TILE / 2.0;
+            (path, name, top, right)
+        })
+}
+
+fn fan(placement: &Placement) -> Vec<Piece> {
+    let height = BODY.line_height as f32 + 2.0 * DOCK_LABEL_PADDING_Y;
+    let open_row = placement.opened.entries.len().min(FAN_ITEMS);
+    fan_rows(placement)
+        .enumerate()
+        .flat_map(|(row, (path, name, top, right))| {
             let width = label_width(&name);
-            let label_left = right - FAN_ICON - FAN_LABEL_GAP - width;
-            [
-                Piece {
-                    spec: placed_at([label_left, top + (FAN_ROW - height) / 2.0, width, height]),
-                    look: Look::Name(name),
-                    path: path.clone(),
-                },
-                Piece {
-                    spec: placed_at([
-                        right - FAN_ICON,
-                        top + (FAN_ROW - FAN_ICON) / 2.0,
-                        FAN_ICON,
-                        FAN_ICON,
-                    ]),
-                    look: Look::Icon(symbol),
-                    path,
-                },
-            ]
+            let label_left = right - FAN_TILE - FAN_LABEL_GAP - width;
+            let label = Piece {
+                spec: placed_at([label_left, top + (FAN_ROW - height) / 2.0, width, height]),
+                look: Look::Name(name),
+                path: path.clone(),
+            };
+            let open_folder = (row == open_row).then(|| Piece {
+                spec: placed_at([
+                    right - (FAN_TILE + FAN_ICON) / 2.0,
+                    top + (FAN_ROW - FAN_ICON) / 2.0,
+                    FAN_ICON,
+                    FAN_ICON,
+                ]),
+                look: Look::OpenFolder,
+                path,
+            });
+            std::iter::once(label).chain(open_folder)
+        })
+        .collect()
+}
+
+pub fn icons(placement: &Placement, choose: Choose) -> Vec<Element> {
+    if placement.opened.view != StackView::Fan {
+        return Vec::new();
+    }
+    let ink = resolved().shell.text;
+    fan_rows(placement)
+        .take(placement.opened.entries.len().min(FAN_ITEMS))
+        .map(|(path, _, top, right)| {
+            let choose = choose.clone();
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .left(right - FAN_TILE)
+                        .top(top + (FAN_ROW - FAN_TILE) / 2.0),
+                )
+                .width(Size::px(FAN_TILE))
+                .height(Size::px(FAN_TILE))
+                .center()
+                .child(picture(&path, FAN_TILE, ink))
+                .on_press(move |_| choose(Some(path.clone())))
+                .into()
         })
         .collect()
 }
@@ -307,11 +365,10 @@ impl App for Content {
         let (choose, path) = (self.choose.clone(), self.path.clone());
         let shown: Element = match &self.look {
             Look::Name(name) => text(name.clone(), BODY, ink).into(),
-            Look::Icon(Some(symbol)) => Image::system(*symbol)
+            Look::OpenFolder => Image::system(Symbol::ArrowRight)
                 .size(FAN_ICON * 0.45)
                 .color(ink)
                 .into(),
-            Look::Icon(None) => picture(&self.path, FAN_ICON, ink),
             Look::Grid(opened) => return grid_view(opened, ink, self.choose.clone()),
         };
         rect()

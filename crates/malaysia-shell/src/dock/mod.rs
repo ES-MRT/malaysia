@@ -624,22 +624,20 @@ impl App for Dock {
             let mut stack = stack;
             stack.set(None)
         };
-        if wanted_stack.is_some() {
-            children.push(stack::backdrop(close_stack));
-        }
         let folder = wanted_stack
             .as_ref()
             .map(|placement| placement.opened.folder.clone());
-        stack::show(
-            &stack_popups,
-            wanted_stack,
-            Rc::new(move |chosen: Option<PathBuf>| {
-                if let (Some(folder), Some(chosen)) = (&folder, chosen) {
-                    menu::open_from_stack(folder, &chosen);
-                }
-                close_stack();
-            }),
-        );
+        let choose_in_stack: stack::Choose = Rc::new(move |chosen: Option<PathBuf>| {
+            if let (Some(folder), Some(chosen)) = (&folder, chosen) {
+                menu::open_from_stack(folder, &chosen);
+            }
+            close_stack();
+        });
+        if let Some(placement) = &wanted_stack {
+            children.push(stack::backdrop(close_stack));
+            children.extend(stack::icons(placement, choose_in_stack.clone()));
+        }
+        stack::show(&stack_popups, wanted_stack, choose_in_stack);
         let stack_open = opened.is_some();
         let keys_wanted = stack_open || whole_screen || focused.read().is_some();
         if *confirming.read() {

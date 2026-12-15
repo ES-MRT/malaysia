@@ -689,11 +689,12 @@ scale, on a rotated output, or in the NixOS machine check.
   The label's padding and text sizes come from two dark 1× captures (one and
   two lines); in the two-line label its text sits about 2 px lower than
   macOS's, and the light label is not compared with a Mac.
-- Dock stacks: the fan's capsules (26 high, 56-point icon backings, 64-point
-  rows) are measured on one dark 1× macOS 27 capture with two rows; macOS
-  tilts the fan and backs only Open in Finder, while Malaysia keeps it upright
-  and backs every symbol. The grid is not compared with macOS, and its long
-  names overlap their neighbours.
+- Dock stacks: the fan's capsules (26 high, 64-point icon tiles, a 56-point
+  Open in Fushi button, 64-point rows) are measured on one dark 1× macOS 27
+  capture with two rows; macOS tilts the fan and Malaysia keeps it upright.
+  Icons were seen with the Malaysia icon theme only; a launcher's icon is
+  found by its file name as a desktop id. The grid is not compared with macOS,
+  and its long names overlap their neighbours.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

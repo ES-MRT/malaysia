@@ -519,9 +519,12 @@ pub fn open_stack(
                 true => Symbol::Folder,
                 false => Symbol::Document,
             };
+            let icon = super::stack::icon_bytes(path, 32)
+                .map_or(MenuIcon::System(symbol), |bytes| {
+                    MenuIcon::Image(bytes.into())
+                });
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            MenuItem::action(path.to_string_lossy(), name.into_owned())
-                .with_icon(MenuIcon::System(symbol))
+            MenuItem::action(path.to_string_lossy(), name.into_owned()).with_icon(icon)
         })
         .collect();
     if !items.is_empty() {
