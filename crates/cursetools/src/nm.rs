@@ -558,13 +558,8 @@ pub fn join(bus: &Connection, join: Join) -> zbus::Result<Joined> {
             continue;
         }
         let (state, reason): (u32, u32) = change.body().deserialize()?;
-        match state {
-            ACTIVE_ACTIVATED => break Joined::Connected,
-            ACTIVE_DEACTIVATED if [REASON_NO_SECRETS, REASON_LOGIN_FAILED].contains(&reason) => {
-                break Joined::WrongPassword;
-            }
-            ACTIVE_DEACTIVATED => break Joined::Failed,
-            _ => {}
+        if let Some(outcome) = outcome(state, reason) {
+            break outcome;
         }
     };
     if outcome != Joined::Connected
@@ -575,9 +570,40 @@ pub fn join(bus: &Connection, join: Join) -> zbus::Result<Joined> {
     Ok(outcome)
 }
 
+fn outcome(state: u32, reason: u32) -> Option<Joined> {
+    match state {
+        ACTIVE_ACTIVATED => Some(Joined::Connected),
+        ACTIVE_DEACTIVATED if [REASON_NO_SECRETS, REASON_LOGIN_FAILED].contains(&reason) => {
+            Some(Joined::WrongPassword)
+        }
+        ACTIVE_DEACTIVATED => Some(Joined::Failed),
+        _ => None,
+    }
+}
+
 pub fn import(file: &std::path::Path, kind: &str) -> std::io::Result<std::process::ExitStatus> {
     std::process::Command::new("nmcli")
         .args(["connection", "import", "type", kind, "file"])
         .arg(file)
         .status()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_activation_ends_connected_refused_for_its_secret_or_failed_and_waits_otherwise() {
+        assert_eq!(outcome(ACTIVE_ACTIVATED, 0), Some(Joined::Connected));
+        assert_eq!(
+            outcome(ACTIVE_DEACTIVATED, REASON_NO_SECRETS),
+            Some(Joined::WrongPassword)
+        );
+        assert_eq!(
+            outcome(ACTIVE_DEACTIVATED, REASON_LOGIN_FAILED),
+            Some(Joined::WrongPassword)
+        );
+        assert_eq!(outcome(ACTIVE_DEACTIVATED, 1), Some(Joined::Failed));
+        assert_eq!(outcome(1, 0), None);
+    }
 }
