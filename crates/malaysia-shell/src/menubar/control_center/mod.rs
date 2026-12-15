@@ -313,13 +313,18 @@ struct Placed {
 
 impl Placed {
     fn of(layout: &ControlCenterLayout) -> Placed {
-        let modules: Vec<(Control, ModuleSize)> = layout
+        let (modules, wanted): (Vec<(Control, ModuleSize)>, Vec<Option<Cell>>) = layout
             .modules
             .iter()
-            .filter_map(|module| Some((Control::from_id(&module.control)?, module.size)))
-            .collect();
+            .filter_map(|module| {
+                Some((
+                    (Control::from_id(&module.control)?, module.size),
+                    module.cell,
+                ))
+            })
+            .unzip();
         let spans: Vec<Cell> = modules.iter().map(|(_, size)| size.cells()).collect();
-        let cells = grid::pack(&spans);
+        let cells = grid::pack(&spans, &wanted);
         let rows = grid::rows(&spans, &cells);
         Placed {
             modules,

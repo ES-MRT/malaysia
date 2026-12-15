@@ -284,6 +284,13 @@ impl State {
                     }
                 }
                 let pointer = self.seat.get_pointer().unwrap();
+                if self.edit_space.editing
+                    && event.state() == ButtonState::Pressed
+                    && pointer.is_grabbed()
+                    && pointer.current_focus().is_none()
+                {
+                    return;
+                }
                 let serial = SERIAL_COUNTER.next_serial();
                 let state = event.state();
                 let expansion_open = self.expansion.open;

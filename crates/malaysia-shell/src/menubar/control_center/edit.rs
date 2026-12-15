@@ -24,7 +24,7 @@ use super::tiles::Tile;
 use super::{Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, pitch, scheme, span, well};
 use crate::localize::tr;
 
-type Item = (Control, ModuleSize);
+type Item = (Control, ModuleSize, Option<Cell>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Held {
@@ -81,15 +81,18 @@ fn fade() -> Animation {
 
 impl Edit {
     fn items(&self) -> Vec<Item> {
-        Placed::of(&self.layout.peek()).modules
+        placed_items(&self.layout.peek())
     }
 
     fn store(mut self, items: Vec<Item>) {
+        let cells = packed(&items);
         let modules: Vec<Module> = items
             .into_iter()
-            .map(|(control, size)| Module {
+            .zip(cells)
+            .map(|((control, size, _), cell)| Module {
                 control: control.entry().id.to_owned(),
                 size,
+                cell: Some(cell),
             })
             .collect();
         if let Err(error) = ControlCenterLayout::store(&modules) {
@@ -106,14 +109,15 @@ impl Edit {
 
     fn remove(self, control: Control) {
         let mut items = self.items();
-        items.retain(|(placed, _)| *placed != control);
+        items.retain(|(placed, ..)| *placed != control);
         self.store(items);
     }
 
     fn resize(self, control: Control, size: ModuleSize) {
         let mut items = self.items();
-        for item in items.iter_mut().filter(|(placed, _)| *placed == control) {
-            item.1 = size;
+        if let Some(from) = items.iter().position(|(placed, ..)| *placed == control) {
+            let item = items.remove(from);
+            items.insert(0, (control, size, item.2));
         }
         self.store(items);
     }
@@ -159,11 +163,11 @@ impl Edit {
 }
 
 fn added(items: &[Item], control: Control) -> Option<Vec<Item>> {
-    if items.iter().any(|(placed, _)| *placed == control) {
+    if items.iter().any(|(placed, ..)| *placed == control) {
         return None;
     }
     let mut items = items.to_vec();
-    items.push((control, control.entry().sizes[0]));
+    items.push((control, control.entry().sizes[0], None));
     Some(items)
 }
 
@@ -178,9 +182,23 @@ fn nearest(sizes: &[ModuleSize], (columns, rows): (f32, f32)) -> ModuleSize {
         .expect("every control offers a size")
 }
 
+fn placed_items(layout: &ControlCenterLayout) -> Vec<Item> {
+    let placed = Placed::of(layout);
+    placed
+        .modules
+        .into_iter()
+        .zip(placed.cells)
+        .map(|((control, size), cell)| (control, size, Some(cell)))
+        .collect()
+}
+
+fn packed(items: &[Item]) -> Vec<Cell> {
+    let spans: Vec<Cell> = items.iter().map(|(_, size, _)| size.cells()).collect();
+    let wanted: Vec<Option<Cell>> = items.iter().map(|&(.., cell)| cell).collect();
+    grid::pack(&spans, &wanted)
+}
+
 fn preview(items: &[Item], drag: Drag, grid: Area) -> Option<(Vec<Item>, Option<Control>)> {
-    let spans: Vec<Cell> = items.iter().map(|(_, size)| size.cells()).collect();
-    let cells = grid::pack(&spans);
     let (x, y) = lifted_at(drag, grid);
     let cell = |size: ModuleSize| -> Cell {
         let column = (x / pitch(1)).round().max(0.0) as usize;
@@ -190,44 +208,43 @@ fn preview(items: &[Item], drag: Drag, grid: Area) -> Option<(Vec<Item>, Option<
     let mut items = items.to_vec();
     match drag.held {
         Held::Module(control) => {
-            let from = items.iter().position(|(placed, _)| *placed == control)?;
-            let to = grid::index_for(&cells, from, cell(items[from].1));
-            let item = items.remove(from);
-            items.insert(to, item);
+            let from = items.iter().position(|(placed, ..)| *placed == control)?;
+            let (_, size, _) = items.remove(from);
+            items.insert(0, (control, size, Some(cell(size))));
             Some((items, Some(control)))
         }
         Held::New(control) => {
             if !grid.contains(Point2D::new(drag.at.0, drag.at.1))
-                || items.iter().any(|(placed, _)| *placed == control)
+                || items.iter().any(|(placed, ..)| *placed == control)
             {
                 return None;
             }
             let size = control.entry().sizes[0];
-            let to = grid::index_for(&cells, usize::MAX, cell(size));
-            items.insert(to, (control, size));
+            items.insert(0, (control, size, Some(cell(size))));
             Some((items, Some(control)))
         }
         Held::Resize(control) => {
-            let item = items.iter_mut().find(|(placed, _)| *placed == control)?;
-            let (columns, rows) = item.1.cells();
-            item.1 = nearest(
+            let from = items.iter().position(|(placed, ..)| *placed == control)?;
+            let (_, size, at) = items.remove(from);
+            let (columns, rows) = size.cells();
+            let size = nearest(
                 control.entry().sizes,
                 (
                     columns as f32 + (drag.at.0 - drag.from.0) / pitch(1),
                     rows as f32 + (drag.at.1 - drag.from.1) / pitch(1),
                 ),
             );
+            items.insert(0, (control, size, at));
             Some((items, None))
         }
     }
 }
 
 fn grabbed(items: &[Item], (x, y): (f32, f32)) -> Option<(Held, (f32, f32))> {
-    let spans: Vec<Cell> = items.iter().map(|(_, size)| size.cells()).collect();
     items
         .iter()
-        .zip(grid::pack(&spans))
-        .find_map(|(&(control, size), (column, row))| {
+        .zip(packed(items))
+        .find_map(|(&(control, size, _), (column, row))| {
             let (left, top) = (pitch(column), pitch(row));
             let (columns, rows) = size.cells();
             let (right, bottom) = (left + span(columns as f32), top + span(rows as f32));
@@ -294,10 +311,10 @@ fn size_title(size: ModuleSize) -> &'static str {
 }
 
 fn context_menu(edit: Edit, control: Control, at: (f32, f32)) {
-    let Some((_, current)) = edit
+    let Some((_, current, _)) = edit
         .items()
         .into_iter()
-        .find(|(placed, _)| *placed == control)
+        .find(|(placed, ..)| *placed == control)
     else {
         return;
     };
@@ -370,21 +387,21 @@ impl Component for Grid {
     fn render(&self) -> impl IntoElement {
         let edit = self.edit;
         let editing = *edit.editing.read();
-        let items = Placed::of(&edit.layout.read()).modules;
+        let items = placed_items(&edit.layout.read());
         let drag = *edit.drag.read();
         let area = *edit.grid.read();
         let floating = match drag {
             Some(Drag {
                 held: Held::New(control),
                 ..
-            }) if !items.iter().any(|(placed, _)| *placed == control) => Some(control),
+            }) if !items.iter().any(|(placed, ..)| *placed == control) => Some(control),
             _ => None,
         };
         let (shown, lifted) = drag
             .and_then(|drag| preview(&items, drag, area))
             .unwrap_or((items, None));
-        let spans: Vec<Cell> = shown.iter().map(|(_, size)| size.cells()).collect();
-        let cells = grid::pack(&spans);
+        let spans: Vec<Cell> = shown.iter().map(|(_, size, _)| size.cells()).collect();
+        let cells = packed(&shown);
         let rows = grid::rows(&spans, &cells);
         let faded = use_animated_opacity(f32::from(u8::from(editing)), fade());
         let placeholder_fill = well()
@@ -427,7 +444,7 @@ impl Component for Grid {
         let slots: Vec<Element> = shown
             .iter()
             .zip(&cells)
-            .map(|(&(control, size), &cell)| {
+            .map(|(&(control, size, _), &cell)| {
                 slot(control, size, (lifted != Some(control)).then_some(cell))
             })
             .chain(
@@ -582,21 +599,20 @@ mod tests {
     #[test]
     fn an_added_control_goes_last_so_it_packs_into_the_first_hole_and_a_present_one_is_ignored() {
         let items = [
-            (Control::DarkMode, ModuleSize::Small),
-            (Control::Sound, ModuleSize::Wide),
+            (Control::DarkMode, ModuleSize::Small, Some((0, 0))),
+            (Control::Sound, ModuleSize::Wide, Some((0, 1))),
         ];
         assert_eq!(added(&items, Control::DarkMode), None);
         let items = added(&items, Control::Camera).unwrap();
-        let spans: Vec<Cell> = items.iter().map(|(_, size)| size.cells()).collect();
-        assert_eq!(grid::pack(&spans)[2], (1, 0));
+        assert_eq!(packed(&items)[2], (1, 0));
     }
 
     #[test]
-    fn a_held_module_reorders_where_it_hovers_and_a_gallery_control_dropped_outside_is_cancelled() {
+    fn a_held_module_takes_the_cell_it_hovers_and_a_gallery_control_dropped_outside_is_cancelled() {
         let items = [
-            (Control::DarkMode, ModuleSize::Small),
-            (Control::Camera, ModuleSize::Small),
-            (Control::Wifi, ModuleSize::Medium),
+            (Control::DarkMode, ModuleSize::Small, Some((0, 0))),
+            (Control::Camera, ModuleSize::Small, Some((1, 0))),
+            (Control::Wifi, ModuleSize::Medium, Some((2, 0))),
         ];
         let grid = Area::new(Point2D::new(100.0, 50.0), Size2D::new(292.0, 140.0));
         let hold = |held, at: (f32, f32)| Drag {
@@ -612,6 +628,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(moved[0].0, Control::Wifi);
+        assert_eq!(packed(&moved), [(0, 0), (2, 0), (3, 0)]);
         assert_eq!(lifted, Some(Control::Wifi));
         assert_eq!(
             preview(&items, hold(Held::New(Control::Home), (20.0, 60.0)), grid),
@@ -619,14 +636,15 @@ mod tests {
         );
         let (inserted, _) =
             preview(&items, hold(Held::New(Control::Home), (176.0, 50.0)), grid).unwrap();
-        assert_eq!(inserted[1].0, Control::Home);
+        assert_eq!(inserted[0].0, Control::Home);
+        assert_eq!(packed(&inserted), [(1, 0), (0, 0), (2, 0), (0, 1)]);
     }
 
     #[test]
     fn a_press_grabs_the_module_under_it_and_its_lower_right_corner_resizes_it() {
         let items = [
-            (Control::DarkMode, ModuleSize::Small),
-            (Control::Wifi, ModuleSize::Medium),
+            (Control::DarkMode, ModuleSize::Small, None),
+            (Control::Wifi, ModuleSize::Medium, None),
         ];
         assert_eq!(
             grabbed(&items, (80.0, 10.0)),

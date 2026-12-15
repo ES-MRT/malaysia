@@ -12,6 +12,8 @@ pub struct ControlCenter {
 pub struct Module {
     pub control: String,
     pub size: ModuleSize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell: Option<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -56,6 +58,7 @@ impl Default for ControlCenter {
                 .map(|(control, size)| Module {
                     control: (*control).to_owned(),
                     size: *size,
+                    cell: None,
                 })
                 .collect(),
         }

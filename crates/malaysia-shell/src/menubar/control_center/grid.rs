@@ -3,22 +3,28 @@ pub(super) const SPARE_ROWS: usize = 2;
 
 pub(super) type Cell = (usize, usize);
 
-pub(super) fn pack(spans: &[Cell]) -> Vec<Cell> {
+pub(super) fn pack(spans: &[Cell], wanted: &[Option<Cell>]) -> Vec<Cell> {
     let mut taken: Vec<[bool; COLUMNS]> = Vec::new();
     spans
         .iter()
-        .map(|&(columns, rows)| {
+        .enumerate()
+        .map(|(index, &(columns, rows))| {
             let columns = columns.min(COLUMNS);
-            let mut row = 0;
+            let (start_column, start_row) = wanted.get(index).copied().flatten().unwrap_or((0, 0));
+            let fits = |taken: &Vec<[bool; COLUMNS]>, column: usize, row: usize| {
+                (row..row + rows).all(|r| {
+                    taken
+                        .get(r)
+                        .is_none_or(|line| line[column..column + columns].iter().all(|t| !t))
+                })
+            };
+            let mut row = start_row;
             loop {
-                let found = (0..=COLUMNS - columns).find(|&column| {
-                    (row..row + rows).all(|r| {
-                        taken
-                            .get(r)
-                            .is_none_or(|line| line[column..column + columns].iter().all(|t| !t))
-                    })
-                });
-                if let Some(column) = found {
+                let first = match row == start_row {
+                    true => start_column.min(COLUMNS - columns),
+                    false => 0,
+                };
+                if let Some(column) = (first..=COLUMNS - columns).find(|&c| fits(&taken, c, row)) {
                     if taken.len() < row + rows {
                         taken.resize(row + rows, [false; COLUMNS]);
                     }
@@ -54,14 +60,6 @@ pub(super) fn free(spans: &[Cell], cells: &[Cell], rows: usize) -> Vec<Cell> {
         .collect()
 }
 
-pub(super) fn index_for(cells: &[Cell], moving: usize, at: Cell) -> usize {
-    cells
-        .iter()
-        .enumerate()
-        .filter(|&(index, &(column, row))| index != moving && (row, column) < (at.1, at.0))
-        .count()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,7 +80,7 @@ mod tests {
 
     #[test]
     fn macos_27_default_modules_pack_into_its_six_rows() {
-        let cells = pack(&MACOS);
+        let cells = pack(&MACOS, &[]);
         assert_eq!(
             cells,
             [
@@ -104,12 +102,17 @@ mod tests {
     }
 
     #[test]
-    fn a_small_module_fills_the_first_hole_a_wide_one_left_and_a_drop_lands_before_its_cell() {
+    fn a_small_module_fills_the_first_hole_a_wide_one_left_and_a_free_cell_list_skips_taken_ones() {
         let spans = [(1, 1), (4, 1), (1, 1)];
-        assert_eq!(pack(&spans), [(0, 0), (0, 1), (1, 0)]);
-        let cells = pack(&MACOS);
-        assert_eq!(index_for(&cells, 10, (0, 0)), 0);
-        assert_eq!(index_for(&cells, 0, (0, 3)), 5);
+        assert_eq!(pack(&spans, &[]), [(0, 0), (0, 1), (1, 0)]);
         assert_eq!(free(&[(1, 1)], &[(0, 0)], 1), [(1, 0), (2, 0), (3, 0)]);
+    }
+
+    #[test]
+    fn a_module_takes_its_wanted_cell_and_one_it_displaces_moves_to_the_next_free_cell_after_its_own()
+     {
+        let spans = [(1, 1), (1, 1), (1, 1), (2, 1)];
+        let wanted = [Some((1, 0)), Some((0, 0)), Some((1, 0)), Some((3, 2))];
+        assert_eq!(pack(&spans, &wanted), [(1, 0), (0, 0), (2, 0), (2, 2)]);
     }
 }
