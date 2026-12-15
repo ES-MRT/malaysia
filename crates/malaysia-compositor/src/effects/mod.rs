@@ -10,7 +10,7 @@ mod shaded;
 mod shadow;
 mod strip;
 
-use std::cell::{RefCell, RefMut};
+use std::cell::{Cell, RefCell, RefMut};
 
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use limitless::server::effects::limitless_effects_v1::limitless_scroll_edge_effect_v1::Edge;
@@ -202,6 +202,8 @@ struct Cut {
     arrow: Option<(Rectangle<i32, Logical>, Arrow)>,
     wallpaper: Option<u32>,
 }
+
+struct SpotlightFade(Cell<(f32, bool)>);
 
 struct ShellPlates {
     ids: [Id; effects::MAX_RECTS],
@@ -680,11 +682,25 @@ impl Effects {
         else {
             return drawn;
         };
-        let opacity = with_states(layer.wl_surface(), |states| {
-            effects::committed(states).opacity.unwrap_or(1.0)
+        let (opacity, opening) = with_states(layer.wl_surface(), |states| {
+            let opacity = effects::committed(states).opacity.unwrap_or(1.0);
+            let fade = states
+                .data_map
+                .get_or_insert(|| SpotlightFade(Cell::new((opacity, true))));
+            let (before, rising) = fade.0.get();
+            let opening = if opacity == before {
+                rising
+            } else {
+                opacity > before
+            };
+            fade.0.set((opacity, opening));
+            (opacity, opening)
         });
-        let sigma = (ctdesign::SPOTLIGHT_CLOSE_BLUR * (1.0 - opacity).powi(2) * scale as f32)
-            .min(blur::WIDEST_SIGMA);
+        let sigma = match opening {
+            true => ctdesign::SPOTLIGHT_OPEN_BLUR * (1.0 - opacity).powf(1.5),
+            false => ctdesign::SPOTLIGHT_CLOSE_BLUR * (1.0 - opacity).powi(2),
+        };
+        let sigma = (sigma * scale as f32).min(blur::WIDEST_SIGMA);
         let extent = drawn
             .iter()
             .map(|element| element.geometry(Scale::from(scale)))

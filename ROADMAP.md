@@ -504,9 +504,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Clipboard views, Quick Look and scopes. Next: Settings.
 - Haibara: the idle delay before the browse buttons show (3 s), how they
   come in and the selection's move between rows were not in the Mac
-  recordings and are estimated or left as they were; the content blur of a
-  closing Haibara follows its opacity, so it also blurs the first frames of
-  the open a little more than macOS 27; typing right after Escape leaves a view can
+  recordings and are estimated or left as they were; the keyboard selection's
+  #678cf6 was measured with the blue accent only, so other accents keep
+  their own colour; typing right after Escape leaves a view can
   be lost while the field takes the focus back;
   no drag of a result out of the list; no filter chips in the results list;
   Actions has no source and Clipboard no history, by design until opted in; the

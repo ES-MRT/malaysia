@@ -6,11 +6,12 @@ use bk::drag::{DragPayload, use_drag_source};
 use bk::search::{Kind, MetadataItem, Query, escape};
 use bk::style::{Palette, text};
 use bk::symbol::{Image, Symbol};
-use bk::theme::color;
+use bk::theme::{color, resolved};
 use ctdesign::{
     BODY, SPOTLIGHT_APP_ICON as APP_ICON, SPOTLIGHT_FILE_ICON as FILE_ICON,
     SPOTLIGHT_ROW_HEIGHT as ROW, SPOTLIGHT_ROW_INSET as ROW_INSET,
-    SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_TITLE_INSET as TITLE_INSET, TITLE_2,
+    SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_SELECTION, SPOTLIGHT_TITLE_INSET as TITLE_INSET,
+    SPOTLIGHT_TOP_HIT_DARK, SPOTLIGHT_TOP_HIT_LIGHT, TITLE_2,
 };
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
@@ -257,7 +258,11 @@ impl Component for Row {
         };
         let fill = match self.highlight {
             Highlight::None => ctdesign::Rgba::TRANSPARENT,
-            Highlight::TopHit => palette.system_fill,
+            Highlight::TopHit if resolved().scheme.is_dark() => SPOTLIGHT_TOP_HIT_DARK,
+            Highlight::TopHit => SPOTLIGHT_TOP_HIT_LIGHT,
+            Highlight::Chosen if palette.accent == ctdesign::ACCENTS[0].light.control => {
+                SPOTLIGHT_SELECTION
+            }
             Highlight::Chosen => palette.accent,
         };
         let revealing = self.command_held && self.highlight != Highlight::None;

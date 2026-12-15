@@ -569,7 +569,7 @@ impl App for Haibara {
             false => ctdesign::SPOTLIGHT_CHIP_HEIGHT + SPOTLIGHT_DIVIDER_INSET,
         };
         let (width, height) = match view {
-            View::Search if browsing => (WIDTH - 4.0 * PITCH, BAR),
+            View::Search if browsing => (ctdesign::SPOTLIGHT_HOVER_FIELD, BAR),
             View::Search => (WIDTH, results_height(found.len(), chip_row)),
             View::Apps => (SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_HEIGHT),
             View::Files | View::Actions => (WIDTH, SPOTLIGHT_FILES_HEIGHT),
@@ -926,12 +926,12 @@ impl App for Haibara {
                 .position(
                     Position::new_absolute()
                         .right(GLYPH_INSET)
-                        .top((BAR - ctdesign::SPOTLIGHT_FILE_ICON) / 2.0),
+                        .top((BAR - ctdesign::SPOTLIGHT_FIELD_ICON) / 2.0),
                 )
                 .child(hits::icon(
                     &hit.target,
                     path.as_ref(),
-                    ctdesign::SPOTLIGHT_FILE_ICON,
+                    ctdesign::SPOTLIGHT_FIELD_ICON,
                 ))
         });
         let grab_from = (x + (group_width - WIDTH) / 2.0, y);
