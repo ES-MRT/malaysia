@@ -22,8 +22,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<DoNotDisturb>>) {
     };
     let changes = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .path(PATH)
-        .and_then(|rule| rule.interface(PROPERTIES))
+        .arg(0, NAME)
         .ok()
         .and_then(|rule| MessageIterator::for_match_rule(rule.build(), &bus, None).ok());
     if sender.unbounded_send(read(&bus)).is_err() {
