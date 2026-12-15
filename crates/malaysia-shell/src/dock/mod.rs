@@ -368,7 +368,8 @@ impl App for Dock {
             orientation: current.orientation,
             depth,
         };
-        let hovering = (pointer.read().is_some() || *menu_open.read())
+        let stack_shown = stack.read().is_some();
+        let hovering = (pointer.read().is_some() || *menu_open.read() || stack_shown)
             && drag.read().as_ref().is_none_or(|drag| !drag.moving);
         let shown_target = !current.autohide
             || *armed.read()
@@ -387,7 +388,7 @@ impl App for Dock {
         let magnified = magnify.read().value(now, motion::MAGNIFY);
         let pointer_main = (*pointer.read()).map(|(main, _)| main).filter(|_| hovering);
         let lens = use_hook(|| Rc::new(Cell::new(None::<f32>)));
-        if pointer_main.is_some() {
+        if pointer_main.is_some() && !stack_shown {
             lens.set(pointer_main);
         }
         let mut placed = Vec::with_capacity(slots.len());
