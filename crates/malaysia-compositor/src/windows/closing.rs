@@ -74,7 +74,7 @@ impl Closing {
     }
 }
 
-fn snapshot(
+pub fn snapshot(
     renderer: &mut GlesRenderer,
     elements: &[Element],
     size: Size<i32, Physical>,

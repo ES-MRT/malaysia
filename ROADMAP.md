@@ -464,8 +464,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   by a sandboxed extractor into a word index; step 93 the Command-Space
   window, Haibara: the bar, results, keys, the Apps, Files, Actions and
   Clipboard views, Quick Look and scopes. Next: Settings.
-- Haibara: Apps does not blur as it closes, as macOS 27's does, since the
-  toolkit blurs no view's content; typing right after Escape leaves a view can
+- Haibara: the idle delay before the browse buttons show (3 s), how they
+  come in and the selection's move between rows were not in the Mac
+  recordings and are estimated or left as they were; the content blur of a
+  closing Haibara follows its opacity, so it also blurs the first frames of
+  the open a little more than macOS 27; typing right after Escape leaves a view can
   be lost while the field takes the focus back;
   no drag of a result out of the list; no filter chips in the results list;
   Actions has no source and Clipboard no history, by design until opted in; the

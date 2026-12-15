@@ -42,11 +42,15 @@ pub fn update_wallpaper_scanout(layers: &LayerMap, output: &Output, states: &Ren
 
 pub fn send_wallpaper_frames(output: &Output, time: Duration) {
     for layer in layer_map_for_output(output).layers() {
+        let drawn_blurred = layer.namespace() == "haibara";
         layer.send_frame(
             output,
             time,
             Some(HIDDEN_FRAME_INTERVAL),
-            surface_primary_scanout_output,
+            |surface, states| match drawn_blurred {
+                true => Some(output.clone()),
+                false => surface_primary_scanout_output(surface, states),
+            },
         );
     }
 }

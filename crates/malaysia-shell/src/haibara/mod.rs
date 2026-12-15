@@ -25,10 +25,13 @@ use ctdesign::{
     LARGE_TITLE, Rgba, SPOTLIGHT_APPS_CLOSE_MS, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_OPEN_MS,
     SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_BAR_HEIGHT as BAR,
     SPOTLIGHT_BUTTON as BUTTON, SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS,
-    SPOTLIGHT_CLIPBOARD_HEIGHT, SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET,
+    SPOTLIGHT_CLIPBOARD_HEIGHT, SPOTLIGHT_CLOSE_CURVE, SPOTLIGHT_CLOSE_MS,
+    SPOTLIGHT_COLLAPSE_CURVE, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET,
     SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT, SPOTLIGHT_GLYPH as GLYPH,
-    SPOTLIGHT_GLYPH_INSET as GLYPH_INSET, SPOTLIGHT_GROW_MS, SPOTLIGHT_LIST_PADDING,
-    SPOTLIGHT_OPEN_MS, SPOTLIGHT_QUICK_LOOK_HEIGHT, SPOTLIGHT_QUICK_LOOK_WIDTH, SPOTLIGHT_RADIUS,
+    SPOTLIGHT_GLYPH_INSET as GLYPH_INSET, SPOTLIGHT_GROW_CURVE, SPOTLIGHT_GROW_MS,
+    SPOTLIGHT_IDLE_MS, SPOTLIGHT_LIST_PADDING, SPOTLIGHT_OPEN_CURVE, SPOTLIGHT_OPEN_MS,
+    SPOTLIGHT_OPEN_STRETCH, SPOTLIGHT_OPEN_STRETCH_CURVE, SPOTLIGHT_OPEN_STRETCH_MS,
+    SPOTLIGHT_QUICK_LOOK_HEIGHT, SPOTLIGHT_QUICK_LOOK_WIDTH, SPOTLIGHT_RADIUS,
     SPOTLIGHT_RESULTS_HEIGHT, SPOTLIGHT_ROW_HEIGHT as ROW, SPOTLIGHT_TEXT_INSET as TEXT_INSET,
     SPOTLIGHT_WIDTH as WIDTH,
 };
@@ -56,6 +59,32 @@ const PATH: &str = "/org/malaysia/Haibara";
 const DRAG_EDGE: f32 = 8.0;
 const BROWSED: [View; 4] = [View::Apps, View::Files, View::Actions, View::Clipboard];
 const VIEW_KEYS: [&str; 4] = ["1", "2", "3", "4"];
+const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
+const FILE_MANAGER_PATH: &str = "/org/freedesktop/FileManager1";
+
+fn bezier([x1, y1, x2, y2]: [f32; 4], progress: f32) -> f32 {
+    ctdesign::cubic_bezier(x1, y1, x2, y2, progress)
+}
+
+fn open_curve(progress: f32) -> f32 {
+    bezier(SPOTLIGHT_OPEN_CURVE, progress)
+}
+
+fn stretch_curve(progress: f32) -> f32 {
+    bezier(SPOTLIGHT_OPEN_STRETCH_CURVE, progress)
+}
+
+fn grow_curve(progress: f32) -> f32 {
+    bezier(SPOTLIGHT_GROW_CURVE, progress)
+}
+
+fn collapse_curve(progress: f32) -> f32 {
+    bezier(SPOTLIGHT_COLLAPSE_CURVE, progress)
+}
+
+fn close_curve(progress: f32) -> f32 {
+    bezier(SPOTLIGHT_CLOSE_CURVE, progress)
+}
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -132,6 +161,8 @@ struct Session {
     tokens: State<Vec<String>>,
     scope: State<Scope>,
     looking: State<bool>,
+    idle: State<bool>,
+    touched: State<u32>,
 }
 
 impl Session {
@@ -139,6 +170,21 @@ impl Session {
         strip.show(true);
         self.phase.set(Phase::Shown);
         *self.opened.write() += 1;
+        self.touch();
+    }
+
+    fn touch(mut self) {
+        if *self.idle.peek() {
+            self.idle.set(false);
+        }
+        *self.touched.write() += 1;
+        let touched = *self.touched.peek();
+        spawn(async move {
+            async_io::Timer::after(Duration::from_millis(SPOTLIGHT_IDLE_MS)).await;
+            if *self.touched.peek() == touched && *self.phase.peek() == Phase::Shown {
+                self.idle.set(true);
+            }
+        });
     }
 
     fn close(mut self, strip: &StripHandle, millis: u64) {
@@ -260,10 +306,29 @@ fn edge(view: Rect, dark: bool) -> Rect {
     )
 }
 
-fn reveal(hit: &Hit) {
-    if let (Some(path), Some(fushi)) = (hit.path(), DesktopApp::find(FUSHI)) {
-        fushi.open(&[path.to_path_buf()]);
-    }
+fn show_in_fushi(member: &'static str, hit: &Hit) {
+    let Some(path) = hit.path() else {
+        return;
+    };
+    let uris = vec![ctappearance::file_uri(path)];
+    std::thread::spawn(move || {
+        let shown = async_io::block_on(async {
+            connection()
+                .await?
+                .call_method(
+                    Some(FILE_MANAGER),
+                    FILE_MANAGER_PATH,
+                    Some(FILE_MANAGER),
+                    member,
+                    &(uris, ""),
+                )
+                .await
+                .map(drop)
+        });
+        if let Err(error) = shown {
+            eprintln!("Fushi does not show the item: {error}");
+        }
+    });
 }
 
 fn search_in_fushi(text: &str) {
@@ -350,6 +415,8 @@ impl App for Haibara {
             tokens: use_state(Vec::new),
             scope: use_state(Scope::default),
             looking: use_state(|| false),
+            idle: use_state(|| false),
+            touched: use_state(|| 0),
         };
         let file_kind = use_state(|| None::<FileKind>);
         let mut file_recents = use_state(Vec::<PathBuf>::new);
@@ -483,7 +550,8 @@ impl App for Haibara {
         let chosen = *session.chosen.read();
         let command_held = *session.command_held.read();
         let showing_hits = view == View::Search && !found.is_empty();
-        let browsing = view == View::Search && typed.is_empty() && *hovered.read();
+        let browsing =
+            view == View::Search && typed.is_empty() && (*hovered.read() || *session.idle.read());
         let mut chip_kinds: Vec<_> = views::FILTERS
             .iter()
             .filter(|_| showing_hits && session.tokens.read().is_empty())
@@ -508,33 +576,54 @@ impl App for Haibara {
         let last_phase = use_hook(|| Rc::new(std::cell::Cell::new(Phase::Hidden)));
         let unseen = last_phase.replace(phase) == Phase::Hidden || phase == Phase::Hidden;
         let resize = match (unseen, height >= last_height.get()) {
-            (true, _) => 0,
-            (false, true) => SPOTLIGHT_GROW_MS,
-            (false, false) => SPOTLIGHT_COLLAPSE_MS,
+            (true, _) => Animation::None,
+            (false, true) => Animation::Custom {
+                duration_ms: SPOTLIGHT_GROW_MS,
+                curve: grow_curve,
+            },
+            (false, false) => Animation::Custom {
+                duration_ms: SPOTLIGHT_COLLAPSE_MS,
+                curve: collapse_curve,
+            },
         };
         last_height.set(height);
-        let shown_height = use_animated(
-            height,
-            Animation::Ease {
-                duration_ms: resize,
-            },
-        );
-        let shown_width = use_animated(
-            width,
-            Animation::Ease {
-                duration_ms: resize,
-            },
-        );
+        let shown_height = use_animated(height, resize);
+        let shown_width = use_animated(width, resize);
         let fade = match (phase, view) {
-            (Phase::Shown, View::Apps) => SPOTLIGHT_APPS_OPEN_MS,
-            (Phase::Shown, _) => SPOTLIGHT_OPEN_MS,
-            (Phase::Closing(millis), _) => millis,
-            (Phase::Hidden, _) => 0,
+            (Phase::Shown, View::Apps) => Animation::Ease {
+                duration_ms: SPOTLIGHT_APPS_OPEN_MS,
+            },
+            (Phase::Shown, _) => Animation::Custom {
+                duration_ms: SPOTLIGHT_OPEN_MS,
+                curve: open_curve,
+            },
+            (Phase::Closing(millis), View::Apps) => Animation::Ease {
+                duration_ms: millis,
+            },
+            (Phase::Closing(millis), _) => Animation::Custom {
+                duration_ms: millis,
+                curve: close_curve,
+            },
+            (Phase::Hidden, _) => Animation::None,
         };
-        let opacity = use_animated_opacity(
-            f32::from(u8::from(phase == Phase::Shown)),
-            Animation::Ease { duration_ms: fade },
+        let opacity = use_animated_opacity(f32::from(u8::from(phase == Phase::Shown)), fade);
+        let stretch = use_animated(
+            match phase {
+                Phase::Hidden => SPOTLIGHT_OPEN_STRETCH,
+                _ => 1.0,
+            },
+            match phase {
+                Phase::Hidden => Animation::None,
+                _ => Animation::Custom {
+                    duration_ms: SPOTLIGHT_OPEN_STRETCH_MS,
+                    curve: stretch_curve,
+                },
+            },
         );
+        let stretch = match view {
+            View::Search => stretch,
+            _ => 1.0,
+        };
         let (zoom_target, zoom_ms) = match phase {
             Phase::Shown => (1.0, SPOTLIGHT_APPS_OPEN_MS),
             _ => (SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_APPS_CLOSE_MS),
@@ -549,9 +638,20 @@ impl App for Haibara {
             (View::Apps, false) => zoom,
             _ => 1.0,
         };
-        let rows_opacity = f32::from(u8::from((shown_height - height).abs() < 0.5));
+        let rows_opacity = f32::from(u8::from(shown_height > height - 0.5));
+        let last_found = use_hook(|| Rc::new(std::cell::RefCell::new(Vec::<Hit>::new())));
+        if !found.is_empty() && *last_found.borrow() != found {
+            *last_found.borrow_mut() = found.clone();
+        }
+        let collapsing = shown_height > height + 0.5 && view == View::Search;
+        let cached = last_found.borrow();
+        let listed: &[Hit] = match found.is_empty() && collapsing {
+            true => &cached,
+            false => &found,
+        };
+        let revealed = ((WIDTH - shown_width) / (4.0 * PITCH)).clamp(0.0, 1.0);
         let corner = match height <= BAR {
-            true => shown_height / 2.0,
+            true => BAR / 2.0,
             false => SPOTLIGHT_RADIUS,
         };
         let screen_size = *screen.read();
@@ -588,6 +688,7 @@ impl App for Haibara {
                 if *session.phase.peek() != Phase::Shown {
                     return;
                 }
+                session.touch();
                 let command = event.modifiers.contains(Modifiers::META);
                 match &event.key {
                     Key::Named(NamedKey::Escape) => session.escape(&strip),
@@ -597,7 +698,13 @@ impl App for Haibara {
                     }
                     Key::Character(c) if command && c.eq_ignore_ascii_case("r") => {
                         if let Some(hit) = found.get(selected) {
-                            reveal(hit);
+                            show_in_fushi("ShowItems", hit);
+                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                        }
+                    }
+                    Key::Character(c) if command && c.eq_ignore_ascii_case("i") => {
+                        if let Some(hit) = found.get(selected).filter(|hit| hit.path().is_some()) {
+                            show_in_fushi("ShowItemProperties", hit);
                             session.close(&strip, SPOTLIGHT_CLOSE_MS);
                         }
                     }
@@ -606,10 +713,14 @@ impl App for Haibara {
                         session.browse(BROWSED[index]);
                     }
                     Key::Character(c) if command && c.eq_ignore_ascii_case("c") => {
-                        if let Some(Target::Answer(answer)) =
-                            found.get(selected).map(|hit| &hit.target)
-                        {
-                            copy(answer);
+                        match found.get(selected).map(|hit| &hit.target) {
+                            Some(Target::Answer(answer)) => {
+                                copy(answer);
+                            }
+                            Some(Target::File { path, .. }) => {
+                                bk::pasteboard::Pasteboard::general().copy(&vec![path.clone()]);
+                            }
+                            _ => {}
                         }
                     }
                     _ => {}
@@ -737,7 +848,10 @@ impl App for Haibara {
                             scope_state.set(Scope::App(vec![kind]));
                             query_state.set(String::new());
                         } else if let Some(hit) = found.get(selected) {
-                            launch(hit, &mut history, &typed);
+                            match *session.command_held.peek() && hit.path().is_some() {
+                                true => show_in_fushi("ShowItems", hit),
+                                false => launch(hit, &mut history, &typed),
+                            }
                             session.close(&strip, SPOTLIGHT_CLOSE_MS);
                         }
                     }
@@ -915,7 +1029,7 @@ impl App for Haibara {
             View::Actions => views::actions().into(),
             View::Clipboard => views::clipboard(move |_| session.browse(View::Search)).into(),
             View::Search => {
-                let rows = found.iter().enumerate().map(|(index, hit)| {
+                let rows = listed.iter().enumerate().map(|(index, hit)| {
                     let highlight = match (index == selected, chosen) {
                         (false, _) => Highlight::None,
                         (true, false) => Highlight::TopHit,
@@ -972,7 +1086,7 @@ impl App for Haibara {
             .overflow(Overflow::Clip)
             .on_mouse_down(grab)
             .child(header)
-            .maybe_child((showing_hits || wide).then_some(divider))
+            .maybe_child((!listed.is_empty() || wide).then_some(divider))
             .child(body);
         let buttons = BROWSED
             .into_iter()
@@ -986,6 +1100,7 @@ impl App for Haibara {
             .map(|((target, symbol), name)| (symbol, target, name))
             .map(|(symbol, target, name)| {
                 edge(rect(), dark)
+                    .opacity(revealed)
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_alt(name)
                     .margin(Gaps::new(0.0, 0.0, 0.0, PITCH - BUTTON))
@@ -1006,25 +1121,25 @@ impl App for Haibara {
             .collect::<Vec<_>>();
         let group = rect()
             .position(Position::new_absolute().left(x).top(y))
-            .scale(zoom)
+            .scale((zoom * stretch, zoom))
             .width(Size::px(group_width))
             .direction(Direction::Horizontal)
             .on_pointer_over(move |_| hovered.set(true))
             .on_pointer_out(move |_| hovered.set(false))
             .child(glass)
-            .children(buttons.into_iter().filter(|_| browsing));
+            .children(buttons.into_iter().filter(|_| revealed > 0.0));
         let looked = found
             .get(selected)
             .and_then(Hit::path)
             .filter(|_| view == View::Search && *session.looking.read());
-        let grown = |length: f32| length * (zoom - 1.0) / 2.0;
+        let grown = |length: f32, factor: f32| length * (factor - 1.0) / 2.0;
         let mut plates = vec![[
-            (x - grown(shown_width)) as i32,
-            (y - grown(shown_height)) as i32,
-            (shown_width * zoom) as i32,
+            (x - grown(shown_width, zoom * stretch)) as i32,
+            (y - grown(shown_height, zoom)) as i32,
+            (shown_width * zoom * stretch) as i32,
             (shown_height * zoom) as i32,
         ]];
-        plates.extend((0..BROWSED.len()).filter(|_| browsing).map(|index| {
+        plates.extend((0..BROWSED.len()).filter(|_| revealed > 0.0).map(|index| {
             let left = x + shown_width + index as f32 * PITCH + PITCH - BUTTON;
             [left as i32, y as i32, BUTTON as i32, BUTTON as i32]
         }));

@@ -190,14 +190,15 @@ pub fn push_shell(
         };
         let location = drawn_at.to_physical_precise_round(scale);
         effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
-        frame.extend(render_elements_from_surface_tree::<_, Element>(
+        let drawn = render_elements_from_surface_tree::<_, Element>(
             renderer,
             surface.wl_surface(),
             location,
             scale,
             alpha,
             Kind::Unspecified,
-        ));
+        );
+        frame.extend(effects.blur_fading_spotlight(renderer, surface, drawn, scale));
         effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {

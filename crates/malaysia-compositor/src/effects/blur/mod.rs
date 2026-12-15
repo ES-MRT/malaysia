@@ -8,7 +8,8 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::backend::renderer::{
-    Bind, Blit, BlitFrame, Frame, FrameContext, Offscreen, Renderer, Texture, TextureFilter,
+    Bind, Blit, BlitFrame, Color32F, Frame, FrameContext, Offscreen, Renderer, Texture,
+    TextureFilter,
 };
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
@@ -25,7 +26,17 @@ pub use material::{
 #[derive(Clone)]
 pub struct Programs {
     pub(in crate::effects) blur: GlesTexProgram,
+    content: GlesTexProgram,
     finish: GlesTexProgram,
+}
+
+pub const WIDEST_SIGMA: f32 = 10.5;
+
+fn with_alpha(shader: &str) -> String {
+    shader
+        .replace("vec3 sum", "vec4 sum")
+        .replace(").rgb", ")")
+        .replace("vec4(sum / total, 1.0)", "sum / total")
 }
 
 pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesError> {
@@ -35,6 +46,15 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
     Ok(Some(Programs {
         blur: renderer.compile_custom_texture_shader(
             include_str!("blur.frag"),
+            &[
+                UniformName::new("texel", UniformType::_2f),
+                UniformName::new("valid", UniformType::_2f),
+                UniformName::new("direction", UniformType::_2f),
+                UniformName::new("sigma", UniformType::_1f),
+            ],
+        )?,
+        content: renderer.compile_custom_texture_shader(
+            with_alpha(include_str!("blur.frag")),
             &[
                 UniformName::new("texel", UniformType::_2f),
                 UniformName::new("valid", UniformType::_2f),
@@ -327,6 +347,48 @@ fn blur_pass(
     pass.finish().map(drop)
 }
 
+fn cleared(renderer: &mut GlesRenderer, size: Size<i32, Buffer>) -> Result<GlesTexture, GlesError> {
+    let mut texture: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, size)?;
+    let whole = Rectangle::from_size(Size::from((size.w, size.h)));
+    let mut framebuffer = renderer.bind(&mut texture)?;
+    let mut frame = renderer.render(&mut framebuffer, whole.size, Transform::Normal)?;
+    frame.clear(Color32F::TRANSPARENT, &[whole])?;
+    drop(frame.finish()?);
+    drop(framebuffer);
+    Ok(texture)
+}
+
+pub fn blurred(
+    renderer: &mut GlesRenderer,
+    programs: &Programs,
+    picture: &GlesTexture,
+    sigma: f32,
+) -> Result<GlesTexture, GlesError> {
+    let size = picture.size();
+    let area = Rectangle::from_size(Size::from((size.w, size.h)));
+    let mut across = cleared(renderer, size)?;
+    blur_pass(
+        renderer,
+        picture,
+        &mut across,
+        area,
+        [1.0, 0.0],
+        sigma,
+        &programs.content,
+    )?;
+    let mut down = cleared(renderer, size)?;
+    blur_pass(
+        renderer,
+        &across,
+        &mut down,
+        area,
+        [0.0, 1.0],
+        sigma,
+        &programs.content,
+    )?;
+    Ok(down)
+}
+
 impl Element for Backdrop {
     fn id(&self) -> &Id {
         &self.id
@@ -500,5 +562,12 @@ mod tests {
         let band = Rectangle::new((100, 70).into(), (230, 52).into());
         assert_eq!(fade_span(band, window), [30.0, 82.0]);
         assert_eq!(fade_span(band, band.loc), [0.0, 52.0]);
+    }
+
+    #[test]
+    fn the_content_blur_sums_and_writes_alpha_with_the_colour() {
+        let shader = with_alpha(include_str!("blur.frag"));
+        assert!(!shader.contains(".rgb") && !shader.contains("vec3"));
+        assert!(shader.contains("gl_FragColor = sum / total;"));
     }
 }

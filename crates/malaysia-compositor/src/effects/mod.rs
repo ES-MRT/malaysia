@@ -19,7 +19,7 @@ use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
-use smithay::backend::renderer::element::texture::TextureRenderElement;
+use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
 use smithay::backend::renderer::element::{Element as _, Id, Kind};
 use smithay::backend::renderer::gles::{
@@ -31,7 +31,7 @@ use smithay::desktop::{LayerSurface, PopupKind, PopupManager};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::user_data::UserDataMap;
-use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Size};
+use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{
     SurfaceData, TraversalAction, with_states, with_surface_tree_downward,
 };
@@ -51,6 +51,7 @@ use crate::protocols::effects::{self, MAX_RECTS};
 use crate::protocols::focus::sent_wallpaper;
 use crate::protocols::window_style::{self, corner_radius};
 use crate::state::{Element, State};
+use crate::windows::closing;
 use crate::windows::frame::{Window, shown};
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{Presented, panel_effect, presenting, sheet_parent};
@@ -656,6 +657,54 @@ impl Effects {
             scale,
             frame,
         );
+    }
+
+    pub fn blur_fading_spotlight(
+        &self,
+        renderer: &mut GlesRenderer,
+        layer: &LayerSurface,
+        drawn: Vec<Element>,
+        scale: f64,
+    ) -> Vec<Element> {
+        let Some(programs) = self
+            .blur
+            .as_ref()
+            .filter(|_| layer.namespace() == "haibara")
+        else {
+            return drawn;
+        };
+        let opacity = with_states(layer.wl_surface(), |states| {
+            effects::committed(states).opacity.unwrap_or(1.0)
+        });
+        let sigma = (ctdesign::SPOTLIGHT_CLOSE_BLUR * (1.0 - opacity).powi(2) * scale as f32)
+            .min(blur::WIDEST_SIGMA);
+        let extent = drawn
+            .iter()
+            .map(|element| element.geometry(Scale::from(scale)))
+            .reduce(|one, other| one.merge(other));
+        let Some(extent) = extent.filter(|_| opacity > 0.0 && sigma >= 0.5) else {
+            return drawn;
+        };
+        let size = Size::from((extent.loc.x + extent.size.w, extent.loc.y + extent.size.h));
+        let blurred = closing::snapshot(renderer, &drawn, size, scale)
+            .and_then(|picture| blur::blurred(renderer, programs, &picture, sigma));
+        let Ok(texture) = blurred else {
+            return drawn;
+        };
+        let buffer = TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None);
+        let picture = TextureRenderElement::from_texture_buffer(
+            Point::default(),
+            &buffer,
+            None,
+            None,
+            Some(size.to_f64().to_logical(scale).to_i32_round()),
+            Kind::Unspecified,
+        );
+        vec![Element::Closing(RescaleRenderElement::from_element(
+            picture,
+            Point::default(),
+            1.0,
+        ))]
     }
 
     pub fn push_plates(
