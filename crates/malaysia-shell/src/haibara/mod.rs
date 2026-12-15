@@ -1203,7 +1203,7 @@ impl App for Haibara {
                     }
                 }
             })
-            .child(group)
+            .maybe_child((phase != Phase::Hidden).then_some(group))
             .maybe_child(quick_look.filter(|_| phase != Phase::Hidden))
     }
 }

@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-14.
+Last update: 2026-12-15.
 
 ## Status
 
@@ -718,6 +718,12 @@ scale, on a rotated output, or in the NixOS machine check.
   quarantine was checked in tests only), a kernel without Landlock or
   seccomp, and real Office, OpenDocument and EPUB files (generated ones were
   read).
+- Idle cost: measured in the box (release build, llvmpipe, nested in a
+  headless sway at 1280x800, every shell element, mocked services, no input
+  for two minutes). The hidden Haibara drew no frames: before, its search
+  field stayed mounted and focused and its caret blink redrew the whole
+  screen-sized layer about 9 times a second (compositor 20 % CPU and 424
+  wakeups a second, now 0.1 % and 11). Not measured on DRM or a real GPU.
 
 ## macOS measurements
 
