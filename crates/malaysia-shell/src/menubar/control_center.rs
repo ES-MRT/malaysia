@@ -26,17 +26,35 @@ use crate::localize::tr;
 const COLUMNS: f32 = 4.0;
 const GRID_ROWS: f32 = 3.0;
 const BACKLIGHT: &str = "/sys/class/backlight";
+const LEDS: &str = "/sys/class/leds";
+const KEYBOARD_LED: &str = "kbd_backlight";
 const SUN: &[u8] = include_bytes!("symbols/sun.svg");
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Backlight {
+    subsystem: &'static str,
     name: String,
     max: u32,
     level: u32,
 }
 
 pub(super) fn backlight() -> Option<Backlight> {
-    let device = std::fs::read_dir(BACKLIGHT).ok()?.flatten().next()?.path();
+    device(BACKLIGHT, "backlight", "")
+}
+
+pub(super) fn keyboard_backlight() -> Option<Backlight> {
+    device(LEDS, "leds", KEYBOARD_LED)
+}
+
+fn device(class: &str, subsystem: &'static str, named: &str) -> Option<Backlight> {
+    let device = std::fs::read_dir(class)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().contains(named))
+        })?;
     let read = |file: &str| -> Option<u32> {
         std::fs::read_to_string(device.join(file))
             .ok()?
@@ -45,13 +63,14 @@ pub(super) fn backlight() -> Option<Backlight> {
             .ok()
     };
     Some(Backlight {
+        subsystem,
         name: device.file_name()?.to_string_lossy().into_owned(),
         max: read("max_brightness").filter(|max| *max > 0)?,
         level: read("brightness")?,
     })
 }
 
-fn set_brightness(name: String, level: u32) {
+fn set_brightness(subsystem: &'static str, name: String, level: u32) {
     std::thread::spawn(move || {
         let set = zbus::blocking::Connection::system().and_then(|bus| {
             bus.call_method(
@@ -59,7 +78,7 @@ fn set_brightness(name: String, level: u32) {
                 "/org/freedesktop/login1/session/auto",
                 Some("org.freedesktop.login1.Session"),
                 "SetBrightness",
-                &("backlight", name.as_str(), level),
+                &(subsystem, name.as_str(), level),
             )
             .map(drop)
         });
@@ -131,15 +150,69 @@ impl App for ControlCenter {
             .spacing(CONTROL_CENTER_GAP)
             .child(top)
             .child(AppearanceTile)
-            .maybe_child(
-                self.backlight
-                    .clone()
-                    .map(|backlight| DisplaySlider { backlight }),
-            )
+            .maybe_child(self.backlight.clone().map(|backlight| DisplaySlider {
+                title: tr!("display"),
+                backlight,
+            }))
             .maybe_child(match &*feeds.volume.feed.read() {
                 Feed::Ready(volume) => Some(SoundSlider { volume: *volume }),
                 _ => None,
             })
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) enum Module {
+    Display(Backlight),
+    Keyboard(Backlight),
+    Sound(Live<Volume>),
+}
+
+pub(super) fn module_panel_size() -> (f32, f32) {
+    (
+        span(COLUMNS) + 2.0 * CONTROL_CENTER_PADDING,
+        CONTROL_CENTER_MODULE + 2.0 * CONTROL_CENTER_PADDING,
+    )
+}
+
+pub(super) struct ModulePanel {
+    pub(super) area: Area,
+    pub(super) module: Module,
+}
+
+impl App for ModulePanel {
+    fn render(&self) -> impl IntoElement {
+        use_fitted(self.area, module_panel_size());
+        let slider = match &self.module {
+            Module::Display(backlight) => Some(
+                DisplaySlider {
+                    title: tr!("display"),
+                    backlight: backlight.clone(),
+                }
+                .into_element(),
+            ),
+            Module::Keyboard(backlight) => Some(
+                DisplaySlider {
+                    title: tr!("keyboard-brightness"),
+                    backlight: backlight.clone(),
+                }
+                .into_element(),
+            ),
+            Module::Sound(volume) => match &*volume.feed.read() {
+                Feed::Ready(volume) => Some(SoundSlider { volume: *volume }.into_element()),
+                _ => None,
+            },
+        };
+        rect()
+            .expanded()
+            .corner_radius(CORNER_CONTROL_CENTER.fitted)
+            .background(color(scheme(
+                CONTROL_CENTER_TINT_LIGHT,
+                CONTROL_CENTER_TINT_DARK,
+            )))
+            .on_global_key_down(closes_on_escape)
+            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+            .maybe_child(slider)
     }
 }
 
@@ -374,21 +447,31 @@ fn slider_module(
 
 #[derive(PartialEq)]
 struct DisplaySlider {
+    title: &'static str,
     backlight: Backlight,
 }
 
 impl Component for DisplaySlider {
     fn render(&self) -> impl IntoElement {
-        let Backlight { name, max, level } = self.backlight.clone();
+        let Backlight {
+            subsystem,
+            name,
+            max,
+            level,
+        } = self.backlight.clone();
         let value = use_mirror(
             level as f32 / max as f32,
             Callback::new(move |wanted: f32| {
-                set_brightness(name.clone(), (wanted * max as f32).round() as u32)
+                set_brightness(
+                    subsystem,
+                    name.clone(),
+                    (wanted * max as f32).round() as u32,
+                )
             }),
         );
         let ink = over_glass(resolved().menu).shortcut_color;
         slider_module(
-            tr!("display"),
+            self.title,
             value,
             Glyph::Svg(SUN).image(ink, CAPTION).into(),
             Glyph::Svg(SUN).image(ink, TITLE_3).into(),

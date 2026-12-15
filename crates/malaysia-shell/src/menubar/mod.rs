@@ -4,7 +4,9 @@ mod bluetooth;
 mod bus;
 mod clock;
 mod control_center;
+mod do_not_disturb;
 mod extras;
+mod fast_user;
 mod focus;
 mod ink;
 mod items;
@@ -16,23 +18,27 @@ mod status_menu;
 mod system_menu;
 mod title;
 mod tray;
+mod vpn;
 mod wifi;
 mod window;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::os::fd::AsFd;
 use std::rc::Rc;
 
 use bk::menu::measure_text_weight;
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
+use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctdesign::{
     BODY, HEADLINE, MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_HEIGHT, MENUBAR_INSET_X,
     MENUBAR_ITEM_PADDING_X, MENUBAR_TITLE_OPEN_OVER_DARK, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use malaysia_config::MenuBar;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -120,7 +126,8 @@ impl App for Bar {
             }
             .into_element()
         });
-        let time = clock::label(*clock.read());
+        let menu_bar = use_menu_bar();
+        let time = clock::label(*clock.read(), &menu_bar.read());
         let allowed = *use_allowed().read();
         let opened = use_state(|| None);
         let mut room = use_state(|| f32::INFINITY);
@@ -151,6 +158,7 @@ impl App for Bar {
                         room.set_if_modified(event.area.size.width)
                     })
                     .child(Extras {
+                        menu_bar,
                         opened,
                         ink,
                         pill,
@@ -175,6 +183,33 @@ fn clock_face(time: String, ink: Rgba) -> impl IntoElement {
         .width(Size::px(width.ceil()))
         .margin(Gaps::new(-MENUBAR_CLOCK_LIFT, 0.0, MENUBAR_CLOCK_LIFT, 0.0))
         .child(text(time, BODY, ink).letter_spacing(MENUBAR_CLOCK_TRACKING))
+}
+
+fn use_menu_bar() -> State<MenuBar> {
+    let menu_bar = use_state(MenuBar::load);
+    use_hook(|| {
+        spawn(async move {
+            if let Err(error) = follow_menu_bar(menu_bar).await {
+                eprintln!("the menu bar stopped following its settings: {error}");
+            }
+        })
+    });
+    menu_bar
+}
+
+async fn follow_menu_bar(mut menu_bar: State<MenuBar>) -> std::io::Result<()> {
+    let mut watch = AppearanceWatch::new()?;
+    let changes = async_io::Async::new(watch.as_fd().try_clone_to_owned()?)?;
+    loop {
+        changes.readable().await?;
+        let events = watch.drain()?;
+        if events
+            .iter()
+            .any(|event| matches!(event, AppearanceEvent::Defaults(_)))
+        {
+            menu_bar.set_if_modified(MenuBar::load());
+        }
+    }
 }
 
 fn toggle_notification_center() {

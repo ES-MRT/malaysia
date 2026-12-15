@@ -8,27 +8,34 @@ use cursetools::nm::{self, Nm};
 use cursetools::power::{Profiles, Supply};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use malaysia_config::MenuBar;
 use torin::prelude::{Area, Direction, Size};
 
 use super::battery::{self, battery_glyph};
-use super::control_center::{self, ControlCenter, Feeds};
+use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
+use super::do_not_disturb::{self, DoNotDisturb};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
 use super::sound::{self, Volume};
-use super::status::{Dismissed, Glyph, Opened, Opener, StatusItem, panel};
+use super::status::{Dismissed, Glyph, Opened, Opener, StatusItem, item_width, panel};
 use super::status_menu::{Row, StatusMenu, menu_size};
 use super::tray::{self, TrayItem, Twin};
-use super::wifi;
+use super::{fast_user, vpn, wifi};
 use crate::haibara;
 use crate::localize::tr;
 
 const BLUETOOTH: &[u8] = include_bytes!("symbols/bar-bluetooth.svg");
+const FOCUS: &[u8] = include_bytes!("symbols/bar-focus.svg");
+const DISPLAY: &[u8] = include_bytes!("symbols/bar-display.svg");
+const KEYBOARD_BRIGHTNESS: &[u8] = include_bytes!("symbols/bar-keyboard-brightness.svg");
+const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
 const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
 const SPOTLIGHT: &[u8] = include_bytes!("symbols/bar-spotlight.svg");
 const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Extras {
+    pub(super) menu_bar: State<MenuBar>,
     pub(super) opened: Opened,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
@@ -59,6 +66,7 @@ impl Component for Extras {
         let playing = use_live::<Playing>();
         let volume = use_live::<Volume>();
         let trayed = use_live::<Vec<TrayItem>>();
+        let do_not_disturb = use_live::<DoNotDisturb>();
         let others_shown = use_state(|| false);
         use_hook(move || {
             nm.start(nm::watch);
@@ -67,33 +75,45 @@ impl Component for Extras {
             playing.start(mpris::watch);
             volume.start(sound::watch);
             trayed.start(tray::watch);
+            do_not_disturb.start(do_not_disturb::watch);
         });
         let Extras {
+            menu_bar,
             opened,
             ink,
             pill,
             room,
         } = *self;
-        let item = |id: &str, glyph: Glyph, alt: &str, open: Opener| {
-            StatusItem {
-                id: id.to_owned(),
-                glyph,
-                alt: alt.to_owned(),
-                ink,
-                pill,
-                opened,
-                switches_on_hover: true,
-                open,
-            }
-            .into_element()
-        };
+        let shows = menu_bar.read().clone();
+        let item =
+            |id: &str, glyph: Option<Glyph>, label: Option<String>, alt: &str, open: Opener| {
+                StatusItem {
+                    id: id.to_owned(),
+                    glyph,
+                    label,
+                    alt: alt.to_owned(),
+                    ink,
+                    pill,
+                    opened,
+                    switches_on_hover: true,
+                    open,
+                }
+                .into_element()
+            };
+        let bar = |svg: &'static [u8]| Some(Glyph::Bar(Bytes::from_static(svg)));
         let mut items = Vec::new();
+        let mut widened = 0.0;
         let mut trayed_shown = 0;
-        let wifi_shown = matches!(&*nm.feed.read(), Feed::Ready(shown) if shown.wifi.is_some());
-        let bluetooth_shown = matches!(
-            &*bluetooth.feed.read(),
-            Feed::Ready(shown) if shown.adapter.is_some()
-        );
+        let nm_ready = match &*nm.feed.read() {
+            Feed::Ready(shown) => Some(shown.clone()),
+            _ => None,
+        };
+        let wifi_shown = shows.wifi && nm_ready.as_ref().is_some_and(|shown| shown.wifi.is_some());
+        let bluetooth_shown = shows.bluetooth
+            && matches!(
+                &*bluetooth.feed.read(),
+                Feed::Ready(shown) if shown.adapter.is_some()
+            );
         if let Feed::Ready(trayed) = &*trayed.feed.read() {
             let trayed: Vec<&TrayItem> = trayed
                 .iter()
@@ -121,18 +141,81 @@ impl Component for Extras {
                 });
                 item(
                     &tray_item.key,
-                    tray_item.glyph.clone(),
+                    Some(tray_item.glyph.clone()),
+                    None,
                     &tray_item.title,
                     open,
                 )
             }));
         }
-        if let Feed::Ready(shown) = &*bluetooth.feed.read()
-            && shown.adapter.is_some()
+        if let Some(shown) = &nm_ready
+            && shows.vpn
+            && !shown.vpns.is_empty()
         {
             items.push(item(
+                "vpn",
+                bar(VPN),
+                None,
+                tr!("vpn"),
+                menu(move || match &*nm.feed.read() {
+                    Feed::Ready(shown) => vpn::rows(shown),
+                    _ => Vec::new(),
+                }),
+            ));
+        }
+        let display = control_center::backlight();
+        if let Some(backlight) = display.clone()
+            && shows.display.shows(false)
+        {
+            items.push(item(
+                "display",
+                bar(DISPLAY),
+                None,
+                tr!("display"),
+                module(Module::Display(backlight)),
+            ));
+        }
+        if let Some(backlight) = control_center::keyboard_backlight()
+            && shows.keyboard_brightness
+        {
+            items.push(item(
+                "keyboard-brightness",
+                bar(KEYBOARD_BRIGHTNESS),
+                None,
+                tr!("keyboard-brightness"),
+                module(Module::Keyboard(backlight)),
+            ));
+        }
+        if let Feed::Ready(level) = &*volume.feed.read()
+            && shows.sound.shows(level.playing)
+        {
+            items.push(item(
+                "sound",
+                Some(Glyph::Bar(sound::speaker_glyph(*level).into_bytes().into())),
+                None,
+                tr!("sound"),
+                module(Module::Sound(volume)),
+            ));
+        }
+        if let Feed::Ready(state) = &*do_not_disturb.feed.read()
+            && shows.focus.shows(state.0)
+        {
+            items.push(item(
+                "focus",
+                bar(FOCUS),
+                None,
+                tr!("focus"),
+                menu(move || match &*do_not_disturb.feed.read() {
+                    Feed::Ready(state) => do_not_disturb::rows(*state),
+                    _ => Vec::new(),
+                }),
+            ));
+        }
+        if bluetooth_shown {
+            items.push(item(
                 "bluetooth",
-                Glyph::Bar(BLUETOOTH),
+                bar(BLUETOOTH),
+                None,
                 tr!("bluetooth"),
                 menu(move || match &*bluetooth.feed.read() {
                     Feed::Ready(shown) => super::bluetooth::rows(shown),
@@ -142,14 +225,20 @@ impl Component for Extras {
         }
         if let Feed::Ready(shown) = &*supply.feed.read()
             && let Some(level) = &shown.battery
+            && shows.battery
         {
             let glyph = battery_glyph(level.percentage, !shown.on_battery);
+            let percentage = shows
+                .battery_percentage
+                .then(|| format!("{:.0} %", level.percentage));
+            widened += item_width(percentage.as_deref(), true) - MENUBAR_STATUS_ITEM_WIDTH;
             items.push(item(
                 "battery",
-                Glyph::Owned(
+                Some(Glyph::Owned(
                     glyph.into_bytes().into(),
                     bk::symbol::TemplateRenderingMode::Template,
-                ),
+                )),
+                percentage,
                 tr!("battery"),
                 menu(move || match &*supply.feed.read() {
                     Feed::Ready(shown) => battery::rows(shown, &profiles.feed.read()),
@@ -157,8 +246,9 @@ impl Component for Extras {
                 }),
             ));
         }
-        if let Feed::Ready(shown) = &*nm.feed.read()
+        if let Some(shown) = &nm_ready
             && let Some(device) = shown.wifi.clone()
+            && wifi_shown
         {
             let rows = menu(move || match &*nm.feed.read() {
                 Feed::Ready(shown) => wifi::rows(shown, others_shown),
@@ -171,12 +261,20 @@ impl Component for Extras {
                 run(move |bus| nm::scan(bus, &device), report("Wi-Fi scan"));
                 rows.call(opening)
             });
-            items.push(item("wifi", wifi::glyph(shown), tr!("wifi"), open));
+            items.push(item(
+                "wifi",
+                Some(wifi::glyph(shown)),
+                None,
+                tr!("wifi"),
+                open,
+            ));
         }
-        if matches!(&*playing.feed.read(), Feed::Ready(_)) {
+        let player = matches!(&*playing.feed.read(), Feed::Ready(_));
+        if shows.now_playing.shows(player) {
             items.push(item(
                 "now-playing",
-                Glyph::Bar(NOW_PLAYING),
+                bar(NOW_PLAYING),
+                None,
                 tr!("now-playing"),
                 Callback::new(move |(area, dismissed): (Area, Dismissed)| {
                     let content = AppComponent::new(NowPlaying {
@@ -193,7 +291,20 @@ impl Component for Extras {
                 }),
             ));
         }
-        items.push(spotlight(opened, ink, pill).into_element());
+        if shows.fast_user_switching {
+            let (label, glyph) = fast_user::shown(shows.fast_user_switching_shows);
+            widened += item_width(label.as_deref(), glyph.is_some()) - MENUBAR_STATUS_ITEM_WIDTH;
+            items.push(item(
+                "fast-user-switching",
+                glyph,
+                label,
+                tr!("fast-user-switching"),
+                menu(fast_user::rows),
+            ));
+        }
+        if shows.spotlight {
+            items.push(spotlight(opened, ink, pill).into_element());
+        }
         let feeds = Feeds {
             nm,
             bluetooth,
@@ -202,25 +313,35 @@ impl Component for Extras {
         };
         items.push(item(
             "control-center",
-            Glyph::Bar(CONTROL_CENTER),
+            bar(CONTROL_CENTER),
+            None,
             tr!("control-center"),
             Callback::new(move |(area, dismissed): (Area, Dismissed)| {
-                let backlight = control_center::backlight();
-                let size = control_center::panel_size(feeds, backlight.is_some());
+                let size = control_center::panel_size(feeds, display.is_some());
                 let content = AppComponent::new(ControlCenter {
                     area,
                     feeds,
-                    backlight,
+                    backlight: display.clone(),
                 });
                 Some(panel(area, size, dismissed, content, true))
             }),
         ));
-        items.drain(..hidden_tray_items(room, items.len(), trayed_shown));
+        items.drain(..hidden_tray_items(room - widened, items.len(), trayed_shown));
         rect()
             .height(Size::fill())
             .direction(Direction::Horizontal)
             .children(items)
     }
+}
+
+fn module(module: Module) -> Opener {
+    Callback::new(move |(area, dismissed): (Area, Dismissed)| {
+        let content = AppComponent::new(ModulePanel {
+            area,
+            module: module.clone(),
+        });
+        Some(panel(area, module_panel_size(), dismissed, content, true))
+    })
 }
 
 fn hidden_tray_items(room: f32, items: usize, trayed: usize) -> usize {
@@ -231,7 +352,8 @@ fn hidden_tray_items(room: f32, items: usize, trayed: usize) -> usize {
 fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
     StatusItem {
         id: "spotlight".to_owned(),
-        glyph: Glyph::Bar(SPOTLIGHT),
+        glyph: Some(Glyph::Bar(Bytes::from_static(SPOTLIGHT))),
+        label: None,
         alt: tr!("spotlight").to_owned(),
         ink,
         pill,

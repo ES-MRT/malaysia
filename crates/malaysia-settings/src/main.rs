@@ -2,6 +2,7 @@ mod account;
 mod bluetooth;
 mod controls;
 mod energy;
+mod menu_bar;
 mod network;
 mod wifi;
 mod localize {
@@ -71,7 +72,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(bluetooth::pane(use_live()))
         .pane(network::network_pane(nm))
         .pane(network::vpn_pane(nm))
-        .pane(energy::pane(power, battery));
+        .pane(energy::pane(power, battery))
+        .pane(menu_bar::pane(battery));
     SettingsWindow::new()
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))

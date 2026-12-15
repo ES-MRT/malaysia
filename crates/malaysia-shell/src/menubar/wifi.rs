@@ -1,6 +1,6 @@
 use cursetools::bus::{report, run};
 use cursetools::nm::{self, Link, Network, Nm};
-use freya_core::prelude::{Callback, State, WritableUtils};
+use freya_core::prelude::{Bytes, Callback, State, WritableUtils};
 
 use super::settings_pane;
 use super::status::Glyph;
@@ -22,11 +22,11 @@ const OFF: &[u8] = include_bytes!("symbols/bar-wifi-off.svg");
 
 pub(super) fn glyph(nm: &Nm) -> Glyph {
     match (&nm.current, nm.wifi_enabled) {
-        (_, false) => Glyph::Bar(OFF),
-        (Some(current), true) if current.link == Link::Connected => {
-            Glyph::Bar(IN_BAR[usize::from(current.network.bars.min(3))])
-        }
-        _ => Glyph::Bar(IN_BAR[0]),
+        (_, false) => Glyph::Bar(Bytes::from_static(OFF)),
+        (Some(current), true) if current.link == Link::Connected => Glyph::Bar(Bytes::from_static(
+            IN_BAR[usize::from(current.network.bars.min(3))],
+        )),
+        _ => Glyph::Bar(Bytes::from_static(IN_BAR[0])),
     }
 }
 

@@ -107,3 +107,59 @@ pub fn busy_header(title: &'static str, busy: bool, label: &'static str) -> impl
         .child(Spacer::new())
         .maybe_child(busy.then(|| spinner(label)))
 }
+
+#[derive(PartialEq)]
+pub struct StoredChoice {
+    pub domain: &'static str,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub choices: Vec<(&'static str, &'static str)>,
+    pub chosen: usize,
+}
+
+impl Component for StoredChoice {
+    fn render(&self) -> impl IntoElement {
+        let selection = use_state(|| self.chosen);
+        let mut stored = use_state(|| self.chosen);
+        let (domain, key, choices) = (self.domain, self.key, self.choices.clone());
+        use_side_effect(move || {
+            let chosen = *selection.read();
+            if chosen != *stored.peek() {
+                stored.set(chosen);
+                if let Err(error) = malaysia_config::store(domain, key, choices[chosen].0) {
+                    eprintln!("{key} was not saved: {error}");
+                }
+            }
+        });
+        self.choices.iter().fold(
+            PopUpButton::new(self.label, selection),
+            |popup, (_, label)| popup.item(*label),
+        )
+    }
+}
+
+#[derive(PartialEq)]
+pub struct StoredSwitch {
+    pub domain: &'static str,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub on: bool,
+}
+
+impl Component for StoredSwitch {
+    fn render(&self) -> impl IntoElement {
+        let shown = use_state(|| self.on);
+        let mut stored = use_state(|| self.on);
+        let (domain, key) = (self.domain, self.key);
+        use_side_effect(move || {
+            let wanted = *shown.read();
+            if wanted != *stored.peek() {
+                stored.set(wanted);
+                if let Err(error) = malaysia_config::store(domain, key, wanted) {
+                    eprintln!("{key} was not saved: {error}");
+                }
+            }
+        });
+        Switch::new(self.label, shown).size(ControlSize::Mini)
+    }
+}

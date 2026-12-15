@@ -398,6 +398,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Control Center; the open pill may be 1 px shorter (the Mac's read from a
   scaled JPEG); there is no ⌘-drag to reorder items; tray apps with only a
   coloured icon stay in colour; no light Mac bar was measured.
+- Menu bar items without a backend are left out: Siri, Time Machine, Weather,
+  Screen Mirroring, AirDrop, Stage Manager, Accessibility Shortcuts, Hearing
+  and Text Input (the compositor loads one keymap and switches no layout).
+  Display has no active state on Linux, so it shows only with Always Show;
+  Sound's panel lists no output devices; Fast User Switching cannot switch to
+  another account without a display manager; Settings has no per-app «Allow
+  in the Menu Bar» list; no seconds, flashing separators or analog clock. The
+  Focus, Display, Keyboard Brightness, user and VPN glyphs are drawn, not fitted
+  to a Mac capture. Display, Keyboard Brightness and VPN were not run in the
+  box (no backlight, keyboard LED or VPN profile there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), no scrolling of a list
   taller than the screen (at most 16 glass cards show), no action buttons,

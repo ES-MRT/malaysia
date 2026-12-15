@@ -1,19 +1,21 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use bk::menu::measure_text_weight;
 use bk::platform::{
     PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupHandle, PopupId, PopupSpec, Popups,
 };
+use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
 use ctdesign::{
-    BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
+    BODY, Font, MENUBAR_HEIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
     MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TITLE_OPEN_OUTSET_X,
     MENUBAR_TRAY_ICON, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use torin::prelude::{Area, Position, Size};
+use torin::prelude::{Alignment, Area, Direction, Position, Size};
 
 pub(super) type Opened = State<Option<(String, PopupId)>>;
 pub(super) type Dismissed = Rc<dyn Fn()>;
@@ -23,7 +25,7 @@ pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
 pub(super) enum Glyph {
     Symbol(Symbol),
     Svg(&'static [u8]),
-    Bar(&'static [u8]),
+    Bar(Bytes),
     Owned(Bytes, TemplateRenderingMode),
     Pixels(u32, u32, Bytes),
 }
@@ -32,8 +34,9 @@ impl Glyph {
     pub(super) fn image(&self, ink: Rgba, font: Font) -> Image {
         let image = match self {
             Glyph::Symbol(symbol) => Image::system(*symbol),
-            Glyph::Svg(svg) | Glyph::Bar(svg) => {
-                Image::data(*svg).rendering_mode(TemplateRenderingMode::Template)
+            Glyph::Svg(svg) => Image::data(*svg).rendering_mode(TemplateRenderingMode::Template),
+            Glyph::Bar(svg) => {
+                Image::data(svg.clone()).rendering_mode(TemplateRenderingMode::Template)
             }
             Glyph::Owned(bytes, mode) => Image::data(bytes.clone()).rendering_mode(*mode),
             Glyph::Pixels(width, height, pixels) => Image::rgba(*width, *height, pixels.clone()),
@@ -57,7 +60,8 @@ impl Glyph {
 #[derive(PartialEq)]
 pub(super) struct StatusItem {
     pub(super) id: String,
-    pub(super) glyph: Glyph,
+    pub(super) glyph: Option<Glyph>,
+    pub(super) label: Option<String>,
     pub(super) alt: String,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
@@ -93,6 +97,7 @@ impl Component for StatusItem {
                 show(opened, id.clone(), *area.peek(), &open);
             }
         };
+        let width = item_width(self.label.as_deref(), self.glyph.is_some());
         let pill = is_open.then(|| {
             rect()
                 .position(
@@ -100,9 +105,7 @@ impl Component for StatusItem {
                         .left(-MENUBAR_TITLE_OPEN_OUTSET_X)
                         .top((MENUBAR_HEIGHT as f32 - MENUBAR_STATUS_ITEM_OPEN_HEIGHT) / 2.0),
                 )
-                .width(Size::px(
-                    MENUBAR_STATUS_ITEM_WIDTH + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X,
-                ))
+                .width(Size::px(width + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X))
                 .height(Size::px(MENUBAR_STATUS_ITEM_OPEN_HEIGHT))
                 .corner_radius(MENUBAR_STATUS_ITEM_OPEN_HEIGHT / 2.0)
                 .background(color(self.pill))
@@ -110,19 +113,35 @@ impl Component for StatusItem {
         rect()
             .a11y_role(AccessibilityRole::MenuItem)
             .a11y_alt(self.alt.clone())
-            .width(Size::px(MENUBAR_STATUS_ITEM_WIDTH))
+            .width(Size::px(width))
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_all_press(press)
             .on_pointer_enter(enter)
             .maybe_child(pill)
-            .child(
+            .direction(Direction::Horizontal)
+            .main_align(Alignment::Center)
+            .cross_align(Alignment::Center)
+            .maybe_child(self.label.clone().map(|label| text(label, BODY, self.ink)))
+            .maybe_child(self.glyph.as_ref().map(|glyph| {
                 rect()
-                    .width(Size::fill())
+                    .width(Size::px(MENUBAR_STATUS_ITEM_WIDTH - MENUBAR_ITEM_PADDING_X))
                     .height(Size::fill())
                     .center()
-                    .child(self.glyph.in_bar(self.ink)),
-            )
+                    .child(glyph.in_bar(self.ink))
+            }))
+    }
+}
+
+pub(super) fn item_width(label: Option<&str>, glyph: bool) -> f32 {
+    let label = label.map_or(0.0, |label| {
+        let weight = FontWeight::from(i32::from(BODY.weight));
+        measure_text_weight(label, BODY.size as f32, weight).ceil()
+    });
+    match (label > 0.0, glyph) {
+        (false, _) => MENUBAR_STATUS_ITEM_WIDTH,
+        (true, true) => label + MENUBAR_STATUS_ITEM_WIDTH,
+        (true, false) => label + 2.0 * MENUBAR_ITEM_PADDING_X,
     }
 }
 

@@ -138,7 +138,7 @@ view-list = Lista
 view-automatic = Automático
 running-in-background = Ejecutándose en segundo plano
 empty-trash-detail = No podrás deshacer esta acción.
-clock = { $weekday ->
+clock-weekday = { $weekday ->
         [1] Lun
         [2] Mar
         [3] Mié
@@ -146,7 +146,8 @@ clock = { $weekday ->
         [5] Vie
         [6] Sáb
        *[7] Dom
-    } { $day } de { $month ->
+    }
+clock-date = { $day } de { $month ->
         [1] ene
         [2] feb
         [3] mar
@@ -159,7 +160,8 @@ clock = { $weekday ->
         [10] oct
         [11] nov
        *[12] dic
-    }  { $hour }:{ $minute } { $evening ->
+    }
+clock-evening = { $evening ->
         [yes] pm
        *[no] am
     }
@@ -221,3 +223,10 @@ calendar-month = { $month ->
         [11] NOVIEMBRE
        *[12] DICIEMBRE
     }
+focus = Enfoque
+do-not-disturb = No molestar
+keyboard-brightness = Brillo del teclado
+vpn = VPN
+vpn-settings = Configuración de VPN…
+fast-user-switching = Cambio rápido de usuario
+login-window = Ventana de inicio de sesión…

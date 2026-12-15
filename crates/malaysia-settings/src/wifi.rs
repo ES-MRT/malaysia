@@ -12,8 +12,8 @@ use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
 use crate::controls::{
-    BLUE, LiveSwitch, busy_header, embedded, more, pane_form, signal, spinner, symbol, trailing,
-    unavailable,
+    BLUE, LiveSwitch, StoredChoice, busy_header, embedded, more, pane_form, signal, spinner,
+    symbol, trailing, unavailable,
 };
 use crate::localize::tr;
 
@@ -28,6 +28,7 @@ pub fn pane(nm: Live<Nm>) -> Pane {
                     Row::new(tr!("ask-to-join-networks"))
                         .detail(tr!("ask-to-join-networks-detail"))
                         .control(StoredChoice {
+                            domain: "wifi",
                             key: "ask-to-join-networks",
                             label: tr!("ask-to-join-networks"),
                             choices: networks
@@ -45,6 +46,7 @@ pub fn pane(nm: Live<Nm>) -> Pane {
                     Row::new(tr!("ask-to-join-hotspots"))
                         .detail(tr!("ask-to-join-hotspots-detail"))
                         .control(StoredChoice {
+                            domain: "wifi",
                             key: "ask-to-join-hotspots",
                             label: tr!("ask-to-join-hotspots"),
                             choices: hotspots
@@ -68,35 +70,6 @@ pub fn pane(nm: Live<Nm>) -> Pane {
         .topic(tr!("known-network"))
         .topic(tr!("other-networks"))
         .topic(tr!("advanced"))
-}
-
-#[derive(PartialEq)]
-struct StoredChoice {
-    key: &'static str,
-    label: &'static str,
-    choices: Vec<(&'static str, &'static str)>,
-    chosen: usize,
-}
-
-impl Component for StoredChoice {
-    fn render(&self) -> impl IntoElement {
-        let selection = use_state(|| self.chosen);
-        let mut stored = use_state(|| self.chosen);
-        let (key, choices) = (self.key, self.choices.clone());
-        use_side_effect(move || {
-            let chosen = *selection.read();
-            if chosen != *stored.peek() {
-                stored.set(chosen);
-                if let Err(error) = malaysia_config::store("wifi", key, choices[chosen].0) {
-                    eprintln!("{key} was not saved: {error}");
-                }
-            }
-        });
-        self.choices.iter().fold(
-            PopUpButton::new(self.label, selection),
-            |popup, (_, label)| popup.item(*label),
-        )
-    }
 }
 
 #[derive(Clone, PartialEq)]

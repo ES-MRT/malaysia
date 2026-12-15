@@ -138,7 +138,7 @@ view-list = List
 view-automatic = Automatic
 running-in-background = Running in background
 empty-trash-detail = You can’t undo this action.
-clock = { $weekday ->
+clock-weekday = { $weekday ->
         [1] Mon
         [2] Tue
         [3] Wed
@@ -146,7 +146,8 @@ clock = { $weekday ->
         [5] Fri
         [6] Sat
        *[7] Sun
-    } { $month ->
+    }
+clock-date = { $month ->
         [1] Jan
         [2] Feb
         [3] Mar
@@ -159,7 +160,8 @@ clock = { $weekday ->
         [10] Oct
         [11] Nov
        *[12] Dec
-    } { $day }  { $hour }:{ $minute } { $evening ->
+    } { $day }
+clock-evening = { $evening ->
         [yes] PM
        *[no] AM
     }
@@ -221,3 +223,10 @@ calendar-month = { $month ->
         [11] NOVEMBER
        *[12] DECEMBER
     }
+focus = Focus
+do-not-disturb = Do Not Disturb
+keyboard-brightness = Keyboard Brightness
+vpn = VPN
+vpn-settings = VPN Settings…
+fast-user-switching = Fast User Switching
+login-window = Login Window…

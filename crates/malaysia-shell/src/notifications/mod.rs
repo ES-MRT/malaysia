@@ -28,7 +28,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use crate::apps::App as DesktopApp;
 use crate::layer::{self, Strip, StripHandle};
 use crate::widgets::{WidgetInstance, WidgetKind, WidgetSize, WidgetView};
-use server::{DISMISSED, Incoming, NAME, PATH, Reply, closed_by_call};
+use server::{DISMISSED, Incoming, Reply, closed_by_call};
+pub use server::{NAME, PATH};
 use store::{DEFAULT_ACTION, Notification, Store};
 use view::{Card, Shown, StackHeader};
 

@@ -36,7 +36,16 @@ impl App for NowPlaying {
         use_fitted(self.area, panel_size());
         let now = use_ticking_clock();
         let Feed::Ready(playing) = self.live.feed.read().clone() else {
-            return rect().into_element();
+            return rect()
+                .expanded()
+                .center()
+                .on_global_key_down(closes_on_escape)
+                .child(text(
+                    tr!("not-playing"),
+                    HEADLINE,
+                    over_glass(resolved().menu).fg,
+                ))
+                .into_element();
         };
         let elapsed = playing.elapsed(*now.read());
         rect()

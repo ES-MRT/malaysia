@@ -3,6 +3,7 @@ mod dock;
 mod energy;
 mod haibara;
 mod keyboard;
+mod menubar;
 mod wifi;
 
 pub use appearance::{appearance, glass_tinted};
@@ -11,6 +12,7 @@ pub use dock::{Dock, DoubleClick, MinimizeEffect, Orientation, StackSort, StackV
 pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
 pub use keyboard::Keyboard;
+pub use menubar::{MenuBar, Shown, UserShown};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::io;

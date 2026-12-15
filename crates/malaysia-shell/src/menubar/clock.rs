@@ -4,6 +4,8 @@ use bk::date::CivilDate;
 use bk::platform::Timers;
 use freya_core::prelude::*;
 
+use malaysia_config::MenuBar;
+
 use crate::localize::tr;
 
 pub(super) fn use_clock() -> State<Option<(u32, u32)>> {
@@ -27,20 +29,74 @@ fn until_next_minute() -> Duration {
     Duration::from_millis(60_000 - into_minute as u64)
 }
 
-pub(super) fn label(clock: Option<(u32, u32)>) -> String {
+pub(super) fn label(clock: Option<(u32, u32)>, shows: &MenuBar) -> String {
     let Some((hour, minute)) = clock else {
         return String::new();
     };
     let today = CivilDate::today();
-    let hour_of_twelve: u32 = (hour + 11) % 12 + 1;
     let weekday: u32 = today.weekday_from_monday() + 1;
-    tr!(
-        "clock",
-        weekday = weekday,
-        month = today.month,
-        day = today.day,
-        hour = hour_of_twelve,
-        minute = format!("{minute:02}"),
-        evening = if hour >= 12 { "yes" } else { "no" }
+    let day_of_week = shows
+        .clock_day_of_week
+        .then(|| tr!("clock-weekday", weekday = weekday));
+    let date = shows
+        .clock_date
+        .then(|| tr!("clock-date", month = today.month, day = today.day));
+    let evening = (shows.clock_am_pm && !shows.clock_24_hour).then(|| {
+        tr!(
+            "clock-evening",
+            evening = if hour >= 12 { "yes" } else { "no" }
+        )
+    });
+    compose(
+        day_of_week,
+        date,
+        time(hour, minute, shows.clock_24_hour),
+        evening,
     )
+}
+
+fn time(hour: u32, minute: u32, full_day: bool) -> String {
+    let hour = if full_day { hour } else { (hour + 11) % 12 + 1 };
+    format!("{hour}:{minute:02}")
+}
+
+fn compose(
+    day_of_week: Option<String>,
+    date: Option<String>,
+    time: String,
+    evening: Option<String>,
+) -> String {
+    let day: Vec<String> = day_of_week.into_iter().chain(date).collect();
+    let time = match evening {
+        Some(evening) => format!("{time}\u{200a}{evening}"),
+        None => time,
+    };
+    match day.is_empty() {
+        true => time,
+        false => format!("{}  {time}", day.join(" ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_clock_joins_the_shown_parts_with_two_spaces_before_the_time_like_macos() {
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            compose(
+                some("Lun"),
+                some("14 de dic"),
+                time(16, 20, false),
+                some("pm")
+            ),
+            "Lun 14 de dic  4:20\u{200a}pm"
+        );
+        assert_eq!(compose(None, None, time(16, 5, true), None), "16:05");
+        assert_eq!(
+            compose(some("Mon"), None, time(0, 7, false), some("AM")),
+            "Mon  12:07\u{200a}AM"
+        );
+    }
 }
