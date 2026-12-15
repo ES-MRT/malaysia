@@ -1181,8 +1181,13 @@ impl Engine {
                     && files.len() < BATCH_FILES
                     && (files.is_empty() || bytes + size <= BATCH_BYTES)
                 {
+                    let path = volume.path(&root.path, id);
+                    if path.as_os_str().len() > haibara::frame::MAX_PATH {
+                        pending -= 1;
+                        continue;
+                    }
                     bytes += size;
-                    files.push((id, seen, format, volume.path(&root.path, id)));
+                    files.push((id, seen, format, path));
                 }
             }
             if batch.is_none() && !files.is_empty() {
