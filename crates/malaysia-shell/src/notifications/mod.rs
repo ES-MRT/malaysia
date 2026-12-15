@@ -12,7 +12,7 @@ use bk::extension::connection;
 use bk::platform::RunError;
 use bk::prelude::{Animation, ScrollView, use_animated};
 use ctdesign::{
-    NOTIFICATION_BANNER_MS, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
+    NOTIFICATION_CLOSE, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
     NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH,
 };
 use freya_core::integration::AppComponent;
@@ -28,13 +28,15 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use crate::apps::App as DesktopApp;
 use crate::layer::{self, Strip, StripHandle};
 use crate::widgets::{WidgetInstance, WidgetKind, WidgetSize, WidgetView};
-use server::{DISMISSED, Incoming, Reply, closed_by_call};
+use malaysia_config::{AppNotifications, Notifications, store_app};
+use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
 pub use server::{FDO_NAME, FDO_PATH, NAME, PATH};
-use store::{DEFAULT_ACTION, Notification, Store};
+use store::{DEFAULT_ACTION, Notification, Store, alert};
 use view::{Card, Shown, StackHeader};
 
 const COLUMN: f32 = NOTIFICATION_WIDTH + 2.0 * NOTIFICATION_MARGIN;
 const MAX_PLATES: usize = 16;
+const HEADER: &str = "header-";
 const CALENDAR: WidgetInstance = WidgetInstance {
     kind: WidgetKind::Calendar,
     size: WidgetSize::Small,
@@ -80,6 +82,7 @@ struct Session {
     store: State<Store>,
     phase: State<Phase>,
     hovered: State<Option<u32>>,
+    replying: State<Option<u32>>,
     option_held: State<bool>,
     expanded: State<HashSet<String>>,
     replies: Rc<UnboundedSender<Reply>>,
@@ -103,7 +106,7 @@ impl Session {
         let (mut phase, mut expanded) = (self.phase, self.expanded);
         phase.set(Phase::Closing);
         let session = self.clone();
-        spawn(async move {
+        spawn_in_window(async move {
             async_io::Timer::after(Duration::from_millis(NOTIFICATION_SLIDE_OUT_MS)).await;
             if *session.phase.peek() == Phase::Closing {
                 let (mut store, mut phase) = (session.store, session.phase);
@@ -123,39 +126,92 @@ impl Session {
         store.write().remove(&ids);
     }
 
-    fn activate(&self, notification: &Notification) {
-        if notification.has_default_action() {
-            let invoked = Reply::Invoked(notification.id, DEFAULT_ACTION.to_owned());
-            let _ = self.replies.unbounded_send(invoked);
-        } else if let Some(app) = DesktopApp::find(&notification.app_id) {
-            app.open(&[]);
+    fn dismiss(&self, ids: Vec<u32>) {
+        let mut store = self.store;
+        for id in ids {
+            let post = store.peek().find(id).map(|kept| kept.post);
+            if post.is_some_and(|post| store.write().dismiss_banner(id, post)) {
+                let _ = self.replies.unbounded_send(Reply::Closed(id, DISMISSED));
+            }
         }
-        self.clear(vec![notification.id]);
+    }
+
+    fn activate(&self, notification: &Notification) {
+        match notification.has_default_action() {
+            true => self.invoke(notification, DEFAULT_ACTION.to_owned()),
+            false => {
+                if let Some(app) = DesktopApp::find(&notification.app_id) {
+                    app.open(&[]);
+                }
+                self.clear(vec![notification.id]);
+            }
+        }
         self.close();
     }
 
-    fn expire(&self, id: u32, post: u64) {
+    fn invoke(&self, notification: &Notification, key: String) {
+        let _ = self
+            .replies
+            .unbounded_send(Reply::Invoked(notification.id, key));
+        self.finish(notification);
+    }
+
+    fn reply(&self, notification: &Notification, answer: String) {
+        let _ = self
+            .replies
+            .unbounded_send(Reply::Replied(notification.id, answer));
+        self.set_replying(None);
+        self.finish(notification);
+    }
+
+    fn finish(&self, notification: &Notification) {
+        match notification.resident {
+            true => self.dismiss(vec![notification.id]),
+            false => self.clear(vec![notification.id]),
+        }
+    }
+
+    fn set_replying(&self, id: Option<u32>) {
+        let mut replying = self.replying;
+        replying.set_if_modified(id);
+        if *self.phase.peek() == Phase::Closed {
+            self.strip.take_keys(id.is_some());
+        }
+    }
+
+    fn expire(&self, id: u32, post: u64, millis: u64) {
         let session = self.clone();
-        spawn(async move {
+        spawn_in_window(async move {
             loop {
-                async_io::Timer::after(Duration::from_millis(NOTIFICATION_BANNER_MS)).await;
-                if *session.hovered.peek() != Some(id) {
+                async_io::Timer::after(Duration::from_millis(millis)).await;
+                let held = [*session.hovered.peek(), *session.replying.peek()];
+                if !held.contains(&Some(id)) {
                     break;
                 }
             }
             let mut store = session.store;
-            store.write().dismiss_banner(id, post);
+            if store.write().dismiss_banner(id, post) {
+                let _ = session.replies.unbounded_send(Reply::Closed(id, EXPIRED));
+            }
         });
     }
 
     fn receive(&self, incoming: Incoming) {
         let mut store = self.store;
         match incoming {
-            Incoming::Posted(notification) => {
-                let id = notification.id;
-                let post = store.write().post(notification);
-                if store.peek().banners.contains(&id) {
-                    self.expire(id, post);
+            Incoming::Posted(mut notification, expire_timeout) => {
+                let settings = app_settings(&notification);
+                if !settings.allow {
+                    return;
+                }
+                notification.alert = alert(settings.style, notification.critical, expire_timeout);
+                notification.kept &= settings.center;
+                let (id, millis) = (notification.id, notification.alert.millis());
+                let post = store.write().post(*notification);
+                if let Some(millis) = millis
+                    && store.peek().banners.contains(&id)
+                {
+                    self.expire(id, post, millis);
                 }
             }
             Incoming::Closed(id) => {
@@ -183,25 +239,33 @@ impl Session {
     fn publish(&self) {
         let (width, height) = *self.screen.peek();
         let surface = Area::new(Point2D::zero(), Size2D::new(width, height));
-        let plates: Vec<[i32; 4]> = self
-            .glasses
-            .borrow()
-            .values()
-            .filter_map(|area| area.intersection(&surface))
+        let glasses = self.glasses.borrow();
+        let edges = |area: Area| {
+            [
+                area.min_x().round() as i32,
+                area.min_y().round() as i32,
+                area.width().round() as i32,
+                area.height().round() as i32,
+            ]
+        };
+        let plates: Vec<[i32; 4]> = glasses
+            .iter()
+            .filter(|(key, _)| !key.starts_with(HEADER))
+            .filter_map(|(_, area)| area.intersection(&surface))
+            .map(edges)
             .take(MAX_PLATES)
-            .map(|area| {
-                [
-                    area.min_x().round() as i32,
-                    area.min_y().round() as i32,
-                    area.width().round() as i32,
-                    area.height().round() as i32,
-                ]
-            })
             .collect();
         let radius = NOTIFICATION_RADIUS as u32;
         self.strip.plate(radius, &plates, 1.0);
         if *self.phase.peek() == Phase::Closed {
-            self.strip.input(&plates);
+            let reach = (NOTIFICATION_CLOSE / 2.0).round() as i32;
+            let touchable: Vec<[i32; 4]> = glasses
+                .values()
+                .copied()
+                .map(edges)
+                .map(|[x, y, width, height]| [x - reach, y - reach, width + reach, height + reach])
+                .collect();
+            self.strip.input(&touchable);
         }
     }
 }
@@ -226,6 +290,7 @@ impl App for Center {
             store: use_state(Store::default),
             phase: use_state(|| Phase::Closed),
             hovered: use_state(|| None),
+            replying: use_state(|| None),
             option_held: use_state(|| false),
             expanded: use_state(HashSet::new),
             replies,
@@ -266,85 +331,92 @@ impl App for Center {
         let now = server::now();
         let mut alive = Vec::new();
         let mut column = Vec::new();
-        if phase == Phase::Closed {
-            for id in &store.banners {
-                if let Some(notification) = store.find(*id) {
-                    let key = format!("banner-{id}");
-                    column.push(
-                        Card {
-                            notification: notification.clone(),
-                            shown: Shown::Banner,
-                            now,
-                            hovered: session.hovered,
-                            option_held,
-                            on_measured: Callback::new(session.measure(key.clone())),
-                            on_press: activator(&session, notification),
-                            on_clear: clearer(&session, vec![*id]),
-                            on_clear_all: clearer(&session, store.all_ids()),
-                        }
-                        .into_element(),
-                    );
-                    alive.push(key);
-                }
+        let banner = phase == Phase::Closed;
+        let replying = *session.replying.read();
+        let groups = match banner {
+            true => store.banner_groups(),
+            false => store.groups(),
+        };
+        let shown_ids = match banner {
+            true => store.banners.clone(),
+            false => store.all_ids(),
+        };
+        for group in groups {
+            let app_id = group[0].app_id.clone();
+            let group_ids: Vec<u32> = group.iter().map(|kept| kept.id).collect();
+            let opened = group.len() > 1 && expanded.contains(&app_id);
+            if opened {
+                let mut collapse = session.expanded;
+                let collapsed = app_id.clone();
+                let key = format!("{HEADER}{app_id}");
+                column.push(
+                    StackHeader {
+                        app_name: group[0].app_name.clone(),
+                        on_measured: Callback::new(session.measure(key.clone())),
+                        on_collapse: Callback::new(move |_| {
+                            collapse.write().remove(&collapsed);
+                        }),
+                        on_clear: clearer(&session, group_ids.clone(), banner),
+                    }
+                    .into_element(),
+                );
+                alive.push(key);
             }
-        } else {
-            for group in store.groups() {
-                let app_id = group[0].app_id.clone();
-                let opened = group.len() > 1 && expanded.contains(&app_id);
-                if opened {
-                    let mut collapse = session.expanded;
-                    let collapsed = app_id.clone();
-                    column.push(
-                        StackHeader {
-                            app_name: group[0].app_name.clone(),
-                            on_collapse: Callback::new(move |_| {
-                                collapse.write().remove(&collapsed);
-                            }),
-                            on_clear: clearer(&session, store.ids_of_app(&app_id)),
-                        }
-                        .into_element(),
-                    );
-                }
-                let shown = match opened {
-                    true => group.len(),
-                    false => 1,
+            let shown = match opened {
+                true => group.len(),
+                false => 1,
+            };
+            for notification in group.iter().take(shown) {
+                let id = notification.id;
+                let key = match banner {
+                    true => format!("banner-{id}"),
+                    false => format!("card-{id}"),
                 };
-                for notification in group.iter().take(shown) {
-                    let key = format!("card-{}", notification.id);
-                    let on_press = match (opened, group.len()) {
-                        (false, 2..) => {
-                            let mut expand = session.expanded;
-                            let expanded = app_id.clone();
-                            Callback::new(move |_| {
-                                expand.write().insert(expanded.clone());
-                            })
-                        }
-                        _ => activator(&session, notification),
-                    };
-                    let cleared = match opened {
-                        true => vec![notification.id],
-                        false => store.ids_of_app(&app_id),
-                    };
-                    column.push(
-                        Card {
-                            notification: (*notification).clone(),
-                            shown: match opened {
-                                true => Shown::Single,
-                                false => Shown::Stack(group.len() - 1),
-                            },
-                            now,
-                            hovered: session.hovered,
-                            option_held,
-                            on_measured: Callback::new(session.measure(key.clone())),
-                            on_press,
-                            on_clear: clearer(&session, cleared),
-                            on_clear_all: clearer(&session, store.all_ids()),
-                        }
-                        .into_element(),
-                    );
-                    alive.push(key);
-                }
+                let on_press = match (opened, group.len()) {
+                    (false, 2..) => {
+                        let mut expand = session.expanded;
+                        let expanded = app_id.clone();
+                        Callback::new(move |_| {
+                            expand.write().insert(expanded.clone());
+                        })
+                    }
+                    _ => activator(&session, notification),
+                };
+                let cleared = match opened {
+                    true => vec![id],
+                    false => group_ids.clone(),
+                };
+                let (replier, invoker, opener) =
+                    (session.clone(), session.clone(), session.clone());
+                let (replied, invoked) = ((*notification).clone(), (*notification).clone());
+                column.push(
+                    Card {
+                        notification: (*notification).clone(),
+                        shown: match opened {
+                            true => Shown::Single,
+                            false => Shown::Stack(group.len() - 1),
+                        },
+                        arriving: banner,
+                        replying: replying == Some(id),
+                        now,
+                        hovered: session.hovered,
+                        option_held,
+                        on_measured: Callback::new(session.measure(key.clone())),
+                        on_press,
+                        on_action: Callback::new(move |action| invoker.invoke(&invoked, action)),
+                        on_reply: Callback::new(move |answer| replier.reply(&replied, answer)),
+                        on_replying: Callback::new(move |open: bool| {
+                            opener.set_replying(open.then_some(id))
+                        }),
+                        on_clear: clearer(&session, cleared, banner),
+                        on_clear_all: clearer(&session, shown_ids.clone(), banner),
+                    }
+                    .into_element(),
+                );
+                alive.push(key);
             }
+        }
+        if !banner {
             alive.push("widget-calendar".to_owned());
             column.push(
                 WidgetView {
@@ -372,7 +444,10 @@ impl App for Center {
         let on_key = {
             let session = session.clone();
             move |event: Event<KeyboardEventData>| match event.key {
-                Key::Named(NamedKey::Escape) => session.close(),
+                Key::Named(NamedKey::Escape) => {
+                    session.set_replying(None);
+                    session.close();
+                }
                 Key::Named(NamedKey::Alt) => {
                     let mut held = session.option_held;
                     held.set(true);
@@ -443,7 +518,21 @@ fn activator(session: &Session, notification: &Notification) -> Callback<(), ()>
     Callback::new(move |_| session.activate(&notification))
 }
 
-fn clearer(session: &Session, ids: Vec<u32>) -> Callback<(), ()> {
+fn clearer(session: &Session, ids: Vec<u32>, banner: bool) -> Callback<(), ()> {
     let session = session.clone();
-    Callback::new(move |_| session.clear(ids.clone()))
+    Callback::new(move |_| match banner {
+        true => session.dismiss(ids.clone()),
+        false => session.clear(ids.clone()),
+    })
+}
+
+fn app_settings(notification: &Notification) -> AppNotifications {
+    let settings = Notifications::load();
+    if !settings.apps.contains_key(&notification.app_id) {
+        let _ = store_app(&notification.app_id, "name", notification.app_name.clone());
+        if let Some(icon) = &notification.icon {
+            let _ = store_app(&notification.app_id, "icon", icon.display().to_string());
+        }
+    }
+    settings.app(&notification.app_id)
 }

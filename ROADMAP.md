@@ -458,8 +458,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   box (no backlight, keyboard LED or VPN profile there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), a list taller than
-  the screen scrolls with no scroll bar and glass for at most 16 cards, no action buttons,
-  inline reply, images or sounds, no Notifications settings or Focus filters,
+  the screen scrolls with no scroll bar and glass for at most 16 cards, no
+  images, no Focus filters; Play sound, Badge, Show on lock screen and Show
+  previews are stored but not applied (no sound player, the Dock's badges come
+  from `LauncherEntry`, no lock-screen list); the alert style is one pop-up as
+  the owner asked, where macOS 26 and 27 split it into Location and Temporary
+  or Persistent;
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. Widgets: only Calendar, with no events (no calendar
   service); no Edit Widgets or other widgets. Sizes come from the earlier
@@ -718,8 +722,12 @@ scale, on a rotated output, or in the NixOS machine check.
 - Notification Center: seen in the box on Malaysia's compositor nested in a
   headless sway, with `notify-send` from three fake apps: banners, the clock's
   click, stacks, Clear All, the `default` action, Do Not Disturb and a click
-  beside the panel. Not seen with a real app's actions, in dark (the lab's
-  apps resolved light), with Reduce Transparency, or on DRM.
+  beside the panel. Persistent alerts: seen there with
+  `examples/notify.rs` as the sender, in light and dark and with Reduce
+  Transparency: banners with 0, 1 and 3 actions, Options' menu, Reply and its
+  field, a stack of four from one app, ×, Clear All and a click to the app,
+  each kept or closed as above, and Settings switching an app to Temporary.
+  Not seen with a real app, or on DRM.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

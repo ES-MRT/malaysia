@@ -5,6 +5,7 @@ mod displays;
 mod energy;
 mod menu_bar;
 mod network;
+mod notifications;
 mod wifi;
 mod localize {
     bk::localize!();
@@ -77,6 +78,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     let system = PaneGroup::new(None)
         .pane(menu_bar::pane(battery))
         .pane(displays::pane());
+    let attention = PaneGroup::new(None).pane(notifications::pane());
     SettingsWindow::new()
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))
@@ -85,4 +87,5 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .suggestions(&["displays", "bluetooth", "menubar"])
         .group(connections)
         .group(system)
+        .group(attention)
 }

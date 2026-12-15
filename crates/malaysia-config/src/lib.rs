@@ -6,6 +6,7 @@ mod energy;
 mod haibara;
 mod keyboard;
 mod menubar;
+mod notifications;
 mod wifi;
 
 pub use appearance::{appearance, glass_tinted};
@@ -19,6 +20,7 @@ pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
 pub use keyboard::Keyboard;
 pub use menubar::{MenuBar, Shown, UserShown};
+pub use notifications::{AlertStyle, AppNotifications, Notifications, Previews, store_app};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::io;

@@ -1,8 +1,41 @@
 use std::path::PathBuf;
 
-use ctdesign::{NOTIFICATION_KEPT, NOTIFICATION_KEPT_PER_APP, NOTIFICATION_MAX_BANNERS};
+use ctdesign::{
+    NOTIFICATION_BANNER_MS, NOTIFICATION_KEPT, NOTIFICATION_KEPT_PER_APP, NOTIFICATION_MAX_BANNERS,
+};
+use malaysia_config::AlertStyle;
 
 pub const DEFAULT_ACTION: &str = "default";
+pub const INLINE_REPLY: &str = "inline-reply";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Alert {
+    None,
+    Temporary,
+    TemporaryFor(u64),
+    Persistent,
+}
+
+pub fn alert(style: AlertStyle, critical: bool, expire_timeout: i32) -> Alert {
+    match (style, critical, expire_timeout) {
+        (_, true, _) | (AlertStyle::Persistent, ..) | (AlertStyle::Temporary, _, 0) => {
+            Alert::Persistent
+        }
+        (AlertStyle::None, ..) => Alert::None,
+        (AlertStyle::Temporary, _, 1..) => Alert::TemporaryFor(expire_timeout as u64),
+        (AlertStyle::Temporary, ..) => Alert::Temporary,
+    }
+}
+
+impl Alert {
+    pub fn millis(self) -> Option<u64> {
+        match self {
+            Alert::Temporary => Some(NOTIFICATION_BANNER_MS),
+            Alert::TemporaryFor(millis) => Some(millis),
+            Alert::None | Alert::Persistent => None,
+        }
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Notification {
@@ -15,6 +48,11 @@ pub struct Notification {
     pub actions: Vec<String>,
     pub posted: u64,
     pub post: u64,
+    pub critical: bool,
+    pub resident: bool,
+    pub reply_placeholder: String,
+    pub alert: Alert,
+    pub kept: bool,
 }
 
 impl Notification {
@@ -23,6 +61,23 @@ impl Notification {
             .iter()
             .step_by(2)
             .any(|key| key == DEFAULT_ACTION)
+    }
+
+    pub fn can_reply(&self) -> bool {
+        self.actions
+            .iter()
+            .step_by(2)
+            .any(|key| key == INLINE_REPLY)
+    }
+
+    pub fn buttons(&self) -> Vec<(&str, &str)> {
+        self.actions
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter(|[key, _]| key != DEFAULT_ACTION && key != INLINE_REPLY)
+            .map(|[key, label]| (key.as_str(), label.as_str()))
+            .collect()
     }
 }
 
@@ -39,7 +94,7 @@ impl Store {
     pub fn post(&mut self, mut notification: Notification) -> u64 {
         self.posts += 1;
         notification.post = self.posts;
-        let id = notification.id;
+        let (id, alert, critical) = (notification.id, notification.alert, notification.critical);
         let app_id = notification.app_id.clone();
         self.notifications.retain(|kept| kept.id != id);
         self.notifications.insert(0, notification);
@@ -50,11 +105,21 @@ impl Store {
         });
         self.notifications.truncate(NOTIFICATION_KEPT);
         self.banners.retain(|banner| *banner != id);
-        if !self.do_not_disturb && !self.center_open {
-            self.banners.insert(0, id);
-            self.banners.truncate(NOTIFICATION_MAX_BANNERS);
+        let quiet = self.do_not_disturb && !critical;
+        match alert != Alert::None && !quiet && !self.center_open {
+            true => self.banners.insert(0, id),
+            false => self.notifications.retain(|kept| kept.id != id || kept.kept),
         }
         self.forget_missing_banners();
+        while self.banners.len() > NOTIFICATION_MAX_BANNERS {
+            let Some(oldest) = self.banners.iter().rposition(|banner| {
+                self.find(*banner)
+                    .is_some_and(|kept| kept.alert != Alert::Persistent)
+            }) else {
+                break;
+            };
+            self.banners.remove(oldest);
+        }
         self.posts
     }
 
@@ -67,39 +132,36 @@ impl Store {
         self.notifications.iter().find(|kept| kept.id == id)
     }
 
-    pub fn dismiss_banner(&mut self, id: u32, post: u64) {
-        if self.find(id).is_some_and(|kept| kept.post == post) {
-            self.banners.retain(|banner| *banner != id);
+    pub fn dismiss_banner(&mut self, id: u32, post: u64) -> bool {
+        let Some(kept) = self.find(id).filter(|kept| kept.post == post) else {
+            return false;
+        };
+        let forgotten = !kept.kept;
+        self.banners.retain(|banner| *banner != id);
+        if forgotten {
+            self.remove(&[id]);
         }
+        forgotten
     }
 
     pub fn set_center_open(&mut self, open: bool) {
         self.center_open = open;
         if open {
             self.banners.clear();
+            self.notifications.retain(|kept| kept.kept);
         }
     }
 
     pub fn groups(&self) -> Vec<Vec<&Notification>> {
-        let mut groups: Vec<Vec<&Notification>> = Vec::new();
-        for notification in &self.notifications {
-            match groups
-                .iter_mut()
-                .find(|group| group[0].app_id == notification.app_id)
-            {
-                Some(group) => group.push(notification),
-                None => groups.push(vec![notification]),
-            }
-        }
-        groups
+        grouped(self.notifications.iter())
     }
 
-    pub fn ids_of_app(&self, app_id: &str) -> Vec<u32> {
-        self.notifications
-            .iter()
-            .filter(|kept| kept.app_id == app_id)
-            .map(|kept| kept.id)
-            .collect()
+    pub fn banner_groups(&self) -> Vec<Vec<&Notification>> {
+        grouped(
+            self.notifications
+                .iter()
+                .filter(|kept| self.banners.contains(&kept.id)),
+        )
     }
 
     pub fn all_ids(&self) -> Vec<u32> {
@@ -111,6 +173,22 @@ impl Store {
         self.banners
             .retain(|banner| notifications.iter().any(|kept| kept.id == *banner));
     }
+}
+
+fn grouped<'a>(
+    notifications: impl Iterator<Item = &'a Notification>,
+) -> Vec<Vec<&'a Notification>> {
+    let mut groups: Vec<Vec<&Notification>> = Vec::new();
+    for notification in notifications {
+        match groups
+            .iter_mut()
+            .find(|group| group[0].app_id == notification.app_id)
+        {
+            Some(group) => group.push(notification),
+            None => groups.push(vec![notification]),
+        }
+    }
+    groups
 }
 
 pub enum Age {
@@ -163,6 +241,11 @@ mod tests {
             actions: Vec::new(),
             posted: 0,
             post: 0,
+            critical: false,
+            resident: false,
+            reply_placeholder: String::new(),
+            alert: Alert::Temporary,
+            kept: true,
         }
     }
 
@@ -225,7 +308,7 @@ mod tests {
             store.post(note(id, "chatty"));
         }
         store.post(note(1000, "quiet"));
-        assert_eq!(store.ids_of_app("chatty").len(), NOTIFICATION_KEPT_PER_APP);
+        assert_eq!(store.groups()[1].len(), NOTIFICATION_KEPT_PER_APP);
         for id in 0..NOTIFICATION_KEPT as u32 + 3 {
             store.post(note(2000 + id, &format!("app-{id}")));
         }
@@ -244,7 +327,7 @@ mod tests {
             .map(|group| group.iter().map(|kept| kept.id).collect())
             .collect();
         assert_eq!(groups, [vec![4], vec![3, 1], vec![2]]);
-        store.remove(&store.ids_of_app("mail"));
+        store.remove(&[3, 1]);
         assert_eq!(ids(&store), [4, 2]);
         store.remove(&store.all_ids());
         assert!(store.notifications.is_empty());
@@ -279,5 +362,85 @@ mod tests {
             plain_text("<b>Hi</b> &amp; <i>bye</i> &lt;3"),
             "Hi & bye <3"
         );
+    }
+
+    #[test]
+    fn the_apps_style_critical_urgency_and_a_zero_timeout_choose_how_long_a_banner_stays() {
+        use AlertStyle::*;
+        assert_eq!(alert(Temporary, false, -1), Alert::Temporary);
+        assert_eq!(alert(Temporary, false, 2000), Alert::TemporaryFor(2000));
+        assert_eq!(alert(Temporary, false, 0), Alert::Persistent);
+        assert_eq!(alert(Persistent, false, 2000), Alert::Persistent);
+        assert_eq!(alert(None, false, -1), Alert::None);
+        assert_eq!(alert(None, true, -1), Alert::Persistent);
+        assert_eq!(Alert::Temporary.millis(), Some(NOTIFICATION_BANNER_MS));
+        assert_eq!(Alert::Persistent.millis(), Option::None);
+    }
+
+    #[test]
+    fn persistent_banners_stay_on_screen_however_many_arrive_and_push_out_temporary_ones() {
+        let mut store = Store::default();
+        store.post(note(1, "news"));
+        for id in 2..=5 {
+            let mut alerting = note(id, "mail");
+            alerting.alert = Alert::Persistent;
+            store.post(alerting);
+        }
+        assert_eq!(store.banners, [5, 4, 3, 2]);
+        let groups: Vec<usize> = store.banner_groups().iter().map(Vec::len).collect();
+        assert_eq!(groups, [4]);
+    }
+
+    #[test]
+    fn do_not_disturb_and_style_none_keep_banners_away_but_a_critical_one_breaks_through() {
+        let mut store = Store {
+            do_not_disturb: true,
+            ..Store::default()
+        };
+        store.post(note(1, "mail"));
+        let mut critical = note(2, "alarm");
+        critical.critical = true;
+        store.post(critical);
+        store.do_not_disturb = false;
+        let mut silent = note(3, "news");
+        silent.alert = Alert::None;
+        store.post(silent);
+        assert_eq!(store.banners, [2]);
+        assert_eq!(ids(&store), [3, 2, 1]);
+    }
+
+    #[test]
+    fn a_banner_of_an_app_kept_out_of_the_center_leaves_with_its_notification() {
+        let mut store = Store::default();
+        let mut passing = note(1, "mail");
+        passing.kept = false;
+        let post = store.post(passing);
+        assert!(store.dismiss_banner(1, post));
+        assert!(store.notifications.is_empty());
+        let post = store.post(note(2, "mail"));
+        assert!(!store.dismiss_banner(2, post));
+        assert_eq!(ids(&store), [2]);
+        let mut unseen = note(3, "mail");
+        unseen.kept = false;
+        store.do_not_disturb = true;
+        store.post(unseen);
+        assert_eq!(ids(&store), [2]);
+    }
+
+    #[test]
+    fn buttons_leave_out_the_default_action_and_the_reply() {
+        let mut mail = note(1, "mail");
+        mail.actions = [
+            "default",
+            "Open",
+            "archive",
+            "Archive",
+            "inline-reply",
+            "Reply",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(mail.buttons(), [("archive", "Archive")]);
+        assert!(mail.can_reply());
     }
 }

@@ -10,19 +10,27 @@ use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
-use super::store::{Notification, plain_text};
+use super::store::{Alert, Notification, plain_text};
 use crate::apps::{App, themed_icon};
 
 pub const FDO_NAME: &str = "org.freedesktop.Notifications";
 pub const FDO_PATH: &str = "/org/freedesktop/Notifications";
 pub const NAME: &str = "org.malaysia.Notifications";
 pub const PATH: &str = "/org/malaysia/Notifications";
+pub const EXPIRED: u32 = 1;
 pub const DISMISSED: u32 = 2;
 const CLOSED_BY_CALL: u32 = 3;
-const CAPABILITIES: [&str; 4] = ["actions", "body", "body-markup", "persistence"];
+const CAPABILITIES: [&str; 5] = [
+    "actions",
+    "body",
+    "body-markup",
+    "inline-reply",
+    "persistence",
+];
+const CRITICAL: u8 = 2;
 
 pub enum Incoming {
-    Posted(Notification),
+    Posted(Box<Notification>, i32),
     Closed(u32),
     Toggle,
     DoNotDisturb(bool),
@@ -31,6 +39,7 @@ pub enum Incoming {
 pub enum Reply {
     Closed(u32, u32),
     Invoked(u32, String),
+    Replied(u32, String),
 }
 
 struct Freedesktop {
@@ -50,15 +59,13 @@ impl Freedesktop {
         body: String,
         actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
-        _expire_timeout: i32,
+        expire_timeout: i32,
     ) -> u32 {
         let id = match replaces_id {
             0 => self.next_id.fetch_add(1, Ordering::Relaxed),
             replaced => replaced,
         };
-        let app = hints
-            .get("desktop-entry")
-            .and_then(|value| String::try_from(value.clone()).ok())
+        let app = text(&hints, "desktop-entry")
             .and_then(|id| App::find(id.trim_end_matches(".desktop")))
             .or_else(|| App::find(&app_name));
         let notification = Notification {
@@ -75,8 +82,17 @@ impl Freedesktop {
             actions,
             posted: now(),
             post: 0,
+            critical: hints
+                .get("urgency")
+                .and_then(|value| u8::try_from(value).ok())
+                == Some(CRITICAL),
+            resident: flag(&hints, "resident"),
+            reply_placeholder: text(&hints, "x-kde-reply-placeholder-text").unwrap_or_default(),
+            alert: Alert::Temporary,
+            kept: !flag(&hints, "transient"),
         };
-        let _ = self.incoming.unbounded_send(Incoming::Posted(notification));
+        let posted = Incoming::Posted(Box::new(notification), expire_timeout);
+        let _ = self.incoming.unbounded_send(posted);
         id
     }
 
@@ -101,6 +117,13 @@ impl Freedesktop {
 
     #[zbus(signal)]
     async fn action_invoked(emitter: &SignalEmitter<'_>, id: u32, key: &str) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn notification_replied(
+        emitter: &SignalEmitter<'_>,
+        id: u32,
+        text: &str,
+    ) -> zbus::Result<()>;
 }
 
 struct Center {
@@ -154,6 +177,9 @@ pub async fn serve(
                 Freedesktop::notification_closed(&emitter, id, reason).await
             }
             Reply::Invoked(id, key) => Freedesktop::action_invoked(&emitter, id, &key).await,
+            Reply::Replied(id, text) => {
+                Freedesktop::notification_replied(&emitter, id, &text).await
+            }
         };
         if let Err(error) = told {
             eprintln!("An app was not told about its notification: {error}");
@@ -164,6 +190,19 @@ pub async fn serve(
 
 pub fn closed_by_call(id: u32) -> Reply {
     Reply::Closed(id, CLOSED_BY_CALL)
+}
+
+fn text(hints: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+    hints
+        .get(key)
+        .and_then(|value| String::try_from(value.clone()).ok())
+}
+
+fn flag(hints: &HashMap<String, OwnedValue>, key: &str) -> bool {
+    hints
+        .get(key)
+        .and_then(|value| bool::try_from(value).ok())
+        .unwrap_or(false)
 }
 
 fn icon_file(icon: &str) -> Option<PathBuf> {
