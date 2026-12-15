@@ -1,4 +1,5 @@
 mod appearance;
+mod control_center;
 mod displays;
 mod dock;
 mod energy;
@@ -8,6 +9,7 @@ mod menubar;
 mod wifi;
 
 pub use appearance::{appearance, glass_tinted};
+pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
 pub use displays::{Displays, Offer, RefreshRate, offers, publish_offers};
 pub use dock::{

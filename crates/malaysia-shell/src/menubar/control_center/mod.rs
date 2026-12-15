@@ -1,38 +1,49 @@
+mod catalog;
+mod grid;
+mod tiles;
+
+use std::os::fd::AsFd;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
+use bk::animation::use_animated;
 use bk::level::LevelSlider;
 use bk::style::text;
+use bk::styles::Animation;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    BODY, CAPTION, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP,
-    CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
-    CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
-    CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP, CORNER_CONTROL_CENTER, HEADLINE,
-    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
+    CAPTION, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP, CONTROL_CENTER_GAP,
+    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK,
+    CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT,
+    CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS,
+    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
+    CORNER_CONTROL_CENTER, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER,
+    TITLE_3,
 };
-use cursetools::bluez::{self, Bluetooth};
-use cursetools::bus::{Feed, Live, report, run, system};
-use cursetools::nm::{self, Link, Nm};
+use cursetools::bluez::Bluetooth;
+use cursetools::bus::{Feed, Live, system};
+use cursetools::nm::Nm;
+use cursetools::power::{Profiles, Supply};
 use freya_core::prelude::*;
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
+use malaysia_config::{Change, ControlCenter as ControlCenterLayout, ModuleSize, Watch};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 
+use super::do_not_disturb::DoNotDisturb;
 use super::mpris::Playing;
-use super::now_playing::{artwork, transport};
 use super::sound::{self, Volume};
 use super::status::{Glyph, closes_on_escape, use_fitted};
 use super::status_menu::use_mirror;
 use crate::localize::tr;
+use catalog::Control;
+use grid::{COLUMNS, Cell};
+use tiles::Tile;
 
-const COLUMNS: f32 = 4.0;
-const GRID_ROWS: f32 = 3.0;
 const BACKLIGHT: &str = "/sys/class/backlight";
 const LEDS: &str = "/sys/class/leds";
 const KEYBOARD_LED: &str = "kbd_backlight";
-const SUN: &[u8] = include_bytes!("symbols/sun.svg");
+const SUN: &[u8] = include_bytes!("../symbols/sun.svg");
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Backlight {
@@ -114,23 +125,38 @@ pub(super) struct Feeds {
     pub(super) bluetooth: Live<Bluetooth>,
     pub(super) playing: Live<Playing>,
     pub(super) volume: Live<Volume>,
+    pub(super) do_not_disturb: Live<DoNotDisturb>,
+    pub(super) supply: Live<Supply>,
+    pub(super) profiles: Live<Profiles>,
 }
 
 fn span(cells: f32) -> f32 {
     cells * CONTROL_CENTER_MODULE + (cells - 1.0) * CONTROL_CENTER_GAP
 }
 
-fn panel_width() -> f32 {
-    span(COLUMNS) + 2.0 * CONTROL_CENTER_PADDING
+fn pitch(cells: usize) -> f32 {
+    cells as f32 * (CONTROL_CENTER_MODULE + CONTROL_CENTER_GAP)
 }
 
-pub(super) fn panel_size(feeds: Feeds, backlight: bool) -> (f32, f32) {
-    let sound = matches!(&*feeds.volume.feed.peek(), Feed::Ready(_));
-    let sliders = f32::from(u8::from(backlight) + u8::from(sound));
+fn panel_width() -> f32 {
+    span(COLUMNS as f32) + 2.0 * CONTROL_CENTER_PADDING
+}
+
+fn grid_height(rows: usize) -> f32 {
+    span(rows.max(1) as f32)
+}
+
+pub(super) fn panel_size(layout: &ControlCenterLayout) -> (f32, f32) {
+    let placed = Placed::of(layout);
     (
         panel_width(),
-        span(GRID_ROWS + sliders) + 2.0 * CONTROL_CENTER_PADDING,
+        2.0 * CONTROL_CENTER_PADDING + grid_height(placed.rows) + edit_band(),
     )
+}
+
+fn edit_band() -> f32 {
+    CONTROL_CENTER_EDIT_GAP + CONTROL_CENTER_PILL_HEIGHT + CONTROL_CENTER_EDIT_BOTTOM
+        - CONTROL_CENTER_PADDING
 }
 
 pub(super) fn anchored(item: Area, bar_width: f32) -> Area {
@@ -145,6 +171,57 @@ fn scheme(light: Rgba, dark: Rgba) -> Rgba {
     resolved().scheme.pick([light, dark, dark])
 }
 
+struct Placed {
+    modules: Vec<(Control, ModuleSize)>,
+    cells: Vec<Cell>,
+    rows: usize,
+}
+
+impl Placed {
+    fn of(layout: &ControlCenterLayout) -> Placed {
+        let modules: Vec<(Control, ModuleSize)> = layout
+            .modules
+            .iter()
+            .filter_map(|module| Some((Control::from_id(&module.control)?, module.size)))
+            .collect();
+        let spans: Vec<Cell> = modules.iter().map(|(_, size)| size.cells()).collect();
+        let cells = grid::pack(&spans);
+        let rows = grid::rows(&spans, &cells);
+        Placed {
+            modules,
+            cells,
+            rows,
+        }
+    }
+}
+
+pub(super) fn use_layout() -> State<ControlCenterLayout> {
+    let layout = use_state(ControlCenterLayout::load);
+    use_hook(|| {
+        spawn(async move {
+            if let Err(error) = follow_layout(layout).await {
+                eprintln!("Control Center stopped following its layout: {error}");
+            }
+        })
+    });
+    layout
+}
+
+async fn follow_layout(mut layout: State<ControlCenterLayout>) -> std::io::Result<()> {
+    let mut watch = Watch::new()?;
+    let changes = async_io::Async::new(watch.as_fd().try_clone_to_owned()?)?;
+    loop {
+        changes.readable().await?;
+        if watch
+            .drain()?
+            .iter()
+            .any(|event| matches!(event, Change::Defaults(_)))
+        {
+            layout.set_if_modified(ControlCenterLayout::load());
+        }
+    }
+}
+
 pub(super) struct ControlCenter {
     pub(super) area: Area,
     pub(super) feeds: Feeds,
@@ -153,23 +230,44 @@ pub(super) struct ControlCenter {
 
 impl App for ControlCenter {
     fn render(&self) -> impl IntoElement {
-        let feeds = self.feeds;
-        let _ = feeds.volume.feed.read();
-        use_fitted(self.area, panel_size(feeds, self.backlight.is_some()));
-        let toggles = rect()
-            .width(Size::px(span(2.0)))
-            .spacing(CONTROL_CENTER_GAP)
-            .child(WifiTile { nm: feeds.nm })
-            .child(BluetoothTile {
-                bluetooth: feeds.bluetooth,
-            });
-        let top = rect()
-            .direction(Direction::Horizontal)
-            .spacing(CONTROL_CENTER_GAP)
-            .child(toggles)
-            .child(PlayingTile {
-                playing: feeds.playing,
-            });
+        let layout = use_layout();
+        let layout = layout.read();
+        use_fitted(self.area, panel_size(&layout));
+        let placed = Placed::of(&layout);
+        let menu = over_glass(resolved().menu);
+        let modules =
+            placed
+                .modules
+                .iter()
+                .zip(&placed.cells)
+                .map(|(&(control, size), &(column, row))| {
+                    let (columns, rows) = size.cells();
+                    PlacedModule {
+                        left: pitch(column),
+                        top: pitch(row),
+                        width: span(columns as f32),
+                        height: span(rows as f32),
+                        tile: Tile {
+                            control,
+                            size,
+                            feeds: self.feeds,
+                            backlight: self.backlight.clone(),
+                        },
+                    }
+                    .into_element()
+                });
+        let edit = rect()
+            .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
+            .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_LABEL_GAP * 2.0))
+            .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
+            .background(color(scheme(
+                CONTROL_CENTER_MODULE_LIGHT,
+                CONTROL_CENTER_MODULE_DARK,
+            )))
+            .center()
+            .a11y_role(AccessibilityRole::Button)
+            .a11y_alt(tr!("cc-edit-controls"))
+            .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg));
         rect()
             .expanded()
             .corner_radius(CORNER_CONTROL_CENTER.fitted)
@@ -179,17 +277,47 @@ impl App for ControlCenter {
             )))
             .on_global_key_down(closes_on_escape)
             .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
-            .spacing(CONTROL_CENTER_GAP)
-            .child(top)
-            .child(AppearanceTile)
-            .maybe_child(self.backlight.clone().map(|backlight| DisplaySlider {
-                title: tr!("display"),
-                backlight,
-            }))
-            .maybe_child(match &*feeds.volume.feed.read() {
-                Feed::Ready(volume) => Some(SoundSlider { volume: *volume }),
-                _ => None,
-            })
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(grid_height(placed.rows)))
+                    .children(modules),
+            )
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .padding(Gaps::new(CONTROL_CENTER_EDIT_GAP, 0.0, 0.0, 0.0))
+                    .main_align(Alignment::Center)
+                    .direction(Direction::Horizontal)
+                    .child(edit),
+            )
+    }
+}
+
+#[derive(PartialEq)]
+struct PlacedModule {
+    left: f32,
+    top: f32,
+    width: f32,
+    height: f32,
+    tile: Tile,
+}
+
+impl Component for PlacedModule {
+    fn render(&self) -> impl IntoElement {
+        let reflow = Animation::Spring {
+            duration_ms: CONTROL_CENTER_REFLOW_MS,
+            bounce: 0.0,
+        };
+        let left = use_animated(self.left, reflow);
+        let top = use_animated(self.top, reflow);
+        let width = use_animated(self.width, reflow);
+        let height = use_animated(self.height, reflow);
+        rect()
+            .position(Position::new_absolute().left(left).top(top))
+            .width(Size::px(width))
+            .height(Size::px(height))
+            .child(self.tile.clone())
     }
 }
 
@@ -248,197 +376,6 @@ impl App for ModulePanel {
     }
 }
 
-fn module(width: f32, height: f32) -> Rect {
-    rect()
-        .width(Size::px(width))
-        .height(Size::px(height))
-        .corner_radius(CONTROL_CENTER_MODULE / 2.0)
-        .background(color(scheme(
-            CONTROL_CENTER_MODULE_LIGHT,
-            CONTROL_CENTER_MODULE_DARK,
-        )))
-}
-
-fn circle(glyph: Glyph, lit: bool, accented: bool, side: f32) -> Rect {
-    let shell = resolved().shell;
-    let menu = over_glass(resolved().menu);
-    let dark = resolved().scheme.is_dark();
-    let (fill, ink) = match (lit, dark) {
-        (false, _) => (
-            scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK),
-            menu.fg,
-        ),
-        (true, false) => (shell.tile_active, shell.tile_text_active),
-        (true, true) if accented => (menu.fg, shell.tile_active),
-        (true, true) => (menu.fg, CONTROL_CENTER_MODULE_DARK),
-    };
-    rect()
-        .width(Size::px(side))
-        .height(Size::px(side))
-        .corner_radius(side / 2.0)
-        .background(color(fill))
-        .center()
-        .child(glyph.image(ink, TITLE_3))
-}
-
-fn toggle_tile(
-    glyph: Glyph,
-    lit: bool,
-    title: &str,
-    detail: String,
-    press: Option<Box<dyn Fn()>>,
-) -> Element {
-    let menu = over_glass(resolved().menu);
-    let tile = module(span(2.0), CONTROL_CENTER_MODULE)
-        .a11y_role(AccessibilityRole::Switch)
-        .a11y_alt(title.to_owned())
-        .padding(Gaps::new_all(
-            (CONTROL_CENTER_MODULE - CONTROL_CENTER_CIRCLE) / 2.0,
-        ))
-        .direction(Direction::Horizontal)
-        .content(Content::flex())
-        .cross_align(Alignment::Center)
-        .spacing(CONTROL_CENTER_LABEL_GAP)
-        .child(circle(glyph, lit, true, CONTROL_CENTER_CIRCLE))
-        .child(
-            rect()
-                .width(Size::flex(1.0))
-                .child(text(title.to_owned(), HEADLINE, menu.fg))
-                .child(text(detail, CAPTION, menu.shortcut_color)),
-        );
-    match press {
-        Some(press) => tile.on_press(move |_| press()).into_element(),
-        None => tile.into_element(),
-    }
-}
-
-#[derive(PartialEq)]
-struct WifiTile {
-    nm: Live<Nm>,
-}
-
-impl Component for WifiTile {
-    fn render(&self) -> impl IntoElement {
-        let glyph = Glyph::Symbol(Symbol::Wifi);
-        let nm = match self.nm.feed.read().clone() {
-            Feed::Ready(nm) if nm.wifi.is_some() => nm,
-            _ => return toggle_tile(glyph, false, tr!("wifi"), tr!("off").to_owned(), None),
-        };
-        let detail = match (&nm.current, nm.wifi_enabled) {
-            (_, false) => tr!("off").to_owned(),
-            (Some(current), true) if current.link == Link::Connected => {
-                current.network.name.clone()
-            }
-            _ => tr!("not-connected").to_owned(),
-        };
-        let on = nm.wifi_enabled;
-        toggle_tile(
-            glyph,
-            on,
-            tr!("wifi"),
-            detail,
-            Some(Box::new(move || {
-                run(
-                    move |bus| nm::set_wifi_enabled(bus, !on),
-                    report("Wi-Fi power"),
-                )
-            })),
-        )
-    }
-}
-
-#[derive(PartialEq)]
-struct BluetoothTile {
-    bluetooth: Live<Bluetooth>,
-}
-
-impl Component for BluetoothTile {
-    fn render(&self) -> impl IntoElement {
-        let glyph = Glyph::Symbol(Symbol::Bluetooth);
-        let ready = match self.bluetooth.feed.read().clone() {
-            Feed::Ready(bluetooth) => bluetooth
-                .adapter
-                .map(|path| (path.to_string(), bluetooth.powered)),
-            _ => None,
-        };
-        let Some((adapter, on)) = ready else {
-            return toggle_tile(glyph, false, tr!("bluetooth"), tr!("off").to_owned(), None);
-        };
-        let detail = match on {
-            true => tr!("on"),
-            false => tr!("off"),
-        };
-        toggle_tile(
-            glyph,
-            on,
-            tr!("bluetooth"),
-            detail.to_owned(),
-            Some(Box::new(move || {
-                let adapter = adapter.clone();
-                run(
-                    move |bus| bluez::power(bus, &adapter, !on),
-                    report("Bluetooth power"),
-                )
-            })),
-        )
-    }
-}
-
-#[derive(PartialEq)]
-struct PlayingTile {
-    playing: Live<Playing>,
-}
-
-impl Component for PlayingTile {
-    fn render(&self) -> impl IntoElement {
-        let menu = over_glass(resolved().menu);
-        let tile = module(span(2.0), span(2.0))
-            .content(Content::flex())
-            .padding(Gaps::new_all(
-                CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0,
-            ));
-        match self.playing.feed.read().clone() {
-            Feed::Ready(playing) => tile
-                .child(artwork(&playing, CONTROL_CENTER_CIRCLE))
-                .child(rect().height(Size::flex(1.0)))
-                .child(text(playing.title.clone(), HEADLINE, menu.fg))
-                .child(text(playing.subtitle.clone(), CAPTION, menu.shortcut_color))
-                .child(rect().height(Size::flex(1.0)))
-                .child(transport(&playing, BODY))
-                .into_element(),
-            _ => tile
-                .center()
-                .child(text(tr!("not-playing"), CAPTION, menu.shortcut_color))
-                .into_element(),
-        }
-    }
-}
-
-#[derive(PartialEq)]
-struct AppearanceTile;
-
-impl Component for AppearanceTile {
-    fn render(&self) -> impl IntoElement {
-        let dark = resolved().scheme.is_dark();
-        circle(
-            Glyph::Symbol(Symbol::CircleHalf),
-            dark,
-            false,
-            CONTROL_CENTER_MODULE,
-        )
-        .a11y_role(AccessibilityRole::Switch)
-        .a11y_alt(tr!("dark-mode"))
-        .on_press(move |_| {
-            let scheme = if dark { "light" } else { "dark" };
-            let stored = malaysia_config::store("appearance", "automatic_scheme", false)
-                .and_then(|_| malaysia_config::store("appearance", "color_scheme", scheme));
-            if let Err(error) = stored {
-                eprintln!("the appearance was not saved: {error}");
-            }
-        })
-    }
-}
-
 fn slider_module(
     title: &'static str,
     value: State<f32>,
@@ -454,7 +391,12 @@ fn slider_module(
         fill: StateValue::new(ShapeStyle::Color(fill)),
         ..style
     });
-    module(span(COLUMNS), CONTROL_CENTER_MODULE)
+    rect()
+        .expanded()
+        .background(color(scheme(
+            CONTROL_CENTER_MODULE_LIGHT,
+            CONTROL_CENTER_MODULE_DARK,
+        )))
         .content(Content::flex())
         .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
         .padding(Gaps::new_symmetric(

@@ -310,6 +310,9 @@ impl Component for Extras {
             bluetooth,
             playing,
             volume,
+            do_not_disturb,
+            supply,
+            profiles,
         };
         items.push(item(
             "control-center",
@@ -318,7 +321,7 @@ impl Component for Extras {
             tr!("control-center"),
             Callback::new(move |(item, dismissed): (Area, Dismissed)| {
                 let area = control_center::anchored(item, bar_width);
-                let size = control_center::panel_size(feeds, display.is_some());
+                let size = control_center::panel_size(&malaysia_config::ControlCenter::load());
                 let content = AppComponent::new(ControlCenter {
                     area,
                     feeds,

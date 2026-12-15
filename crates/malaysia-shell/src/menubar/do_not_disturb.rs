@@ -43,7 +43,7 @@ fn read(bus: &Connection) -> Feed<DoNotDisturb> {
         .map_or(Feed::Missing, |on| Feed::Ready(DoNotDisturb(on)))
 }
 
-fn set(on: bool) {
+pub(super) fn set(on: bool) {
     std::thread::spawn(move || {
         let set = session().and_then(|bus| {
             bus.call_method(
