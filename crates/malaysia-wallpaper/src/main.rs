@@ -1,9 +1,10 @@
+mod dynamic;
 mod fill;
 mod gpu;
 mod portal;
 
 use std::error::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ferricast_player::{Clock, Due, Player};
@@ -100,6 +101,7 @@ struct App {
     viewporter: WpViewporter,
     gpu: Gpu,
     video: Option<Video>,
+    dynamic: Option<PathBuf>,
     wallpapers: Vec<Wallpaper>,
 }
 
@@ -146,8 +148,9 @@ impl App {
     fn show(&mut self, path: &Path, qh: &QueueHandle<App>) -> bool {
         let opened = open(path, |picture| self.gpu.set_picture(picture));
         match opened {
-            Ok(((), video)) => {
+            Ok(((), video, dynamic)) => {
                 self.video = video;
+                self.dynamic = dynamic.then(|| path.to_owned());
                 for wallpaper in &mut self.wallpapers {
                     wallpaper.buffer = (0, 0);
                     wallpaper.draw(&mut self.gpu, qh);
@@ -158,6 +161,12 @@ impl App {
                 tracing::warn!(path = %path.display(), %error, "the wallpaper is not shown");
                 false
             }
+        }
+    }
+
+    fn follow_scheme(&mut self, qh: &QueueHandle<App>) {
+        if let Some(path) = self.dynamic.clone() {
+            self.show(&path, qh);
         }
     }
 
@@ -224,19 +233,40 @@ fn remember_wallpaper(plane: &Plane<&[u8]>) {
 fn open<T>(
     path: &Path,
     use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
-) -> Result<(T, Option<Video>), Box<dyn Error>> {
+) -> Result<(T, Option<Video>, bool), Box<dyn Error>> {
     let still = path.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("heic") || extension.eq_ignore_ascii_case("heif")
     });
     if still {
         let context = HeifContext::read_from_file(&path.to_string_lossy())?;
-        let handle = context.primary_image_handle()?;
+        let primary = context.primary_image_handle()?;
+        let mut metadata = [0; 8];
+        let count = primary.metadata_block_ids(&mut metadata, b"mime");
+        let indexes = metadata[..count]
+            .iter()
+            .filter_map(|&id| primary.metadata(id).ok())
+            .find_map(|xmp| dynamic::appearance_indexes(&xmp));
+        let handle = match indexes {
+            Some((light, dark)) => {
+                let shown = if malaysia_config::appearance().scheme.is_dark() {
+                    dark
+                } else {
+                    light
+                };
+                let id = *context
+                    .image_ids()
+                    .get(shown)
+                    .ok_or("the dynamic picture has no image for this appearance")?;
+                context.image_handle(id)?
+            }
+            None => primary,
+        };
         Limits::default().reserve(u64::from(handle.width()) * u64::from(handle.height()) * 4)?;
         let image = LibHeif::new().decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)?;
         let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
         let shown = use_picture(Picture::Still(&plane))?;
         remember_wallpaper(&plane);
-        return Ok((shown, None));
+        return Ok((shown, None, indexes.is_some()));
     }
     let raster = path.extension().is_some_and(|extension| {
         ["png", "jpg", "jpeg"]
@@ -263,7 +293,7 @@ fn open<T>(
         };
         let shown = use_picture(Picture::Still(&plane))?;
         remember_wallpaper(&plane);
-        return Ok((shown, None));
+        return Ok((shown, None, false));
     }
     let mut player = Player::open(path)?;
     let first = player.next_frame()?.ok_or("the video has no frame")?;
@@ -289,7 +319,7 @@ fn open<T>(
         bits_per_pixel: 32,
         storage_bits_per_pixel: 32,
     });
-    Ok((shown, video))
+    Ok((shown, video, false))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -300,7 +330,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args_os()
         .nth(1)
         .ok_or("usage: malaysia-wallpaper <image.heic | image.png | image.jpg | video>")?;
-    let (gpu, video) = match open(Path::new(&path), Gpu::new) {
+    let (gpu, video, dynamic) = match open(Path::new(&path), Gpu::new) {
         Ok(opened) => opened,
         Err(error) => {
             tracing::warn!(?path, %error, "the wallpaper is not shown; a plain fill stands in");
@@ -314,7 +344,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             };
             let gpu = Gpu::new(Picture::Still(&plain))?;
             remember_wallpaper(&plain);
-            (gpu, None)
+            (gpu, None, false)
         }
     };
     let connection = Connection::connect_to_env()?;
@@ -328,6 +358,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         viewporter: globals.bind(&qh, 1..=1, NoEvents)?,
         gpu,
         video,
+        dynamic: dynamic.then(|| PathBuf::from(&path)),
         wallpapers: Vec::new(),
     };
     let mut event_loop = EventLoop::try_new()?;
@@ -337,10 +368,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (requests, received) = channel::channel();
     let portal =
         portal::serve(requests).inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
-    if let Ok(connection) = &portal
-        && let Err(error) = portal::publish_appearance(connection.clone(), &event_loop.handle())
-    {
-        tracing::warn!(%error, "the appearance is not published");
+    let scheme_qh = qh.clone();
+    if let Err(error) = portal::publish_appearance(
+        portal.as_ref().ok().cloned(),
+        &event_loop.handle(),
+        move |app: &mut App| app.follow_scheme(&scheme_qh),
+    ) {
+        tracing::warn!(%error, "the appearance is not followed");
     }
     let portal_qh = qh.clone();
     event_loop

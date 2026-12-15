@@ -369,8 +369,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - `malaysia-wallpaper`: a 6400x3552 HEIC stays whole in video memory (91 MB)
   with no mipmaps, so a video may shimmer in a thumbnail. At some fractional
   scales one background column shows at the edge. A draw that fails twice
-  stays away until the display changes. Each loop reopens the decoder. Dynamic
-  HEIC shows only its primary picture; Display P3 is shown as sRGB; a video
+  stays away until the display changes. Each loop reopens the decoder. A
+  dynamic HEIC follows light and dark but not the time of day (`h24`, `solar`)
+  and decodes its picture again on each change; Display P3 is shown as sRGB; a video
   with no matrix is taken as BT.709. ferricast reads each frame back to the
   CPU. A lost GPU device ends the client and nothing restarts it.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the

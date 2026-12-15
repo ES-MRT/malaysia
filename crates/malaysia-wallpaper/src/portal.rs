@@ -145,15 +145,16 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
 }
 
 pub fn publish_appearance<T>(
-    connection: zbus::blocking::Connection,
+    connection: Option<zbus::blocking::Connection>,
     event_loop: &LoopHandle<'static, T>,
+    mut scheme_changed: impl FnMut(&mut T) + 'static,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut watch = Watch::new()?;
     let fd = watch.as_fd().try_clone_to_owned()?;
     let mut published = Appearance::current();
     event_loop.insert_source(
         Generic::new(fd, Interest::READ, Mode::Level),
-        move |_, _, _| {
+        move |_, _, data| {
             let Ok(changes) = watch.drain() else {
                 tracing::warn!("the portal no longer follows the appearance");
                 return Ok(PostAction::Remove);
@@ -162,8 +163,12 @@ pub fn publish_appearance<T>(
                 return Ok(PostAction::Continue);
             }
             let current = Appearance::current();
+            if current.color_scheme != published.color_scheme {
+                scheme_changed(data);
+            }
             for ((key, value), (_, old)) in current.values().into_iter().zip(published.values()) {
                 if value != old
+                    && let Some(connection) = &connection
                     && let Err(error) = connection.emit_signal(
                         None::<BusName>,
                         PATH,

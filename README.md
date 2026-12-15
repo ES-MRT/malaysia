@@ -266,7 +266,9 @@ one installed beside the compositor.
 `malaysia-wallpaper <file>` fills each display with a HEIC still (libheif), a
 PNG or JPEG, or a looping MP4, MOV, MKV or WebM video (ferricast; H.264 on the
 GPU with VA-API, other codecs on the CPU). Covered by a full-screen window, a
-video drops to one frame a second. To change the picture, start a second
+video drops to one frame a second. A HEIC with light and dark pictures, as
+macOS's dynamic wallpapers have, shows the one of the current appearance and
+changes with it. To change the picture, start a second
 `malaysia-wallpaper` and end the first, or use the portal.
 
 The portal backend is `org.freedesktop.impl.portal.Wallpaper`, named
