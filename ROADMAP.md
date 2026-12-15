@@ -500,10 +500,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   account at the top; no Apple Account, Family, General or other panes yet.
   Search lists pane, row and section titles in the sidebar, each with its
   pane under it, not the networks or devices inside a pane.
-  Focused and empty, the search field opens Suggestions (Bluetooth and Menu
-  Bar, the panes Malaysia has of macOS 27's Displays, Privacy & Security,
-  Bluetooth and Desktop & Dock) and Recents (the last ten panes shown); the
-  popover's width and rows are measured on macOS 27 in dark at 1x only.
+  Focused and empty, the search field opens Suggestions (the four panes
+  visited most, led at first by Displays, Bluetooth and Menu Bar, the panes
+  Malaysia has of macOS 27's Displays, Privacy & Security, Bluetooth and
+  Desktop & Dock) and Recents (the last ten panes shown; a pane can be in
+  both, as on macOS); the popover's place, width, corner and rows are
+  measured on macOS 27 in dark at 1x only, and how macOS ranks its
+  Suggestions is not documented.
 - A held switch or slider knob is the compositor's clear lens over the track,
   in windows and in popups such as the status menus: it refracts the track
   with a dark ring and a light rim, without lightening or blurring it, as

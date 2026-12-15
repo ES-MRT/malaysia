@@ -81,6 +81,6 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .account(account.initials, account.name, tr!("local-account"))
         .sidebar_toggle(false)
         .sidebar_resizable(false)
-        .suggestions(&["bluetooth", "menubar"])
+        .suggestions(&["displays", "bluetooth", "menubar"])
         .group(group)
 }
