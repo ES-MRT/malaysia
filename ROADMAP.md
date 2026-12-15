@@ -431,7 +431,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and
   the active window were not measured. The green button zooms only the
-  height, over the area the Dock leaves free; an auto-hidden Dock leaves none.
+  height, over the area the Dock leaves free; an auto-hidden Dock leaves its
+  2-point reveal strip. On one Mac, macOS 27.2.1 reported a `visibleFrame` that still
+  left out the Dock's height with auto-hide on; Malaysia follows Apple's
+  documented small boundary area instead.
   A first window taller than the work area opens at its height; the sidebar
   stays 271 points, whatever width an older version saved.
 - Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,

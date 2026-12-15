@@ -466,7 +466,7 @@ impl State {
         }
         drop(layers);
         if moved {
-            self.keep_below_menu_bar();
+            self.fit_to_work_area();
             self.arrange_expansion();
         }
         self.wallpaper_changed |= wallpaper;
@@ -535,6 +535,7 @@ impl WlrLayerShellHandler for State {
             layers.unmap_layer(layer);
         }
         drop(layers);
+        self.fit_to_work_area();
         if layer.is_some_and(|layer| layer.layer() == Layer::Background) {
             self.wallpaper_sample = None;
             self.wallpaper_changed = true;

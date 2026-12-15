@@ -69,10 +69,13 @@ impl StripHandle {
         self.surface.commit();
     }
 
-    pub fn place(&self, anchor: Anchor, (width, height): (u32, u32), exclusive_zone: i32) {
+    pub fn place(&self, anchor: Anchor, (width, height): (u32, u32), exclusive: (i32, Anchor)) {
         self.layer.set_anchor(anchor);
         self.layer.set_size(width, height);
-        self.layer.set_exclusive_zone(exclusive_zone);
+        self.layer.set_exclusive_zone(exclusive.0);
+        if self.layer.version() >= 5 {
+            self.layer.set_exclusive_edge(exclusive.1);
+        }
     }
 
     pub fn shape(&self, radius: u32, plate: [i32; 4], marks: &[[i32; 4]], input: [i32; 4]) {
@@ -136,7 +139,7 @@ pub fn run(
     } = Runtime::connect()?;
     let qh = rt.qh.clone();
     let layer_shell: ZwlrLayerShellV1 = globals
-        .bind(&qh, 1..=4, Shell)
+        .bind(&qh, 1..=5, Shell)
         .map_err(|_| RunError::MissingGlobal("zwlr_layer_shell_v1"))?;
     let seat = rt
         .seat_handle

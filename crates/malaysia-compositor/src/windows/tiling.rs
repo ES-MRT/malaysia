@@ -99,6 +99,56 @@ fn filled_frame(
     }
 }
 
+fn tile_frame(
+    free: Rectangle<i32, Logical>,
+    frame: Rectangle<i32, Logical>,
+    tile: Tile,
+    fixed_width: bool,
+) -> Rectangle<i32, Logical> {
+    match tile {
+        Tile::Fill => filled_frame(free, frame, fixed_width),
+        tile => tiled_frame(free, frame.size, tile),
+    }
+}
+
+fn requested_frame(window: &Window) -> Option<Rectangle<i32, Logical>> {
+    let (_, location) = window.user_data().get::<PendingMove>()?.get()?;
+    let size = window
+        .toplevel()
+        .unwrap()
+        .with_pending_state(|state| state.size)?;
+    Some(Rectangle::new(
+        location,
+        size + Size::from((0, window.bar())),
+    ))
+}
+
+fn kept_on_axis(start: i32, length: i32, before: (i32, i32), after: (i32, i32)) -> (i32, i32) {
+    match (start >= before.0, start + length <= before.1) {
+        (true, true) => {
+            let kept = start.min(after.1 - length).max(after.0);
+            (kept, length.min(after.1 - kept))
+        }
+        (true, false) => (start.max(after.0), length),
+        (false, _) => (start, length),
+    }
+}
+
+fn kept_inside(
+    frame: Rectangle<i32, Logical>,
+    before: Rectangle<i32, Logical>,
+    after: Rectangle<i32, Logical>,
+) -> Rectangle<i32, Logical> {
+    let ends = |area: Rectangle<i32, Logical>| {
+        let end = area.loc + area.size.to_point();
+        ((area.loc.x, end.x), (area.loc.y, end.y))
+    };
+    let ((before_x, before_y), (after_x, after_y)) = (ends(before), ends(after));
+    let (x, w) = kept_on_axis(frame.loc.x, frame.size.w, before_x, after_x);
+    let (y, h) = kept_on_axis(frame.loc.y, frame.size.h, before_y, after_y);
+    Rectangle::new((x, y).into(), (w, h).into())
+}
+
 fn fixed_width(window: &Window) -> bool {
     let (min, max) = size_limits(window);
     min.w > 0 && min.w == max.w
@@ -168,10 +218,7 @@ impl State {
         let Some(free) = self.work_area() else {
             return;
         };
-        let target = match tile {
-            Tile::Fill => filled_frame(free, frame, fixed_width(window)),
-            tile => tiled_frame(free, frame.size, tile),
-        };
+        let target = tile_frame(free, frame, tile, fixed_width(window));
         if !fits(window, window.client_size(target.size)) {
             return;
         }
@@ -215,6 +262,67 @@ impl State {
         }
     }
 
+    pub fn fit_to_work_area(&mut self) {
+        let Some(after) = self.work_area() else {
+            return;
+        };
+        let Some(before) = self
+            .fitted_work_area
+            .replace(after)
+            .or(self.output_geometry())
+        else {
+            return;
+        };
+        if before == after {
+            return;
+        }
+        let windows: Vec<_> = self
+            .desktops
+            .iter()
+            .flat_map(|desktop| {
+                desktop
+                    .elements()
+                    .map(move |window| (window.clone(), desktop.element_geometry(window)))
+            })
+            .collect();
+        for (window, frame) in windows {
+            let toplevel = window.toplevel().unwrap();
+            let bounds = after.size - Size::from((0, window.bar()));
+            toplevel.with_pending_state(|state| state.bounds = Some(bounds));
+            if toplevel.is_initial_configure_sent() {
+                toplevel.send_pending_configure();
+            }
+            let Some(frame) =
+                frame.filter(|frame| !frame.size.is_empty() && !is_full_screen(&window))
+            else {
+                continue;
+            };
+            let frame = requested_frame(&window).unwrap_or(frame);
+            let fixed = fixed_width(&window);
+            let tile = window
+                .user_data()
+                .get::<SavedFrame>()
+                .and_then(Cell::get)
+                .map(|(_, tile)| tile)
+                .filter(|tile| tile_frame(before, frame, *tile, fixed) == frame);
+            match tile {
+                Some(tile) => self.tile_window(&window, frame, tile),
+                None => {
+                    let kept = kept_inside(frame, before, after);
+                    let target = match fits(&window, window.client_size(kept.size)) {
+                        true => kept,
+                        false => Rectangle::new(kept.loc, frame.size),
+                    };
+                    if target != frame {
+                        self.move_resize(&window, target);
+                    }
+                }
+            }
+        }
+        self.needs_redraw = true;
+        self.rearrange_expansion();
+    }
+
     fn tiling_target(&self) -> Option<(Window, Rectangle<i32, Logical>)> {
         let window = self.top_window()?;
         self.tiling_frame(&window).map(|frame| (window, frame))
@@ -242,7 +350,9 @@ impl State {
             }
             toplevel.with_pending_state(|state| state.size = None);
         }
-        self.desktops[self.current_desktop].relocate_element(window, target.loc);
+        for desktop in &mut self.desktops {
+            desktop.relocate_element(window, target.loc);
+        }
         self.needs_redraw = true;
     }
 
@@ -275,6 +385,45 @@ mod tests {
 
     fn window() -> Size<i32, Logical> {
         (500, 300).into()
+    }
+
+    fn work_area(top: i32, bottom: i32) -> Rectangle<i32, Logical> {
+        Rectangle::new((0, top).into(), (1366, bottom - top).into())
+    }
+
+    #[test]
+    fn a_window_as_tall_as_the_work_area_stops_above_a_dock_that_appears_later() {
+        let frame = Rectangle::new((350, 30).into(), (866, 738).into());
+        let kept = kept_inside(frame, work_area(30, 768), work_area(30, 698));
+        assert_eq!(kept, Rectangle::new((350, 30).into(), (866, 668).into()));
+    }
+
+    #[test]
+    fn a_window_resting_on_the_dock_moves_up_with_it_and_keeps_its_size() {
+        let frame = Rectangle::new((100, 500).into(), (400, 200).into());
+        let kept = kept_inside(frame, work_area(30, 700), work_area(30, 650));
+        assert_eq!(kept, Rectangle::new((100, 450).into(), (400, 200).into()));
+    }
+
+    #[test]
+    fn a_window_already_past_an_edge_is_left_where_the_user_put_it() {
+        let frame = Rectangle::new((-200, 600).into(), (400, 300).into());
+        let left_dock = Rectangle::new((70, 30).into(), (1296, 738).into());
+        let kept = kept_inside(frame, work_area(30, 768), left_dock);
+        assert_eq!(kept, frame);
+    }
+
+    #[test]
+    fn a_zoomed_fixed_width_window_keeps_its_column_and_takes_the_new_height() {
+        let frame = tile_frame(
+            work_area(30, 768),
+            Rectangle::new((350, 100).into(), (866, 400).into()),
+            Tile::Fill,
+            true,
+        );
+        let refit = tile_frame(work_area(30, 698), frame, Tile::Fill, true);
+        assert_eq!((refit.loc.x, refit.size.w), (350, 866));
+        assert_eq!(refit.loc.y + refit.size.h, 698 - MARGIN);
     }
 
     #[test]

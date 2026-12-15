@@ -228,6 +228,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         expansion: Expansion::default(),
         popups: PopupManager::default(),
         needs_redraw: true,
+        fitted_work_area: None,
         popovers_unsettled: false,
         pointer_press: None,
         popup_return_focus: None,

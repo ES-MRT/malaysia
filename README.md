@@ -57,6 +57,13 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
   a sheet and animates in and out; a BarrierKit panel behaves as `NSPanel`.
 - **Minimize.** A minimized window goes into the Dock with the Genie effect.
+- **Work area.** Windows open, zoom and tile inside the area the menu bar and
+  the Dock leave free, as macOS's `visibleFrame`: a Dock shown at the bottom,
+  left or right keeps its resting size (magnification does not count), an
+  auto-hidden Dock keeps only its 2-point reveal strip, and an open stack
+  keeps the same area. When that area changes, every window gets new
+  `configure_bounds`, a zoomed or tiled window refits, and a window that was
+  inside it moves or shrinks to stay inside.
 
 ### Design decisions
 

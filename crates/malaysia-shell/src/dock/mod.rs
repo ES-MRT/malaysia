@@ -104,6 +104,14 @@ fn anchor(orientation: Orientation) -> Anchor {
     }
 }
 
+fn edge(orientation: Orientation) -> Anchor {
+    match orientation {
+        Orientation::Bottom => Anchor::Bottom,
+        Orientation::Left => Anchor::Left,
+        Orientation::Right => Anchor::Right,
+    }
+}
+
 #[derive(Default)]
 struct Landing {
     target: Option<(usize, Item)>,
@@ -341,7 +349,7 @@ impl App for Dock {
             || magnify.read().moving(now, motion::MAGNIFY);
 
         let exclusive = match current.autohide {
-            true => 0,
+            true => motion::REVEAL_STRIP.ceil() as i32,
             false => (EDGE_GAP + metrics.thickness).round() as i32,
         };
         let strip = self.strip.clone();
@@ -356,8 +364,12 @@ impl App for Dock {
         use_side_effect_with_deps(&(current.orientation, size, exclusive, whole_screen), {
             let strip = strip.clone();
             move |(orientation, size, exclusive, whole_screen)| match whole_screen {
-                true => strip.place(Anchor::all(), (0, 0), *exclusive),
-                false => strip.place(anchor(*orientation), *size, *exclusive),
+                true => strip.place(Anchor::all(), (0, 0), (*exclusive, edge(*orientation))),
+                false => strip.place(
+                    anchor(*orientation),
+                    *size,
+                    (*exclusive, edge(*orientation)),
+                ),
             }
         });
         let bar = frame.place(bar_start, EDGE_GAP + slide, bar_length, metrics.thickness);
