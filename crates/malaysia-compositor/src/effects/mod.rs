@@ -11,6 +11,8 @@ mod shadow;
 mod strip;
 
 use std::cell::{Cell, RefCell, RefMut};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use limitless::server::effects::limitless_effects_v1::limitless_scroll_edge_effect_v1::Edge;
@@ -30,6 +32,7 @@ use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::desktop::{LayerSurface, PopupKind, PopupManager};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::IsAlive;
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{
@@ -235,6 +238,38 @@ struct Cut {
 }
 
 struct SpotlightFade(Cell<(f32, bool)>);
+
+type ShownPopup = (PopupKind, Point<i32, Logical>, Option<Instant>);
+
+struct ShownPopups(Rc<RefCell<Vec<ShownPopup>>>);
+
+const DISMISSED_POPUP_FADE: Duration = Duration::from_millis(
+    (ctdesign::GLASS_MENU_CHOICE_BLINK_DELAY_MS
+        + ctdesign::GLASS_MENU_CHOICE_BLINK_MS
+        + ctdesign::GLASS_MENU_CHOICE_CLOSE_MS
+        + ctdesign::GLASS_MENU_CHOICE_CLOSE_DELAY_MS) as u64,
+);
+
+fn kept_while_fading(
+    shown: &mut Vec<ShownPopup>,
+    live: impl Iterator<Item = (PopupKind, Point<i32, Logical>)>,
+    now: Instant,
+) {
+    for (_, _, dismissed) in shown.iter_mut() {
+        dismissed.get_or_insert(now);
+    }
+    for (popup, offset) in live {
+        match shown.iter_mut().find(|(kept, ..)| *kept == popup) {
+            Some(kept) => *kept = (popup, offset, None),
+            None => shown.push((popup, offset, None)),
+        }
+    }
+    shown.retain(|(popup, _, dismissed)| {
+        popup.alive()
+            && dismissed
+                .is_none_or(|dismissed| now.duration_since(dismissed) < DISMISSED_POPUP_FADE)
+    });
+}
 
 struct ShellPlates {
     ids: [Id; effects::MAX_RECTS],
@@ -895,7 +930,21 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        for (popup, popup_offset) in PopupManager::popups_for_surface(surface) {
+        let shown = with_states(surface, |states| {
+            states
+                .data_map
+                .get_or_insert(|| ShownPopups(Rc::default()))
+                .0
+                .clone()
+        });
+        let mut shown = shown.borrow_mut();
+        kept_while_fading(
+            &mut shown,
+            PopupManager::popups_for_surface(surface),
+            Instant::now(),
+        );
+        for (popup, popup_offset, _) in shown.iter() {
+            let (popup, popup_offset) = (popup.clone(), *popup_offset);
             let offset = (geometry_loc + popup_offset - popup.geometry().loc)
                 .to_physical_precise_round(scale);
             let appearing = appearing(&popup, popup_offset);
@@ -911,7 +960,11 @@ impl Effects {
                 grown_from: appearing.map(|(_, anchor)| {
                     location + (geometry_loc + anchor).to_physical_precise_round(scale)
                 }),
-                opacity: base.opacity * factor.clamp(0.0, 1.0) as f32,
+                opacity: base.opacity
+                    * factor.clamp(0.0, 1.0) as f32
+                    * with_states(popup.wl_surface(), |states| {
+                        effects::committed(states).opacity.unwrap_or(1.0)
+                    }),
                 blurred: base.blurred && factor >= 1.0,
                 main: base.main,
                 commit: base.commit,

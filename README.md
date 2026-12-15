@@ -47,7 +47,7 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   libadwaita and BarrierKit apps keep their own bar.
 - **Popups.** The compositor draws the outline and shadow of menus and
   popovers, and a popover's arrow. A popover grows from its button with
-  macOS's spring.
+  macOS's spring. A dismissed menu stays drawn while its app fades it out.
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
   window, a bar or a popup. With Reduce Transparency each region is an opaque

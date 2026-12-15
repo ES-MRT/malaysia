@@ -311,7 +311,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A popover grows (312 ms, bounce 0.19) from its anchor with a flat fill until
   full size, and nothing is drawn when it goes. It does not carry child popups,
   does not grow again when remapped, and grows after showing whole if the
-  material is asked late. Menus and popovers close in one frame, as Finder.
+  material is asked late. Popovers close in one frame, as Finder. A
+  BarrierKit menu fades out on Esc or a click outside (200 ms), and after a
+  choice its row goes off and back on before it fades (205 ms), as macOS
+  27's; the compositor keeps drawing a dismissed popup while its app fades it
+  through `set_opacity`. Seen in the box at 1x in dark, and in light with
+  Reduce Transparency, on coarse frames.
 - A drag from inside a menu is refused by Smithay (the grab has another
   serial).
 
