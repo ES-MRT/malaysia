@@ -147,7 +147,8 @@ async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()>
                     if args.new_owner().is_none() {
                         let gone = args.name().to_string();
                         let before = registered.len();
-                        registered.retain(|(_, (_, _, owner))| *owner != gone);
+                        registered
+                            .retain(|(_, (service, _, owner))| *service != gone && *owner != gone);
                         changed = registered.len() != before;
                     }
                 }
