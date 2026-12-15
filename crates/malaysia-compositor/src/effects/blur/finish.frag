@@ -24,6 +24,7 @@ uniform vec2 rim_rows;
 uniform vec4 outline;
 uniform vec4 mark;
 uniform float mark_lift;
+uniform float feather;
 uniform float alpha;
 uniform float luma_cap;
 
@@ -96,7 +97,7 @@ void main() {
     bool marked = all(greaterThanEqual(position, mark.xy)) && all(lessThan(position, mark.zw));
     color += lift + (marked ? mark_lift : 0.0);
     color = luma_cap < 0.0 ? clamp(color, 0.0, 1.0) : color;
-    float coverage = clamp(distance + 0.5, 0.0, 1.0);
+    float coverage = feather > 0.0 ? clamp(distance / feather, 0.0, 1.0) : clamp(distance + 0.5, 0.0, 1.0);
     float outlined = outline.a > 0.0 ? edge_row * (1.0 - down) : 0.0;
     float thinned = through(position.x) + through(position.y) + through(far_side.x) + through(far_side.y);
     float opacity = clamp(veil.a - thinned, 0.0, veil.a);

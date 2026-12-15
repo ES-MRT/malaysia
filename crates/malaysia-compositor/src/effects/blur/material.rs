@@ -38,6 +38,7 @@ pub struct Trim {
     pub outline: Rgba,
     pub mark: [f32; 4],
     pub mark_lift: f32,
+    pub feather: f32,
 }
 
 pub const NO_TRIM: Trim = Trim {
@@ -46,6 +47,7 @@ pub const NO_TRIM: Trim = Trim {
     outline: Rgba::TRANSPARENT,
     mark: [0.0; 4],
     mark_lift: 0.0,
+    feather: 0.0,
 };
 
 const fn dock(mix: [f32; 4]) -> Material {
@@ -65,7 +67,16 @@ const fn dock(mix: [f32; 4]) -> Material {
     }
 }
 
-pub const PLAIN: Material = dock(UNMIXED);
+pub const PANEL: Material = Material {
+    blur: ctdesign::CONTROL_CENTER_PANEL_BLUR,
+    halvings: 1,
+    ..dock(UNMIXED)
+};
+
+pub const PANEL_TRIM: Trim = Trim {
+    feather: ctdesign::CONTROL_CENTER_PANEL_FEATHER,
+    ..NO_TRIM
+};
 
 pub const DOCK: [Material; 2] = [
     dock(ctdesign::DOCK_REDUCED_MIX_LIGHT),
@@ -79,6 +90,7 @@ pub const DOCK_TRIM: [Trim; 2] = [
         outline: ctdesign::DOCK_REDUCED_OUTLINE_LIGHT,
         mark: [0.0; 4],
         mark_lift: ctdesign::DOCK_REDUCED_SEPARATOR_LIGHT,
+        feather: 0.0,
     },
     Trim {
         rim: ctdesign::DOCK_REDUCED_RIM_DARK,
@@ -86,6 +98,7 @@ pub const DOCK_TRIM: [Trim; 2] = [
         outline: ctdesign::DOCK_REDUCED_OUTLINE_DARK,
         mark: [0.0; 4],
         mark_lift: ctdesign::DOCK_REDUCED_SEPARATOR_DARK,
+        feather: 0.0,
     },
 ];
 

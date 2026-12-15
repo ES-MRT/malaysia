@@ -310,6 +310,13 @@ fn stepped(length: i32) -> i32 {
     (length + CAPACITY_STEP - 1) / CAPACITY_STEP * CAPACITY_STEP
 }
 
+fn control_center_width() -> i32 {
+    let columns = ctdesign::CONTROL_CENTER_COLUMNS;
+    (columns * ctdesign::CONTROL_CENTER_MODULE
+        + (columns - 1.0) * ctdesign::CONTROL_CENTER_GAP
+        + 2.0 * ctdesign::CONTROL_CENTER_PADDING) as i32
+}
+
 fn soft_fade(edge: Edge) -> [f32; 4] {
     let metrics = ctdesign::SCROLL_EDGE;
     let length = metrics.pocket_ramp as f32;
@@ -969,8 +976,13 @@ impl Effects {
                 panel.seen = seen;
                 panel.commit.increment();
             }
+            let width = control_center_width().min(geometry.size.w);
+            let modules = Rectangle::new(
+                (geometry.loc.x + geometry.size.w - width, geometry.loc.y).into(),
+                (width, geometry.size.h).into(),
+            );
             let area = placed(
-                geometry,
+                modules,
                 at,
                 cut.grown_from.unwrap_or(at),
                 scale,
@@ -986,8 +998,8 @@ impl Effects {
                 area,
                 capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                 shape,
-                material: blur::PLAIN,
-                trim: blur::NO_TRIM,
+                material: blur::PANEL,
+                trim: blur::PANEL_TRIM,
                 scale,
                 opacity: cut.opacity,
                 programs: programs.clone(),

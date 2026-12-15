@@ -1,4 +1,4 @@
-pub(super) const COLUMNS: usize = 4;
+pub(super) const COLUMNS: usize = ctdesign::CONTROL_CENTER_COLUMNS as usize;
 pub(super) const SPARE_ROWS: usize = 2;
 
 pub(super) type Cell = (usize, usize);
