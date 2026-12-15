@@ -461,9 +461,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the screen scrolls with no scroll bar and glass for at most 16 cards, no
   images, no Focus filters; Play sound, Badge, Show on lock screen and Show
   previews are stored but not applied (no sound player, the Dock's badges come
-  from `LauncherEntry`, no lock-screen list); the alert style is one pop-up as
-  the owner asked, where macOS 26 and 27 split it into Location and Temporary
-  or Persistent;
+  from `LauncherEntry`, no lock-screen list); Settings › Notifications has
+  no place pictures over the Desktop, Notification Center and Lock Screen
+  checkboxes, no Learn More link or help button, and no rows for showing
+  notifications while the display sleeps, is locked or is mirrored, for
+  Summarize Notifications or for Notification Grouping (no backend for any);
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. Widgets: only Calendar, with no events (no calendar
   service); no Edit Widgets or other widgets. Sizes come from the earlier

@@ -16,13 +16,13 @@ pub enum Alert {
     Persistent,
 }
 
-pub fn alert(style: AlertStyle, critical: bool, expire_timeout: i32) -> Alert {
-    match (style, critical, expire_timeout) {
-        (_, true, _) | (AlertStyle::Persistent, ..) | (AlertStyle::Temporary, _, 0) => {
+pub fn alert(style: AlertStyle, desktop: bool, critical: bool, expire_timeout: i32) -> Alert {
+    match (style, desktop || critical, critical, expire_timeout) {
+        (_, false, ..) => Alert::None,
+        (_, _, true, _) | (AlertStyle::Persistent, ..) | (AlertStyle::Temporary, _, _, 0) => {
             Alert::Persistent
         }
-        (AlertStyle::None, ..) => Alert::None,
-        (AlertStyle::Temporary, _, 1..) => Alert::TemporaryFor(expire_timeout as u64),
+        (AlertStyle::Temporary, _, _, 1..) => Alert::TemporaryFor(expire_timeout as u64),
         (AlertStyle::Temporary, ..) => Alert::Temporary,
     }
 }
@@ -365,14 +365,18 @@ mod tests {
     }
 
     #[test]
-    fn the_apps_style_critical_urgency_and_a_zero_timeout_choose_how_long_a_banner_stays() {
+    fn the_desktop_switch_style_critical_urgency_and_a_zero_timeout_choose_how_long_a_banner_stays()
+    {
         use AlertStyle::*;
-        assert_eq!(alert(Temporary, false, -1), Alert::Temporary);
-        assert_eq!(alert(Temporary, false, 2000), Alert::TemporaryFor(2000));
-        assert_eq!(alert(Temporary, false, 0), Alert::Persistent);
-        assert_eq!(alert(Persistent, false, 2000), Alert::Persistent);
-        assert_eq!(alert(None, false, -1), Alert::None);
-        assert_eq!(alert(None, true, -1), Alert::Persistent);
+        assert_eq!(alert(Temporary, true, false, -1), Alert::Temporary);
+        assert_eq!(
+            alert(Temporary, true, false, 2000),
+            Alert::TemporaryFor(2000)
+        );
+        assert_eq!(alert(Temporary, true, false, 0), Alert::Persistent);
+        assert_eq!(alert(Persistent, true, false, 2000), Alert::Persistent);
+        assert_eq!(alert(Persistent, false, false, -1), Alert::None);
+        assert_eq!(alert(Temporary, false, true, -1), Alert::Persistent);
         assert_eq!(Alert::Temporary.millis(), Some(NOTIFICATION_BANNER_MS));
         assert_eq!(Alert::Persistent.millis(), Option::None);
     }

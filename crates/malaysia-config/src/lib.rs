@@ -20,7 +20,10 @@ pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
 pub use keyboard::Keyboard;
 pub use menubar::{MenuBar, Shown, UserShown};
-pub use notifications::{AlertStyle, AppNotifications, Notifications, Previews, store_app};
+pub use notifications::{
+    AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
+};
+pub use toml::Value as StoredValue;
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::io;

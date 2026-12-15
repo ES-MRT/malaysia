@@ -7,9 +7,11 @@ use serde::Deserialize;
 
 const DOMAIN: &str = "notifications";
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Notifications {
+    #[serde(deserialize_with = "lenient")]
+    pub previews: Previews,
     pub apps: BTreeMap<String, AppNotifications>,
 }
 
@@ -19,10 +21,11 @@ pub struct AppNotifications {
     pub name: String,
     pub icon: Option<PathBuf>,
     pub allow: bool,
+    pub desktop: bool,
+    pub center: bool,
+    pub lock_screen: bool,
     #[serde(deserialize_with = "lenient")]
     pub style: AlertStyle,
-    pub lock_screen: bool,
-    pub center: bool,
     pub badge: bool,
     pub sound: bool,
     #[serde(deserialize_with = "lenient")]
@@ -32,7 +35,6 @@ pub struct AppNotifications {
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AlertStyle {
-    None,
     #[default]
     Temporary,
     Persistent,
@@ -41,8 +43,9 @@ pub enum AlertStyle {
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Previews {
-    Always,
     #[default]
+    Default,
+    Always,
     WhenUnlocked,
     Never,
 }
@@ -53,26 +56,31 @@ impl Default for AppNotifications {
             name: String::new(),
             icon: None,
             allow: true,
-            style: AlertStyle::Temporary,
-            lock_screen: true,
+            desktop: true,
             center: true,
+            lock_screen: true,
+            style: AlertStyle::Temporary,
             badge: true,
             sound: true,
+            previews: Previews::Default,
+        }
+    }
+}
+
+impl Default for Notifications {
+    fn default() -> Notifications {
+        Notifications {
             previews: Previews::WhenUnlocked,
+            apps: BTreeMap::new(),
         }
     }
 }
 
 impl AlertStyle {
-    pub const ALL: [AlertStyle; 3] = [
-        AlertStyle::None,
-        AlertStyle::Temporary,
-        AlertStyle::Persistent,
-    ];
+    pub const ALL: [AlertStyle; 2] = [AlertStyle::Temporary, AlertStyle::Persistent];
 
     pub fn key(self) -> &'static str {
         match self {
-            AlertStyle::None => "none",
             AlertStyle::Temporary => "temporary",
             AlertStyle::Persistent => "persistent",
         }
@@ -80,10 +88,16 @@ impl AlertStyle {
 }
 
 impl Previews {
-    pub const ALL: [Previews; 3] = [Previews::Always, Previews::WhenUnlocked, Previews::Never];
+    pub const ALL: [Previews; 4] = [
+        Previews::Default,
+        Previews::Always,
+        Previews::WhenUnlocked,
+        Previews::Never,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
+            Previews::Default => "default",
             Previews::Always => "always",
             Previews::WhenUnlocked => "when-unlocked",
             Previews::Never => "never",
@@ -102,35 +116,42 @@ impl Notifications {
 }
 
 pub fn store_app(app_id: &str, key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
+    store(&["apps", app_id, key], value.into())
+}
+
+pub fn store_previews(previews: Previews) -> io::Result<()> {
+    store(&["previews"], previews.key().into())
+}
+
+fn store(path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
     let path = config_dir().join(format!("{DOMAIN}.domain"));
     let mut table: toml::Table = match std::fs::read_to_string(&path) {
         Ok(text) => text.parse().map_err(io::Error::other)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
         Err(error) => return Err(error),
     };
-    set_app(&mut table, app_id, key, value.into());
+    set(&mut table, path_in_table, value);
     replace_file(&path, table.to_string().as_bytes(), 0o644)
 }
 
-fn set_app(table: &mut toml::Table, app_id: &str, key: &str, value: toml::Value) {
-    let apps = table
-        .entry("apps")
-        .or_insert_with(|| toml::Table::new().into());
-    if !apps.is_table() {
-        *apps = toml::Table::new().into();
-    }
-    let Some(apps) = apps.as_table_mut() else {
+fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
+    let Some((key, parents)) = path.split_last() else {
         return;
     };
-    let app = apps
-        .entry(app_id)
-        .or_insert_with(|| toml::Table::new().into());
-    if !app.is_table() {
-        *app = toml::Table::new().into();
+    let mut table = table;
+    for parent in parents {
+        let entry = table
+            .entry(*parent)
+            .or_insert_with(|| toml::Table::new().into());
+        if !entry.is_table() {
+            *entry = toml::Table::new().into();
+        }
+        let Some(child) = entry.as_table_mut() else {
+            return;
+        };
+        table = child;
     }
-    if let Some(app) = app.as_table_mut() {
-        app.insert(key.to_owned(), value);
-    }
+    table.insert((*key).to_owned(), value);
 }
 
 #[cfg(test)]
@@ -142,27 +163,39 @@ mod tests {
         let fresh: Notifications = toml::from_str("").unwrap();
         let app = fresh.app("org.lab.Mail");
         assert_eq!(app.style, AlertStyle::Temporary);
-        assert!(app.allow && app.center && app.badge && app.sound && app.lock_screen);
-        assert_eq!(app.previews, Previews::WhenUnlocked);
+        assert!(app.allow && app.desktop && app.center && app.lock_screen);
+        assert!(app.badge && app.sound);
+        assert_eq!(app.previews, Previews::Default);
+        assert_eq!(fresh.previews, Previews::WhenUnlocked);
     }
 
     #[test]
     fn a_stored_choice_reads_back_and_an_unknown_style_falls_back_to_temporary() {
         let mut table = toml::Table::new();
-        set_app(&mut table, "org.lab.Mail", "style", "persistent".into());
-        set_app(&mut table, "org.lab.Mail", "sound", false.into());
-        set_app(&mut table, "org.lab.Chat", "style", "loud".into());
+        set(
+            &mut table,
+            &["apps", "org.lab.Mail", "style"],
+            "persistent".into(),
+        );
+        set(&mut table, &["apps", "org.lab.Mail", "sound"], false.into());
+        set(&mut table, &["previews"], "never".into());
+        set(
+            &mut table,
+            &["apps", "org.lab.Chat", "style"],
+            "none".into(),
+        );
         let read: Notifications = toml::from_str(&table.to_string()).unwrap();
         let mail = read.app("org.lab.Mail");
         assert_eq!(mail.style, AlertStyle::Persistent);
         assert!(!mail.sound && mail.badge);
         assert_eq!(read.app("org.lab.Chat").style, AlertStyle::Temporary);
+        assert_eq!(read.previews, Previews::Never);
     }
 
     #[test]
     fn a_broken_apps_value_is_replaced_instead_of_refusing_the_choice() {
         let mut table: toml::Table = toml::from_str("apps = 3").unwrap();
-        set_app(&mut table, "org.lab.Mail", "allow", false.into());
+        set(&mut table, &["apps", "org.lab.Mail", "allow"], false.into());
         let read: Notifications = toml::from_str(&table.to_string()).unwrap();
         assert!(!read.app("org.lab.Mail").allow);
     }

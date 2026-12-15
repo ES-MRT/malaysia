@@ -204,7 +204,12 @@ impl Session {
                 if !settings.allow {
                     return;
                 }
-                notification.alert = alert(settings.style, notification.critical, expire_timeout);
+                notification.alert = alert(
+                    settings.style,
+                    settings.desktop,
+                    notification.critical,
+                    expire_timeout,
+                );
                 notification.kept &= settings.center;
                 let (id, millis) = (notification.id, notification.alert.millis());
                 let post = store.write().post(*notification);
