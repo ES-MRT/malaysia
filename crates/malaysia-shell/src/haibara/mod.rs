@@ -404,6 +404,22 @@ struct Haibara {
     strip: StripHandle,
 }
 
+fn installed_apps() -> (Vec<DesktopApp>, Vec<bool>) {
+    let apps = DesktopApp::installed();
+    let present = apps_view::present(&apps);
+    (apps, present)
+}
+
+fn reread_apps(mut installed: State<Rc<(Vec<DesktopApp>, Vec<bool>)>>) {
+    let (found, reread) = futures_channel::oneshot::channel();
+    std::thread::spawn(move || found.send(installed_apps()));
+    spawn(async move {
+        if let Ok(apps) = reread.await {
+            installed.set_if_modified(Rc::new(apps));
+        }
+    });
+}
+
 impl App for Haibara {
     fn render(&self) -> impl IntoElement {
         let session = Session {
@@ -425,7 +441,9 @@ impl App for Haibara {
         let mut file_recents = use_state(Vec::<PathBuf>::new);
         let files_loaded = use_hook(|| Rc::new(std::cell::Cell::new(u32::MAX)));
         let mut history = use_state(History::load);
-        let apps = use_hook(|| Rc::new(DesktopApp::installed()));
+        let installed = use_state(|| Rc::new(installed_apps()));
+        let found = installed.read().clone();
+        let (apps, present) = (&found.0, &found.1);
         let mut screen = use_state(|| (0.0f32, 0.0f32));
         let mut spot = use_state(place::load);
         let dock = use_hook(place::dock_edges);
@@ -433,7 +451,6 @@ impl App for Haibara {
         let mut hovered = use_state(|| false);
         let mut scroll = use_state(ScrollPosition::default);
         let category = use_state(|| None::<usize>);
-        let present = use_hook(|| Rc::new(apps_view::present(&apps)));
         let strip = self.strip.clone();
         use_hook({
             let strip = strip.clone();
@@ -453,6 +470,7 @@ impl App for Haibara {
                             (true, _) => session.close(&strip, SPOTLIGHT_CLOSE_MS),
                             (false, _) => {
                                 session.open(&strip);
+                                reread_apps(installed);
                                 if apps {
                                     session.browse(View::Apps);
                                 }
@@ -512,7 +530,7 @@ impl App for Haibara {
             hits::file_query(&searched, &kinds, folder).filter(|_| view == View::Search),
         );
         let found = match view {
-            View::Search => hits::gather(&apps, &files.read(), &searched, !scoped, &history.read()),
+            View::Search => hits::gather(apps, &files.read(), &searched, !scoped, &history.read()),
             _ => Vec::new(),
         };
         let file_grid: Vec<PathBuf> = match view {
@@ -536,7 +554,7 @@ impl App for Haibara {
         let (grid, recents) = match view {
             View::Apps => {
                 let (recents, all) =
-                    apps_view::arranged(&apps, &typed, *category.read(), &history.read());
+                    apps_view::arranged(apps, &typed, *category.read(), &history.read());
                 let count = recents.len();
                 (recents.into_iter().chain(all).collect(), count)
             }
