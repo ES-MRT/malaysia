@@ -10,8 +10,7 @@ use ctdesign::{
     CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_GAP, CONTROL_CENTER_LIFT_SCALE,
     CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
     CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_RESIZE_HANDLE, CONTROLS_GALLERY_GAP,
-    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, Rgba, SHADOW, SHADOW_DARK,
+    CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_RESIZE_HANDLE, Rgba, SHADOW, SHADOW_DARK,
 };
 use freya_core::prelude::*;
 use malaysia_config::{ControlCenter as ControlCenterLayout, MenuBar, Module, ModuleSize, Shown};
@@ -22,9 +21,7 @@ use super::catalog::Control;
 use super::expanded::Expanded;
 use super::grid::{self, COLUMNS, Cell, SPARE_ROWS};
 use super::tiles::Tile;
-use super::{
-    Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, panel_width, pitch, scheme, span, well,
-};
+use super::{Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, pitch, scheme, span, well};
 use crate::localize::tr;
 
 type Item = (Control, ModuleSize);
@@ -65,11 +62,8 @@ pub(super) fn use_edit(layout: State<ControlCenterLayout>, editing: State<bool>)
     }
 }
 
-pub(super) fn panel_size(rows: usize) -> (f32, f32) {
-    (
-        CONTROLS_GALLERY_WIDTH + CONTROLS_GALLERY_GAP + panel_width(),
-        CONTROLS_GALLERY_HEIGHT.max(2.0 * CONTROL_CENTER_PADDING + grid_height(rows + SPARE_ROWS)),
-    )
+pub(super) fn panel_height(rows: usize) -> f32 {
+    2.0 * CONTROL_CENTER_PADDING + grid_height(rows + SPARE_ROWS)
 }
 
 pub(super) fn reflow() -> Animation {

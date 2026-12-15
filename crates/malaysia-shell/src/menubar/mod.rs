@@ -70,6 +70,7 @@ pub fn run() -> Result<(), RunError> {
         plate: None,
     };
     layer::run(strip, |followed, strip| {
+        let _ = control_center::EXPANSION.set(strip.expansion.clone());
         AppComponent::new(Bar(followed, strip.arrange))
     })
 }

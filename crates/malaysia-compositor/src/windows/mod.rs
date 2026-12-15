@@ -1,4 +1,5 @@
 pub mod closing;
+pub mod edit_space;
 pub mod frame;
 pub mod hide;
 pub mod minimize;

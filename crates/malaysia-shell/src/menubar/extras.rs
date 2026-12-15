@@ -330,6 +330,7 @@ impl Component for Extras {
                 );
                 let content = AppComponent::new(ControlCenter {
                     area,
+                    bar_width,
                     feeds,
                     backlight: display.clone(),
                 });

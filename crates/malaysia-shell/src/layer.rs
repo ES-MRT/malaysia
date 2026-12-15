@@ -199,7 +199,7 @@ pub fn run(
     let handle = StripHandle {
         seat,
         arrange: globals.bind(&qh, 1..=1, Shell).ok(),
-        expansion: globals.bind(&qh, 2..=2, Shell).ok(),
+        expansion: globals.bind(&qh, 2..=3, Shell).ok(),
         layer: layer.clone(),
         surface: surface.clone(),
         plate,

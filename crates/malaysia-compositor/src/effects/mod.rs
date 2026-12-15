@@ -89,6 +89,7 @@ pub struct Effects {
     dock_glass: Style,
     dark: bool,
     transparency_reduced: bool,
+    pub windows_shown: std::cell::Cell<f32>,
     sidebars_tinted: bool,
     curve: Curve,
     gap: Id,
@@ -366,6 +367,7 @@ impl Effects {
             dock_glass: Style::Clear,
             blur,
             dark: false,
+            windows_shown: std::cell::Cell::new(1.0),
             transparency_reduced: false,
             sidebars_tinted: false,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
@@ -544,6 +546,10 @@ impl Effects {
             lift: 0.0,
             scale: 1.0,
         });
+        let opacity = opacity * self.windows_shown.get();
+        if opacity <= 0.0 {
+            return;
+        }
         let expansion = expansion * grown;
         let centring = geometry
             .size
@@ -953,7 +959,11 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let Some(programs) = &self.backdrop else {
+        let Some(programs) = self
+            .backdrop
+            .as_ref()
+            .filter(|_| self.windows_shown.get() >= 1.0)
+        else {
             return;
         };
         with_states(surface, |states| {

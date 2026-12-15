@@ -1,0 +1,60 @@
+use std::time::Duration;
+
+use smithay::backend::input::InputTime;
+use smithay::utils::SERIAL_COUNTER;
+
+use crate::spring::Spring;
+use crate::state::State;
+
+const OMEGA: f64 = ctdesign::FULLSCREEN_BAR.omega as f64;
+const DAMPING: f64 = ctdesign::FULLSCREEN_BAR.damping as f64;
+const STRIDE: f64 = 255.0;
+
+#[derive(Default)]
+pub struct EditSpace {
+    pub editing: bool,
+    pub hidden: Spring,
+}
+
+impl EditSpace {
+    pub fn windows_shown(&self) -> f32 {
+        (1.0 - self.hidden.value.clamp(0.0, 1.0)) as f32
+    }
+}
+
+impl State {
+    pub fn edit_controls(&mut self, editing: bool) {
+        if self.edit_space.editing == editing {
+            return;
+        }
+        let now = self.start_time.elapsed();
+        let target = f64::from(u8::from(self.edit_space.editing));
+        let (value, velocity) = self.edit_space.hidden.at(OMEGA, DAMPING, target, now);
+        self.edit_space.hidden = Spring::new(value, velocity, now);
+        self.edit_space.editing = editing;
+        let time = InputTime::now();
+        self.end_swipe(true, time);
+        let serial = SERIAL_COUNTER.next_serial();
+        if editing {
+            if self.expansion.open {
+                self.close_expansion(None, time);
+            }
+            self.dismiss_popups();
+            self.clear_focus(serial);
+        } else {
+            self.focus_top_window(serial);
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        self.move_pointer(pointer.current_location(), time);
+        self.needs_redraw = true;
+    }
+
+    pub fn advance_edit_space(&mut self, now: Duration) {
+        let target = f64::from(u8::from(self.edit_space.editing));
+        self.needs_redraw |= self
+            .edit_space
+            .hidden
+            .advance(OMEGA, DAMPING, target, now, STRIDE)
+            == Some(true);
+    }
+}

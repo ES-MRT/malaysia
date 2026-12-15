@@ -93,6 +93,7 @@ pub struct Row<'a> {
     pub closing: &'a [Closing],
     pub minimized: &'a [Minimized],
     pub now: Duration,
+    pub windows_shown: f32,
     pub pick: Option<&'a mut Pick>,
 }
 
@@ -117,8 +118,10 @@ pub fn elements(
         closing,
         minimized,
         now,
+        windows_shown,
         ..
     } = row;
+    effects.windows_shown.set(windows_shown);
     let position = slide.map_or(current as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
@@ -580,6 +583,7 @@ pub struct State {
     pub toplevel_followers: Vec<Follower>,
     pub toplevels_changed: bool,
     pub bar_reveal: BarReveal,
+    pub edit_space: crate::windows::edit_space::EditSpace,
     pub pick: Option<Pick>,
     pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,
 }
@@ -600,6 +604,7 @@ impl State {
         self.advance_growth(now);
         self.advance_expansion(now);
         self.advance_bar(now);
+        self.advance_edit_space(now);
         self.advance_popovers(now);
         self.advance_panels(now);
         self.advance_closing(now);
@@ -630,6 +635,7 @@ impl State {
             closing: &self.closing,
             minimized: &self.minimized,
             now,
+            windows_shown: self.edit_space.windows_shown(),
             pick: self.pick.as_mut(),
         };
         if let Backend::Drm(drm) = &mut self.backend

@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
-use bk::animation::use_animated;
+use bk::animation::{use_animated, use_animated_opacity};
 use bk::level::LevelSlider;
 use bk::platform::PopupHandle;
 use bk::style::text;
@@ -26,16 +26,18 @@ use ctdesign::{
     CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
     CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
     CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
-    CORNER_CONTROL_CENTER, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER,
-    TITLE_3,
+    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, HEADLINE,
+    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
 use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
 use freya_core::prelude::*;
+use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use malaysia_config::{Change, ControlCenter as ControlCenterLayout, ModuleSize, Watch};
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
+use wayland_client::Proxy;
 
 use super::do_not_disturb::DoNotDisturb;
 use super::mpris::Playing;
@@ -194,6 +196,7 @@ const PILL: u64 = u64::MAX;
 const PRIVACY: u64 = u64::MAX - 1;
 const GALLERY: u64 = u64::MAX - 2;
 const CARD: u64 = u64::MAX - 3;
+const COLUMN: u64 = u64::MAX - 4;
 
 pub(super) fn glass_shown() -> bool {
     let resolved = resolved();
@@ -321,8 +324,32 @@ async fn follow_layout(mut layout: State<ControlCenterLayout>) -> std::io::Resul
     }
 }
 
+pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
+
+fn use_edit_space(editing: bool) {
+    let sent = use_hook(|| Rc::new(std::cell::Cell::new(false)));
+    if sent.get() != editing {
+        sent.set(editing);
+        edit_space(editing);
+    }
+    use_drop(move || {
+        if sent.get() {
+            edit_space(false);
+        }
+    });
+}
+
+fn edit_space(editing: bool) {
+    if let Some(expansion) = EXPANSION.get().and_then(Option::as_ref)
+        && expansion.version() >= 3
+    {
+        expansion.edit_controls(u32::from(editing));
+    }
+}
+
 pub(super) struct ControlCenter {
     pub(super) area: Area,
+    pub(super) bar_width: f32,
     pub(super) feeds: Feeds,
     pub(super) backlight: Option<Backlight>,
 }
@@ -378,47 +405,57 @@ impl App for ControlCenter {
             &self.backlight,
             glasses.measure(CARD),
         );
-        let target = match is_editing {
-            true => {
-                let (width, height) = edit::panel_size(placed.rows);
-                (width, height.max(shown.1))
-            }
-            false => shown,
-        };
-        let size = (
-            use_animated(target.0, edit::reflow()).round(),
-            use_animated(target.1, edit::reflow()).round(),
+        let animated = (
+            use_animated(shown.0, edit::reflow()).round(),
+            use_animated(shown.1, edit::reflow()).round(),
         );
+        let size = match is_editing {
+            true => (
+                self.bar_width - 2.0 * CONTROL_CENTER_SCREEN_MARGIN,
+                self.bar_width,
+            ),
+            false => animated,
+        };
         let mut area = self.area;
         area.origin.x -= size.0 - panel_width();
         use_fitted(area, size);
-        let gallery = (size.0 > panel_width()).then(|| gallery::Gallery {
-            edit,
-            feeds: self.feeds,
-            backlight: self.backlight.clone(),
+        use_edit_space(is_editing);
+        let column_height = match is_editing {
+            true => Size::px(edit::panel_height(placed.rows).max(shown.1)),
+            false => Size::fill(),
+        };
+        let shown_gallery = use_animated_opacity(f32::from(u8::from(is_editing)), edit::reflow());
+        let screen = *Platform::get().current_window().root_size.read();
+        let gallery = is_editing.then(|| {
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .left(((screen.width - CONTROLS_GALLERY_WIDTH) / 2.0).max(0.0))
+                        .top(((screen.height - CONTROLS_GALLERY_HEIGHT) / 2.0).max(0.0)),
+                )
+                .opacity(shown_gallery)
+                .child(gallery::Gallery {
+                    edit,
+                    feeds: self.feeds,
+                    backlight: self.backlight.clone(),
+                })
         });
         let glass = glass_shown();
         let opened = expanded.opened();
-        let galleried = gallery.is_some();
-        use_glass_effect(match glass {
-            true => glasses.rects(|key| match key {
-                GALLERY => galleried,
+        use_glass_effect(match (glass, is_editing) {
+            (false, true) => glasses.rects(|key| key == GALLERY || key == COLUMN),
+            (false, false) => Vec::new(),
+            (true, _) => glasses.rects(|key| match key {
+                GALLERY => is_editing,
+                COLUMN => false,
                 PILL => !is_editing && !opened,
                 PRIVACY => recorded && !opened,
                 CARD => opened,
                 _ => !opened,
             }),
-            false => Vec::new(),
         });
         rect()
             .expanded()
-            .corner_radius(CORNER_CONTROL_CENTER.fitted)
-            .maybe(!glass, |panel| {
-                panel.background(color(scheme(
-                    CONTROL_CENTER_TINT_LIGHT,
-                    CONTROL_CENTER_TINT_DARK,
-                )))
-            })
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 match *editing.peek() && event.key == Key::Named(NamedKey::Escape) {
                     true => edit.leave(),
@@ -431,7 +468,15 @@ impl App for ControlCenter {
             .child(
                 rect()
                     .width(Size::px(panel_width()))
-                    .height(Size::fill())
+                    .height(column_height)
+                    .on_sized(glasses.measure(COLUMN))
+                    .corner_radius(CORNER_CONTROL_CENTER.fitted)
+                    .maybe(!glass, |panel| {
+                        panel.background(color(scheme(
+                            CONTROL_CENTER_TINT_LIGHT,
+                            CONTROL_CENTER_TINT_DARK,
+                        )))
+                    })
                     .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
                     .on_press(expanded.collapse())
                     .child(content),

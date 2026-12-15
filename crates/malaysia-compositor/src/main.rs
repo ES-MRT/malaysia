@@ -251,6 +251,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hidden: Vec::new(),
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         bar_reveal: BarReveal::default(),
+        edit_space: Default::default(),
         pick: None,
         shell_calls: shell_call::spawn(),
     };

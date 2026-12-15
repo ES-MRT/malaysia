@@ -184,6 +184,15 @@ impl State {
                                         || state.exclusive_layer().is_none()
                                         || *action == KeyAction::ToggleSearch
                                 })
+                                .filter(|action| {
+                                    !state.edit_space.editing
+                                        || matches!(
+                                            action,
+                                            KeyAction::Quit
+                                                | KeyAction::SwitchVt(_)
+                                                | KeyAction::SystemMenu(_)
+                                        )
+                                })
                             };
                             match action {
                                 Some(action) => {
@@ -291,7 +300,7 @@ impl State {
                         Some(_) => {}
                         None => match self.desktops[self.current_desktop]
                             .element_under(pointer.current_location())
-                            .filter(|_| !self.expansion.revealed)
+                            .filter(|_| !self.expansion.revealed && !self.edit_space.editing)
                             .map(|(window, origin)| {
                                 let point = pointer.current_location() - origin.to_f64();
                                 (window.clone(), window.part_at(point))
@@ -308,6 +317,7 @@ impl State {
                                 )
                             }
                             Some((window, _)) => self.focus_window(&window, serial),
+                            None if self.edit_space.editing => {}
                             None if self.is_desktop(self.current_desktop) => {
                                 self.clear_focus(serial)
                             }
@@ -374,7 +384,8 @@ impl State {
             }
             InputEvent::GestureSwipeBegin { event, .. } => {
                 self.end_swipe(true, event.time());
-                self.swipe = (event.fingers() == SWIPE_FINGERS).then(Swipe::default);
+                self.swipe = (event.fingers() == SWIPE_FINGERS && !self.edit_space.editing)
+                    .then(Swipe::default);
             }
             InputEvent::GestureSwipeUpdate { event, .. } => {
                 let delta = (&event as &dyn Any)
@@ -601,7 +612,7 @@ impl State {
         if let Some((_, surface, at)) = self.shell_under(location) {
             return Some((surface, at));
         }
-        if self.expansion.open {
+        if self.expansion.open || self.edit_space.editing {
             return None;
         }
         if self.expansion.revealed {

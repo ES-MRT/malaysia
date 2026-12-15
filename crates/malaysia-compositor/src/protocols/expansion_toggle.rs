@@ -9,7 +9,7 @@ use limitless::server::expansion::limitless_expansion_v1::limitless_expansion_v1
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 pub struct ExpansionToggle;
 
@@ -46,7 +46,9 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
         _data_init: &mut DataInit<'_, State>,
     ) {
         match request {
-            limitless_expansion_v1::Request::Toggle if self.expansion => {
+            limitless_expansion_v1::Request::Toggle
+                if self.expansion && !state.edit_space.editing =>
+            {
                 let time = InputTime::now();
                 state.end_swipe(true, time);
                 if state.expansion.open {
@@ -55,13 +57,29 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
                     state.open_expansion(None, time);
                 }
             }
-            limitless_expansion_v1::Request::ShowAppWindows { app_id } if self.shell => {
+            limitless_expansion_v1::Request::ShowAppWindows { app_id }
+                if self.shell && !state.edit_space.editing =>
+            {
                 state.show_app_windows(&app_id)
             }
             limitless_expansion_v1::Request::HideApp { app_id } if self.shell => {
                 state.hide_app(&app_id)
             }
+            limitless_expansion_v1::Request::EditControls { editing } if self.shell => {
+                state.edit_controls(editing != 0)
+            }
             _ => {}
+        }
+    }
+
+    fn destroyed(
+        &self,
+        state: &mut State,
+        _client: smithay::reexports::wayland_server::backend::ClientId,
+        _resource: &LimitlessExpansionV1,
+    ) {
+        if self.shell {
+            state.edit_controls(false);
         }
     }
 }

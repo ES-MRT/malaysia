@@ -8,7 +8,8 @@ use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
     CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS, CONTROLS_GALLERY_ROW,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
+    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_ROW,
     CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK, CONTROLS_GALLERY_SELECTION_LIGHT,
     CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, HEADLINE, MATERIAL_POPOVER_TINT_DARK,
     MATERIAL_POPOVER_TINT_LIGHT, SYSTEM_COLORS, SYSTEM_COLORS_DARK,
@@ -217,16 +218,16 @@ impl Component for Gallery {
             .child(footer);
         rect()
             .width(Size::px(CONTROLS_GALLERY_WIDTH))
-            .height(Size::fill())
+            .height(Size::px(CONTROLS_GALLERY_HEIGHT))
             .on_sized(use_consume::<Glasses>().measure(GALLERY))
-            .maybe(glass_shown(), |gallery| {
-                gallery
-                    .background(color(scheme(
-                        MATERIAL_POPOVER_TINT_LIGHT,
-                        MATERIAL_POPOVER_TINT_DARK,
-                    )))
-                    .corner_radius(CONTROL_CENTER_MODULE / 2.0)
-            })
+            .background(color(match glass_shown() {
+                true => scheme(MATERIAL_POPOVER_TINT_LIGHT, MATERIAL_POPOVER_TINT_DARK),
+                false => {
+                    let tint = scheme(CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TINT_DARK);
+                    resolved().menu.bg.mix(tint, tint.a)
+                }
+            }))
+            .corner_radius(CONTROL_CENTER_MODULE / 2.0)
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .child(sidebar)
