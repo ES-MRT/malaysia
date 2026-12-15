@@ -527,7 +527,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and
   the active window were not measured. The search field is 251 points wide,
-  2 narrower than macOS's, so that the sidebar does not clip its rim. The green button zooms only the
+  2 narrower than macOS's, so that the sidebar does not clip its rim. The
+  search field is pinned under the traffic lights and the rows scroll under
+  it, blurring away with transparency; under Reduce Transparency a line lies
+  10 points under it, as macOS 27's in dark at 1x (light not measured). Seven
+  panes fit the window, so the scrolled sidebar was checked on barrierkit's
+  pattern with more panes. The green button zooms only the
   height, over the area the Dock leaves free; an auto-hidden Dock leaves its
   2-point reveal strip. On one Mac, macOS 27.2.1 reported a `visibleFrame` that still
   left out the Dock's height with auto-hide on; Malaysia follows Apple's
