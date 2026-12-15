@@ -114,8 +114,20 @@ impl Parser {
             self.at += 1;
         }
         let digits: String = self.chars[start..self.at].iter().collect();
-        digits.replace(',', ".").parse().ok()
+        decimal(&digits)
     }
+}
+
+fn decimal(digits: &str) -> Option<f64> {
+    let plain = match (digits.rfind(','), digits.rfind('.')) {
+        (Some(comma), Some(dot)) if comma < dot => digits.replace(',', ""),
+        (Some(_), Some(_)) => digits.replace('.', "").replace(',', "."),
+        (Some(_), None) if digits.split(',').skip(1).all(|group| group.len() == 3) => {
+            digits.replace(',', "")
+        }
+        _ => digits.replace(',', "."),
+    };
+    plain.parse().ok()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -282,7 +294,7 @@ fn conversion(query: &str) -> Option<String> {
     let split = query
         .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',' || c == '-'))
         .filter(|&at| at > 0)?;
-    let amount: f64 = query[..split].replace(',', ".").parse().ok()?;
+    let amount = decimal(&query[..split])?;
     let mut words = query[split..].split_whitespace();
     let from = find_unit(words.next()?)?;
     let to = match (words.next(), words.next(), words.next()) {
@@ -340,5 +352,15 @@ mod tests {
         assert_eq!(answer("100 km en mi").as_deref(), Some("62.137119 mi"));
         assert_eq!(answer("5 kg to m"), None);
         assert_eq!(answer("5 parsecs"), None);
+    }
+
+    #[test]
+    fn a_comma_before_three_digits_groups_thousands_and_otherwise_marks_decimals() {
+        assert_eq!(answer("1,000*3").as_deref(), Some("3000"));
+        assert_eq!(answer("1,000.5+1").as_deref(), Some("1001.5"));
+        assert_eq!(answer("1.000,5+1").as_deref(), Some("1001.5"));
+        assert_eq!(answer("1,5*2").as_deref(), Some("3"));
+        assert_eq!(answer("1,000 km").as_deref(), Some("621.371192 mi"));
+        assert_eq!(answer("1,2,3+1"), None);
     }
 }
