@@ -190,18 +190,24 @@ pub fn stored_folder(folder: &Path) -> String {
     }
 }
 
+thread_local! {
+    static USER_DIRS: Vec<(String, PathBuf)> = xdg::user_dirs();
+}
+
 fn user_dir(kind: &str) -> Option<PathBuf> {
-    xdg::user_dirs()
-        .into_iter()
-        .find(|(name, _)| name == kind)
-        .map(|(_, path)| path)
+    USER_DIRS.with(|dirs| {
+        dirs.iter()
+            .find(|(name, _)| name == kind)
+            .map(|(_, path)| path.clone())
+    })
 }
 
 fn folder_icon(folder: &Path) -> Option<PathBuf> {
-    let kind = xdg::user_dirs()
-        .into_iter()
-        .find(|(_, path)| path == folder)
-        .map(|(name, _)| name);
+    let kind = USER_DIRS.with(|dirs| {
+        dirs.iter()
+            .find(|(_, path)| path == folder)
+            .map(|(name, _)| name.clone())
+    });
     let name = match kind.as_deref() {
         _ if xdg::home().as_deref() == Some(folder) => "user-home",
         Some("DOWNLOAD") => "folder-download",
