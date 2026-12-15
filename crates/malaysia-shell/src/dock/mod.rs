@@ -504,7 +504,7 @@ impl App for Dock {
         let order = reordered(&items, &rest_placed, dragged.as_ref(), off);
         let hovered = pointer_main
             .and_then(|main| slot_at(&placed, main))
-            .or(*focused.read());
+            .or(focused.read().filter(|at| *at < items.len()));
         let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
         let mut slides = slides.borrow_mut();
         let share = slides.step(now);
@@ -812,7 +812,7 @@ impl App for Dock {
                     order.iter().map(|item| *item == Item::Separator).collect();
                 let (toplevels, seat) = (self.toplevels, self.strip.seat.clone());
                 move |event: Event<KeyboardEventData>| {
-                    let at = *focused.peek();
+                    let at = focused.peek().filter(|at| *at < order.len());
                     let orientation = settings.peek().orientation;
                     let (back, forward) = match orientation {
                         Orientation::Bottom => (NamedKey::ArrowLeft, NamedKey::ArrowRight),
