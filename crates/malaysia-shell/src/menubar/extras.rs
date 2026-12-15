@@ -11,7 +11,7 @@ use freya_core::prelude::*;
 use malaysia_config::MenuBar;
 use torin::prelude::{Area, Direction, Size};
 
-use super::battery::{self, battery_glyph};
+use super::battery;
 use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
 use super::do_not_disturb::{self, DoNotDisturb};
 use super::mpris::{self, Playing};
@@ -227,17 +227,13 @@ impl Component for Extras {
             && let Some(level) = &shown.battery
             && shows.battery
         {
-            let glyph = battery_glyph(level.percentage, !shown.on_battery);
             let percentage = shows
                 .battery_percentage
                 .then(|| format!("{:.0} %", level.percentage));
             widened += item_width(percentage.as_deref(), true) - MENUBAR_STATUS_ITEM_WIDTH;
             items.push(item(
                 "battery",
-                Some(Glyph::Owned(
-                    glyph.into_bytes().into(),
-                    bk::symbol::TemplateRenderingMode::Template,
-                )),
+                battery::glyph(level.percentage, shown.on_battery, level.state),
                 percentage,
                 tr!("battery"),
                 menu(move || match &*supply.feed.read() {

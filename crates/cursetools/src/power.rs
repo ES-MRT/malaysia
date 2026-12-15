@@ -19,6 +19,7 @@ const BALANCED: &str = "balanced";
 pub struct Battery {
     pub percentage: f64,
     pub capacity: f64,
+    pub state: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,6 +71,7 @@ fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
         .map(|device| Battery {
             percentage: get(&device, "Percentage").unwrap_or_default(),
             capacity: get(&device, "Capacity").unwrap_or_default(),
+            state: get(&device, "State").unwrap_or_default(),
         });
     Ok(Supply {
         on_battery: get(&properties(bus, UPOWER, UPOWER_PATH, UPOWER)?, "OnBattery")

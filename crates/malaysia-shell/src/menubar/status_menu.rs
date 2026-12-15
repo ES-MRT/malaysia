@@ -13,7 +13,6 @@ use ctdesign::{
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
-use super::battery::battery_glyph;
 use super::status::{Glyph, closes_on_escape, use_fitted};
 
 #[derive(Clone, PartialEq)]
@@ -207,12 +206,9 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
                 .cross_align(Alignment::Center)
                 .spacing(MENU_POPOVER.padding)
                 .child(text(format!("{level}%"), CALLOUT, ink))
-                .child(
-                    Glyph::Owned(
-                        battery_glyph(f64::from(*level), false).into(),
-                        bk::symbol::TemplateRenderingMode::Template,
-                    )
-                    .image(ink, BODY),
+                .maybe_child(
+                    super::battery::glyph(f64::from(*level), true, 0)
+                        .map(|glyph| glyph.image(ink, BODY)),
                 )
                 .into_element(),
         ),
