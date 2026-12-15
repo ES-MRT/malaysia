@@ -290,6 +290,7 @@ impl App for Dock {
         let mut confirming = use_state(|| false);
         let label_popup = use_hook(|| Rc::new(RefCell::new(None::<(Shown, PopupId)>)));
         let label_text = use_state(LabelText::default);
+        let stack_popups = use_hook(|| Rc::new(stack::Shown::default()));
         use_hook(|| focus::follow(focused));
         let now = Instant::now();
 
@@ -614,23 +615,31 @@ impl App for Dock {
                 .position(|item| matches!(item, Item::Folder(folder) if *folder == opened.folder))
                 .map(|index| (opened, placed[index].center()))
         });
-        if let Some((opened, anchor)) = stack_folder {
-            let folder = opened.folder.clone();
-            children.push(stack::view(
-                opened,
-                anchor,
-                depth - EDGE_GAP - slide - metrics.thickness,
-                frame_size.0,
-                (palette.dock, palette.text),
-                move |chosen: Option<PathBuf>| {
-                    if let Some(chosen) = chosen {
-                        menu::open_from_stack(&folder, &chosen);
-                    }
-                    let mut stack = stack;
-                    stack.set(None);
-                },
-            ));
+        let wanted_stack = stack_folder.map(|(opened, anchor)| stack::Placement {
+            opened: opened.clone(),
+            anchor: anchor.round() as i32,
+            bottom: (depth - EDGE_GAP - slide - metrics.thickness).round() as i32,
+        });
+        let close_stack = move || {
+            let mut stack = stack;
+            stack.set(None)
+        };
+        if wanted_stack.is_some() {
+            children.push(stack::backdrop(close_stack));
         }
+        let folder = wanted_stack
+            .as_ref()
+            .map(|placement| placement.opened.folder.clone());
+        stack::show(
+            &stack_popups,
+            wanted_stack,
+            Rc::new(move |chosen: Option<PathBuf>| {
+                if let (Some(folder), Some(chosen)) = (&folder, chosen) {
+                    menu::open_from_stack(folder, &chosen);
+                }
+                close_stack();
+            }),
+        );
         let stack_open = opened.is_some();
         let keys_wanted = stack_open || whole_screen || focused.read().is_some();
         if *confirming.read() {

@@ -1,22 +1,29 @@
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use bk::style::{continuous_corner, text};
+use bk::menu::measure_text_weight;
+use bk::platform::{
+    PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
+};
+use bk::style::text;
 use bk::symbol::{Image, Symbol};
-use bk::theme::color;
-use ctdesign::{BODY, DOCK_LABEL_RADIUS};
+use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
+use ctdesign::{BODY, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, POPOVER};
+use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Orientation, StackSort, StackView};
-use torin::prelude::{Alignment, Direction, Position, Size};
+use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
 use crate::localize::tr;
 
 const STACK_ITEMS: usize = 30;
 const FAN_ITEMS: usize = 10;
-const FAN_ICON: f32 = 48.0;
-const FAN_ROW: f32 = 58.0;
+const FAN_ICON: f32 = 56.0;
+const FAN_ROW: f32 = 64.0;
 const FAN_CURVE: f32 = 0.7;
 const FAN_LABEL_GAP: f32 = 8.0;
 const FAN_LABEL_WIDTH: f32 = 260.0;
@@ -25,7 +32,6 @@ const GRID_CELL: f32 = 96.0;
 const GRID_PADDING: f32 = 16.0;
 const GRID_TITLE: f32 = 36.0;
 const GRID_FOOTER: f32 = 40.0;
-const GRID_RADIUS: f32 = 18.0;
 const GRID_GAP: f32 = 10.0;
 
 #[derive(Clone, PartialEq)]
@@ -116,110 +122,210 @@ fn name_of(path: &Path) -> String {
         .into_owned()
 }
 
-pub fn view(
-    opened: &Opened,
-    anchor: f32,
-    bottom: f32,
-    width: f32,
-    (fill, ink): (ctdesign::Rgba, ctdesign::Rgba),
-    choose: impl Fn(Option<PathBuf>) + Clone + 'static,
-) -> Element {
-    let closing = choose.clone();
-    let backdrop = rect()
+#[derive(Clone, PartialEq)]
+pub struct Placement {
+    pub opened: Opened,
+    pub anchor: i32,
+    pub bottom: i32,
+}
+
+pub type Shown = RefCell<Option<(Placement, Vec<PopupId>)>>;
+
+pub type Choose = Rc<dyn Fn(Option<PathBuf>)>;
+
+enum Look {
+    Name(String),
+    Icon(Option<Symbol>),
+    Grid(Opened),
+}
+
+struct Piece {
+    spec: PopupSpec,
+    look: Look,
+    path: PathBuf,
+}
+
+pub fn backdrop(close: impl Fn() + 'static) -> Element {
+    rect()
         .position(Position::new_absolute().left(0.0).top(0.0))
         .width(Size::fill())
         .height(Size::fill())
-        .on_press(move |_| closing(None));
-    let shown = match opened.view {
-        StackView::Fan => fan(opened, anchor, bottom, (fill, ink), choose),
-        _ => grid(opened, anchor, bottom, width, (fill, ink), choose),
+        .on_press(move |_| close())
+        .into()
+}
+
+pub fn show(shown: &Shown, wanted: Option<Placement>, choose: Choose) {
+    let popups = Popups::get();
+    let mut shown = shown.borrow_mut();
+    if let Some((current, ids)) = shown.as_mut()
+        && let Some(wanted) = wanted
+            .as_ref()
+            .filter(|wanted| wanted.opened == current.opened)
+    {
+        if wanted != current {
+            for (id, piece) in ids.iter().zip(pieces(wanted)) {
+                popups.reposition(*id, piece.spec);
+            }
+            *current = wanted.clone();
+        }
+        return;
+    }
+    for id in shown.take().into_iter().flat_map(|(_, ids)| ids) {
+        popups.close(id);
+    }
+    let Some(wanted) = wanted else {
+        return;
     };
-    rect()
-        .position(Position::new_absolute().left(0.0).top(0.0))
-        .width(Size::fill())
-        .height(Size::fill())
-        .child(backdrop)
-        .children(shown)
-        .into()
+    let ids = pieces(&wanted)
+        .into_iter()
+        .map(|piece| {
+            let grid = matches!(piece.look, Look::Grid(_));
+            let content = AppComponent::new(Content {
+                look: piece.look,
+                path: piece.path,
+                choose: choose.clone(),
+            });
+            match grid {
+                true => popups.open_popover(piece.spec, content, PopoverShape::Menu),
+                false => popups.open_capsule(piece.spec, content),
+            }
+        })
+        .collect();
+    *shown = Some((wanted, ids));
 }
 
-fn capsule(name: String, fill: ctdesign::Rgba, ink: ctdesign::Rgba) -> Element {
-    rect()
-        .padding((4.0, 10.0))
-        .corner_radius(continuous_corner(DOCK_LABEL_RADIUS))
-        .background(color(fill))
-        .max_width(Size::px(FAN_LABEL_WIDTH))
-        .child(text(name, BODY, ink))
-        .into()
+fn pieces(placement: &Placement) -> Vec<Piece> {
+    match placement.opened.view {
+        StackView::Fan => fan(placement),
+        _ => vec![grid(placement)],
+    }
 }
 
-fn fan(
-    opened: &Opened,
-    anchor: f32,
-    bottom: f32,
-    (fill, ink): (ctdesign::Rgba, ctdesign::Rgba),
-    choose: impl Fn(Option<PathBuf>) + Clone + 'static,
-) -> Vec<Element> {
+fn placed_at([x, y, width, height]: [f32; 4]) -> PopupSpec {
+    PopupSpec {
+        anchor_rect: (x.round() as i32, y.round() as i32, 1, 1),
+        anchor: PopupAnchor::TopLeft,
+        gravity: PopupGravity::BottomRight,
+        size: (width.round() as u32, height.round() as u32),
+        constraint_adjustment: PopupConstraintAdjustment {
+            slide_x: true,
+            slide_y: true,
+            ..PopupConstraintAdjustment::default()
+        },
+        ..PopupSpec::default()
+    }
+}
+
+fn label_width(name: &str) -> f32 {
+    let measured = measure_text_weight(
+        name,
+        BODY.size as f32,
+        FontWeight::from(i32::from(BODY.weight)),
+    );
+    (measured + 2.0 * DOCK_LABEL_PADDING_X)
+        .ceil()
+        .min(FAN_LABEL_WIDTH)
+}
+
+fn fan(placement: &Placement) -> Vec<Piece> {
+    let opened = &placement.opened;
     let open_folder = (
         opened.folder.clone(),
         tr!("open-in-fushi").to_owned(),
-        Image::system(Symbol::ArrowRight)
-            .size(FAN_ICON * 0.45)
-            .color(ink)
-            .into(),
+        Some(Symbol::ArrowRight),
     );
     let rows = opened
         .entries
         .iter()
         .take(FAN_ITEMS)
-        .map(|path| (path.clone(), name_of(path), picture(path, FAN_ICON, ink)))
+        .map(|path| (path.clone(), name_of(path), None))
         .chain([open_folder]);
+    let height = BODY.line_height as f32 + 2.0 * DOCK_LABEL_PADDING_Y;
     rows.enumerate()
-        .map(|(row, (path, name, icon))| {
-            let curve = FAN_CURVE * (row * row) as f32;
-            let top = bottom - (row + 1) as f32 * FAN_ROW;
-            let right = anchor + curve + FAN_ICON / 2.0;
-            let choose = choose.clone();
-            rect()
-                .position(
-                    Position::new_absolute()
-                        .left(right - FAN_LABEL_WIDTH - FAN_ICON - FAN_LABEL_GAP)
-                        .top(top),
-                )
-                .width(Size::px(FAN_LABEL_WIDTH + FAN_LABEL_GAP + FAN_ICON))
-                .height(Size::px(FAN_ROW))
-                .direction(Direction::Horizontal)
-                .main_align(Alignment::End)
-                .cross_align(Alignment::Center)
-                .spacing(FAN_LABEL_GAP)
-                .on_press(move |_| choose(Some(path.clone())))
-                .child(capsule(name, fill, ink))
-                .child(
-                    rect()
-                        .width(Size::px(FAN_ICON))
-                        .height(Size::px(FAN_ICON))
-                        .corner_radius(FAN_ICON / 2.0)
-                        .background(color(fill))
-                        .center()
-                        .child(icon),
-                )
-                .into()
+        .flat_map(|(row, (path, name, symbol))| {
+            let top = placement.bottom as f32 - (row + 1) as f32 * FAN_ROW;
+            let right = placement.anchor as f32 + FAN_CURVE * (row * row) as f32 + FAN_ICON / 2.0;
+            let width = label_width(&name);
+            let label_left = right - FAN_ICON - FAN_LABEL_GAP - width;
+            [
+                Piece {
+                    spec: placed_at([label_left, top + (FAN_ROW - height) / 2.0, width, height]),
+                    look: Look::Name(name),
+                    path: path.clone(),
+                },
+                Piece {
+                    spec: placed_at([
+                        right - FAN_ICON,
+                        top + (FAN_ROW - FAN_ICON) / 2.0,
+                        FAN_ICON,
+                        FAN_ICON,
+                    ]),
+                    look: Look::Icon(symbol),
+                    path,
+                },
+            ]
         })
         .collect()
 }
 
-fn grid(
-    opened: &Opened,
-    anchor: f32,
-    bottom: f32,
-    width: f32,
-    (fill, ink): (ctdesign::Rgba, ctdesign::Rgba),
-    choose: impl Fn(Option<PathBuf>) + Clone + 'static,
-) -> Vec<Element> {
+fn grid(placement: &Placement) -> Piece {
+    let opened = &placement.opened;
+    let width = grid_columns(opened.entries.len()) as f32 * GRID_CELL + 2.0 * GRID_PADDING;
+    let height = extent(opened) - GRID_GAP + POPOVER.arrow_height;
+    Piece {
+        spec: PopupSpec {
+            anchor_rect: (
+                placement.anchor - 1,
+                placement.bottom - GRID_GAP as i32,
+                2,
+                1,
+            ),
+            anchor: PopupAnchor::Top,
+            gravity: PopupGravity::Top,
+            size: (width.ceil() as u32, height.ceil() as u32),
+            constraint_adjustment: PopupConstraintAdjustment {
+                slide_x: true,
+                ..PopupConstraintAdjustment::default()
+            },
+            ..PopupSpec::default()
+        },
+        look: Look::Grid(opened.clone()),
+        path: opened.folder.clone(),
+    }
+}
+
+struct Content {
+    look: Look,
+    path: PathBuf,
+    choose: Choose,
+}
+
+impl App for Content {
+    fn render(&self) -> impl IntoElement {
+        let palette = over_glass(popover_palette(&resolved(), SurfaceKind::Toplevel));
+        let ink = palette.fg;
+        let (choose, path) = (self.choose.clone(), self.path.clone());
+        let shown: Element = match &self.look {
+            Look::Name(name) => text(name.clone(), BODY, ink).into(),
+            Look::Icon(Some(symbol)) => Image::system(*symbol)
+                .size(FAN_ICON * 0.45)
+                .color(ink)
+                .into(),
+            Look::Icon(None) => picture(&self.path, FAN_ICON, ink),
+            Look::Grid(opened) => return grid_view(opened, ink, self.choose.clone()),
+        };
+        rect()
+            .expanded()
+            .background(color(palette.bg))
+            .center()
+            .on_press(move |_| choose(Some(path.clone())))
+            .child(shown)
+            .into()
+    }
+}
+
+fn grid_view(opened: &Opened, ink: ctdesign::Rgba, choose: Choose) -> Element {
     let columns = grid_columns(opened.entries.len());
-    let panel_width = columns as f32 * GRID_CELL + 2.0 * GRID_PADDING;
-    let panel_height = extent(opened) - GRID_GAP;
-    let left = (anchor - panel_width / 2.0).clamp(0.0, (width - panel_width).max(0.0));
     let cells = opened.entries.iter().map(|path| {
         let (choose, chosen) = (choose.clone(), path.clone());
         rect()
@@ -254,35 +360,30 @@ fn grid(
         })
         .collect();
     let folder = opened.folder.clone();
-    vec![
-        rect()
-            .position(
-                Position::new_absolute()
-                    .left(left)
-                    .top(bottom - GRID_GAP - panel_height),
-            )
-            .width(Size::px(panel_width))
-            .height(Size::px(panel_height))
-            .padding(GRID_PADDING)
-            .corner_radius(continuous_corner(GRID_RADIUS))
-            .background(color(fill))
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(GRID_TITLE))
-                    .center()
-                    .child(text(name_of(&opened.folder), BODY, ink)),
-            )
-            .children(rows)
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(GRID_FOOTER))
-                    .main_align(Alignment::End)
-                    .cross_align(Alignment::End)
-                    .on_press(move |_| choose(Some(folder.clone())))
-                    .child(text(tr!("open-in-fushi"), BODY, ink)),
-            )
-            .into(),
-    ]
+    rect()
+        .expanded()
+        .padding(Gaps::new(
+            GRID_PADDING,
+            GRID_PADDING,
+            GRID_PADDING + POPOVER.arrow_height,
+            GRID_PADDING,
+        ))
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(GRID_TITLE))
+                .center()
+                .child(text(name_of(&opened.folder), BODY, ink)),
+        )
+        .children(rows)
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(GRID_FOOTER))
+                .main_align(Alignment::End)
+                .cross_align(Alignment::End)
+                .on_press(move |_| choose(Some(folder.clone())))
+                .child(text(tr!("open-in-fushi"), BODY, ink)),
+        )
+        .into()
 }
