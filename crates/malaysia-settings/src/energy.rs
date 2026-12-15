@@ -80,7 +80,7 @@ impl Component for LowPower {
             };
             let previous = *seen.peek();
             seen.set(Some((chosen, on_battery)));
-            if previous.is_none() || previous == Some((chosen, on_battery)) {
+            if previous.is_none_or(|(before, _)| before == chosen) {
                 return;
             }
             let Some(profile) = power::choose_low_power(modes[chosen], on_battery, &offered.active)

@@ -9,7 +9,8 @@ use ctdesign::{
 };
 use cursetools::bus::{Feed, Live, report, run};
 use cursetools::power::{self, POWER_SAVER, Profiles, Supply};
-use malaysia_config::LowPowerMode;
+use freya_core::prelude::{State, WritableUtils};
+use malaysia_config::{Energy, LowPowerMode};
 
 use super::settings_pane;
 use super::status_menu::Row;
@@ -278,6 +279,35 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
         settings_pane("energy")
     }));
     rows
+}
+
+pub(super) fn follow_low_power(
+    supply: Live<Supply>,
+    profiles: Live<Profiles>,
+    mut seen: State<Option<bool>>,
+) {
+    let on_battery = match &*supply.feed.read() {
+        Feed::Ready(supply) => supply.on_battery,
+        _ => return,
+    };
+    let Feed::Ready(offered) = &*profiles.feed.read() else {
+        return;
+    };
+    let previous = *seen.peek();
+    if previous == Some(on_battery) {
+        return;
+    }
+    seen.set(Some(on_battery));
+    if previous.is_none() {
+        return;
+    }
+    let mode = Energy::load().low_power_mode;
+    if let Some(profile) = power::choose_low_power(mode, on_battery, &offered.active) {
+        run(
+            move |bus| power::set_profile(bus, profile),
+            report("power profile"),
+        );
+    }
 }
 
 pub(super) fn start(supply: Live<Supply>, profiles: Live<Profiles>) {

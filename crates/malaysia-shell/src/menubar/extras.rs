@@ -68,6 +68,8 @@ impl Component for Extras {
         let trayed = use_live::<Vec<TrayItem>>();
         let do_not_disturb = use_live::<DoNotDisturb>();
         let others_shown = use_state(|| false);
+        let low_power_seen = use_state(|| None::<bool>);
+        use_side_effect(move || battery::follow_low_power(supply, profiles, low_power_seen));
         use_hook(move || {
             nm.start(nm::watch);
             bluetooth.start(bluez::watch);

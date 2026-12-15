@@ -491,8 +491,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Network: no per-service settings beyond the details sheet; the firewall row
   only shows whether firewalld runs. VPN imports WireGuard and OpenVPN files
   through `nmcli`.
-- Energy: Low Power Mode picks power-profiles-daemon's power-saver; no other
-  energy options, no battery history and no usage chart.
+- Energy: Low Power Mode picks power-profiles-daemon's power-saver, and the
+  menu bar applies Only on Battery and Only on Power Adapter when the power
+  source changes; no other energy options, no battery history and no usage chart.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
 ### Search
