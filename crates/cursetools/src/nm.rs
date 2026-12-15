@@ -65,7 +65,6 @@ pub struct Network {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Current {
     pub network: Network,
-    pub uuid: String,
     pub link: Link,
     pub details: Details,
 }
@@ -289,7 +288,6 @@ fn read(bus: &Connection, profiles: &HashMap<OwnedObjectPath, Profile>) -> zbus:
         network.profile = get(active, "Connection");
         Some(Current {
             network,
-            uuid: get(active, "Uuid")?,
             link: link(get(device, "State").unwrap_or_default()),
             details: details(device),
         })
