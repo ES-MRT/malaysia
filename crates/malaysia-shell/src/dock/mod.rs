@@ -394,6 +394,7 @@ impl App for Dock {
         let magnified = magnify.read().value(now, motion::MAGNIFY);
         let pointer_main = (*pointer.read()).map(|(main, _)| main).filter(|_| hovering);
         let lens = use_hook(|| Rc::new(Cell::new(None::<f32>)));
+        let arming = use_hook(|| Rc::new(Cell::new(false)));
         if pointer_main.is_some() && !stack_shown {
             lens.set(pointer_main);
         }
@@ -758,9 +759,11 @@ impl App for Dock {
                 let main = frame.main_of(location.x, location.y);
                 let cross = frame.cross_of(location.x, location.y);
                 pointer.set_if_modified(Some((main, cross)));
-                if !*armed.peek() {
+                if !*armed.peek() && !arming.replace(true) {
                     let delay = Duration::from_secs_f32(settings.peek().autohide_delay);
+                    let arming = arming.clone();
                     Timers::get().after(delay, move || {
+                        arming.set(false);
                         let mut armed = armed;
                         if pointer.peek().is_some() {
                             armed.set(true);
