@@ -122,8 +122,8 @@ fn playing(player: String, properties: &Properties, playing: bool, identity: Str
     let length = get::<i64>(&metadata, "mpris:length")
         .or_else(|| get::<u64>(&metadata, "mpris:length").map(|length| length as i64))
         .unwrap_or_default();
-    let artwork = get::<String>(&metadata, "mpris:artUrl")
-        .and_then(|url| url.strip_prefix("file://").map(PathBuf::from));
+    let artwork =
+        get::<String>(&metadata, "mpris:artUrl").and_then(|url| ctappearance::file_path(&url));
     let microseconds = |value: i64| Duration::from_micros(value.max(0) as u64);
     Playing {
         title: if title.is_empty() {
