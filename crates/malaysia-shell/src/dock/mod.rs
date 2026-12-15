@@ -489,13 +489,13 @@ impl App for Dock {
             rest
         };
         set_minimize_targets(
-            &items,
-            &rest_placed,
+            items.iter().zip(&rest_placed),
             &metrics,
             &frame,
             &toplevels,
             &self.strip,
             &current,
+            slide,
         );
 
         let resolved = resolved();
@@ -958,17 +958,17 @@ fn kept_after_drop(
     (pinned != kept).then_some(pinned)
 }
 
-fn set_minimize_targets(
-    items: &[Item],
-    rest: &[Placed],
+fn set_minimize_targets<'a>(
+    slots: impl Iterator<Item = (&'a Item, &'a Placed)>,
     metrics: &Metrics,
     frame: &Frame,
     toplevels: &[Toplevel],
     strip: &StripHandle,
     settings: &Settings,
+    slide: f32,
 ) {
-    let base = EDGE_GAP + (metrics.thickness - metrics.icon) / 2.0;
-    for (item, at) in items.iter().zip(rest) {
+    let base = EDGE_GAP + slide + (metrics.thickness - metrics.icon) / 2.0;
+    for (item, at) in slots {
         let rect = whole(frame.place(
             at.center() - metrics.icon / 2.0,
             base,
