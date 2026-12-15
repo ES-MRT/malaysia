@@ -107,9 +107,14 @@ pub(super) fn artwork(playing: &Playing, side: f32) -> Element {
         .background(color(shell.tile))
         .center()
         .child(match picture {
-            Some(path) => Image::contents_of_file(path)
+            Some(path) => {
+                let read = path.clone();
+                Image::deferred(path, Symbol::MusicNote, move || {
+                    std::fs::read(&read).ok().map(Into::into)
+                })
                 .frame(side, side)
-                .into_element(),
+                .into_element()
+            }
             None => Image::system(Symbol::MusicNote)
                 .font(TITLE_2)
                 .color(over_glass(resolved().menu).shortcut_color)
