@@ -362,17 +362,21 @@ fn tile_fill() -> Rect {
     )))
 }
 
-pub(super) fn circle(glyph: &Glyph, lit: bool, accented: bool, side: f32) -> Rect {
+pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
     let shell = resolved().shell;
     let menu = over_glass(resolved().menu);
     let dark = resolved().scheme.is_dark();
     let (fill, ink) = match (lit, dark) {
+        (false, _) if small => (
+            scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+            menu.fg,
+        ),
         (false, _) => (
             scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK),
             menu.fg,
         ),
         (true, false) => (shell.tile_active, shell.tile_text_active),
-        (true, true) if accented => (menu.fg, shell.tile_active),
+        (true, true) if !small => (menu.fg, shell.tile_active),
         (true, true) => (menu.fg, CONTROL_CENTER_MODULE_DARK),
     };
     rect()
@@ -409,7 +413,7 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
         _ => circle,
     };
     let shown = match size {
-        ModuleSize::Small => circle(&look.glyph, look.lit, false, CONTROL_CENTER_MODULE),
+        ModuleSize::Small => circle(&look.glyph, look.lit, true, CONTROL_CENTER_MODULE),
         ModuleSize::Medium | ModuleSize::Wide => tile_fill()
             .expanded()
             .corner_radius(CONTROL_CENTER_MODULE / 2.0)
@@ -423,7 +427,7 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
             .child(toggle(circle(
                 &look.glyph,
                 look.lit,
-                true,
+                false,
                 CONTROL_CENTER_CIRCLE,
             )))
             .child(labels),
@@ -437,7 +441,7 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
             .child(toggle(circle(
                 &look.glyph,
                 look.lit,
-                true,
+                false,
                 CONTROL_CENTER_CIRCLE,
             )))
             .child(rect().height(Size::flex(1.0)))
