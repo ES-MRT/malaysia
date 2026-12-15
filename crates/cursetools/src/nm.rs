@@ -138,7 +138,8 @@ fn refresh_profiles(
     profiles: &mut HashMap<OwnedObjectPath, Profile>,
     signals: &[Message],
 ) -> zbus::Result<()> {
-    let changed: Vec<OwnedObjectPath> = if profiles.is_empty() && signals.is_empty() {
+    let changed: Vec<OwnedObjectPath> = if signals.is_empty() {
+        profiles.clear();
         bus.call_method(
             Some(NM),
             SETTINGS_PATH,
