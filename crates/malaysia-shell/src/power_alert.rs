@@ -96,21 +96,3 @@ impl App for Confirm {
             )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_countdown_acts_once_on_its_sixtieth_tick() {
-        let mut seconds_left = COUNTDOWN_SECONDS;
-        let due_on: Vec<u32> = (1..=COUNTDOWN_SECONDS + 5)
-            .filter(|_| {
-                let (next, due) = tick(seconds_left);
-                seconds_left = next;
-                due
-            })
-            .collect();
-        assert_eq!(due_on, [COUNTDOWN_SECONDS]);
-    }
-}

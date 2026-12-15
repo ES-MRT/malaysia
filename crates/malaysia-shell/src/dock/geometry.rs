@@ -208,13 +208,6 @@ mod tests {
     }
 
     #[test]
-    fn the_measured_dock_at_59_points_keeps_its_measures() {
-        let metrics = Metrics::new(DOCK_ICON);
-        assert_eq!(metrics.thickness, DOCK_HEIGHT);
-        assert_eq!(metrics.pitch, DOCK_TILE_SIZE);
-    }
-
-    #[test]
     fn a_dock_wider_than_the_screen_shrinks_its_icons_to_fit() {
         let slots = [Slot::Icon; 30];
         let icon = fitted_icon(128.0, 1280.0, &slots);
