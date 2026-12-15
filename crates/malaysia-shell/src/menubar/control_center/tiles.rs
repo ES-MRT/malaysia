@@ -10,14 +10,31 @@ use ctdesign::{
 use cursetools::bluez;
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm::{self, Link};
+use cursetools::power::POWER_SAVER;
 use freya_core::prelude::*;
 use malaysia_config::{Dock, ModuleSize};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::super::now_playing::{artwork, transport};
+use super::super::{battery, fast_user};
 use super::catalog::Control;
-use super::{Backlight, DisplaySlider, Feeds, SUN, SoundSlider, scheme};
+use super::controls::{self, Ticking};
+use super::{Backlight, DisplaySlider, Feeds, SUN, SoundSlider, keyboard_backlight, scheme};
 use crate::localize::tr;
+
+const KEYBOARD: &[u8] = include_bytes!("../symbols/bar-keyboard-brightness.svg");
+const FOCUS: &[u8] = include_bytes!("../symbols/cc-focus.svg");
+const DOCK: &[u8] = include_bytes!("../symbols/cc-dock.svg");
+const STAGE_MANAGER: &[u8] = include_bytes!("../symbols/cc-stage-manager.svg");
+const AIRDROP: &[u8] = include_bytes!("../symbols/cc-airdrop.svg");
+const HEARING: &[u8] = include_bytes!("../symbols/cc-hearing.svg");
+const RECORD: &[u8] = include_bytes!("../symbols/cc-record.svg");
+const STOPWATCH: &[u8] = include_bytes!("../symbols/cc-stopwatch.svg");
+const TIMER: &[u8] = include_bytes!("../symbols/cc-timer.svg");
+const ALARM: &[u8] = include_bytes!("../symbols/cc-alarm.svg");
+const CALCULATOR: &[u8] = include_bytes!("../symbols/cc-calculator.svg");
+const NIGHT_SHIFT: &[u8] = include_bytes!("../symbols/cc-night-shift.svg");
+pub(super) const WAVEFORM: &[u8] = include_bytes!("../symbols/cc-waveform.svg");
 
 pub(super) struct Look {
     pub(super) glyph: Glyph,
@@ -42,7 +59,12 @@ impl Look {
         }
     }
 
-    fn toggle(glyph: Glyph, lit: bool, value: Option<String>, press: impl Fn() + 'static) -> Look {
+    pub(super) fn toggle(
+        glyph: Glyph,
+        lit: bool,
+        value: Option<String>,
+        press: impl Fn() + 'static,
+    ) -> Look {
         Look {
             glyph,
             value,
@@ -91,6 +113,15 @@ impl Component for Tile {
                     Look::off(Glyph::Symbol(Symbol::SpeakerWave)),
                 ),
             },
+            (Control::KeyboardBrightness, ModuleSize::Wide) => match keyboard_backlight() {
+                Some(backlight) => DisplaySlider {
+                    title: tr!("keyboard-brightness"),
+                    backlight,
+                }
+                .into_element(),
+                None => module(self.control, self.size, Look::off(glyph(self.control))),
+            },
+            (Control::Timer | Control::Stopwatch, _) => Ticking(self.clone()).into_element(),
             (control, size) => {
                 let look = look(control, feeds, &self.backlight);
                 let look = match self.expand.clone() {
@@ -128,25 +159,20 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
         }
         Control::DockHiding => {
             let hidden = Dock::load().autohide;
-            Look::toggle(
-                Glyph::Symbol(Symbol::MenubarDockRectangle),
-                hidden,
-                None,
-                move || {
-                    if let Err(error) = Dock::store("autohide", !hidden) {
-                        eprintln!("the Dock hiding was not saved: {error}");
-                    }
-                },
-            )
+            Look::toggle(glyph(control), hidden, None, move || {
+                if let Err(error) = Dock::store("autohide", !hidden) {
+                    eprintln!("the Dock hiding was not saved: {error}");
+                }
+            })
         }
         Control::Focus => match &*feeds.do_not_disturb.feed.read() {
             Feed::Ready(state) => {
                 let on = state.0;
-                Look::toggle(Glyph::Symbol(Symbol::Moon), on, None, move || {
+                Look::toggle(glyph(control), on, None, move || {
                     super::super::do_not_disturb::set(!on)
                 })
             }
-            _ => Look::off(Glyph::Symbol(Symbol::Moon)),
+            _ => Look::off(glyph(control)),
         },
         Control::Display => match backlight {
             Some(backlight) => Look {
@@ -162,6 +188,32 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
             },
             _ => Look::off(Glyph::Symbol(Symbol::SpeakerWave)),
         },
+        Control::KeyboardBrightness => match keyboard_backlight() {
+            Some(keyboard) => shown(
+                glyph(control),
+                percent(keyboard.level as f32 / keyboard.max as f32),
+            ),
+            None => Look::off(glyph(control)),
+        },
+        Control::LowPowerMode => low_power(feeds),
+        Control::Battery => match &*feeds.supply.feed.read() {
+            Feed::Ready(supply) => match &supply.battery {
+                Some(battery) => shown(glyph(control), format!("{:.0}%", battery.percentage)),
+                None => Look::off(glyph(control)),
+            },
+            _ => Look::off(glyph(control)),
+        },
+        Control::Vpn => vpn(feeds),
+        Control::Timer => controls::timer(glyph(control)),
+        Control::Stopwatch => controls::stopwatch(glyph(control)),
+        Control::OpenApp => Look::toggle(glyph(control), false, None, || {
+            std::thread::spawn(|| {
+                if let Err(error) = crate::haibara::call("ShowApps") {
+                    eprintln!("the apps view did not open: {error}");
+                }
+            });
+        }),
+        Control::FastUserSwitching => shown(glyph(control), fast_user::own().name),
         _ => Look::off(glyph(control)),
     }
 }
@@ -170,36 +222,93 @@ pub(super) fn toggles_apart(control: Control) -> bool {
     matches!(control, Control::Wifi | Control::Bluetooth | Control::Focus)
 }
 
+fn low_power(feeds: Feeds) -> Look {
+    let glyph = glyph(Control::LowPowerMode);
+    let active = match &*feeds.profiles.feed.read() {
+        Feed::Ready(profiles) if profiles.power_saver => profiles.active.clone(),
+        _ => return Look::off(glyph),
+    };
+    let on_battery = matches!(&*feeds.supply.feed.read(), Feed::Ready(supply) if supply.on_battery);
+    let on = active == POWER_SAVER;
+    Look::toggle(glyph, on, None, move || {
+        battery::set_low_power(!on, on_battery, &active)
+    })
+}
+
+fn vpn(feeds: Feeds) -> Look {
+    let glyph = glyph(Control::Vpn);
+    let nm = match feeds.nm.feed.read().clone() {
+        Feed::Ready(nm) if !nm.vpns.is_empty() => nm,
+        _ => return Look::off(glyph),
+    };
+    let active = nm.vpns.iter().find(|vpn| vpn.active.is_some());
+    let value = match active {
+        Some(vpn) => vpn.name.clone(),
+        None => tr!("not-connected").to_owned(),
+    };
+    let first = &nm.vpns[0];
+    let profile = first.profile.to_string();
+    let first_active = first.active.as_ref().map(|path| path.to_string());
+    Look::toggle(glyph, active.is_some(), Some(value), move || {
+        let (profile, first_active) = (profile.clone(), first_active.clone());
+        run(
+            move |bus| match first_active.as_deref() {
+                Some(active) => nm::deactivate(bus, active),
+                None => nm::activate(bus, &profile).map(drop),
+            },
+            report("VPN"),
+        )
+    })
+}
+
+fn shown(glyph: Glyph, value: String) -> Look {
+    Look {
+        value: Some(value),
+        press: None,
+        ..Look::toggle(glyph, false, None, || {})
+    }
+}
+
 fn percent(level: f32) -> String {
     format!("{}%", (level * 100.0).round())
 }
 
 fn glyph(control: Control) -> Glyph {
-    Glyph::Symbol(match control {
-        Control::OpenApp => Symbol::SquareGrid,
-        Control::LockScreen => Symbol::LockFill,
-        Control::FastUserSwitching => Symbol::PersonCropCircle,
-        Control::Screenshot => Symbol::RectangleDashed,
-        Control::ScreenRecording => Symbol::CircleFill,
-        Control::Home => Symbol::House,
-        Control::AirDrop => Symbol::PaperPlane,
-        Control::ScreenMirroring => Symbol::RectangleOnRectangle,
-        Control::Vpn => Symbol::Vpn,
-        Control::StageManager => Symbol::SquaresBelowRectangle,
-        Control::LowPowerMode | Control::Battery => Symbol::Battery,
-        Control::QuickNote => Symbol::SquareAndPencil,
-        Control::VoiceMemo => Symbol::Mic,
-        Control::NightShift => Symbol::Moon,
-        Control::KeyboardBrightness => Symbol::Keyboard,
-        Control::Timer | Control::Stopwatch | Control::Alarm => Symbol::Clock,
-        Control::MusicRecognition => Symbol::MusicNote,
-        Control::Calculator => Symbol::SquareGrid3x3,
-        Control::Camera => Symbol::Camera,
-        Control::AccessibilityShortcuts | Control::Hearing => Symbol::Accessibility,
-        Control::TextSize => Symbol::TextFormatSize,
-        Control::VoiceControl => Symbol::Mic,
-        _ => Symbol::Circle,
-    })
+    let svg = match control {
+        Control::Focus => FOCUS,
+        Control::DockHiding => DOCK,
+        Control::StageManager => STAGE_MANAGER,
+        Control::AirDrop => AIRDROP,
+        Control::Hearing => HEARING,
+        Control::ScreenRecording => RECORD,
+        Control::Stopwatch => STOPWATCH,
+        Control::Timer => TIMER,
+        Control::Alarm => ALARM,
+        Control::Calculator => CALCULATOR,
+        Control::NightShift => NIGHT_SHIFT,
+        Control::VoiceMemo => WAVEFORM,
+        Control::KeyboardBrightness => KEYBOARD,
+        _ => {
+            return Glyph::Symbol(match control {
+                Control::OpenApp => Symbol::SquareGrid,
+                Control::LockScreen => Symbol::LockFill,
+                Control::FastUserSwitching => Symbol::PersonCropCircle,
+                Control::Screenshot => Symbol::RectangleDashed,
+                Control::Home => Symbol::House,
+                Control::ScreenMirroring => Symbol::RectangleOnRectangle,
+                Control::Vpn => Symbol::Vpn,
+                Control::LowPowerMode | Control::Battery => Symbol::Battery,
+                Control::QuickNote => Symbol::SquareAndPencil,
+                Control::MusicRecognition => Symbol::MusicNote,
+                Control::Camera => Symbol::Camera,
+                Control::AccessibilityShortcuts => Symbol::Accessibility,
+                Control::TextSize => Symbol::TextFormatSize,
+                Control::VoiceControl => Symbol::Mic,
+                _ => Symbol::Circle,
+            });
+        }
+    };
+    Glyph::Svg(svg)
 }
 
 fn wifi(feeds: Feeds) -> Look {

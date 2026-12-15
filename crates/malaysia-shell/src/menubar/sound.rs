@@ -17,13 +17,26 @@ pub(super) struct Volume {
     pub(super) playing: bool,
 }
 
+const VOLUME_EVENTS: [&str; 3] = [" sink ", " sink-input ", " server "];
+const RECORDING_EVENTS: [&str; 1] = [" source-output "];
+
 pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
-    while follow(&sender) {
+    while follow(&sender, &VOLUME_EVENTS, read) {
         std::thread::sleep(RESUBSCRIBE);
     }
 }
 
-fn follow(sender: &UnboundedSender<Feed<Volume>>) -> bool {
+pub(super) fn watch_recording(sender: UnboundedSender<Feed<Vec<String>>>) {
+    while follow(&sender, &RECORDING_EVENTS, read_recording) {
+        std::thread::sleep(RESUBSCRIBE);
+    }
+}
+
+fn follow<T: Send + 'static>(
+    sender: &UnboundedSender<Feed<T>>,
+    kinds: &'static [&'static str],
+    read: fn() -> Feed<T>,
+) -> bool {
     let events = pactl_command()
         .arg("subscribe")
         .stdout(Stdio::piped())
@@ -39,11 +52,7 @@ fn follow(sender: &UnboundedSender<Feed<Volume>>) -> bool {
     let (changed, changes) = channel();
     std::thread::spawn(move || {
         for line in BufReader::new(lines).lines().map_while(Result::ok) {
-            if (line.contains(" sink ")
-                || line.contains(" sink-input ")
-                || line.contains(" server "))
-                && changed.send(()).is_err()
-            {
+            if kinds.iter().any(|kind| line.contains(kind)) && changed.send(()).is_err() {
                 break;
             }
         }
@@ -89,6 +98,26 @@ fn read() -> Feed<Volume> {
         })
     };
     volume().map_or(Feed::Missing, Feed::Ready)
+}
+
+fn read_recording() -> Feed<Vec<String>> {
+    pactl(&["list", "source-outputs"]).map_or(Feed::Missing, |listing| {
+        Feed::Ready(recording_apps(&listing))
+    })
+}
+
+fn recording_apps(listing: &str) -> Vec<String> {
+    let mut apps: Vec<String> = Vec::new();
+    for app in listing.lines().filter_map(|line| {
+        line.trim()
+            .strip_prefix("application.name = \"")?
+            .strip_suffix('"')
+    }) {
+        if !apps.iter().any(|seen| seen == app) {
+            apps.push(app.to_owned());
+        }
+    }
+    apps
 }
 
 fn first_percent(volume: &str) -> Option<f32> {
@@ -211,6 +240,13 @@ mod tests {
         let printed = "Volume: front-left: 26214 /  40% / -23.88 dB,   front-right: 26214 /  40% / -23.88 dB\n        balance 0.00";
         assert_eq!(first_percent(printed), Some(40.0));
         assert_eq!(first_percent("Volume: none"), None);
+    }
+
+    #[test]
+    fn the_recording_apps_are_each_source_output_application_name_once_in_order() {
+        let listing = "Source Output #7\n\tProperties:\n\t\tapplication.name = \"Boom 3D\"\n\t\tmedia.name = \"mic\"\nSource Output #9\n\tProperties:\n\t\tapplication.name = \"Claude\"\nSource Output #10\n\tProperties:\n\t\tapplication.name = \"Boom 3D\"\n";
+        assert_eq!(recording_apps(listing), ["Boom 3D", "Claude"]);
+        assert!(recording_apps("").is_empty());
     }
 
     #[test]

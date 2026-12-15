@@ -261,16 +261,7 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
             label: tr!("low-power-mode").to_owned(),
             on,
             toggle: freya_core::prelude::Callback::new(move |wanted: bool| {
-                let mode = match wanted {
-                    true => LowPowerMode::Always,
-                    false => LowPowerMode::Never,
-                };
-                if let Some(profile) = power::choose_low_power(mode, on_battery, &active) {
-                    run(
-                        move |bus| power::set_profile(bus, profile),
-                        report("power profile"),
-                    );
-                }
+                set_low_power(wanted, on_battery, &active)
             }),
         });
     }
@@ -279,6 +270,19 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
         settings_pane("energy")
     }));
     rows
+}
+
+pub(super) fn set_low_power(wanted: bool, on_battery: bool, active: &str) {
+    let mode = match wanted {
+        true => LowPowerMode::Always,
+        false => LowPowerMode::Never,
+    };
+    if let Some(profile) = power::choose_low_power(mode, on_battery, active) {
+        run(
+            move |bus| power::set_profile(bus, profile),
+            report("power profile"),
+        );
+    }
 }
 
 pub(super) fn follow_low_power(

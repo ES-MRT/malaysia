@@ -283,3 +283,4 @@ cc-accessibility-shortcuts = Atajos de accesibilidad
 cc-hearing = Audición
 cc-text-size = Tamaño del texto
 cc-voice-control = Control por voz
+cc-timer-ended = Tu temporizador terminó.

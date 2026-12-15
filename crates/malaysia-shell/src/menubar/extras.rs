@@ -65,6 +65,7 @@ impl Component for Extras {
         let profiles = use_live::<Profiles>();
         let playing = use_live::<Playing>();
         let volume = use_live::<Volume>();
+        let recording = use_live::<Vec<String>>();
         let trayed = use_live::<Vec<TrayItem>>();
         let do_not_disturb = use_live::<DoNotDisturb>();
         let others_shown = use_state(|| false);
@@ -76,6 +77,7 @@ impl Component for Extras {
             battery::start(supply, profiles);
             playing.start(mpris::watch);
             volume.start(sound::watch);
+            recording.start(sound::watch_recording);
             trayed.start(tray::watch);
             do_not_disturb.start(do_not_disturb::watch);
         });
@@ -313,6 +315,7 @@ impl Component for Extras {
             do_not_disturb,
             supply,
             profiles,
+            recording,
         };
         items.push(item(
             "control-center",
@@ -321,7 +324,10 @@ impl Component for Extras {
             tr!("control-center"),
             Callback::new(move |(item, dismissed): (Area, Dismissed)| {
                 let area = control_center::anchored(item, bar_width);
-                let size = control_center::panel_size(&malaysia_config::ControlCenter::load());
+                let size = control_center::panel_size(
+                    &malaysia_config::ControlCenter::load(),
+                    control_center::recording(feeds).is_some(),
+                );
                 let content = AppComponent::new(ControlCenter {
                     area,
                     feeds,

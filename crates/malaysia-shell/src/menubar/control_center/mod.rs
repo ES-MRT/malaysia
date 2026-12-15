@@ -1,4 +1,5 @@
 mod catalog;
+mod controls;
 mod expanded;
 mod grid;
 mod tiles;
@@ -15,13 +16,13 @@ use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    CAPTION, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP, CONTROL_CENTER_GAP,
-    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK,
-    CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT,
-    CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS,
-    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
-    CORNER_CONTROL_CENTER, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER,
-    TITLE_3,
+    ACCENT_SWATCHES, CAPTION, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
+    CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING,
+    CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_REFLOW_MS,
+    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
+    CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP, CORNER_CONTROL_CENTER, HEADLINE,
+    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
@@ -39,7 +40,7 @@ use super::status_menu::use_mirror;
 use crate::localize::tr;
 use catalog::Control;
 use grid::{COLUMNS, Cell};
-use tiles::Tile;
+use tiles::{Tile, WAVEFORM};
 
 const BACKLIGHT: &str = "/sys/class/backlight";
 const LEDS: &str = "/sys/class/leds";
@@ -129,6 +130,14 @@ pub(super) struct Feeds {
     pub(super) do_not_disturb: Live<DoNotDisturb>,
     pub(super) supply: Live<Supply>,
     pub(super) profiles: Live<Profiles>,
+    pub(super) recording: Live<Vec<String>>,
+}
+
+pub(super) fn recording(feeds: Feeds) -> Option<String> {
+    match &*feeds.recording.feed.read() {
+        Feed::Ready(apps) if !apps.is_empty() => Some(apps.join(", ")),
+        _ => None,
+    }
 }
 
 fn span(cells: f32) -> f32 {
@@ -147,11 +156,15 @@ fn grid_height(rows: usize) -> f32 {
     span(rows.max(1) as f32)
 }
 
-pub(super) fn panel_size(layout: &ControlCenterLayout) -> (f32, f32) {
+pub(super) fn panel_size(layout: &ControlCenterLayout, recording: bool) -> (f32, f32) {
     let placed = Placed::of(layout);
+    let privacy_band = match recording {
+        true => CONTROL_CENTER_PRIVACY_BAND,
+        false => 0.0,
+    };
     (
         panel_width(),
-        2.0 * CONTROL_CENTER_PADDING + grid_height(placed.rows) + edit_band(),
+        2.0 * CONTROL_CENTER_PADDING + privacy_band + grid_height(placed.rows) + edit_band(),
     )
 }
 
@@ -234,6 +247,8 @@ impl App for ControlCenter {
         let layout = use_layout();
         let layout = layout.read();
         let expanded = expanded::use_expanded(self.feeds);
+        let recording = recording(self.feeds);
+        let recorded = recording.is_some();
         let placed = Placed::of(&layout);
         let menu = over_glass(resolved().menu);
         let modules =
@@ -272,6 +287,7 @@ impl App for ControlCenter {
             .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg));
         let grid = rect()
             .width(Size::fill())
+            .maybe_child(recording.map(privacy_band))
             .child(
                 rect()
                     .width(Size::fill())
@@ -287,7 +303,12 @@ impl App for ControlCenter {
                     .child(edit),
             )
             .into_element();
-        let (size, content) = expanded.around(grid, panel_size(&layout), &placed, &self.backlight);
+        let (size, content) = expanded.around(
+            grid,
+            panel_size(&layout, recorded),
+            &placed,
+            &self.backlight,
+        );
         use_fitted(self.area, size);
         rect()
             .expanded()
@@ -301,6 +322,43 @@ impl App for ControlCenter {
             .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
             .child(content)
     }
+}
+
+fn privacy_band(apps: String) -> Rect {
+    let menu = over_glass(resolved().menu);
+    let side = CONTROL_CENTER_PILL_HEIGHT - CONTROL_CENTER_LABEL_GAP;
+    let microphone = rect()
+        .width(Size::px(side))
+        .height(Size::px(side))
+        .corner_radius(side / 2.0)
+        .background(color(ACCENT_SWATCHES[1].1))
+        .center()
+        .child(Glyph::Svg(WAVEFORM).image(menu.fg, CAPTION));
+    let pill = rect()
+        .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
+        .padding(Gaps::new(
+            0.0,
+            CONTROL_CENTER_LABEL_GAP * 2.0,
+            0.0,
+            CONTROL_CENTER_LABEL_GAP / 2.0,
+        ))
+        .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
+        .background(color(scheme(
+            CONTROL_CENTER_MODULE_LIGHT,
+            CONTROL_CENTER_MODULE_DARK,
+        )))
+        .direction(Direction::Horizontal)
+        .cross_align(Alignment::Center)
+        .spacing(CONTROL_CENTER_LABEL_GAP)
+        .a11y_alt(apps.clone())
+        .child(microphone)
+        .child(text(apps, CAPTION, menu.fg));
+    rect()
+        .width(Size::fill())
+        .height(Size::px(CONTROL_CENTER_PRIVACY_BAND))
+        .direction(Direction::Horizontal)
+        .center()
+        .child(pill)
 }
 
 #[derive(PartialEq)]

@@ -13,8 +13,8 @@ use zbus::zvariant::OwnedValue;
 use super::store::{Notification, plain_text};
 use crate::apps::{App, themed_icon};
 
-const FDO_NAME: &str = "org.freedesktop.Notifications";
-const FDO_PATH: &str = "/org/freedesktop/Notifications";
+pub const FDO_NAME: &str = "org.freedesktop.Notifications";
+pub const FDO_PATH: &str = "/org/freedesktop/Notifications";
 pub const NAME: &str = "org.malaysia.Notifications";
 pub const PATH: &str = "/org/malaysia/Notifications";
 pub const DISMISSED: u32 = 2;

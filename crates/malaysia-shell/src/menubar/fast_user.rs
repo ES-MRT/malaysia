@@ -37,7 +37,7 @@ pub(super) fn accounts(passwd: &str) -> Vec<Account> {
         .collect()
 }
 
-fn own() -> Account {
+pub(super) fn own() -> Account {
     let login = std::env::var("USER").unwrap_or_default();
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
     accounts(&passwd)

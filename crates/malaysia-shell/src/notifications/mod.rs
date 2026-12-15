@@ -29,7 +29,7 @@ use crate::apps::App as DesktopApp;
 use crate::layer::{self, Strip, StripHandle};
 use crate::widgets::{WidgetInstance, WidgetKind, WidgetSize, WidgetView};
 use server::{DISMISSED, Incoming, Reply, closed_by_call};
-pub use server::{NAME, PATH};
+pub use server::{FDO_NAME, FDO_PATH, NAME, PATH};
 use store::{DEFAULT_ACTION, Notification, Store};
 use view::{Card, Shown, StackHeader};
 
