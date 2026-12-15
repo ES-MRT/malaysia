@@ -693,8 +693,9 @@ scale, on a rotated output, or in the NixOS machine check.
   Open in Fushi button, 64-point rows) are measured on one dark 1× macOS 27
   capture with two rows; macOS tilts the fan and Malaysia keeps it upright.
   Icons were seen with the Malaysia icon theme only; a launcher's icon is
-  found by its file name as a desktop id. The grid is not compared with macOS,
-  and its long names overlap their neighbours.
+  found by its file name as a desktop id. The grid's cell, icon and row
+  sizes are not measured on macOS (no capture); a hovered name in the last
+  visible row of a scrolling grid is clipped by the scroll view.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

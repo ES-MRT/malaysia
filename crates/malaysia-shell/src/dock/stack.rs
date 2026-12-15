@@ -9,6 +9,7 @@ use bk::menu::measure_text_weight;
 use bk::platform::{
     PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
 };
+use bk::prelude::ScrollView;
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
@@ -31,8 +32,12 @@ const FAN_ROW: f32 = 64.0;
 const FAN_CURVE: f32 = 0.7;
 const FAN_LABEL_GAP: f32 = 4.0;
 const FAN_LABEL_WIDTH: f32 = 260.0;
-const GRID_ICON: f32 = 56.0;
+const GRID_ICON: f32 = 64.0;
 const GRID_CELL: f32 = 96.0;
+const GRID_LABEL_LINES: usize = 2;
+const GRID_VISIBLE_ROWS: usize = 4;
+const GRID_HOVER_RADIUS: f32 = 6.0;
+const GRID_HOVER_SHARE_OF_INK: f32 = 0.25;
 const GRID_PADDING: f32 = 16.0;
 const GRID_TITLE: f32 = 36.0;
 const GRID_FOOTER: f32 = 40.0;
@@ -93,6 +98,64 @@ pub fn shown_as(view: StackView, count: usize, orientation: Orientation) -> Stac
     }
 }
 
+fn grid_row() -> f32 {
+    GRID_ICON + 12.0 + GRID_LABEL_LINES as f32 * BODY.line_height as f32
+}
+
+fn text_width(text: &str) -> f32 {
+    measure_text_weight(
+        text,
+        BODY.size as f32,
+        FontWeight::from(i32::from(BODY.weight)),
+    )
+}
+
+fn label_lines(
+    name: &str,
+    width: f32,
+    limit: Option<usize>,
+    measure: impl Fn(&str) -> f32,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut rest = name.trim();
+    while !rest.is_empty() {
+        if measure(rest) <= width {
+            lines.push(rest.to_owned());
+            break;
+        }
+        if limit == Some(lines.len() + 1) {
+            lines.push(middle_truncated(rest, width, &measure));
+            break;
+        }
+        let fits = rest
+            .char_indices()
+            .map(|(at, letter)| at + letter.len_utf8())
+            .take_while(|end| measure(&rest[..*end]) <= width)
+            .last()
+            .unwrap_or_else(|| rest.chars().next().map_or(0, char::len_utf8));
+        let end = match rest[..fits].rfind(' ') {
+            Some(space) if space > 0 && !rest[fits..].starts_with(' ') => space,
+            _ => fits,
+        };
+        lines.push(rest[..end].trim_end().to_owned());
+        rest = rest[end..].trim_start();
+    }
+    lines
+}
+
+fn middle_truncated(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> String {
+    let letters: Vec<char> = text.chars().collect();
+    (0..letters.len())
+        .rev()
+        .map(|kept| {
+            let head: String = letters[..kept.div_ceil(2)].iter().collect();
+            let tail: String = letters[letters.len() - kept / 2..].iter().collect();
+            format!("{head}…{tail}")
+        })
+        .find(|shortened| measure(shortened) <= width)
+        .unwrap_or_else(|| "…".to_owned())
+}
+
 fn grid_columns(count: usize) -> usize {
     ((count as f32).sqrt().ceil() as usize).clamp(3, 6)
 }
@@ -106,7 +169,11 @@ pub fn extent(opened: &Opened) -> f32 {
                 .len()
                 .div_ceil(grid_columns(opened.entries.len()))
                 .max(1);
-            rows as f32 * GRID_CELL + GRID_TITLE + GRID_FOOTER + 2.0 * GRID_PADDING + GRID_GAP
+            rows.min(GRID_VISIBLE_ROWS) as f32 * grid_row()
+                + GRID_TITLE
+                + GRID_FOOTER
+                + 2.0 * GRID_PADDING
+                + GRID_GAP
         }
     }
 }
@@ -362,6 +429,7 @@ impl App for Content {
     fn render(&self) -> impl IntoElement {
         let palette = over_glass(popover_palette(&resolved(), SurfaceKind::Toplevel));
         let ink = palette.fg;
+        let hovered = use_state(|| None::<usize>);
         let (choose, path) = (self.choose.clone(), self.path.clone());
         let shown: Element = match &self.look {
             Look::Name(name) => text(name.clone(), BODY, ink).into(),
@@ -369,7 +437,7 @@ impl App for Content {
                 .size(FAN_ICON * 0.45)
                 .color(ink)
                 .into(),
-            Look::Grid(opened) => return grid_view(opened, ink, self.choose.clone()),
+            Look::Grid(opened) => return grid_view(opened, ink, hovered, self.choose.clone()),
         };
         rect()
             .expanded()
@@ -381,16 +449,39 @@ impl App for Content {
     }
 }
 
-fn grid_view(opened: &Opened, ink: ctdesign::Rgba, choose: Choose) -> Element {
+fn grid_view(
+    opened: &Opened,
+    ink: ctdesign::Rgba,
+    hovered: State<Option<usize>>,
+    choose: Choose,
+) -> Element {
     let columns = grid_columns(opened.entries.len());
-    let cells = opened.entries.iter().map(|path| {
+    let over_ink = |channel: f32| {
+        channel * GRID_HOVER_SHARE_OF_INK + (1.0 - channel) * (1.0 - GRID_HOVER_SHARE_OF_INK)
+    };
+    let highlight = ctdesign::Rgba {
+        r: over_ink(ink.r),
+        g: over_ink(ink.g),
+        b: over_ink(ink.b),
+        a: 1.0,
+    };
+    let cells = opened.entries.iter().enumerate().map(|(index, path)| {
         let (choose, chosen) = (choose.clone(), path.clone());
+        let mut hovered = hovered;
+        let over = *hovered.read() == Some(index);
+        let limit = (!over).then_some(GRID_LABEL_LINES);
+        let lines = label_lines(&name_of(path), GRID_CELL - 8.0, limit, text_width);
         rect()
             .width(Size::px(GRID_CELL))
-            .height(Size::px(GRID_CELL))
+            .height(Size::px(grid_row()))
             .cross_align(Alignment::Center)
-            .main_align(Alignment::Center)
             .spacing(4.0)
+            .on_pointer_enter(move |_| hovered.set(Some(index)))
+            .on_pointer_leave(move |_| {
+                if *hovered.peek() == Some(index) {
+                    hovered.set(None)
+                }
+            })
             .on_press(move |_| choose(Some(chosen.clone())))
             .child(
                 rect()
@@ -399,11 +490,24 @@ fn grid_view(opened: &Opened, ink: ctdesign::Rgba, choose: Choose) -> Element {
                     .center()
                     .child(picture(path, GRID_ICON, ink)),
             )
-            .child(rect().max_width(Size::px(GRID_CELL - 8.0)).child(text(
-                name_of(path),
-                BODY,
-                ink,
-            )))
+            .child(
+                rect()
+                    .position(Position::new_absolute().left(0.0).top(GRID_ICON + 4.0))
+                    .width(Size::px(GRID_CELL))
+                    .layer(Layer::Relative(i16::from(over)))
+                    .cross_align(Alignment::Center)
+                    .child(
+                        rect()
+                            .padding((0.0, 4.0))
+                            .corner_radius(GRID_HOVER_RADIUS)
+                            .background(color(match over {
+                                true => highlight,
+                                false => ctdesign::Rgba::TRANSPARENT,
+                            }))
+                            .cross_align(Alignment::Center)
+                            .children(lines.into_iter().map(|line| text(line, BODY, ink))),
+                    ),
+            )
             .into()
     });
     let rows: Vec<Element> = cells
@@ -416,6 +520,13 @@ fn grid_view(opened: &Opened, ink: ctdesign::Rgba, choose: Choose) -> Element {
                 .into()
         })
         .collect();
+    let visible = rows.len().min(GRID_VISIBLE_ROWS) as f32 * grid_row();
+    let scrolls = rows.len() > GRID_VISIBLE_ROWS;
+    let all_rows = rect().width(Size::fill()).children(rows);
+    let cells_area: Element = match scrolls {
+        true => ScrollView::new().child(all_rows).into(),
+        false => all_rows.into(),
+    };
     let folder = opened.folder.clone();
     rect()
         .expanded()
@@ -432,7 +543,12 @@ fn grid_view(opened: &Opened, ink: ctdesign::Rgba, choose: Choose) -> Element {
                 .center()
                 .child(text(name_of(&opened.folder), BODY, ink)),
         )
-        .children(rows)
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(visible))
+                .child(cells_area),
+        )
         .child(
             rect()
                 .width(Size::fill())
@@ -443,4 +559,43 @@ fn grid_view(opened: &Opened, ink: ctdesign::Rgba, choose: Choose) -> Element {
                 .child(text(tr!("open-in-fushi"), BODY, ink)),
         )
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eight_per_letter(text: &str) -> f32 {
+        text.chars().count() as f32 * 8.0
+    }
+
+    #[test]
+    fn a_grid_name_wraps_at_a_space_and_keeps_two_lines_cut_in_the_middle() {
+        assert_eq!(
+            label_lines("Notas.txt", 88.0, Some(2), eight_per_letter),
+            ["Notas.txt"]
+        );
+        assert_eq!(
+            label_lines("Documento 6.pdf", 88.0, Some(2), eight_per_letter),
+            ["Documento", "6.pdf"]
+        );
+        assert_eq!(
+            label_lines(
+                "Informe trimestral de ventas 2026.pdf",
+                88.0,
+                Some(2),
+                eight_per_letter
+            ),
+            ["Informe", "trime…6.pdf"]
+        );
+        assert_eq!(
+            label_lines(
+                "Informe trimestral de ventas 2026.pdf",
+                88.0,
+                None,
+                eight_per_letter
+            ),
+            ["Informe", "trimestral", "de ventas", "2026.pdf"]
+        );
+    }
 }
