@@ -1,3 +1,6 @@
+use std::sync::OnceLock;
+use std::sync::mpsc::{Sender, channel};
+
 use bk::level::LevelSlider;
 use bk::style::text;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
@@ -12,7 +15,7 @@ use ctdesign::{
     MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::{self, Bluetooth};
-use cursetools::bus::{Feed, Live, report, run};
+use cursetools::bus::{Feed, Live, report, run, system};
 use cursetools::nm::{self, Link, Nm};
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
@@ -72,21 +75,37 @@ fn device(class: &str, subsystem: &'static str, named: &str) -> Option<Backlight
 }
 
 fn set_brightness(subsystem: &'static str, name: String, level: u32) {
-    std::thread::spawn(move || {
-        let set = zbus::blocking::Connection::system().and_then(|bus| {
-            bus.call_method(
-                Some("org.freedesktop.login1"),
-                "/org/freedesktop/login1/session/auto",
-                Some("org.freedesktop.login1.Session"),
-                "SetBrightness",
-                &(subsystem, name.as_str(), level),
-            )
-            .map(drop)
+    type Wanted = (&'static str, String, u32);
+    static LEVELS: OnceLock<Sender<Wanted>> = OnceLock::new();
+    let levels = LEVELS.get_or_init(|| {
+        let (levels, wanted) = channel::<Wanted>();
+        std::thread::spawn(move || {
+            while let Ok(first) = wanted.recv() {
+                let mut latest = vec![first];
+                while let Ok(newer) = wanted.try_recv() {
+                    latest.retain(|(subsystem, name, _)| (*subsystem, name) != (newer.0, &newer.1));
+                    latest.push(newer);
+                }
+                for (subsystem, name, level) in latest {
+                    let set = system().and_then(|bus| {
+                        bus.call_method(
+                            Some("org.freedesktop.login1"),
+                            "/org/freedesktop/login1/session/auto",
+                            Some("org.freedesktop.login1.Session"),
+                            "SetBrightness",
+                            &(subsystem, name.as_str(), level),
+                        )
+                        .map(drop)
+                    });
+                    if let Err(error) = set {
+                        eprintln!("the brightness was not changed: {error}");
+                    }
+                }
+            }
         });
-        if let Err(error) = set {
-            eprintln!("the brightness was not changed: {error}");
-        }
+        levels
     });
+    let _ = levels.send((subsystem, name, level));
 }
 
 #[derive(Clone, Copy, PartialEq)]
