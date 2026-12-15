@@ -1,7 +1,9 @@
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::sync::mpsc::{Sender, channel};
 
-use cursetools::bus::Feed;
+use cursetools::bus::{Feed, SETTLE};
 use futures_channel::mpsc::UnboundedSender;
 
 const SINK: &str = "@DEFAULT_SINK@";
@@ -26,17 +28,26 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
     let Some(lines) = events.stdout.take() else {
         return;
     };
-    if sender.unbounded_send(read()).is_err() {
-        return;
-    }
-    for line in BufReader::new(lines).lines().map_while(Result::ok) {
-        if (line.contains(" sink ") || line.contains(" sink-input ") || line.contains(" server "))
-            && sender.unbounded_send(read()).is_err()
-        {
-            break;
+    let (changed, changes) = channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(lines).lines().map_while(Result::ok) {
+            if (line.contains(" sink ")
+                || line.contains(" sink-input ")
+                || line.contains(" server "))
+                && changed.send(()).is_err()
+            {
+                break;
+            }
         }
+    });
+    let mut followed = sender.unbounded_send(read()).is_ok();
+    while followed && changes.recv().is_ok() {
+        std::thread::sleep(SETTLE);
+        while changes.try_recv().is_ok() {}
+        followed = sender.unbounded_send(read()).is_ok();
     }
     let _ = events.kill();
+    let _ = events.wait();
     let _ = sender.unbounded_send(Feed::Missing);
 }
 
@@ -101,20 +112,31 @@ pub(super) fn speaker_glyph(volume: Volume) -> String {
 }
 
 pub(super) fn set_level(level: f32) {
-    let percent = format!("{}%", (level.clamp(0.0, 1.0) * 100.0).round());
-    detach(vec!["set-sink-volume".into(), SINK.into(), percent]);
+    static LEVELS: OnceLock<Sender<f32>> = OnceLock::new();
+    let levels = LEVELS.get_or_init(|| {
+        let (levels, wanted) = channel::<f32>();
+        std::thread::spawn(move || {
+            while let Ok(mut level) = wanted.recv() {
+                while let Ok(newer) = wanted.try_recv() {
+                    level = newer;
+                }
+                let percent = format!("{}%", (level.clamp(0.0, 1.0) * 100.0).round());
+                pactl_status(&["set-sink-volume", SINK, &percent]);
+            }
+        });
+        levels
+    });
+    let _ = levels.send(level);
 }
 
 pub(super) fn toggle_mute() {
-    detach(vec!["set-sink-mute".into(), SINK.into(), "toggle".into()]);
+    std::thread::spawn(|| pactl_status(&["set-sink-mute", SINK, "toggle"]));
 }
 
-fn detach(args: Vec<String>) {
-    std::thread::spawn(move || {
-        if let Err(error) = Command::new("pactl").args(&args).status() {
-            eprintln!("the volume was not changed: {error}");
-        }
-    });
+fn pactl_status(args: &[&str]) {
+    if let Err(error) = Command::new("pactl").args(args).status() {
+        eprintln!("the volume was not changed: {error}");
+    }
 }
 
 #[cfg(test)]

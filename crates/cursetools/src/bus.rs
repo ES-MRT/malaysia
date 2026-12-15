@@ -18,7 +18,7 @@ pub type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
 
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const SETTLE: Duration = Duration::from_millis(120);
+pub const SETTLE: Duration = Duration::from_millis(120);
 
 #[derive(Clone, PartialEq)]
 pub enum Feed<T> {
