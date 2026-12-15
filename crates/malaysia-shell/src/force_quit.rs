@@ -176,7 +176,7 @@ fn listed(apps: &[String]) -> Vec<Running> {
                 name: app
                     .as_ref()
                     .map_or_else(|| id.clone(), |app| app.name.clone()),
-                icon: app.and_then(|app| app.icon()),
+                icon: app.and_then(|app| app.icon_document().or_else(|| app.icon())),
             }
         })
         .collect();
