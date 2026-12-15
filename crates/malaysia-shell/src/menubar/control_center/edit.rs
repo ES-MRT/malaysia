@@ -23,7 +23,7 @@ use super::expanded::Expanded;
 use super::grid::{self, COLUMNS, Cell, SPARE_ROWS};
 use super::tiles::Tile;
 use super::{
-    Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, panel_width, pitch, scheme, span,
+    Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, panel_width, pitch, scheme, span, well,
 };
 use crate::localize::tr;
 
@@ -393,7 +393,8 @@ impl Component for Grid {
         let cells = grid::pack(&spans);
         let rows = grid::rows(&spans, &cells);
         let faded = use_animated_opacity(f32::from(u8::from(editing)), fade());
-        let placeholder_fill = scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK);
+        let placeholder_fill = well()
+            .unwrap_or_else(|| scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK));
         let placeholders = grid::free(&spans, &cells, rows + SPARE_ROWS)
             .into_iter()
             .filter(|_| faded > 0.0)

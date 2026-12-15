@@ -25,8 +25,9 @@ use ctdesign::{
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING,
     CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
     CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
-    CONTROL_CENTER_TOP_GAP, CORNER_CONTROL_CENTER, HEADLINE, MENUBAR_MENU_GAP,
-    MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
+    CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
+    CORNER_CONTROL_CENTER, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER,
+    TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
@@ -191,7 +192,8 @@ fn scheme(light: Rgba, dark: Rgba) -> Rgba {
 
 const PILL: u64 = u64::MAX;
 const PRIVACY: u64 = u64::MAX - 1;
-const CARD: u64 = u64::MAX - 2;
+const GALLERY: u64 = u64::MAX - 2;
+const CARD: u64 = u64::MAX - 3;
 
 pub(super) fn glass_shown() -> bool {
     let resolved = resolved();
@@ -201,10 +203,16 @@ pub(super) fn glass_shown() -> bool {
 #[derive(Clone, Copy)]
 pub(super) struct OnGlass;
 
+pub(super) fn well() -> Option<Rgba> {
+    (glass_shown() && try_consume_context::<Glasses>().is_some())
+        .then(|| scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_WELL_DARK))
+}
+
 pub(super) fn module_fill() -> Rgba {
-    match try_consume_context::<OnGlass>().is_some() && glass_shown() {
-        true => Rgba::TRANSPARENT,
-        false => scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+    match (well(), try_consume_context::<OnGlass>()) {
+        (Some(_), Some(_)) => Rgba::TRANSPARENT,
+        (Some(well), None) => well,
+        (None, _) => scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
     }
 }
 
@@ -391,8 +399,10 @@ impl App for ControlCenter {
         });
         let glass = glass_shown();
         let opened = expanded.opened();
+        let galleried = gallery.is_some();
         use_glass_effect(match glass {
             true => glasses.rects(|key| match key {
+                GALLERY => galleried,
                 PILL => !is_editing && !opened,
                 PRIVACY => recorded && !opened,
                 CARD => opened,

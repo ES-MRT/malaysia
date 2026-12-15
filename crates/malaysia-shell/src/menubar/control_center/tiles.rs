@@ -20,6 +20,7 @@ use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{
     Backlight, DisplaySlider, Feeds, SUN, SoundSlider, keyboard_backlight, module_fill, scheme,
+    well,
 };
 use crate::localize::tr;
 
@@ -367,7 +368,7 @@ pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
     let (fill, ink) = match (lit, dark) {
         (false, _) if small => (module_fill(), menu.fg),
         (false, _) => (
-            scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK),
+            well().unwrap_or_else(|| scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK)),
             menu.fg,
         ),
         (true, false) => (shell.tile_active, shell.tile_text_active),

@@ -7,12 +7,11 @@ use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, St
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE_DARK,
-    CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS,
-    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_ROW,
+    CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS, CONTROLS_GALLERY_ROW,
     CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK, CONTROLS_GALLERY_SELECTION_LIGHT,
-    CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, HEADLINE,
-    SYSTEM_COLORS, SYSTEM_COLORS_DARK,
+    CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, HEADLINE, MATERIAL_POPOVER_TINT_DARK,
+    MATERIAL_POPOVER_TINT_LIGHT, SYSTEM_COLORS, SYSTEM_COLORS_DARK,
 };
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
@@ -20,7 +19,7 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, glass_shown, scheme, span};
+use super::{Backlight, Feeds, GALLERY, Glasses, glass_shown, module_fill, scheme, span};
 use crate::localize::tr;
 
 const RED: usize = 0;
@@ -165,10 +164,7 @@ impl Component for Gallery {
                 .width(Size::fill())
                 .padding(Gaps::new_all(2.0 * CONTROL_CENTER_PADDING))
                 .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
-                .background(color(scheme(
-                    CONTROL_CENTER_MODULE_LIGHT,
-                    CONTROL_CENTER_MODULE_DARK,
-                )))
+                .background(color(module_fill()))
                 .spacing(CONTROL_CENTER_LABEL_GAP)
                 .child(text(tr!("cc-whats-new"), HEADLINE, menu.fg))
                 .child(
@@ -222,11 +218,14 @@ impl Component for Gallery {
         rect()
             .width(Size::px(CONTROLS_GALLERY_WIDTH))
             .height(Size::fill())
+            .on_sized(use_consume::<Glasses>().measure(GALLERY))
             .maybe(glass_shown(), |gallery| {
-                let tint = scheme(CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TINT_DARK);
                 gallery
-                    .background(color(resolved().menu.bg.mix(tint, tint.a)))
-                    .corner_radius(CORNER_CONTROL_CENTER.fitted)
+                    .background(color(scheme(
+                        MATERIAL_POPOVER_TINT_LIGHT,
+                        MATERIAL_POPOVER_TINT_DARK,
+                    )))
+                    .corner_radius(CONTROL_CENTER_MODULE / 2.0)
             })
             .direction(Direction::Horizontal)
             .content(Content::flex())
