@@ -362,8 +362,7 @@ impl App for Dock {
             true => current.magnified_size().max(icon),
             false => icon,
         };
-        let stack_extent = stack.read().as_ref().map_or(0.0, stack::extent);
-        let depth = depth(&metrics, icon, largesize, current.orientation) as f32 + stack_extent;
+        let depth = depth(&metrics, icon, largesize, current.orientation) as f32;
         let whole_screen = *confirming.read() || stack.read().is_some();
         let depth = match whole_screen {
             true if current.orientation == Orientation::Bottom => frame_size.1.max(depth),
@@ -1338,9 +1337,14 @@ impl Component for Tile {
                     let current = settings.peek();
                     let entries = stack::entries(folder, current.stack_sort);
                     match stack::shown_as(current.stack_view, entries.len(), current.orientation) {
-                        StackView::List => {
-                            menu::open_stack(folder, &entries, area, stacked.clone(), menu_open)
-                        }
+                        StackView::List => menu::open_stack(
+                            folder,
+                            &entries,
+                            current.stack_sort,
+                            area,
+                            stacked.clone(),
+                            menu_open,
+                        ),
                         view => stack.set(Some(stack::Opened {
                             folder: folder.clone(),
                             entries,

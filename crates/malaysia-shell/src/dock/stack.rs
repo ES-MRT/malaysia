@@ -17,7 +17,7 @@ use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
 use ctdesign::{BODY, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, POPOVER};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use malaysia_config::{Orientation, StackSort, StackView};
+use malaysia_config::{Dock as Settings, Orientation, StackSort, StackView};
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
 use crate::apps::App as DesktopApp;
@@ -32,7 +32,8 @@ const FAN_ITEMS: usize = 10;
 const FAN_TILE: f32 = 64.0;
 const FAN_ICON: f32 = 56.0;
 const FAN_ROW: f32 = 64.0;
-const FAN_CURVE: f32 = 0.7;
+const FAN_ARC_RADIUS: f32 = 3700.0;
+const FAN_ARC_ROWS_BELOW: f32 = 1.5;
 const FAN_LABEL_GAP: f32 = 4.0;
 const FAN_LABEL_WIDTH: f32 = 260.0;
 const GRID_ICON: f32 = 64.0;
@@ -45,6 +46,7 @@ const GRID_PADDING: f32 = 16.0;
 const GRID_TITLE: f32 = 36.0;
 const GRID_FOOTER: f32 = 40.0;
 const GRID_GAP: f32 = 10.0;
+const GRID_BACK: f32 = 14.0;
 
 #[derive(Clone, PartialEq)]
 pub struct Opened {
@@ -164,22 +166,13 @@ fn grid_columns(count: usize) -> usize {
     ((count as f32).sqrt().ceil() as usize).clamp(3, 6)
 }
 
-pub fn extent(opened: &Opened) -> f32 {
-    match opened.view {
-        StackView::Fan => (opened.entries.len().min(FAN_ITEMS) + 1) as f32 * FAN_ROW + GRID_GAP,
-        _ => {
-            let rows = opened
-                .entries
-                .len()
-                .div_ceil(grid_columns(opened.entries.len()))
-                .max(1);
-            rows.min(GRID_VISIBLE_ROWS) as f32 * grid_row()
-                + GRID_TITLE
-                + GRID_FOOTER
-                + 2.0 * GRID_PADDING
-                + GRID_GAP
-        }
-    }
+fn grid_height(opened: &Opened) -> f32 {
+    let rows = opened
+        .entries
+        .len()
+        .div_ceil(grid_columns(opened.entries.len()))
+        .max(1);
+    rows.min(GRID_VISIBLE_ROWS) as f32 * grid_row() + GRID_TITLE + GRID_FOOTER + 2.0 * GRID_PADDING
 }
 
 pub fn pile_icons(folder: &Path, sort: StackSort, size: f32) -> Vec<Bytes> {
@@ -319,12 +312,14 @@ pub fn show(shown: &Shown, wanted: Option<Placement>, choose: Choose) {
     let popups = Popups::get();
     let mut shown = shown.borrow_mut();
     if let Some((current, ids)) = shown.as_mut()
-        && let Some(wanted) = wanted
+        && let Some((wanted, moved)) = wanted
             .as_ref()
             .filter(|wanted| wanted.opened == current.opened)
+            .map(|wanted| (wanted, pieces(wanted)))
+            .filter(|(_, moved)| moved.len() == ids.len())
     {
         if wanted != current {
-            for (id, piece) in ids.iter().zip(pieces(wanted)) {
+            for (id, piece) in ids.iter().zip(moved) {
                 popups.reposition(*id, piece.spec);
             }
             *current = wanted.clone();
@@ -388,29 +383,41 @@ fn label_width(name: &str) -> f32 {
         .min(FAN_LABEL_WIDTH)
 }
 
-fn fan_rows(placement: &Placement) -> impl Iterator<Item = (PathBuf, String, f32, f32)> + '_ {
+fn fan_count(placement: &Placement) -> usize {
+    let fitting = (placement.bottom as f32 / FAN_ROW) as usize;
+    placement
+        .opened
+        .entries
+        .len()
+        .min(FAN_ITEMS)
+        .min(fitting.saturating_sub(1))
+}
+
+fn fan_rows(placement: &Placement) -> impl Iterator<Item = (PathBuf, String, f32, f32, f32)> + '_ {
     let opened = &placement.opened;
     let open_folder = (opened.folder.clone(), tr!("open-in-fushi").to_owned());
     opened
         .entries
         .iter()
-        .take(FAN_ITEMS)
+        .take(fan_count(placement))
         .map(|path| (path.clone(), name_of(path)))
         .chain([open_folder])
         .enumerate()
         .map(|(row, (path, name))| {
             let top = placement.bottom as f32 - (row + 1) as f32 * FAN_ROW;
-            let right = placement.anchor as f32 + FAN_CURVE * (row * row) as f32 + FAN_TILE / 2.0;
-            (path, name, top, right)
+            let tilt = (row as f32 + FAN_ARC_ROWS_BELOW) * FAN_ROW / FAN_ARC_RADIUS;
+            let right =
+                placement.anchor as f32 + FAN_ARC_RADIUS * (1.0 - tilt.cos()) + FAN_TILE / 2.0;
+            (path, name, top, right, tilt.to_degrees())
         })
 }
 
 fn fan(placement: &Placement) -> Vec<Piece> {
     let height = BODY.line_height as f32 + 2.0 * DOCK_LABEL_PADDING_Y;
-    let open_row = placement.opened.entries.len().min(FAN_ITEMS);
+    let open_row = fan_count(placement);
     fan_rows(placement)
         .enumerate()
-        .flat_map(|(row, (path, name, top, right))| {
+        .flat_map(|(row, (path, name, top, right, _))| {
             let width = label_width(&name);
             let label_left = right - FAN_TILE - FAN_LABEL_GAP - width;
             let label = Piece {
@@ -439,8 +446,8 @@ pub fn icons(placement: &Placement, choose: Choose) -> Vec<Element> {
     }
     let ink = resolved().shell.text;
     fan_rows(placement)
-        .take(placement.opened.entries.len().min(FAN_ITEMS))
-        .map(|(path, _, top, right)| {
+        .take(fan_count(placement))
+        .map(|(path, _, top, right, tilt)| {
             let choose = choose.clone();
             rect()
                 .position(
@@ -450,6 +457,7 @@ pub fn icons(placement: &Placement, choose: Choose) -> Vec<Element> {
                 )
                 .width(Size::px(FAN_TILE))
                 .height(Size::px(FAN_TILE))
+                .rotate(tilt)
                 .center()
                 .child(picture(&path, FAN_TILE, ink))
                 .on_press(move |_| choose(Some(path.clone())))
@@ -461,7 +469,7 @@ pub fn icons(placement: &Placement, choose: Choose) -> Vec<Element> {
 fn grid(placement: &Placement) -> Piece {
     let opened = &placement.opened;
     let width = grid_columns(opened.entries.len()) as f32 * GRID_CELL + 2.0 * GRID_PADDING;
-    let height = extent(opened) - GRID_GAP + POPOVER.arrow_height;
+    let height = grid_height(opened) + POPOVER.arrow_height;
     Piece {
         spec: PopupSpec {
             anchor_rect: (
@@ -495,14 +503,17 @@ impl App for Content {
         let palette = over_glass(popover_palette(&resolved(), SurfaceKind::Toplevel));
         let ink = palette.fg;
         let hovered = use_state(|| None::<usize>);
+        let inside = use_state(Vec::<Opened>::new);
         let (choose, path) = (self.choose.clone(), self.path.clone());
         let shown: Element = match &self.look {
             Look::Name(name) => text(name.clone(), BODY, ink).into(),
-            Look::OpenFolder => Image::system(Symbol::ArrowRight)
+            Look::OpenFolder => Image::system(Symbol::ArrowshapeTurnUpRightFill)
                 .size(FAN_ICON * 0.45)
                 .color(ink)
                 .into(),
-            Look::Grid(opened) => return grid_view(opened, ink, hovered, self.choose.clone()),
+            Look::Grid(opened) => {
+                return grid_view(opened, ink, hovered, inside, self.choose.clone());
+            }
         };
         rect()
             .expanded()
@@ -518,9 +529,16 @@ fn grid_view(
     opened: &Opened,
     ink: ctdesign::Rgba,
     hovered: State<Option<usize>>,
+    inside: State<Vec<Opened>>,
     choose: Choose,
 ) -> Element {
     let columns = grid_columns(opened.entries.len());
+    let shown_rows = opened
+        .entries
+        .len()
+        .div_ceil(columns)
+        .clamp(1, GRID_VISIBLE_ROWS);
+    let opened = &inside.read().last().cloned().unwrap_or(opened.clone());
     let over_ink = |channel: f32| {
         channel * GRID_HOVER_SHARE_OF_INK + (1.0 - channel) * (1.0 - GRID_HOVER_SHARE_OF_INK)
     };
@@ -532,7 +550,8 @@ fn grid_view(
     };
     let cells = opened.entries.iter().enumerate().map(|(index, path)| {
         let (choose, chosen) = (choose.clone(), path.clone());
-        let mut hovered = hovered;
+        let (mut hovered, mut inside) = (hovered, inside);
+        let view = opened.view;
         let over = *hovered.read() == Some(index);
         let limit = (!over).then_some(GRID_LABEL_LINES);
         let lines = label_lines(&name_of(path), GRID_CELL - 8.0, limit, text_width);
@@ -547,7 +566,19 @@ fn grid_view(
                     hovered.set(None)
                 }
             })
-            .on_press(move |_| choose(Some(chosen.clone())))
+            .on_press(
+                move |_| match chosen.is_dir() && launcher(&chosen).is_none() {
+                    true => {
+                        hovered.set(None);
+                        inside.write().push(Opened {
+                            entries: entries(&chosen, Settings::load().stack_sort),
+                            folder: chosen.clone(),
+                            view,
+                        });
+                    }
+                    false => choose(Some(chosen.clone())),
+                },
+            )
             .child(
                 rect()
                     .width(Size::px(GRID_ICON))
@@ -585,8 +616,8 @@ fn grid_view(
                 .into()
         })
         .collect();
-    let visible = rows.len().min(GRID_VISIBLE_ROWS) as f32 * grid_row();
-    let scrolls = rows.len() > GRID_VISIBLE_ROWS;
+    let visible = shown_rows as f32 * grid_row();
+    let scrolls = rows.len() > shown_rows;
     let all_rows = rect().width(Size::fill()).children(rows);
     let cells_area: Element = match scrolls {
         true => ScrollView::new().child(all_rows).into(),
@@ -606,7 +637,23 @@ fn grid_view(
                 .width(Size::fill())
                 .height(Size::px(GRID_TITLE))
                 .center()
-                .child(text(name_of(&opened.folder), BODY, ink)),
+                .child(text(name_of(&opened.folder), BODY, ink))
+                .maybe_child((!inside.read().is_empty()).then(|| {
+                    let mut inside = inside;
+                    rect()
+                        .position(Position::new_absolute().left(0.0).top(0.0))
+                        .width(Size::px(GRID_TITLE))
+                        .height(Size::px(GRID_TITLE))
+                        .center()
+                        .on_press(move |_| {
+                            inside.write().pop();
+                        })
+                        .child(
+                            Image::system(Symbol::ChevronLeft)
+                                .size(GRID_BACK)
+                                .color(ink),
+                        )
+                })),
         )
         .child(
             rect()
@@ -621,7 +668,18 @@ fn grid_view(
                 .main_align(Alignment::End)
                 .cross_align(Alignment::End)
                 .on_press(move |_| choose(Some(folder.clone())))
-                .child(text(tr!("open-in-fushi"), BODY, ink)),
+                .child(
+                    rect()
+                        .direction(Direction::Horizontal)
+                        .cross_align(Alignment::Center)
+                        .spacing(6.0)
+                        .child(text(tr!("open-in-fushi"), BODY, ink))
+                        .child(
+                            Image::system(Symbol::ArrowshapeTurnUpRightFill)
+                                .size(GRID_BACK)
+                                .color(ink),
+                        ),
+                ),
         )
         .into()
 }

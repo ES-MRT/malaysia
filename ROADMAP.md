@@ -737,7 +737,12 @@ scale, on a rotated output, or in the NixOS machine check.
   macOS's, and the light label is not compared with a Mac.
 - Dock stacks: the fan's capsules (26 high, 64-point icon tiles, a 56-point
   Open in Fushi button, 64-point rows) are measured on one dark 1× macOS 27
-  capture with two rows; macOS tilts the fan and Malaysia keeps it upright.
+  capture with two rows; its arc (a 3700-point circle, about 1.6° on the
+  first row and 1° more per row) is measured on the owner's capture of two
+  rows only, and the names and the button stay upright while the icons turn.
+  The fan does not fly out of the tile, the grid takes no arrow keys, the
+  list's submenus go one folder deep, and the grid's sub-level and header are
+  not compared with a macOS capture.
   Icons were seen with the Malaysia icon theme only; a launcher's icon is
   found by its file name as a desktop id. The grid's cell, icon and row
   sizes are not measured on macOS (no capture); a hovered name in the last

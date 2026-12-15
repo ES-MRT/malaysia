@@ -631,32 +631,51 @@ fn choose_for_app(
     }
 }
 
+fn stack_item(path: &Path, sort: StackSort, nested: bool) -> MenuItem {
+    let symbol = match path.is_dir() {
+        true => Symbol::Folder,
+        false => Symbol::Document,
+    };
+    let icon = super::stack::icon_bytes(path, 32).map_or(MenuIcon::System(symbol), |bytes| {
+        MenuIcon::Image(bytes.into())
+    });
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    match path.is_dir() && !nested {
+        true => MenuItem::submenu(
+            name,
+            super::stack::entries(path, sort)
+                .iter()
+                .map(|inner| stack_item(inner, sort, true))
+                .collect(),
+        ),
+        false => MenuItem::action(path.to_string_lossy(), name),
+    }
+    .with_icon(icon)
+}
+
 pub fn open_stack(
     folder: &Path,
     entries: &[PathBuf],
+    sort: StackSort,
     area: Area,
     strip: StripHandle,
     mut menu_open: State<bool>,
 ) {
     let mut items: Vec<MenuItem> = entries
         .iter()
-        .map(|path| {
-            let symbol = match path.is_dir() {
-                true => Symbol::Folder,
-                false => Symbol::Document,
-            };
-            let icon = super::stack::icon_bytes(path, 32)
-                .map_or(MenuIcon::System(symbol), |bytes| {
-                    MenuIcon::Image(bytes.into())
-                });
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            MenuItem::action(path.to_string_lossy(), name.into_owned()).with_icon(icon)
-        })
+        .map(|path| stack_item(path, sort, false))
         .collect();
     if !items.is_empty() {
         items.push(MenuItem::Separator);
     }
-    items.push(MenuItem::action(OPEN_FOLDER, tr!("open-in-fushi")));
+    items.push(
+        MenuItem::action(OPEN_FOLDER, tr!("open-in-fushi"))
+            .with_icon(MenuIcon::System(Symbol::ArrowshapeTurnUpRightFill)),
+    );
     let folder = folder.to_owned();
     menu_open.set(true);
     strip.take_keys(true);
