@@ -337,7 +337,7 @@ fn list(dir: &Path, device: u64, excluded: &[PathBuf]) -> io::Result<Vec<Child>>
 
 fn visit(work: &Work) -> io::Result<Outcome> {
     let metadata = match fs::symlink_metadata(&work.path) {
-        Ok(metadata) if metadata.is_dir() => metadata,
+        Ok(metadata) if metadata.is_dir() && metadata.dev() == work.device => metadata,
         Ok(_) => return Ok(Outcome::Gone),
         Err(error)
             if matches!(
