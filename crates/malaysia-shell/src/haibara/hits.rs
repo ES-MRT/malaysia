@@ -57,13 +57,7 @@ impl Hit {
 }
 
 pub fn file_query(text: &str, kinds: &[FileKind], folder: Option<PathBuf>) -> Option<Query> {
-    let pattern = escape(&text.trim().replace('"', ""));
-    let mut clauses = Vec::new();
-    if !pattern.is_empty() {
-        clauses.push(format!(
-            r#"(kMDItemFSName == "*{pattern}*"cd || kMDItemTextContent == "{pattern}*"cdw)"#
-        ));
-    }
+    let mut clauses = word_clauses(text);
     let extensions: Vec<String> = kinds
         .iter()
         .flat_map(|kind| kind.extensions())
@@ -85,6 +79,16 @@ pub fn file_query(text: &str, kinds: &[FileKind], folder: Option<PathBuf>) -> Op
         query.kinds = vec![Kind::Folder];
     }
     Some(query)
+}
+
+fn word_clauses(text: &str) -> Vec<String> {
+    text.replace('"', "")
+        .split_whitespace()
+        .map(|word| {
+            let word = escape(word);
+            format!(r#"(kMDItemFSName == "*{word}*"cd || kMDItemTextContent == "{word}*"cdw)"#)
+        })
+        .collect()
 }
 
 pub fn gather(
@@ -365,5 +369,22 @@ pub fn completion(hit: &Hit, typed: &str) -> String {
             format!("{rest} — {verb}")
         }
         false => format!("— {} — {verb}", hit.title),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_word_of_a_search_matches_a_name_or_the_content_on_its_own() {
+        assert_eq!(
+            word_clauses(r#" annual  "report" "#),
+            [
+                r#"(kMDItemFSName == "*annual*"cd || kMDItemTextContent == "annual*"cdw)"#,
+                r#"(kMDItemFSName == "*report*"cd || kMDItemTextContent == "report*"cdw)"#,
+            ]
+        );
+        assert!(word_clauses("   ").is_empty());
     }
 }
