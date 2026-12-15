@@ -369,14 +369,12 @@ pub fn pop_up(
     let item = item.clone();
     menu_open.set(true);
     strip.take_keys(true);
-    let closed = strip.clone();
     pop_up_beside(
         items,
         area,
         settings.orientation,
         move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, confirming),
         move || {
-            closed.take_keys(false);
             let mut menu_open = menu_open;
             if let Some(mut open) = menu_open.try_write() {
                 *open = false;
@@ -664,7 +662,6 @@ pub fn open_stack(
             path => open_from_stack(&folder, Path::new(path)),
         },
         move || {
-            strip.take_keys(false);
             let mut menu_open = menu_open;
             if let Some(mut open) = menu_open.try_write() {
                 *open = false;

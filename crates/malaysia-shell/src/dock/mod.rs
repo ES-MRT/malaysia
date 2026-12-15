@@ -685,7 +685,8 @@ impl App for Dock {
         }
         stack::show(&stack_popups, wanted_stack, choose_in_stack);
         let stack_open = opened.is_some();
-        let keys_wanted = stack_open || whole_screen || focused.read().is_some();
+        let keys_wanted =
+            stack_open || whole_screen || *menu_open.read() || focused.read().is_some();
         if *confirming.read() {
             children.push(menu::empty_trash_alert(confirming));
         }
