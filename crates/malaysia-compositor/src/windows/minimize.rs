@@ -239,7 +239,7 @@ impl State {
         if let Some(minimized) = self
             .minimized
             .iter_mut()
-            .find(|minimized| minimized.window == *window)
+            .find(|minimized| minimized.window == *window && minimized.slot != slot)
         {
             minimized.slot = slot;
             minimized.commit.increment();
