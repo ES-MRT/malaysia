@@ -59,12 +59,14 @@ pub struct StripHandle {
 }
 
 impl StripHandle {
-    pub fn resize(&self, (width, height): (u32, u32), marks: &[[i32; 4]]) {
+    pub fn resize(&self, (width, height): (u32, u32)) {
         self.layer.set_size(width, height);
         if let Some((plate, radius, plate_height)) = &self.plate {
             let rect = [0, 0, width as i32, *plate_height as i32];
-            let rects = std::iter::once(&rect).chain(marks).flatten();
-            plate.set_shape(*radius, rects.flat_map(|edge| edge.to_ne_bytes()).collect());
+            plate.set_shape(
+                *radius,
+                rect.iter().flat_map(|edge| edge.to_ne_bytes()).collect(),
+            );
         }
         self.surface.commit();
     }
@@ -204,7 +206,7 @@ pub fn run(
         no_input: no_input.wl_region().clone(),
         input: input.wl_region().clone(),
     };
-    handle.resize(strip.size, &[]);
+    handle.resize(strip.size);
     let app = AppInstance::new(
         &rt.host(),
         surface.id(),
