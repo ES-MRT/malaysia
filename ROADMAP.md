@@ -661,6 +661,10 @@ scale, on a rotated output, or in the NixOS machine check.
   does not report the connection a click asks for. The tray shows no tooltip,
   draws NeedsAttention as Active and sends `Activate` for the right button
   too.
+- Dock icons: Apps, Expansion and Settings fill the icon and foot sits on a
+  plate, seen in the box at 2× in light, dark and the dark icon style. The
+  plate under an icon off macOS 27's grid takes its color from the icon
+  (foot's is cream), not macOS 27's gray.
 - Dark tint borrows dark's Dock and bar values, not measured. The light Dock
   reads #818184 where macOS gives #818181. The Dock's shadow, and whether
   macOS blurs under the plate, are not measured.
