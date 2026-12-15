@@ -476,7 +476,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and
-  the active window were not measured. The green button zooms only the
+  the active window were not measured. The search field is 251 points wide,
+  2 narrower than macOS's, so that the sidebar does not clip its rim. The green button zooms only the
   height, over the area the Dock leaves free; an auto-hidden Dock leaves its
   2-point reveal strip. On one Mac, macOS 27.2.1 reported a `visibleFrame` that still
   left out the Dock's height with auto-hide on; Malaysia follows Apple's

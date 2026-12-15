@@ -253,7 +253,7 @@ impl Component for Networks {
             card = card.row(
                 Row::new(current.network.name.clone())
                     .detail(status)
-                    .status(tint)
+                    .prominent_status(tint)
                     .control(trailing(children)),
             );
         }
