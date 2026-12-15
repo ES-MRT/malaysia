@@ -82,11 +82,7 @@ pub fn drop_files(landed: Landing, settings: &Settings) {
         _ => keep_folders(&files, landed.target.as_ref(), landed.after, settings),
     }
     let mut kept = settings.persistent_apps.clone();
-    let at = landed
-        .target
-        .map_or(kept.len(), |(index, _)| index)
-        .min(kept.len())
-        .max(usize::from(kept.first().is_some_and(|id| id == FUSHI)));
+    let at = insertion_at(landed.target.map(|(index, _)| index), landed.after, &kept);
     let mut new: Vec<String> = Vec::new();
     for id in apps
         .iter()
@@ -103,6 +99,13 @@ pub fn drop_files(landed: Landing, settings: &Settings) {
     if let Err(error) = Settings::store("persistent-apps", kept) {
         eprintln!("the Dock's apps are not saved: {error}");
     }
+}
+
+fn insertion_at(target: Option<usize>, after: bool, kept: &[String]) -> usize {
+    target
+        .map_or(kept.len(), |index| index + usize::from(after))
+        .min(kept.len())
+        .max(usize::from(kept.first().is_some_and(|id| id == FUSHI)))
 }
 
 pub fn keep_folders(
@@ -695,6 +698,17 @@ pub fn open_from_stack(folder: &Path, chosen: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dropped_app_lands_on_the_side_of_its_target_after_fushi_and_within_the_kept_apps() {
+        let kept = [FUSHI.to_owned(), "mail".to_owned(), "notes".to_owned()];
+        assert_eq!(insertion_at(Some(1), false, &kept), 1);
+        assert_eq!(insertion_at(Some(1), true, &kept), 2);
+        assert_eq!(insertion_at(Some(0), false, &kept), 1);
+        assert_eq!(insertion_at(Some(7), true, &kept), 3);
+        assert_eq!(insertion_at(None, false, &kept), 3);
+        assert_eq!(insertion_at(Some(0), false, &["mail".to_owned()]), 0);
+    }
 
     fn ids(items: &[MenuItem]) -> Vec<String> {
         items
