@@ -25,6 +25,7 @@ PATH=$bin:$PATH WAYLAND_DISPLAY=$socket sh -c '
     [ -z "$2" ] || "$1/malaysia-wallpaper" "$2" &
     "$1/malaysia-shell" dock &
     "$1/malaysia-shell" haibara &
+    "$1/malaysia-shell" notifications &
     foot &
     exec "$1/malaysia-shell" menubar
 ' sh "$bin" "$picture" &

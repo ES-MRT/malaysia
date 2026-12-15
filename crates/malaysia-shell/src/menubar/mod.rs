@@ -154,7 +154,19 @@ impl App for Bar {
                         room: *room.read(),
                     }),
             )
-            .child(rect().padding(ITEM_PADDING).child(text(time, BODY, ink)))
+            .child(
+                rect()
+                    .a11y_role(AccessibilityRole::Button)
+                    .padding(ITEM_PADDING)
+                    .on_press(|_| _ = std::thread::spawn(toggle_notification_center))
+                    .child(text(time, BODY, ink)),
+            )
+    }
+}
+
+fn toggle_notification_center() {
+    if let Err(error) = crate::notifications::call("Toggle") {
+        eprintln!("Notification Center did not open: {error}");
     }
 }
 

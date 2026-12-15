@@ -7,9 +7,11 @@ mod localize {
     bk::localize!();
 }
 mod menubar;
+mod notifications;
 mod power;
 mod power_alert;
 mod toplevels;
+mod widgets;
 
 use std::error::Error;
 
@@ -27,6 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Ok(haibara::run()?),
         },
         Some("about") => Ok(about::run()?),
+        Some("notifications") => Ok(notifications::run()?),
         Some("power") => match std::env::args()
             .nth(2)
             .as_deref()
@@ -35,6 +38,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some(power) if power::Power::CONFIRMED.contains(&power) => Ok(power_alert::run(power)?),
             _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
         },
-        _ => Err("usage: malaysia-shell menubar|dock|haibara [--apps]|about|power".into()),
+        _ => Err(
+            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|power".into(),
+        ),
     }
 }

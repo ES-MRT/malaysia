@@ -1,0 +1,182 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
+use futures_util::StreamExt;
+use zbus::fdo::RequestNameFlags;
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::OwnedValue;
+
+use super::store::{Notification, plain_text};
+use crate::apps::{App, themed_icon};
+
+const FDO_NAME: &str = "org.freedesktop.Notifications";
+const FDO_PATH: &str = "/org/freedesktop/Notifications";
+pub const NAME: &str = "org.malaysia.Notifications";
+pub const PATH: &str = "/org/malaysia/Notifications";
+pub const DISMISSED: u32 = 2;
+const CLOSED_BY_CALL: u32 = 3;
+const CAPABILITIES: [&str; 4] = ["actions", "body", "body-markup", "persistence"];
+
+pub enum Incoming {
+    Posted(Notification),
+    Closed(u32),
+    Toggle,
+    DoNotDisturb(bool),
+}
+
+pub enum Reply {
+    Closed(u32, u32),
+    Invoked(u32, String),
+}
+
+struct Freedesktop {
+    next_id: Arc<AtomicU32>,
+    incoming: UnboundedSender<Incoming>,
+}
+
+#[zbus::interface(name = "org.freedesktop.Notifications")]
+impl Freedesktop {
+    #[allow(clippy::too_many_arguments)]
+    fn notify(
+        &self,
+        app_name: String,
+        replaces_id: u32,
+        app_icon: String,
+        summary: String,
+        body: String,
+        actions: Vec<String>,
+        hints: HashMap<String, OwnedValue>,
+        _expire_timeout: i32,
+    ) -> u32 {
+        let id = match replaces_id {
+            0 => self.next_id.fetch_add(1, Ordering::Relaxed),
+            replaced => replaced,
+        };
+        let app = hints
+            .get("desktop-entry")
+            .and_then(|value| String::try_from(value.clone()).ok())
+            .and_then(|id| App::find(id.trim_end_matches(".desktop")))
+            .or_else(|| App::find(&app_name));
+        let notification = Notification {
+            id,
+            app_id: app
+                .as_ref()
+                .map_or_else(|| app_name.clone(), |app| app.id.clone()),
+            app_name: app.as_ref().map_or(app_name, |app| app.name.clone()),
+            icon: app
+                .and_then(|app| app.icon())
+                .or_else(|| icon_file(&app_icon)),
+            summary,
+            body: plain_text(&body),
+            actions,
+            posted: now(),
+            post: 0,
+        };
+        let _ = self.incoming.unbounded_send(Incoming::Posted(notification));
+        id
+    }
+
+    fn close_notification(&self, id: u32) {
+        let _ = self.incoming.unbounded_send(Incoming::Closed(id));
+    }
+
+    fn get_capabilities(&self) -> Vec<&'static str> {
+        CAPABILITIES.to_vec()
+    }
+
+    fn get_server_information(&self) -> (&'static str, &'static str, &'static str, &'static str) {
+        ("Malaysia", "Malaysia", env!("CARGO_PKG_VERSION"), "1.3")
+    }
+
+    #[zbus(signal)]
+    async fn notification_closed(
+        emitter: &SignalEmitter<'_>,
+        id: u32,
+        reason: u32,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn action_invoked(emitter: &SignalEmitter<'_>, id: u32, key: &str) -> zbus::Result<()>;
+}
+
+struct Center {
+    do_not_disturb: Arc<AtomicBool>,
+    incoming: UnboundedSender<Incoming>,
+}
+
+#[zbus::interface(name = "org.malaysia.Notifications")]
+impl Center {
+    fn toggle(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Toggle);
+    }
+
+    #[zbus(property)]
+    fn do_not_disturb(&self) -> bool {
+        self.do_not_disturb.load(Ordering::Relaxed)
+    }
+
+    #[zbus(property)]
+    fn set_do_not_disturb(&self, on: bool) {
+        self.do_not_disturb.store(on, Ordering::Relaxed);
+        let _ = self.incoming.unbounded_send(Incoming::DoNotDisturb(on));
+    }
+}
+
+pub async fn serve(
+    incoming: UnboundedSender<Incoming>,
+    mut replies: UnboundedReceiver<Reply>,
+) -> zbus::Result<()> {
+    let freedesktop = Freedesktop {
+        next_id: Arc::new(AtomicU32::new(1)),
+        incoming: incoming.clone(),
+    };
+    let center = Center {
+        do_not_disturb: Arc::new(AtomicBool::new(false)),
+        incoming,
+    };
+    let connection = zbus::connection::Builder::session()?
+        .serve_at(FDO_PATH, freedesktop)?
+        .serve_at(PATH, center)?
+        .build()
+        .await?;
+    connection.request_name(NAME).await?;
+    connection
+        .request_name_with_flags(FDO_NAME, RequestNameFlags::DoNotQueue.into())
+        .await?;
+    let emitter = SignalEmitter::new(&connection, FDO_PATH)?;
+    while let Some(reply) = replies.next().await {
+        let told = match reply {
+            Reply::Closed(id, reason) => {
+                Freedesktop::notification_closed(&emitter, id, reason).await
+            }
+            Reply::Invoked(id, key) => Freedesktop::action_invoked(&emitter, id, &key).await,
+        };
+        if let Err(error) = told {
+            eprintln!("An app was not told about its notification: {error}");
+        }
+    }
+    Ok(())
+}
+
+pub fn closed_by_call(id: u32) -> Reply {
+    Reply::Closed(id, CLOSED_BY_CALL)
+}
+
+fn icon_file(icon: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(icon.strip_prefix("file://").unwrap_or(icon));
+    match path.is_absolute() {
+        true => path.is_file().then_some(path),
+        false => themed_icon(icon).filter(|_| !icon.is_empty()),
+    }
+}
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}

@@ -179,3 +179,35 @@ play = Reproducir
 pause = Pausa
 next-track = Siguiente
 spotlight = Spotlight
+notifications-clear = Borrar
+notifications-clear-all = Borrar todo
+notifications-show-less = Mostrar menos
+notifications-now = ahora
+notifications-minutes = hace { $count } min
+notifications-hours = hace { $count } h
+notifications-days = hace { $count } d
+calendar = Calendario
+week-start = monday
+calendar-weekday = { $weekday ->
+        [1] L
+        [2] M
+        [3] X
+        [4] J
+        [5] V
+        [6] S
+       *[7] D
+    }
+calendar-month = { $month ->
+        [1] ENERO
+        [2] FEBRERO
+        [3] MARZO
+        [4] ABRIL
+        [5] MAYO
+        [6] JUNIO
+        [7] JULIO
+        [8] AGOSTO
+        [9] SEPTIEMBRE
+        [10] OCTUBRE
+        [11] NOVIEMBRE
+       *[12] DICIEMBRE
+    }

@@ -383,15 +383,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Shell
 
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
-  opens Wi‑Fi Settings instead of asking for a password; no Notification
-  Center behind the clock. Control Center has no AirDrop, Stage Manager,
-  Screen Mirroring, Display tile, Focus (nothing in Malaysia silences
-  notifications yet), AirPlay button, Edit Controls or microphone/camera pill,
+  opens Wi‑Fi Settings instead of asking for a password; the clock has no
+  open pill. Control Center has no AirDrop, Stage Manager, Screen Mirroring,
+  Display tile, Focus (Notification Center's `DoNotDisturb` has no switch
+  yet), AirPlay button, Edit Controls or microphone/camera pill,
   for none has a backend; its panel is the menu material under Control
   Center's own tint and corner, and its light colors are not measured. Now
   Playing takes the menu's material and corner. A tray item that does not fit
   is hidden, with no way to reach it. Moving along the bar switches between
   status items only, not app menus.
+- Notification Center: no two-finger swipe from the trackpad's edge (libinput
+  reports two fingers as scrolling, with no edge), no scrolling of a list
+  taller than the screen (at most 16 glass cards show), no action buttons,
+  inline reply, images or sounds, no Notifications settings or Focus filters,
+  no `org.gtk.Notifications` or portal notifications, and the list is not kept
+  across restarts. Widgets: only Calendar, with no events (no calendar
+  service); no Edit Widgets or other widgets. Sizes come from the earlier
+  measured Malaysia; macOS 27's are not measured.
 - Menu bar: menus fill only when their app comes to the front. Electron hides
   its menu bar when the Registrar exists. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The open title's
@@ -607,6 +615,11 @@ scale, on a rotated output, or in the NixOS machine check.
   full screen, the slide between a Desktop and a Space, Chromium, Firefox and
   LibreOffice.
 - Menu bar over full screen (step 74): Reduce Transparency off.
+- Notification Center: seen in the box on Malaysia's compositor nested in a
+  headless sway, with `notify-send` from three fake apps: banners, the clock's
+  click, stacks, Clear All, the `default` action, Do Not Disturb and a click
+  beside the panel. Not seen with a real app's actions, in dark (the lab's
+  apps resolved light), with Reduce Transparency, or on DRM.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, CopyQ, Syncthing Tray, KeePassXC,

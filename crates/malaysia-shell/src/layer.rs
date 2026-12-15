@@ -90,6 +90,15 @@ impl StripHandle {
         self.surface.commit();
     }
 
+    pub fn input(&self, rects: &[[i32; 4]]) {
+        self.input.subtract(0, 0, i32::MAX, i32::MAX);
+        for [x, y, width, height] in rects {
+            self.input.add(*x, *y, *width, *height);
+        }
+        self.surface.set_input_region(Some(&self.input));
+        self.surface.commit();
+    }
+
     pub fn plate(&self, radius: u32, rects: &[[i32; 4]], opacity: f32) {
         if let Some((plate, ..)) = &self.plate {
             let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
