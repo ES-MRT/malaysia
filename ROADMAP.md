@@ -660,7 +660,9 @@ scale, on a rotated output, or in the NixOS machine check.
   draws NeedsAttention as Active and sends `Activate` for the right button
   too.
 - Dock icons: Apps, Expansion and Settings fill the icon and foot sits on a
-  plate, seen in the box at 2× in light, dark and the dark icon style. The
+  plate, seen in the box at 2× in light, dark and the dark icon style; the
+  plate's rim light follows the continuous corner, checked at 48, 96 and 256
+  pixels but not while magnifying on screen. The
   plate under an icon off macOS 27's grid takes its color from the icon
   (foot's is cream), not macOS 27's gray.
 - Dark tint borrows dark's Dock and bar values, not measured. The light Dock
