@@ -470,9 +470,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Bar, the panes Malaysia has of macOS 27's Displays, Privacy & Security,
   Bluetooth and Desktop & Dock) and Recents (the last ten panes shown); the
   popover's width and rows are measured on macOS 27 in dark at 1x only.
-- A held switch or slider knob is the compositor's clear glass over the track,
-  also under Reduce Transparency, since it refracts only the control; macOS
-  with Reduce Transparency on was not compared.
+- A held switch or slider knob is the compositor's clear lens over the track,
+  in windows and in popups such as the status menus: it refracts the track
+  with a dark ring and a light rim, without lightening or blurring it, as
+  macOS 27's in dark at 1x; under Reduce Transparency the knob stays opaque.
+  Sliders use the switch's lens, and a knob in a popup was not seen on screen.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and

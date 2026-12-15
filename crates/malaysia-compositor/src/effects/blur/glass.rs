@@ -24,7 +24,7 @@ const FRAME_UNIFORMS: usize = 12;
 const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
 const LOOK_VECTORS: usize = BLUR + 5;
 pub const FACE: usize = 1;
-pub const FILL: usize = 2;
+const FILL: usize = 2;
 const RIM_LAYOUT: [f32; 4] = [
     RIM_ANGLE_BIN,
     1.0 / RIM_FINE_STEP,
@@ -120,17 +120,14 @@ pub struct Glass {
     pub(in crate::effects) opacity: f32,
 }
 
-pub fn compile(renderer: &mut GlesRenderer) -> Option<GlesTexProgram> {
+pub fn compile(renderer: &mut GlesRenderer, fragment: &str) -> Option<GlesTexProgram> {
     if !renderer.capabilities().contains(&Capability::Blit) {
         tracing::warn!("liquid glass: fallback (no blit)");
         return None;
     }
     renderer
         .compile_custom_texture_shader(
-            concat!(
-                include_str!("glass.frag"),
-                include_str!("../corner/coverage.glsl")
-            ),
+            [fragment, include_str!("../corner/coverage.glsl")].concat(),
             &UNIFORMS.map(|(name, kind)| UniformName::new(name, kind)),
         )
         .inspect(|_| tracing::info!("liquid glass: shader"))
@@ -278,6 +275,13 @@ pub fn look(
         *value = *source;
     }
     std::array::from_fn(|vector| std::array::from_fn(|lane| values[4 * vector + lane]))
+}
+
+pub fn knob(lens: [f32; 2], tint: [f32; 4]) -> Look {
+    let mut knob = [[0.0; 4]; LOOK_VECTORS];
+    knob[0] = [lens[0], lens[1], 0.0, 0.0];
+    knob[FILL] = tint;
+    knob
 }
 
 impl Glass {

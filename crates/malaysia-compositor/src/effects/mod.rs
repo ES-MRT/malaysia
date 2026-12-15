@@ -85,6 +85,7 @@ pub struct Effects {
     blur: Option<blur::Programs>,
     backdrop: Option<blur::Programs>,
     glass: Option<GlesTexProgram>,
+    knob: Option<GlesTexProgram>,
     dock_glass: Style,
     dark: bool,
     transparency_reduced: bool,
@@ -324,7 +325,8 @@ impl Effects {
             badge: badge::compile(renderer)?,
             bar: Bar::new(renderer)?,
             backdrop: blur.clone(),
-            glass: blur::glass::compile(renderer),
+            glass: blur::glass::compile(renderer, include_str!("blur/glass.frag")),
+            knob: blur::glass::compile(renderer, include_str!("blur/knob.frag")),
             dock_glass: Style::Clear,
             blur,
             dark: false,
@@ -619,7 +621,7 @@ impl Effects {
                 .flatten(),
         };
         self.push_bar(renderer, window, location, &cut, scale, frame);
-        self.push_knobs(surface, location, &cut, scale, frame);
+        self.push_knobs(surface, location, shape.bounds, &cut, scale, frame);
         self.push_tree(renderer, surface, location, &cut, scale, frame);
         if roundness <= 0.0 {
             return;
@@ -877,6 +879,14 @@ impl Effects {
                 .popup_frame(&popup, geometry, location + offset, &cut, scale)
                 .unzip();
             frame.extend(lines.map(Element::Lines));
+            self.push_knobs(
+                popup.wl_surface(),
+                location + offset,
+                placed(geometry, location + offset, location + offset, scale, 1.0),
+                &cut,
+                scale,
+                frame,
+            );
             self.push_tree(
                 renderer,
                 popup.wl_surface(),
@@ -1015,13 +1025,12 @@ impl Effects {
         &self,
         surface: &WlSurface,
         location: Point<i32, Physical>,
+        clip: Rectangle<i32, Physical>,
         cut: &Cut,
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let (Some(window), Some(program), Some(programs)) =
-            (cut.window, self.glass.as_ref(), self.blur.as_ref())
-        else {
+        let (Some(program), Some(programs)) = (self.knob.as_ref(), self.blur.as_ref()) else {
             return;
         };
         if cut.expansion != 1.0 {
@@ -1038,13 +1047,10 @@ impl Effects {
                 }
                 let bounds = placed(*rect, location, location, scale, 1.0);
                 let shape = self.shape(bounds, bounds.size.w.min(bounds.size.h) as f32 / 2.0);
-                let shorter = rect.size.w.min(rect.size.h) as f32;
-                let mut look =
-                    blur::glass::look(Style::Clear, self.dark, false, cut.main, shorter, None);
-                look[blur::glass::FILL] = knobs.tint;
+                let look = blur::glass::knob(ctdesign::SWITCH.knob_lens, knobs.tint);
                 let outset = blur::glass::outset(scale);
                 let outsets = FrameExtents::new(outset, outset, outset, outset);
-                frame.extend(clipped(shape.bounds + outsets, window.bounds).map(|area| {
+                frame.extend(clipped(shape.bounds + outsets, clip).map(|area| {
                     Element::Glass(Glass {
                         id: id.clone(),
                         commit: knobs.commit,
