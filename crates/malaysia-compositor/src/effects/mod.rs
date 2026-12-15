@@ -136,8 +136,8 @@ const POPOVER_SHADOW: [ctdesign::BoxShadow; 2] = [
 ];
 
 const ALERT_SHADOW: [ctdesign::BoxShadow; 2] = [
-    ctdesign::GLASS_ALERT_LIGHT_SHADOW,
-    ctdesign::GLASS_ALERT_DARK_SHADOW,
+    ctdesign::GLASS_ALERT_SHEET_LIGHT_SHADOW,
+    ctdesign::GLASS_ALERT_SHEET_DARK_SHADOW,
 ];
 
 const MENU_OUTLINE_DARK: [f32; 4] = ctdesign::GLASS_MENU_OUTLINE_DARK;
