@@ -35,7 +35,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
-use torin::prelude::{Area, Gaps, Position, Size};
+use torin::prelude::{Alignment, Area, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -683,7 +683,9 @@ impl App for Dock {
             bottom: (depth
                 - EDGE_GAP
                 - slide
-                - metrics.thickness.max((metrics.thickness + tile.size) / 2.0))
+                - metrics
+                    .thickness
+                    .max((metrics.thickness - icon) / 2.0 + tile.size))
             .round() as i32,
         });
         let close_stack = move || {
@@ -917,7 +919,26 @@ impl App for Dock {
                     pointer.set(None);
                 }
             })
-            .children(children)
+            .direction(match frame.orientation {
+                Orientation::Bottom => Direction::Vertical,
+                _ => Direction::Horizontal,
+            })
+            .main_align(match frame.orientation {
+                Orientation::Left => Alignment::Start,
+                _ => Alignment::End,
+            })
+            .child(
+                rect()
+                    .width(match frame.orientation {
+                        Orientation::Bottom => Size::fill(),
+                        _ => Size::px(depth),
+                    })
+                    .height(match frame.orientation {
+                        Orientation::Bottom => Size::px(depth),
+                        _ => Size::fill(),
+                    })
+                    .children(children),
+            )
     }
 }
 

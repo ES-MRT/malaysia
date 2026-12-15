@@ -131,7 +131,20 @@ pub(crate) fn drawn_at(
     } else {
         (shell.bar - 1.0) * f64::from(bar_bottom(layers))
     };
-    Some(geometry.loc.to_f64() + Point::from((0.0, hidden)))
+    let edge = match is_dock(surface) {
+        true => on_its_edge(surface, geometry.size),
+        false => Point::default(),
+    };
+    Some((geometry.loc + edge).to_f64() + Point::from((0.0, hidden)))
+}
+
+fn on_its_edge(surface: &LayerSurface, room: Size<i32, Logical>) -> Point<i32, Logical> {
+    let drawn = surface.bbox().size;
+    match surface.cached_state().exclusive_edge {
+        Some(Anchor::BOTTOM) => (0, room.h - drawn.h).into(),
+        Some(Anchor::RIGHT) => (room.w - drawn.w, 0).into(),
+        _ => Point::default(),
+    }
 }
 
 fn desktop_layers<'a>(

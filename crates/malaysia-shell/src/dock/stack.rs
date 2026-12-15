@@ -33,6 +33,7 @@ const FAN_TILE: f32 = 64.0;
 const FAN_ICON: f32 = 56.0;
 const FAN_ARROW_SHARE: f32 = 0.72;
 const FAN_ROW: f32 = 64.0;
+const FAN_GAP: f32 = 29.0;
 const FAN_ARC_RADIUS: f32 = 3700.0;
 const FAN_ARC_ROWS_BELOW: f32 = 1.5;
 const FAN_LABEL_GAP: f32 = 4.0;
@@ -387,7 +388,7 @@ fn label_width(name: &str) -> f32 {
 }
 
 fn fan_count(placement: &Placement) -> usize {
-    let fitting = (placement.bottom as f32 / FAN_ROW) as usize;
+    let fitting = ((placement.bottom as f32 - FAN_GAP) / FAN_ROW) as usize;
     placement
         .opened
         .entries
@@ -407,7 +408,7 @@ fn fan_rows(placement: &Placement) -> impl Iterator<Item = (PathBuf, String, f32
         .chain([open_folder])
         .enumerate()
         .map(|(row, (path, name))| {
-            let top = placement.bottom as f32 - (row + 1) as f32 * FAN_ROW;
+            let top = placement.bottom as f32 - FAN_GAP - (row + 1) as f32 * FAN_ROW;
             let tilt = (row as f32 + FAN_ARC_ROWS_BELOW) * FAN_ROW / FAN_ARC_RADIUS;
             let right =
                 placement.anchor as f32 + FAN_ARC_RADIUS * (1.0 - tilt.cos()) + FAN_TILE / 2.0;
