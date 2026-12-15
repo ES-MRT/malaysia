@@ -623,6 +623,9 @@ scale, on a rotated output, or in the NixOS machine check.
   and macOS adds its dots and divider to the glass instead of painting them.
 - Dock (steps 68, 80, 86): light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
+- Dock menus and labels: a menu's tail and its gap are measured on one 1×
+  macOS 27 capture with the Dock at the bottom; a Left Dock was seen in the
+  box, not compared with macOS, and a Right Dock and scale 2 were not seen.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

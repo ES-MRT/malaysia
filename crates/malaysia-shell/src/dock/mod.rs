@@ -5,23 +5,28 @@ mod menu;
 mod motion;
 mod stack;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use async_io::Async;
 use bk::app::use_animation_timeline;
 use bk::platform::{RunError, Timers};
 use bk::style::{continuous_corner, text};
-use bk::symbol::{Image, Symbol};
+use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::{color, resolved};
 use bk::trash::{has_items, trash_directory};
 use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctappearance::xdg;
-use ctdesign::{BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_RADIUS};
+use ctdesign::{
+    BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
+    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH,
+    DOCK_LABEL_RADIUS,
+};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackView};
@@ -41,7 +46,6 @@ use motion::{Bounces, Slides, Tween};
 
 const LABEL_SPACE: f32 = 56.0;
 const LABEL_BOX: f32 = 480.0;
-const LABEL_TAIL: f32 = 6.0;
 const SUBTITLE_SHARE_OF_INK: f32 = 0.6;
 const MINIMIZED_BADGE_SHARE: f32 = 0.38;
 const DRAG_START: f32 = 4.0;
@@ -313,8 +317,8 @@ impl App for Dock {
             orientation: current.orientation,
             depth,
         };
-        let hovering =
-            pointer.read().is_some() && drag.read().as_ref().is_none_or(|drag| !drag.moving);
+        let hovering = (pointer.read().is_some() || *menu_open.read())
+            && drag.read().as_ref().is_none_or(|drag| !drag.moving);
         let shown_target = !current.autohide
             || *armed.read()
             || *menu_open.read()
@@ -331,13 +335,17 @@ impl App for Dock {
         );
         let magnified = magnify.read().value(now, motion::MAGNIFY);
         let pointer_main = (*pointer.read()).map(|(main, _)| main).filter(|_| hovering);
+        let lens = use_hook(|| Rc::new(Cell::new(None::<f32>)));
+        if pointer_main.is_some() {
+            lens.set(pointer_main);
+        }
         let mut placed = Vec::with_capacity(slots.len());
         let (bar_start, bar_length) = layout(
             &slots,
             &metrics,
             largesize,
             main_length / 2.0,
-            pointer_main,
+            lens.get(),
             magnified,
             &mut placed,
         );
@@ -634,7 +642,14 @@ impl App for Dock {
                 &frame,
                 at.center(),
                 lift,
-                palette.dock,
+                resolved
+                    .scheme
+                    .pick([
+                        ctdesign::SHELL_LIGHT,
+                        ctdesign::SHELL_DARK,
+                        ctdesign::SHELL_DARK_TINT,
+                    ])
+                    .dock,
                 palette.text,
             ));
         }
@@ -954,11 +969,11 @@ fn label(
 }
 
 fn tail(orientation: Orientation, fill: ctdesign::Rgba) -> Element {
-    let side = LABEL_TAIL * std::f32::consts::SQRT_2;
-    let (width, height, center) = match orientation {
-        Orientation::Bottom => (2.0 * LABEL_TAIL, LABEL_TAIL, (LABEL_TAIL, 0.0)),
-        Orientation::Left => (LABEL_TAIL, 2.0 * LABEL_TAIL, (LABEL_TAIL, LABEL_TAIL)),
-        Orientation::Right => (LABEL_TAIL, 2.0 * LABEL_TAIL, (0.0, LABEL_TAIL)),
+    let depth = DOCK_LABEL_ARROW_HEIGHT;
+    let (index, width, height, left) = match orientation {
+        Orientation::Bottom => (0, TAIL_SPAN, depth, 0.0),
+        Orientation::Left => (1, depth, TAIL_SPAN, depth - TAIL_SPAN),
+        Orientation::Right => (2, depth, TAIL_SPAN, 0.0),
     };
     rect()
         .width(Size::px(width))
@@ -966,17 +981,54 @@ fn tail(orientation: Orientation, fill: ctdesign::Rgba) -> Element {
         .overflow(Overflow::Clip)
         .child(
             rect()
-                .position(
-                    Position::new_absolute()
-                        .left(center.0 - side / 2.0)
-                        .top(center.1 - side / 2.0),
-                )
-                .width(Size::px(side))
-                .height(Size::px(side))
-                .rotate(45.0)
-                .background(color(fill)),
+                .position(Position::new_absolute().left(left).top(0.0))
+                .child(
+                    Image::data(TAILS[index].as_bytes())
+                        .rendering_mode(TemplateRenderingMode::Template)
+                        .color(fill)
+                        .frame(TAIL_SPAN, TAIL_SPAN),
+                ),
         )
         .into()
+}
+
+const TAIL_SPAN: f32 = DOCK_LABEL_ARROW_WIDTH + DOCK_LABEL_ARROW_FILLET;
+
+static TAILS: LazyLock<[String; 3]> = LazyLock::new(|| {
+    let span = TAIL_SPAN;
+    let path = tail_path();
+    [
+        String::new(),
+        format!(" transform=\"matrix(0 1 -1 0 {span} 0)\""),
+        " transform=\"matrix(0 1 1 0 0 0)\"".to_owned(),
+    ]
+    .map(|turn| {
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {span} {span}\"><path{turn} d=\"{path}\"/></svg>"
+        )
+    })
+});
+
+fn tail_path() -> String {
+    let (half, depth) = (DOCK_LABEL_ARROW_WIDTH / 2.0, DOCK_LABEL_ARROW_HEIGHT);
+    let fillet = DOCK_LABEL_ARROW_FILLET / 2.0;
+    let centre = TAIL_SPAN / 2.0;
+    let length = half.hypot(depth);
+    let (along_x, along_y) = (half / length, depth / length);
+    let tip = DOCK_LABEL_ARROW_TIP_RADIUS * depth / half;
+    let (corner, end) = (centre - half, TAIL_SPAN);
+    format!(
+        "M0 0Q{corner} 0 {} {}L{} {}Q{centre} {depth} {} {}L{} {}Q{} 0 {end} 0Z",
+        corner + fillet * along_x,
+        fillet * along_y,
+        centre - tip * along_x,
+        depth - tip * along_y,
+        centre + tip * along_x,
+        depth - tip * along_y,
+        end - corner - fillet * along_x,
+        fillet * along_y,
+        end - corner,
+    )
 }
 
 async fn follow_settings(mut settings: State<Settings>) -> io::Result<()> {
@@ -1275,6 +1327,23 @@ mod tests {
             kept_after_drop(&dragged("foot", first, 400.0), &kept, &items, &rest, true),
             None
         );
+    }
+
+    #[test]
+    fn a_label_tail_runs_from_edge_to_edge_of_its_span_and_never_below_its_depth() {
+        let path = tail_path();
+        assert!(path.starts_with("M0 0") && path.ends_with(&format!("{TAIL_SPAN} 0Z")));
+        let deepest = path
+            .split(|character: char| character.is_ascii_alphabetic())
+            .filter_map(|points| {
+                let numbers: Vec<f32> = points
+                    .split_whitespace()
+                    .filter_map(|number| number.parse().ok())
+                    .collect();
+                numbers.chunks(2).map(|point| point[1]).reduce(f32::max)
+            })
+            .fold(0.0, f32::max);
+        assert!(deepest > 0.0 && deepest <= DOCK_LABEL_ARROW_HEIGHT);
     }
 
     #[test]

@@ -1,9 +1,13 @@
 use std::cell::Cell;
 
-use ctdesign::{CORNER_WINDOW, POPOVER, WINDOW_CORNER};
+use ctdesign::{
+    CORNER_MENU, CORNER_WINDOW, DOCK_LABEL_ARROW_FILLET, DOCK_LABEL_ARROW_HEIGHT,
+    DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_RADIUS, DOCK_MENU_ARROW_FILLET,
+    DOCK_MENU_ARROW_TIP_RADIUS, POPOVER, PopoverMetrics, WINDOW_CORNER,
+};
 pub use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::Panel;
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::{
-    self, LimitlessWindowStyleV1,
+    self, LimitlessWindowStyleV1, PopoverShape,
 };
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, WEnum};
@@ -15,7 +19,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 use crate::effects::Arrow;
 use crate::state::State;
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 7;
 
 const FITTED_PER_RADIUS: f32 = CORNER_WINDOW.fitted / CORNER_WINDOW.radius;
 const BAR_CORNERS: [f32; 4] = [
@@ -36,7 +40,7 @@ pub fn corner_radius(surface: &WlSurface) -> f32 {
     })
 }
 
-struct Popover;
+struct Popover(Cell<PopoverShape>);
 
 struct PanelFlags(Cell<Panel>);
 
@@ -57,7 +61,31 @@ enum Facing {
     Right,
 }
 
-fn facing(anchor: Rectangle<i32, Logical>, popup: Rectangle<i32, Logical>) -> (Facing, f64) {
+fn metrics(shape: PopoverShape) -> PopoverMetrics {
+    match shape {
+        PopoverShape::Menu => PopoverMetrics {
+            radius: CORNER_MENU.fitted,
+            arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
+            arrow_fillet: DOCK_MENU_ARROW_FILLET,
+            ..POPOVER
+        },
+        PopoverShape::Label => PopoverMetrics {
+            radius: DOCK_LABEL_RADIUS,
+            arrow_width: DOCK_LABEL_ARROW_WIDTH,
+            arrow_height: DOCK_LABEL_ARROW_HEIGHT,
+            arrow_tip_radius: DOCK_LABEL_ARROW_TIP_RADIUS,
+            arrow_fillet: DOCK_LABEL_ARROW_FILLET,
+            ..POPOVER
+        },
+        _ => POPOVER,
+    }
+}
+
+fn facing(
+    anchor: Rectangle<i32, Logical>,
+    popup: Rectangle<i32, Logical>,
+    metrics: PopoverMetrics,
+) -> (Facing, f64) {
     let edge = if popup.loc.y + popup.size.h <= anchor.loc.y {
         Facing::Bottom
     } else if popup.loc.x + popup.size.w <= anchor.loc.x {
@@ -79,7 +107,7 @@ fn facing(anchor: Rectangle<i32, Logical>, popup: Rectangle<i32, Logical>) -> (F
             popup.size.h,
         ),
     };
-    let inset = f64::from(POPOVER.radius + POPOVER.arrow_width / 2.0);
+    let inset = f64::from(metrics.radius + metrics.arrow_width / 2.0);
     let length = f64::from(length);
     if length < 2.0 * inset {
         return (edge, length / 2.0);
@@ -90,33 +118,38 @@ fn facing(anchor: Rectangle<i32, Logical>, popup: Rectangle<i32, Logical>) -> (F
     )
 }
 
-fn popover_facing(popup: &PopupSurface) -> Option<(Facing, f64, Size<i32, Logical>)> {
-    with_states(popup.wl_surface(), |states| {
-        states.data_map.get::<Popover>().map(|_| ())
+fn popover_facing(
+    popup: &PopupSurface,
+) -> Option<(Facing, f64, Size<i32, Logical>, PopoverMetrics)> {
+    let metrics = with_states(popup.wl_surface(), |states| {
+        states
+            .data_map
+            .get::<Popover>()
+            .map(|popover| metrics(popover.0.get()))
     })?;
     popup.with_committed_state(|state| {
         state.map(|state| {
-            let (edge, tip) = facing(state.positioner.anchor_rect, state.geometry);
-            (edge, tip, state.geometry.size)
+            let (edge, tip) = facing(state.positioner.anchor_rect, state.geometry, metrics);
+            (edge, tip, state.geometry.size, metrics)
         })
     })
 }
 
 pub fn arrow(popup: &PopupSurface, scale: f64) -> Option<Arrow> {
-    let (edge, tip, _) = popover_facing(popup)?;
+    let (edge, tip, _, metrics) = popover_facing(popup)?;
     let scale = scale as f32;
     Some(Arrow {
         tip: tip as f32 * scale,
-        height: POPOVER.arrow_height * scale,
-        tip_radius: POPOVER.arrow_tip_radius * scale,
-        fillet: POPOVER.arrow_fillet * scale,
-        slope: POPOVER.arrow_width / 2.0 / POPOVER.arrow_height,
+        height: metrics.arrow_height * scale,
+        tip_radius: metrics.arrow_tip_radius * scale,
+        fillet: metrics.arrow_fillet * scale,
+        slope: metrics.arrow_width / 2.0 / metrics.arrow_height,
         edge: edge as u8 as f32,
     })
 }
 
 pub fn arrow_tip(popup: &PopupSurface) -> Option<Point<i32, Logical>> {
-    let (edge, tip, size) = popover_facing(popup)?;
+    let (edge, tip, size, _) = popover_facing(popup)?;
     let tip = tip.round() as i32;
     Some(Point::from(match edge {
         Facing::Top => (tip, 0),
@@ -124,6 +157,16 @@ pub fn arrow_tip(popup: &PopupSurface) -> Option<Point<i32, Logical>> {
         Facing::Left => (0, tip),
         Facing::Right => (size.w, tip),
     }))
+}
+
+fn set_popover_shape(surface: &WlSurface, shape: PopoverShape) {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get_or_insert(|| Popover(Cell::new(shape)))
+            .0
+            .set(shape);
+    });
 }
 
 pub struct WindowStyle;
@@ -165,10 +208,12 @@ impl Dispatch2<LimitlessWindowStyleV1, State> for WindowStyle {
                 });
             }
             limitless_window_style_v1::Request::SetPopover { surface } => {
-                with_states(&surface, |states| {
-                    states.data_map.insert_if_missing(|| Popover);
-                });
+                set_popover_shape(&surface, PopoverShape::Popover);
             }
+            limitless_window_style_v1::Request::SetPopoverShape {
+                surface,
+                shape: WEnum::Value(shape),
+            } => set_popover_shape(&surface, shape),
             limitless_window_style_v1::Request::SetPanel { surface, flags } => {
                 let flags = match flags {
                     WEnum::Value(flags) => flags,
@@ -202,16 +247,22 @@ mod tests {
         let below = Rectangle::new((100, 60).into(), (300, 200).into());
         let inset = f64::from(POPOVER.radius + POPOVER.arrow_width / 2.0);
         let capsule = Rectangle::new((200, 20).into(), (40, 20).into());
-        assert_eq!(facing(capsule, below), (Facing::Top, 120.0));
+        assert_eq!(facing(capsule, below, POPOVER), (Facing::Top, 120.0));
         let near_left = Rectangle::new((95, 20).into(), (10, 20).into());
-        assert_eq!(facing(near_left, below), (Facing::Top, inset));
+        assert_eq!(facing(near_left, below, POPOVER), (Facing::Top, inset));
         let above = Rectangle::new((100, -300).into(), (300, 200).into());
-        assert_eq!(facing(capsule, above), (Facing::Bottom, 120.0));
+        assert_eq!(facing(capsule, above, POPOVER), (Facing::Bottom, 120.0));
         let left_of = Rectangle::new((-400, -150).into(), (300, 200).into());
-        assert_eq!(facing(capsule, left_of), (Facing::Right, 200.0 - inset));
+        assert_eq!(
+            facing(capsule, left_of, POPOVER),
+            (Facing::Right, 200.0 - inset)
+        );
         let right_of = Rectangle::new((300, 25).into(), (300, 200).into());
-        assert_eq!(facing(capsule, right_of), (Facing::Left, inset));
+        assert_eq!(facing(capsule, right_of, POPOVER), (Facing::Left, inset));
         let narrow = Rectangle::new((210, 60).into(), (40, 200).into());
-        assert_eq!(facing(capsule, narrow), (Facing::Top, 20.0));
+        assert_eq!(facing(capsule, narrow, POPOVER), (Facing::Top, 20.0));
+        let menu = metrics(PopoverShape::Menu);
+        let menu_inset = f64::from(menu.radius + menu.arrow_width / 2.0);
+        assert_eq!(facing(near_left, below, menu), (Facing::Top, menu_inset));
     }
 }

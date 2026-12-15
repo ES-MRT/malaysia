@@ -838,11 +838,12 @@ impl Effects {
         with_states(popup.wl_surface(), |states| {
             let effect = effects::committed(states);
             let tooltip = effect.kind? == effects::Kind::Material(Wire::ToolTip);
+            let menu = effect.kind == Some(effects::Kind::Material(Wire::Menu));
             let inactive = Lining::plain(
                 self.lines_scheme.outer_inactive,
                 self.lines_scheme.inner_inactive,
             );
-            let (lining, box_shadow) = match (arrow, self.dark) {
+            let (lining, box_shadow) = match (arrow.filter(|_| !menu), self.dark) {
                 (Some(_), true) => (POPOVER_LINING_DARK, POPOVER_SHADOW[1]),
                 (Some(_), false) => (inactive, POPOVER_SHADOW[0]),
                 (None, true) if !tooltip => (MENU_LINING_DARK, ctdesign::GLASS_MENU_DARK_SHADOW),

@@ -1,13 +1,15 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_tracking};
+use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_pointing};
+use bk::platform::PopupAnchor;
 use bk::symbol::{Image, Symbol};
 use bk::trash::{empty_trash, trash_directory, trash_item};
 use bk::views::feedback::Alert;
 use ctappearance::xdg;
+use ctdesign::DOCK_MENU_GAP;
 use freya_core::prelude::*;
-use malaysia_config::{Dock as Settings, StackSort, StackView};
+use malaysia_config::{Dock as Settings, Orientation, StackSort, StackView};
 use torin::prelude::{Area, Position, Size};
 use wayland_client::protocol::wl_seat::WlSeat;
 
@@ -178,15 +180,17 @@ pub fn pop_up(
             MenuItem::action("empty-trash", tr!("empty-trash")),
         ],
         Item::Folder(_) => folder_items(&settings),
-        Item::Minimized(_) | Item::Separator => return,
+        Item::Minimized(_) => vec![MenuItem::action("close", tr!("close"))],
+        Item::Separator => return,
     };
     let item = item.clone();
     menu_open.set(true);
     strip.take_keys(true);
     let closed = strip.clone();
-    pop_up_tracking(
+    pop_up_beside(
         items,
         area,
+        settings.orientation,
         move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, confirming),
         move || {
             closed.take_keys(false);
@@ -196,6 +200,32 @@ pub fn pop_up(
             }
         },
     );
+}
+
+fn pop_up_beside(
+    items: Vec<MenuItem>,
+    mut area: Area,
+    orientation: Orientation,
+    on_activate: impl Fn(String) + 'static,
+    did_close: impl Fn() + 'static,
+) {
+    let side = match orientation {
+        Orientation::Bottom => {
+            area.origin.y -= DOCK_MENU_GAP;
+            area.size.height += DOCK_MENU_GAP;
+            PopupAnchor::Top
+        }
+        Orientation::Left => {
+            area.size.width += DOCK_MENU_GAP;
+            PopupAnchor::Right
+        }
+        Orientation::Right => {
+            area.origin.x -= DOCK_MENU_GAP;
+            area.size.width += DOCK_MENU_GAP;
+            PopupAnchor::Left
+        }
+    };
+    pop_up_pointing(items, area, side, on_activate, did_close);
 }
 
 fn folder_items(settings: &Settings) -> Vec<MenuItem> {
@@ -241,6 +271,7 @@ fn choose(
     match (item, choice) {
         (Item::Trash, "open") => open_trash(),
         (Item::Trash, "empty-trash") => confirming.set(true),
+        (Item::Minimized(toplevel), "close") => toplevel.close(),
         (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
         (Item::Folder(folder), OPEN_FOLDER) => open_from_stack(folder, folder),
         (Item::Folder(_), choice) => {
@@ -427,9 +458,10 @@ pub fn open_stack(
     let folder = folder.to_owned();
     menu_open.set(true);
     strip.take_keys(true);
-    pop_up_tracking(
+    pop_up_beside(
         items,
         area,
+        Settings::load().orientation,
         move |choice: String| match choice.as_str() {
             OPEN_FOLDER => open_from_stack(&folder, &folder),
             path => open_from_stack(&folder, Path::new(path)),
