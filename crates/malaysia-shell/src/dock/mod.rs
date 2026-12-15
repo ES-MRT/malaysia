@@ -1179,9 +1179,7 @@ impl Component for Tile {
             }
         });
         use_hook(|| {
-            if let Item::Folder(folder) = &self.item
-                && folder.is_dir()
-            {
+            if let Item::Folder(folder) = &self.item {
                 let (folder, settings, size) = (folder.clone(), self.settings, self.size);
                 let watched = folder.clone();
                 spawn(async move {
@@ -1384,21 +1382,48 @@ fn trash_icon(image: &Option<Image>, size: f32) -> Element {
 
 async fn follow_folder(folder: &Path, changed: impl Fn()) -> io::Result<()> {
     let inotify = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)?;
-    inotify.add_watch(
-        folder,
-        AddWatchFlags::IN_CREATE
-            | AddWatchFlags::IN_DELETE
-            | AddWatchFlags::IN_MOVED_FROM
-            | AddWatchFlags::IN_MOVED_TO
-            | AddWatchFlags::IN_CLOSE_WRITE
-            | AddWatchFlags::IN_DELETE_SELF
-            | AddWatchFlags::IN_MOVE_SELF,
-    )?;
+    let parent = folder
+        .parent()
+        .map(|parent| {
+            inotify.add_watch(
+                parent,
+                AddWatchFlags::IN_CREATE | AddWatchFlags::IN_MOVED_TO | AddWatchFlags::IN_ONLYDIR,
+            )
+        })
+        .transpose()?;
+    let watch = || {
+        inotify.add_watch(
+            folder,
+            AddWatchFlags::IN_CREATE
+                | AddWatchFlags::IN_DELETE
+                | AddWatchFlags::IN_MOVED_FROM
+                | AddWatchFlags::IN_MOVED_TO
+                | AddWatchFlags::IN_CLOSE_WRITE
+                | AddWatchFlags::IN_DELETE_SELF
+                | AddWatchFlags::IN_MOVE_SELF,
+        )
+    };
+    let _ = watch();
     let changes = Async::new(inotify.as_fd().try_clone_to_owned()?)?;
     loop {
         changes.readable().await?;
-        while inotify.read_events().is_ok_and(|events| !events.is_empty()) {}
-        changed();
+        let (mut returned, mut inside) = (false, false);
+        while let Ok(events) = inotify.read_events()
+            && !events.is_empty()
+        {
+            for event in events {
+                match Some(event.wd) == parent {
+                    true => returned |= event.name.as_deref() == folder.file_name(),
+                    false => inside = true,
+                }
+            }
+        }
+        if returned {
+            let _ = watch();
+        }
+        if returned || inside {
+            changed();
+        }
     }
 }
 
