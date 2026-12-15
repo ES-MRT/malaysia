@@ -3,8 +3,8 @@ use ctdesign::{
     DOCK_SEPARATOR_SLOT, DOCK_TILE_SIZE,
 };
 
-pub const MAGNIFY_REACH: f32 = 3.75;
-pub const SCREEN_MARGIN: f32 = 0.035;
+const MAGNIFY_REACH: f32 = 3.75;
+const SCREEN_MARGIN: f32 = 0.035;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Slot {
@@ -74,7 +74,7 @@ impl Placed {
     }
 }
 
-pub fn falloff(distance_in_pitches: f32) -> f32 {
+fn falloff(distance_in_pitches: f32) -> f32 {
     match distance_in_pitches.abs() < MAGNIFY_REACH {
         true => (1.0 + (std::f32::consts::PI * distance_in_pitches / MAGNIFY_REACH).cos()) / 2.0,
         false => 0.0,
