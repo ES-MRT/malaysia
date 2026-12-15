@@ -1,4 +1,5 @@
 mod catalog;
+mod expanded;
 mod grid;
 mod tiles;
 
@@ -232,7 +233,7 @@ impl App for ControlCenter {
     fn render(&self) -> impl IntoElement {
         let layout = use_layout();
         let layout = layout.read();
-        use_fitted(self.area, panel_size(&layout));
+        let expanded = expanded::use_expanded(self.feeds);
         let placed = Placed::of(&layout);
         let menu = over_glass(resolved().menu);
         let modules =
@@ -252,6 +253,7 @@ impl App for ControlCenter {
                             size,
                             feeds: self.feeds,
                             backlight: self.backlight.clone(),
+                            expand: expanded.opener(control, size),
                         },
                     }
                     .into_element()
@@ -268,15 +270,8 @@ impl App for ControlCenter {
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(tr!("cc-edit-controls"))
             .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg));
-        rect()
-            .expanded()
-            .corner_radius(CORNER_CONTROL_CENTER.fitted)
-            .background(color(scheme(
-                CONTROL_CENTER_TINT_LIGHT,
-                CONTROL_CENTER_TINT_DARK,
-            )))
-            .on_global_key_down(closes_on_escape)
-            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+        let grid = rect()
+            .width(Size::fill())
             .child(
                 rect()
                     .width(Size::fill())
@@ -291,6 +286,20 @@ impl App for ControlCenter {
                     .direction(Direction::Horizontal)
                     .child(edit),
             )
+            .into_element();
+        let (size, content) = expanded.around(grid, panel_size(&layout), &placed, &self.backlight);
+        use_fitted(self.area, size);
+        rect()
+            .expanded()
+            .corner_radius(CORNER_CONTROL_CENTER.fitted)
+            .background(color(scheme(
+                CONTROL_CENTER_TINT_LIGHT,
+                CONTROL_CENTER_TINT_DARK,
+            )))
+            .on_global_key_down(move |event| expanded.escape(event))
+            .on_press(expanded.collapse())
+            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+            .child(content)
     }
 }
 

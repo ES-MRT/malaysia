@@ -147,6 +147,41 @@ pub(super) fn toggle_mute() {
     std::thread::spawn(|| pactl_status(&["set-sink-mute", SINK, "toggle"]));
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Output {
+    pub(super) name: String,
+    pub(super) label: String,
+    pub(super) current: bool,
+}
+
+pub(super) fn outputs() -> Vec<Output> {
+    let current = pactl(&["get-default-sink"]).unwrap_or_default();
+    pactl(&["list", "sinks"]).map_or_else(Vec::new, |listed| sinks(&listed, current.trim()))
+}
+
+fn sinks(listed: &str, current: &str) -> Vec<Output> {
+    let mut outputs = Vec::new();
+    let mut name = None;
+    for line in listed.lines().map(str::trim) {
+        if let Some(found) = line.strip_prefix("Name: ") {
+            name = Some(found);
+        } else if let Some(label) = line.strip_prefix("Description: ")
+            && let Some(name) = name.take()
+        {
+            outputs.push(Output {
+                name: name.to_owned(),
+                label: label.to_owned(),
+                current: name == current,
+            });
+        }
+    }
+    outputs
+}
+
+pub(super) fn set_output(name: String) {
+    std::thread::spawn(move || pactl_status(&["set-default-sink", &name]));
+}
+
 fn pactl_status(args: &[&str]) {
     if let Err(error) = pactl_command().args(args).status() {
         eprintln!("the volume was not changed: {error}");
@@ -156,6 +191,20 @@ fn pactl_status(args: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_sink_pactl_lists_is_an_output_named_by_its_description_and_the_default_is_current() {
+        let listed = "Sink #0\n\tState: RUNNING\n\tName: speakers\n\tDescription: Speakers\n\tDriver: x\nSink #1\n\tName: hdmi\n\tDescription: HDMI\n";
+        let outputs = sinks(listed, "hdmi");
+        let shown: Vec<(&str, &str, bool)> = outputs
+            .iter()
+            .map(|output| (output.name.as_str(), output.label.as_str(), output.current))
+            .collect();
+        assert_eq!(
+            shown,
+            [("speakers", "Speakers", false), ("hdmi", "HDMI", true)]
+        );
+    }
 
     #[test]
     fn the_volume_is_the_first_channel_percentage_pactl_prints() {

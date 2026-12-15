@@ -53,7 +53,7 @@ impl Row {
         }
     }
 
-    fn height(&self) -> f32 {
+    pub(super) fn height(&self) -> f32 {
         match self {
             Row::Title { .. }
             | Row::Heading(..)
@@ -84,13 +84,20 @@ impl App for StatusMenu {
             .expanded()
             .on_global_key_down(closes_on_escape)
             .padding(Gaps::new_all(MENU_POPOVER.padding))
-            .children(rows.into_iter().map(|row| MenuRow { row }.into_element()))
+            .children(rows.into_iter().map(|row| {
+                MenuRow {
+                    row,
+                    stays_open: false,
+                }
+                .into_element()
+            }))
     }
 }
 
 #[derive(PartialEq)]
-struct MenuRow {
-    row: Row,
+pub(super) struct MenuRow {
+    pub(super) row: Row,
+    pub(super) stays_open: bool,
 }
 
 impl Component for MenuRow {
@@ -144,7 +151,8 @@ impl Component for MenuRow {
                 press,
             } => {
                 let ink = if *enabled { menu.fg } else { menu.disabled_fg };
-                let closes = !matches!(trailing, Trailing::Disclosure(_));
+                let closes = !matches!(trailing, Trailing::Disclosure(_))
+                    && !(self.stays_open && leading.is_some());
                 let press = press.clone();
                 let enabled = *enabled;
                 let leading = leading

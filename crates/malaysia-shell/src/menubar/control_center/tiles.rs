@@ -25,6 +25,7 @@ pub(super) struct Look {
     pub(super) lit: bool,
     pub(super) enabled: bool,
     pub(super) press: Option<Callback<(), ()>>,
+    pub(super) expand: Option<Callback<(), ()>>,
 }
 
 use super::super::status::Glyph;
@@ -37,6 +38,7 @@ impl Look {
             lit: false,
             enabled: false,
             press: None,
+            expand: None,
         }
     }
 
@@ -47,6 +49,7 @@ impl Look {
             lit,
             enabled: true,
             press: Some(Callback::new(move |_| press())),
+            expand: None,
         }
     }
 }
@@ -57,13 +60,21 @@ pub(super) struct Tile {
     pub(super) size: ModuleSize,
     pub(super) feeds: Feeds,
     pub(super) backlight: Option<Backlight>,
+    pub(super) expand: Option<Callback<(), ()>>,
 }
 
 impl Component for Tile {
     fn render(&self) -> impl IntoElement {
         let feeds = self.feeds;
         match (self.control, self.size) {
-            (Control::NowPlaying, size) => playing(feeds, size),
+            (Control::NowPlaying, size) => match self.expand.clone() {
+                Some(expand) => rect()
+                    .expanded()
+                    .on_press(move |_| expand.call(()))
+                    .child(playing(feeds, size))
+                    .into_element(),
+                None => playing(feeds, size),
+            },
             (Control::Display, ModuleSize::Wide) => match self.backlight.clone() {
                 Some(backlight) => DisplaySlider {
                     title: tr!("display"),
@@ -80,7 +91,22 @@ impl Component for Tile {
                     Look::off(Glyph::Symbol(Symbol::SpeakerWave)),
                 ),
             },
-            (control, size) => module(control, size, look(control, feeds, &self.backlight)),
+            (control, size) => {
+                let look = look(control, feeds, &self.backlight);
+                let look = match self.expand.clone() {
+                    Some(expand) if toggles_apart(control) => Look {
+                        expand: Some(expand),
+                        ..look
+                    },
+                    Some(expand) => Look {
+                        press: Some(expand),
+                        enabled: true,
+                        ..look
+                    },
+                    None => look,
+                };
+                module(control, size, look)
+            }
         }
     }
 }
@@ -138,6 +164,10 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
         },
         _ => Look::off(glyph(control)),
     }
+}
+
+pub(super) fn toggles_apart(control: Control) -> bool {
+    matches!(control, Control::Wifi | Control::Bluetooth | Control::Focus)
 }
 
 fn percent(level: f32) -> String {
@@ -256,6 +286,15 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
                 .clone()
                 .map(|value| text(value, CAPTION, menu.shortcut_color)),
         );
+    let toggle = |circle: Rect| match (&look.expand, look.press.clone()) {
+        (Some(_), Some(press)) if look.enabled => {
+            circle.on_press(move |event: Event<PressEventData>| {
+                event.stop_propagation();
+                press.call(())
+            })
+        }
+        _ => circle,
+    };
     let shown = match size {
         ModuleSize::Small => circle(&look.glyph, look.lit, false, CONTROL_CENTER_MODULE),
         ModuleSize::Medium | ModuleSize::Wide => tile_fill()
@@ -268,7 +307,12 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_LABEL_GAP)
-            .child(circle(&look.glyph, look.lit, true, CONTROL_CENTER_CIRCLE))
+            .child(toggle(circle(
+                &look.glyph,
+                look.lit,
+                true,
+                CONTROL_CENTER_CIRCLE,
+            )))
             .child(labels),
         ModuleSize::Large => tile_fill()
             .expanded()
@@ -277,7 +321,12 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
                 CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0,
             ))
             .content(Content::flex())
-            .child(circle(&look.glyph, look.lit, true, CONTROL_CENTER_CIRCLE))
+            .child(toggle(circle(
+                &look.glyph,
+                look.lit,
+                true,
+                CONTROL_CENTER_CIRCLE,
+            )))
             .child(rect().height(Size::flex(1.0)))
             .child(labels),
     };
@@ -288,7 +337,7 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
             true => 1.0,
             false => CONTROL_CENTER_DISABLED_OPACITY,
         });
-    match look.press.filter(|_| look.enabled) {
+    match look.expand.or(look.press).filter(|_| look.enabled) {
         Some(press) => shown.on_press(move |_| press.call(())).into_element(),
         None => shown.into_element(),
     }

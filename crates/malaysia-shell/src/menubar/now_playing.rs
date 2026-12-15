@@ -34,12 +34,25 @@ pub(super) struct NowPlaying {
 impl App for NowPlaying {
     fn render(&self) -> impl IntoElement {
         use_fitted(self.area, panel_size());
+        rect()
+            .expanded()
+            .on_global_key_down(closes_on_escape)
+            .child(Playback { live: self.live })
+    }
+}
+
+#[derive(PartialEq)]
+pub(super) struct Playback {
+    pub(super) live: Live<Playing>,
+}
+
+impl Component for Playback {
+    fn render(&self) -> impl IntoElement {
         let now = use_ticking_clock();
         let Feed::Ready(playing) = self.live.feed.read().clone() else {
             return rect()
                 .expanded()
                 .center()
-                .on_global_key_down(closes_on_escape)
                 .child(text(
                     tr!("not-playing"),
                     HEADLINE,
@@ -50,7 +63,6 @@ impl App for NowPlaying {
         let elapsed = playing.elapsed(*now.read());
         rect()
             .expanded()
-            .on_global_key_down(closes_on_escape)
             .padding(Gaps::new_all(NOW_PLAYING_PADDING))
             .direction(Direction::Horizontal)
             .content(Content::flex())
@@ -130,7 +142,10 @@ pub(super) fn transport(playing: &Playing, font: ctdesign::Font) -> Element {
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(label)
-            .on_press(move |_| mpris::control(&player, method))
+            .on_press(move |event: Event<PressEventData>| {
+                event.stop_propagation();
+                mpris::control(&player, method)
+            })
             .child(Image::system(symbol).font(font).color(ink))
             .into_element()
     };
