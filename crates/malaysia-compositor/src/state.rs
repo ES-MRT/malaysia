@@ -611,7 +611,12 @@ impl State {
                 .global_menu
                 .toplevel
                 .as_ref()
-                .is_some_and(|toplevel| self.window_for_surface(toplevel).is_some()),
+                .is_some_and(|toplevel| self.window_for_surface(toplevel).is_some())
+                || self
+                    .seat
+                    .get_keyboard()
+                    .and_then(|keyboard| keyboard.current_focus())
+                    .is_some_and(|focus| self.keeps_app_menu(&focus)),
             closing: &self.closing,
             minimized: &self.minimized,
             now,

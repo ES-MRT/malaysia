@@ -459,7 +459,7 @@ impl State {
         Some((start_data, window, location))
     }
 
-    fn keeps_app_menu(&self, focused: &WlSurface) -> bool {
+    pub fn keeps_app_menu(&self, focused: &WlSurface) -> bool {
         let window = self.window_for_surface(focused);
         if window.is_some_and(system_window) {
             return true;

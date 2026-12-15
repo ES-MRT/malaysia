@@ -428,7 +428,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   first, and their alert dims the screen and has no «Reopen windows when
   logging back in» (Malaysia restores no session), unlike macOS. About This
   Computer has no More Info… and no model year, and names an Apple core
-  only up to M2; Recent Items
+  only up to M2; its glass was checked nested over Sonoma, not on DRM; Recent Items
   shows apps opened before Malaysia started only once they open a window. A menu opened with Option held starts unswapped until
   the next Option event (BarrierKit). Fushi is not started again if it fails
   before it owns its name. Icons sent by name are ignored, nothing limits what
