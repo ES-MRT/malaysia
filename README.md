@@ -62,6 +62,11 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
   a sheet and animates in and out; a BarrierKit panel behaves as `NSPanel`.
 - **Minimize.** A minimized window goes into the Dock with the Genie effect.
+- **Window motion.** Zoom moves the frame along macOS 27's sine over
+  min(0.35, 0.24133 · ln(1 + d/100)) s, a tile along its overdamped spring
+  (ω0 45, ζ 1.38), and a closing window fades and shrinks to 98 %; the traffic
+  lights' glyphs fade out in about 160 ms and a pressed light relaxes in 132
+  ms, as AppKit's.
 - **Work area.** Windows open, zoom and tile inside the area the menu bar and
   the Dock leave free, as macOS's `visibleFrame`: a Dock shown at the bottom,
   left or right keeps its resting size (magnification does not count), an

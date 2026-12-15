@@ -8,7 +8,7 @@ use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::location;
 use crate::windows::window_grab::{WindowGrab, acked};
-use crate::workspaces::full_screen::is_full_screen;
+use crate::workspaces::full_screen::{Pace, is_full_screen, zoom_length};
 
 const MARGIN: i32 = ctdesign::WINDOW_TILE_MARGIN;
 
@@ -180,6 +180,7 @@ impl State {
     pub fn tile(&mut self, tile: Tile) {
         if let Some((window, frame)) = self.tiling_target() {
             self.tile_window(&window, frame, tile);
+            self.animate_frame(&window, frame, false);
         }
     }
 
@@ -210,6 +211,7 @@ impl State {
         if front.len() > 1 {
             for ((window, frame), tile) in front.iter().zip(tiles) {
                 self.tile_window(window, *frame, *tile);
+                self.animate_frame(window, *frame, false);
             }
         }
     }
@@ -231,8 +233,9 @@ impl State {
     }
 
     pub fn restore_tiled(&mut self) {
-        if let Some((window, _)) = self.tiling_target() {
+        if let Some((window, frame)) = self.tiling_target() {
             self.restore_window(&window);
+            self.animate_frame(&window, frame, false);
         }
     }
 
@@ -260,6 +263,25 @@ impl State {
         } else {
             self.tile_window(window, frame, Tile::Fill);
         }
+        self.animate_frame(window, frame, true);
+    }
+
+    pub fn animate_frame(&mut self, window: &Window, from: Rectangle<i32, Logical>, zoom: bool) {
+        let Some(to) = requested_frame(window)
+            .or_else(|| self.desktops[self.current_desktop].element_geometry(window))
+            .filter(|to| *to != from)
+        else {
+            return;
+        };
+        let pace = match zoom {
+            true => Pace::Zoom {
+                started: self.start_time.elapsed(),
+                length: zoom_length(from, to),
+            },
+            false => Pace::Tile,
+        };
+        let drawn = self.growth_from(window).unwrap_or(from.to_f64());
+        self.grow(window, Some(drawn), pace);
     }
 
     pub fn fit_to_work_area(&mut self) {

@@ -223,7 +223,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hidden_panels: Vec::new(),
         slide: None,
         swipe: None,
-        growth: None,
+        growth: Vec::new(),
         last_press: None,
         expansion: Expansion::default(),
         popups: PopupManager::default(),

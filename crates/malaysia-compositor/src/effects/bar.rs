@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use ctappearance::traffic::{ButtonVisual, TrafficInput, button_rect, rounded, visual};
 use ctdesign::{
-    ButtonKind, FocusPair, HAIRLINE, Rgba, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_MARGIN,
+    ButtonKind, FocusPair, HAIRLINE, Rgba, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_MARGIN, TRAFFIC_PRESS,
     TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
 };
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -18,6 +18,7 @@ use super::shaded::Shaded;
 use super::{Badge, Cut, Effects, Placement, material_area, pixels, placed};
 use crate::state::Element;
 use crate::windows::frame::Window;
+use crate::windows::title_bar::{LightsFade, lights_fade};
 use crate::workspaces::full_screen::is_full_screen;
 
 pub type Light = Shaded<18>;
@@ -49,7 +50,7 @@ struct Drawn {
     separator: Id,
     fill: Id,
     thumbnail: Id,
-    seen: Option<(TrafficInput, CommitCounter)>,
+    seen: Option<(TrafficInput, CommitCounter, LightsFade)>,
     commit: CommitCounter,
 }
 
@@ -206,6 +207,34 @@ impl Bar {
     }
 }
 
+fn fading(
+    visual: ButtonVisual,
+    hovered: ButtonVisual,
+    kind: ButtonKind,
+    fade: LightsFade,
+) -> ButtonVisual {
+    if !visual.lit {
+        return visual;
+    }
+    let glyph = visual.glyph.or_else(|| {
+        let glyph = hovered.glyph.filter(|_| fade.glyphs > 0.0)?;
+        Some(Rgba {
+            a: glyph.a * fade.glyphs,
+            ..glyph
+        })
+    });
+    let held = fade
+        .press
+        .filter(|(pressed, _)| *pressed == kind && visual.dodge == 0.0)
+        .map_or(0.0, |(_, held)| held);
+    ButtonVisual {
+        glyph,
+        scale: visual.scale + (TRAFFIC_PRESS.scale - 1.0) * held,
+        dodge: visual.dodge + TRAFFIC_PRESS.dodge * held,
+        ..visual
+    }
+}
+
 fn strip(window: &Window) -> Option<Rectangle<i32, Logical>> {
     let frame = window.geometry();
     let bar = window.bar();
@@ -247,19 +276,29 @@ impl Effects {
             .user_data()
             .get_or_insert(RefCell::<Drawn>::default)
             .borrow_mut();
-        let seen = Some((input, cut.commit));
+        let fade = lights_fade(window);
+        let seen = Some((input, cut.commit, fade));
         if drawn.seen != seen {
             drawn.seen = seen;
             drawn.commit.increment();
         }
         let point_size = scale * cut.expansion;
         let margin = f64::from(TRAFFIC_MARGIN);
+        let hovered = visual(
+            &look.lights,
+            TrafficInput {
+                group_hovered: true,
+                ..input
+            },
+        );
         for (index, visual) in visual(&look.lights, input).iter().enumerate() {
+            let kind = TITLEBAR.buttons.order[index].kind;
+            let visual = &fading(*visual, hovered[index], kind, fade);
             let (x, y, diameter) = button_rect(index);
             let side = pixels(diameter + 2.0 * margin, point_size);
             let corner = Point::from((x - margin, y - margin)).upscale(point_size);
             let area = Rectangle::new(bar.loc + corner.to_i32_round(), Size::from((side, side)));
-            let ink = match TITLEBAR.buttons.order[index].kind {
+            let ink = match kind {
                 ButtonKind::Maximize => &self.bar.zoom,
                 _ => &self.bar.close,
             };

@@ -7,35 +7,64 @@ use smithay::backend::renderer::element::{Element as _, Kind};
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::draw_render_elements;
 use smithay::backend::renderer::{Bind, Color32F, Frame, Offscreen, Renderer};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
-use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::effects::{Placement, round_edges};
+use crate::spring::spring;
 use crate::state::{Element, State};
 use crate::windows::frame::{Window, shown};
 use crate::windows::sheet::{eased, is_alert, settle_presenting, sheet_parent};
+use crate::workspaces::full_screen::is_full_screen;
+
+#[derive(Clone, Copy)]
+enum Dismissal {
+    Alert,
+    Sheet,
+    Window,
+}
 
 pub struct Closing {
     texture: TextureBuffer<GlesTexture>,
     area: Rectangle<i32, Logical>,
     centre: Point<i32, Physical>,
-    alert: bool,
+    dismissal: Dismissal,
     started: Duration,
+}
+
+fn window_left(elapsed: Duration) -> f32 {
+    let (left, _) = spring(
+        f64::from(ctdesign::WINDOW_CLOSE_OMEGA),
+        f64::from(ctdesign::WINDOW_CLOSE_DAMPING),
+        1.0,
+        0.0,
+        elapsed.as_secs_f64(),
+    );
+    left as f32
 }
 
 impl Closing {
     fn running(&self, now: Duration) -> bool {
-        let longest = match self.alert {
-            true => ctdesign::GLASS_ALERT_DISMISS_MS,
-            false => ctdesign::GLASS_SHEET_FADE_OUT_MS.max(ctdesign::GLASS_SHEET_SLIDE_OUT_MS),
+        let elapsed = now.saturating_sub(self.started);
+        let longest = match self.dismissal {
+            Dismissal::Alert => ctdesign::GLASS_ALERT_DISMISS_MS,
+            Dismissal::Sheet => {
+                ctdesign::GLASS_SHEET_FADE_OUT_MS.max(ctdesign::GLASS_SHEET_SLIDE_OUT_MS)
+            }
+            Dismissal::Window => return window_left(elapsed) * f32::from(u8::MAX) >= 0.5,
         };
-        now.saturating_sub(self.started).as_millis() < u128::from(longest)
+        elapsed.as_millis() < u128::from(longest)
     }
 
     pub fn element(&self, scale: f64, now: Duration) -> Element {
         let elapsed = now.saturating_sub(self.started);
-        let (opacity, lift, factor) = match self.alert {
-            true => {
+        let (opacity, lift, factor) = match self.dismissal {
+            Dismissal::Window => {
+                let left = window_left(elapsed);
+                let shrunk = ctdesign::WINDOW_CLOSE_SCALE;
+                (left, 0.0, shrunk + (1.0 - shrunk) * left)
+            }
+            Dismissal::Alert => {
                 let dismissed = eased(
                     elapsed,
                     ctdesign::GLASS_ALERT_DISMISS_MS,
@@ -44,7 +73,7 @@ impl Closing {
                 let factor = 1.0 + (ctdesign::GLASS_ALERT_START_SCALE - 1.0) * dismissed;
                 (1.0 - dismissed, 0.0, factor)
             }
-            false => {
+            Dismissal::Sheet => {
                 let faded = eased(
                     elapsed,
                     ctdesign::GLASS_SHEET_FADE_OUT_MS,
@@ -93,16 +122,21 @@ pub fn snapshot(
 }
 
 impl State {
-    pub fn capture_closing(&mut self, surface: &ToplevelSurface) {
-        if self.modal_motion_held() || !shown(surface.wl_surface()) {
+    pub fn capture_closing(&mut self, surface: &WlSurface) {
+        if self.modal_motion_held() || !shown(surface) {
             return;
         }
-        let Some(window) = self.window_for_surface(surface.wl_surface()).cloned() else {
+        let Some(window) = self.window_for_surface(surface).cloned() else {
             return;
         };
-        let geometry = self.desktops[self.current_desktop].element_geometry(&window);
-        let (Some(_), Some(geometry)) = (sheet_parent(&window), geometry) else {
+        let Some(geometry) = self.desktops[self.current_desktop].element_geometry(&window) else {
             return;
+        };
+        let dismissal = match sheet_parent(&window) {
+            Some(_) if is_alert(&window) => Dismissal::Alert,
+            Some(_) => Dismissal::Sheet,
+            None if window.panel().is_none() && !is_full_screen(&window) => Dismissal::Window,
+            None => return,
         };
         settle_presenting(&window);
         let Some((texture, area)) = self.picture(&window, geometry) else {
@@ -115,7 +149,7 @@ impl State {
             texture: TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None),
             area,
             centre: bounds.loc + bounds.size.downscale(2).to_point(),
-            alert: is_alert(&window),
+            dismissal,
             started: self.start_time.elapsed(),
         });
     }

@@ -23,8 +23,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ## Next
 
-1. The spring of a tile (measured: ω0 45, ζ 1.38, 240 ms), then pairs and
-   quarters, then restoring a tiled window when it is dragged away.
+1. Pairs and quarters, then restoring a tiled window when it is dragged away.
 2. Liquid Glass, in order:
    1. The shadow of a large glass, from the outer rim table; a large glass in
       a window that is not main, once `ctdesign` gives the inactive look its
@@ -104,7 +103,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Windows
 
-- Only sheets and alerts animate on close; other windows disappear at once.
+- A titled window fades and shrinks to 98 % on close; a panel and a
+  full-screen window disappear at once. A window opens with no motion: the two
+  macOS passes disagree on its 2 % scale.
 - Every window is cut to its window geometry, so a client's own shadow (GTK)
   is not shown. A rotated or flipped buffer is drawn square.
 - A window narrower or shorter than 3.5 times its corner gets Figma's shorter
@@ -124,7 +125,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - After a drag, the pointer focus and position are one motion behind until the
   next motion. A move started before a resize's last commit can leave the
   window displaced.
-- A tile is applied at once, with no spring, pairs or quarters by key; a
+- A tile and Zoom scale the window's picture between the two frames until the
+  client answers; there are no pairs or quarters by key; a
   tiled window dragged away keeps its tiled size. A tile sends only a size, no
   `tiled` or `maximized` state, and does not follow a display size change.
   `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.

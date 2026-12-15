@@ -1,3 +1,8 @@
+use std::cell::Cell;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use ctappearance::traffic::TrafficPointer;
 use ctdesign::ButtonKind;
 use smithay::backend::input::InputTime;
 use smithay::desktop::Space;
@@ -15,8 +20,10 @@ use smithay::wayland::shell::kde::decoration::{KdeDecorationHandler, KdeDecorati
 use smithay::wayland::shell::xdg::ToplevelSurface;
 use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 
+use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
 use crate::windows::frame::{BAR, KdeServerSide, Part, Window};
+use crate::windows::sheet::eased;
 use crate::windows::window_grab::Drag;
 use crate::workspaces::full_screen::{double_click, is_full_screen};
 
@@ -31,6 +38,86 @@ fn resize_icon(direction: Point<i32, Logical>) -> CursorIcon {
         (-1, 1) => CursorIcon::SwResize,
         (1, 1) => CursorIcon::SeResize,
         _ => CursorIcon::Default,
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct LightsFade {
+    pub glyphs: f32,
+    pub press: Option<(ButtonKind, f32)>,
+}
+
+#[derive(Default)]
+struct LightsMotion {
+    seen: Cell<TrafficPointer>,
+    left: Cell<Option<Duration>>,
+    released: Cell<Option<(ButtonKind, Duration, bool)>>,
+    drawn: Cell<LightsFade>,
+}
+
+pub fn lights_fade(window: &Window) -> LightsFade {
+    window
+        .user_data()
+        .get::<LightsMotion>()
+        .map_or_else(LightsFade::default, |motion| motion.drawn.get())
+}
+
+fn glyphs_left(elapsed: Duration) -> f32 {
+    let (left, _) = spring(
+        f64::from(ctdesign::TRAFFIC_LEAVE_OMEGA),
+        f64::from(ctdesign::TRAFFIC_LEAVE_DAMPING),
+        1.0,
+        0.0,
+        elapsed.as_secs_f64(),
+    );
+    left as f32
+}
+
+fn press_left(elapsed: Duration, outside: bool) -> Option<f32> {
+    let (milliseconds, curve) = match outside {
+        true => (
+            ctdesign::TRAFFIC_RELEASE_OUTSIDE_MS,
+            ctdesign::TRAFFIC_RELEASE_OUTSIDE_CURVE,
+        ),
+        false => (ctdesign::TRAFFIC_RELAX_MS, ctdesign::TRAFFIC_RELAX_CURVE),
+    };
+    (elapsed.as_millis() < u128::from(milliseconds))
+        .then(|| (1.0 - eased(elapsed, milliseconds, curve)).max(0.0))
+}
+
+fn advance(motion: &LightsMotion, pointer: TrafficPointer, now: Duration) -> LightsFade {
+    let before = motion.seen.replace(pointer);
+    if before.hovered() && !pointer.hovered() {
+        motion.left.set(Some(now));
+    }
+    if let (Some(kind), None) = (before.pressed_visual(), pointer.pressed_visual()) {
+        motion
+            .released
+            .set(Some((kind, now, pointer.armed().is_some())));
+    }
+    if pointer.hovered() || REDUCED_MOTION.load(Ordering::Relaxed) {
+        motion.left.set(None);
+    }
+    if pointer.pressed_visual().is_some() || REDUCED_MOTION.load(Ordering::Relaxed) {
+        motion.released.set(None);
+    }
+    let glyphs = motion
+        .left
+        .get()
+        .map(|left| glyphs_left(now.saturating_sub(left)))
+        .filter(|glyphs| glyphs * f32::from(u8::MAX) >= 0.5);
+    if glyphs.is_none() {
+        motion.left.set(None);
+    }
+    let press = motion.released.get().and_then(|(kind, released, outside)| {
+        press_left(now.saturating_sub(released), outside).map(|left| (kind, left))
+    });
+    if press.is_none() {
+        motion.released.set(None);
+    }
+    LightsFade {
+        glyphs: glyphs.unwrap_or(0.0),
+        press,
     }
 }
 
@@ -135,6 +222,17 @@ impl State {
             };
             self.grab_window(window.clone(), drag, button, serial);
         }
+    }
+
+    pub fn advance_lights(&mut self, now: Duration) {
+        let mut moving = false;
+        for window in self.desktops.iter().flat_map(Space::elements) {
+            let motion = window.user_data().get_or_insert(LightsMotion::default);
+            let fade = advance(motion, window.lights().get(), now);
+            motion.drawn.set(fade);
+            moving |= fade != LightsFade::default();
+        }
+        self.needs_redraw |= moving;
     }
 
     pub fn release_lights(&mut self) {

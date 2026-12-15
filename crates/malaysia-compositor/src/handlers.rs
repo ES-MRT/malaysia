@@ -68,6 +68,19 @@ impl CompositorHandler for State {
 
     fn new_surface(&mut self, surface: &WlSurface) {
         add_pre_commit_hook::<Self, _>(surface, |state, _, surface| {
+            let unmapping = with_states(surface, |states| {
+                matches!(
+                    states
+                        .cached_state
+                        .get::<SurfaceAttributes>()
+                        .pending()
+                        .buffer,
+                    Some(BufferAssignment::Removed)
+                )
+            });
+            if unmapping {
+                state.capture_closing(surface);
+            }
             let dmabuf = with_states(surface, |states| {
                 match states
                     .cached_state
@@ -218,7 +231,7 @@ impl XdgShellHandler for State {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.toplevels_changed = true;
-        self.capture_closing(&surface);
+        self.capture_closing(surface.wl_surface());
         self.needs_redraw = true;
         self.forget_full_screen(&surface);
         self.forget_expansion_app(&surface);
@@ -265,7 +278,11 @@ impl XdgShellHandler for State {
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
         if let Some(window) = self.window_for_surface(surface.wl_surface()).cloned() {
+            let frame = self.tiling_frame(&window);
             self.restore_window(&window);
+            if let Some(frame) = frame {
+                self.animate_frame(&window, frame, true);
+            }
         }
     }
 

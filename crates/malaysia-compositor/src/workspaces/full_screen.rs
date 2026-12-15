@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
@@ -7,7 +8,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::Sta
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use crate::spring::Spring;
+use crate::spring::{REDUCED_MOTION, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::placed;
@@ -27,10 +28,38 @@ const TILED: [ToplevelState; 4] = [
     ToplevelState::TiledBottom,
 ];
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pace {
+    FullScreen,
+    Tile,
+    Zoom { started: Duration, length: Duration },
+}
+
 pub struct Growth {
     pub window: Window,
     from: Rectangle<f64, Logical>,
     pub progress: Spring,
+    pub pace: Pace,
+}
+
+fn sine(progress: f64) -> f64 {
+    (1.0 - (std::f64::consts::PI * progress).cos()) / 2.0
+}
+
+pub fn zoom_length(from: Rectangle<i32, Logical>, to: Rectangle<i32, Logical>) -> Duration {
+    let travel = [
+        to.loc.x - from.loc.x,
+        to.loc.y - from.loc.y,
+        to.size.w - from.size.w,
+        to.size.h - from.size.h,
+    ]
+    .into_iter()
+    .map(i32::unsigned_abs)
+    .max()
+    .unwrap_or(0) as f32;
+    let seconds =
+        ctdesign::WINDOW_ZOOM_SECONDS_PER_LOG * (travel / ctdesign::WINDOW_ZOOM_LOG_STEP).ln_1p();
+    Duration::from_secs_f32(seconds.min(ctdesign::WINDOW_ZOOM_LONGEST_S))
 }
 
 impl Growth {
@@ -533,10 +562,10 @@ impl State {
         }
     }
 
-    fn growth_from(&self, window: &Window) -> Option<Rectangle<f64, Logical>> {
+    pub fn growth_from(&self, window: &Window) -> Option<Rectangle<f64, Logical>> {
         self.growth
-            .as_ref()
-            .filter(|growth| growth.window == *window)
+            .iter()
+            .find(|growth| growth.window == *window)
             .zip(
                 self.desktops
                     .iter()
@@ -545,37 +574,62 @@ impl State {
             .map(|(growth, geometry)| growth.drawn(geometry.to_f64()))
     }
 
-    fn grow(&mut self, window: &Window, from: Option<Rectangle<f64, Logical>>) {
+    pub fn grow(&mut self, window: &Window, from: Option<Rectangle<f64, Logical>>, pace: Pace) {
         if let Some(from) = from
             && self.expansion.progress.value <= 0.0
             && self.desktops[self.current_desktop]
                 .element_location(window)
                 .is_some()
         {
-            self.growth = Some(Growth {
+            self.growth.retain(|growth| growth.window != *window);
+            self.growth.push(Growth {
                 window: window.clone(),
                 from,
                 progress: Spring::new(0.0, 0.0, self.start_time.elapsed()),
+                pace,
             });
         }
     }
 
     pub fn advance_growth(&mut self, now: Duration) {
-        let Some(growth) = &mut self.growth else {
-            return;
-        };
         let longest_side = f64::from(
             self.output
                 .current_mode()
                 .map_or(0, |mode| mode.size.w.max(mode.size.h)),
         );
-        self.needs_redraw |= growth
-            .progress
-            .advance(OMEGA, DAMPING, 1.0, now, longest_side)
-            == Some(true);
-        if !growth.progress.moving() && self.slide.is_none() {
-            self.growth = None;
+        for growth in &mut self.growth {
+            let moving = match growth.pace {
+                Pace::Zoom { started, length } => {
+                    let elapsed = now.saturating_sub(started);
+                    let done = elapsed >= length || REDUCED_MOTION.load(Ordering::Relaxed);
+                    growth.progress.value = match done {
+                        true => 1.0,
+                        false => sine(elapsed.as_secs_f64() / length.as_secs_f64()),
+                    };
+                    if done {
+                        growth.progress.motion = None;
+                    }
+                    !done
+                }
+                Pace::Tile => {
+                    let (omega, damping) = (ctdesign::TILE_OMEGA, ctdesign::TILE_DAMPING);
+                    growth
+                        .progress
+                        .advance(omega.into(), damping.into(), 1.0, now, longest_side)
+                        == Some(true)
+                }
+                Pace::FullScreen => {
+                    growth
+                        .progress
+                        .advance(OMEGA, DAMPING, 1.0, now, longest_side)
+                        == Some(true)
+                }
+            };
+            self.needs_redraw |= moving;
         }
+        let sliding = self.slide.is_some();
+        self.growth
+            .retain(|growth| growth.progress.moving() || sliding);
     }
 
     fn enter_full_screen(&mut self, window: &Window, own: usize) {
@@ -596,7 +650,7 @@ impl State {
             .filter(|at| *at <= self.desktops.len())
             .unwrap_or(own + 1);
         self.open_space(std::slice::from_ref(window), own, index);
-        self.grow(window, from);
+        self.grow(window, from, Pace::FullScreen);
     }
 
     fn join_split(&mut self, window: &Window, own: usize) {
@@ -801,12 +855,12 @@ impl State {
         if was_current && self.current_desktop + 1 == own {
             self.slide = Some(Slide::new(row, now, None, Some(own)));
         }
-        self.grow(window, from);
+        self.grow(window, from, Pace::FullScreen);
     }
 
     pub fn forget_full_screen(&mut self, toplevel: &ToplevelSurface) {
         self.growth
-            .take_if(|growth| growth.window.toplevel() == Some(toplevel));
+            .retain(|growth| growth.window.toplevel() != Some(toplevel));
         let Some((index, window)) = self.desktops.iter().enumerate().find_map(|(index, entry)| {
             entry
                 .elements()

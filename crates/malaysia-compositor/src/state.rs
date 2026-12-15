@@ -54,7 +54,7 @@ use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, st
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
-    Growth, cover, desktop_number, divider, full_screen_window, is_full_screen, roundness,
+    Growth, Pace, cover, desktop_number, divider, full_screen_window, is_full_screen, roundness,
     split_windows,
 };
 use crate::workspaces::swipe::Swipe;
@@ -84,7 +84,7 @@ pub struct Row<'a> {
     pub desktops: &'a [Space<Window>],
     pub current: usize,
     pub slide: Option<&'a Slide>,
-    pub growth: Option<&'a Growth>,
+    pub growth: &'a [Growth],
     pub expansion: &'a Expansion,
     pub pointer: Point<f64, Logical>,
     pub layers: &'a LayerMap,
@@ -235,8 +235,9 @@ pub fn elements(
             if Some(window) == lifted || !of_app(window, expansion.app.as_ref()) {
                 continue;
             }
-            let grown = growth.filter(|growth| growth.window == *window);
-            let x = if Some(window) == carried || grown.is_some() {
+            let grown = growth.iter().find(|growth| growth.window == *window);
+            let full_screen_growth = grown.filter(|growth| growth.pace == Pace::FullScreen);
+            let x = if Some(window) == carried || full_screen_growth.is_some() {
                 0
             } else {
                 strip_x
@@ -272,7 +273,7 @@ pub fn elements(
                     },
                     roundness: roundness(
                         is_full_screen(window),
-                        grown.map(|growth| growth.progress.value),
+                        full_screen_growth.map(|growth| growth.progress.value),
                     ),
                 },
                 scale,
@@ -536,7 +537,7 @@ pub struct State {
     pub hidden_panels: Vec<(Window, usize, Point<i32, Logical>)>,
     pub slide: Option<Slide>,
     pub swipe: Option<Swipe>,
-    pub growth: Option<Growth>,
+    pub growth: Vec<Growth>,
     pub last_press: Option<(InputTime, Point<f64, Logical>)>,
     pub expansion: Expansion,
     pub popups: PopupManager,
@@ -594,6 +595,7 @@ impl State {
         self.advance_popovers(now);
         self.advance_panels(now);
         self.advance_closing(now);
+        self.advance_lights(now);
         self.advance_minimized(now);
         self.tint_windows(now);
         let pointer = self.seat.get_pointer().unwrap().current_location();
@@ -602,7 +604,7 @@ impl State {
             desktops: &self.desktops,
             current: self.current_desktop,
             slide: self.slide.as_ref(),
-            growth: self.growth.as_ref(),
+            growth: &self.growth,
             expansion: &self.expansion,
             pointer,
             layers: &layers,

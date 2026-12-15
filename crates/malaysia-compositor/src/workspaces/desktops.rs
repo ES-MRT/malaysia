@@ -348,7 +348,7 @@ impl State {
             carried.as_ref().map(|(window, _)| window.clone()),
             None,
         ));
-        self.growth = None;
+        self.growth.clear();
         match &carried {
             Some((window, _)) => self.desktops[self.current_desktop].unmap_elem(window),
             None => pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time),

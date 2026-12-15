@@ -9,11 +9,11 @@ license = "MIT"
 
 [workspace.dependencies]
 smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
-ctdesign = { git = "https://github.com/HBlanqueto/barrierkit", rev = "09a00cc825cedb0c672dd25a049f3c132d89c5ba", default-features = false }
-ctappearance = { git = "https://github.com/HBlanqueto/barrierkit", rev = "09a00cc825cedb0c672dd25a049f3c132d89c5ba", default-features = false }
-bk = { git = "https://github.com/HBlanqueto/barrierkit", rev = "09a00cc825cedb0c672dd25a049f3c132d89c5ba", default-features = false, features = ["a11y", "shell"] }
-simple = { git = "https://github.com/HBlanqueto/barrierkit", rev = "09a00cc825cedb0c672dd25a049f3c132d89c5ba", default-features = false, features = ["pdf"] }
-limitless = { git = "https://github.com/HBlanqueto/barrierkit", rev = "09a00cc825cedb0c672dd25a049f3c132d89c5ba", default-features = false, features = ["client", "server"] }
+ctdesign = { git = "https://github.com/HBlanqueto/barrierkit", rev = "0892736d2092a5aa282a9485250e470582f4f81b", default-features = false }
+ctappearance = { git = "https://github.com/HBlanqueto/barrierkit", rev = "0892736d2092a5aa282a9485250e470582f4f81b", default-features = false }
+bk = { git = "https://github.com/HBlanqueto/barrierkit", rev = "0892736d2092a5aa282a9485250e470582f4f81b", default-features = false, features = ["a11y", "shell"] }
+simple = { git = "https://github.com/HBlanqueto/barrierkit", rev = "0892736d2092a5aa282a9485250e470582f4f81b", default-features = false, features = ["pdf"] }
+limitless = { git = "https://github.com/HBlanqueto/barrierkit", rev = "0892736d2092a5aa282a9485250e470582f4f81b", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }
 cursetools = { path = "crates/cursetools" }
