@@ -31,6 +31,7 @@ const PILE_SHARE: f32 = 0.86;
 const FAN_ITEMS: usize = 10;
 const FAN_TILE: f32 = 64.0;
 const FAN_ICON: f32 = 56.0;
+const FAN_ARROW_SHARE: f32 = 0.72;
 const FAN_ROW: f32 = 64.0;
 const FAN_ARC_RADIUS: f32 = 3700.0;
 const FAN_ARC_ROWS_BELOW: f32 = 1.5;
@@ -518,7 +519,7 @@ impl App for Content {
         let shown: Element = match &self.look {
             Look::Name(name) => text(name.clone(), BODY, ink).into(),
             Look::OpenFolder => Image::system(Symbol::ArrowshapeTurnUpRightFill)
-                .size(FAN_ICON * 0.45)
+                .size(FAN_ICON * FAN_ARROW_SHARE)
                 .color(ink)
                 .into(),
             Look::Grid(opened) => {
