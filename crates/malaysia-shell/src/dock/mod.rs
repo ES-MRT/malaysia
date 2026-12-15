@@ -1142,7 +1142,27 @@ impl Component for Tile {
         let item = self.item.clone();
         let icon = use_hook({
             let item = item.clone();
-            move || Rc::new(icon_of(&item))
+            move || Rc::new(icon_of(&item).map(Image::contents_of_file))
+        });
+        let trash = use_hook({
+            let item = item.clone();
+            move || {
+                Rc::new(match item {
+                    Item::Trash => ["user-trash", "user-trash-full"]
+                        .map(|name| themed_icon(name).map(Image::contents_of_file)),
+                    _ => [None, None],
+                })
+            }
+        });
+        let app_name = use_hook({
+            let item = item.clone();
+            move || {
+                Rc::new(
+                    matches!(item, Item::App(_))
+                        .then(|| label_of(&item))
+                        .flatten(),
+                )
+            }
         });
         let full = use_state(|| trash_directory().as_deref().is_some_and(has_items));
         let pile = use_state(Vec::<Bytes>::new);
@@ -1214,8 +1234,8 @@ impl Component for Tile {
             {
                 stack::pile(&pile.read(), self.size)
             }
-            (Item::Folder(_), Some(icon)) => Image::contents_of_file(icon).size(self.size).into(),
-            (Item::Trash, _) => trash_icon(*full.read(), self.size),
+            (Item::Folder(_), Some(icon)) => icon.clone().size(self.size).into(),
+            (Item::Trash, _) => trash_icon(&trash[usize::from(*full.read())], self.size),
             (Item::Minimized(_), icon) => rect()
                 .width(Size::px(self.size))
                 .height(Size::px(self.size))
@@ -1227,20 +1247,21 @@ impl Component for Tile {
                                 .left(self.size - badge)
                                 .top(self.size - badge),
                         )
-                        .child(Image::contents_of_file(icon).size(badge).app_icon())
+                        .child(icon.size(badge).app_icon())
                 }))
                 .into(),
-            (_, Some(icon)) => Image::contents_of_file(icon)
-                .size(self.size)
-                .app_icon()
-                .into(),
+            (_, Some(icon)) => icon.clone().size(self.size).app_icon().into(),
             (Item::Folder(_), None) => Image::system(Symbol::Folder).size(self.size / 2.0).into(),
             (_, None) => Image::system(Symbol::QuestionMark)
                 .size(self.size / 2.0)
                 .into(),
         };
         let mut area = use_state(torin::prelude::Area::default);
-        let name = label_of(&item).unwrap_or_default();
+        let name = app_name
+            .as_ref()
+            .clone()
+            .or_else(|| label_of(&item))
+            .unwrap_or_default();
         let (toplevels, seat) = (self.toplevels, self.strip.seat.clone());
         let (settings, bounces, mut drag, menu_open) =
             (self.settings, self.bounces, self.drag, self.menu_open);
@@ -1349,9 +1370,9 @@ fn icon_of(item: &Item) -> Option<PathBuf> {
     }
 }
 
-fn trash_icon(full: bool, size: f32) -> Element {
-    match themed_icon(["user-trash", "user-trash-full"][usize::from(full)]) {
-        Some(path) => Image::contents_of_file(path).size(size).into(),
+fn trash_icon(image: &Option<Image>, size: f32) -> Element {
+    match image {
+        Some(image) => image.clone().size(size).into(),
         None => Image::system(Symbol::Trash)
             .size(size / 2.0)
             .color(resolved().shell.text)
