@@ -183,7 +183,8 @@ pub fn push_shell(
     shell: ShellShown,
     scale: f64,
     frame: &mut Vec<Element>,
-) {
+) -> Option<usize> {
+    let mut under_dock = None;
     for (surface, alpha) in shown(layers, expansion, shell) {
         let Some(drawn_at) = drawn_at(surface, layers, shell) else {
             continue;
@@ -199,6 +200,9 @@ pub fn push_shell(
             Kind::Unspecified,
         );
         frame.extend(effects.blur_fading_spotlight(renderer, surface, drawn, scale));
+        if is_dock(surface) {
+            under_dock = Some(frame.len());
+        }
         effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {
@@ -212,6 +216,7 @@ pub fn push_shell(
             frame,
         );
     }
+    under_dock
 }
 
 impl State {

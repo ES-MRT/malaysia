@@ -123,12 +123,17 @@ pub fn elements(
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
     let scale = output.current_scale().fractional_scale();
-    if let Some(screen) = desktops[current].output_geometry(output) {
-        frame.extend(minimized.iter().filter_map(|minimized| {
-            minimized.element(&effects.genie, layers, shell_shown, screen, scale, now)
-        }));
-    }
-    push_shell(
+    let screen = desktops[current].output_geometry(output);
+    let pictures = |moving: bool| {
+        minimized
+            .iter()
+            .filter(move |minimized| minimized.moving(now) == moving)
+            .filter_map(move |minimized| {
+                minimized.element(&effects.genie, layers, shell_shown, screen?, scale, now)
+            })
+    };
+    frame.extend(pictures(true));
+    let under_dock = push_shell(
         renderer,
         effects,
         layers,
@@ -137,6 +142,9 @@ pub fn elements(
         scale,
         frame,
     );
+    if let Some(at) = under_dock {
+        frame.splice(at..at, pictures(false));
+    }
     frame.extend(closing.iter().map(|closing| closing.element(scale, now)));
     let width = output.current_mode().map_or(0, |mode| mode.size.w);
     let height = output.current_mode().map_or(0, |mode| mode.size.h);

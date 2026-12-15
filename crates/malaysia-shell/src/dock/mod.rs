@@ -489,15 +489,6 @@ impl App for Dock {
             );
             rest
         };
-        set_minimize_targets(
-            items.iter().zip(&rest_placed),
-            &metrics,
-            &frame,
-            &toplevels,
-            &self.strip,
-            &current,
-            slide,
-        );
 
         let resolved = resolved();
         let palette = resolved.shell;
@@ -510,6 +501,14 @@ impl App for Dock {
             .as_ref()
             .is_some_and(|drag| off_dock(drag, &metrics));
         let order = reordered(&items, &rest_placed, dragged.as_ref(), off);
+        set_minimize_targets(
+            order.iter().copied().zip(&placed),
+            &frame,
+            &toplevels,
+            &self.strip,
+            &current,
+            EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot,
+        );
         let hovered = pointer_main
             .and_then(|main| slot_at(&placed, main))
             .or(focused.read().filter(|at| *at < items.len()));
@@ -963,21 +962,14 @@ fn kept_after_drop(
 
 fn set_minimize_targets<'a>(
     slots: impl Iterator<Item = (&'a Item, &'a Placed)>,
-    metrics: &Metrics,
     frame: &Frame,
     toplevels: &[Toplevel],
     strip: &StripHandle,
     settings: &Settings,
-    slide: f32,
+    base: f32,
 ) {
-    let base = EDGE_GAP + slide + (metrics.thickness - metrics.icon) / 2.0;
     for (item, at) in slots {
-        let rect = whole(frame.place(
-            at.center() - metrics.icon / 2.0,
-            base,
-            metrics.icon,
-            metrics.icon,
-        ));
+        let rect = whole(frame.place(at.center() - at.size / 2.0, base, at.size, at.size));
         match item {
             Item::Minimized(toplevel) => toplevel.set_slot(&strip.surface, rect),
             Item::App(id) if settings.minimize_to_application => toplevels

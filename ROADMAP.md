@@ -696,7 +696,7 @@ scale, on a rotated output, or in the NixOS machine check.
   plus-darker and plus-lighter blend, and a badge was not seen on screen. The
   magnified Dock keeping the icon under the pointer in place was seen with
   the pointer, not with Ctrl+F3's keyboard focus.
-- Dock (steps 68, 80, 86): light, more apps than fit the width, an `Exec`
+- Dock (steps 68, 80, 86): a minimized window's picture in the magnified Dock on DRM (seen nested only), light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
 - Dock menus and labels: a menu's tail and its gap are measured on one 1×
   macOS 27 capture with the Dock at the bottom; a Left Dock was seen in the
