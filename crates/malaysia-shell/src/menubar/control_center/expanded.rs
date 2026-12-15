@@ -75,6 +75,10 @@ impl Expanded {
         self.target.set(Some(control));
     }
 
+    pub(super) fn opened(self) -> bool {
+        self.target.read().is_some()
+    }
+
     pub(super) fn escape(mut self, event: Event<KeyboardEventData>) {
         match self.target.peek().is_some() && event.key == Key::Named(NamedKey::Escape) {
             true => self.target.set(None),
@@ -98,6 +102,7 @@ impl Expanded {
         grid_size: (f32, f32),
         placed: &Placed,
         backlight: &Option<Backlight>,
+        measure: impl FnMut(Event<SizedEventData>) + 'static,
     ) -> ((f32, f32), Element) {
         let progress = use_animated(
             f32::from(u8::from(self.target.read().is_some())),
@@ -148,6 +153,7 @@ impl Expanded {
             .width(Size::px(between(from.2, width)))
             .height(Size::px(between(from.3, height)))
             .overflow(Overflow::Clip)
+            .on_sized(measure)
             .opacity(progress)
             .on_press(|event: Event<PressEventData>| event.stop_propagation())
             .child(

@@ -22,7 +22,9 @@ use super::catalog::Control;
 use super::expanded::Expanded;
 use super::grid::{self, COLUMNS, Cell, SPARE_ROWS};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, Placed, grid_height, panel_width, pitch, scheme, span};
+use super::{
+    Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, panel_width, pitch, scheme, span,
+};
 use crate::localize::tr;
 
 type Item = (Control, ModuleSize);
@@ -503,6 +505,10 @@ impl Component for Slot {
         let width = use_animated(span(columns as f32), reflow());
         let height = use_animated(span(rows as f32), reflow());
         let badges = use_animated_opacity(f32::from(u8::from(self.editing)), fade());
+        let glasses = use_consume::<Glasses>();
+        let key = self.tile.control as u64;
+        use_provide_context(|| OnGlass);
+        use_drop(move || glasses.place(key, None));
         let mut corner_hovered = use_state(|| false);
         let (edit, control) = (self.edit, self.tile.control);
         let radius = match self.tile.size {
@@ -539,6 +545,7 @@ impl Component for Slot {
             .width(Size::px(width))
             .height(Size::px(height))
             .corner_radius(radius)
+            .on_sized(glasses.measure(key))
             .on_secondary_down(move |event: Event<PressEventData>| {
                 if let PressEventData::Mouse(mouse) = event.data() {
                     let at = mouse.global_location;

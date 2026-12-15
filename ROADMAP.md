@@ -413,11 +413,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   1×1 glyph beside Dark Mode is taken as Automatically Hide and Show the Dock,
   not checked on the Mac. Edit mode has no menu bar "+" for extra Control
   Center pages; a drop lands at the next place in reading order, not on the
-  exact free cell; the gallery has no separate material and its sidebar icons
+  exact free cell; the gallery is a solid surface (the menu color under Control
+  Center's tint), not a separate blurred window, and its sidebar icons
   are 20 points, not 28; the edit animations' timings are not measured on the
   Mac. The expanded view grows from the module's place without the privacy
-  pill's offset. Its panel is the menu material under Control Center's own
-  tint and corner, and its light colors are not measured. Now
+  pill's offset. With transparency on, the panel has no plate: each module,
+  pill and expanded card is its own regular Liquid Glass, one corner of 32 for
+  all and at most 16 of them; under Reduce Transparency it is the menu
+  material under Control Center's own tint and corner. Its light colors and
+  the dark glass over bright wallpapers are not measured against the Mac. Now
   Playing takes the menu's material and corner. A tray item that does not fit
   is hidden, with no way to reach it. Moving along the bar switches between
   status items only, not app menus.

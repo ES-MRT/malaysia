@@ -6,12 +6,15 @@ mod gallery;
 mod grid;
 mod tiles;
 
+use std::cell::RefCell;
 use std::os::fd::AsFd;
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
 use bk::animation::use_animated;
 use bk::level::LevelSlider;
+use bk::platform::PopupHandle;
 use bk::style::text;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
@@ -186,6 +189,79 @@ fn scheme(light: Rgba, dark: Rgba) -> Rgba {
     resolved().scheme.pick([light, dark, dark])
 }
 
+const PILL: u64 = u64::MAX;
+const PRIVACY: u64 = u64::MAX - 1;
+const CARD: u64 = u64::MAX - 2;
+
+pub(super) fn glass_shown() -> bool {
+    let resolved = resolved();
+    !(resolved.reduce_transparency || resolved.contrast)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct OnGlass;
+
+pub(super) fn module_fill() -> Rgba {
+    match try_consume_context::<OnGlass>().is_some() && glass_shown() {
+        true => Rgba::TRANSPARENT,
+        false => scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+    }
+}
+
+fn pill_fill() -> Rgba {
+    match glass_shown() {
+        true => Rgba::TRANSPARENT,
+        false => scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Glasses(State<Vec<(u64, Area)>>);
+
+impl Glasses {
+    pub(super) fn measure(self, key: u64) -> impl FnMut(Event<SizedEventData>) {
+        move |event: Event<SizedEventData>| self.place(key, Some(event.area))
+    }
+
+    pub(super) fn place(mut self, key: u64, area: Option<Area>) {
+        let placed = self
+            .0
+            .peek()
+            .iter()
+            .find(|(kept, _)| *kept == key)
+            .map(|(_, area)| *area);
+        if placed != area {
+            let mut list = self.0.write();
+            list.retain(|(kept, _)| *kept != key);
+            list.extend(area.map(|area| (key, area)));
+        }
+    }
+
+    fn rects(self, live: impl Fn(u64) -> bool) -> Vec<(i32, i32, i32, i32)> {
+        self.0
+            .read()
+            .iter()
+            .filter(|(key, _)| live(*key))
+            .map(|(_, area)| {
+                (
+                    area.min_x().round() as i32,
+                    area.min_y().round() as i32,
+                    area.width().round() as i32,
+                    area.height().round() as i32,
+                )
+            })
+            .collect()
+    }
+}
+
+fn use_glass_effect(rects: Vec<(i32, i32, i32, i32)>) {
+    let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
+    if *sent.borrow() != rects {
+        PopupHandle::get().glass_effect((CONTROL_CENTER_MODULE / 2.0) as u32, rects.clone());
+        *sent.borrow_mut() = rects;
+    }
+}
+
 struct Placed {
     modules: Vec<(Control, ModuleSize)>,
     cells: Vec<Cell>,
@@ -249,6 +325,8 @@ impl App for ControlCenter {
         let expanded = expanded::use_expanded(self.feeds);
         let recording = recording(self.feeds);
         let recorded = recording.is_some();
+        let list = use_state(Vec::new);
+        let glasses = use_provide_context(|| Glasses(list));
         let mut editing = use_state(|| false);
         let edit = edit::use_edit(layout, editing);
         let is_editing = *editing.read();
@@ -259,10 +337,8 @@ impl App for ControlCenter {
                 .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
                 .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_LABEL_GAP * 2.0))
                 .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
-                .background(color(scheme(
-                    CONTROL_CENTER_MODULE_LIGHT,
-                    CONTROL_CENTER_MODULE_DARK,
-                )))
+                .background(color(pill_fill()))
+                .on_sized(glasses.measure(PILL))
                 .center()
                 .a11y_role(AccessibilityRole::Button)
                 .a11y_alt(tr!("cc-edit-controls"))
@@ -271,7 +347,7 @@ impl App for ControlCenter {
         });
         let column = rect()
             .width(Size::fill())
-            .maybe_child(recording.map(privacy_band))
+            .maybe_child(recording.map(|apps| privacy_band(apps, glasses)))
             .child(edit::Grid {
                 edit,
                 feeds: self.feeds,
@@ -292,6 +368,7 @@ impl App for ControlCenter {
             panel_size(&layout.read(), recorded),
             &placed,
             &self.backlight,
+            glasses.measure(CARD),
         );
         let target = match is_editing {
             true => {
@@ -312,13 +389,26 @@ impl App for ControlCenter {
             feeds: self.feeds,
             backlight: self.backlight.clone(),
         });
+        let glass = glass_shown();
+        let opened = expanded.opened();
+        use_glass_effect(match glass {
+            true => glasses.rects(|key| match key {
+                PILL => !is_editing && !opened,
+                PRIVACY => recorded && !opened,
+                CARD => opened,
+                _ => !opened,
+            }),
+            false => Vec::new(),
+        });
         rect()
             .expanded()
             .corner_radius(CORNER_CONTROL_CENTER.fitted)
-            .background(color(scheme(
-                CONTROL_CENTER_TINT_LIGHT,
-                CONTROL_CENTER_TINT_DARK,
-            )))
+            .maybe(!glass, |panel| {
+                panel.background(color(scheme(
+                    CONTROL_CENTER_TINT_LIGHT,
+                    CONTROL_CENTER_TINT_DARK,
+                )))
+            })
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 match *editing.peek() && event.key == Key::Named(NamedKey::Escape) {
                     true => edit.leave(),
@@ -339,7 +429,7 @@ impl App for ControlCenter {
     }
 }
 
-fn privacy_band(apps: String) -> Rect {
+fn privacy_band(apps: String, glasses: Glasses) -> Rect {
     let menu = over_glass(resolved().menu);
     let side = CONTROL_CENTER_PILL_HEIGHT - CONTROL_CENTER_LABEL_GAP;
     let microphone = rect()
@@ -358,10 +448,8 @@ fn privacy_band(apps: String) -> Rect {
             CONTROL_CENTER_LABEL_GAP / 2.0,
         ))
         .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
-        .background(color(scheme(
-            CONTROL_CENTER_MODULE_LIGHT,
-            CONTROL_CENTER_MODULE_DARK,
-        )))
+        .background(color(pill_fill()))
+        .on_sized(glasses.measure(PRIVACY))
         .direction(Direction::Horizontal)
         .cross_align(Alignment::Center)
         .spacing(CONTROL_CENTER_LABEL_GAP)
@@ -448,10 +536,7 @@ fn slider_module(
     });
     rect()
         .expanded()
-        .background(color(scheme(
-            CONTROL_CENTER_MODULE_LIGHT,
-            CONTROL_CENTER_MODULE_DARK,
-        )))
+        .background(color(module_fill()))
         .content(Content::flex())
         .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
         .padding(Gaps::new_symmetric(

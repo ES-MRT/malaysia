@@ -936,7 +936,10 @@ impl Effects {
         let width = pixels(f64::from(ctdesign::FRAME_LINE_WIDTH), scale);
         with_states(popup.wl_surface(), |states| {
             let effect = effects::committed(states);
-            let tooltip = effect.kind? == effects::Kind::Material(Wire::ToolTip);
+            if let effects::Kind::Glass(_) = effect.kind? {
+                return None;
+            }
+            let tooltip = effect.kind == Some(effects::Kind::Material(Wire::ToolTip));
             let menu = effect.kind == Some(effects::Kind::Material(Wire::Menu));
             let bounds = placed(
                 match effect.turn == 0.0 {

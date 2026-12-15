@@ -9,8 +9,9 @@ use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
     CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE_DARK,
     CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS,
-    CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK,
-    CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, HEADLINE,
+    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_ROW,
+    CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK, CONTROLS_GALLERY_SELECTION_LIGHT,
+    CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, HEADLINE,
     SYSTEM_COLORS, SYSTEM_COLORS_DARK,
 };
 use freya_core::prelude::*;
@@ -19,7 +20,7 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, scheme, span};
+use super::{Backlight, Feeds, glass_shown, scheme, span};
 use crate::localize::tr;
 
 const RED: usize = 0;
@@ -221,6 +222,12 @@ impl Component for Gallery {
         rect()
             .width(Size::px(CONTROLS_GALLERY_WIDTH))
             .height(Size::fill())
+            .maybe(glass_shown(), |gallery| {
+                let tint = scheme(CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TINT_DARK);
+                gallery
+                    .background(color(resolved().menu.bg.mix(tint, tint.a)))
+                    .corner_radius(CORNER_CONTROL_CENTER.fitted)
+            })
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .child(sidebar)

@@ -4,8 +4,7 @@ use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
     BODY, CAPTION, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP,
     CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK,
-    CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT,
-    CONTROL_CENTER_PADDING, HEADLINE, TITLE_3,
+    CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING, HEADLINE, TITLE_3,
 };
 use cursetools::bluez;
 use cursetools::bus::{Feed, report, run};
@@ -19,7 +18,9 @@ use super::super::now_playing::{artwork, transport};
 use super::super::{battery, fast_user};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
-use super::{Backlight, DisplaySlider, Feeds, SUN, SoundSlider, keyboard_backlight, scheme};
+use super::{
+    Backlight, DisplaySlider, Feeds, SUN, SoundSlider, keyboard_backlight, module_fill, scheme,
+};
 use crate::localize::tr;
 
 const KEYBOARD: &[u8] = include_bytes!("../symbols/bar-keyboard-brightness.svg");
@@ -356,10 +357,7 @@ fn bluetooth(feeds: Feeds) -> Look {
 }
 
 fn tile_fill() -> Rect {
-    rect().background(color(scheme(
-        CONTROL_CENTER_MODULE_LIGHT,
-        CONTROL_CENTER_MODULE_DARK,
-    )))
+    rect().background(color(module_fill()))
 }
 
 pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
@@ -367,10 +365,7 @@ pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
     let menu = over_glass(resolved().menu);
     let dark = resolved().scheme.is_dark();
     let (fill, ink) = match (lit, dark) {
-        (false, _) if small => (
-            scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
-            menu.fg,
-        ),
+        (false, _) if small => (module_fill(), menu.fg),
         (false, _) => (
             scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK),
             menu.fg,
