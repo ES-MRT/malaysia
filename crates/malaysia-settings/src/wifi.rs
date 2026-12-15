@@ -111,7 +111,15 @@ impl Component for Networks {
         if nm.wifi_enabled && scanned_at.peek().is_none() {
             scanned_at.set(Some(nm.last_scan));
             let device = device.clone();
-            run(move |bus| nm::scan(bus, &device), report("Wi-Fi scan"));
+            run(
+                move |bus| nm::scan(bus, &device),
+                move |scanned| {
+                    if scanned.is_err() {
+                        scanned_at.set(Some(i64::MIN));
+                    }
+                    report("Wi-Fi scan")(scanned)
+                },
+            );
         }
         let scanning = *scanned_at.read() == Some(nm.last_scan);
 
