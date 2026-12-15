@@ -697,6 +697,7 @@ impl XdgActivationHandler for State {
                 self.minimized
                     .iter()
                     .map(|minimized| &minimized.window)
+                    .chain(self.hidden.iter().map(|hidden| &hidden.window))
                     .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
             })
             .cloned()
