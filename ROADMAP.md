@@ -446,8 +446,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Mac, and a recent file belongs to an app when its bookmark's `exec` runs the
   same program. It hides in full screen. An app whose
   `app_id` is not its desktop entry name gets a question mark. Its measures
-  scale the 59-point Mac measures; the magnification reach (3.75 icons), the label tail and the
-  label are shell constants until `ctdesign` has them. New Fushi Window does
+  scale the 59-point Mac measures; the magnification reach (3.75 icons) is a
+  shell constant until `ctdesign` has it. New Fushi Window does
   nothing when Fushi has windows and none is focused (BarrierKit turns it into
   Activate).
 
@@ -677,6 +677,9 @@ scale, on a rotated output, or in the NixOS machine check.
 - Dock menus and labels: a menu's tail and its gap are measured on one 1×
   macOS 27 capture with the Dock at the bottom; a Left Dock was seen in the
   box, not compared with macOS, and a Right Dock and scale 2 were not seen.
+  The label's padding and text sizes come from two dark 1× captures (one and
+  two lines); in the two-line label its text sits about 2 px lower than
+  macOS's, and the light label is not compared with a Mac.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

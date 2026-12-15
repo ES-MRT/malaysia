@@ -10,27 +10,29 @@ use std::io;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use async_io::Async;
 use bk::app::use_animation_timeline;
-use bk::platform::{RunError, Timers};
+use bk::menu::measure_text_weight;
+use bk::platform::{
+    PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
+    RunError, Timers,
+};
 use bk::style::{continuous_corner, text};
-use bk::symbol::{Image, Symbol, TemplateRenderingMode};
-use bk::theme::{color, resolved};
+use bk::symbol::{Image, Symbol};
+use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
 use bk::trash::{has_items, trash_directory};
 use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctappearance::xdg;
 use ctdesign::{
-    BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
-    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH,
-    DOCK_LABEL_RADIUS,
+    BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_HEIGHT,
+    DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_SUBTITLE_PADDING_Y,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackView};
-use torin::prelude::{Alignment, Area, Direction, Position, Size};
+use torin::prelude::{Area, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -286,6 +288,8 @@ impl App for Dock {
         let mut stack = use_state(|| None::<stack::Opened>);
         let mut focused = use_state(|| None::<usize>);
         let mut confirming = use_state(|| false);
+        let label_popup = use_hook(|| Rc::new(RefCell::new(None::<(Shown, PopupId)>)));
+        let label_text = use_state(LabelText::default);
         use_hook(|| focus::follow(focused));
         let now = Instant::now();
 
@@ -653,35 +657,36 @@ impl App for Dock {
                     .into(),
             );
         }
-        if let Some(index) = hovered.filter(|_| !*menu_open.read() && !stack_open)
-            && let Some(name) = label_of(order[index])
-        {
-            let at = placed[index];
-            let lift =
-                EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot + at.size + 6.0;
-            let in_background = match order[index] {
-                Item::App(id) => {
-                    id == FUSHI && !toplevels.iter().any(|toplevel| toplevel.app_id == *id)
-                }
-                _ => false,
-            };
-            children.push(label(
-                name,
-                in_background.then(|| tr!("running-in-background")),
-                &frame,
-                at.center(),
-                lift,
-                resolved
-                    .scheme
-                    .pick([
-                        ctdesign::SHELL_LIGHT,
-                        ctdesign::SHELL_DARK,
-                        ctdesign::SHELL_DARK_TINT,
-                    ])
-                    .dock,
-                palette.text,
-            ));
-        }
+        let wanted_label = hovered
+            .filter(|_| !*menu_open.read() && !stack_open)
+            .and_then(|index| {
+                let name = label_of(order[index])?;
+                let at = placed[index];
+                let lift = EDGE_GAP
+                    + slide
+                    + (metrics.thickness - icon) / 2.0
+                    + metrics.dot
+                    + at.size
+                    + 6.0;
+                let in_background = match order[index] {
+                    Item::App(id) => {
+                        id == FUSHI && !toplevels.iter().any(|toplevel| toplevel.app_id == *id)
+                    }
+                    _ => false,
+                };
+                let [x, y, width, height] =
+                    frame.place(at.center() - at.size / 2.0, 0.0, at.size, lift);
+                Some(Shown {
+                    text: (name, in_background.then(|| tr!("running-in-background"))),
+                    anchor: (
+                        x.round() as i32,
+                        y.round() as i32,
+                        width.round() as u32,
+                        height.round() as u32,
+                    ),
+                })
+            });
+        show_label(&label_popup, label_text, wanted_label, frame.orientation);
 
         rect()
             .a11y_role(AccessibilityRole::Toolbar)
@@ -931,133 +936,119 @@ fn label_of(item: &Item) -> Option<String> {
     }
 }
 
-fn label(
-    name: String,
-    subtitle: Option<&'static str>,
-    frame: &Frame,
-    main: f32,
-    cross: f32,
-    fill: ctdesign::Rgba,
-    ink: ctdesign::Rgba,
-) -> Element {
-    let capsule = rect()
-        .padding((4.0, 10.0))
-        .corner_radius(continuous_corner(DOCK_LABEL_RADIUS))
-        .background(color(fill))
-        .cross_align(Alignment::Center)
-        .child(text(name, BODY, ink))
-        .children(subtitle.map(|subtitle| {
-            let faint = ctdesign::Rgba {
-                a: ink.a * SUBTITLE_SHARE_OF_INK,
-                ..ink
-            };
-            text(subtitle, CAPTION, faint)
-        }));
-    let (x, y, width, height, align) = match frame.orientation {
-        Orientation::Bottom => {
-            let [x, y, width, height] =
-                frame.place(main - LABEL_BOX / 2.0, cross, LABEL_BOX, LABEL_SPACE - 8.0);
-            (x, y, width, height, Alignment::End)
-        }
-        side => {
-            let [x, y, width, height] =
-                frame.place(main - LABEL_SPACE / 2.0, cross, LABEL_SPACE, LABEL_BOX);
-            let align = match side {
-                Orientation::Left => Alignment::Start,
-                _ => Alignment::End,
-            };
-            (x, y, width, height, align)
-        }
-    };
-    let (main_align, cross_align) = match frame.orientation {
-        Orientation::Bottom => (align, Alignment::Center),
-        _ => (Alignment::Center, align),
-    };
-    let tail = tail(frame.orientation, fill);
-    let callout = match frame.orientation {
-        Orientation::Bottom => rect()
-            .cross_align(Alignment::Center)
-            .children([capsule.into(), tail]),
-        Orientation::Left => rect()
-            .direction(Direction::Horizontal)
-            .cross_align(Alignment::Center)
-            .children([tail, capsule.into()]),
-        Orientation::Right => rect()
-            .direction(Direction::Horizontal)
-            .cross_align(Alignment::Center)
-            .children([capsule.into(), tail]),
-    };
-    rect()
-        .position(Position::new_absolute().left(x).top(y))
-        .width(Size::px(width))
-        .height(Size::px(height))
-        .main_align(main_align)
-        .cross_align(cross_align)
-        .child(callout)
-        .into()
+type LabelText = (String, Option<&'static str>);
+
+#[derive(PartialEq)]
+struct Shown {
+    text: LabelText,
+    anchor: (i32, i32, u32, u32),
 }
 
-fn tail(orientation: Orientation, fill: ctdesign::Rgba) -> Element {
-    let depth = DOCK_LABEL_ARROW_HEIGHT;
-    let (index, width, height, left) = match orientation {
-        Orientation::Bottom => (0, TAIL_SPAN, depth, 0.0),
-        Orientation::Left => (1, depth, TAIL_SPAN, depth - TAIL_SPAN),
-        Orientation::Right => (2, depth, TAIL_SPAN, 0.0),
+fn show_label(
+    shown: &RefCell<Option<(Shown, PopupId)>>,
+    mut text: State<LabelText>,
+    wanted: Option<Shown>,
+    orientation: Orientation,
+) {
+    let popups = Popups::get();
+    let mut shown = shown.borrow_mut();
+    let Some(wanted) = wanted else {
+        if let Some((_, id)) = shown.take() {
+            popups.close(id);
+        }
+        return;
     };
-    rect()
-        .width(Size::px(width))
-        .height(Size::px(height))
-        .overflow(Overflow::Clip)
-        .child(
-            rect()
-                .position(Position::new_absolute().left(left).top(0.0))
-                .child(
-                    Image::data(TAILS[index].as_bytes())
-                        .rendering_mode(TemplateRenderingMode::Template)
-                        .color(fill)
-                        .frame(TAIL_SPAN, TAIL_SPAN),
-                ),
-        )
-        .into()
+    if let Some((current, id)) = shown.as_mut() {
+        if *current != wanted {
+            popups.reposition(*id, label_spec(&wanted, orientation));
+            text.set_if_modified(wanted.text.clone());
+            *current = wanted;
+        }
+        return;
+    }
+    text.set_if_modified(wanted.text.clone());
+    let content = AppComponent::new(DockLabel {
+        text,
+        tail: tail_band(orientation),
+    });
+    let id = popups.open_popover(
+        label_spec(&wanted, orientation),
+        content,
+        PopoverShape::Label,
+    );
+    *shown = Some((wanted, id));
 }
 
-const TAIL_SPAN: f32 = DOCK_LABEL_ARROW_WIDTH + DOCK_LABEL_ARROW_FILLET;
+fn tail_band(orientation: Orientation) -> Gaps {
+    let tail = DOCK_LABEL_ARROW_HEIGHT;
+    match orientation {
+        Orientation::Bottom => Gaps::new(0.0, 0.0, tail, 0.0),
+        Orientation::Left => Gaps::new(0.0, 0.0, 0.0, tail),
+        Orientation::Right => Gaps::new(0.0, tail, 0.0, 0.0),
+    }
+}
 
-static TAILS: LazyLock<[String; 3]> = LazyLock::new(|| {
-    let span = TAIL_SPAN;
-    let path = tail_path();
-    [
-        String::new(),
-        format!(" transform=\"matrix(0 1 -1 0 {span} 0)\""),
-        " transform=\"matrix(0 1 1 0 0 0)\"".to_owned(),
-    ]
-    .map(|turn| {
-        format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {span} {span}\"><path{turn} d=\"{path}\"/></svg>"
+fn label_spec(shown: &Shown, orientation: Orientation) -> PopupSpec {
+    let (name, subtitle) = &shown.text;
+    let width = |text: &str, font: ctdesign::Font| {
+        measure_text_weight(
+            text,
+            font.size as f32,
+            FontWeight::from(i32::from(font.weight)),
         )
-    })
-});
+    };
+    let text_width = subtitle
+        .map_or(0.0, |subtitle| width(subtitle, CAPTION))
+        .max(width(name, BODY));
+    let (padding, subtitle_height) = match subtitle {
+        Some(_) => (DOCK_LABEL_SUBTITLE_PADDING_Y, CAPTION.line_height as f32),
+        None => (DOCK_LABEL_PADDING_Y, 0.0),
+    };
+    let tail = tail_band(orientation);
+    let (anchor, gravity) = match orientation {
+        Orientation::Bottom => (PopupAnchor::Top, PopupGravity::Top),
+        Orientation::Left => (PopupAnchor::Right, PopupGravity::Right),
+        Orientation::Right => (PopupAnchor::Left, PopupGravity::Left),
+    };
+    PopupSpec {
+        anchor_rect: shown.anchor,
+        anchor,
+        gravity,
+        size: (
+            (text_width + 2.0 * DOCK_LABEL_PADDING_X + tail.horizontal()).ceil() as u32,
+            (BODY.line_height as f32 + subtitle_height + 2.0 * padding + tail.vertical()).ceil()
+                as u32,
+        ),
+        constraint_adjustment: PopupConstraintAdjustment {
+            slide_x: true,
+            slide_y: true,
+            ..PopupConstraintAdjustment::default()
+        },
+        ..PopupSpec::default()
+    }
+}
 
-fn tail_path() -> String {
-    let (half, depth) = (DOCK_LABEL_ARROW_WIDTH / 2.0, DOCK_LABEL_ARROW_HEIGHT);
-    let fillet = DOCK_LABEL_ARROW_FILLET / 2.0;
-    let centre = TAIL_SPAN / 2.0;
-    let length = half.hypot(depth);
-    let (along_x, along_y) = (half / length, depth / length);
-    let tip = DOCK_LABEL_ARROW_TIP_RADIUS * depth / half;
-    let (corner, end) = (centre - half, TAIL_SPAN);
-    format!(
-        "M0 0Q{corner} 0 {} {}L{} {}Q{centre} {depth} {} {}L{} {}Q{} 0 {end} 0Z",
-        corner + fillet * along_x,
-        fillet * along_y,
-        centre - tip * along_x,
-        depth - tip * along_y,
-        centre + tip * along_x,
-        depth - tip * along_y,
-        end - corner - fillet * along_x,
-        fillet * along_y,
-        end - corner,
-    )
+struct DockLabel {
+    text: State<LabelText>,
+    tail: Gaps,
+}
+
+impl App for DockLabel {
+    fn render(&self) -> impl IntoElement {
+        let palette = over_glass(popover_palette(&resolved(), SurfaceKind::Toplevel));
+        let (name, subtitle) = self.text.read().clone();
+        let faint = ctdesign::Rgba {
+            a: palette.fg.a * SUBTITLE_SHARE_OF_INK,
+            ..palette.fg
+        };
+        rect()
+            .expanded()
+            .background(color(palette.bg))
+            .padding(self.tail)
+            .center()
+            .child(text(name, BODY, palette.fg))
+            .children(subtitle.map(|subtitle| text(subtitle, CAPTION, faint)))
+    }
 }
 
 async fn follow_settings(mut settings: State<Settings>) -> io::Result<()> {
@@ -1356,23 +1347,6 @@ mod tests {
             kept_after_drop(&dragged("foot", first, 400.0), &kept, &items, &rest, true),
             None
         );
-    }
-
-    #[test]
-    fn a_label_tail_runs_from_edge_to_edge_of_its_span_and_never_below_its_depth() {
-        let path = tail_path();
-        assert!(path.starts_with("M0 0") && path.ends_with(&format!("{TAIL_SPAN} 0Z")));
-        let deepest = path
-            .split(|character: char| character.is_ascii_alphabetic())
-            .filter_map(|points| {
-                let numbers: Vec<f32> = points
-                    .split_whitespace()
-                    .filter_map(|number| number.parse().ok())
-                    .collect();
-                numbers.chunks(2).map(|point| point[1]).reduce(f32::max)
-            })
-            .fold(0.0, f32::max);
-        assert!(deepest > 0.0 && deepest <= DOCK_LABEL_ARROW_HEIGHT);
     }
 
     #[test]
