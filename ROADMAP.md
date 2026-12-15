@@ -698,6 +698,9 @@ scale, on a rotated output, or in the NixOS machine check.
   the pointer, not with Ctrl+F3's keyboard focus.
 - Dock (steps 68, 80, 86): a minimized window's picture in the magnified Dock on DRM (seen nested only), light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
+- Dock menu over a still-moving Dock (a right click while it magnifies or
+  slides in): the owner's case was not reproduced in the box; the menu now
+  anchors on the icon as drawn and freezes the Dock's motion until it closes.
 - Dock menus and labels: a menu's tail and its gap are measured on one 1×
   macOS 27 capture with the Dock at the bottom; a Left Dock was seen in the
   box, not compared with macOS, and a Right Dock and scale 2 were not seen.

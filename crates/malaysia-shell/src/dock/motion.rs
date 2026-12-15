@@ -98,6 +98,13 @@ pub fn aim(tween: &mut State<Tween>, on: bool, now: Instant, duration: Duration)
     }
 }
 
+pub fn hold(tween: &mut State<Tween>, now: Instant, duration: Duration) {
+    let current = *tween.peek();
+    if current.moving(now, duration) {
+        tween.set(Tween::at(current.value(now, duration)));
+    }
+}
+
 struct Bounce {
     id: String,
     since: Instant,

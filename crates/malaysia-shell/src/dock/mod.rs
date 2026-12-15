@@ -383,14 +383,22 @@ impl App for Dock {
             || drag.read().is_some()
             || focused.read().is_some();
         let hide_time = motion::hide_time(current.autohide_time_modifier);
-        motion::aim(&mut reveal, shown_target, now, hide_time);
+        match *menu_open.read() {
+            true => {
+                motion::hold(&mut reveal, now, hide_time);
+                motion::hold(&mut magnify, now, motion::MAGNIFY);
+            }
+            false => {
+                motion::aim(&mut reveal, shown_target, now, hide_time);
+                motion::aim(
+                    &mut magnify,
+                    hovering && current.magnification,
+                    now,
+                    motion::MAGNIFY,
+                );
+            }
+        }
         let shown = reveal.read().value(now, hide_time);
-        motion::aim(
-            &mut magnify,
-            hovering && current.magnification,
-            now,
-            motion::MAGNIFY,
-        );
         let magnified = magnify.read().value(now, motion::MAGNIFY);
         let pointer_main = (*pointer.read()).map(|(main, _)| main).filter(|_| hovering);
         let lens = use_hook(|| Rc::new(Cell::new(None::<f32>)));
@@ -515,6 +523,12 @@ impl App for Dock {
         let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
         let mut slides = slides.borrow_mut();
         let share = slides.step(now);
+        let bounce_lift = |item: &Item| match item {
+            Item::App(id) if current.launchanim => {
+                bounces.peek().lift(id, now) * DOCK_BOUNCE_HEIGHT * icon
+            }
+            _ => 0.0,
+        };
         let mut separators_seen = 0;
         for (index, item) in order.iter().enumerate() {
             let at = placed[index];
@@ -584,12 +598,7 @@ impl App for Dock {
                     );
                 }
                 item => {
-                    let lift = match item {
-                        Item::App(id) if current.launchanim => {
-                            bounces.peek().lift(id, now) * DOCK_BOUNCE_HEIGHT * icon
-                        }
-                        _ => 0.0,
-                    };
+                    let lift = bounce_lift(item);
                     let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0;
                     let running = match item {
                         Item::App(id) => {
@@ -723,7 +732,12 @@ impl App for Dock {
             .and_then(|index| {
                 let name = label_of(order[index])?;
                 let at = placed[index];
-                let lift = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + at.size + 6.0;
+                let lift = EDGE_GAP
+                    + slide
+                    + (metrics.thickness - icon) / 2.0
+                    + at.size
+                    + 6.0
+                    + bounce_lift(order[index]);
                 let in_background = match order[index] {
                     Item::App(id) => {
                         id == FUSHI && !toplevels.iter().any(|toplevel| toplevel.app_id == *id)
@@ -1258,7 +1272,7 @@ impl Component for Tile {
                 .size(self.size / 2.0)
                 .into(),
         };
-        let mut area = use_state(torin::prelude::Area::default);
+        let area = Area::new(self.origin.into(), self.extent.into());
         let name = app_name
             .as_ref()
             .clone()
@@ -1284,7 +1298,6 @@ impl Component for Tile {
             .width(Size::px(self.extent.0))
             .height(Size::px(self.extent.1))
             .center()
-            .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_pointer_down(move |event: Event<PointerEventData>| {
                 let PointerEventData::Mouse(mouse) = &*event else {
                     return;
@@ -1292,7 +1305,7 @@ impl Component for Tile {
                 match (mouse.button, &item) {
                     (Some(MouseButton::Right), _) => menu::pop_up(
                         &item,
-                        *area.peek(),
+                        area,
                         toplevels,
                         strip.clone(),
                         (menu_open, confirming),
@@ -1325,13 +1338,9 @@ impl Component for Tile {
                     let current = settings.peek();
                     let entries = stack::entries(folder, current.stack_sort);
                     match stack::shown_as(current.stack_view, entries.len(), current.orientation) {
-                        StackView::List => menu::open_stack(
-                            folder,
-                            &entries,
-                            *area.peek(),
-                            stacked.clone(),
-                            menu_open,
-                        ),
+                        StackView::List => {
+                            menu::open_stack(folder, &entries, area, stacked.clone(), menu_open)
+                        }
                         view => stack.set(Some(stack::Opened {
                             folder: folder.clone(),
                             entries,
