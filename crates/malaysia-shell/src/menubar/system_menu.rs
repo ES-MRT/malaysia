@@ -106,7 +106,7 @@ fn recent_items() -> Vec<MenuItem> {
                 .with_icon(icon.map(|bytes| MenuIcon::Image(bytes.into())))
         })
         .collect();
-    let files: Vec<MenuItem> = recent_files()
+    let files: Vec<MenuItem> = recent_files(None)
         .into_iter()
         .take(RECENTS_SHOWN)
         .map(|path| {

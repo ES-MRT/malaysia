@@ -30,7 +30,7 @@ use ctdesign::{
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackView};
-use torin::prelude::{Alignment, Direction, Position, Size};
+use torin::prelude::{Alignment, Area, Direction, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -487,12 +487,41 @@ impl App for Dock {
                         EDGE_GAP + slide + (metrics.thickness - metrics.separator_length) / 2.0;
                     let [x, y, width, height] =
                         frame.place(center.floor(), cross, 1.0, metrics.separator_length);
+                    let [hit_x, hit_y, hit_width, hit_height] = frame.place(
+                        center - at.length / 2.0,
+                        EDGE_GAP + slide,
+                        at.length,
+                        metrics.thickness,
+                    );
+                    let hit = Area::new((hit_x, hit_y).into(), (hit_width, hit_height).into());
+                    let (toplevels, strip) = (self.toplevels, self.strip.clone());
                     children.push(
                         rect()
-                            .position(Position::new_absolute().left(x).top(y))
-                            .width(Size::px(width))
-                            .height(Size::px(height))
-                            .background(color(separator_fill))
+                            .position(Position::new_absolute().left(hit_x).top(hit_y))
+                            .width(Size::px(hit_width))
+                            .height(Size::px(hit_height))
+                            .on_pointer_down(move |event: Event<PointerEventData>| {
+                                if let PointerEventData::Mouse(mouse) = &*event
+                                    && mouse.button == Some(MouseButton::Right)
+                                {
+                                    menu::pop_up(
+                                        &Item::Separator,
+                                        hit,
+                                        toplevels,
+                                        strip.clone(),
+                                        (menu_open, confirming),
+                                    );
+                                }
+                            })
+                            .child(
+                                rect()
+                                    .position(
+                                        Position::new_absolute().left(x - hit_x).top(y - hit_y),
+                                    )
+                                    .width(Size::px(width))
+                                    .height(Size::px(height))
+                                    .background(color(separator_fill)),
+                            )
                             .into(),
                     );
                 }

@@ -427,8 +427,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Dock: stacks without thumbnails, per-stack options or a fan on a side edge,
   no highlight under a file drag, no second display.
   The Empty Trash alert dims the screen behind it, which Finder's does not, and
-  nothing reads Open at Login's autostart entry or `AppleActionOnDoubleClick`
-  yet. It hides in full screen. An app whose
+  nothing reads `AppleActionOnDoubleClick` yet. Its menus lack Open at Login
+  (the session runs no autostart entries), Options ▸ Assign To (no desktop
+  keeps an app) and Dock Settings… (Settings has no Dock pane); the Spanish
+  titles of the separator's menu and Hide Others are not checked against a
+  Mac, and a recent file belongs to an app when its bookmark's `exec` runs the
+  same program. It hides in full screen. An app whose
   `app_id` is not its desktop entry name gets a question mark. Its measures
   scale the 59-point Mac measures; the magnification reach (3.75 icons), the label tail and the
   label are shell constants until `ctdesign` has them. New Fushi Window does

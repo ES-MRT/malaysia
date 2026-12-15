@@ -1,9 +1,9 @@
 use std::cell::Cell;
 
 use ctdesign::{
-    CORNER_MENU, CORNER_WINDOW, DOCK_LABEL_ARROW_FILLET, DOCK_LABEL_ARROW_HEIGHT,
+    CORNER_WINDOW, DOCK_LABEL_ARROW_FILLET, DOCK_LABEL_ARROW_HEIGHT,
     DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_RADIUS, DOCK_MENU_ARROW_FILLET,
-    DOCK_MENU_ARROW_TIP_RADIUS, POPOVER, PopoverMetrics, WINDOW_CORNER,
+    DOCK_MENU_ARROW_TIP_RADIUS, DOCK_MENU_RADIUS, POPOVER, PopoverMetrics, WINDOW_CORNER,
 };
 pub use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::Panel;
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::{
@@ -64,7 +64,7 @@ enum Facing {
 fn metrics(shape: PopoverShape) -> PopoverMetrics {
     match shape {
         PopoverShape::Menu => PopoverMetrics {
-            radius: CORNER_MENU.fitted,
+            radius: DOCK_MENU_RADIUS,
             arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
             arrow_fillet: DOCK_MENU_ARROW_FILLET,
             ..POPOVER

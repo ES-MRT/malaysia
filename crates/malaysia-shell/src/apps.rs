@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use bk::extension::connection;
-use ctappearance::desktop_entry::{self, DesktopEntry};
+use ctappearance::desktop_entry::{self, DesktopAction, DesktopEntry};
 use ctappearance::icon_theme::{self, Icons};
 use ctappearance::{file_uri, language, xdg};
 use zbus::zvariant::Value;
@@ -88,6 +88,26 @@ impl App {
     }
 
     pub fn open_then(&self, files: &[PathBuf], ended: impl FnOnce() + Send + 'static) {
+        self.launch(files, None, ended);
+    }
+
+    pub fn open_action(&self, action: &DesktopAction) {
+        let app = App {
+            entry: DesktopEntry {
+                exec: action.exec.clone(),
+                ..self.entry.clone()
+            },
+            ..self.clone()
+        };
+        app.launch(&[], Some(action.id.clone()), || {});
+    }
+
+    fn launch(
+        &self,
+        files: &[PathBuf],
+        action: Option<String>,
+        ended: impl FnOnce() + Send + 'static,
+    ) {
         let (app, files) = (self.clone(), files.to_vec());
         let token = bk::portal::activation_token(&self.id);
         std::thread::spawn(move || {
@@ -99,9 +119,12 @@ impl App {
                 .flatten();
             match bus {
                 Some(bus) => {
-                    if let Err(error) =
-                        async_io::block_on(app.activate(&bus, &files, token.as_deref()))
-                    {
+                    if let Err(error) = async_io::block_on(app.activate(
+                        &bus,
+                        &files,
+                        action.as_deref(),
+                        token.as_deref(),
+                    )) {
                         eprintln!("{} did not open: {error}", app.name);
                         ended();
                     }
@@ -118,6 +141,7 @@ impl App {
         &self,
         bus: &zbus::Connection,
         files: &[PathBuf],
+        action: Option<&str>,
         token: Option<&str>,
     ) -> zbus::Result<()> {
         let (name, path) = (Some(self.id.as_str()), object_path(&self.id));
@@ -126,7 +150,17 @@ impl App {
             .flat_map(|token| [("activation-token", token), ("desktop-startup-id", token)])
             .map(|(key, token)| (key, Value::from(token)))
             .collect();
-        if files.is_empty() {
+        if let Some(action) = action {
+            bus.call_method(
+                name,
+                path.as_str(),
+                Some(APPLICATION),
+                "ActivateAction",
+                &(action, Vec::<Value>::new(), platform_data),
+            )
+            .await
+            .map(drop)
+        } else if files.is_empty() {
             bus.call_method(
                 name,
                 path.as_str(),

@@ -6,16 +6,17 @@ use bk::platform::PopupAnchor;
 use bk::symbol::{Image, Symbol};
 use bk::trash::{empty_trash, trash_directory, trash_item};
 use bk::views::feedback::Alert;
-use ctappearance::xdg;
+use ctappearance::desktop_entry::DesktopAction;
 use ctdesign::DOCK_MENU_GAP;
 use freya_core::prelude::*;
-use malaysia_config::{Dock as Settings, Orientation, StackSort, StackView};
+use malaysia_config::{Dock as Settings, MinimizeEffect, Orientation, StackSort, StackView};
 use torin::prelude::{Area, Position, Size};
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::motion::{Bounces, remembered};
 use super::{Item, Landing};
 use crate::apps::{APPS, App as DesktopApp, FUSHI};
+use crate::haibara::views::recent_files;
 use crate::layer::StripHandle;
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
@@ -113,16 +114,9 @@ fn open_trash() {
     }
 }
 
-fn autostart(id: &str) -> Option<PathBuf> {
-    Some(
-        xdg::config_home()?
-            .join("autostart")
-            .join(format!("{id}.desktop")),
-    )
-}
-
 fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuItem> {
-    let mut items: Vec<MenuItem> = windows(toplevels, id)
+    let app = DesktopApp::find(id);
+    let windows: Vec<MenuItem> = windows(toplevels, id)
         .enumerate()
         .map(|(index, toplevel)| {
             let check = match (toplevel.minimized, toplevel.active) {
@@ -133,35 +127,131 @@ fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuI
             MenuItem::action(format!("window:{index}"), toplevel.title()).with_check(check)
         })
         .collect();
-    let running = !items.is_empty();
-    if running {
-        items.push(MenuItem::Separator);
-    }
+    let program = app
+        .as_ref()
+        .and_then(|app| app.entry.program())
+        .and_then(|program| {
+            Path::new(&program)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        });
+    let recents: Vec<PathBuf> = program
+        .map(|program| recent_files(Some(&program)))
+        .unwrap_or_default()
+        .into_iter()
+        .take(DOCK_RECENTS)
+        .collect();
+    let actions = app.map(|app| app.entry.actions).unwrap_or_default();
     let kept = settings.persistent_apps.iter().any(|kept| kept == id);
-    let at_login = autostart(id).is_some_and(|path| path.exists());
-    items.push(MenuItem::submenu(
-        tr!("options"),
-        vec![
-            MenuItem::action("keep", tr!("keep-in-dock")).with_check(CheckState::Checkbox(kept)),
-            MenuItem::action("login", tr!("open-at-login"))
-                .with_check(CheckState::Checkbox(at_login)),
-            MenuItem::Separator,
-            MenuItem::action("show", tr!("show-in-fushi")),
-        ],
-    ));
-    items.push(MenuItem::Separator);
-    match running {
-        true => {
-            items.push(MenuItem::action("all-windows", tr!("show-all-windows")));
-            items.push(MenuItem::action("hide", tr!("hide")));
-            if id != FUSHI {
-                items.push(MenuItem::action("quit", tr!("quit")));
-                items.push(MenuItem::action("force-quit", tr!("force-quit")).with_alternate(true));
-            }
+    app_menu(windows, &actions, &recents, kept, id == FUSHI)
+}
+
+fn app_menu(
+    windows: Vec<MenuItem>,
+    actions: &[DesktopAction],
+    recents: &[PathBuf],
+    kept: bool,
+    fushi: bool,
+) -> Vec<MenuItem> {
+    let running = fushi || !windows.is_empty();
+    let actions = actions
+        .iter()
+        .filter(|_| running)
+        .map(|action| MenuItem::action(format!("action:{}", action.id), action.name.clone()))
+        .collect();
+    let recents = recents
+        .iter()
+        .map(|path| {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            MenuItem::action(
+                format!("recent:{}", path.display()),
+                name.to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    let keep = match kept && !running {
+        true => MenuItem::action("keep", tr!("remove-from-dock")),
+        false => {
+            MenuItem::action("keep", tr!("keep-in-dock")).with_check(CheckState::Checkbox(kept))
         }
-        false => items.push(MenuItem::action("open", tr!("open"))),
-    }
-    items
+    };
+    let options = match fushi {
+        true => Vec::new(),
+        false => vec![MenuItem::submenu(
+            tr!("options"),
+            vec![keep, MenuItem::action("show", tr!("show-in-fushi"))],
+        )],
+    };
+    let hide = [
+        MenuItem::action("all-windows", tr!("show-all-windows")),
+        MenuItem::action("hide", tr!("hide")),
+        MenuItem::action("hide-others", tr!("hide-others")).with_alternate(true),
+    ];
+    let quit = [
+        MenuItem::action("quit", tr!("quit")),
+        MenuItem::action("force-quit", tr!("force-quit")).with_alternate(true),
+    ];
+    let commands = match (running, fushi) {
+        (false, _) => vec![MenuItem::action("open", tr!("open"))],
+        (true, true) => hide.into(),
+        (true, false) => hide.into_iter().chain(quit).collect(),
+    };
+    [windows, actions, recents, options, commands]
+        .into_iter()
+        .filter(|section| !section.is_empty())
+        .collect::<Vec<_>>()
+        .join(&MenuItem::Separator)
+}
+
+fn separator_items(settings: &Settings) -> Vec<MenuItem> {
+    let positions = [
+        (Orientation::Left, "orientation:left", tr!("left")),
+        (
+            Orientation::Bottom,
+            "orientation:bottom",
+            tr!("position-bottom"),
+        ),
+        (Orientation::Right, "orientation:right", tr!("right")),
+    ]
+    .map(|(orientation, id, label)| {
+        MenuItem::action(id, label)
+            .with_check(CheckState::Checkbox(settings.orientation == orientation))
+    });
+    let effects = [
+        (
+            MinimizeEffect::Genie,
+            "mineffect:genie",
+            tr!("genie-effect"),
+        ),
+        (
+            MinimizeEffect::Scale,
+            "mineffect:scale",
+            tr!("scale-effect"),
+        ),
+    ]
+    .map(|(effect, id, label)| {
+        MenuItem::action(id, label)
+            .with_check(CheckState::Checkbox(settings.minimize_effect == effect))
+    });
+    vec![
+        MenuItem::action(
+            "autohide",
+            match settings.autohide {
+                true => tr!("turn-hiding-off"),
+                false => tr!("turn-hiding-on"),
+            },
+        ),
+        MenuItem::action(
+            "magnification",
+            match settings.magnification {
+                true => tr!("turn-magnification-off"),
+                false => tr!("turn-magnification-on"),
+            },
+        ),
+        MenuItem::Separator,
+        MenuItem::submenu(tr!("position-on-screen"), positions.into()),
+        MenuItem::submenu(tr!("minimize-using"), effects.into()),
+    ]
 }
 
 pub fn pop_up(
@@ -181,7 +271,7 @@ pub fn pop_up(
         ],
         Item::Folder(_) => folder_items(&settings),
         Item::Minimized(_) => vec![MenuItem::action("close", tr!("close"))],
-        Item::Separator => return,
+        Item::Separator => separator_items(&settings),
     };
     let item = item.clone();
     menu_open.set(true);
@@ -284,6 +374,16 @@ fn choose(
                 eprintln!("the stack's options are not saved: {error}");
             }
         }
+        (Item::Separator, choice) => {
+            let stored = match choice.split_once(':') {
+                Some((key, value)) => Settings::store(key, value),
+                None if choice == "autohide" => Settings::store(choice, !settings.autohide),
+                None => Settings::store(choice, !settings.magnification),
+            };
+            if let Err(error) = stored {
+                eprintln!("the Dock's settings are not saved: {error}");
+            }
+        }
         _ => {}
     }
 }
@@ -339,11 +439,6 @@ fn choose_for_app(
                 eprintln!("the Dock's apps are not saved: {error}");
             }
         }
-        "login" => {
-            if let (Some(path), Some(app)) = (autostart(id), app) {
-                toggle_autostart(&path, &app.entry.path);
-            }
-        }
         "show" => {
             if let (Some(fushi), Some(app)) = (DesktopApp::find(FUSHI), app) {
                 fushi.open(&[app.entry.path]);
@@ -362,10 +457,41 @@ fn choose_for_app(
             Some(expansion) => expansion.hide_app(id.to_owned()),
             None => windows(toplevels, id).for_each(Toplevel::minimize),
         },
+        "hide-others" => {
+            let mut others: Vec<&str> = toplevels
+                .iter()
+                .map(|toplevel| toplevel.app_id.as_str())
+                .filter(|other| *other != id)
+                .collect();
+            others.sort_unstable();
+            others.dedup();
+            for other in others {
+                match &strip.expansion {
+                    Some(expansion) => expansion.hide_app(other.to_owned()),
+                    None => windows(toplevels, other).for_each(Toplevel::minimize),
+                }
+            }
+        }
         "quit" => windows(toplevels, id).for_each(Toplevel::close),
         "force-quit" => {
             if let Some(app) = app {
                 force_quit(&app);
+            }
+        }
+        choice if choice.starts_with("action:") => {
+            let action = app.as_ref().and_then(|app| {
+                app.entry
+                    .actions
+                    .iter()
+                    .find(|action| choice.strip_prefix("action:") == Some(action.id.as_str()))
+            });
+            if let (Some(app), Some(action)) = (&app, action) {
+                app.open_action(action);
+            }
+        }
+        choice if choice.starts_with("recent:") => {
+            if let (Some(app), Some(path)) = (&app, choice.strip_prefix("recent:")) {
+                app.open(&[PathBuf::from(path)]);
             }
         }
         window => {
@@ -376,19 +502,6 @@ fn choose_for_app(
                 toplevel.activate(&strip.seat);
             }
         }
-    }
-}
-
-fn toggle_autostart(path: &Path, entry: &Path) {
-    let done = match path.exists() {
-        true => std::fs::remove_file(path),
-        false => path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::copy(entry, path).map(drop)),
-    };
-    if let Err(error) = done {
-        eprintln!("Open at Login did not change: {error}");
     }
 }
 
@@ -477,6 +590,7 @@ pub fn open_stack(
 }
 
 const ALERT_ICON: f32 = 64.0;
+const DOCK_RECENTS: usize = 10;
 const OPEN_FOLDER: &str = "open-folder";
 
 pub fn open_from_stack(folder: &Path, chosen: &Path) {
@@ -487,5 +601,82 @@ pub fn open_from_stack(folder: &Path, chosen: &Path) {
         (false, _) => {
             spawn(bk::portal::open_file(chosen, false));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(items: &[MenuItem]) -> Vec<String> {
+        items
+            .iter()
+            .map(|item| match item {
+                MenuItem::Action { id, .. } => id.clone(),
+                MenuItem::Submenu { items, .. } => format!("[{}]", ids(items).join(" ")),
+                _ => "-".to_owned(),
+            })
+            .collect()
+    }
+
+    fn window() -> MenuItem {
+        MenuItem::action("window:0", "Window")
+    }
+
+    #[test]
+    fn a_running_app_lists_windows_actions_recents_options_then_hide_and_quit_with_their_option_variants()
+     {
+        let actions = [DesktopAction {
+            id: "new".into(),
+            name: "New Window".into(),
+            exec: "app --new".into(),
+        }];
+        let menu = app_menu(
+            vec![window()],
+            &actions,
+            &[PathBuf::from("/a.txt")],
+            true,
+            false,
+        );
+        assert_eq!(
+            ids(&menu),
+            [
+                "window:0",
+                "-",
+                "action:new",
+                "-",
+                "recent:/a.txt",
+                "-",
+                "[keep show]",
+                "-",
+                "all-windows",
+                "hide",
+                "hide-others",
+                "quit",
+                "force-quit"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_kept_app_that_is_not_running_offers_options_recents_and_open_but_not_its_actions() {
+        let actions = [DesktopAction::default()];
+        let menu = app_menu(Vec::new(), &actions, &[PathBuf::from("/a")], true, false);
+        assert_eq!(ids(&menu), ["recent:/a", "-", "[keep show]", "-", "open"]);
+        let MenuItem::Submenu { items, .. } = &menu[2] else {
+            panic!("Options is a submenu");
+        };
+        assert_eq!(items[0].label(), Some(tr!("remove-from-dock")));
+        let recent = app_menu(Vec::new(), &[], &[], false, false);
+        let MenuItem::Submenu { items, .. } = &recent[0] else {
+            panic!("Options is a submenu");
+        };
+        assert_eq!(items[0].label(), Some(tr!("keep-in-dock")));
+    }
+
+    #[test]
+    fn fushi_has_no_options_and_no_quit_and_runs_without_windows_as_finder() {
+        let menu = app_menu(Vec::new(), &[], &[], true, true);
+        assert_eq!(ids(&menu), ["all-windows", "hide", "hide-others"]);
     }
 }

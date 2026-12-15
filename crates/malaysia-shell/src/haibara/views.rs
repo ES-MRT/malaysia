@@ -30,7 +30,7 @@ pub const FILTERS: [(FileKind, Label); 4] = [
     (FileKind::Folder, || tr!("kind-folders")),
 ];
 
-pub fn recent_files() -> Vec<PathBuf> {
+pub fn recent_files(opened_by: Option<&str>) -> Vec<PathBuf> {
     let Some(text) = ctappearance::xdg::data_home()
         .and_then(|home| std::fs::read_to_string(home.join("recently-used.xbel")).ok())
     else {
@@ -43,6 +43,7 @@ pub fn recent_files() -> Vec<PathBuf> {
     let mut marks: Vec<(String, PathBuf)> = text
         .split("<bookmark ")
         .skip(1)
+        .filter(|bookmark| opened_by.is_none_or(|program| opened_with(bookmark, program)))
         .filter_map(|tag| {
             let tag = tag.split('>').next()?;
             let path = ctappearance::file_path(&attribute(tag, "href")?)?;
@@ -56,6 +57,20 @@ pub fn recent_files() -> Vec<PathBuf> {
         .map(|(_, path)| path)
         .take(RECENTS_KEPT)
         .collect()
+}
+
+fn opened_with(bookmark: &str, program: &str) -> bool {
+    bookmark.split(" exec=\"").skip(1).any(|exec| {
+        exec.split('"')
+            .next()
+            .unwrap_or_default()
+            .replace("&apos;", "'")
+            .trim_start_matches('\'')
+            .split_whitespace()
+            .next()
+            .and_then(|command| Path::new(command).file_name())
+            .is_some_and(|name| name == program)
+    })
 }
 
 pub fn suggested_files(history: &History) -> Vec<PathBuf> {
@@ -403,4 +418,20 @@ pub fn quick_look(
                 ),
         )
         .content(Content::flex())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bookmark_is_opened_with_the_program_its_application_execs_whatever_its_path_or_quotes() {
+        let bookmark = r#"href="file:///a.txt" modified="x">
+  <info><metadata><bookmark:applications>
+    <bookmark:application name="Text Editor" exec="&apos;/usr/bin/gnome-text-editor %u&apos;" count="1"/>
+    <bookmark:application name="foot" exec="foot" count="1"/>"#;
+        assert!(opened_with(bookmark, "gnome-text-editor"));
+        assert!(opened_with(bookmark, "foot"));
+        assert!(!opened_with(bookmark, "gedit"));
+    }
 }
