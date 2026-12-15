@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -211,13 +213,7 @@ impl App {
     }
 
     pub fn force_quit(&self) {
-        let Some(program) = self
-            .entry
-            .exec
-            .split_whitespace()
-            .next()
-            .and_then(|program| Path::new(program).file_name())
-        else {
+        let Some(argv) = self.entry.command_lines(&[]).into_iter().next() else {
             return;
         };
         let own = std::process::id().to_string();
@@ -233,22 +229,35 @@ impl App {
             else {
                 continue;
             };
-            let runs_it = std::fs::read_link(process.path().join("exe"))
-                .ok()
-                .is_some_and(|exe| exe.file_name() == Some(program));
+            let command = std::fs::read(process.path().join("cmdline")).unwrap_or_default();
             let environ = std::fs::read(process.path().join("environ")).unwrap_or_default();
             let ours = session.iter().all(|variable| {
                 environ
                     .split(|byte| *byte == 0)
                     .any(|entry| entry == variable.as_slice())
             });
-            if runs_it && ours && pid != own {
+            if runs_command(&command, &argv) && ours && pid != own {
                 let _ = std::process::Command::new("kill")
                     .args(["-KILL", pid])
                     .status();
             }
         }
     }
+}
+
+fn runs_command(command: &[u8], argv: &[OsString]) -> bool {
+    let mut running = command.split(|byte| *byte == 0);
+    let Some((first, rest)) = argv.split_first() else {
+        return false;
+    };
+    running.next().and_then(program) == program(first.as_bytes())
+        && rest
+            .iter()
+            .all(|argument| running.next() == Some(argument.as_bytes()))
+}
+
+fn program(path: &[u8]) -> Option<&std::ffi::OsStr> {
+    Path::new(std::ffi::OsStr::from_bytes(path)).file_name()
 }
 
 fn object_path(id: &str) -> String {
@@ -269,4 +278,28 @@ pub fn themed_icon(name: &str) -> Option<PathBuf> {
         1,
         icon_theme::user_theme().as_deref(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn force_quit_matches_the_whole_command_not_just_its_interpreter() {
+        let script = ["python3".into(), "/usr/share/foo/foo.py".into()];
+        assert!(runs_command(
+            b"/usr/bin/python3\0/usr/share/foo/foo.py\0--x\0",
+            &script
+        ));
+        assert!(!runs_command(
+            b"/usr/bin/python3\0/home/u/ide.py\0",
+            &script
+        ));
+        assert!(!runs_command(b"/usr/bin/python3\0", &script));
+        assert!(runs_command(
+            b"/usr/lib/firefox/firefox\0-contentproc\0",
+            &["firefox".into()]
+        ));
+        assert!(!runs_command(b"", &["firefox".into()]));
+    }
 }
