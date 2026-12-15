@@ -13,6 +13,8 @@ pub struct Dock {
     #[serde(deserialize_with = "lenient")]
     pub stack_view: StackView,
     #[serde(deserialize_with = "lenient")]
+    pub stack_display_as: StackDisplay,
+    #[serde(deserialize_with = "lenient")]
     pub stack_sort: StackSort,
     #[serde(
         rename = "mineffect",
@@ -68,6 +70,14 @@ pub enum StackView {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
+pub enum StackDisplay {
+    #[default]
+    Stack,
+    Folder,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
 pub enum StackSort {
     #[default]
     Added,
@@ -111,6 +121,7 @@ impl Default for Dock {
             .into(),
             persistent_others: vec!["~/Downloads".to_owned()],
             stack_view: StackView::Automatic,
+            stack_display_as: StackDisplay::Stack,
             stack_sort: StackSort::Added,
             minimize_effect: MinimizeEffect::Genie,
             tilesize: 48.0,

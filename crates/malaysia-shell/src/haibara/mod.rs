@@ -6,7 +6,7 @@ pub mod rank;
 mod scope;
 pub mod views;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -307,9 +307,12 @@ fn edge(view: Rect, dark: bool) -> Rect {
 }
 
 fn show_in_fushi(member: &'static str, hit: &Hit) {
-    let Some(path) = hit.path() else {
-        return;
-    };
+    if let Some(path) = hit.path() {
+        ask_fushi(member, path);
+    }
+}
+
+pub fn ask_fushi(member: &'static str, path: &Path) {
     let uris = vec![ctappearance::file_uri(path)];
     std::thread::spawn(move || {
         let shown = async_io::block_on(async {

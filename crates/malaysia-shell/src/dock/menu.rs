@@ -9,13 +9,16 @@ use bk::views::feedback::Alert;
 use ctappearance::desktop_entry::DesktopAction;
 use ctdesign::DOCK_MENU_GAP;
 use freya_core::prelude::*;
-use malaysia_config::{Dock as Settings, MinimizeEffect, Orientation, StackSort, StackView};
+use malaysia_config::{
+    Dock as Settings, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
+};
 use torin::prelude::{Area, Position, Size};
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::motion::{Bounces, remembered};
-use super::{Item, Landing};
+use super::{Item, Landing, folder_path, stored_folder};
 use crate::apps::{APPS, App as DesktopApp, FUSHI};
+use crate::haibara::ask_fushi;
 use crate::haibara::views::recent_files;
 use crate::layer::StripHandle;
 use crate::localize::tr;
@@ -58,7 +61,7 @@ pub fn drop_files(landed: Landing, settings: &Settings) {
             .is_some_and(|extension| extension == "desktop")
     });
     match &landed.target {
-        Some((_, Item::Trash)) => {
+        Some((_, Item::Trash)) if landed.onto => {
             for path in apps.iter().chain(&files) {
                 if let Err(error) = trash_item(path) {
                     eprintln!("{} is not moved to the Trash: {error}", path.display());
@@ -71,7 +74,12 @@ pub fn drop_files(landed: Landing, settings: &Settings) {
                 app.open(&files);
             }
         }
-        _ => {}
+        Some((_, Item::Folder(folder))) if landed.onto => {
+            let (folder, moved) = (folder.clone(), apps.iter().chain(&files).cloned().collect());
+            std::thread::spawn(move || move_into(&folder, moved));
+            return;
+        }
+        _ => keep_folders(&files, landed.target.as_ref(), landed.after, settings),
     }
     let mut kept = settings.persistent_apps.clone();
     let at = landed
@@ -91,6 +99,91 @@ pub fn drop_files(landed: Landing, settings: &Settings) {
     if let Err(error) = Settings::store("persistent-apps", kept) {
         eprintln!("the Dock's apps are not saved: {error}");
     }
+}
+
+pub fn keep_folders(
+    paths: &[PathBuf],
+    target: Option<&(usize, Item)>,
+    after: bool,
+    settings: &Settings,
+) {
+    let mut kept = settings.persistent_others.clone();
+    let new: Vec<String> = paths
+        .iter()
+        .filter(|path| path.is_dir())
+        .filter(|path| {
+            !kept
+                .iter()
+                .any(|stored| folder_path(stored).as_deref() == Some(path.as_path()))
+        })
+        .map(|path| stored_folder(path))
+        .collect();
+    if new.is_empty() {
+        return;
+    }
+    let at = match target {
+        Some((_, Item::Folder(beside))) => kept
+            .iter()
+            .position(|stored| folder_path(stored).as_ref() == Some(beside))
+            .map_or(kept.len(), |at| at + usize::from(after)),
+        _ => kept.len(),
+    };
+    kept.splice(at..at, new);
+    if let Err(error) = Settings::store("persistent-others", kept) {
+        eprintln!("the Dock's folders are not saved: {error}");
+    }
+}
+
+fn without_folder(kept: &[String], folder: &Path) -> Vec<String> {
+    kept.iter()
+        .filter(|stored| folder_path(stored).as_deref() != Some(folder))
+        .cloned()
+        .collect()
+}
+
+fn move_into(folder: &Path, paths: Vec<PathBuf>) {
+    for path in paths {
+        let Some(name) = path.file_name() else {
+            continue;
+        };
+        let target = folder.join(name);
+        if path.parent() == Some(folder) || path == folder || folder.starts_with(&path) {
+            continue;
+        }
+        if target.exists() {
+            eprintln!("{} is not replaced", target.display());
+            continue;
+        }
+        let moved = match std::fs::rename(&path, &target) {
+            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                copy_tree(&path, &target)
+            }
+            moved => moved,
+        };
+        if let Err(error) = moved {
+            eprintln!(
+                "{} is not moved into {}: {error}",
+                path.display(),
+                folder.display()
+            );
+        }
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    let kind = std::fs::symlink_metadata(from)?.file_type();
+    if kind.is_symlink() {
+        return std::os::unix::fs::symlink(std::fs::read_link(from)?, to);
+    }
+    if !kind.is_dir() {
+        return std::fs::copy(from, to).map(drop);
+    }
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+    }
+    Ok(())
 }
 
 fn remember(settings: &Settings, id: &str) {
@@ -269,7 +362,7 @@ pub fn pop_up(
             MenuItem::Separator,
             MenuItem::action("empty-trash", tr!("empty-trash")),
         ],
-        Item::Folder(_) => folder_items(&settings),
+        Item::Folder(folder) => folder_items(folder, &settings),
         Item::Minimized(_) => vec![MenuItem::action("close", tr!("close"))],
         Item::Separator => separator_items(&settings),
     };
@@ -318,7 +411,7 @@ fn pop_up_beside(
     pop_up_pointing(items, area, side, on_activate, did_close);
 }
 
-fn folder_items(settings: &Settings) -> Vec<MenuItem> {
+fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {
     let sorts = [
         (StackSort::Name, "sort:name", tr!("sort-name")),
         (StackSort::Added, "sort:added", tr!("sort-added")),
@@ -342,11 +435,33 @@ fn folder_items(settings: &Settings) -> Vec<MenuItem> {
     .map(|(view, id, label)| {
         MenuItem::action(id, label).with_check(CheckState::Checkbox(settings.stack_view == view))
     });
+    let displays = [
+        (
+            StackDisplay::Folder,
+            "display:folder",
+            tr!("display-folder"),
+        ),
+        (StackDisplay::Stack, "display:stack", tr!("display-stack")),
+    ]
+    .map(|(display, id, label)| {
+        MenuItem::action(id, label)
+            .with_check(CheckState::Checkbox(settings.stack_display_as == display))
+    });
+    let options = vec![
+        MenuItem::action("remove", tr!("remove-from-dock")),
+        MenuItem::action("show", tr!("show-in-fushi")),
+    ];
+    let name = folder.file_name().map_or_else(
+        || folder.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     vec![
         MenuItem::submenu(tr!("sort-by"), sorts.into()),
+        MenuItem::submenu(tr!("display-as"), displays.into()),
         MenuItem::submenu(tr!("view-content-as"), views.into()),
+        MenuItem::submenu(tr!("options"), options),
         MenuItem::Separator,
-        MenuItem::action(OPEN_FOLDER, tr!("open-in-fushi")),
+        MenuItem::action(OPEN_FOLDER, tr!("open-named", name = name)),
     ]
 }
 
@@ -364,10 +479,16 @@ fn choose(
         (Item::Minimized(toplevel), "close") => toplevel.close(),
         (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
         (Item::Folder(folder), OPEN_FOLDER) => open_from_stack(folder, folder),
-        (Item::Folder(_), choice) => {
+        (Item::Folder(folder), "show") => ask_fushi("ShowItems", folder),
+        (Item::Folder(folder), choice) => {
             let stored = match choice.split_once(':') {
                 Some(("sort", sort)) => Settings::store("stack-sort", sort),
                 Some(("view", view)) => Settings::store("stack-view", view),
+                Some(("display", display)) => Settings::store("stack-display-as", display),
+                None if choice == "remove" => Settings::store(
+                    "persistent-others",
+                    without_folder(&settings.persistent_others, folder),
+                ),
                 _ => Ok(()),
             };
             if let Err(error) = stored {

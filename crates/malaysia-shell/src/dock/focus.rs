@@ -1,7 +1,10 @@
+use std::path::PathBuf;
+
 use bk::extension::connection;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use malaysia_config::Dock as Settings;
 
 const NAME: &str = "org.malaysia.Dock";
 const PATH: &str = "/org/malaysia/Dock";
@@ -12,6 +15,10 @@ struct Dock(UnboundedSender<()>);
 impl Dock {
     fn focus(&self) {
         let _ = self.0.unbounded_send(());
+    }
+
+    fn add_folder(&self, path: String) {
+        super::menu::keep_folders(&[PathBuf::from(path)], None, false, &Settings::load());
     }
 }
 

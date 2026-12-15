@@ -9,7 +9,7 @@ use bk::menu::measure_text_weight;
 use bk::platform::{
     PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
 };
-use bk::prelude::ScrollView;
+use bk::prelude::{Bytes, ScrollView};
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
@@ -25,6 +25,8 @@ use crate::haibara::views::thumbnail;
 use crate::localize::tr;
 
 const STACK_ITEMS: usize = 30;
+const PILE_TILTS: [f32; 3] = [0.0, -7.0, 6.0];
+const PILE_SHARE: f32 = 0.86;
 const FAN_ITEMS: usize = 10;
 const FAN_TILE: f32 = 64.0;
 const FAN_ICON: f32 = 56.0;
@@ -176,6 +178,41 @@ pub fn extent(opened: &Opened) -> f32 {
                 + GRID_GAP
         }
     }
+}
+
+pub fn pile_icons(folder: &Path, sort: StackSort, size: f32) -> Vec<Bytes> {
+    entries(folder, sort)
+        .iter()
+        .filter_map(|path| icon_bytes(path, (size * 2.0) as u32))
+        .take(PILE_TILTS.len())
+        .map(Bytes::from)
+        .collect()
+}
+
+pub fn pile(icons: &[Bytes], size: f32) -> Element {
+    let side = size * PILE_SHARE;
+    let inset = (size - side) / 2.0;
+    let layer = |icon: &Bytes, tilt: f32| -> Element {
+        rect()
+            .position(Position::new_absolute().left(inset).top(inset))
+            .width(Size::px(side))
+            .height(Size::px(side))
+            .rotate(tilt)
+            .center()
+            .child(Image::data(icon.clone()).size(side))
+            .into()
+    };
+    rect()
+        .width(Size::px(size))
+        .height(Size::px(size))
+        .children(
+            icons
+                .iter()
+                .zip(PILE_TILTS)
+                .rev()
+                .map(|(icon, tilt)| layer(icon, tilt)),
+        )
+        .into()
 }
 
 fn launcher(path: &Path) -> Option<DesktopApp> {

@@ -8,7 +8,9 @@ mod wifi;
 
 pub use appearance::{appearance, glass_tinted};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
-pub use dock::{Dock, DoubleClick, MinimizeEffect, Orientation, StackSort, StackView};
+pub use dock::{
+    Dock, DoubleClick, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
+};
 pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
 pub use keyboard::Keyboard;

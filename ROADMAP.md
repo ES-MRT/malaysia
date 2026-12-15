@@ -438,7 +438,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - When Empty Trash, Force Quit, power and Quit return, `main`'s code is not a
   model: it could delete outside the Trash, kill the wrong app, power off
   without asking apps and close other apps' windows.
-- Dock: stacks without thumbnails, per-stack options or a fan on a side edge,
+- Dock: stacks without per-stack options (Display as and View content as are
+  for every stack) or a fan on a side edge, a kept folder is found by its path
+  so a renamed or moved one shows "?" instead of following it,
   no highlight under a file drag, no second display.
   The Empty Trash alert dims the screen behind it, which Finder's does not, and
   nothing reads `AppleActionOnDoubleClick` yet. Its menus lack Open at Login
@@ -696,6 +698,9 @@ scale, on a rotated output, or in the NixOS machine check.
   found by its file name as a desktop id. The grid's cell, icon and row
   sizes are not measured on macOS (no capture); a hovered name in the last
   visible row of a scrolling grid is clipped by the scroll view.
+  The pile's three tilted icons and the bare folder tile are not measured on
+  macOS; Fushi's sidebar rows are not drag sources and Fushi has no Add to
+  Dock, so a sidebar folder reaches the Dock only from its window.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

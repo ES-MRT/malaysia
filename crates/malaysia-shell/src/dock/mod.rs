@@ -8,7 +8,7 @@ mod stack;
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::os::fd::AsFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,7 @@ use bk::platform::{
     PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
     RunError, Timers,
 };
+use bk::prelude::Bytes;
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
 use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
@@ -31,7 +32,8 @@ use ctdesign::{
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use malaysia_config::{Dock as Settings, Orientation, StackView};
+use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
+use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 use torin::prelude::{Area, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -121,6 +123,8 @@ fn edge(orientation: Orientation) -> Anchor {
 #[derive(Default)]
 struct Landing {
     target: Option<(usize, Item)>,
+    onto: bool,
+    after: bool,
     paths: Vec<PathBuf>,
 }
 
@@ -164,11 +168,52 @@ fn folders(settings: &Settings) -> impl Iterator<Item = PathBuf> + '_ {
     settings
         .persistent_others
         .iter()
-        .filter_map(|folder| match folder.strip_prefix("~/") {
-            Some(inside) => xdg::home().map(|home| home.join(inside)),
-            None => Some(PathBuf::from(folder)),
-        })
-        .filter(|folder| folder.is_dir())
+        .filter_map(|folder| folder_path(folder))
+}
+
+pub fn folder_path(stored: &str) -> Option<PathBuf> {
+    let downloads = (stored == "~/Downloads")
+        .then(|| user_dir("DOWNLOAD"))
+        .flatten();
+    match (downloads, stored.strip_prefix("~/")) {
+        (Some(downloads), _) => Some(downloads),
+        (None, Some(inside)) => xdg::home().map(|home| home.join(inside)),
+        (None, None) => Some(PathBuf::from(stored)),
+    }
+}
+
+pub fn stored_folder(folder: &Path) -> String {
+    match xdg::home().and_then(|home| folder.strip_prefix(home).ok().map(Path::to_owned)) {
+        Some(inside) => format!("~/{}", inside.display()),
+        None => folder.display().to_string(),
+    }
+}
+
+fn user_dir(kind: &str) -> Option<PathBuf> {
+    xdg::user_dirs()
+        .into_iter()
+        .find(|(name, _)| name == kind)
+        .map(|(_, path)| path)
+}
+
+fn folder_icon(folder: &Path) -> Option<PathBuf> {
+    let kind = xdg::user_dirs()
+        .into_iter()
+        .find(|(_, path)| path == folder)
+        .map(|(name, _)| name);
+    let name = match kind.as_deref() {
+        _ if xdg::home().as_deref() == Some(folder) => "user-home",
+        Some("DOWNLOAD") => "folder-download",
+        Some("DOCUMENTS") => "folder-documents",
+        Some("DESKTOP") => "user-desktop",
+        Some("PICTURES") => "folder-pictures",
+        Some("MUSIC") => "folder-music",
+        Some("VIDEOS") => "folder-videos",
+        Some("PUBLICSHARE") => "folder-publicshare",
+        Some("TEMPLATES") => "folder-templates",
+        _ => "folder",
+    };
+    themed_icon(name).or_else(|| themed_icon("folder"))
 }
 
 fn shown_apps<'a>(
@@ -750,6 +795,11 @@ impl App for Dock {
                     let mut landing = landing.borrow_mut();
                     landing.target =
                         slot_at(&placed, main).map(|index| (index, items[index].clone()));
+                    if let Some((index, _)) = landing.target {
+                        let slot = placed[index];
+                        landing.onto = (main - slot.center()).abs() < slot.length / 4.0;
+                        landing.after = main > slot.center();
+                    }
                     landing.paths.extend(event.file_paths.iter().cloned());
                 }
             })
@@ -1099,6 +1149,35 @@ impl Component for Tile {
             move || Rc::new(icon_of(&item))
         });
         let full = use_state(|| trash_directory().as_deref().is_some_and(has_items));
+        let pile = use_state(Vec::<Bytes>::new);
+        let sort = self.settings.read().stack_sort;
+        use_side_effect_with_deps(&(item.clone(), sort), {
+            let size = self.size;
+            move |(item, sort)| {
+                if let Item::Folder(folder) = item {
+                    let mut pile = pile;
+                    pile.set(stack::pile_icons(folder, *sort, size));
+                }
+            }
+        });
+        use_hook(|| {
+            if let Item::Folder(folder) = &self.item
+                && folder.is_dir()
+            {
+                let (folder, settings, size) = (folder.clone(), self.settings, self.size);
+                let watched = folder.clone();
+                spawn(async move {
+                    if let Err(error) = follow_folder(&watched, move || {
+                        let mut pile = pile;
+                        pile.set(stack::pile_icons(&folder, settings.peek().stack_sort, size));
+                    })
+                    .await
+                    {
+                        eprintln!("the stack is not followed: {error}");
+                    }
+                });
+            }
+        });
         use_hook(|| {
             if let (Item::Trash, Some(trash)) = (&self.item, trash_directory()) {
                 spawn(async move {
@@ -1129,6 +1208,17 @@ impl Component for Tile {
                     )
                     .into()
             }
+            (Item::Folder(folder), _) if !folder.is_dir() => Image::system(Symbol::QuestionMark)
+                .size(self.size / 2.0)
+                .color(resolved().shell.text)
+                .into(),
+            (Item::Folder(_), _)
+                if self.settings.read().stack_display_as == StackDisplay::Stack
+                    && !pile.read().is_empty() =>
+            {
+                stack::pile(&pile.read(), self.size)
+            }
+            (Item::Folder(_), Some(icon)) => Image::contents_of_file(icon).size(self.size).into(),
             (Item::Trash, _) => trash_icon(*full.read(), self.size),
             (Item::Minimized(_), icon) => rect()
                 .width(Size::px(self.size))
@@ -1203,6 +1293,7 @@ impl Component for Tile {
             })
             .on_press(move |_| match &pressed {
                 _ if *dropped.peek() => {}
+                Item::Folder(folder) if !folder.is_dir() => {}
                 Item::Folder(folder)
                     if stack
                         .peek()
@@ -1257,10 +1348,7 @@ fn icon_of(item: &Item) -> Option<PathBuf> {
         }),
         Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id)
             .and_then(|app| app.icon_document().or_else(|| app.icon())),
-        Item::Folder(folder) => match xdg::home().map(|home| home.join("Downloads")) {
-            Some(downloads) if *folder == downloads => themed_icon("folder-download"),
-            _ => themed_icon("folder"),
-        },
+        Item::Folder(folder) => folder_icon(folder),
         _ => None,
     }
 }
@@ -1272,6 +1360,26 @@ fn trash_icon(full: bool, size: f32) -> Element {
             .size(size / 2.0)
             .color(resolved().shell.text)
             .into(),
+    }
+}
+
+async fn follow_folder(folder: &Path, changed: impl Fn()) -> io::Result<()> {
+    let inotify = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)?;
+    inotify.add_watch(
+        folder,
+        AddWatchFlags::IN_CREATE
+            | AddWatchFlags::IN_DELETE
+            | AddWatchFlags::IN_MOVED_FROM
+            | AddWatchFlags::IN_MOVED_TO
+            | AddWatchFlags::IN_CLOSE_WRITE
+            | AddWatchFlags::IN_DELETE_SELF
+            | AddWatchFlags::IN_MOVE_SELF,
+    )?;
+    let changes = Async::new(inotify.as_fd().try_clone_to_owned()?)?;
+    loop {
+        changes.readable().await?;
+        while inotify.read_events().is_ok_and(|events| !events.is_empty()) {}
+        changed();
     }
 }
 
