@@ -303,7 +303,7 @@ fn glyph(control: Control) -> Glyph {
                 Control::Camera => Symbol::Camera,
                 Control::AccessibilityShortcuts => Symbol::Accessibility,
                 Control::TextSize => Symbol::TextFormatSize,
-                Control::VoiceControl => Symbol::Mic,
+                Control::SpokenCommands => Symbol::Mic,
                 _ => Symbol::Circle,
             });
         }
@@ -389,12 +389,16 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
     let title = control.title();
     let labels = rect()
         .width(Size::flex(1.0))
-        .child(text(title, HEADLINE, menu.fg))
-        .maybe_child(
-            look.value
-                .clone()
-                .map(|value| text(value, CAPTION, menu.shortcut_color)),
-        );
+        .child(
+            text(title, HEADLINE, menu.fg)
+                .max_lines(2)
+                .text_overflow(TextOverflow::Ellipsis),
+        )
+        .maybe_child(look.value.clone().map(|value| {
+            text(value, CAPTION, menu.shortcut_color)
+                .max_lines(1)
+                .text_overflow(TextOverflow::Ellipsis)
+        }));
     let toggle = |circle: Rect| match (&look.expand, look.press.clone()) {
         (Some(_), Some(press)) if look.enabled => {
             circle.on_press(move |event: Event<PressEventData>| {

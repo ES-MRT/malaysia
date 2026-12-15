@@ -102,7 +102,7 @@ pub(super) enum Control {
     AccessibilityShortcuts,
     Hearing,
     TextSize,
-    VoiceControl,
+    SpokenCommands,
 }
 
 pub(super) struct Entry {
@@ -246,7 +246,7 @@ pub(super) const CATALOG: [Entry; 34] = [
         SLIDER,
     ),
     entry(
-        Control::VoiceControl,
+        Control::SpokenCommands,
         "voice-control",
         Category::Accessibility,
         TOGGLE,
@@ -317,7 +317,7 @@ impl Control {
             Control::AccessibilityShortcuts => tr!("cc-accessibility-shortcuts"),
             Control::Hearing => tr!("cc-hearing"),
             Control::TextSize => tr!("cc-text-size"),
-            Control::VoiceControl => tr!("cc-voice-control"),
+            Control::SpokenCommands => tr!("cc-voice-control"),
         }
     }
 }
