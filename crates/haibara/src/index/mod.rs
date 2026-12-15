@@ -1287,6 +1287,9 @@ impl Engine {
                     let records =
                         journal::decode(&fs::read(journal::file(file)).unwrap_or_default());
                     replayed = !records.is_empty();
+                    if !replayed {
+                        journal::remove(file);
+                    }
                     words = fs::read(words_file(file))
                         .ok()
                         .and_then(|bytes| Words::decode(&bytes, &saved.volume))
