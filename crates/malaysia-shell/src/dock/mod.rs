@@ -674,12 +674,16 @@ impl App for Dock {
             order
                 .iter()
                 .position(|item| matches!(item, Item::Folder(folder) if *folder == opened.folder))
-                .map(|index| (opened, placed[index].center()))
+                .map(|index| (opened, placed[index]))
         });
-        let wanted_stack = stack_folder.map(|(opened, anchor)| stack::Placement {
+        let wanted_stack = stack_folder.map(|(opened, tile)| stack::Placement {
             opened: opened.clone(),
-            anchor: anchor.round() as i32,
-            bottom: (depth - EDGE_GAP - slide - metrics.thickness).round() as i32,
+            anchor: tile.center().round() as i32,
+            bottom: (depth
+                - EDGE_GAP
+                - slide
+                - metrics.thickness.max((metrics.thickness + tile.size) / 2.0))
+            .round() as i32,
         });
         let close_stack = move || {
             let mut stack = stack;
