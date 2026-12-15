@@ -36,6 +36,7 @@ use cursetools::bus::{Feed, Live, system};
 use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
 use freya_core::prelude::*;
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use malaysia_config::{Change, ControlCenter as ControlCenterLayout, ModuleSize, Watch};
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
@@ -363,6 +364,22 @@ async fn follow_layout(mut layout: State<ControlCenterLayout>) -> std::io::Resul
 
 pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
 
+static EDIT_REQUESTS: OnceLock<UnboundedSender<()>> = OnceLock::new();
+
+pub(super) use controls::{timer_left, toggle_timer};
+
+pub(super) fn edit_requests() -> UnboundedReceiver<()> {
+    let (requests, received) = unbounded();
+    let _ = EDIT_REQUESTS.set(requests);
+    received
+}
+
+pub(super) fn request_edit() {
+    if let Some(requests) = EDIT_REQUESTS.get() {
+        let _ = requests.unbounded_send(());
+    }
+}
+
 fn use_edit_space(editing: bool) {
     let sent = use_hook(|| Rc::new(std::cell::Cell::new(false)));
     if sent.get() != editing {
@@ -389,6 +406,7 @@ pub(super) struct ControlCenter {
     pub(super) bar_width: f32,
     pub(super) feeds: Feeds,
     pub(super) backlight: Option<Backlight>,
+    pub(super) editing: bool,
 }
 
 impl App for ControlCenter {
@@ -400,6 +418,12 @@ impl App for ControlCenter {
         let list = use_state(Vec::new);
         let glasses = use_provide_context(|| Glasses(list));
         let mut editing = use_state(|| false);
+        let editing_at_start = self.editing;
+        use_hook(move || {
+            if editing_at_start {
+                spawn(async move { editing.set(true) });
+            }
+        });
         let edit = edit::use_edit(layout, editing);
         let is_editing = *editing.read();
         let placed = Placed::of(&layout.read());

@@ -12,6 +12,9 @@ pub const ORANGE: Rgba = SETTINGS.tile_orange;
 pub const GREEN: Rgba = SETTINGS.tile_green;
 pub const BLUE: Rgba = SETTINGS.tile_blue;
 pub const GRAY: Rgba = SETTINGS.tile_gray;
+pub const INDIGO: Rgba = SETTINGS.tile_indigo;
+pub const RED: Rgba = SETTINGS.tile_red;
+pub const WHITE: Rgba = SETTINGS.tile_white;
 
 const SIGNAL: [&[u8]; 3] = [
     include_bytes!("symbols/wifi-1.svg"),

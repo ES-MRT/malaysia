@@ -277,6 +277,7 @@ fn menu_bar_shown(control: Control, bar: &MenuBar) -> Option<bool> {
         Control::Display => bar.display == Shown::Always,
         Control::Sound => bar.sound == Shown::Always,
         Control::NowPlaying => bar.now_playing == Shown::Always,
+        Control::Timer => bar.timer == Shown::Always,
         Control::KeyboardBrightness => bar.keyboard_brightness,
         Control::FastUserSwitching => bar.fast_user_switching,
         Control::Vpn => bar.vpn,
@@ -287,7 +288,11 @@ fn menu_bar_shown(control: Control, bar: &MenuBar) -> Option<bool> {
 fn show_in_menu_bar(control: Control, shown: bool) {
     let key = control.entry().id;
     let stored = match control {
-        Control::Focus | Control::Display | Control::Sound | Control::NowPlaying => {
+        Control::Focus
+        | Control::Display
+        | Control::Sound
+        | Control::NowPlaying
+        | Control::Timer => {
             let shown = match shown {
                 true => Shown::Always,
                 false => Shown::WhenActive,

@@ -16,12 +16,14 @@ pub struct MenuBar {
     pub sound: Shown,
     #[serde(deserialize_with = "lenient")]
     pub now_playing: Shown,
+    #[serde(deserialize_with = "lenient")]
+    pub timer: Shown,
     pub keyboard_brightness: bool,
     pub fast_user_switching: bool,
     #[serde(deserialize_with = "lenient")]
     pub fast_user_switching_shows: UserShown,
     pub vpn: bool,
-    pub spotlight: bool,
+    pub haibara: bool,
     pub clock_day_of_week: bool,
     pub clock_date: bool,
     pub clock_24_hour: bool,
@@ -57,11 +59,12 @@ impl Default for MenuBar {
             display: Shown::WhenActive,
             sound: Shown::WhenActive,
             now_playing: Shown::WhenActive,
+            timer: Shown::WhenActive,
             keyboard_brightness: false,
             fast_user_switching: false,
             fast_user_switching_shows: UserShown::FullName,
             vpn: false,
-            spotlight: true,
+            haibara: true,
             clock_day_of_week: true,
             clock_date: true,
             clock_24_hour: false,
@@ -113,10 +116,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fresh_menu_bar_shows_wifi_battery_spotlight_and_the_rest_only_when_active_like_macos() {
+    fn a_fresh_menu_bar_shows_wifi_battery_haibara_and_the_rest_only_when_active_like_macos() {
         let fresh: MenuBar = toml::from_str("").unwrap();
         assert_eq!(fresh, MenuBar::default());
-        assert!(fresh.wifi && fresh.battery && fresh.spotlight && !fresh.bluetooth && !fresh.vpn);
+        assert!(fresh.wifi && fresh.battery && fresh.haibara && !fresh.bluetooth && !fresh.vpn);
         assert!(!fresh.sound.shows(false) && fresh.sound.shows(true));
         let chosen: MenuBar =
             toml::from_str("bluetooth = true\nsound = \"always\"\nfocus = \"loud\"").unwrap();

@@ -70,6 +70,7 @@ pub(super) struct StatusItem {
     pub(super) pill: Rgba,
     pub(super) opened: Opened,
     pub(super) switches_on_hover: bool,
+    pub(super) summoned: Option<State<bool>>,
     pub(super) open: Opener,
 }
 
@@ -89,6 +90,18 @@ impl Component for StatusItem {
                 _ => show(opened, id.clone(), *area.peek(), &open),
             }
         };
+        let latest = use_hook(|| Rc::new(Cell::new(None::<Opener>)));
+        latest.set(Some(self.open.clone()));
+        let (id, summoned) = (self.id.clone(), self.summoned);
+        use_side_effect(move || {
+            if let Some(mut summoned) = summoned
+                && *summoned.read()
+                && let Some(open) = latest.take()
+            {
+                show(opened, id.clone(), *area.peek(), &open);
+                summoned.set(false);
+            }
+        });
         let (id, open) = (self.id.clone(), self.open.clone());
         let switches = self.switches_on_hover;
         let enter = move |_| {

@@ -34,16 +34,19 @@ fn clock_text(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-pub(super) fn timer(glyph: Glyph) -> Look {
-    let remaining = clocks()
+pub(in crate::menubar) fn timer_left() -> Option<String> {
+    clocks()
         .timer_ends
-        .map(|ends| ends.saturating_duration_since(Instant::now()));
-    let value =
-        remaining.map(|left| clock_text(left.as_secs() + u64::from(left.subsec_nanos() > 0)));
-    Look::toggle(glyph, remaining.is_some(), value, toggle_timer)
+        .map(|ends| ends.saturating_duration_since(Instant::now()))
+        .map(|left| clock_text(left.as_secs() + u64::from(left.subsec_nanos() > 0)))
 }
 
-fn toggle_timer() {
+pub(super) fn timer(glyph: Glyph) -> Look {
+    let value = timer_left();
+    Look::toggle(glyph, value.is_some(), value, toggle_timer)
+}
+
+pub(in crate::menubar) fn toggle_timer() {
     let mut running = clocks();
     if running.timer_ends.take().is_some() {
         return;

@@ -68,12 +68,13 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         supply: use_live(),
         profiles: use_live(),
     };
-    let group = PaneGroup::new(None)
+    let connections = PaneGroup::new(None)
         .pane(wifi::pane(nm))
         .pane(bluetooth::pane(use_live()))
         .pane(network::network_pane(nm))
         .pane(network::vpn_pane(nm))
-        .pane(energy::pane(power, battery))
+        .pane(energy::pane(power, battery));
+    let system = PaneGroup::new(None)
         .pane(menu_bar::pane(battery))
         .pane(displays::pane());
     SettingsWindow::new()
@@ -82,5 +83,6 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .sidebar_toggle(false)
         .sidebar_resizable(false)
         .suggestions(&["displays", "bluetooth", "menubar"])
-        .group(group)
+        .group(connections)
+        .group(system)
 }

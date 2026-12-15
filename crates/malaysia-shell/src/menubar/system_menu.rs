@@ -165,6 +165,10 @@ impl Shortcuts {
     fn log_out_now(&self) {
         choose_system(&format!("{NOW}{}", Power::LogOut.arg()));
     }
+
+    fn edit_controls(&self) {
+        super::control_center::request_edit();
+    }
 }
 
 async fn serve_shortcuts() -> zbus::Result<()> {

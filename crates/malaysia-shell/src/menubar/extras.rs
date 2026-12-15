@@ -1,6 +1,8 @@
 use std::rc::Rc;
+use std::time::Duration;
 
 use bk::menu::pop_up_tracking;
+use bk::platform::Timers;
 use ctdesign::{MENUBAR_STATUS_ITEM_WIDTH, Rgba};
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
@@ -8,6 +10,7 @@ use cursetools::nm::{self, Nm};
 use cursetools::power::{POWER_SAVER, Profiles, Supply};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use futures_util::StreamExt;
 use malaysia_config::MenuBar;
 use torin::prelude::{Area, Direction, Size};
 
@@ -30,8 +33,10 @@ const DISPLAY: &[u8] = include_bytes!("symbols/bar-display.svg");
 const KEYBOARD_BRIGHTNESS: &[u8] = include_bytes!("symbols/bar-keyboard-brightness.svg");
 const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
 const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
-const SPOTLIGHT: &[u8] = include_bytes!("symbols/bar-spotlight.svg");
+const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
 const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
+const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
+const TICK: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Extras {
@@ -70,6 +75,24 @@ impl Component for Extras {
         let do_not_disturb = use_live::<DoNotDisturb>();
         let others_shown = use_state(|| false);
         let low_power_seen = use_state(|| None::<bool>);
+        let editing_wanted = use_state(|| false);
+        let timer_left = use_state(control_center::timer_left);
+        use_hook(move || {
+            spawn(async move {
+                let mut requests = control_center::edit_requests();
+                while requests.next().await.is_some() {
+                    let mut editing_wanted = editing_wanted;
+                    editing_wanted.set(true);
+                }
+            })
+        });
+        let ticks = use_hook(move || {
+            Timers::get().every(TICK, move || {
+                let mut timer_left = timer_left;
+                timer_left.set_if_modified(control_center::timer_left());
+            })
+        });
+        use_drop(move || ticks.invalidate());
         use_side_effect(move || battery::follow_low_power(supply, profiles, low_power_seen));
         use_hook(move || {
             nm.start(nm::watch);
@@ -101,6 +124,7 @@ impl Component for Extras {
                     pill,
                     opened,
                     switches_on_hover: true,
+                    summoned: None,
                     open,
                 }
                 .into_element()
@@ -291,6 +315,20 @@ impl Component for Extras {
                 }),
             ));
         }
+        let timer = timer_left.read().clone();
+        if shows.timer.shows(timer.is_some()) {
+            widened += item_width(timer.as_deref(), true) - MENUBAR_STATUS_ITEM_WIDTH;
+            items.push(item(
+                "timer",
+                bar(TIMER),
+                timer,
+                tr!("cc-timer"),
+                Callback::new(|_| {
+                    control_center::toggle_timer();
+                    None
+                }),
+            ));
+        }
         if shows.fast_user_switching {
             let (label, glyph) = fast_user::shown(shows.fast_user_switching_shows);
             widened += item_width(label.as_deref(), glyph.is_some()) - MENUBAR_STATUS_ITEM_WIDTH;
@@ -302,8 +340,8 @@ impl Component for Extras {
                 menu(fast_user::rows),
             ));
         }
-        if shows.spotlight {
-            items.push(spotlight(opened, ink, pill).into_element());
+        if shows.haibara {
+            items.push(haibara(opened, ink, pill).into_element());
         }
         let feeds = Feeds {
             nm,
@@ -315,26 +353,35 @@ impl Component for Extras {
             profiles,
             recording,
         };
-        items.push(item(
-            "control-center",
-            bar(CONTROL_CENTER),
-            None,
-            tr!("control-center"),
-            Callback::new(move |(item, dismissed): (Area, Dismissed)| {
-                let area = control_center::anchored(item, bar_width);
-                let size = control_center::panel_size(
-                    &malaysia_config::ControlCenter::load(),
-                    control_center::recording(feeds).is_some(),
-                );
-                let content = AppComponent::new(ControlCenter {
-                    area,
-                    bar_width,
-                    feeds,
-                    backlight: display.clone(),
-                });
-                Some(panel(area, size, dismissed, content, true))
-            }),
-        ));
+        items.push(
+            StatusItem {
+                id: "control-center".to_owned(),
+                glyph: bar(CONTROL_CENTER),
+                label: None,
+                alt: tr!("control-center").to_owned(),
+                ink,
+                pill,
+                opened,
+                switches_on_hover: true,
+                summoned: Some(editing_wanted),
+                open: Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    let area = control_center::anchored(item, bar_width);
+                    let size = control_center::panel_size(
+                        &malaysia_config::ControlCenter::load(),
+                        control_center::recording(feeds).is_some(),
+                    );
+                    let content = AppComponent::new(ControlCenter {
+                        area,
+                        bar_width,
+                        feeds,
+                        backlight: display.clone(),
+                        editing: *editing_wanted.peek(),
+                    });
+                    Some(panel(area, size, dismissed, content, true))
+                }),
+            }
+            .into_element(),
+        );
         items.drain(..hidden_items(room - widened, items.len()));
         rect()
             .height(Size::fill())
@@ -358,16 +405,17 @@ fn hidden_items(room: f32, items: usize) -> usize {
     items.saturating_sub(fitting).min(items.saturating_sub(1))
 }
 
-fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
+fn haibara(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
     StatusItem {
-        id: "spotlight".to_owned(),
-        glyph: Some(Glyph::Bar(Bytes::from_static(SPOTLIGHT))),
+        id: "haibara".to_owned(),
+        glyph: Some(Glyph::Bar(Bytes::from_static(HAIBARA))),
         label: None,
-        alt: tr!("spotlight").to_owned(),
+        alt: tr!("haibara").to_owned(),
         ink,
         pill,
         opened,
         switches_on_hover: false,
+        summoned: None,
         open: Callback::new(|_| {
             std::thread::spawn(|| {
                 if let Err(error) = haibara::call("Toggle") {

@@ -29,7 +29,7 @@ pub fn pane() -> Pane {
                 ))
             }),
     };
-    Pane::new("displays", tr!("displays"), Symbol::Display, BLUE, form)
+    Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
 }
 
 fn choices(offer: &Offer) -> Vec<(RefreshRate, String)> {
