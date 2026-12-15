@@ -148,7 +148,15 @@ fn settings_pane(pane: &'static str) {
         .arg(format!("x-malaysia-settings:{pane}"))
         .spawn();
     match opened {
-        Ok(mut settings) => _ = std::thread::spawn(move || settings.wait()),
+        Ok(mut settings) => {
+            _ = std::thread::spawn(move || match settings.wait() {
+                Ok(status) if !status.success() => {
+                    eprintln!("System Settings ended with {status}")
+                }
+                Ok(_) => {}
+                Err(error) => eprintln!("System Settings did not open: {error}"),
+            })
+        }
         Err(error) => eprintln!("System Settings did not open: {error}"),
     }
 }

@@ -103,6 +103,7 @@ impl App {
                         async_io::block_on(app.activate(&bus, &files, token.as_deref()))
                     {
                         eprintln!("{} did not open: {error}", app.name);
+                        ended();
                     }
                 }
                 None => {
