@@ -44,6 +44,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Session, hardware and output
 
 - Displays and GPUs are read once at start: no hotplug, one display.
+- A display runs at its preferred resolution and its fastest rate there, with
+  adaptive sync (`VRR_ENABLED`) when the connector is `vrr_capable`; Settings
+  ▸ Displays ▸ Refresh Rate changes it live through `displays.domain`, and
+  the compositor publishes what it offers in
+  `$XDG_RUNTIME_DIR/malaysia/displays.toml`. No resolution choice. Adaptive
+  sync is on for the whole desktop, not only full screen as KWin's default,
+  and its range comes only from an EDID range-limits descriptor. Rates read
+  with a point (59.94), not the locale's comma. `wp_fifo` and
+  `wp_commit_timing` are not served.
 - The compositor must start on the active VT. Under logind, Ctrl+Alt+Fn needs
   polkit; without it the switch is refused and logged.
 - A display mode with a zero total or refresh would panic the compositor.
@@ -74,6 +83,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   plus 1 ms before the next vblank, or at once when it is already late; a
   frame that renders nothing waits for the estimated vblank; a second frame
   flies only after one took a refresh or more, and ten fast frames end it.
+  Under adaptive sync a frame flips once it is ready, no sooner than a
+  refresh of the fastest rate after the last, and an idle display gets no
+  flips, so the panel falls to its minimum; idle frame callbacks go out a
+  fastest refresh after the last ones.
   Animations are read at the predicted presentation. Frame callbacks go out
   when a frame is queued; windows that are not shown get one a second. A page
   flip not reported in 30 refreshes is taken as done: at two, vkms under load
@@ -462,7 +475,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### System Settings
 
-- Panes: Wi‑Fi, Bluetooth, Network, VPN and Energy or Battery, with the local
+- Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery and Displays
+  (only the refresh rate), with the local
   account at the top; no Apple Account, Family, General or other panes yet.
   Search lists pane, row and section titles in the sidebar, each with its
   pane under it, not the networks or devices inside a pane.
@@ -551,8 +565,10 @@ scale, on a rotated output, or in the NixOS machine check.
   calloop's code it ends the process with that signal's status).
 - A refused menu grab, a frame lost while paused, a page flip truly never
   reported (the watchdog has only fired on late ones). Triple buffering ran
-  only on vkms with llvmpipe; a real GPU, its render fence and VRR (not
-  served) are untested.
+  only on vkms with llvmpipe; a real GPU and its render fence are untested.
+  Adaptive sync, a rate change on a real display, the EDID range and the
+  variable `wp_presentation` refresh are untested: vkms has no
+  `VRR_ENABLED` and one 60 Hz mode.
 - Scroll and the clipboard.
 - Scale: checked against mutter's table and a virtual 1600x900 panel at 5/3.
   A client's cursor above scale 1 on the direct backend, GTK 4 and Qt 6 at

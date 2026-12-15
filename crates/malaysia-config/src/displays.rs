@@ -1,0 +1,104 @@
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+
+use ctappearance::replace_file;
+use serde::{Deserialize, Serialize};
+
+const VARIABLE: &str = "variable";
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Displays {
+    pub refresh: BTreeMap<String, RefreshRate>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(try_from = "toml::Value")]
+pub enum RefreshRate {
+    Variable,
+    Millihertz(u32),
+}
+
+impl TryFrom<toml::Value> for RefreshRate {
+    type Error = String;
+
+    fn try_from(value: toml::Value) -> Result<RefreshRate, String> {
+        match value {
+            toml::Value::String(text) if text == VARIABLE => Ok(RefreshRate::Variable),
+            toml::Value::Integer(rate) => u32::try_from(rate)
+                .map(RefreshRate::Millihertz)
+                .map_err(|error| error.to_string()),
+            other => Err(format!("not a refresh rate: {other}")),
+        }
+    }
+}
+
+impl From<RefreshRate> for toml::Value {
+    fn from(rate: RefreshRate) -> toml::Value {
+        match rate {
+            RefreshRate::Variable => VARIABLE.into(),
+            RefreshRate::Millihertz(rate) => i64::from(rate).into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Offer {
+    pub rates: Vec<u32>,
+    pub variable: bool,
+    pub variable_minimum: Option<u32>,
+}
+
+impl Displays {
+    pub fn load() -> Displays {
+        ctappearance::load_domain("displays")
+    }
+
+    pub fn store_refresh(display: &str, rate: RefreshRate) -> io::Result<()> {
+        let mut refresh: toml::Table = Displays::load()
+            .refresh
+            .into_iter()
+            .map(|(name, rate)| (name, rate.into()))
+            .collect();
+        refresh.insert(display.to_owned(), rate.into());
+        crate::store("displays", "refresh", refresh)
+    }
+}
+
+fn offers_path() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(|dir| PathBuf::from(dir).join("malaysia").join("displays.toml"))
+}
+
+pub fn offers() -> BTreeMap<String, Offer> {
+    offers_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| toml::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub fn publish_offers(offers: &BTreeMap<String, Offer>) -> io::Result<()> {
+    let path = offers_path().ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    let text = toml::to_string(offers).map_err(io::Error::other)?;
+    replace_file(&path, text.as_bytes(), 0o644)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refresh_rate_is_stored_as_millihertz_or_variable_and_read_back() {
+        let text = "[refresh]\nDP-1 = \"variable\"\neDP-1 = 143973\n";
+        let displays: Displays = toml::from_str(text).unwrap();
+        assert_eq!(displays.refresh["DP-1"], RefreshRate::Variable);
+        assert_eq!(displays.refresh["eDP-1"], RefreshRate::Millihertz(143973));
+        assert_eq!(
+            toml::Value::from(RefreshRate::Millihertz(60000)),
+            toml::Value::Integer(60000)
+        );
+    }
+}

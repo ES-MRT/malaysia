@@ -32,6 +32,7 @@ const TRIPLE_BUFFERING_KILL_SWITCH: &str = "MALAYSIA_DISABLE_TRIPLE_BUFFERING";
 
 pub struct FrameClock {
     pub refresh: Duration,
+    pub variable: bool,
     last_presentation: Option<Duration>,
     render_time: Duration,
     triple_buffering_allowed: bool,
@@ -40,9 +41,10 @@ pub struct FrameClock {
 }
 
 impl FrameClock {
-    fn new(refresh: Duration, triple_buffering_allowed: bool) -> FrameClock {
+    fn new(refresh: Duration, triple_buffering_allowed: bool, variable: bool) -> FrameClock {
         FrameClock {
             refresh,
+            variable,
             last_presentation: None,
             render_time: RENDER_TIME_FLOOR,
             triple_buffering_allowed,
@@ -59,6 +61,9 @@ impl FrameClock {
         let Some(last) = self.last_presentation.filter(|_| !self.refresh.is_zero()) else {
             return now + self.refresh;
         };
+        if self.variable {
+            return now.max(last + self.refresh);
+        }
         let refreshes = now.saturating_sub(last).as_nanos() / self.refresh.as_nanos() + 1;
         last + self.refresh * refreshes as u32
     }
@@ -76,6 +81,13 @@ impl FrameClock {
             return (next - lead, next);
         }
         (now, self.next_presentation(now + lead))
+    }
+
+    fn estimated_vblank(&self, now: Duration, callbacks_sent: Duration) -> Duration {
+        match self.variable {
+            true => now.max(callbacks_sent + self.refresh),
+            false => self.next_presentation(now),
+        }
     }
 
     fn frames_allowed(&self) -> u8 {
@@ -124,16 +136,20 @@ pub struct Frames {
     callbacks_sent: Duration,
 }
 
+fn output_refresh(output: &Output) -> Duration {
+    output
+        .current_mode()
+        .map(|mode| Duration::from_secs_f64(1000.0 / mode.refresh as f64))
+        .unwrap_or_default()
+}
+
 impl Frames {
-    pub fn new(output: &Output) -> Frames {
-        let refresh = output
-            .current_mode()
-            .map(|mode| Duration::from_secs_f64(1000.0 / mode.refresh as f64))
-            .unwrap_or_default();
+    pub fn new(output: &Output, variable: bool) -> Frames {
         Frames {
             clock: FrameClock::new(
-                refresh,
+                output_refresh(output),
                 std::env::var_os(TRIPLE_BUFFERING_KILL_SWITCH).is_none(),
+                variable,
             ),
             in_flight: 0,
             waiting_for_estimated_vblank: false,
@@ -142,6 +158,14 @@ impl Frames {
             flip_progress: Duration::ZERO,
             callbacks_sent: Duration::ZERO,
         }
+    }
+
+    pub fn retune(&mut self, output: &Output, variable: bool) {
+        self.clock = FrameClock::new(
+            output_refresh(output),
+            self.clock.triple_buffering_allowed,
+            variable,
+        );
     }
 }
 
@@ -260,7 +284,11 @@ impl State {
             return;
         }
         let now = monotonic_now();
-        let timer = Timer::from_duration(self.frames.clock.next_presentation(now) - now);
+        let vblank = self
+            .frames
+            .clock
+            .estimated_vblank(now, self.frames.callbacks_sent);
+        let timer = Timer::from_duration(vblank - now);
         match self.loop_handle.insert_source(timer, |_, _, state| {
             state.frames.waiting_for_estimated_vblank = false;
             let since_callbacks = monotonic_now().saturating_sub(state.frames.callbacks_sent);
@@ -319,7 +347,7 @@ mod tests {
 
     #[test]
     fn the_next_presentation_is_the_first_vblank_after_now_on_the_last_ones_grid() {
-        let mut clock = FrameClock::new(REFRESH, true);
+        let mut clock = FrameClock::new(REFRESH, true, false);
         assert_eq!(clock.next_presentation(ms(100)), ms(116));
         clock.presented(ms(100));
         assert_eq!(clock.next_presentation(ms(100)), ms(116));
@@ -329,7 +357,7 @@ mod tests {
 
     #[test]
     fn a_frame_starts_its_render_time_and_margin_before_the_next_vblank_or_at_once_when_late() {
-        let mut clock = FrameClock::new(REFRESH, true);
+        let mut clock = FrameClock::new(REFRESH, true, false);
         clock.presented(ms(100));
         clock.rendered(ms(5));
         assert_eq!(clock.plan(ms(101), 0), (ms(110), ms(116)));
@@ -339,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_second_frame_flies_only_while_rendering_takes_a_refresh_and_ten_fast_frames_end_it() {
-        let mut clock = FrameClock::new(REFRESH, true);
+        let mut clock = FrameClock::new(REFRESH, true, false);
         clock.rendered(ms(15));
         assert_eq!(clock.frames_allowed(), 1);
         clock.rendered(ms(17));
@@ -350,8 +378,33 @@ mod tests {
         assert_eq!(clock.frames_allowed(), 2);
         clock.rendered(ms(4));
         assert_eq!(clock.frames_allowed(), 1);
-        let mut killed = FrameClock::new(REFRESH, false);
+        let mut killed = FrameClock::new(REFRESH, false, false);
         killed.rendered(ms(30));
         assert_eq!(killed.frames_allowed(), 1);
+    }
+
+    #[test]
+    fn under_variable_refresh_a_frame_flips_once_ready_but_never_faster_than_the_fastest_rate() {
+        let mut clock = FrameClock::new(REFRESH, true, true);
+        assert_eq!(clock.next_presentation(ms(100)), ms(116));
+        clock.presented(ms(100));
+        clock.rendered(ms(5));
+        assert_eq!(clock.next_presentation(ms(105)), ms(116));
+        assert_eq!(clock.next_presentation(ms(250)), ms(250));
+        assert_eq!(clock.plan(ms(101), 0), (ms(110), ms(116)));
+        assert_eq!(clock.plan(ms(113), 0), (ms(113), ms(119)));
+        assert_eq!(clock.plan(ms(400), 0), (ms(400), ms(406)));
+        assert_eq!(clock.plan(ms(400), 1), (ms(400), ms(416)));
+    }
+
+    #[test]
+    fn idle_frame_callbacks_pace_at_the_fastest_rate_after_the_last_ones_under_variable_refresh() {
+        let mut clock = FrameClock::new(REFRESH, true, true);
+        clock.presented(ms(100));
+        assert_eq!(clock.estimated_vblank(ms(500), ms(495)), ms(511));
+        assert_eq!(clock.estimated_vblank(ms(500), ms(300)), ms(500));
+        let mut fixed = FrameClock::new(REFRESH, true, false);
+        fixed.presented(ms(100));
+        assert_eq!(fixed.estimated_vblank(ms(500), ms(495)), ms(516));
     }
 }

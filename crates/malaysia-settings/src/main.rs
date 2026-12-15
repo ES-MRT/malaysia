@@ -1,6 +1,7 @@
 mod account;
 mod bluetooth;
 mod controls;
+mod displays;
 mod energy;
 mod menu_bar;
 mod network;
@@ -73,7 +74,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(network::network_pane(nm))
         .pane(network::vpn_pane(nm))
         .pane(energy::pane(power, battery))
-        .pane(menu_bar::pane(battery));
+        .pane(menu_bar::pane(battery))
+        .pane(displays::pane());
     SettingsWindow::new()
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))

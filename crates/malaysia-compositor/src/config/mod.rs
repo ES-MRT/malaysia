@@ -23,6 +23,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 {
                     state.set_key_repeat();
                     state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
+                    state.apply_refresh();
                 }
                 Ok(PostAction::Continue)
             }
@@ -42,6 +43,15 @@ impl State {
             .get_keyboard()
             .unwrap()
             .change_repeat_info(keyboard.repeat_rate.into(), keyboard.repeat_delay.into());
+    }
+
+    fn apply_refresh(&mut self) {
+        if let Backend::Drm(drm) = &mut self.backend
+            && let Some(variable) = drm.apply_refresh(&self.output)
+        {
+            self.frames.retune(&self.output, variable);
+            self.needs_redraw = true;
+        }
     }
 
     pub fn restyle(&mut self) {

@@ -1,4 +1,5 @@
 mod appearance;
+mod displays;
 mod dock;
 mod energy;
 mod haibara;
@@ -8,6 +9,7 @@ mod wifi;
 
 pub use appearance::{appearance, glass_tinted};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
+pub use displays::{Displays, Offer, RefreshRate, offers, publish_offers};
 pub use dock::{
     Dock, DoubleClick, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
 };

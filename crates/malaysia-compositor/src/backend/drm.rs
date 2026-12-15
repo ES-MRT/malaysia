@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -8,6 +9,7 @@ use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement};
 use smithay::backend::drm::exporter::gbm::{GbmFramebufferExporter, NodeFilter};
 use smithay::backend::drm::{
+    VrrSupport,
     DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime,
 };
 use smithay::backend::egl::{EGLContext, EGLDisplay};
@@ -22,7 +24,7 @@ use smithay::backend::udev::primary_gpu;
 use smithay::input::pointer::{CursorImageAttributes, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
-use smithay::reexports::drm::control::{Device, ModeTypeFlags, connector};
+use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector};
 use smithay::reexports::input::Libinput;
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
@@ -32,6 +34,9 @@ use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Time};
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::with_states;
 
+use malaysia_config::{Displays, Offer};
+
+use crate::backend::refresh;
 use crate::backend::scale::output_scale;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
@@ -52,6 +57,11 @@ pub struct Drm {
     session: LibSeatSession,
     libinput: Libinput,
     cursor_fallback: SolidColorBuffer,
+    connector_modes: Vec<control::Mode>,
+    modes: Vec<Mode>,
+    preferred: usize,
+    variable_supported: bool,
+    chosen: (usize, bool),
 }
 
 impl Drm {
@@ -97,13 +107,12 @@ impl Drm {
             .into_iter()
             .find(|info| info.state() == connector::State::Connected)
             .ok_or("no connected connector")?;
-        let mode = connector
-            .modes()
+        let modes = connector.modes().to_vec();
+        let preferred = modes
             .iter()
-            .find(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
-            .or(connector.modes().first())
-            .copied()
-            .ok_or("connector has no mode")?;
+            .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
+            .unwrap_or_default();
+        let mode = *modes.get(preferred).ok_or("connector has no mode")?;
         let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
         let output_mode = Mode::from(mode);
         let scale = output_scale((width_mm as i32, height_mm as i32).into(), output_mode.size);
@@ -112,11 +121,10 @@ impl Drm {
             id = connector.interface_id(),
             width = mode.size().0,
             height = mode.size().1,
-            refresh = mode.vrefresh(),
             width_mm,
             height_mm,
             scale,
-            "mode chosen"
+            "native mode"
         );
         let crtc = connector
             .encoders()
@@ -168,6 +176,22 @@ impl Drm {
             drm.cursor_size(),
             Some(gbm),
         )?;
+        let variable_supported = compositor
+            .vrr_supported(connector.handle())
+            .is_ok_and(|support| support != VrrSupport::NotSupported);
+        let output_modes: Vec<Mode> = modes.iter().copied().map(Mode::from).collect();
+        let offer = Offer {
+            rates: refresh::native_rates(&output_modes, preferred),
+            variable: variable_supported,
+            variable_minimum: edid(&drm, connector.handle())
+                .and_then(|edid| refresh::variable_minimum(&edid)),
+        };
+        tracing::info!(?offer, "refresh offered");
+        if let Err(error) =
+            malaysia_config::publish_offers(&BTreeMap::from([(output.name(), offer)]))
+        {
+            tracing::warn!(%error, "refresh offer not published");
+        }
 
         let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
             session.clone().into(),
@@ -202,24 +226,60 @@ impl Drm {
                 }
             }
         })?;
-        Ok((
-            Drm {
-                device: drm,
-                renderer,
-                effects,
-                compositor,
-                session,
-                libinput,
-                cursor_fallback: SolidColorBuffer::new(
-                    (
-                        ctdesign::CURSOR_FALLBACK_SIZE,
-                        ctdesign::CURSOR_FALLBACK_SIZE,
-                    ),
-                    ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
+        let mut drm = Drm {
+            device: drm,
+            renderer,
+            effects,
+            compositor,
+            session,
+            libinput,
+            cursor_fallback: SolidColorBuffer::new(
+                (
+                    ctdesign::CURSOR_FALLBACK_SIZE,
+                    ctdesign::CURSOR_FALLBACK_SIZE,
                 ),
-            },
-            output,
-        ))
+                ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
+            ),
+            connector_modes: modes,
+            modes: output_modes,
+            preferred,
+            variable_supported,
+            chosen: (usize::MAX, false),
+        };
+        drm.apply_refresh(&output);
+        Ok((drm, output))
+    }
+
+    pub fn apply_refresh(&mut self, output: &Output) -> Option<bool> {
+        let wanted = Displays::load().refresh.get(&output.name()).copied();
+        let chosen = refresh::choose(&self.modes, self.preferred, wanted, self.variable_supported);
+        if chosen == self.chosen {
+            return None;
+        }
+        let (index, variable) = chosen;
+        let mode = self.modes[index];
+        if let Err(error) = self.compositor.use_mode(self.connector_modes[index]) {
+            tracing::warn!(%error, "refresh not changed");
+            return None;
+        }
+        if let Err(error) = self.compositor.use_vrr(variable) {
+            tracing::warn!(%error, "adaptive sync refused");
+        }
+        self.chosen = chosen;
+        let variable = self.variable_refresh();
+        output.change_current_state(Some(mode), None, None, None);
+        tracing::info!(
+            width = mode.size.w,
+            height = mode.size.h,
+            refresh = mode.refresh,
+            variable,
+            "refresh chosen"
+        );
+        Some(variable)
+    }
+
+    pub fn variable_refresh(&self) -> bool {
+        self.compositor.vrr_enabled()
     }
 
     pub fn flip_completed(&mut self) -> Option<OutputPresentationFeedback> {
@@ -340,7 +400,10 @@ fn vblank(state: &mut State, metadata: Option<DrmEventMetadata>) {
         _ => (monotonic_now(), PresentationKind::Vsync),
     };
     let sequence = metadata.map_or(0, |metadata| u64::from(metadata.sequence));
-    let refresh = Refresh::fixed(state.frames.clock.refresh);
+    let refresh = match state.frames.clock.variable {
+        true => Refresh::variable(state.frames.clock.refresh),
+        false => Refresh::fixed(state.frames.clock.refresh),
+    };
     if let Backend::Drm(drm) = &mut state.backend
         && let Some(mut feedback) = drm.flip_completed()
     {
@@ -348,4 +411,16 @@ fn vblank(state: &mut State, metadata: Option<DrmEventMetadata>) {
     }
     state.frames.clock.presented(time);
     state.flip_finished();
+}
+
+fn edid(device: &DrmDevice, connector: connector::Handle) -> Option<Vec<u8>> {
+    let blob = device
+        .get_properties(connector)
+        .ok()?
+        .iter()
+        .find_map(|(property, value)| {
+            let info = device.get_property(*property).ok()?;
+            (info.name().to_bytes() == b"EDID").then_some(*value)
+        })?;
+    device.get_property_blob(blob).ok()
 }

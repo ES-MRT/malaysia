@@ -194,7 +194,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     PresentationState::new::<State>(&display_handle, Clock::<Monotonic>::new().id() as u32);
-    let frames = Frames::new(&output);
+    let frames = Frames::new(
+        &output,
+        matches!(&backend, Backend::Drm(drm) if drm.variable_refresh()),
+    );
     let mut state = State {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
