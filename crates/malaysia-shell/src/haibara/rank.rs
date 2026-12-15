@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bk::menu::search::{fold, word_start};
+use bk::views::search::{fold, word_start};
 
 const KEPT_USES: usize = 64;
 const KEPT_QUERIES: usize = 16;

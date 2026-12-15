@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bk::menu::search::fold;
+use bk::views::search::fold;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileKind {

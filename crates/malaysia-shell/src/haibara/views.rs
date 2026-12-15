@@ -95,7 +95,7 @@ pub fn wanted(path: &Path, filter: &str, kind: Option<FileKind>) -> bool {
         kind => kind.extensions().contains(&extension.as_str()),
     });
     kind_fits
-        && bk::menu::search::fold(&name(path)).contains(&bk::menu::search::fold(filter.trim()))
+        && bk::views::search::fold(&name(path)).contains(&bk::views::search::fold(filter.trim()))
 }
 
 pub fn chip(label: &str, on: bool, on_press: impl FnMut(Event<PressEventData>) + 'static) -> Rect {

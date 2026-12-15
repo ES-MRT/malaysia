@@ -47,9 +47,9 @@ pub fn arranged(
     category: Option<usize>,
     history: &History,
 ) -> (Vec<DesktopApp>, Vec<DesktopApp>) {
-    let filter = bk::menu::search::fold(filter.trim());
+    let filter = bk::views::search::fold(filter.trim());
     let wanted = |app: &&DesktopApp| {
-        in_category(app, category) && bk::menu::search::fold(&app.name).contains(&filter)
+        in_category(app, category) && bk::views::search::fold(&app.name).contains(&filter)
     };
     let recents = history
         .recent()

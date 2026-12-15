@@ -362,7 +362,7 @@ pub fn completion(hit: &Hit, typed: &str) -> String {
         _ => tr!("open"),
     };
     let typed_chars = typed.chars().count();
-    let starts = bk::menu::search::fold(&hit.title).starts_with(&bk::menu::search::fold(typed));
+    let starts = bk::views::search::fold(&hit.title).starts_with(&bk::views::search::fold(typed));
     match starts {
         true => {
             let rest: String = hit.title.chars().skip(typed_chars).collect();
