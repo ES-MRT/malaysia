@@ -404,11 +404,20 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
   opens Wi‑Fi Settings instead of asking for a password; the clock has no
-  open pill. Control Center has no AirDrop, Stage Manager, Screen Mirroring,
-  Display tile, Focus (Notification Center's `DoNotDisturb` has no switch
-  yet), AirPlay button, Edit Controls or microphone/camera pill,
-  for none has a backend; its panel is the menu material under Control
-  Center's own tint and corner, and its light colors are not measured. Now
+  open pill. Control Center's controls without a Linux backend in Malaysia are
+  drawn dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home,
+  Quick Note, Voice Memo, Music Recognition, Hearing, Voice Control,
+  Screenshot and Screen Recording (the portal has only `PickColor`), Alarm (no
+  time picker), Text Size, Accessibility Shortcuts, Calculator, Camera, Night
+  Shift (no gamma in the compositor) and Lock Screen (no locker). The
+  1×1 glyph beside Dark Mode is taken as Automatically Hide and Show the Dock,
+  not checked on the Mac. Edit mode has no menu bar "+" for extra Control
+  Center pages; a drop lands at the next place in reading order, not on the
+  exact free cell; the gallery has no separate material and its sidebar icons
+  are 20 points, not 28; the edit animations' timings are not measured on the
+  Mac. The expanded view grows from the module's place without the privacy
+  pill's offset. Its panel is the menu material under Control Center's own
+  tint and corner, and its light colors are not measured. Now
   Playing takes the menu's material and corner. A tray item that does not fit
   is hidden, with no way to reach it. Moving along the bar switches between
   status items only, not app menus.
@@ -422,7 +431,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Screen Mirroring, AirDrop, Stage Manager, Accessibility Shortcuts, Hearing
   and Text Input (the compositor loads one keymap and switches no layout).
   Display has no active state on Linux, so it shows only with Always Show;
-  Sound's panel lists no output devices; Fast User Switching cannot switch to
+  Sound's menu bar panel lists no output devices (Control Center's expanded
+  Sound does); Fast User Switching cannot switch to
   another account without a display manager; Settings has no per-app «Allow
   in the Menu Bar» list; no seconds, flashing separators or analog clock. The
   Focus, Display, Keyboard Brightness, user and VPN glyphs are drawn, not fitted

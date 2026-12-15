@@ -1,0 +1,289 @@
+use bk::app::Shortcut;
+use bk::gesture::{DragGesture, DragValue};
+use bk::modifiers::ViewModifiers;
+use bk::prelude::{Button, ScrollView, SearchField, SidebarItem};
+use bk::style::text;
+use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, StateValue};
+use bk::symbol::Symbol;
+use bk::theme::{color, over_glass, resolved};
+use ctdesign::{
+    CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE_DARK,
+    CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS,
+    CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK,
+    CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, HEADLINE,
+    SYSTEM_COLORS, SYSTEM_COLORS_DARK,
+};
+use freya_core::prelude::*;
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
+
+use super::catalog::{CATALOG, Category, Control};
+use super::edit::{Edit, Held, badge};
+use super::tiles::Tile;
+use super::{Backlight, Feeds, scheme, span};
+use crate::localize::tr;
+
+const RED: usize = 0;
+const ORANGE: usize = 1;
+const YELLOW: usize = 2;
+const GREEN: usize = 3;
+const BLUE: usize = 7;
+const INDIGO: usize = 8;
+const PINK: usize = 10;
+const GRAY: usize = 12;
+
+const BADGES: [(Symbol, usize); 17] = [
+    (Symbol::MusicNote, RED),
+    (Symbol::SquareGrid, INDIGO),
+    (Symbol::LockFill, GRAY),
+    (Symbol::PersonCropCircle, GRAY),
+    (Symbol::Camera, GRAY),
+    (Symbol::House, ORANGE),
+    (Symbol::Wifi, BLUE),
+    (Symbol::Moon, INDIGO),
+    (Symbol::MenubarDockRectangle, GRAY),
+    (Symbol::Battery, GREEN),
+    (Symbol::SquareAndPencil, YELLOW),
+    (Symbol::Mic, RED),
+    (Symbol::CircleHalf, BLUE),
+    (Symbol::Clock, GRAY),
+    (Symbol::SpeakerWave, PINK),
+    (Symbol::WrenchAndScrewdriver, GRAY),
+    (Symbol::Accessibility, BLUE),
+];
+
+fn tint(index: usize) -> ctdesign::Rgba {
+    scheme(SYSTEM_COLORS[index], SYSTEM_COLORS_DARK[index])
+}
+
+fn row_style(style: SidebarItemStyle) -> SidebarItemStyle {
+    SidebarItemStyle {
+        height: CONTROLS_GALLERY_ROW,
+        selected_background: StateValue::new(ShapeStyle::Color(scheme(
+            CONTROLS_GALLERY_SELECTION_LIGHT,
+            CONTROLS_GALLERY_SELECTION_DARK,
+        ))),
+        selected_label: style.label.clone(),
+        ..style
+    }
+}
+
+#[derive(PartialEq)]
+pub(super) struct Gallery {
+    pub(super) edit: Edit,
+    pub(super) feeds: Feeds,
+    pub(super) backlight: Option<Backlight>,
+}
+
+impl Component for Gallery {
+    fn render(&self) -> impl IntoElement {
+        let query = use_state(String::new);
+        let category = use_state(|| None::<Category>);
+        let menu = over_glass(resolved().menu);
+        let wanted = query.read().to_lowercase();
+        let chosen = *category.read();
+        let rows =
+            std::iter::once(
+                SidebarItem::new(tr!("cc-all-controls"))
+                    .symbol_tile(Symbol::SquareGrid, tint(GRAY))
+                    .tag(category, None)
+                    .style(row_style)
+                    .into_element(),
+            )
+            .chain(Category::ALL.iter().zip(BADGES).map(
+                |(&shown, (symbol, index))| {
+                    SidebarItem::new(shown.title())
+                        .symbol_tile(symbol, tint(index))
+                        .tag(category, Some(shown))
+                        .style(row_style)
+                        .into_element()
+                },
+            ));
+        let sidebar = rect()
+            .width(Size::px(CONTROLS_GALLERY_SIDEBAR))
+            .height(Size::fill())
+            .padding(Gaps::new_all(CONTROL_CENTER_GAP))
+            .spacing(CONTROL_CENTER_GAP)
+            .content(Content::flex())
+            .child(
+                SearchField::new(query, tr!("cc-search-controls")).style(|style| {
+                    SearchFieldStyle {
+                        height: CONTROLS_GALLERY_SEARCH,
+                        ..style
+                    }
+                }),
+            )
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::flex(1.0))
+                    .child(ScrollView::new().children(rows)),
+            );
+        let sections = Category::ALL
+            .into_iter()
+            .filter(|shown| chosen.is_none_or(|chosen| chosen == *shown))
+            .filter_map(|shown| {
+                let controls: Vec<Control> = CATALOG
+                    .iter()
+                    .filter(|entry| {
+                        entry.category == shown
+                            && entry.control.title().to_lowercase().contains(&wanted)
+                    })
+                    .map(|entry| entry.control)
+                    .collect();
+                (!controls.is_empty()).then(|| {
+                    rect()
+                        .width(Size::fill())
+                        .spacing(CONTROL_CENTER_GAP)
+                        .child(
+                            rect()
+                                .width(Size::fill())
+                                .height(Size::px(menu.separator_height))
+                                .background(color(menu.separator_color)),
+                        )
+                        .child(text(shown.title(), HEADLINE, menu.shortcut_color))
+                        .children(controls.chunks(2).map(|pair| {
+                            rect()
+                                .width(Size::fill())
+                                .direction(Direction::Horizontal)
+                                .children(pair.iter().map(|&control| {
+                                    GalleryItem {
+                                        control,
+                                        edit: self.edit,
+                                        feeds: self.feeds,
+                                        backlight: self.backlight.clone(),
+                                    }
+                                    .into_element()
+                                }))
+                                .into_element()
+                        }))
+                        .into_element()
+                })
+            });
+        let news = (chosen.is_none() && wanted.is_empty()).then(|| {
+            rect()
+                .width(Size::fill())
+                .padding(Gaps::new_all(2.0 * CONTROL_CENTER_PADDING))
+                .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
+                .background(color(scheme(
+                    CONTROL_CENTER_MODULE_LIGHT,
+                    CONTROL_CENTER_MODULE_DARK,
+                )))
+                .spacing(CONTROL_CENTER_LABEL_GAP)
+                .child(text(tr!("cc-whats-new"), HEADLINE, menu.fg))
+                .child(
+                    text(tr!("cc-whats-new-body"), CAPTION, menu.fg)
+                        .width(Size::fill())
+                        .max_lines(None),
+                )
+        });
+        let edit = self.edit;
+        let footer = rect()
+            .width(Size::fill())
+            .padding(Gaps::new_all(CONTROL_CENTER_GAP))
+            .direction(Direction::Horizontal)
+            .content(Content::flex())
+            .cross_align(Alignment::Center)
+            .spacing(CONTROL_CENTER_GAP)
+            .child(
+                text(tr!("cc-gallery-hint"), CAPTION, menu.shortcut_color)
+                    .width(Size::flex(1.0))
+                    .max_lines(2),
+            )
+            .child(
+                Button::new(tr!("cc-done"))
+                    .style(ButtonStyle::bordered_prominent)
+                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
+                    .on_press(move |_| edit.leave()),
+            );
+        let content = rect()
+            .width(Size::flex(1.0))
+            .height(Size::fill())
+            .content(Content::flex())
+            .child(
+                rect().width(Size::fill()).height(Size::flex(1.0)).child(
+                    ScrollView::new().child(
+                        rect()
+                            .width(Size::fill())
+                            .padding(Gaps::new_all(CONTROL_CENTER_GAP))
+                            .spacing(CONTROL_CENTER_GAP)
+                            .maybe_child(news)
+                            .children(sections),
+                    ),
+                ),
+            )
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(menu.separator_height))
+                    .background(color(menu.separator_color)),
+            )
+            .child(footer);
+        rect()
+            .width(Size::px(CONTROLS_GALLERY_WIDTH))
+            .height(Size::fill())
+            .direction(Direction::Horizontal)
+            .content(Content::flex())
+            .child(sidebar)
+            .child(content)
+    }
+}
+
+#[derive(PartialEq)]
+struct GalleryItem {
+    control: Control,
+    edit: Edit,
+    feeds: Feeds,
+    backlight: Option<Backlight>,
+}
+
+impl Component for GalleryItem {
+    fn render(&self) -> impl IntoElement {
+        let mut hovered = use_state(|| false);
+        let mut frame = use_state(Area::default);
+        let (edit, control) = (self.edit, self.control);
+        let size = control.entry().sizes[0];
+        let (columns, rows) = size.cells();
+        let menu = over_glass(resolved().menu);
+        let add = (*hovered.read()).then(|| {
+            badge(tint(GREEN), Symbol::Plus)
+                .a11y_alt(control.title())
+                .on_press(move |_| edit.add(control))
+        });
+        rect()
+            .width(Size::percent(50.0))
+            .on_pointer_down(move |event| edit.press(event))
+            .cross_align(Alignment::Center)
+            .spacing(CONTROL_CENTER_LABEL_GAP)
+            .child(
+                rect()
+                    .width(Size::px(span(columns as f32)))
+                    .height(Size::px(span(rows as f32)))
+                    .on_sized(move |event: Event<SizedEventData>| frame.set_if_modified(event.area))
+                    .on_pointer_enter(move |_| hovered.set(true))
+                    .on_pointer_leave(move |_| hovered.set(false))
+                    .child(rect().expanded().interactive(false).child(Tile {
+                        control,
+                        size,
+                        feeds: self.feeds,
+                        backlight: self.backlight.clone(),
+                        expand: None,
+                    }))
+                    .child(
+                        rect()
+                            .position(Position::new_absolute().left(0.0).top(0.0))
+                            .width(Size::px(span(columns as f32)))
+                            .height(Size::px(span(rows as f32)))
+                            .layer(8)
+                            .gesture(
+                                DragGesture::new()
+                                    .on_changed(move |_: DragValue| {
+                                        edit.hold(Held::New(control), edit.grab_from(*frame.peek()))
+                                    })
+                                    .on_ended(move |_| edit.drop()),
+                            )
+                            .maybe_child(add),
+                    ),
+            )
+            .child(text(control.title(), CAPTION, menu.fg).max_lines(2))
+    }
+}

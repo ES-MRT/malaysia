@@ -1,6 +1,8 @@
 mod catalog;
 mod controls;
+mod edit;
 mod expanded;
+mod gallery;
 mod grid;
 mod tiles;
 
@@ -11,7 +13,6 @@ use std::sync::mpsc::{Sender, channel};
 use bk::animation::use_animated;
 use bk::level::LevelSlider;
 use bk::style::text;
-use bk::styles::Animation;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
@@ -19,10 +20,10 @@ use ctdesign::{
     ACCENT_SWATCHES, CAPTION, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_REFLOW_MS,
-    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
-    CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP, CORNER_CONTROL_CENTER, HEADLINE,
-    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
+    CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
+    CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
+    CONTROL_CENTER_TOP_GAP, CORNER_CONTROL_CENTER, HEADLINE, MENUBAR_MENU_GAP,
+    MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
@@ -30,7 +31,7 @@ use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
 use freya_core::prelude::*;
 use malaysia_config::{Change, ControlCenter as ControlCenterLayout, ModuleSize, Watch};
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
 use super::do_not_disturb::DoNotDisturb;
 use super::mpris::Playing;
@@ -40,7 +41,7 @@ use super::status_menu::use_mirror;
 use crate::localize::tr;
 use catalog::Control;
 use grid::{COLUMNS, Cell};
-use tiles::{Tile, WAVEFORM};
+use tiles::WAVEFORM;
 
 const BACKLIGHT: &str = "/sys/class/backlight";
 const LEDS: &str = "/sys/class/leds";
@@ -245,71 +246,72 @@ pub(super) struct ControlCenter {
 impl App for ControlCenter {
     fn render(&self) -> impl IntoElement {
         let layout = use_layout();
-        let layout = layout.read();
         let expanded = expanded::use_expanded(self.feeds);
         let recording = recording(self.feeds);
         let recorded = recording.is_some();
-        let placed = Placed::of(&layout);
+        let mut editing = use_state(|| false);
+        let edit = edit::use_edit(layout, editing);
+        let is_editing = *editing.read();
+        let placed = Placed::of(&layout.read());
         let menu = over_glass(resolved().menu);
-        let modules =
-            placed
-                .modules
-                .iter()
-                .zip(&placed.cells)
-                .map(|(&(control, size), &(column, row))| {
-                    let (columns, rows) = size.cells();
-                    PlacedModule {
-                        left: pitch(column),
-                        top: pitch(row),
-                        width: span(columns as f32),
-                        height: span(rows as f32),
-                        tile: Tile {
-                            control,
-                            size,
-                            feeds: self.feeds,
-                            backlight: self.backlight.clone(),
-                            expand: expanded.opener(control, size),
-                        },
-                    }
-                    .into_element()
-                });
-        let edit = rect()
-            .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
-            .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_LABEL_GAP * 2.0))
-            .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
-            .background(color(scheme(
-                CONTROL_CENTER_MODULE_LIGHT,
-                CONTROL_CENTER_MODULE_DARK,
-            )))
-            .center()
-            .a11y_role(AccessibilityRole::Button)
-            .a11y_alt(tr!("cc-edit-controls"))
-            .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg));
-        let grid = rect()
+        let edit_controls = (!is_editing).then(|| {
+            rect()
+                .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
+                .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_LABEL_GAP * 2.0))
+                .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
+                .background(color(scheme(
+                    CONTROL_CENTER_MODULE_LIGHT,
+                    CONTROL_CENTER_MODULE_DARK,
+                )))
+                .center()
+                .a11y_role(AccessibilityRole::Button)
+                .a11y_alt(tr!("cc-edit-controls"))
+                .on_press(move |_| editing.set(true))
+                .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg))
+        });
+        let column = rect()
             .width(Size::fill())
             .maybe_child(recording.map(privacy_band))
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(grid_height(placed.rows)))
-                    .children(modules),
-            )
-            .child(
+            .child(edit::Grid {
+                edit,
+                feeds: self.feeds,
+                backlight: self.backlight.clone(),
+                expanded,
+            })
+            .maybe_child(edit_controls.map(|edit_controls| {
                 rect()
                     .width(Size::fill())
                     .padding(Gaps::new(CONTROL_CENTER_EDIT_GAP, 0.0, 0.0, 0.0))
                     .main_align(Alignment::Center)
                     .direction(Direction::Horizontal)
-                    .child(edit),
-            )
+                    .child(edit_controls)
+            }))
             .into_element();
-        let (size, content) = expanded.around(
-            grid,
-            panel_size(&layout, recorded),
+        let (shown, content) = expanded.around(
+            column,
+            panel_size(&layout.read(), recorded),
             &placed,
             &self.backlight,
         );
-        use_fitted(self.area, size);
+        let target = match is_editing {
+            true => {
+                let (width, height) = edit::panel_size(placed.rows);
+                (width, height.max(shown.1))
+            }
+            false => shown,
+        };
+        let size = (
+            use_animated(target.0, edit::reflow()).round(),
+            use_animated(target.1, edit::reflow()).round(),
+        );
+        let mut area = self.area;
+        area.origin.x -= size.0 - panel_width();
+        use_fitted(area, size);
+        let gallery = (size.0 > panel_width()).then(|| gallery::Gallery {
+            edit,
+            feeds: self.feeds,
+            backlight: self.backlight.clone(),
+        });
         rect()
             .expanded()
             .corner_radius(CORNER_CONTROL_CENTER.fitted)
@@ -317,10 +319,23 @@ impl App for ControlCenter {
                 CONTROL_CENTER_TINT_LIGHT,
                 CONTROL_CENTER_TINT_DARK,
             )))
-            .on_global_key_down(move |event| expanded.escape(event))
-            .on_press(expanded.collapse())
-            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
-            .child(content)
+            .on_global_key_down(move |event: Event<KeyboardEventData>| {
+                match *editing.peek() && event.key == Key::Named(NamedKey::Escape) {
+                    true => edit.leave(),
+                    false => expanded.escape(event),
+                }
+            })
+            .direction(Direction::Horizontal)
+            .main_align(Alignment::End)
+            .maybe_child(gallery)
+            .child(
+                rect()
+                    .width(Size::px(panel_width()))
+                    .height(Size::fill())
+                    .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+                    .on_press(expanded.collapse())
+                    .child(content),
+            )
     }
 }
 
@@ -359,33 +374,6 @@ fn privacy_band(apps: String) -> Rect {
         .direction(Direction::Horizontal)
         .center()
         .child(pill)
-}
-
-#[derive(PartialEq)]
-struct PlacedModule {
-    left: f32,
-    top: f32,
-    width: f32,
-    height: f32,
-    tile: Tile,
-}
-
-impl Component for PlacedModule {
-    fn render(&self) -> impl IntoElement {
-        let reflow = Animation::Spring {
-            duration_ms: CONTROL_CENTER_REFLOW_MS,
-            bounce: 0.0,
-        };
-        let left = use_animated(self.left, reflow);
-        let top = use_animated(self.top, reflow);
-        let width = use_animated(self.width, reflow);
-        let height = use_animated(self.height, reflow);
-        rect()
-            .position(Position::new_absolute().left(left).top(top))
-            .width(Size::px(width))
-            .height(Size::px(height))
-            .child(self.tile.clone())
-    }
 }
 
 #[derive(Clone, PartialEq)]

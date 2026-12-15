@@ -191,6 +191,7 @@ fn spec(area: Area, (width, height): (f32, f32)) -> PopupSpec {
         size: (width.ceil() as u32, height.ceil() as u32),
         constraint_adjustment: PopupConstraintAdjustment {
             slide_x: true,
+            resize_y: true,
             ..PopupConstraintAdjustment::default()
         },
         grab: true,
