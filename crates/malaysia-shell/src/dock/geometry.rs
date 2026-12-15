@@ -91,7 +91,8 @@ pub fn layout(
     placed: &mut Vec<Placed>,
 ) -> (f32, f32) {
     placed.clear();
-    let mut cursor = center - metrics.rest_length(slots) / 2.0;
+    let rest_start = center - metrics.rest_length(slots) / 2.0;
+    let mut cursor = rest_start;
     let gap = metrics.pitch - metrics.icon;
     for slot in slots {
         let rest = metrics.slot_length(*slot);
@@ -115,13 +116,36 @@ pub fn layout(
         });
     }
     let total: f32 = placed.iter().map(|slot| slot.length).sum();
-    let mut start = center - total / 2.0;
+    let first = pointer.map_or(center - total / 2.0, |at| {
+        anchored_start(slots, metrics, placed, rest_start, at)
+    });
+    let mut start = first;
     for slot in placed.iter_mut() {
         slot.start = start;
         start += slot.length;
     }
-    let bar_start = center - total / 2.0 - metrics.end_padding;
-    (bar_start, total + 2.0 * metrics.end_padding)
+    (
+        first - metrics.end_padding,
+        total + 2.0 * metrics.end_padding,
+    )
+}
+
+fn anchored_start(
+    slots: &[Slot],
+    metrics: &Metrics,
+    placed: &[Placed],
+    rest_start: f32,
+    pointer: f32,
+) -> f32 {
+    let mut rest_cursor = rest_start;
+    let mut grown_before = 0.0;
+    for (slot, grown) in slots.iter().zip(placed) {
+        let rest = metrics.slot_length(*slot);
+        let share_before = ((pointer - rest_cursor) / rest).clamp(0.0, 1.0);
+        grown_before += (grown.length - rest) * share_before;
+        rest_cursor += rest;
+    }
+    rest_start - grown_before
 }
 
 pub fn slot_at(placed: &[Placed], main: f32) -> Option<usize> {
@@ -173,6 +197,14 @@ mod tests {
         assert!(length > rest_length);
         assert!((rest_start + rest_length / 2.0 - 500.0).abs() < 1e-3);
         assert!((start + length / 2.0 - 500.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_icon_under_the_pointer_keeps_its_rest_centre_as_on_the_mac() {
+        let (rest, ..) = laid_out(None);
+        let (placed, start, length) = laid_out(Some(rest[1].center()));
+        assert!((placed[1].center() - rest[1].center()).abs() < 1e-3);
+        assert!(start + length / 2.0 > 500.0);
     }
 
     #[test]

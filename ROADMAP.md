@@ -685,6 +685,12 @@ scale, on a rotated output, or in the NixOS machine check.
   Sonoma; its rim is shared by both. macOS's dark label is a lighter veil
   (about 40 % black) than Malaysia's, the light label was caught mid-animation,
   and macOS adds its dots and divider to the glass instead of painting them.
+- Dock at rest (dots, divider, badge, edge gap, icons centred in the bar):
+  measured at tile size 59 on one dark 1× macOS 27 capture and a light and
+  dark pair; the divider's and dark dot's colors approximate macOS's
+  plus-darker and plus-lighter blend, and a badge was not seen on screen. The
+  magnified Dock keeping the icon under the pointer in place was seen with
+  the pointer, not with Ctrl+F3's keyboard focus.
 - Dock (steps 68, 80, 86): light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
 - Dock menus and labels: a menu's tail and its gap are measured on one 1×

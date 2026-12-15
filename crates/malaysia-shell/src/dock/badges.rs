@@ -12,7 +12,7 @@ use zbus::zvariant::OwnedValue;
 use zbus::{MatchRule, MessageStream};
 
 const LAUNCHER_ENTRY: &str = "com.canonical.Unity.LauncherEntry";
-const SHARE_OF_ICON: f32 = 0.36;
+const SHARE_OF_ICON: f32 = 0.40;
 const TEXT_SHARE_OF_BADGE: f32 = 0.62;
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -78,11 +78,7 @@ pub fn badge(count: i64, icon: f32) -> Element {
         ..BODY
     };
     rect()
-        .position(
-            Position::new_absolute()
-                .left(icon - diameter * 0.75)
-                .top(-diameter * 0.25),
-        )
+        .position(Position::new_absolute().left(icon - diameter).top(0.0))
         .min_width(Size::px(diameter))
         .height(Size::px(diameter))
         .padding((0.0, diameter * 0.25))

@@ -27,8 +27,9 @@ use bk::trash::{has_items, trash_directory};
 use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctappearance::xdg;
 use ctdesign::{
-    BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_HEIGHT,
-    DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_SUBTITLE_PADDING_Y,
+    BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP,
+    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y,
+    DOCK_LABEL_SUBTITLE_PADDING_Y,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -494,7 +495,7 @@ impl App for Dock {
         let palette = resolved.shell;
         let separator_fill = match resolved.reduce_transparency {
             true => ctdesign::Rgba::TRANSPARENT,
-            false => palette.tile,
+            false => palette.separator,
         };
         let dragged = drag.read().clone().filter(|drag| drag.moving);
         let off = dragged
@@ -582,7 +583,7 @@ impl App for Dock {
                         }
                         _ => 0.0,
                     };
-                    let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot;
+                    let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0;
                     let running = match item {
                         Item::App(id) => {
                             id == FUSHI || toplevels.iter().any(|toplevel| &toplevel.app_id == id)
@@ -621,10 +622,10 @@ impl App for Dock {
                     );
                     if running && current.show_process_indicators {
                         let dot_cross =
-                            EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 - metrics.dot;
+                            EDGE_GAP + slide + DOCK_DOT_CENTER_INSET - metrics.dot / 2.0;
                         let [x, y, ..] = frame.place(
                             center - metrics.dot / 2.0,
-                            dot_cross.max(EDGE_GAP + slide + 2.0),
+                            dot_cross,
                             metrics.dot,
                             metrics.dot,
                         );
@@ -634,7 +635,7 @@ impl App for Dock {
                                 .width(Size::px(metrics.dot))
                                 .height(Size::px(metrics.dot))
                                 .corner_radius(metrics.dot / 2.0)
-                                .background(color(palette.text))
+                                .background(color(palette.indicator))
                                 .into(),
                         );
                     }
@@ -695,7 +696,7 @@ impl App for Dock {
         if let Some(index) = *focused.read()
             && let Some(at) = placed.get(index)
         {
-            let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot;
+            let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0;
             let [x, y, width, height] =
                 frame.place(at.center() - at.size / 2.0, base, at.size, at.size);
             children.insert(
@@ -714,12 +715,7 @@ impl App for Dock {
             .and_then(|index| {
                 let name = label_of(order[index])?;
                 let at = placed[index];
-                let lift = EDGE_GAP
-                    + slide
-                    + (metrics.thickness - icon) / 2.0
-                    + metrics.dot
-                    + at.size
-                    + 6.0;
+                let lift = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + at.size + 6.0;
                 let in_background = match order[index] {
                     Item::App(id) => {
                         id == FUSHI && !toplevels.iter().any(|toplevel| toplevel.app_id == *id)
@@ -962,7 +958,7 @@ fn set_minimize_targets(
     strip: &StripHandle,
     settings: &Settings,
 ) {
-    let base = EDGE_GAP + (metrics.thickness - metrics.icon) / 2.0 + metrics.dot;
+    let base = EDGE_GAP + (metrics.thickness - metrics.icon) / 2.0;
     for (item, at) in items.iter().zip(rest) {
         let rect = whole(frame.place(
             at.center() - metrics.icon / 2.0,
