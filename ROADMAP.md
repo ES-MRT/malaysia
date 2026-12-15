@@ -318,6 +318,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A surface holds one effect, so a visual and a glass effect replace each
   other; an effect with no material or style draws nothing. The blending mode
   is ignored. A region with its own radius is not cut to the window corner.
+- Wallpaper tint: its amount is BarrierKit's `WALLPAPER_TINTING`; no capture
+  of a Mac window over a coloured wallpaper has measured macOS's.
   Thumbnails show only the regions of the window's own surface.
 - A region turns from solid to blur only when Expansion or the full-screen
   growth ends. Any client may ask for effects. Each region is its own capture,
