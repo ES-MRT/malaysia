@@ -85,6 +85,7 @@ impl Component for Extras {
             room,
         } = *self;
         let shows = menu_bar.read().clone();
+        let bar_width = Platform::get().current_window().root_size.read().width;
         let item =
             |id: &str, glyph: Option<Glyph>, label: Option<String>, alt: &str, open: Opener| {
                 StatusItem {
@@ -313,7 +314,8 @@ impl Component for Extras {
             bar(CONTROL_CENTER),
             None,
             tr!("control-center"),
-            Callback::new(move |(area, dismissed): (Area, Dismissed)| {
+            Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                let area = control_center::anchored(item, bar_width);
                 let size = control_center::panel_size(feeds, display.is_some());
                 let content = AppComponent::new(ControlCenter {
                     area,

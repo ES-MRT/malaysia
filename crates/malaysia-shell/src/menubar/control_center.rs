@@ -4,11 +4,12 @@ use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    BODY, CAPTION, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
-    CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS,
-    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CORNER_CONTROL_CENTER, HEADLINE, Rgba,
-    SLIDER, TITLE_3,
+    BODY, CAPTION, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP,
+    CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
+    CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING,
+    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
+    CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP, CORNER_CONTROL_CENTER, HEADLINE,
+    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, Live, report, run};
@@ -100,13 +101,25 @@ fn span(cells: f32) -> f32 {
     cells * CONTROL_CENTER_MODULE + (cells - 1.0) * CONTROL_CENTER_GAP
 }
 
+fn panel_width() -> f32 {
+    span(COLUMNS) + 2.0 * CONTROL_CENTER_PADDING
+}
+
 pub(super) fn panel_size(feeds: Feeds, backlight: bool) -> (f32, f32) {
     let sound = matches!(&*feeds.volume.feed.peek(), Feed::Ready(_));
     let sliders = f32::from(u8::from(backlight) + u8::from(sound));
     (
-        span(COLUMNS) + 2.0 * CONTROL_CENTER_PADDING,
+        panel_width(),
         span(GRID_ROWS + sliders) + 2.0 * CONTROL_CENTER_PADDING,
     )
+}
+
+pub(super) fn anchored(item: Area, bar_width: f32) -> Area {
+    let mut area = item;
+    area.origin.x =
+        bar_width - CONTROL_CENTER_SCREEN_MARGIN - panel_width() + MENUBAR_TITLE_OPEN_OUTSET_X;
+    area.size.height += CONTROL_CENTER_TOP_GAP - MENUBAR_MENU_GAP;
+    area
 }
 
 fn scheme(light: Rgba, dark: Rgba) -> Rgba {
@@ -170,7 +183,7 @@ pub(super) enum Module {
 
 pub(super) fn module_panel_size() -> (f32, f32) {
     (
-        span(COLUMNS) + 2.0 * CONTROL_CENTER_PADDING,
+        panel_width(),
         CONTROL_CENTER_MODULE + 2.0 * CONTROL_CENTER_PADDING,
     )
 }
@@ -266,7 +279,7 @@ fn toggle_tile(
         .direction(Direction::Horizontal)
         .content(Content::flex())
         .cross_align(Alignment::Center)
-        .spacing(CONTROL_CENTER_PADDING)
+        .spacing(CONTROL_CENTER_LABEL_GAP)
         .child(circle(glyph, lit, true, CONTROL_CENTER_CIRCLE))
         .child(
             rect()
@@ -437,7 +450,7 @@ fn slider_module(
                 .direction(Direction::Horizontal)
                 .content(Content::flex())
                 .cross_align(Alignment::Center)
-                .spacing(CONTROL_CENTER_PADDING)
+                .spacing(CONTROL_CENTER_LABEL_GAP)
                 .child(leading)
                 .child(rect().width(Size::flex(1.0)).child(slider))
                 .child(trailing),
