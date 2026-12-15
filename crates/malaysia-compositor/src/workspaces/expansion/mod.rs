@@ -732,7 +732,13 @@ impl State {
         };
         self.expansion.screen = screen;
         self.dismiss_popups();
-        self.set_revealed(!self.expansion.revealed);
+        let revealed = !self.expansion.revealed;
+        self.set_revealed(revealed);
+        let serial = SERIAL_COUNTER.next_serial();
+        match revealed {
+            true => self.clear_focus(serial),
+            false => self.focus_top_window(serial),
+        }
     }
 
     pub fn set_revealed(&mut self, revealed: bool) {
@@ -746,12 +752,6 @@ impl State {
         expansion.revealed = revealed;
         expansion.reveal.motion = Some(Motion::new(from, velocity, now));
         self.needs_redraw = true;
-        let serial = SERIAL_COUNTER.next_serial();
-        if revealed {
-            self.clear_focus(serial);
-        } else {
-            self.focus_top_window(serial);
-        }
     }
 
     pub fn open_expansion(&mut self, app: Option<Window>, time: InputTime) {
