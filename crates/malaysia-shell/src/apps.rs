@@ -269,9 +269,6 @@ fn data_dirs() -> impl Iterator<Item = PathBuf> {
 }
 
 pub fn themed_icon(name: &str) -> Option<PathBuf> {
-    if name.starts_with('/') {
-        return Some(PathBuf::from(name));
-    }
     Icons::new(icon_theme::base_dirs()).find(
         &[name],
         ICON_PIXELS,
