@@ -10,8 +10,8 @@ use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
 use ctdesign::{
     BODY, Font, MENUBAR_BATTERY_ICON, MENUBAR_HEIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP,
-    MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_WIDTH,
-    MENUBAR_TITLE_OPEN_OUTSET_X, MENUBAR_TRAY_ICON, Rgba,
+    MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
+    MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TRAY_ICON, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -105,10 +105,10 @@ impl Component for StatusItem {
             rect()
                 .position(
                     Position::new_absolute()
-                        .left(-MENUBAR_TITLE_OPEN_OUTSET_X)
+                        .left(-MENUBAR_STATUS_ITEM_OPEN_OUTSET_X)
                         .top((MENUBAR_HEIGHT as f32 - MENUBAR_STATUS_ITEM_OPEN_HEIGHT) / 2.0),
                 )
-                .width(Size::px(width + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X))
+                .width(Size::px(width + 2.0 * MENUBAR_STATUS_ITEM_OPEN_OUTSET_X))
                 .height(Size::px(MENUBAR_STATUS_ITEM_OPEN_HEIGHT))
                 .corner_radius(MENUBAR_STATUS_ITEM_OPEN_HEIGHT / 2.0)
                 .background(color(self.pill))
@@ -185,7 +185,7 @@ fn spec(area: Area, (width, height): (f32, f32)) -> PopupSpec {
         anchor: PopupAnchor::BottomLeft,
         gravity: PopupGravity::BottomRight,
         offset: (
-            -MENUBAR_TITLE_OPEN_OUTSET_X.round() as i32,
+            -MENUBAR_STATUS_ITEM_OPEN_OUTSET_X.round() as i32,
             MENUBAR_MENU_GAP.round() as i32,
         ),
         size: (width.ceil() as u32, height.ceil() as u32),
