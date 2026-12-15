@@ -6,7 +6,9 @@ use bk::theme::{color, resolved};
 use ctdesign::BODY;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
+use futures_util::future::{Either, select};
 use torin::prelude::{Position, Size};
+use zbus::fdo::DBusProxy;
 use zbus::message::Type;
 use zbus::zvariant::OwnedValue;
 use zbus::{MatchRule, MessageStream};
@@ -31,19 +33,45 @@ pub async fn follow(mut badges: State<Badges>) -> zbus::Result<()> {
         .member("Update")?
         .build();
     let mut updates = MessageStream::for_match_rule(rule, &bus, None).await?;
-    while let Some(update) = updates.next().await {
-        let update = update?;
-        if let Ok((uri, properties)) = update
-            .body()
-            .deserialize::<(String, HashMap<String, OwnedValue>)>()
-        {
-            apply(&mut badges.write(), &uri, &properties);
+    let dbus = DBusProxy::new(&bus).await?;
+    let mut departures = dbus.receive_name_owner_changed().await?;
+    let mut senders: HashMap<String, String> = HashMap::new();
+    loop {
+        let mut next = badges.peek().clone();
+        match select(updates.next(), departures.next()).await {
+            Either::Left((Some(update), _)) => {
+                let update = update?;
+                let sender = update.header().sender().map(|sender| sender.to_string());
+                if let Ok((uri, properties)) = update
+                    .body()
+                    .deserialize::<(String, HashMap<String, OwnedValue>)>()
+                {
+                    let id = apply(&mut next, &uri, &properties);
+                    if let Some(sender) = sender {
+                        senders.insert(id, sender);
+                    }
+                }
+            }
+            Either::Right((Some(change), _)) => {
+                let Ok(args) = change.args() else { continue };
+                if args.new_owner().is_none() {
+                    let gone = args.name().to_string();
+                    senders.retain(|id, sender| {
+                        let departed = *sender == gone;
+                        if departed {
+                            next.remove(id);
+                        }
+                        !departed
+                    });
+                }
+            }
+            _ => return Ok(()),
         }
+        badges.set_if_modified(next);
     }
-    Ok(())
 }
 
-fn apply(badges: &mut Badges, uri: &str, properties: &HashMap<String, OwnedValue>) {
+fn apply(badges: &mut Badges, uri: &str, properties: &HashMap<String, OwnedValue>) -> String {
     let id = uri
         .trim_start_matches("application://")
         .trim_end_matches(".desktop");
@@ -60,6 +88,7 @@ fn apply(badges: &mut Badges, uri: &str, properties: &HashMap<String, OwnedValue
     {
         badge.visible = visible;
     }
+    id.to_owned()
 }
 
 pub fn count_of(badges: &Badges, id: &str) -> Option<i64> {
