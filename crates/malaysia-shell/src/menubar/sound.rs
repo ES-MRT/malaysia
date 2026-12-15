@@ -16,7 +16,7 @@ pub(super) struct Volume {
 }
 
 pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
-    let events = Command::new("pactl")
+    let events = pactl_command()
         .arg("subscribe")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -51,8 +51,14 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
     let _ = sender.unbounded_send(Feed::Missing);
 }
 
+fn pactl_command() -> Command {
+    let mut command = Command::new("pactl");
+    command.env("LC_ALL", "C");
+    command
+}
+
 fn pactl(args: &[&str]) -> Option<String> {
-    let output = Command::new("pactl")
+    let output = pactl_command()
         .args(args)
         .stderr(Stdio::null())
         .output()
@@ -134,7 +140,7 @@ pub(super) fn toggle_mute() {
 }
 
 fn pactl_status(args: &[&str]) {
-    if let Err(error) = Command::new("pactl").args(args).status() {
+    if let Err(error) = pactl_command().args(args).status() {
         eprintln!("the volume was not changed: {error}");
     }
 }
