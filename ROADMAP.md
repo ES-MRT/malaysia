@@ -450,8 +450,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   to a Mac capture. Display, Keyboard Brightness and VPN were not run in the
   box (no backlight, keyboard LED or VPN profile there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
-  reports two fingers as scrolling, with no edge), no scrolling of a list
-  taller than the screen (at most 16 glass cards show), no action buttons,
+  reports two fingers as scrolling, with no edge), a list taller than
+  the screen scrolls with no scroll bar and glass for at most 16 cards, no action buttons,
   inline reply, images or sounds, no Notifications settings or Focus filters,
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. Widgets: only Calendar, with no events (no calendar

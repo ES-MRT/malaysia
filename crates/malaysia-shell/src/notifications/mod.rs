@@ -10,7 +10,7 @@ use std::time::Duration;
 use bk::animation::use_reduced_motion;
 use bk::extension::connection;
 use bk::platform::RunError;
-use bk::prelude::{Animation, use_animated};
+use bk::prelude::{Animation, ScrollView, use_animated};
 use ctdesign::{
     NOTIFICATION_BANNER_MS, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
     NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH,
@@ -19,7 +19,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use torin::prelude::{Area, Gaps, Position, Size};
+use torin::prelude::{Area, Gaps, Point2D, Position, Size, Size2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -85,6 +85,7 @@ struct Session {
     replies: Rc<UnboundedSender<Reply>>,
     strip: StripHandle,
     glasses: Glasses,
+    screen: State<(f32, f32)>,
 }
 
 impl Session {
@@ -180,10 +181,13 @@ impl Session {
     }
 
     fn publish(&self) {
+        let (width, height) = *self.screen.peek();
+        let surface = Area::new(Point2D::zero(), Size2D::new(width, height));
         let plates: Vec<[i32; 4]> = self
             .glasses
             .borrow()
             .values()
+            .filter_map(|area| area.intersection(&surface))
             .take(MAX_PLATES)
             .map(|area| {
                 [
@@ -227,6 +231,7 @@ impl App for Center {
             replies,
             strip: self.strip.clone(),
             glasses: use_hook(Glasses::default),
+            screen: use_state(|| (0.0f32, 0.0f32)),
         };
         use_hook(|| {
             let session = session.clone();
@@ -240,7 +245,7 @@ impl App for Center {
                 }
             });
         });
-        let mut screen = use_state(|| (0.0f32, 0.0f32));
+        let mut screen = session.screen;
         let phase = *session.phase.read();
         let reduced_motion = *use_reduced_motion().read();
         let slide = match (phase, reduced_motion) {
@@ -391,12 +396,28 @@ impl App for Center {
                 }
             }
         };
+        let list = rect()
+            .width(Size::fill())
+            .padding(Gaps::new(
+                match phase {
+                    Phase::Closed => 0.0,
+                    _ => NOTIFICATION_GAP,
+                },
+                NOTIFICATION_MARGIN,
+                NOTIFICATION_GAP,
+                NOTIFICATION_MARGIN,
+            ))
+            .spacing(NOTIFICATION_GAP)
+            .children(column);
         rect()
             .width(Size::fill())
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| {
                 let area = event.area;
-                screen.set_if_modified((area.width(), area.height()));
+                if *screen.peek() != (area.width(), area.height()) {
+                    screen.set((area.width(), area.height()));
+                    session.publish();
+                }
             })
             .on_global_key_down(on_key)
             .on_global_key_up(on_key_up)
@@ -405,17 +426,14 @@ impl App for Center {
                 rect()
                     .position(Position::new_absolute().left(left).top(0.0))
                     .width(Size::px(COLUMN))
-                    .padding(Gaps::new(
-                        match phase {
-                            Phase::Closed => 0.0,
-                            _ => NOTIFICATION_GAP,
-                        },
-                        NOTIFICATION_MARGIN,
-                        NOTIFICATION_GAP,
-                        NOTIFICATION_MARGIN,
-                    ))
-                    .spacing(NOTIFICATION_GAP)
-                    .children(column),
+                    .height(Size::fill())
+                    .child(match phase {
+                        Phase::Closed => list.into_element(),
+                        _ => ScrollView::new()
+                            .scroll_bar(false)
+                            .child(list)
+                            .into_element(),
+                    }),
             )
     }
 }
