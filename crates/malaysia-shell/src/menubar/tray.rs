@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use bk::extension::{DbusMenuLayout, LayoutItem};
+use bk::extension::{DbusMenuLayout, LayoutItem, connection};
 use bk::menu::MenuItem;
 use bk::symbol::{Symbol, TemplateRenderingMode};
 use cursetools::bus::{Feed, Properties, get};
@@ -105,7 +105,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Vec<TrayItem>>>) {
 }
 
 async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()> {
-    let bus = Connection::session().await?;
+    let bus = connection().await?;
     let _ = CLICKS.set(bus.clone());
     let (registered, mut registrations) = unbounded();
     bus.object_server()

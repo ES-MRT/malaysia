@@ -4,6 +4,7 @@ use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{OwnedValue, Value};
 
+use super::bus::session;
 use super::status_menu::Row;
 use crate::localize::tr;
 use crate::notifications::{NAME, PATH};
@@ -15,7 +16,7 @@ const PROPERTY: &str = "DoNotDisturb";
 pub(super) struct DoNotDisturb(pub(super) bool);
 
 pub(super) fn watch(sender: UnboundedSender<Feed<DoNotDisturb>>) {
-    let Ok(bus) = Connection::session() else {
+    let Ok(bus) = session() else {
         let _ = sender.unbounded_send(Feed::Missing);
         return;
     };
@@ -45,7 +46,7 @@ fn read(bus: &Connection) -> Feed<DoNotDisturb> {
 
 fn set(on: bool) {
     std::thread::spawn(move || {
-        let set = Connection::session().and_then(|bus| {
+        let set = session().and_then(|bus| {
             bus.call_method(
                 Some(NAME),
                 PATH,

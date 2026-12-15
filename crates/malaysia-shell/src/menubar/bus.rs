@@ -19,6 +19,10 @@ const REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
 
+pub fn session() -> zbus::Result<zbus::blocking::Connection> {
+    async_io::block_on(connection()).map(zbus::blocking::Connection::from)
+}
+
 #[derive(Clone, Default, PartialEq)]
 pub struct Shown {
     pub address: MenuAddress,

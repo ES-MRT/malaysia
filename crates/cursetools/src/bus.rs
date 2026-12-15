@@ -19,6 +19,7 @@ pub type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 pub const SETTLE: Duration = Duration::from_millis(120);
+const METHOD_TIMEOUT: Duration = Duration::from_secs(25);
 
 #[derive(Clone, PartialEq)]
 pub enum Feed<T> {
@@ -70,7 +71,9 @@ pub fn system() -> zbus::Result<Connection> {
     if let Some(bus) = SYSTEM.get() {
         return Ok(bus.clone());
     }
-    let bus = Connection::system()?;
+    let bus = zbus::blocking::connection::Builder::system()?
+        .method_timeout(METHOD_TIMEOUT)
+        .build()?;
     Ok(SYSTEM.get_or_init(|| bus).clone())
 }
 

@@ -1,11 +1,14 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use bk::extension::connection;
 use cursetools::bus::{Feed, Properties, get};
 use futures_channel::mpsc::UnboundedSender;
 use futures_util::{FutureExt, StreamExt};
 use zbus::fdo::DBusProxy;
 use zbus::{Connection, MatchRule, MessageStream};
+
+use super::bus::session;
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -46,7 +49,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Playing>>) {
 }
 
 async fn follow(sender: &UnboundedSender<Feed<Playing>>) -> zbus::Result<()> {
-    let bus = Connection::session().await?;
+    let bus = connection().await?;
     let dbus = DBusProxy::new(&bus).await?;
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -141,7 +144,7 @@ fn playing(player: String, properties: &Properties, playing: bool, identity: Str
 pub(super) fn control(player: &str, method: &'static str) {
     let player = player.to_owned();
     std::thread::spawn(move || {
-        let sent = zbus::blocking::Connection::session().and_then(|bus| {
+        let sent = session().and_then(|bus| {
             bus.call_method(Some(player.as_str()), PATH, Some(PLAYER), method, &())
                 .map(drop)
         });
