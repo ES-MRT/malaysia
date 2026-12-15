@@ -97,7 +97,7 @@ impl Component for StatusItem {
             .width(Size::px(MENUBAR_STATUS_ITEM_WIDTH))
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
-            .on_press(press)
+            .on_all_press(press)
             .on_pointer_enter(enter)
             .maybe_child(pill)
             .child(
@@ -165,9 +165,11 @@ pub(super) fn panel(
     size: (f32, f32),
     dismissed: Dismissed,
     content: AppComponent,
+    control_center: bool,
 ) -> PopupId {
     let spec = PopupSpec {
         on_dismissed: Some(dismissed),
+        control_center,
         ..spec(area, size)
     };
     Popups::get().open(spec, content)

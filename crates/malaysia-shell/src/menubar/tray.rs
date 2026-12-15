@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -6,9 +5,9 @@ use bk::extension::{DbusMenuLayout, LayoutItem};
 use bk::menu::MenuItem;
 use bk::symbol::{Symbol, TemplateRenderingMode};
 use cursetools::bus::{Feed, Properties, get};
-use futures_channel::mpsc::{UnboundedSender, unbounded};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::future::{Either, select};
-use futures_util::{FutureExt, StreamExt};
+use futures_util::{StreamExt, stream};
 use zbus::fdo::DBusProxy;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
@@ -108,11 +107,8 @@ async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()>
     let _ = Watcher::status_notifier_host_registered(&emitter).await;
     let dbus = DBusProxy::new(&bus).await?;
     let mut owners = dbus.receive_name_owner_changed().await?;
-    let rule = MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .build();
-    let mut signals = MessageStream::for_match_rule(rule, &bus, None).await?;
-    let mut registered: BTreeMap<String, (String, String, String)> = BTreeMap::new();
+    let mut signals = forwarded_signals(&bus).await?;
+    let mut registered: Vec<(String, (String, String, String))> = Vec::new();
     loop {
         let mut items = Vec::new();
         for (key, (service, path, _)) in &registered {
@@ -133,8 +129,7 @@ async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()>
                         Err(_) => None,
                     };
                     if let Some(owner) = owner.map(|owner| owner.to_string()) {
-                        registered.insert(format!("{service}{path}"), (service, path, owner));
-                        changed = true;
+                        changed = register(&mut registered, service, path, owner);
                     }
                 }
                 Either::Left((None, _)) => return Ok(()),
@@ -143,26 +138,64 @@ async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()>
                     if args.new_owner().is_none() {
                         let gone = args.name().to_string();
                         let before = registered.len();
-                        registered.retain(|_, (_, _, owner)| *owner != gone);
+                        registered.retain(|(_, (_, _, owner))| *owner != gone);
                         changed = registered.len() != before;
                     }
                 }
-                Either::Right((Either::Right((Some(Ok(signal)), _)), _)) => {
-                    let header = signal.header();
-                    let sender = header.sender().map(|sender| sender.to_string());
-                    let from_item = registered
-                        .values()
-                        .any(|(_, _, owner)| Some(owner) == sender.as_ref());
-                    let interface = header.interface().map(|name| name.to_string());
-                    changed = from_item
-                        && matches!(interface.as_deref(), Some(ITEM | DBUSMENU | PROPERTIES));
+                Either::Right((Either::Right((Some(sender), _)), _)) => {
+                    changed = registered.iter().any(|(_, (_, _, owner))| *owner == sender);
                 }
                 _ => return Ok(()),
             }
         }
         async_io::Timer::after(SETTLE).await;
-        while let Some(Some(_)) = signals.next().now_or_never() {}
+        while signals.try_recv().is_ok() {}
     }
+}
+
+async fn forwarded_signals(bus: &Connection) -> zbus::Result<UnboundedReceiver<String>> {
+    let mut signals = stream::select(
+        item_signals(bus, ITEM).await?,
+        item_signals(bus, DBUSMENU).await?,
+    );
+    let (senders, received) = unbounded();
+    std::thread::spawn(move || {
+        async_io::block_on(async {
+            while let Some(signal) = signals.next().await {
+                let sender = signal
+                    .ok()
+                    .and_then(|signal| signal.header().sender().map(|sender| sender.to_string()));
+                if let Some(sender) = sender
+                    && senders.unbounded_send(sender).is_err()
+                {
+                    return;
+                }
+            }
+        })
+    });
+    Ok(received)
+}
+
+async fn item_signals(bus: &Connection, interface: &'static str) -> zbus::Result<MessageStream> {
+    let rule = MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface(interface)?
+        .build();
+    MessageStream::for_match_rule(rule, bus, None).await
+}
+
+fn register(
+    registered: &mut Vec<(String, (String, String, String))>,
+    service: String,
+    path: String,
+    owner: String,
+) -> bool {
+    let key = format!("{service}{path}");
+    match registered.iter_mut().find(|(known, _)| *known == key) {
+        Some((_, (_, _, known_owner))) => *known_owner = owner,
+        None => registered.insert(0, (key, (service, path, owner))),
+    }
+    true
 }
 
 async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<TrayItem> {
@@ -305,4 +338,29 @@ fn call<F: Future<Output = zbus::Result<()>> + Send>(
             eprintln!("the tray item did not answer: {error}");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::register;
+
+    #[test]
+    fn a_new_item_goes_left_of_older_ones_and_registering_again_keeps_its_place() {
+        let mut registered = Vec::new();
+        let mut add = |service: &str, owner: &str| {
+            register(
+                &mut registered,
+                service.to_owned(),
+                "/StatusNotifierItem".to_owned(),
+                owner.to_owned(),
+            );
+            registered
+                .iter()
+                .map(|(_, (service, _, owner))| format!("{service}={owner}"))
+                .collect::<Vec<_>>()
+        };
+        add("copyq", ":1.1");
+        assert_eq!(add("udiskie", ":1.2"), ["udiskie=:1.2", "copyq=:1.1"]);
+        assert_eq!(add("copyq", ":1.3"), ["udiskie=:1.2", "copyq=:1.3"]);
+    }
 }

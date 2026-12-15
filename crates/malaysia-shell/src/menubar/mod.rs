@@ -120,6 +120,7 @@ impl App for Bar {
         let time = clock::label(*clock.read());
         let allowed = *use_allowed().read();
         let opened = use_state(|| None);
+        let mut room = use_state(|| f32::INFINITY);
         rect()
             .a11y_role(AccessibilityRole::MenuBar)
             .width(Size::fill())
@@ -137,8 +138,22 @@ impl App for Bar {
                 pill,
             })
             .children(titles)
-            .child(rect().width(Size::flex(1.0)))
-            .child(Extras { opened, ink, pill })
+            .child(
+                rect()
+                    .width(Size::flex(1.0))
+                    .height(Size::fill())
+                    .direction(Direction::Horizontal)
+                    .main_align(Alignment::End)
+                    .on_sized(move |event: Event<SizedEventData>| {
+                        room.set_if_modified(event.area.size.width)
+                    })
+                    .child(Extras {
+                        opened,
+                        ink,
+                        pill,
+                        room: *room.read(),
+                    }),
+            )
             .child(rect().padding(ITEM_PADDING).child(text(time, BODY, ink)))
     }
 }

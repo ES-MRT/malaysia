@@ -382,13 +382,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Shell
 
-- Menu bar status items: no Personal Hotspot section, AirDrop, Stage Manager,
-  Screen Mirroring, Focus (nothing in Malaysia silences notifications yet) or
-  Edit Controls; an Other Networks row opens Wi‑Fi Settings instead of asking
-  for a password; no Notification Center behind the clock. Control Center and
-  Now Playing take the menu's material and corner, not macOS's larger glass
-  panel. The tray follows every signal on the session bus to find its items'.
-  Moving along the bar switches between status items only, not app menus.
+- Menu bar status items: no Personal Hotspot section; an Other Networks row
+  opens Wi‑Fi Settings instead of asking for a password; no Notification
+  Center behind the clock. Control Center has no AirDrop, Stage Manager,
+  Screen Mirroring, Display tile, Focus (nothing in Malaysia silences
+  notifications yet), AirPlay button, Edit Controls or microphone/camera pill,
+  for none has a backend; its panel is the menu material under Control
+  Center's own tint and corner, and its light colors are not measured. Now
+  Playing takes the menu's material and corner. A tray item that does not fit
+  is hidden, with no way to reach it. Moving along the bar switches between
+  status items only, not app menus.
 - Menu bar: menus fill only when their app comes to the front. Electron hides
   its menu bar when the Registrar exists. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The open title's
@@ -603,9 +606,11 @@ scale, on a rotated output, or in the NixOS machine check.
 - Menu bar over full screen (step 74): Reduce Transparency off.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
-  a mock tray item and a `pactl` stand-in; not against the real services, a
-  backlight, a light wallpaper behind the bar or a real tray app. BlueZ's mock
-  does not report the connection a click asks for.
+  a `pactl` stand-in and, in the tray, CopyQ, Syncthing Tray, KeePassXC,
+  caffeine-ng and nm-applet (their menus, a quit from a menu, the order and a
+  bar too narrow for them); not against the real services, a backlight, a
+  light wallpaper behind the bar or a tray app with no menu. BlueZ's mock does
+  not report the connection a click asks for.
 - Dark tint borrows dark's Dock and bar values, not measured. The light Dock
   reads #818184 where macOS gives #818181. The Dock's shadow, and whether
   macOS blurs under the plate, are not measured.

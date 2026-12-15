@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use bk::menu::pop_up_tracking;
 use bk::symbol::Symbol;
-use ctdesign::Rgba;
+use ctdesign::{MENUBAR_STATUS_ITEM_WIDTH, Rgba};
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
 use cursetools::nm::{self, Nm};
@@ -30,6 +30,7 @@ pub(super) struct Extras {
     pub(super) opened: Opened,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
+    pub(super) room: f32,
 }
 
 fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
@@ -42,6 +43,7 @@ fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
             size,
             dismissed,
             AppComponent::new(StatusMenu { area, rows }),
+            false,
         ))
     })
 }
@@ -64,7 +66,12 @@ impl Component for Extras {
             volume.start(sound::watch);
             trayed.start(tray::watch);
         });
-        let Extras { opened, ink, pill } = *self;
+        let Extras {
+            opened,
+            ink,
+            pill,
+            room,
+        } = *self;
         let item = |id: &str, glyph: Glyph, alt: &str, open: Opener| {
             StatusItem {
                 id: id.to_owned(),
@@ -79,7 +86,9 @@ impl Component for Extras {
             .into_element()
         };
         let mut items = Vec::new();
+        let mut trayed_shown = 0;
         if let Feed::Ready(trayed) = &*trayed.feed.read() {
+            trayed_shown = trayed.len();
             items.extend(trayed.iter().map(|tray_item| {
                 let shown = tray_item.clone();
                 let open = Callback::new(move |(area, dismissed): (Area, Dismissed)| {
@@ -159,7 +168,13 @@ impl Component for Extras {
                         area,
                         live: playing,
                     });
-                    Some(panel(area, now_playing::panel_size(), dismissed, content))
+                    Some(panel(
+                        area,
+                        now_playing::panel_size(),
+                        dismissed,
+                        content,
+                        false,
+                    ))
                 }),
             ));
         }
@@ -182,14 +197,20 @@ impl Component for Extras {
                     feeds,
                     backlight,
                 });
-                Some(panel(area, size, dismissed, content))
+                Some(panel(area, size, dismissed, content, true))
             }),
         ));
+        items.drain(..hidden_tray_items(room, items.len(), trayed_shown));
         rect()
             .height(Size::fill())
             .direction(Direction::Horizontal)
             .children(items)
     }
+}
+
+fn hidden_tray_items(room: f32, items: usize, trayed: usize) -> usize {
+    let fitting = (room / MENUBAR_STATUS_ITEM_WIDTH).floor() as usize;
+    items.saturating_sub(fitting).min(trayed)
 }
 
 fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
@@ -209,5 +230,19 @@ fn spotlight(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
             });
             None
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hidden_tray_items;
+    use ctdesign::MENUBAR_STATUS_ITEM_WIDTH;
+
+    #[test]
+    fn the_newest_tray_items_hide_first_and_system_items_never_hide() {
+        let room = 5.5 * MENUBAR_STATUS_ITEM_WIDTH;
+        assert_eq!(hidden_tray_items(f32::INFINITY, 7, 3), 0);
+        assert_eq!(hidden_tray_items(room, 7, 3), 2);
+        assert_eq!(hidden_tray_items(room, 9, 3), 3);
     }
 }
