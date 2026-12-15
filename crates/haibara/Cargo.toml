@@ -22,7 +22,7 @@ ctappearance.workspace = true
 flate2 = "1"
 libc = "0.2"
 malaysia-config.workspace = true
-nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "signal"] }
+nix = { version = "0.31", default-features = false, features = ["poll", "signal"] }
 quick-xml = { version = "0.41", default-features = false }
 simple.workspace = true
 zbus.workspace = true
