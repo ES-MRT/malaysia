@@ -349,7 +349,11 @@ impl Effects {
         } else {
             (ctdesign::FRAME_LINES_LIGHT, ctdesign::WINDOW_SHADOW_LIGHT)
         };
-        self.strip.ring_color = appearance.ring_accent;
+        let blue_ring = appearance.ring_accent == ctdesign::ACCENTS[0].dark.ring;
+        self.strip.ring_color = match dark && blue_ring {
+            true => ctdesign::SPACES_RING_COLOR_DARK,
+            false => appearance.ring_accent,
+        };
         self.bar.look = bar::Look::new(appearance);
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;

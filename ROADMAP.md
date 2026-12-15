@@ -204,6 +204,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Missing: hot corner, four-finger and pinch gestures, Spaces ordered by
   recent use, Option to show every close button, several displays, and
   shadows, corners and frame lines of the windows in thumbnails.
+- The Space and hover rings are #3a9afc in dark, as macOS 27's with the
+  blue accent; light and the other accents keep the accent ring until they
+  are measured, and the Space ring's corner (about 4 on macOS) stays square.
 - Show Desktop (Super+F11 or Alt and the Mission Control key, macOS's fn+F11
   and Command+Mission Control) pushes each window past the display edge
   nearest its centre with Expansion's spring, leaving `EXPANSION_REVEAL_EDGE`
