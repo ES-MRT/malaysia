@@ -48,7 +48,7 @@ pub fn use_live<T: 'static>() -> Live<T> {
     }
 }
 
-impl<T: Send + 'static> Live<T> {
+impl<T: Send + PartialEq + 'static> Live<T> {
     pub fn start(mut self, follow: impl FnOnce(UnboundedSender<Feed<T>>) + Send + 'static) {
         if *self.started.peek() {
             return;
@@ -59,7 +59,7 @@ impl<T: Send + 'static> Live<T> {
         let mut feed = self.feed;
         spawn_in_window(async move {
             while let Some(next) = feeds.next().await {
-                feed.set(next);
+                feed.set_if_modified(next);
             }
         });
     }
