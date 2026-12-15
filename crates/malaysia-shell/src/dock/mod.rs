@@ -839,6 +839,7 @@ impl App for Dock {
                         {
                             focused.set(None);
                             match &order[at] {
+                                Item::Folder(folder) if !folder.is_dir() => {}
                                 Item::Folder(folder) => {
                                     let current = settings.peek();
                                     let entries = stack::entries(folder, current.stack_sort);
