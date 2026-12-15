@@ -2,11 +2,13 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 
 use cursetools::bus::{Feed, SETTLE};
 use futures_channel::mpsc::UnboundedSender;
 
 const SINK: &str = "@DEFAULT_SINK@";
+const RESUBSCRIBE: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Volume {
@@ -16,6 +18,12 @@ pub(super) struct Volume {
 }
 
 pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
+    while follow(&sender) {
+        std::thread::sleep(RESUBSCRIBE);
+    }
+}
+
+fn follow(sender: &UnboundedSender<Feed<Volume>>) -> bool {
     let events = pactl_command()
         .arg("subscribe")
         .stdout(Stdio::piped())
@@ -23,10 +31,10 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
         .spawn();
     let Ok(mut events) = events else {
         let _ = sender.unbounded_send(Feed::Missing);
-        return;
+        return false;
     };
     let Some(lines) = events.stdout.take() else {
-        return;
+        return false;
     };
     let (changed, changes) = channel();
     std::thread::spawn(move || {
@@ -48,7 +56,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
     }
     let _ = events.kill();
     let _ = events.wait();
-    let _ = sender.unbounded_send(Feed::Missing);
+    followed && sender.unbounded_send(Feed::Missing).is_ok()
 }
 
 fn pactl_command() -> Command {
