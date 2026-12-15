@@ -398,8 +398,6 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Control Center; the open pill may be 1 px shorter (the Mac's read from a
   scaled JPEG); there is no ⌘-drag to reorder items; tray apps with only a
   coloured icon stay in colour; no light Mac bar was measured.
-- Menu bar battery: the icon theme's icons step by 10 % where macOS 27's
-  fills continuously, and a theme with none of the names shows no glyph.
 - Menu bar items without a backend are left out: Siri, Time Machine, Weather,
   Screen Mirroring, AirDrop, Stage Manager, Accessibility Shortcuts, Hearing
   and Text Input (the compositor loads one keymap and switches no layout).
@@ -654,9 +652,9 @@ scale, on a rotated output, or in the NixOS machine check.
   and a pixmap, both buttons, a menu with a checkbox, a disabled item and a
   submenu, `Activate` of an item with no menu, `NewStatus`, `NewIcon`, a quit
   from a menu or a signal, 19 items on a 1000-point bar, and `nm-applet` and
-  `blueman` twins hidden beside Wi‑Fi and Bluetooth, and the Malaysia
-  theme's battery icons at 3, 5, 47 and 100 %, charging, plugged in and
-  charged, in dark and light. Not against the real
+  `blueman` twins hidden beside Wi‑Fi and Bluetooth, and the battery at 5,
+  15, 47 and 100 %, charging, in Low Power Mode and with and without its
+  percentage, in dark and light. Not against the real
   services, a backlight or a light wallpaper behind the bar. BlueZ's mock
   does not report the connection a click asks for. The tray shows no tooltip,
   draws NeedsAttention as Active and sends `Activate` for the right button

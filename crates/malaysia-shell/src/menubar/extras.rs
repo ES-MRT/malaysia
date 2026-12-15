@@ -5,7 +5,7 @@ use ctdesign::{MENUBAR_STATUS_ITEM_WIDTH, Rgba};
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
 use cursetools::nm::{self, Nm};
-use cursetools::power::{Profiles, Supply};
+use cursetools::power::{POWER_SAVER, Profiles, Supply};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::MenuBar;
@@ -224,17 +224,18 @@ impl Component for Extras {
             ));
         }
         if let Feed::Ready(shown) = &*supply.feed.read()
-            && let Some(level) = &shown.battery
+            && shown.battery.is_some()
             && shows.battery
         {
-            let percentage = shows
-                .battery_percentage
-                .then(|| format!("{:.0} %", level.percentage));
-            widened += item_width(percentage.as_deref(), true) - MENUBAR_STATUS_ITEM_WIDTH;
+            let low_power = matches!(
+                &*profiles.feed.read(),
+                Feed::Ready(profiles) if profiles.active == POWER_SAVER
+            );
+            let glyph = battery::bar_svg(shown, low_power, ink, shows.battery_percentage);
             items.push(item(
                 "battery",
-                battery::glyph(level.percentage, shown.on_battery, level.state),
-                percentage,
+                glyph.map(|svg| Glyph::Battery(svg.into_bytes().into())),
+                None,
                 tr!("battery"),
                 menu(move || match &*supply.feed.read() {
                     Feed::Ready(shown) => battery::rows(shown, &profiles.feed.read()),

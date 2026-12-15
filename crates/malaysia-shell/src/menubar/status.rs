@@ -9,9 +9,9 @@ use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
 use ctdesign::{
-    BODY, Font, MENUBAR_HEIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
-    MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TITLE_OPEN_OUTSET_X,
-    MENUBAR_TRAY_ICON, Rgba,
+    BODY, Font, MENUBAR_BATTERY_ICON, MENUBAR_HEIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP,
+    MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_WIDTH,
+    MENUBAR_TITLE_OPEN_OUTSET_X, MENUBAR_TRAY_ICON, Rgba,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -28,6 +28,7 @@ pub(super) enum Glyph {
     Bar(Bytes),
     Owned(Bytes, TemplateRenderingMode),
     Pixels(u32, u32, Bytes),
+    Battery(Bytes),
 }
 
 impl Glyph {
@@ -40,10 +41,12 @@ impl Glyph {
             }
             Glyph::Owned(bytes, mode) => Image::data(bytes.clone()).rendering_mode(*mode),
             Glyph::Pixels(width, height, pixels) => Image::rgba(*width, *height, pixels.clone()),
+            Glyph::Battery(svg) => Image::data(svg.clone()),
         };
         let image = image.font(font).color(ink);
         match self {
             Glyph::Bar(_) => image.size(MENUBAR_STATUS_GLYPH),
+            Glyph::Battery(_) => image.frame(MENUBAR_BATTERY_ICON[0], MENUBAR_BATTERY_ICON[1]),
             _ => image,
         }
     }

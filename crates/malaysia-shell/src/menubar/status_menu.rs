@@ -206,9 +206,13 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
                 .cross_align(Alignment::Center)
                 .spacing(MENU_POPOVER.padding)
                 .child(text(format!("{level}%"), CALLOUT, ink))
-                .maybe_child(
-                    super::battery::glyph(f64::from(*level), true, 0)
-                        .map(|glyph| glyph.image(ink, BODY)),
+                .child(
+                    Glyph::Battery(
+                        super::battery::svg(f64::from(*level), ink, ink, false, false)
+                            .into_bytes()
+                            .into(),
+                    )
+                    .image(ink, BODY),
                 )
                 .into_element(),
         ),
