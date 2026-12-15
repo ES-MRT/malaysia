@@ -459,6 +459,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   account at the top; no Apple Account, Family, General or other panes yet.
   Search lists pane, row and section titles in the sidebar, each with its
   pane under it, not the networks or devices inside a pane.
+  Focused and empty, the search field opens Suggestions (Bluetooth and Menu
+  Bar, the panes Malaysia has of macOS 27's Displays, Privacy & Security,
+  Bluetooth and Desktop & Dock) and Recents (the last ten panes shown); the
+  popover's width and rows are measured on macOS 27 in dark at 1x only.
+- A held switch or slider knob is the compositor's clear glass over the track,
+  also under Reduce Transparency, since it refracts only the control; macOS
+  with Reduce Transparency on was not compared.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and

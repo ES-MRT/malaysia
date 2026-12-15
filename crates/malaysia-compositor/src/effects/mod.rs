@@ -254,6 +254,8 @@ fn placed(
     ))
 }
 
+struct KnobIds([Id; window_style::MAX_KNOBS]);
+
 fn clipped(
     area: Rectangle<i32, Physical>,
     clip: Rectangle<i32, Physical>,
@@ -611,6 +613,7 @@ impl Effects {
                 .flatten(),
         };
         self.push_bar(renderer, window, location, &cut, scale, frame);
+        self.push_knobs(surface, location, &cut, scale, frame);
         self.push_tree(renderer, surface, location, &cut, scale, frame);
         if roundness <= 0.0 {
             return;
@@ -986,6 +989,57 @@ impl Effects {
             },
             |_, _, _| true,
         );
+    }
+
+    fn push_knobs(
+        &self,
+        surface: &WlSurface,
+        location: Point<i32, Physical>,
+        cut: &Cut,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let (Some(window), Some(program), Some(programs)) =
+            (cut.window, self.glass.as_ref(), self.blur.as_ref())
+        else {
+            return;
+        };
+        if cut.expansion != 1.0 {
+            return;
+        }
+        with_states(surface, |states| {
+            let knobs = window_style::knobs(states);
+            let ids = states
+                .data_map
+                .get_or_insert(|| KnobIds(std::array::from_fn(|_| Id::new())));
+            for (rect, id) in knobs.rects.iter().zip(&ids.0) {
+                if rect.is_empty() {
+                    continue;
+                }
+                let bounds = placed(*rect, location, location, scale, 1.0);
+                let shape = self.shape(bounds, bounds.size.w.min(bounds.size.h) as f32 / 2.0);
+                let shorter = rect.size.w.min(rect.size.h) as f32;
+                let mut look =
+                    blur::glass::look(Style::Clear, self.dark, false, cut.main, shorter, None);
+                look[blur::glass::FILL] = knobs.tint;
+                let outset = blur::glass::outset(scale);
+                let outsets = FrameExtents::new(outset, outset, outset, outset);
+                frame.extend(clipped(shape.bounds + outsets, window.bounds).map(|area| {
+                    Element::Glass(Glass {
+                        id: id.clone(),
+                        commit: knobs.commit,
+                        area,
+                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                        shape,
+                        scale,
+                        look,
+                        program: program.clone(),
+                        blur: programs.blur.clone(),
+                        opacity: cut.opacity,
+                    })
+                }));
+            }
+        });
     }
 
     fn push_regions(

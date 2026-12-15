@@ -9,17 +9,19 @@ pub use limitless::server::style::limitless_window_style_v1::limitless_window_st
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::{
     self, LimitlessWindowStyleV1, PopoverShape,
 };
+use smithay::backend::renderer::utils::CommitCounter;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, WEnum};
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
-use smithay::wayland::compositor::with_states;
+use smithay::wayland::compositor::{Cacheable, SurfaceData, with_states};
 use smithay::wayland::shell::xdg::PopupSurface;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::effects::Arrow;
 use crate::state::State;
 
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 9;
+pub const MAX_KNOBS: usize = 4;
 
 const FITTED_PER_RADIUS: f32 = CORNER_WINDOW.fitted / CORNER_WINDOW.radius;
 const BAR_CORNERS: [f32; 4] = [
@@ -38,6 +40,38 @@ pub fn corner_radius(surface: &WlSurface) -> f32 {
             .get::<BarCorner>()
             .map_or(CORNER_WINDOW.fitted, |corner| corner.0.get())
     })
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Knobs {
+    pub tint: [f32; 4],
+    pub rects: [Rectangle<i32, Logical>; MAX_KNOBS],
+    pub commit: CommitCounter,
+}
+
+impl Cacheable for Knobs {
+    fn commit(&mut self, _dh: &DisplayHandle) -> Self {
+        *self
+    }
+
+    fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
+        if (self.tint, self.rects) != (into.tint, into.rects) {
+            *into = Knobs {
+                commit: into.commit,
+                ..self
+            };
+            into.commit.increment();
+        }
+    }
+}
+
+pub fn knobs(states: &SurfaceData) -> Knobs {
+    *states.cached_state.get::<Knobs>().current()
+}
+
+fn tint_of(argb: u32) -> [f32; 4] {
+    let [alpha, red, green, blue] = argb.to_be_bytes();
+    [red, green, blue, alpha].map(|channel| f32::from(channel) / 255.0)
 }
 
 struct Popover(Cell<PopoverShape>);
@@ -231,6 +265,18 @@ impl Dispatch2<LimitlessWindowStyleV1, State> for WindowStyle {
                     state.focus_top_window(SERIAL_COUNTER.next_serial());
                 }
             }
+            limitless_window_style_v1::Request::SetKnobs {
+                surface,
+                tint,
+                knobs,
+                ..
+            } => with_states(&surface, |states| {
+                let parsed = crate::protocols::effects::parsed(&knobs);
+                let mut cached = states.cached_state.get::<Knobs>();
+                let pending = cached.pending();
+                pending.tint = tint_of(tint);
+                pending.rects = *parsed.first_chunk().unwrap();
+            }),
             _ => return,
         }
         state.needs_redraw = true;

@@ -90,7 +90,7 @@ pub fn committed_scroll_edge(states: &SurfaceData) -> ScrollEdgeState {
     *states.cached_state.get::<ScrollEdgeState>().current()
 }
 
-fn parsed(bytes: &[u8]) -> Rects {
+pub fn parsed(bytes: &[u8]) -> Rects {
     let mut rects = Rects::default();
     let (words, _) = bytes.as_chunks::<4>();
     let (quads, _) = words.as_chunks::<4>();
