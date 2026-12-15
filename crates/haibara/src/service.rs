@@ -365,10 +365,7 @@ pub fn run(connection: zbus::blocking::Connection, updates: Receiver<Update>) {
     let mut status = index.status();
     let mut content = index.content_status();
     while let Ok(update) = updates.recv() {
-        let mut all = matches!(update, Update::All);
-        if all {
-            std::thread::sleep(SETTLE);
-        }
+        let mut all = false;
         let mut fresh = Vec::new();
         for update in [update].into_iter().chain(updates.try_iter()) {
             match update {
@@ -380,11 +377,24 @@ pub fn run(connection: zbus::blocking::Connection, updates: Receiver<Update>) {
                 }
             }
         }
-        if all {
-            fresh = lock(&queries).keys().cloned().collect();
-        }
         for path in fresh {
             async_io::block_on(refresh(&connection, &index, &queries, path));
+        }
+        if all {
+            std::thread::sleep(SETTLE);
+            for update in updates.try_iter() {
+                match update {
+                    Update::Stop(path) => forget(&connection, &queries, |at, _| *at == path),
+                    Update::Departed(name) => {
+                        forget(&connection, &queries, |_, live| live.owner == name)
+                    }
+                    Update::All | Update::Fresh(_) => {}
+                }
+            }
+            let every: Vec<OwnedObjectPath> = lock(&queries).keys().cloned().collect();
+            for path in every {
+                async_io::block_on(refresh(&connection, &index, &queries, path));
+            }
         }
         let now_content = index.content_status();
         if now_content != content {
