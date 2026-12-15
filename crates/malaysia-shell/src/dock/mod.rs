@@ -49,6 +49,7 @@ use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
 use motion::{Bounces, Slides, Tween};
 
+const OPEN_STACK_PLATE_ALPHA: f32 = 0.55;
 const LABEL_SPACE: f32 = 56.0;
 const LABEL_BOX: f32 = 480.0;
 const SUBTITLE_SHARE_OF_INK: f32 = 0.6;
@@ -1234,12 +1235,17 @@ impl Component for Tile {
                     .width(Size::px(self.size))
                     .height(Size::px(self.size))
                     .corner_radius(continuous_corner(self.size * 0.225))
-                    .background(color(resolved().shell.dock))
+                    .background(color(ctdesign::Rgba::rgba8(
+                        0,
+                        0,
+                        0,
+                        OPEN_STACK_PLATE_ALPHA,
+                    )))
                     .center()
                     .child(
                         Image::system(Symbol::ChevronDown)
                             .size(self.size / 2.0)
-                            .color(resolved().shell.text),
+                            .color(ctdesign::Rgba::rgba8(255, 255, 255, 1.0)),
                     )
                     .into()
             }
