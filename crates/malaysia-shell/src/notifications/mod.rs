@@ -406,7 +406,10 @@ impl App for Center {
                     .position(Position::new_absolute().left(left).top(0.0))
                     .width(Size::px(COLUMN))
                     .padding(Gaps::new(
-                        NOTIFICATION_GAP,
+                        match phase {
+                            Phase::Closed => 0.0,
+                            _ => NOTIFICATION_GAP,
+                        },
                         NOTIFICATION_MARGIN,
                         NOTIFICATION_GAP,
                         NOTIFICATION_MARGIN,
