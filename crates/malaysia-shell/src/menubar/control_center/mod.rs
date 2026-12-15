@@ -13,7 +13,9 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
 use bk::animation::{use_animated, use_animated_opacity};
+use bk::gesture::{DragGesture, DragValue};
 use bk::level::LevelSlider;
+use bk::modifiers::ViewModifiers;
 use bk::platform::PopupHandle;
 use bk::style::text;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
@@ -26,8 +28,8 @@ use ctdesign::{
     CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
     CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
     CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
-    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, HEADLINE,
-    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
+    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, DOCK_EDGE_GAP,
+    DOCK_HEIGHT, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
@@ -36,7 +38,7 @@ use cursetools::power::{Profiles, Supply};
 use freya_core::prelude::*;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use malaysia_config::{Change, ControlCenter as ControlCenterLayout, ModuleSize, Watch};
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
 use super::do_not_disturb::DoNotDisturb;
@@ -265,6 +267,36 @@ impl Glasses {
     }
 }
 
+fn use_content_shape(rects: Vec<(i32, i32, i32, i32)>) {
+    let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
+    if *sent.borrow() != rects {
+        PopupHandle::get().content_shape(rects.clone());
+        *sent.borrow_mut() = rects;
+    }
+}
+
+fn gallery_room(screen: Size2D) -> f32 {
+    screen.height - DOCK_HEIGHT - DOCK_EDGE_GAP
+}
+
+fn gallery_height(screen: Size2D) -> f32 {
+    CONTROLS_GALLERY_HEIGHT.min(gallery_room(screen) - 2.0 * CONTROL_CENTER_TOP_GAP)
+}
+
+fn gallery_centred(screen: Size2D) -> (f32, f32) {
+    (
+        (screen.width - CONTROLS_GALLERY_WIDTH) / 2.0,
+        (gallery_room(screen) - gallery_height(screen)) / 2.0,
+    )
+}
+
+fn gallery_kept(screen: Size2D, moved: (f32, f32)) -> (f32, f32) {
+    let centred = gallery_centred(screen);
+    let left = (centred.0 + moved.0).clamp(0.0, (screen.width - CONTROLS_GALLERY_WIDTH).max(0.0));
+    let top = (centred.1 + moved.1).clamp(0.0, (centred.1 * 2.0).max(0.0));
+    (left - centred.0, top - centred.1)
+}
+
 fn use_glass_effect(rects: Vec<(i32, i32, i32, i32)>) {
     let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
     if *sent.borrow() != rects {
@@ -426,19 +458,40 @@ impl App for ControlCenter {
         };
         let shown_gallery = use_animated_opacity(f32::from(u8::from(is_editing)), edit::reflow());
         let screen = *Platform::get().current_window().root_size.read();
-        let gallery = is_editing.then(|| {
-            rect()
+        let mut moved = use_state(|| (0.0, 0.0));
+        let mut moved_from = use_state(|| None::<(f32, f32)>);
+        let kept = gallery_kept(screen, *moved.read());
+        let centred = gallery_centred(screen);
+        let drag = DragGesture::new()
+            .on_changed(move |value: DragValue| {
+                let from = moved_from.peek().unwrap_or(*moved.peek());
+                moved_from.set(Some(from));
+                moved.set((from.0 + value.translation.0, from.1 + value.translation.1));
+            })
+            .on_ended(move |_| {
+                moved_from.set(None);
+                let kept = gallery_kept(screen, *moved.peek());
+                moved.set(kept);
+            });
+        let gallery_frame = rect().gesture(drag);
+        let gallery = is_editing.then(move || {
+            gallery_frame
                 .position(
                     Position::new_absolute()
-                        .left(((screen.width - CONTROLS_GALLERY_WIDTH) / 2.0).max(0.0))
-                        .top(((screen.height - CONTROLS_GALLERY_HEIGHT) / 2.0).max(0.0)),
+                        .left(centred.0 + kept.0)
+                        .top(centred.1 + kept.1),
                 )
                 .opacity(shown_gallery)
                 .child(gallery::Gallery {
                     edit,
                     feeds: self.feeds,
                     backlight: self.backlight.clone(),
+                    height: gallery_height(screen),
                 })
+        });
+        use_content_shape(match is_editing {
+            true => glasses.rects(|key| key == GALLERY || key == COLUMN),
+            false => Vec::new(),
         });
         let glass = glass_shown();
         let opened = expanded.opened();
@@ -674,5 +727,20 @@ impl Component for SoundSlider {
                 .image(ink, TITLE_3)
                 .into(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dragged_gallery_stays_on_the_screen_and_above_the_dock() {
+        let screen = Size2D::new(1280.0, 800.0);
+        let centred = gallery_centred(screen);
+        let (left, top) = gallery_kept(screen, (-5000.0, 5000.0));
+        assert_eq!(centred.0 + left, 0.0);
+        assert!(centred.1 + top + gallery_height(screen) <= gallery_room(screen));
+        assert_eq!(gallery_kept(screen, (10.0, 0.0)), (10.0, 0.0));
     }
 }

@@ -413,8 +413,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   1×1 glyph beside Dark Mode is taken as Automatically Hide and Show the Dock,
   not checked on the Mac. Edit mode has no menu bar "+" for extra Control
   Center pages; a drop lands at the next place in reading order, not on the
-  exact free cell; the edit space's gallery cannot be moved, and on a screen
-  under about 800 points tall it covers the Dock; with transparency on the gallery is one Liquid Glass panel
+  exact free cell; whether macOS 27 leaves edit mode on a click outside the editor is not
+  verified: here the popup grab ends it, and a Dock click also opens its app; with transparency on the gallery is one Liquid Glass panel
   under the popover tint (the compositor blurs glass that large only lightly,
   where the Mac's gallery looks more blurred), and its sidebar icons
   are 20 points, not 28; the edit animations' timings are not measured on the
