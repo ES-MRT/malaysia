@@ -11,6 +11,9 @@ uniform float cross_reach;
 uniform float cross_width;
 
 float shape_distance(vec2 position, vec2 size, float corner_radius);
+bool turned();
+vec2 unturned_size(vec2 size);
+vec2 unturned(vec2 position, vec2 centre);
 
 float overlap(float position, float half_extent) {
     return max(min(position + 0.5, half_extent) - max(position - 0.5, -half_extent), 0.0);
@@ -22,8 +25,9 @@ float arm(vec2 point, vec2 direction) {
 }
 
 void main() {
-    vec2 position = floor(v_coords * size) + 0.5;
-    vec2 point = position - size * 0.5;
+    vec2 frame = unturned_size(size);
+    vec2 position = !turned() ? floor(v_coords * size) + 0.5 : unturned(v_coords * size, 0.5 * size);
+    vec2 point = position - frame * 0.5;
     float crossed = max(arm(point, normalize(vec2(1.0, 1.0))), arm(point, normalize(vec2(1.0, -1.0))));
-    gl_FragColor = mix(mix(fill, fill_right, position.x / size.x), cross_color, crossed) * clamp(shape_distance(position, size, radius) + 0.5, 0.0, 1.0) * alpha;
+    gl_FragColor = mix(mix(fill, fill_right, position.x / frame.x), cross_color, crossed) * clamp(shape_distance(position, frame, radius) + 0.5, 0.0, 1.0) * alpha;
 }

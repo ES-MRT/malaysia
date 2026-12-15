@@ -1,6 +1,20 @@
 
 uniform vec4 curve;
 uniform float rise;
+uniform vec4 turn;
+
+bool turned() {
+    return turn.y != 0.0;
+}
+
+vec2 unturned_size(vec2 size) {
+    return size - 2.0 * turn.zw;
+}
+
+vec2 unturned(vec2 position, vec2 centre) {
+    vec2 offset = position - centre;
+    return centre + vec2(turn.x * offset.x + turn.y * offset.y, turn.x * offset.y - turn.y * offset.x) - turn.zw;
+}
 
 float slope(vec4 bezier, float t) {
     float w = 1.0 - t;

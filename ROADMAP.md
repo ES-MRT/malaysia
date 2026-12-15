@@ -739,7 +739,8 @@ scale, on a rotated output, or in the NixOS machine check.
   Open in Fushi button, 64-point rows) are measured on one dark 1× macOS 27
   capture with two rows; its arc (a 3700-point circle, about 1.6° on the
   first row and 1° more per row) is measured on the owner's capture of two
-  rows only, and the names and the button stay upright while the icons turn.
+  rows only. A tilted capsule takes pointer input over its whole upright
+  surface, a little beyond the tilted glass.
   The fan does not fly out of the tile, the grid takes no arrow keys, the
   list's submenus go one folder deep, and the grid's sub-level and header are
   not compared with a macOS capture.

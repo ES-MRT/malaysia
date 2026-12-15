@@ -13,6 +13,9 @@ uniform float spread;
 
 float coverage(vec2 edge, float corner_radius);
 float shape_distance(vec2 position, vec2 size, float corner_radius);
+bool turned();
+vec2 unturned_size(vec2 size);
+vec2 unturned(vec2 position, vec2 centre);
 bool arrowed();
 
 vec2 erf(vec2 x) {
@@ -35,7 +38,7 @@ float blurred_row(float x, float y, vec2 half_size, float corner) {
 }
 
 void main() {
-    vec2 window = v_coords * size - origin;
+    vec2 window = (!turned() ? v_coords * size : unturned(v_coords * size, 0.5 * size)) - origin;
     vec2 inside = min(window, bounds - window);
     float hidden;
     if (arrowed()) {

@@ -13,6 +13,9 @@ uniform float alpha;
 
 float coverage(vec2 edge, float corner_radius);
 float shape_distance(vec2 position, vec2 size, float corner_radius);
+bool turned();
+vec2 unturned_size(vec2 size);
+vec2 unturned(vec2 position, vec2 centre);
 bool arrowed();
 
 float rim_share(float depth) {
@@ -21,14 +24,15 @@ float rim_share(float depth) {
 }
 
 void main() {
-    vec2 position = floor(v_coords * size) + 0.5;
-    vec2 edge = min(position, size - position);
+    vec2 frame = unturned_size(size);
+    vec2 position = !turned() ? floor(v_coords * size) + 0.5 : unturned(v_coords * size, 0.5 * size);
+    vec2 edge = min(position, frame - position);
     float outer_shape;
     float frame_shape;
     float inner_shape;
     float depth;
     if (arrowed()) {
-        float frame_distance = shape_distance(position - width, size - 2.0 * width, radius);
+        float frame_distance = shape_distance(position - width, frame - 2.0 * width, radius);
         outer_shape = clamp(frame_distance + width + 0.5, 0.0, 1.0);
         frame_shape = clamp(frame_distance + 0.5, 0.0, 1.0);
         inner_shape = clamp(frame_distance - width + 0.5, 0.0, 1.0);

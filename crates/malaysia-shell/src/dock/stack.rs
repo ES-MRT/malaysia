@@ -340,6 +340,8 @@ pub fn show(shown: &Shown, wanted: Option<Placement>, choose: Choose) {
                 look: piece.look,
                 path: piece.path,
                 choose: choose.clone(),
+                size: piece.spec.size,
+                turn: piece.spec.turn,
             });
             match grid {
                 true => popups.open_popover(piece.spec, content, PopoverShape::Menu),
@@ -417,21 +419,27 @@ fn fan(placement: &Placement) -> Vec<Piece> {
     let open_row = fan_count(placement);
     fan_rows(placement)
         .enumerate()
-        .flat_map(|(row, (path, name, top, right, _))| {
+        .flat_map(|(row, (path, name, top, right, tilt))| {
             let width = label_width(&name);
             let label_left = right - FAN_TILE - FAN_LABEL_GAP - width;
             let label = Piece {
-                spec: placed_at([label_left, top + (FAN_ROW - height) / 2.0, width, height]),
+                spec: PopupSpec {
+                    turn: tilt,
+                    ..placed_at([label_left, top + (FAN_ROW - height) / 2.0, width, height])
+                },
                 look: Look::Name(name),
                 path: path.clone(),
             };
             let open_folder = (row == open_row).then(|| Piece {
-                spec: placed_at([
-                    right - (FAN_TILE + FAN_ICON) / 2.0,
-                    top + (FAN_ROW - FAN_ICON) / 2.0,
-                    FAN_ICON,
-                    FAN_ICON,
-                ]),
+                spec: PopupSpec {
+                    turn: tilt,
+                    ..placed_at([
+                        right - (FAN_TILE + FAN_ICON) / 2.0,
+                        top + (FAN_ROW - FAN_ICON) / 2.0,
+                        FAN_ICON,
+                        FAN_ICON,
+                    ])
+                },
                 look: Look::OpenFolder,
                 path,
             });
@@ -496,6 +504,8 @@ struct Content {
     look: Look,
     path: PathBuf,
     choose: Choose,
+    size: (u32, u32),
+    turn: f32,
 }
 
 impl App for Content {
@@ -517,10 +527,17 @@ impl App for Content {
         };
         rect()
             .expanded()
-            .background(color(palette.bg))
             .center()
             .on_press(move |_| choose(Some(path.clone())))
-            .child(shown)
+            .child(
+                rect()
+                    .width(Size::px(self.size.0 as f32))
+                    .height(Size::px(self.size.1 as f32))
+                    .rotate(self.turn)
+                    .background(color(palette.bg))
+                    .center()
+                    .child(shown),
+            )
             .into()
     }
 }

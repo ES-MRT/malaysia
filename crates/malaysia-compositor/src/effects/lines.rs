@@ -25,6 +25,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesPixelProgram, GlesErro
             UniformName::new("arrow", UniformType::_4f),
             UniformName::new("arrow_slope", UniformType::_1f),
             UniformName::new("arrow_edge", UniformType::_1f),
+            UniformName::new("turn", UniformType::_4f),
             UniformName::new("side_outline", UniformType::_4f),
             UniformName::new("rim", UniformType::_4f),
             UniformName::new("rim_last", UniformType::_1f),
@@ -32,7 +33,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesPixelProgram, GlesErro
     )
 }
 
-pub type Lines = Shaded<12, 1>;
+pub type Lines = Shaded<13, 1>;
 
 #[derive(Clone, Copy)]
 pub struct Lining {
@@ -62,7 +63,8 @@ impl Lines {
         lining: Lining,
         program: GlesPixelProgram,
     ) -> Lines {
-        let area = shape.bounds + FrameExtents::new(width, width, width, width);
+        let (area, turn) =
+            shape.turning(shape.bounds + FrameExtents::new(width, width, width, width));
         Shaded {
             id,
             commit,
@@ -85,6 +87,7 @@ impl Lines {
                     [lining.rim[0], lining.rim[1], lining.rim[2], lining.rim[3]],
                 ),
                 Uniform::new("rim_last", lining.rim[4]),
+                Uniform::new("turn", turn),
             ],
         }
     }

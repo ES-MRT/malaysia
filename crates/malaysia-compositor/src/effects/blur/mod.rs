@@ -84,6 +84,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
                 UniformName::new("edge", UniformType::_4f),
                 UniformName::new("fade", UniformType::_4f),
                 UniformName::new("fade_span", UniformType::_2f),
+                UniformName::new("turn", UniformType::_4f),
                 UniformName::new("channel_mix", UniformType::_4f),
                 UniformName::new("rim", UniformType::_3f),
                 UniformName::new("rim_rows", UniformType::_2f),
@@ -537,6 +538,10 @@ impl RenderElement<GlesRenderer> for Backdrop {
                     ],
                 ),
                 Uniform::new("fade_span", fade_span(self.area, self.shape.bounds.loc)),
+                Uniform::new("turn", {
+                    let [cos, sin] = self.shape.turned();
+                    [cos, sin, 0.0, 0.0]
+                }),
                 Uniform::new("channel_mix", material.mix),
                 Uniform::new("luma_cap", material.luma_cap.unwrap_or(-1.0)),
                 Uniform::new("rim", self.trim.rim),

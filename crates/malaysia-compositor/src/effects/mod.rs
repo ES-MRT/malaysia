@@ -108,6 +108,29 @@ pub struct Shape {
     radius: f32,
     curve: Curve,
     arrow: Arrow,
+    turn: f32,
+}
+
+impl Shape {
+    fn turned(&self) -> [f32; 2] {
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        [cos, sin]
+    }
+
+    fn turning(&self, area: Rectangle<i32, Physical>) -> (Rectangle<i32, Physical>, [f32; 4]) {
+        let [cos, sin] = self.turned();
+        let (width, height) = (area.size.w as f32, area.size.h as f32);
+        let slack = |along: f32, across: f32| {
+            ((along * cos.abs() + across * sin.abs() - along) / 2.0)
+                .ceil()
+                .max(0.0) as i32
+        };
+        let (x, y) = (slack(width, height), slack(height, width));
+        (
+            area + FrameExtents::new(x, x, y, y),
+            [cos, sin, x as f32, y as f32],
+        )
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -384,6 +407,7 @@ impl Effects {
             radius,
             curve,
             arrow: Arrow::default(),
+            turn: 0.0,
         }
     }
 
@@ -907,13 +931,6 @@ impl Effects {
         cut: &Cut,
         scale: f64,
     ) -> Option<(Lines, Shadow)> {
-        let bounds = placed(
-            geometry,
-            surface,
-            cut.grown_from.unwrap_or(surface),
-            scale,
-            cut.expansion,
-        );
         let arrow = cut.arrow.map(|(_, arrow)| arrow);
         let shadow_scale = scale * cut.expansion;
         let width = pixels(f64::from(ctdesign::FRAME_LINE_WIDTH), scale);
@@ -921,6 +938,16 @@ impl Effects {
             let effect = effects::committed(states);
             let tooltip = effect.kind? == effects::Kind::Material(Wire::ToolTip);
             let menu = effect.kind == Some(effects::Kind::Material(Wire::Menu));
+            let bounds = placed(
+                match effect.turn == 0.0 {
+                    true => geometry,
+                    false => effect.rects[0],
+                },
+                surface,
+                cut.grown_from.unwrap_or(surface),
+                scale,
+                cut.expansion,
+            );
             let inactive = Lining::plain(
                 self.lines_scheme.outer_inactive,
                 self.lines_scheme.inner_inactive,
@@ -933,6 +960,7 @@ impl Effects {
             };
             let shape = Shape {
                 arrow: arrow.unwrap_or_default(),
+                turn: effect.turn,
                 ..self.shape(bounds, effect.radius as f32 * shadow_scale as f32)
             };
             let drawn = drawn(
@@ -1197,9 +1225,11 @@ impl Effects {
                         .filter(|(geometry, _)| *geometry == rect)
                         .map(|(_, arrow)| arrow)
                         .unwrap_or_default(),
+                    turn: effect.turn,
                     ..self.shape(area, radius as f32 * (scale * cut.expansion) as f32)
                 },
             };
+            let area = shape.turning(area).0.intersection(clip).unwrap_or(area);
             let flat = material.flat(self.transparency_reduced);
             frame.extend(match (&self.backdrop, blurs && material.blur > 0.0) {
                 (Some(programs), true) => Some(Element::Backdrop(Backdrop {
@@ -1237,6 +1267,22 @@ impl Effects {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turned_shape_draws_over_an_area_grown_to_hold_it_and_an_upright_one_over_its_own() {
+        let area = Rectangle::new((10, 20).into(), (100, 20).into());
+        let shape = |turn| Shape {
+            bounds: area,
+            radius: 10.0,
+            curve: Curve::new(0.6),
+            arrow: Arrow::default(),
+            turn,
+        };
+        assert_eq!(shape(0.0).turning(area), (area, [1.0, 0.0, 0.0, 0.0]));
+        let (grown, [_, sin, x, y]) = shape(10.0).turning(area);
+        assert_eq!(grown, Rectangle::new((9, 11).into(), (102, 38).into()));
+        assert_eq!((sin > 0.0, x, y), (true, 1.0, 9.0));
+    }
 
     #[test]
     fn a_scroll_edge_strip_runs_the_whole_side_depth_deep_within_the_surface() {

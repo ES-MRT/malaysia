@@ -25,11 +25,12 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesPixelProgram, GlesErro
             UniformName::new("arrow", UniformType::_4f),
             UniformName::new("arrow_slope", UniformType::_1f),
             UniformName::new("arrow_edge", UniformType::_1f),
+            UniformName::new("turn", UniformType::_4f),
         ],
     )
 }
 
-pub type Badge = Shaded<11>;
+pub type Badge = Shaded<12>;
 
 const FILL_RIGHT: usize = 7;
 
@@ -43,10 +44,11 @@ impl Badge {
         cross_width: f32,
         program: GlesPixelProgram,
     ) -> Badge {
+        let (area, turn) = shape.turning(shape.bounds);
         Shaded {
             id,
             commit: CommitCounter::default(),
-            area: shape.bounds,
+            area,
             opacity: 1.0,
             program,
             uniforms: [
@@ -61,6 +63,7 @@ impl Badge {
                 Uniform::new("arrow", shape.arrow.uniform()),
                 Uniform::new("arrow_slope", shape.arrow.slope),
                 Uniform::new("arrow_edge", shape.arrow.edge),
+                Uniform::new("turn", turn),
             ],
         }
     }

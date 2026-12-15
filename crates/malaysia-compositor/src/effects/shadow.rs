@@ -28,11 +28,12 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesPixelProgram, GlesErro
             UniformName::new("arrow", UniformType::_4f),
             UniformName::new("arrow_slope", UniformType::_1f),
             UniformName::new("arrow_edge", UniformType::_1f),
+            UniformName::new("turn", UniformType::_4f),
         ],
     )
 }
 
-pub type Shadow = Shaded<12>;
+pub type Shadow = Shaded<13>;
 
 impl Shadow {
     pub fn new(
@@ -52,7 +53,8 @@ impl Shadow {
         let reach = (3.0 * sigma + spread).ceil() as i32;
         let above = reach - y_offset.floor() as i32;
         let below = reach + y_offset.ceil() as i32;
-        let area = shape.bounds + FrameExtents::new(reach, reach, above, below);
+        let (area, turn) =
+            shape.turning(shape.bounds + FrameExtents::new(reach, reach, above, below));
         let size = shape.bounds.size;
         Shaded {
             id,
@@ -73,6 +75,7 @@ impl Shadow {
                 Uniform::new("arrow", shape.arrow.uniform()),
                 Uniform::new("arrow_slope", shape.arrow.slope),
                 Uniform::new("arrow_edge", shape.arrow.edge),
+                Uniform::new("turn", turn),
             ],
         }
     }

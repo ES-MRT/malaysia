@@ -28,6 +28,9 @@ uniform float alpha;
 uniform float luma_cap;
 
 float shape_distance(vec2 position, vec2 size, float corner_radius);
+bool turned();
+vec2 unturned_size(vec2 size);
+vec2 unturned(vec2 position, vec2 centre);
 
 float through(float distance) {
     return edge.x * exp(-distance / edge.y) + edge.z * exp(-distance / edge.w);
@@ -37,6 +40,7 @@ void main() {
     vec2 inside = clamp(v_coords, 0.5 * texel, (valid - 0.5) * texel);
     vec3 color = texture2D(tex, inside).rgb;
     vec2 position = floor(frame_origin + v_coords.x * frame_across + v_coords.y * frame_down) + 0.5;
+    position = !turned() ? position : unturned(position, 0.5 * frame_size);
     vec3 weights = vec3(0.2126, 0.7152, 0.0722);
     float ramp = max(fade.x, fade.y);
     float from_foot = fade.y > 0.0 ? fade_span.y - position.y : position.y - fade_span.x;

@@ -19,7 +19,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::state::State;
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 pub const MAX_RECTS: usize = 16;
 
 pub type Rects = [Rectangle<i32, Logical>; MAX_RECTS];
@@ -37,6 +37,7 @@ pub struct EffectState {
     pub radius: u32,
     pub rects: Rects,
     pub opacity: Option<f32>,
+    pub turn: f32,
     pub commit: CommitCounter,
 }
 
@@ -46,9 +47,21 @@ impl Cacheable for EffectState {
     }
 
     fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
-        if (self.kind, self.place, self.radius, self.rects, self.opacity)
-            != (into.kind, into.place, into.radius, into.rects, into.opacity)
-        {
+        if (
+            self.kind,
+            self.place,
+            self.radius,
+            self.rects,
+            self.opacity,
+            self.turn,
+        ) != (
+            into.kind,
+            into.place,
+            into.radius,
+            into.rects,
+            into.opacity,
+            into.turn,
+        ) {
             *into = EffectState {
                 commit: into.commit,
                 ..self
@@ -180,6 +193,9 @@ impl Dispatch2<LimitlessVisualEffectV1, State> for EffectSurface {
             }
             limitless_visual_effect_v1::Request::SetOpacity { opacity } => {
                 pending.opacity = Some(opacity.clamp(0.0, 1.0) as f32);
+            }
+            limitless_visual_effect_v1::Request::SetRotation { degrees } => {
+                pending.turn = degrees as f32;
             }
             limitless_visual_effect_v1::Request::Destroy => {
                 *pending = EffectState::default();
