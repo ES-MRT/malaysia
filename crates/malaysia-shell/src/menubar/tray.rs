@@ -242,6 +242,9 @@ async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<
 }
 
 async fn menu(bus: &Connection, service: &str, path: &str) -> Vec<MenuItem> {
+    let _ = bus
+        .call_method(Some(service), path, Some(DBUSMENU), "AboutToShow", &(0i32,))
+        .await;
     let layout: zbus::Result<DbusMenuLayout> = async {
         bus.call_method(
             Some(service),
