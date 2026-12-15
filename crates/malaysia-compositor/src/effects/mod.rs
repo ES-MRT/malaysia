@@ -208,6 +208,12 @@ struct Drawn {
     look: Option<Look>,
 }
 
+struct PanelBlur {
+    id: Id,
+    seen: Option<(CommitCounter, CommitCounter)>,
+    commit: CommitCounter,
+}
+
 struct Regions {
     ids: [Id; MAX_RECTS],
     scroll_edge: Id,
@@ -919,8 +925,74 @@ impl Effects {
                 scale,
                 frame,
             );
+            self.push_panel_blur(
+                popup.wl_surface(),
+                geometry,
+                location + offset,
+                &cut,
+                scale,
+                frame,
+            );
             frame.extend(shadow.map(Element::Shadow));
         }
+    }
+
+    fn push_panel_blur(
+        &self,
+        surface: &WlSurface,
+        geometry: Rectangle<i32, Logical>,
+        at: Point<i32, Physical>,
+        cut: &Cut,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let Some(programs) = &self.backdrop else {
+            return;
+        };
+        with_states(surface, |states| {
+            let effect = effects::committed(states);
+            if !matches!(effect.kind, Some(effects::Kind::Glass(_))) {
+                return;
+            }
+            let mut panel = states
+                .data_map
+                .get_or_insert(|| {
+                    RefCell::new(PanelBlur {
+                        id: Id::new(),
+                        seen: None,
+                        commit: CommitCounter::default(),
+                    })
+                })
+                .borrow_mut();
+            let seen = Some((effect.commit, cut.commit));
+            if panel.seen != seen {
+                panel.seen = seen;
+                panel.commit.increment();
+            }
+            let area = placed(
+                geometry,
+                at,
+                cut.grown_from.unwrap_or(at),
+                scale,
+                cut.expansion,
+            );
+            let shape = self.shape(
+                area,
+                ctdesign::CORNER_CONTROL_CENTER.fitted * (scale * cut.expansion) as f32,
+            );
+            frame.push(Element::Backdrop(Backdrop {
+                id: panel.id.clone(),
+                commit: panel.commit,
+                area,
+                capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                shape,
+                material: blur::PLAIN,
+                trim: blur::NO_TRIM,
+                scale,
+                opacity: cut.opacity,
+                programs: programs.clone(),
+            }));
+        });
     }
 
     fn popup_frame(

@@ -20,7 +20,8 @@ pub mod glass;
 mod material;
 
 pub use material::{
-    DOCK, DOCK_TRIM, Material, NO_TRIM, POCKET, SOFT_POCKET, SPOTLIGHT, STRIP, Trim, material,
+    DOCK, DOCK_TRIM, Material, NO_TRIM, PLAIN, POCKET, SOFT_POCKET, SPOTLIGHT, STRIP, Trim,
+    material,
 };
 
 #[derive(Clone)]

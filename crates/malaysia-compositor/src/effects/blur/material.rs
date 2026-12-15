@@ -65,6 +65,8 @@ const fn dock(mix: [f32; 4]) -> Material {
     }
 }
 
+pub const PLAIN: Material = dock(UNMIXED);
+
 pub const DOCK: [Material; 2] = [
     dock(ctdesign::DOCK_REDUCED_MIX_LIGHT),
     dock(ctdesign::DOCK_REDUCED_MIX_DARK),

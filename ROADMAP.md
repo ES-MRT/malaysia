@@ -418,7 +418,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   where the Mac's gallery looks more blurred), and its sidebar icons
   are 20 points, not 28; the edit animations' timings are not measured on the
   Mac. The expanded view grows from the module's place without the privacy
-  pill's offset. With transparency on, the panel has no plate: each module,
+  pill's offset. With transparency on, the panel has no plate, only a flat
+  untinted blur of what lies under it (its edge is sharp, where the Mac's
+  fades); each module,
   pill and expanded card is its own regular Liquid Glass, one corner of 32 for
   all and at most 16 of them, with off glyph circles, empty cells and gallery
   cards as translucent wells whose tint is not measured; under Reduce Transparency it is the menu
