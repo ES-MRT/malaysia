@@ -1,7 +1,9 @@
 use std::collections::HashMap;
+use std::error::Error;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bk::extension::{DbusMenuLayout, LayoutItem};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 use zbus::{Connection, connection};
@@ -26,7 +28,6 @@ const LABELS: [&str; 10] = [
 ];
 
 type Pixmap = (i32, i32, Vec<u8>);
-type LayoutItem = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
 
 struct Item {
     id: String,
@@ -201,7 +202,7 @@ impl Menu {
         parent_id: i32,
         _recursion_depth: i32,
         _property_names: Vec<String>,
-    ) -> (u32, LayoutItem) {
+    ) -> DbusMenuLayout {
         (self.revision, self.entry(parent_id))
     }
 
@@ -384,15 +385,13 @@ async fn blink(bus: &Connection, id: &str) -> zbus::Result<()> {
     Ok(())
 }
 
-fn main() {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+pub fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
     let case = arguments.first().map(String::as_str).unwrap_or_default();
     if !CASES.split(" | ").any(|known| known == case) {
-        eprintln!("usage: tray-item <{CASES}> [--id ID] [--title TITLE] [--category CATEGORY]");
-        std::process::exit(2);
+        return Err(format!(
+            "usage: malaysia-shell tray-item <{CASES}> [--id ID] [--title TITLE] [--category CATEGORY]"
+        )
+        .into());
     }
-    if let Err(error) = async_io::block_on(serve(case, &arguments)) {
-        eprintln!("tray-item {case}: {error}");
-        std::process::exit(1);
-    }
+    Ok(async_io::block_on(serve(case, arguments))?)
 }

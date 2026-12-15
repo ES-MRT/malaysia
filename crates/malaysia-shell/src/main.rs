@@ -11,6 +11,7 @@ mod notifications;
 mod power;
 mod power_alert;
 mod toplevels;
+mod tray_item;
 mod widgets;
 
 use std::error::Error;
@@ -30,6 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
         Some("about") => Ok(about::run()?),
         Some("notifications") => Ok(notifications::run()?),
+        Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
             .nth(2)
             .as_deref()
@@ -39,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|power".into(),
+            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|power|tray-item".into(),
         ),
     }
 }

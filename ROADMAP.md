@@ -635,7 +635,7 @@ scale, on a rotated output, or in the NixOS machine check.
   apps resolved light), with Reduce Transparency, or on DRM.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
-  a `pactl` stand-in and, in the tray, Malaysia's own `tray-item` client: the
+  a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the
   order, 36-point spacing, template ink in dark and light beside a colour SVG
   and a pixmap, both buttons, a menu with a checkbox, a disabled item and a
   submenu, `Activate` of an item with no menu, `NewStatus`, `NewIcon`, a quit
