@@ -1,6 +1,6 @@
 mod apps_view;
 mod calc;
-mod hits;
+pub mod hits;
 mod place;
 pub mod rank;
 mod scope;
@@ -478,7 +478,7 @@ impl App for Haibara {
         let opened_count = *session.opened.read();
         if view == View::Files && files_loaded.get() != opened_count {
             files_loaded.set(opened_count);
-            file_recents.set(views::recent_files(None));
+            file_recents.set(views::recent_files(None, ""));
         }
         if session.tokens.read().is_empty() && *session.scope.peek() != Scope::Everything {
             let mut scope = session.scope;

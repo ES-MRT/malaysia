@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Force Quit Applications
+Name[es]=Forzar salida de aplicaciones
+Exec=malaysia-shell force-quit
+Icon=computer
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

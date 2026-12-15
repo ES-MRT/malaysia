@@ -12,6 +12,7 @@ mod ink;
 mod items;
 mod mpris;
 mod now_playing;
+mod recents;
 mod sound;
 mod status;
 mod status_menu;
@@ -53,7 +54,7 @@ use extras::Extras;
 pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
-use system_menu::{choose_system, use_allowed};
+use system_menu::{choose_system, take_shortcuts, use_allowed, use_recent_apps};
 use title::{Heading, Title};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
@@ -89,6 +90,8 @@ impl App for Bar {
         });
         let arrange = self.1.clone();
         let toplevels = self.0.toplevels;
+        use_hook(take_shortcuts);
+        use_recent_apps(toplevels);
         let clock = use_clock();
         let palette = resolved().shell;
         let solid_pill = resolved().menu.bar_title_open_bg;

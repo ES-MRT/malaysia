@@ -1,23 +1,25 @@
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Command;
+use std::rc::Rc;
 
 use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
-use freya_core::prelude::{State, WritableUtils, spawn, use_hook, use_state};
+use freya_core::prelude::*;
 
+use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use crate::about;
 use crate::apps::App as DesktopApp;
-use crate::haibara::{rank::History, views::recent_files};
 use crate::localize::tr;
 use crate::power::{self, Allowed, Power};
+use crate::toplevels::Toplevel;
 
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
-const RECENTS_SHOWN: usize = 10;
 const ABOUT: &str = "about-this-computer";
 const SETTINGS: &str = "org.malaysia.Settings";
+pub(super) const FORCE_QUIT: &str = "force-quit";
 const NOW: &str = "now:";
-const APP: &str = "app:";
-const FILE: &str = "file:";
 
 pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
     let name = user_name();
@@ -36,11 +38,14 @@ pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
         MenuItem::action(format!("{NOW}{}", power.arg()), label).with_enabled(enabled)
     };
     let mut items = vec![
-        MenuItem::action(ABOUT, tr!("about")),
+        MenuItem::action(ABOUT, tr!("about")).with_icon(MenuIcon::System(SYSTEM_SYMBOL)),
         MenuItem::Separator,
-        MenuItem::action(format!("{APP}{SETTINGS}"), tr!("system-settings")),
+        MenuItem::action(format!("{APP}{SETTINGS}"), tr!("system-settings"))
+            .with_icon(MenuIcon::System(Symbol::GearShape)),
         MenuItem::Separator,
-        MenuItem::submenu(tr!("recent-items"), recent_items()),
+        MenuItem::submenu(tr!("recent-items"), recents::items()),
+        MenuItem::Separator,
+        MenuItem::action(FORCE_QUIT, tr!("force-quit-menu")).with_shortcut("Alt+Super+Escape"),
         MenuItem::Separator,
         now(Power::Sleep, tr!("sleep"), allowed.sleep),
     ];
@@ -55,13 +60,34 @@ pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
         allowed.shut_down,
     ));
     items.push(MenuItem::Separator);
-    items.push(now(Power::Lock, tr!("lock-screen"), allowed.session));
-    items.extend(ask(
-        Power::LogOut,
-        tr!("log-out", name = name),
-        allowed.session,
-    ));
+    items.push(
+        now(Power::Lock, tr!("lock-screen"), allowed.session).with_shortcut("Control+Super+Q"),
+    );
+    let [log_out, log_out_now] = ask(Power::LogOut, tr!("log-out", name = name), allowed.session);
+    items.push(log_out.with_shortcut("Shift+Super+Q"));
+    items.push(log_out_now.with_shortcut("Alt+Shift+Super+Q"));
     items
+}
+
+pub(super) fn use_recent_apps(toplevels: State<Vec<Toplevel>>) {
+    let running = use_hook(|| Rc::new(RefCell::new(HashSet::<String>::new())));
+    use_side_effect(move || {
+        let toplevels = toplevels.read();
+        let mut running = running.borrow_mut();
+        let opened: Vec<&str> = toplevels
+            .iter()
+            .map(|toplevel| toplevel.app_id.as_str())
+            .filter(|id| !id.is_empty() && !running.contains(*id))
+            .filter(|id| DesktopApp::find(id).is_some_and(|app| !app.entry.no_display))
+            .collect();
+        if !opened.is_empty() {
+            recents::remember_opened(opened.into_iter().rev());
+        }
+        *running = toplevels
+            .iter()
+            .map(|toplevel| toplevel.app_id.clone())
+            .collect();
+    });
 }
 
 pub(super) fn use_allowed() -> State<Allowed> {
@@ -93,46 +119,6 @@ fn user_name() -> String {
         .unwrap_or(login)
 }
 
-fn recent_items() -> Vec<MenuItem> {
-    let history = History::load();
-    let apps: Vec<MenuItem> = history
-        .recent()
-        .filter_map(|key| key.strip_prefix(APP))
-        .filter_map(DesktopApp::find)
-        .take(RECENTS_SHOWN)
-        .map(|app| {
-            let icon = app.icon().and_then(|path| std::fs::read(path).ok());
-            MenuItem::action(format!("{APP}{}", app.id), app.name.clone())
-                .with_icon(icon.map(|bytes| MenuIcon::Image(bytes.into())))
-        })
-        .collect();
-    let files: Vec<MenuItem> = recent_files(None)
-        .into_iter()
-        .take(RECENTS_SHOWN)
-        .map(|path| {
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            MenuItem::action(format!("{FILE}{}", path.display()), name)
-        })
-        .collect();
-    let section = |header: &'static str, rows: Vec<MenuItem>| {
-        (!rows.is_empty())
-            .then(|| std::iter::once(MenuItem::header(header)).chain(rows))
-            .into_iter()
-            .flatten()
-    };
-    let mut items: Vec<MenuItem> = section(tr!("applications"), apps)
-        .chain(section(tr!("kind-documents"), files))
-        .collect();
-    if items.is_empty() {
-        items.push(MenuItem::placeholder(tr!("no-recent-items")));
-    }
-    items
-}
-
 pub(super) fn choose_system(id: &str) {
     if id == ABOUT {
         if let Some(app) = DesktopApp::find(about::APP_ID) {
@@ -148,17 +134,62 @@ pub(super) fn choose_system(id: &str) {
         }
     } else if let Some(path) = id.strip_prefix(FILE) {
         spawn(bk::portal::open_file(PathBuf::from(path), false));
+    } else if let Some(uri) = id.strip_prefix(SERVER) {
+        let uri = uri.to_owned();
+        spawn(async move { bk::portal::open_uri(&uri, false).await });
+    } else if id == CLEAR {
+        recents::clear();
+    } else if id == FORCE_QUIT {
+        open_shell(&[FORCE_QUIT]);
     } else if let Some(power) = Power::from_arg(id) {
-        ask(power);
+        open_shell(&["power", power.arg()]);
     }
 }
 
-fn ask(power: Power) {
-    let alert = std::env::current_exe()
-        .and_then(|shell| Command::new(shell).args(["power", power.arg()]).spawn());
-    match alert {
-        Ok(mut alert) => _ = std::thread::spawn(move || alert.wait()),
-        Err(error) => eprintln!("the {} alert did not open: {error}", power.arg()),
+struct Shortcuts;
+
+#[zbus::interface(name = "org.malaysia.SystemMenu")]
+impl Shortcuts {
+    fn force_quit(&self) {
+        choose_system(FORCE_QUIT);
+    }
+
+    fn lock_screen(&self) {
+        choose_system(&format!("{NOW}{}", Power::Lock.arg()));
+    }
+
+    fn log_out(&self) {
+        choose_system(Power::LogOut.arg());
+    }
+
+    fn log_out_now(&self) {
+        choose_system(&format!("{NOW}{}", Power::LogOut.arg()));
+    }
+}
+
+async fn serve_shortcuts() -> zbus::Result<()> {
+    let connection = bk::extension::connection().await?;
+    connection
+        .object_server()
+        .at("/org/malaysia/SystemMenu", Shortcuts)
+        .await?;
+    connection.request_name("org.malaysia.SystemMenu").await?;
+    std::future::pending().await
+}
+
+pub(super) fn take_shortcuts() {
+    std::thread::spawn(|| {
+        if let Err(error) = async_io::block_on(serve_shortcuts()) {
+            eprintln!("⌥⌘⎋, ⌃⌘Q and ⇧⌘Q do not reach the system menu: {error}");
+        }
+    });
+}
+
+fn open_shell(args: &[&str]) {
+    let opened = std::env::current_exe().and_then(|shell| Command::new(shell).args(args).spawn());
+    match opened {
+        Ok(mut opened) => _ = std::thread::spawn(move || opened.wait()),
+        Err(error) => eprintln!("malaysia-shell {} did not open: {error}", args.join(" ")),
     }
 }
 

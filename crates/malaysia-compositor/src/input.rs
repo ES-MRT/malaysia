@@ -21,7 +21,9 @@ use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial,
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::protocols::window_style::Panel;
-use crate::shell_call::{FOCUS_DOCK, TOGGLE_SEARCH};
+use crate::shell_call::{
+    FOCUS_DOCK, FORCE_QUIT, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, ShellCall, TOGGLE_SEARCH,
+};
 use crate::state::{Backend, State};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{child_below, floating_below, main_window, modal_child};
@@ -55,6 +57,7 @@ enum KeyAction {
     ToggleSearch,
     RevealDesktop,
     FocusDock,
+    SystemMenu(&'static ShellCall),
 }
 
 fn key_action(
@@ -70,11 +73,22 @@ fn key_action(
     let super_only = modifiers.logo && !modifiers.ctrl && !modifiers.alt && !modifiers.shift;
     let alt_only = modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.logo;
     let unmodified = !modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
+    let alt_super = modifiers.alt && modifiers.logo && !modifiers.ctrl && !modifiers.shift;
+    let shift_super = modifiers.shift && modifiers.logo && !modifiers.ctrl && !modifiers.alt;
+    let alt_shift_super = modifiers.alt && modifiers.shift && modifiers.logo && !modifiers.ctrl;
     match keysym.raw() {
         vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
             KeyAction::SwitchVt((vt - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
         ),
         keysyms::KEY_BackSpace if modifiers.ctrl && modifiers.alt => Some(KeyAction::Quit),
+        keysyms::KEY_Escape if alt_super => Some(KeyAction::SystemMenu(&FORCE_QUIT)),
+        keysyms::KEY_q | keysyms::KEY_Q if control_super => {
+            Some(KeyAction::SystemMenu(&LOCK_SCREEN))
+        }
+        keysyms::KEY_q | keysyms::KEY_Q if shift_super => Some(KeyAction::SystemMenu(&LOG_OUT)),
+        keysyms::KEY_q | keysyms::KEY_Q if alt_shift_super => {
+            Some(KeyAction::SystemMenu(&LOG_OUT_NOW))
+        }
         keysyms::KEY_Up | keysyms::KEY_Down if control_only && expansion_open => {
             Some(KeyAction::CloseExpansion)
         }
@@ -232,6 +246,7 @@ impl State {
                     Some(KeyAction::RevealDesktop) => self.toggle_reveal(),
                     Some(KeyAction::FocusDock) => _ = self.shell_calls.send(&FOCUS_DOCK),
                     Some(KeyAction::ToggleSearch) => _ = self.shell_calls.send(&TOGGLE_SEARCH),
+                    Some(KeyAction::SystemMenu(call)) => _ = self.shell_calls.send(call),
                     None => {}
                 }
             }
@@ -637,6 +652,37 @@ mod tests {
             key_action(&ModifiersState::default(), backspace, 0, false),
             None
         );
+    }
+
+    #[test]
+    fn option_command_escape_control_command_q_and_shift_command_q_reach_the_system_menu() {
+        let held = |ctrl, alt, shift| ModifiersState {
+            ctrl,
+            alt,
+            shift,
+            logo: true,
+            ..Default::default()
+        };
+        let action = |modifiers, keysym| key_action(&modifiers, Keysym::new(keysym), 0, false);
+        let system_menu = |call| Some(KeyAction::SystemMenu(call));
+        assert_eq!(
+            action(held(false, true, false), keysyms::KEY_Escape),
+            system_menu(&FORCE_QUIT)
+        );
+        assert_eq!(
+            action(held(true, false, false), keysyms::KEY_q),
+            system_menu(&LOCK_SCREEN)
+        );
+        assert_eq!(
+            action(held(false, false, true), keysyms::KEY_Q),
+            system_menu(&LOG_OUT)
+        );
+        assert_eq!(
+            action(held(false, true, true), keysyms::KEY_Q),
+            system_menu(&LOG_OUT_NOW)
+        );
+        assert_eq!(action(held(false, false, false), keysyms::KEY_q), None);
+        assert_eq!(action(held(true, true, false), keysyms::KEY_Escape), None);
     }
 
     #[test]

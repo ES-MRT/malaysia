@@ -420,14 +420,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its menu bar when the Registrar exists. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The open title's
   highlight is not drawn. The system
-  symbol is a stand-in. The system menu has no Force
-  Quit… until it returns, no Clear Menu, and Lock Screen and Log Out have no
-  global ⌃⌘Q and ⇧⌘Q. Lock Screen asks logind, and no locker answers its
+  symbol is a stand-in. The system menu has no App Store
+  and no number of recent items in Settings (always ten); Force Quit lists
+  apps by window, not by process, kills an app by the program of its `Exec`
+  (a wrapper such as `flatpak` is not found). Lock Screen asks logind, and no locker answers its
   `Lock` signal yet. Restart, Shut Down and Log Out do not ask apps to quit
-  first, and their alert dims the screen, unlike macOS. About This
+  first, and their alert dims the screen and has no «Reopen windows when
+  logging back in» (Malaysia restores no session), unlike macOS. About This
   Computer has no More Info… and no model year, and names an Apple core
   only up to M2; Recent Items
-  lists only the apps Haibara opened. A menu opened with Option held starts unswapped until
+  shows apps opened before Malaysia started only once they open a window. A menu opened with Option held starts unswapped until
   the next Option event (BarrierKit). Fushi is not started again if it fails
   before it owns its name. Icons sent by name are ignored, nothing limits what
   an app sends, and the menu worker has no test.

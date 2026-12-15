@@ -42,7 +42,7 @@
             ];
             postInstall = ''
               install -Dm644 crates/malaysia-compositor/malaysia-expansion.desktop -t $out/share/applications
-              install -Dm644 crates/malaysia-shell/org.malaysia.Apps.desktop crates/malaysia-shell/org.malaysia.About.desktop crates/malaysia-settings/org.malaysia.Settings.desktop -t $out/share/applications
+              install -Dm644 crates/malaysia-shell/org.malaysia.Apps.desktop crates/malaysia-shell/org.malaysia.About.desktop crates/malaysia-shell/org.malaysia.ForceQuit.desktop crates/malaysia-settings/org.malaysia.Settings.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use bk::extension::connection;
@@ -206,6 +206,46 @@ impl App {
                 }
                 Ok(_) => {}
                 Err(error) => eprintln!("{} did not open: {error}", self.name),
+            }
+        }
+    }
+
+    pub fn force_quit(&self) {
+        let Some(program) = self
+            .entry
+            .exec
+            .split_whitespace()
+            .next()
+            .and_then(|program| Path::new(program).file_name())
+        else {
+            return;
+        };
+        let own = std::process::id().to_string();
+        let session: Vec<Vec<u8>> = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
+            .iter()
+            .map(|name| format!("{name}={}", std::env::var(name).unwrap_or_default()).into_bytes())
+            .collect();
+        for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let pid = process.file_name();
+            let Some(pid) = pid
+                .to_str()
+                .filter(|pid| pid.bytes().all(|byte| byte.is_ascii_digit()))
+            else {
+                continue;
+            };
+            let runs_it = std::fs::read_link(process.path().join("exe"))
+                .ok()
+                .is_some_and(|exe| exe.file_name() == Some(program));
+            let environ = std::fs::read(process.path().join("environ")).unwrap_or_default();
+            let ours = session.iter().all(|variable| {
+                environ
+                    .split(|byte| *byte == 0)
+                    .any(|entry| entry == variable.as_slice())
+            });
+            if runs_it && ours && pid != own {
+                let _ = std::process::Command::new("kill")
+                    .args(["-KILL", pid])
+                    .status();
             }
         }
     }

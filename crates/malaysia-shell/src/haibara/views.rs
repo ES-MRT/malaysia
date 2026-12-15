@@ -30,17 +30,23 @@ pub const FILTERS: [(FileKind, Label); 4] = [
     (FileKind::Folder, || tr!("kind-folders")),
 ];
 
-pub fn recent_files(opened_by: Option<&str>) -> Vec<PathBuf> {
-    let Some(text) = ctappearance::xdg::data_home()
+pub fn recent_files(opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
+    let text = ctappearance::xdg::data_home()
         .and_then(|home| std::fs::read_to_string(home.join("recently-used.xbel")).ok())
-    else {
-        return Vec::new();
-    };
+        .unwrap_or_default();
+    used_after(&text, opened_by, after)
+        .into_iter()
+        .filter(|path| path.exists())
+        .take(RECENTS_KEPT)
+        .collect()
+}
+
+fn used_after(xbel: &str, opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
     let attribute = |tag: &str, key: &str| {
         let start = tag.find(&format!("{key}=\""))? + key.len() + 2;
         tag[start..].split('"').next().map(str::to_owned)
     };
-    let mut marks: Vec<(String, PathBuf)> = text
+    let mut marks: Vec<(String, PathBuf)> = xbel
         .split("<bookmark ")
         .skip(1)
         .filter(|bookmark| opened_by.is_none_or(|program| opened_with(bookmark, program)))
@@ -49,14 +55,10 @@ pub fn recent_files(opened_by: Option<&str>) -> Vec<PathBuf> {
             let path = ctappearance::file_path(&attribute(tag, "href")?)?;
             Some((attribute(tag, "modified").unwrap_or_default(), path))
         })
-        .filter(|(_, path)| path.exists())
+        .filter(|(modified, _)| after.is_empty() || modified.as_str() > after)
         .collect();
     marks.sort_by(|a, b| b.0.cmp(&a.0));
-    marks
-        .into_iter()
-        .map(|(_, path)| path)
-        .take(RECENTS_KEPT)
-        .collect()
+    marks.into_iter().map(|(_, path)| path).collect()
 }
 
 fn opened_with(bookmark: &str, program: &str) -> bool {
@@ -433,5 +435,19 @@ mod tests {
         assert!(opened_with(bookmark, "gnome-text-editor"));
         assert!(opened_with(bookmark, "foot"));
         assert!(!opened_with(bookmark, "gedit"));
+    }
+
+    #[test]
+    fn recently_used_files_come_newest_first_and_only_after_a_clear() {
+        let xbel = r#"<?xml version="1.0"?>
+<xbel version="1.0">
+  <bookmark href="file:///home/ana/Informe%20anual.pdf" added="2026-12-01T10:00:00Z" modified="2026-12-01T10:00:00.5Z" visited="2026-12-01T10:00:00Z"></bookmark>
+  <bookmark href="file:///home/ana/notas.txt" added="2026-12-03T09:00:00Z" modified="2026-12-03T09:00:00Z" visited="2026-12-03T09:00:00Z"/>
+  <bookmark href="https://example.org/" added="2026-12-04T10:00:00Z" modified="2026-12-04T10:00:00Z" visited="2026-12-04T10:00:00Z"/>
+</xbel>"#;
+        let notes = PathBuf::from("/home/ana/notas.txt");
+        let report = PathBuf::from("/home/ana/Informe anual.pdf");
+        assert_eq!(used_after(xbel, None, ""), [notes.clone(), report]);
+        assert_eq!(used_after(xbel, None, "2026-12-02T00:00:00Z"), [notes]);
     }
 }

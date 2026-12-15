@@ -136,7 +136,7 @@ fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuI
                 .map(|name| name.to_string_lossy().into_owned())
         });
     let recents: Vec<PathBuf> = program
-        .map(|program| recent_files(Some(&program)))
+        .map(|program| recent_files(Some(&program), ""))
         .unwrap_or_default()
         .into_iter()
         .take(DOCK_RECENTS)
@@ -475,7 +475,7 @@ fn choose_for_app(
         "quit" => windows(toplevels, id).for_each(Toplevel::close),
         "force-quit" => {
             if let Some(app) = app {
-                force_quit(&app);
+                app.force_quit();
             }
         }
         choice if choice.starts_with("action:") => {
@@ -501,46 +501,6 @@ fn choose_for_app(
             if let Some(toplevel) = index.and_then(|index| windows(toplevels, id).nth(index)) {
                 toplevel.activate(&strip.seat);
             }
-        }
-    }
-}
-
-fn force_quit(app: &DesktopApp) {
-    let Some(program) = app
-        .entry
-        .exec
-        .split_whitespace()
-        .next()
-        .and_then(|program| Path::new(program).file_name())
-    else {
-        return;
-    };
-    let own = std::process::id().to_string();
-    let session: Vec<Vec<u8>> = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
-        .iter()
-        .map(|name| format!("{name}={}", std::env::var(name).unwrap_or_default()).into_bytes())
-        .collect();
-    for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let pid = process.file_name();
-        let Some(pid) = pid
-            .to_str()
-            .filter(|pid| pid.bytes().all(|byte| byte.is_ascii_digit()))
-        else {
-            continue;
-        };
-        let runs_it = std::fs::read_link(process.path().join("exe"))
-            .ok()
-            .is_some_and(|exe| exe.file_name() == Some(program));
-        let environ = std::fs::read(process.path().join("environ")).unwrap_or_default();
-        let ours = session.iter().all(|variable| {
-            environ
-                .split(|byte| *byte == 0)
-                .any(|entry| entry == variable.as_slice())
-        });
-        if runs_it && ours && pid != own {
-            let _ = std::process::Command::new("kill")
-                .args(["-KILL", pid])
-                .status();
         }
     }
 }

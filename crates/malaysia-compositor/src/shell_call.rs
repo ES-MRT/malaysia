@@ -1,5 +1,6 @@
 use std::sync::mpsc::{Sender, channel};
 
+#[derive(Debug, PartialEq)]
 pub struct ShellCall {
     name: &'static str,
     path: &'static str,
@@ -17,6 +18,22 @@ pub const FOCUS_DOCK: ShellCall = ShellCall {
     path: "/org/malaysia/Dock",
     member: "Focus",
 };
+
+const SYSTEM_MENU_NAME: &str = "org.malaysia.SystemMenu";
+const SYSTEM_MENU_PATH: &str = "/org/malaysia/SystemMenu";
+
+pub const FORCE_QUIT: ShellCall = system_menu("ForceQuit");
+pub const LOCK_SCREEN: ShellCall = system_menu("LockScreen");
+pub const LOG_OUT: ShellCall = system_menu("LogOut");
+pub const LOG_OUT_NOW: ShellCall = system_menu("LogOutNow");
+
+const fn system_menu(member: &'static str) -> ShellCall {
+    ShellCall {
+        name: SYSTEM_MENU_NAME,
+        path: SYSTEM_MENU_PATH,
+        member,
+    }
+}
 
 pub fn spawn() -> Sender<&'static ShellCall> {
     let (calls, wanted) = channel::<&'static ShellCall>();

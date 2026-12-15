@@ -17,7 +17,7 @@ use crate::state::State;
 use crate::windows::frame::{Window, shown};
 use crate::windows::hide::app_id_of;
 
-const SYSTEM_WINDOWS: [&str; 1] = ["org.malaysia.About"];
+const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
 
 struct Presenting {
     started: Duration,
