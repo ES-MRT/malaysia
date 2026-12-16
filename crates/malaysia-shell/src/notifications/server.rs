@@ -209,7 +209,7 @@ fn icon_file(icon: &str) -> Option<PathBuf> {
     let path = PathBuf::from(icon.strip_prefix("file://").unwrap_or(icon));
     match path.is_absolute() {
         true => path.is_file().then_some(path),
-        false => themed_icon(icon).filter(|_| !icon.is_empty()),
+        false => themed_icon(icon),
     }
 }
 

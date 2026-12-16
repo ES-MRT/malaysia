@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use bk::extension::connection;
 use ctappearance::desktop_entry::{self, DesktopAction, DesktopEntry};
@@ -14,6 +15,7 @@ pub const FUSHI: &str = "org.malaysia.Fushi";
 pub const APPS: &str = "org.malaysia.Apps";
 const APPLICATION: &str = "org.freedesktop.Application";
 const ICON_PIXELS: u32 = 256;
+const MOST_FOUND_ICONS: usize = 1024;
 
 #[derive(Clone, PartialEq)]
 pub struct App {
@@ -268,13 +270,28 @@ fn data_dirs() -> impl Iterator<Item = PathBuf> {
     xdg::data_home().into_iter().chain(xdg::data_dirs())
 }
 
+type FoundIcons = HashMap<(Option<String>, String), Option<PathBuf>>;
+
+static ICONS: LazyLock<Mutex<(Icons, FoundIcons)>> = LazyLock::new(|| {
+    let bases = icon_theme::base_dirs()
+        .into_iter()
+        .filter(|base| base.is_dir());
+    Mutex::new((Icons::new(bases.collect()), HashMap::new()))
+});
+
 pub fn themed_icon(name: &str) -> Option<PathBuf> {
-    Icons::new(icon_theme::base_dirs()).find(
-        &[name],
-        ICON_PIXELS,
-        1,
-        icon_theme::user_theme().as_deref(),
-    )
+    if name.is_empty() {
+        return None;
+    }
+    let mut icons = ICONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (icons, found) = &mut *icons;
+    if found.len() >= MOST_FOUND_ICONS {
+        found.clear();
+    }
+    found
+        .entry((icon_theme::user_theme(), name.to_owned()))
+        .or_insert_with_key(|(theme, name)| icons.find(&[name], ICON_PIXELS, 1, theme.as_deref()))
+        .clone()
 }
 
 #[cfg(test)]

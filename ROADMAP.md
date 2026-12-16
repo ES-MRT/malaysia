@@ -409,6 +409,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Shell
 
+- Each shell process looks up a theme icon once and keeps the answer, so an
+  icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
   opens Wi‑Fi Settings instead of asking for a password; the clock has no
   open pill. Control Center's controls without a Linux backend in Malaysia are

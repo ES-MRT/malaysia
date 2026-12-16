@@ -202,8 +202,8 @@ impl Component for Extras {
                 module(Module::Display(backlight)),
             ));
         }
-        if let Some(backlight) = control_center::keyboard_backlight()
-            && shows.keyboard_brightness
+        if shows.keyboard_brightness
+            && let Some(backlight) = control_center::keyboard_backlight()
         {
             items.push(item(
                 "keyboard-brightness",
