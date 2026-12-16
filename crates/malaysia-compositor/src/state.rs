@@ -39,6 +39,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::capture::{Capture, Readback};
+use crate::clamshell::Lid;
 use crate::displays::secondary_elements;
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
@@ -637,6 +638,7 @@ pub struct State {
     pub hidden: Vec<Hidden>,
     pub minimize_effect: MinimizeEffect,
     pub dock_push: Option<(Output, Duration)>,
+    pub lid: Lid,
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_reading: Reading,
     pub wallpaper_changed: bool,

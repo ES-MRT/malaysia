@@ -404,6 +404,17 @@ and lit once another display frees one. When one is unplugged, the
 windows on it move to the main display, keeping their relative place, as
 mutter moves them.
 
+Closing the lid works as macOS's closed-display mode. On power and with an
+external display lit, the built-in panel turns off and its windows, the
+menu bar and the Dock move to the external display, which becomes the main
+one. Without power or an external display, the laptop sleeps, locked
+first. Unplugging the power or the last external display while the lid is
+closed puts it to sleep after 8 seconds, and so does waking it with the lid
+still closed and nothing to show on. Opening the lid lights the panel again
+as an extended display to the right; the external display stays the main
+one. Malaysia holds logind's `handle-lid-switch` lock to do this, follows
+the lid through libinput and the power source through UPower.
+
 ### Run as a login session on NixOS
 
 1. Add the flake's module to the system and enable it:

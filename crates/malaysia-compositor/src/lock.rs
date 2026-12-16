@@ -17,6 +17,7 @@ use smithay::wayland::session_lock::{
     LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
 };
 
+use crate::clamshell::UNDOCKED_GRACE;
 use crate::logind::{Logind, Request};
 use crate::protocols::sibling::INSTALL_DIR;
 use crate::security::unsandboxed;
@@ -126,6 +127,7 @@ impl State {
                 self.lock.before_sleep.push(locked);
                 self.lock_session();
             }
+            Request::Woke => self.judge_lid(UNDOCKED_GRACE),
         }
     }
 

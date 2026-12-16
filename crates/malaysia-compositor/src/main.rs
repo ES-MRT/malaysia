@@ -1,5 +1,6 @@
 mod backend;
 mod capture;
+mod clamshell;
 mod config;
 mod cursor;
 mod displays;
@@ -330,6 +331,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hidden: Vec::new(),
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
         dock_push: None,
+        lid: Default::default(),
         bar_reveal: BarReveal::default(),
         edit_space: Default::default(),
         pick: None,
@@ -343,6 +345,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 |error| tracing::warn!(%error, "logind's lock, unlock and sleep are not followed"),
             )
             .ok();
+        if let Err(error) = clamshell::watch_power(&state.loop_handle, &mut state.lid) {
+            tracing::warn!(%error, "the power source is not followed");
+        }
     }
     state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {

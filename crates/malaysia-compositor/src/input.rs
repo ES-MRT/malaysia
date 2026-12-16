@@ -4,6 +4,7 @@ use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
     GestureEndEvent, GestureSwipeUpdateEvent, InputBackend, InputEvent, InputTime, KeyState,
     KeyboardKeyEvent, MouseButton, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
+    Switch, SwitchState, SwitchToggleEvent,
 };
 use smithay::desktop::WindowSurfaceType;
 use smithay::input::SeatHandler;
@@ -484,6 +485,9 @@ impl State {
             }
             InputEvent::GestureSwipeEnd { event, .. } => {
                 self.end_swipe(event.cancelled(), event.time())
+            }
+            InputEvent::SwitchToggle { event } if event.switch() == Some(Switch::Lid) => {
+                self.switch_lid(event.state() == SwitchState::On)
             }
             _ => {}
         }

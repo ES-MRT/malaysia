@@ -60,9 +60,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   session resumes; a display left unlit (no modes yet, no free CRTC, or a
   failed light) is tried again on each probe, but a changed mode list on a lit
   display is ignored. Unplugging the last display leaves the compositor retrying to draw
-  on every refresh. A closed lid does not turn the built-in panel off. Only
-  one GPU is driven. The lock screen covers only the main display,
+  on every refresh. Only one GPU is driven. The lock screen covers only the main display,
   and the others show the plain background while locked.
+- Closed-display mode does not ask for an external keyboard and mouse, as
+  Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
+  A lid closed while another session is in front is left to logind.
 - Several displays: the layout is fixed (the main display at the top left,
   the others to its right), and nothing in Settings arranges or mirrors
   them. The menu bar shows only on the main display, not on every display;
@@ -654,8 +656,15 @@ scale, on a rotated output, or in the NixOS machine check.
   it, the pointer and a dragged window cross onto it, and the window keeps
   redrawing there. Unplugging it with `SIGUSR1` moves the window back to its
   relative place on the main display, and plugging it back in brings back
-  the wallpaper and the desktop. No second real monitor has been lit yet, at
-  start or by hotplug.
+  the wallpaper and the desktop. Pushing the pointer against the second
+  display's bottom edge moves the Dock there and back, and unplugging it
+  brings the Dock home. No second real monitor has been lit yet, at start or
+  by hotplug.
+- Closed-display mode has not run: no lid was closed or opened under
+  Malaysia, so the built-in panel turning off and back on, the move to the
+  external display, the sleep on battery or without a display, the 8 s grace
+  after unplugging the power or the display, and the check after waking are
+  untried.
 - The theme's cursors and shake to locate directly on a display, at its
   scale, and on the hardware cursor plane.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard

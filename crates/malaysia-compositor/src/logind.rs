@@ -20,14 +20,31 @@ pub enum Request {
     Lock,
     Unlock,
     Sleep(mpsc::Sender<()>),
+    Woke,
 }
 
 pub struct Logind {
     connection: Connection,
     session: OwnedObjectPath,
+    _lid_switch: Option<OwnedFd>,
 }
 
 impl Logind {
+    pub fn suspend(&self) {
+        let sent = Message::method_call(MANAGER_PATH, "Suspend")
+            .and_then(|message| message.destination(LOGIND))
+            .and_then(|message| message.interface(MANAGER))
+            .and_then(|message| {
+                message
+                    .with_flags(zbus::message::Flags::NoReplyExpected)?
+                    .build(&(false,))
+            })
+            .and_then(|message| self.connection.send(&message));
+        if let Err(error) = sent {
+            tracing::warn!(%error, "logind did not take the sleep request");
+        }
+    }
+
     pub fn set_locked_hint(&self, locked: bool) {
         let sent = Message::method_call(self.session.as_ref(), "SetLockedHint")
             .and_then(|message| message.destination(LOGIND))
@@ -72,9 +89,26 @@ pub fn watch(handle: &LoopHandle<'static, State>) -> zbus::Result<Logind> {
             }
         })
         .map_err(|error| zbus::Error::Failure(error.to_string()))?;
+    let lid_switch = connection
+        .call_method(
+            Some(LOGIND),
+            MANAGER_PATH,
+            Some(MANAGER),
+            "Inhibit",
+            &(
+                "handle-lid-switch",
+                "Malaysia",
+                "Keep working on an external display with the lid closed",
+                "block",
+            ),
+        )
+        .and_then(|reply| reply.body().deserialize::<OwnedFd>())
+        .inspect_err(|error| tracing::warn!(%error, "logind keeps handling the lid"))
+        .ok();
     let watched = Logind {
         connection: connection.clone(),
         session: session.clone(),
+        _lid_switch: lid_switch,
     };
     std::thread::spawn(move || {
         if let Err(error) = forward(&connection, &session, signals, &requests) {
@@ -123,7 +157,10 @@ fn forward(
                 }
                 inhibitor = None;
             }
-            Some("PrepareForSleep") if inhibitor.is_none() => inhibitor = Some(inhibit()?),
+            Some("PrepareForSleep") if inhibitor.is_none() => {
+                inhibitor = Some(inhibit()?);
+                _ = requests.send(Request::Woke);
+            }
             _ => {}
         }
     }

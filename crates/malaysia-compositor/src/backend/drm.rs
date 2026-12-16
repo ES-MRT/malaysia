@@ -41,6 +41,7 @@ use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 
 use crate::backend::refresh;
 use crate::backend::scale::{automatic_scale, supported_scales};
+use crate::clamshell::UNDOCKED_GRACE;
 use crate::cursor::Cursors;
 use crate::displays::publish;
 use crate::effects::Effects;
@@ -85,6 +86,7 @@ pub struct Drm {
     cursors: Cursors,
     cursor_fallback: SolidColorBuffer,
     asleep: bool,
+    pub lid_closed: bool,
 }
 
 impl Drm {
@@ -174,6 +176,7 @@ impl Drm {
                 ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
             ),
             asleep: false,
+            lid_closed: false,
         };
         drm.scan(display_handle)?;
         if drm.monitors.is_empty() {
@@ -214,7 +217,7 @@ impl Drm {
                 removed.push(self.monitors.remove(index).output);
             }
         }
-        let unlit = self
+        let mut unlit = self
             .scanner
             .connectors()
             .values()
@@ -234,7 +237,11 @@ impl Drm {
                     .any(|monitor| Some(monitor.crtc) == *crtc)
             })
             .collect::<Vec<_>>();
+        unlit.sort_by_key(|(connector, _)| BUILT_IN_PANELS.contains(&connector.interface()));
         for (connector, crtc) in unlit {
+            if self.closed_display() && BUILT_IN_PANELS.contains(&connector.interface()) {
+                continue;
+            }
             let Some(crtc) = crtc else {
                 tracing::warn!(display = %display_name(&connector), "display not lit: no free CRTC");
                 continue;
@@ -247,6 +254,12 @@ impl Drm {
                 Err(error) => tracing::warn!(%error, ?crtc, "display not lit"),
             }
         }
+        let closed_display = self.closed_display();
+        let (off, on): (Vec<_>, Vec<_>) = std::mem::take(&mut self.monitors)
+            .into_iter()
+            .partition(|monitor| closed_display && monitor.built_in);
+        self.monitors = on;
+        removed.extend(off.into_iter().map(|monitor| monitor.output));
         self.monitors
             .sort_by_key(|monitor| (!monitor.built_in, monitor.output.name()));
         let offers = self
@@ -258,6 +271,14 @@ impl Drm {
             tracing::warn!(%error, "refresh offer not published");
         }
         Ok((added, removed))
+    }
+
+    pub fn has_external(&self) -> bool {
+        self.monitors.iter().any(|monitor| !monitor.built_in)
+    }
+
+    fn closed_display(&self) -> bool {
+        self.lid_closed && self.has_external()
     }
 
     fn light(
@@ -627,7 +648,7 @@ fn display_name(connector: &connector::Info) -> String {
     )
 }
 
-fn rescan(state: &mut State) {
+pub fn rescan(state: &mut State) {
     let Backend::Drm(drm) = &mut state.backend else {
         return;
     };
@@ -645,12 +666,13 @@ fn rescan(state: &mut State) {
             (output, variable)
         })
         .collect();
-    for output in &removed {
-        state.remove_output(output);
-    }
     for (output, variable) in added {
         state.add_output(output, variable);
     }
+    for output in &removed {
+        state.remove_output(output);
+    }
+    state.judge_lid(UNDOCKED_GRACE);
 }
 
 fn vblank(state: &mut State, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) {
