@@ -172,6 +172,7 @@
               GTK_MODULES = [ "appmenu-gtk-module" ];
               XDG_DATA_DIRS = [ (pkgs.glib.getSchemaDataDirPath appmenu) ];
             };
+            environment.variables.QT_QPA_PLATFORMTHEME = lib.mkDefault "xdgdesktopportal";
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];
             fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];

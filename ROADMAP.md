@@ -526,6 +526,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The libadwaita fork mirrors the enabled state of the actions a window
   installs on its widgets, not their state, so such a check or radio item
   shows no mark.
+- A Qt app publishes no menu when the system sets `qt.platformTheme` to
+  `gnome`: QGnomePlatform's theme has no D-Bus menu bar, and the module's
+  `xdgdesktopportal` default yields to it. Checked nested with Kate, not in a
+  real session.
 - A Help search result does not open its menu in the bar and point at the
   item, as macOS does; the result shows its menu path instead.
 - The app-name menu's Services submenu is always empty. Show All brings

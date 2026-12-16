@@ -542,7 +542,10 @@ built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
 bar without rebuilding the apps. It also loads `appmenu-gtk-module`
 (`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
 its settings schema on `XDG_DATA_DIRS`, so a GTK 3 window's `GtkMenuBar` reaches
-the menu bar too; the patch in `nix/` makes it hand its menus to `gtk_shell1`
+the menu bar too, and defaults `QT_QPA_PLATFORMTHEME` to Qt's own
+`xdgdesktopportal`, whose base theme publishes a Qt app's menus over D-Bus and
+which follows the portal's `color-scheme`; QGnomePlatform's `gnome` theme
+publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
 after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi and
 `programs.malaysia.iconTheme.package` the Malaysia icon theme. To show a
 wallpaper, set `environment.sessionVariables.MALAYSIA_WALLPAPER` to a picture
