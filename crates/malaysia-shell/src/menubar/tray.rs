@@ -1,11 +1,10 @@
 use std::path::Path;
 use std::sync::OnceLock;
-use std::time::Duration;
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection};
 use bk::menu::MenuItem;
 use bk::symbol::{Symbol, TemplateRenderingMode};
-use cursetools::bus::{Feed, Properties, get};
+use cursetools::bus::{Feed, Properties, SETTLE, get};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::future::{Either, select};
 use futures_util::{StreamExt, stream};
@@ -25,7 +24,6 @@ const ITEM: &str = "org.kde.StatusNotifierItem";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const SETTLE: Duration = Duration::from_millis(120);
 const TEMPLATE_SUFFIXES: [&str; 2] = ["-symbolic", "-panel"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]

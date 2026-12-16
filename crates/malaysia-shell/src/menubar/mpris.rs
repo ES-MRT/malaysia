@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bk::extension::connection;
-use cursetools::bus::{Feed, Properties, get};
+use cursetools::bus::{Feed, Properties, SETTLE, get};
 use futures_channel::mpsc::UnboundedSender;
 use futures_util::{FutureExt, StreamExt};
 use zbus::fdo::DBusProxy;
@@ -15,7 +15,6 @@ const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const ROOT: &str = "org.mpris.MediaPlayer2";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const SETTLE: Duration = Duration::from_millis(120);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Playing {

@@ -1,12 +1,9 @@
-use std::collections::HashMap;
-
 use bk::extension::LayoutItem;
 use bk::menu::{CheckState, MenuIcon, MenuItem};
 use bk::symbol::Symbol;
 use ctdesign::Rgba;
+use cursetools::bus::{Properties, get};
 use zbus::zvariant::OwnedValue;
-
-type Properties = HashMap<String, OwnedValue>;
 
 #[derive(Clone, PartialEq)]
 pub struct AppMenu {
@@ -21,16 +18,12 @@ pub fn app_menu((_, properties, children): LayoutItem) -> Option<AppMenu> {
     })
 }
 
-fn property<T: TryFrom<OwnedValue>>(properties: &Properties, name: &str) -> Option<T> {
-    T::try_from(properties.get(name)?.try_clone().ok()?).ok()
-}
-
 fn text(properties: &Properties, name: &str) -> Option<String> {
-    property(properties, name)
+    get(properties, name)
 }
 
 fn flag(properties: &Properties, name: &str, default: bool) -> bool {
-    property(properties, name).unwrap_or(default)
+    get(properties, name).unwrap_or(default)
 }
 
 fn alternate(properties: &Properties) -> bool {
@@ -77,7 +70,7 @@ fn swatch(hex: &str) -> Option<Rgba> {
 
 fn icon(properties: &Properties) -> Option<MenuIcon> {
     let named = |name| text(properties, name);
-    let image = |name| property::<Vec<u8>>(properties, name);
+    let image = |name| get::<Vec<u8>>(properties, name);
     named("x-bk-symbol")
         .and_then(|name| Symbol::from_name(&name))
         .map(MenuIcon::System)
@@ -95,7 +88,7 @@ fn icon(properties: &Properties) -> Option<MenuIcon> {
 }
 
 fn check(properties: &Properties) -> CheckState {
-    let state = property::<i32>(properties, "toggle-state");
+    let state = get::<i32>(properties, "toggle-state");
     match text(properties, "toggle-type").as_deref() {
         Some("checkmark") if state == Some(-1) => CheckState::Mixed,
         Some("checkmark") => CheckState::Checkbox(state == Some(1)),
@@ -106,7 +99,7 @@ fn check(properties: &Properties) -> CheckState {
 }
 
 fn shortcut(properties: &Properties) -> Option<String> {
-    let shortcuts: Vec<Vec<String>> = property(properties, "shortcut")?;
+    let shortcuts: Vec<Vec<String>> = get(properties, "shortcut")?;
     let keys = shortcuts.first().filter(|keys| !keys.is_empty())?;
     Some(keys.join("+"))
 }
@@ -158,7 +151,7 @@ mod tests {
     }
 
     fn node(id: i32, properties: Vec<(&str, OwnedValue)>, children: Vec<OwnedValue>) -> OwnedValue {
-        let properties: HashMap<String, OwnedValue> = properties
+        let properties: Properties = properties
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
             .collect();
