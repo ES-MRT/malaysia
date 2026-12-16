@@ -47,7 +47,7 @@ use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
-use crate::screenshot::Destination;
+use crate::screenshot::{CROSSHAIR, Selection, Shot};
 use crate::shake::Shake;
 use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
@@ -569,7 +569,8 @@ pub struct State {
     pub image_copy_capture_state: ImageCopyCaptureState,
     pub captures: Vec<Capture>,
     pub readbacks: Vec<Readback>,
-    pub shots: Vec<Destination>,
+    pub shots: Vec<Shot>,
+    pub selection: Option<Selection>,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,
     pub xdg_activation_state: XdgActivationState,
@@ -657,13 +658,19 @@ impl State {
         {
             drm.push_cursor(
                 &self.output,
-                &self.cursor_status,
+                match self.selection {
+                    Some(_) => &CROSSHAIR,
+                    None => &self.cursor_status,
+                },
                 pointer,
                 self.shake.scale(),
                 &mut self.frame_elements,
             );
         }
         let cursor_elements = self.frame_elements.len();
+        if let Some(selection) = &self.selection {
+            selection.push(&self.output, pointer, &mut self.frame_elements);
+        }
         if let Some(icon) = self.dnd_icon.as_ref().filter(|icon| icon.surface.alive()) {
             let scale = self.output.current_scale().fractional_scale();
             self.frame_elements

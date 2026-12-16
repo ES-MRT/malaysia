@@ -273,7 +273,7 @@ impl State {
                     self.finish_pick(false);
                 }
             }
-            Request::Screenshot(reply) => self.take_screenshot(Destination::Portal(reply)),
+            Request::Screenshot(reply) => self.take_screenshot(Destination::Portal(reply), None),
         }
     }
 

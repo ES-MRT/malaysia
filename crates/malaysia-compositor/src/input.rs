@@ -22,7 +22,7 @@ use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial,
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::protocols::window_style::Panel;
-use crate::screenshot::Destination;
+use crate::screenshot::destination;
 use crate::shell_call::{
     FOCUS_DOCK, FORCE_QUIT, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, ShellCall, TOGGLE_SEARCH,
 };
@@ -38,6 +38,7 @@ const SWIPE_FINGERS: u32 = 3;
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
 const KEYCODE_3: u32 = 12;
+const KEYCODE_4: u32 = 13;
 
 #[derive(Debug, PartialEq)]
 enum KeyAction {
@@ -62,6 +63,8 @@ enum KeyAction {
     FocusDock,
     SystemMenu(&'static ShellCall),
     Screenshot { copy: bool },
+    SelectScreenshot { copy: bool },
+    CancelSelection,
 }
 
 fn key_action(
@@ -80,10 +83,18 @@ fn key_action(
     let alt_super = modifiers.alt && modifiers.logo && !modifiers.ctrl && !modifiers.shift;
     let shift_super = modifiers.shift && modifiers.logo && !modifiers.ctrl && !modifiers.alt;
     let alt_shift_super = modifiers.alt && modifiers.shift && modifiers.logo && !modifiers.ctrl;
-    if keycode == KEYCODE_3 && (shift_super || control_shift_super) {
-        return Some(KeyAction::Screenshot {
-            copy: modifiers.ctrl,
-        });
+    match keycode {
+        KEYCODE_3 if shift_super || control_shift_super => {
+            return Some(KeyAction::Screenshot {
+                copy: modifiers.ctrl,
+            });
+        }
+        KEYCODE_4 if shift_super || control_shift_super => {
+            return Some(KeyAction::SelectScreenshot {
+                copy: modifiers.ctrl,
+            });
+        }
+        _ => {}
     }
     match keysym.raw() {
         vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
@@ -179,6 +190,8 @@ impl State {
                             let escape = handle.modified_sym().raw() == keysyms::KEY_Escape;
                             let action = if escape && state.pick.is_some() {
                                 Some(KeyAction::CancelPick)
+                            } else if escape && state.selection.is_some() {
+                                Some(KeyAction::CancelSelection)
                             } else if escape && state.dragging() {
                                 Some(KeyAction::CancelDrag)
                             } else {
@@ -197,6 +210,7 @@ impl State {
                                                 | KeyAction::Quit
                                                 | KeyAction::SwitchVt(_)
                                                 | KeyAction::Screenshot { .. }
+                                                | KeyAction::SelectScreenshot { .. }
                                         )
                                 })
                                 .filter(|action| {
@@ -207,6 +221,7 @@ impl State {
                                                 | KeyAction::SwitchVt(_)
                                                 | KeyAction::SystemMenu(_)
                                                 | KeyAction::Screenshot { .. }
+                                                | KeyAction::SelectScreenshot { .. }
                                         )
                                 })
                             };
@@ -272,10 +287,11 @@ impl State {
                     Some(KeyAction::FocusDock) => _ = self.shell_calls.send(&FOCUS_DOCK),
                     Some(KeyAction::ToggleSearch) => _ = self.shell_calls.send(&TOGGLE_SEARCH),
                     Some(KeyAction::SystemMenu(call)) => _ = self.shell_calls.send(call),
-                    Some(KeyAction::Screenshot { copy }) => self.take_screenshot(match copy {
-                        true => Destination::Clipboard,
-                        false => Destination::Desktop,
-                    }),
+                    Some(KeyAction::Screenshot { copy }) => {
+                        self.take_screenshot(destination(copy), None)
+                    }
+                    Some(KeyAction::SelectScreenshot { copy }) => self.start_selection(copy),
+                    Some(KeyAction::CancelSelection) => self.finish_selection(None),
                     None => {}
                 }
             }
@@ -311,6 +327,14 @@ impl State {
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
+                if self.selection.is_some() {
+                    let at = self.seat.get_pointer().unwrap().current_location();
+                    match event.state() {
+                        ButtonState::Pressed => self.press_selection(at),
+                        ButtonState::Released => self.finish_selection(Some(at)),
+                    }
+                    return;
+                }
                 if let Some(pick) = &mut self.pick {
                     if event.state() == ButtonState::Pressed {
                         pick.pressed = true;
@@ -526,7 +550,9 @@ impl State {
     }
 
     pub fn move_pointer(&mut self, location: Point<f64, Logical>, time: InputTime) {
-        let under = self.surface_under(location).filter(|_| self.pick.is_none());
+        let under = self
+            .surface_under(location)
+            .filter(|_| self.pick.is_none() && self.selection.is_none());
         let pointer = self.seat.get_pointer().unwrap();
         pointer.motion(
             self,
@@ -545,7 +571,8 @@ impl State {
         if let Backend::Drm(_) = self.backend {
             self.needs_redraw = true;
         }
-        self.needs_redraw |= self.dnd_icon.is_some() || self.pick.is_some();
+        self.needs_redraw |=
+            self.dnd_icon.is_some() || self.pick.is_some() || self.selection.is_some();
         self.track_bar(location);
     }
 

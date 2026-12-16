@@ -227,6 +227,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         captures: Vec::new(),
         readbacks: Vec::new(),
         shots: Vec::new(),
+        selection: None,
         data_device_state: DataDeviceState::new::<State>(&display_handle),
         xdg_activation_state: XdgActivationState::new::<State>(&display_handle),
         seat_state,

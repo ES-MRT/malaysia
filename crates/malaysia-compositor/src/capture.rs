@@ -7,7 +7,7 @@ use smithay::backend::renderer::gles::{GlesMapping, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Bind, ExportMem, Offscreen, Texture};
 use smithay::output::{Output, WeakOutput};
 use smithay::reexports::wayland_server::protocol::wl_shm;
-use smithay::utils::{Buffer, Physical, Rectangle, Size, Transform};
+use smithay::utils::{Buffer, Logical, Physical, Rectangle, Size, Transform};
 use smithay::wayland::image_capture_source::{
     ImageCaptureSource, ImageCaptureSourceHandler, OutputCaptureSourceHandler,
     OutputCaptureSourceState,
@@ -19,7 +19,7 @@ use smithay::wayland::image_copy_capture::{
 use smithay::wayland::shm::{with_buffer_contents, with_buffer_contents_mut};
 
 use crate::frames::monotonic_now;
-use crate::screenshot::{Destination, Picture, deliver};
+use crate::screenshot::{Destination, Picture, Shot, deliver};
 use crate::state::{Element, State};
 
 const SHM_FORMATS: [(wl_shm::Format, Fourcc); 2] = [
@@ -63,7 +63,16 @@ fn draw_picture(
     elements: &[Element],
     size: Size<i32, Physical>,
     scale: f64,
+    area: Option<Rectangle<f64, Logical>>,
 ) -> Result<GlesMapping, Box<dyn Error>> {
+    let whole = Rectangle::from_size(size);
+    let area = match area {
+        Some(area) => area
+            .to_physical_precise_round(scale)
+            .intersection(whole)
+            .ok_or("the screenshot area is off the display")?,
+        None => whole,
+    };
     let buffer_size = Size::from((size.w, size.h));
     let mut texture: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, buffer_size)?;
     let mut framebuffer = renderer.bind(&mut texture)?;
@@ -74,11 +83,11 @@ fn draw_picture(
         elements,
         ctdesign::DESKTOP_BACKGROUND.premultiplied(),
     )?;
-    Ok(renderer.copy_framebuffer(
-        &framebuffer,
-        Rectangle::from_size(buffer_size),
-        Fourcc::Abgr8888,
-    )?)
+    let area = Rectangle::new(
+        (area.loc.x, area.loc.y).into(),
+        (area.size.w, area.size.h).into(),
+    );
+    Ok(renderer.copy_framebuffer(&framebuffer, area, Fourcc::Abgr8888)?)
 }
 
 fn shm_fourcc(frame: &Frame) -> Option<Fourcc> {
@@ -197,8 +206,8 @@ impl State {
             }
         }
         let picture_elements = &self.frame_elements[cursor_elements..];
-        for destination in self.shots.drain(..) {
-            match draw_picture(renderer, picture_elements, size, scale) {
+        for Shot { destination, area } in self.shots.drain(..) {
+            match draw_picture(renderer, picture_elements, size, scale, area) {
                 Ok(mapping) => self.readbacks.push(Readback {
                     mapping,
                     target: Target::Picture(destination),

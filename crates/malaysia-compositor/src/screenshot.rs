@@ -4,15 +4,31 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures_channel::oneshot;
+use smithay::backend::renderer::element::solid::SolidColorRenderElement;
+use smithay::backend::renderer::element::{Id, Kind};
+use smithay::backend::renderer::utils::CommitCounter;
 use smithay::input::Seat;
+use smithay::input::pointer::{CursorIcon, CursorImageStatus};
+use smithay::output::Output;
 use smithay::reexports::wayland_server::DisplayHandle;
-use smithay::utils::{Buffer, Size};
+use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::selection::data_device::set_data_device_selection;
 
 use crate::localize::tr;
-use crate::state::State;
+use crate::state::{Backend, Element, State};
 
 pub const PNG: &str = "image/png";
+pub const CROSSHAIR: CursorImageStatus = CursorImageStatus::Named(CursorIcon::Crosshair);
+
+pub struct Shot {
+    pub destination: Destination,
+    pub area: Option<Rectangle<f64, Logical>>,
+}
+
+pub struct Selection {
+    copy: bool,
+    start: Option<Point<f64, Logical>>,
+}
 
 pub struct Picture {
     size: Size<i32, Buffer>,
@@ -55,6 +71,67 @@ impl Picture {
             }
         }
     }
+}
+
+impl Selection {
+    pub fn push(&self, output: &Output, pointer: Point<f64, Logical>, frame: &mut Vec<Element>) {
+        let Some(start) = self.start else {
+            return;
+        };
+        let scale = output.current_scale().fractional_scale();
+        let area = selected_area(start, pointer).to_physical_precise_round(scale);
+        let border = (f64::from(ctdesign::SCREENSHOT_BORDER_WIDTH) * scale).round() as i32;
+        let solid = |rect, color: ctdesign::Rgba| {
+            Element::Solid(SolidColorRenderElement::new(
+                Id::new(),
+                rect,
+                CommitCounter::default(),
+                color.premultiplied(),
+                Kind::Unspecified,
+            ))
+        };
+        let [top, bottom, left, right, inside] = outlined(area, border.max(1));
+        frame.extend(
+            [top, bottom, left, right]
+                .map(|edge| solid(edge, ctdesign::SCREENSHOT_BORDER))
+                .into_iter()
+                .chain([solid(inside, ctdesign::SCREENSHOT_SELECTION)]),
+        );
+    }
+}
+
+pub fn destination(copy: bool) -> Destination {
+    match copy {
+        true => Destination::Clipboard,
+        false => Destination::Desktop,
+    }
+}
+
+fn selected_area(start: Point<f64, Logical>, end: Point<f64, Logical>) -> Rectangle<f64, Logical> {
+    let corner = Point::from((start.x.min(end.x), start.y.min(end.y)));
+    let size = Size::from(((start.x - end.x).abs(), (start.y - end.y).abs()));
+    Rectangle::new(corner, size)
+}
+
+fn outlined(area: Rectangle<i32, Physical>, border: i32) -> [Rectangle<i32, Physical>; 5] {
+    let Rectangle { loc, size } = area;
+    let inner = (size.h - 2 * border).max(0);
+    [
+        Rectangle::new(loc, (size.w, border).into()),
+        Rectangle::new(
+            (loc.x, loc.y + size.h - border).into(),
+            (size.w, border).into(),
+        ),
+        Rectangle::new((loc.x, loc.y + border).into(), (border, inner).into()),
+        Rectangle::new(
+            (loc.x + size.w - border, loc.y + border).into(),
+            (border, inner).into(),
+        ),
+        Rectangle::new(
+            (loc.x + border, loc.y + border).into(),
+            ((size.w - 2 * border).max(0), inner).into(),
+        ),
+    ]
 }
 
 fn desktop_in(user_dirs: &str, home: &str) -> Option<PathBuf> {
@@ -139,9 +216,48 @@ pub fn deliver(
 }
 
 impl State {
-    pub fn take_screenshot(&mut self, destination: Destination) {
-        self.shots.push(destination);
+    pub fn take_screenshot(
+        &mut self,
+        destination: Destination,
+        area: Option<Rectangle<f64, Logical>>,
+    ) {
+        self.shots.push(Shot { destination, area });
         self.needs_redraw = true;
+    }
+
+    pub fn start_selection(&mut self, copy: bool) {
+        self.selection = Some(Selection { copy, start: None });
+        self.show_cursor(&CROSSHAIR);
+    }
+
+    pub fn press_selection(&mut self, at: Point<f64, Logical>) {
+        if let Some(selection) = &mut self.selection {
+            selection.start = Some(at);
+        }
+    }
+
+    pub fn finish_selection(&mut self, end: Option<Point<f64, Logical>>) {
+        let Some(selection) = self.selection.take() else {
+            return;
+        };
+        self.show_cursor(&self.cursor_status.clone());
+        self.needs_redraw = true;
+        let Some(area) = selection
+            .start
+            .zip(end)
+            .map(|(start, end)| selected_area(start, end))
+        else {
+            return;
+        };
+        if area.size.w >= 1.0 && area.size.h >= 1.0 {
+            self.take_screenshot(destination(selection.copy), Some(area));
+        }
+    }
+
+    fn show_cursor(&self, cursor: &CursorImageStatus) {
+        if let Backend::Winit(winit) = &self.backend {
+            winit.show_cursor(cursor);
+        }
     }
 }
 
@@ -156,6 +272,26 @@ pub fn send_png(picture: Arc<Picture>, file: File) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drag_selects_the_same_area_in_any_direction_and_its_outline_frames_the_fill() {
+        let area = Rectangle::new((10.0, 20.0).into(), (30.0, 40.0).into());
+        assert_eq!(
+            selected_area((40.0, 60.0).into(), (10.0, 20.0).into()),
+            area
+        );
+        assert_eq!(
+            selected_area((10.0, 60.0).into(), (40.0, 20.0).into()),
+            area
+        );
+        let [top, bottom, left, right, inside] =
+            outlined(Rectangle::new((10, 20).into(), (30, 40).into()), 2);
+        assert_eq!(top, Rectangle::new((10, 20).into(), (30, 2).into()));
+        assert_eq!(bottom, Rectangle::new((10, 58).into(), (30, 2).into()));
+        assert_eq!(left, Rectangle::new((10, 22).into(), (2, 36).into()));
+        assert_eq!(right, Rectangle::new((38, 22).into(), (2, 36).into()));
+        assert_eq!(inside, Rectangle::new((12, 22).into(), (26, 36).into()));
+    }
 
     #[test]
     fn the_desktop_folder_comes_from_user_dirs_with_home_expanded_and_falls_back_to_nothing() {

@@ -418,8 +418,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
 - Color picking: the loupe samples one display.
-- Screenshots: ⇧⌘4, its window mode and ⇧⌘5 are not rebuilt; no shutter
-  sound and no floating thumbnail. The portal's `Screenshot` ignores
+- Screenshots: ⇧⌘4 has no window mode (Space), no size readout and no
+  constrained drag (Shift, Option); ⇧⌘5 is not rebuilt; no shutter sound and
+  no floating thumbnail. The portal's `Screenshot` ignores
   `interactive` and always takes the whole display, saved in
   `$XDG_RUNTIME_DIR/malaysia`. A picture copied with ⌃⇧⌘3 is kept as raw pixels
   and encoded again on each paste.
@@ -666,7 +667,8 @@ scale, on a rotated output, or in the NixOS machine check.
 - Screenshots: the Desktop file, the clipboard (`wl-paste`) and the portal's
   `Screenshot` were checked nested by calling the backend on D-Bus; the keys
   themselves only by a unit test, and the portal only without
-  xdg-desktop-portal in front.
+  xdg-desktop-portal in front. ⇧⌘4's outline and its crop were checked from
+  a selection started in code; a real drag and the crosshair are untested.
 - `linux-dmabuf`: only nested on the laptop's AMD GPU. The skip on a software
   GPU and a buffer that fails to import are not checked. The wait for a
   buffer's GPU work before its commit applies is not checked on any GPU;
