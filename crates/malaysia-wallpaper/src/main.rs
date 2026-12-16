@@ -102,13 +102,15 @@ struct App {
     viewporter: WpViewporter,
     gpu: Gpu,
     video: Option<Video>,
+    motion_reduced: bool,
     dynamic: Option<PathBuf>,
     wallpapers: Vec<Wallpaper>,
 }
 
 impl App {
     fn playing(&self) -> bool {
-        self.video.is_some()
+        !self.motion_reduced
+            && self.video.is_some()
             && self
                 .wallpapers
                 .iter()
@@ -165,8 +167,15 @@ impl App {
         }
     }
 
-    fn follow_scheme(&mut self, qh: &QueueHandle<App>) {
-        if let Some(path) = self.dynamic.clone() {
+    fn restyle(&mut self, scheme_changed: bool, qh: &QueueHandle<App>) {
+        self.motion_reduced = malaysia_config::appearance().reduced_motion;
+        if let Some(video) = &self.video {
+            match self.motion_reduced {
+                true => video.clock.pause(),
+                false => video.clock.resume(),
+            }
+        }
+        if let Some(path) = self.dynamic.clone().filter(|_| scheme_changed) {
             self.show(&path, qh);
         }
     }
@@ -367,6 +376,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         viewporter: globals.bind(&qh, 1..=1, NoEvents)?,
         gpu,
         video,
+        motion_reduced: malaysia_config::appearance().reduced_motion,
         dynamic: dynamic.then(|| PathBuf::from(&path)),
         wallpapers: Vec::new(),
     };
@@ -381,7 +391,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Err(error) = portal::publish_appearance(
         portal.as_ref().ok().cloned(),
         &event_loop.handle(),
-        move |app: &mut App| app.follow_scheme(&scheme_qh),
+        move |app: &mut App, scheme_changed| app.restyle(scheme_changed, &scheme_qh),
     ) {
         tracing::warn!(%error, "the appearance is not followed");
     }

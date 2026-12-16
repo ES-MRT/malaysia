@@ -285,7 +285,7 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
 pub fn publish_appearance<T>(
     connection: Option<zbus::blocking::Connection>,
     event_loop: &LoopHandle<'static, T>,
-    mut scheme_changed: impl FnMut(&mut T) + 'static,
+    mut restyled: impl FnMut(&mut T, bool) + 'static,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut watch = Watch::new()?;
     let fd = watch.as_fd().try_clone_to_owned()?;
@@ -301,9 +301,7 @@ pub fn publish_appearance<T>(
                 return Ok(PostAction::Continue);
             }
             let current = settings();
-            if scheme_of(&current) != scheme_of(&published) {
-                scheme_changed(data);
-            }
+            restyled(data, scheme_of(&current) != scheme_of(&published));
             for ((namespace, values), (_, old)) in current.iter().zip(&published) {
                 for ((key, value), (_, old)) in values.iter().zip(old) {
                     if value != old

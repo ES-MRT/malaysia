@@ -697,7 +697,7 @@ default. Every key is read live unless the table says otherwise.
 | | `accent_color` | `[r, g, b]` | unset: Multicolor |
 | | `highlight_color` | `[r, g, b]` | unset: the accent's |
 | | `wallpaper_accent` | `true`, `false` | `false` |
-| | `reduced_motion` | `true`, `false`: springs land at once | `false` |
+| | `reduced_motion` | `true`, `false`: springs land at once and a wallpaper video pauses | `false` |
 | | `contrast` | `true`, `false`: Increase Contrast | `false` |
 | | `reduce_transparency` | `true`, `false` | `false` |
 | | `differentiate_without_color`, `show_borders`, `prefer_non_blinking_cursor` | `true`, `false` | `false` |
