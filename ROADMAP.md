@@ -467,8 +467,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with no mipmaps, so a video may shimmer in a thumbnail. At some fractional
   scales one background column shows at the edge. A draw that fails twice
   stays away until the display changes. Each loop reopens the decoder. A
-  dynamic HEIC follows light and dark but not the time of day (`h24`, `solar`)
-  and decodes its picture again on each change; Display P3 is shown as sRGB; a
+  dynamic HEIC follows light and dark, also when its appearance sits inside a
+  time-of-day (`h24`) or `solar` entry, but not the time of day itself, and decodes its picture again on each change; Display P3 is shown as sRGB; a
   video with no matrix is taken as BT.709 from 720 rows and BT.601 below.
   ferricast reads each frame back to the CPU. A lost GPU device ends the client
   and nothing restarts it.

@@ -794,7 +794,8 @@ one installed beside the compositor.
 PNG or JPEG, or a looping MP4, MOV, MKV or WebM video (ferricast; H.264 on the
 GPU with VA-API, other codecs on the CPU). Covered by a full-screen window, a
 video drops to one frame a second. A HEIC with light and dark pictures shows
-the one of the current appearance and changes with it. To change the
+the one of the current appearance and changes with it, whether it marks them in
+an appearance, time-of-day or solar entry. To change the
 picture, start a second `malaysia-wallpaper` and end the first, or use the
 portal.
 

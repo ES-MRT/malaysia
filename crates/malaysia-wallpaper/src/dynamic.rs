@@ -1,5 +1,11 @@
 pub fn appearance_indexes(xmp: &[u8]) -> Option<(usize, usize)> {
-    light_and_dark(&base64(attribute(xmp, b"apple_desktop:apr")?)?)
+    [
+        &b"apple_desktop:apr"[..],
+        b"apple_desktop:h24",
+        b"apple_desktop:solar",
+    ]
+    .into_iter()
+    .find_map(|name| light_and_dark(&base64(attribute(xmp, name)?)?))
 }
 
 fn attribute<'a>(xmp: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
@@ -54,23 +60,32 @@ fn light_and_dark(plist: &[u8]) -> Option<(usize, usize)> {
         let at = reference.checked_mul(offset_size)?.checked_add(table)?;
         plist.get(big_endian(plist.get(at..)?.get(..offset_size)?)..)
     };
-    let dictionary = object(top)?;
-    let count = match dictionary.first()? {
-        &marker if marker >> 4 == 0xD && marker & 0xF != 0xF => usize::from(marker & 0xF),
-        _ => return None,
-    };
-    let references = dictionary.get(1..1 + 2 * count * reference_size)?;
-    let reference = |index: usize| {
-        big_endian(&references[index * reference_size..(index + 1) * reference_size])
-    };
-    let (mut light, mut dark) = (None, None);
-    for index in 0..count {
-        let key = object(reference(index))?;
-        let value = object(reference(count + index))?;
-        let name = match key.first()? {
-            &marker if marker >> 4 == 0x5 => key.get(1..1 + usize::from(marker & 0xF))?,
-            _ => continue,
+    let entries = |dictionary: &[u8]| {
+        let count = match dictionary.first()? {
+            &marker if marker >> 4 == 0xD && marker & 0xF != 0xF => usize::from(marker & 0xF),
+            _ => return None,
         };
+        let references = dictionary.get(1..1 + 2 * count * reference_size)?;
+        let reference = |index: usize| {
+            big_endian(&references[index * reference_size..(index + 1) * reference_size])
+        };
+        (0..count)
+            .map(|index| {
+                let key = object(reference(index))?;
+                let name = match key.first()? {
+                    &marker if marker >> 4 == 0x5 => key.get(1..1 + usize::from(marker & 0xF)),
+                    _ => Some(&[][..]),
+                }?;
+                Some((name, object(reference(count + index))?))
+            })
+            .collect::<Option<Vec<_>>>()
+    };
+    let mut found = entries(object(top)?)?;
+    if let Some(&(_, appearance)) = found.iter().find(|(name, _)| *name == b"ap") {
+        found = entries(appearance)?;
+    }
+    let (mut light, mut dark) = (None, None);
+    for (name, value) in found {
         let number = match value.first()? {
             &marker if marker >> 4 == 0x1 && marker & 0xF < 4 => {
                 big_endian(value.get(1..1 + (1 << (marker & 0xF)))?)
@@ -90,11 +105,18 @@ fn light_and_dark(plist: &[u8]) -> Option<(usize, usize)> {
 mod tests {
     use super::*;
 
+    const GOLDEN_GATE_XMP: &[u8] = br#"<rdf:Description rdf:about="" xmlns:apple_desktop="http://ns.apple.com/namespace/1.0/" apple_desktop:h24="YnBsaXN0MDDSAQIDD1J0aVJhcKMECQzSBQYHCFF0UWkjP9AAAAAAAAAQANIFBgoLIwAAAAAAAAAAEAHSBQYNDiM/6VVVVVVVVRAC0hARDghRZFFsCA0QExccHiApKzA5O0BJS1BSAAAAAAAAAQEAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAFQ="/>"#;
+
     const SONOMA_XMP: &[u8] = br#"<rdf:Description rdf:about="" xmlns:apple_desktop="http://ns.apple.com/namespace/1.0/" apple_desktop:apr="YnBsaXN0MDDSAQIDBFFsUWQQABABCA0PERMAAAAAAAABAQAAAAAAAAAFAAAAAAAAAAAAAAAAAAAAFQ=="/>"#;
 
     #[test]
     fn sonoma_shows_its_first_image_in_light_and_its_second_in_dark() {
         assert_eq!(appearance_indexes(SONOMA_XMP), Some((0, 1)));
+    }
+
+    #[test]
+    fn a_time_of_day_picture_takes_its_light_and_dark_images_from_its_appearance_entry() {
+        assert_eq!(appearance_indexes(GOLDEN_GATE_XMP), Some((0, 2)));
     }
 
     #[test]
