@@ -5,13 +5,15 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-15.
+Last update: 2026-12-16.
 
 ## Status
 
-Steps 1 to 93 are done but 55; [Next](#next) lists what comes. Nested, it has
-run on the development laptop's AMD GPU; directly on a real display it has not
-run yet.
+Every step through 93 is done except step 55 (menus and popovers as glass);
+the steps after it brought the login session, the lock screen, idle, X11
+apps and the input protocols. [Next](#next) lists what comes. Nested,
+Malaysia has run on the development laptop's AMD GPU; directly on a real
+display it has not run yet.
 
 ## Steps
 
@@ -23,7 +25,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ## Next
 
-1. Pairs and quarters, then restoring a tiled window when it is dragged away.
+1. Quarters by key, then restoring a tiled window when it is dragged away.
 2. Liquid Glass, in order:
    1. The shadow of a large glass, from the outer rim table; a large glass in
       a window that is not main, once `ctdesign` gives the inactive look its
@@ -41,23 +43,28 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ## Known gaps
 
+### Not built yet
+
+- From the [design decisions](README.md#design-decisions): the `auth`
+  component (polkit agent, NetworkManager secret agent, BlueZ agent and
+  keyring prompter), `oo7` secrets, PipeWire audio (sound goes through
+  `pactl`), output management and night light, data control and clipboard
+  history, logind's idle hint, `org.freedesktop.ScreenSaver`, the
+  `cursetools` proxies to logind, localed and accountsservice, and a settings
+  process that announces changes on D-Bus.
+
 ### Session, hardware and output
 
-- Displays and GPUs are read once at start: no hotplug, one display.
-- A display runs at its preferred resolution and its fastest rate there, with
-  adaptive sync (`VRR_ENABLED`) when the connector is `vrr_capable`; Settings
-  ▸ Displays ▸ Refresh Rate changes it live through `displays.domain`, and
-  the compositor publishes what it offers in
-  `$XDG_RUNTIME_DIR/malaysia/displays.toml`. No resolution choice. Adaptive
-  sync is on for the whole desktop, not only full screen as KWin's default,
-  and its range comes only from an EDID range-limits descriptor. Rates read
-  with a point (59.94), not the locale's comma. `wp_fifo` and
-  `wp_commit_timing` are not served.
-- The compositor must start on the active VT. Under logind, Ctrl+Alt+Fn needs
-  polkit; without it the switch is refused and logged.
+- No udev hotplug: displays and GPUs are read once at start and one connector
+  is driven, the built-in panel when one is connected, so an external monitor
+  stays dark beside a laptop panel, even with the lid closed. The lock
+  client's surfaces cover only the displays present when it locks.
+- A display runs at its preferred mode; there is no mode choice (Settings ›
+  Displays › Resolution sets the scale). Adaptive sync is on for the whole
+  desktop, not only full screen as KWin's default, and its range comes only
+  from an EDID range-limits descriptor. Rates read with a point (59.94), not
+  the locale's comma. `wp_fifo` and `wp_commit_timing` are not served.
 - A display mode with a zero total or refresh would panic the compositor.
-- No page-flip watchdog: a page flip the kernel never reports freezes the
-  screen until the next VT switch.
 - If the session cannot resume, drawing is retried on every refresh with a
   warning each time.
 - Nested works only inside a Wayland host, not X11, and the host draws its own
@@ -75,13 +82,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   before it moves into its scope, and that child stays in the Dock's unit.
 - The lock screen draws a symbol instead of the account picture, its password
   field shows no Enter Password placeholder (BarrierKit's `SecureField` has
-  none), and a wrong password clears the field without macOS's shake. It
-  covers the displays the client saw at start and is not refit when a display
-  changes. Its wallpaper is a JPEG, PNG or WebP picture; a HEIC or video
-  wallpaper leaves the plain background. Every PAM prompt is answered with the
-  password, so a second factor is not asked. Nested, logind is not watched.
-  Locking before sleep waits at most 4 seconds; it is checked only by the
-  inhibitor, and closing a laptop's lid has not been tried.
+  none), and a wrong password clears the field without macOS's shake. Its
+  wallpaper is a JPEG, PNG or WebP picture; a HEIC or video wallpaper leaves
+  the plain background. Every PAM prompt is answered with the password, so a
+  second factor is not asked. Nested, logind is not watched. Locking before
+  sleep waits at most 4 seconds; it is checked only by the inhibitor, and
+  closing a laptop's lid has not been tried.
 - The display sleep and the idle lock have one time each, not macOS's battery
   and power adapter pair, and no screen saver or dimming comes first. An idle
   inhibitor counts while its surface lives, even hidden or on another
@@ -92,51 +98,27 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   niri starts it, and is started again when it ends unless it lived less
   than 5 seconds. X11 apps are checked only with `xeyes` nested and
   `xdpyinfo` in the session check.
-- The built-in panel is preferred and only one display is driven: an
-  external monitor stays dark beside a laptop panel, even with the lid closed.
-- The scale follows mutter's rule (the closest scale that divides the mode to
-  135 dpi under 20 inches, 110 above) with KWin's floor: a display that wants
-  less than 1.2 gets 1, so a 14-inch 1080p panel stays at 1 as GNOME showed
-  it. Settings ▸ Displays ▸ Resolution changes it live through
-  `displays.domain` (`scale`), offering the scales whose logical size is whole
-  and at least 600×600; nested, the host's scale unless one is set for
-  `winit`. Shown as a pop-up, not macOS's row of thumbnails. A display that
-  reports a wrong size gets a wrong scale; one that reports none gets 1.
+- Settings › Displays › Resolution is a pop-up, not macOS's row of
+  thumbnails. A display that reports a wrong size gets a wrong scale; one that
+  reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).
 - A client without `wp_fractional_scale_v1` (GTK 3) draws at the next whole
   scale and is scaled down, a little soft; it reads the display's logical
-  size from `xdg_output`, since `wl_output` reports that whole scale. `wl_shm` clients fill up to four
-  times the pixels on the CPU above scale 1.
+  size from `xdg_output`, since `wl_output` reports that whole scale. `wl_shm`
+  clients fill up to four times the pixels on the CPU above scale 1.
 - `foot` snaps to its cells at its first configure after a fractional scale and
   loses a few pixels of height the first time its state changes.
 - The desktop font, Adwaita Sans, is asked for by name; with no font there is
-  no text. Nothing makes it the apps' default. The machine check does not
-  install it, because its OCR then misses the text editor, so its names use
-  DejaVu Sans.
-- Frames are scheduled per output: a frame starts its estimated render time
-  plus 1 ms before the next vblank, or at once when it is already late; a
-  frame that renders nothing waits for the estimated vblank; a second frame
-  flies only after one took a refresh or more, and ten fast frames end it.
-  Under adaptive sync a frame flips once it is ready, no sooner than a
-  refresh of the fastest rate after the last, and an idle display gets no
-  flips, so the panel falls to its minimum; idle frame callbacks go out a
-  fastest refresh after the last ones.
-  Animations are read at the predicted presentation. Frame callbacks go out
-  when a frame is queued, stamped in CLOCK_MONOTONIC milliseconds like the
-  presentation times; windows that are not shown get one a second. A page
-  flip not reported in 30 refreshes is taken as done: at two, vkms under load
-  raised false alarms whose recovery made the next flip fail.
+  no text. Outside the NixOS module nothing makes it the apps' default. The
+  machine check does not install it, because its OCR then misses the text
+  editor, so its names use DejaVu Sans.
 - The render time is read from the render fence when the driver exports one;
   otherwise the fence is waited on and the time includes the CPU work.
   Nested, the host paces the frames; the render time is not used there.
-- With `RUST_LOG=malaysia_compositor::frames=debug` the render times are logged
-  once a second (count, mean, longest, frames that took a refresh or more);
-  nested they include the buffer swap. They have not been read on a real
-  display yet.
-- Window shadows and frame lines skip the inside of the window, where their
-  shaders write nothing: nested at the GPU's lowest clock that is 16 to 42 %
-  less GPU time per frame. A real display has not been measured.
+- Shading shadows and frame lines only around the window saves 16 to 42 % of
+  GPU time per frame nested at the GPU's lowest clock; a real display has not
+  been measured.
 
 ### Input and cursor
 
@@ -149,7 +131,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Shake to locate grows the pointer only directly on a display; nested, the
   host draws the cursor. Its thresholds are not measured on macOS.
 - Letters in key bindings are matched by keysym, so a non-Latin layout has no
-  F, C or R; digits are matched by key position.
+  F, C, R, M or Q; digits are matched by key position.
 - Ctrl+Left, Ctrl+Right, Ctrl+Up, Ctrl+Down and Ctrl+Alt+F are taken from
   apps (Ctrl+Alt+F is Emacs's forward-sexp), and Escape while Expansion is
   open. Super stands in for fn, so Ctrl+Super+F is Fill, where macOS's
@@ -198,10 +180,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   next motion. A move started before a resize's last commit can leave the
   window displaced.
 - A tile and Zoom scale the window's picture between the two frames until the
-  client answers; there are no pairs or quarters by key; a
-  tiled window dragged away keeps its tiled size. A tile sends only a size, no
-  `tiled` or `maximized` state, and does not follow a display size change.
-  `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.
+  client answers; there are no quarters by key; a tiled window dragged away
+  keeps its tiled size. A tile sends only a size, no `tiled` or `maximized`
+  state, and does not follow a display size change. `WINDOW_TILE_MARGIN` is 0
+  because macOS's margin is not measured.
 - Tiling quirks: an answer that arrives after a new move still lands the tile;
   a tile asked before a Return to Previous Size is answered saves the tiled
   frame; Return to Previous Size ignores later manual moves; a focus change
@@ -214,8 +196,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   in the content's first row.
 - A maximize request gets a configure that changes nothing.
 - That Ctrl+arrow carries a held window comes from macOS users, not Apple or a
-  measurement. No «Assign To». A window on another Desktop is not activated, and the Dock
-  sends no activation token.
+  measurement. No «Assign To». A window on another Desktop is not activated.
 
 ### Desktops and the slide
 
@@ -231,7 +212,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A hidden window gets no frame callback after the `suspended` one, so a
   client that draws without waiting sleeps until shown.
 - A pointer grab ends at the switch and closes the popups left behind.
-- The gap colour `DESKTOP_GAP_COLOR` was observed, not sampled.
+- The gap color `DESKTOP_GAP_COLOR` was observed, not sampled.
 
 ### Full screen and Split View
 
@@ -241,9 +222,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The transition scales the client's new buffer, with no snapshot of the old
   one, no cross-fade and no old title bar. All edges follow one spring, and
   the corners, edge lines and shadow fade with it, square on the frame the
-  window fills the display and back; macOS's left and top edges lead, and its slide back is near a 380 ms bezier. Leaving
-  starts from the whole display. Only the current entry animates, and
-  Ctrl+arrow during the slide back removes the black place at once.
+  window fills the display and back; macOS's left and top edges lead, and its
+  slide back is near a 380 ms bezier. Leaving starts from the whole display.
+  Only the current entry animates, and Ctrl+arrow during the slide back
+  removes the black place at once.
 - A window of the same app opened over a full-screen Space stays there; another
   app's goes to Desktop 1. All return to the full-screen window's Desktop of
   origin when it leaves; macOS sends them to Desktop 1 when another Desktop is
@@ -263,8 +245,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   or a window that does not fit, makes the key do nothing. A window whose
   minimum width passes half the display gets a wider tile. The divider does not
   snap and keeps its width in pixels. A double-click on another Split View's
-  divider at the same place counts. The strip joins both names with "and"
-  in English. macOS's green-button menu for Split View is not built.
+  divider at the same place counts. macOS's green-button menu for Split View
+  is not built.
 - A window dropped into a Split View is fitted to its width, where macOS
   stretches it, and keeps its own width as tile (one macOS run). One that never
   answers stays in the placeholder until the next click, drag or close, and
@@ -279,27 +261,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The Space and hover rings are #3a9afc in dark, as macOS 27's with the
   blue accent; light and the other accents keep the accent ring until they
   are measured, and the Space ring's corner (about 4 on macOS) stays square.
-- Show Desktop (Super+F11 or Alt and the Mission Control key, macOS's fn+F11
-  and Command+Mission Control) pushes each window past the display edge
-  nearest its centre with Expansion's spring, leaving `EXPANSION_REVEAL_EDGE`
-  of it in view; that token is 0 until macOS's edge is measured, and the
-  motion is not measured. The keys again, a focused window,
-  a Space switch or Expansion bring them back; a click on the desktop does
-  not.
-- Ctrl+F3, macOS's Control+F3, asks the Dock for the keyboard through
-  `org.malaysia.Dock.Focus` on the session bus, and the Dock takes it.
-- Super+Space opens Haibara over Expansion, as Spotlight opens over Mission
-  Control. While Haibara holds the keyboard, Expansion's keys go to it, and
-  opening Expansion leaves the keyboard with it.
-- The Mission Control key is `XF86LaunchA`, what Linux reads from a Mac
-  keyboard's F3; a plain F3 stays the app's.
-- The Dock stays shown in Expansion and App Exposé, as on macOS 27, and the
-  windows keep the 15-point bottom margin above its reserved zone. A click on
-  the Dock closes Expansion before the Dock acts on it.
-- Any client may toggle Expansion through `limitless_expansion_v1` apart from
-  the `/proc/<pid>/exe` check; on macOS only the Dock opens Mission Control.
-  `security-context-v1` (in Smithay, about 25 lines) would tell only sandboxed
-  apps apart.
+- Show Desktop leaves `EXPANSION_REVEAL_EDGE` of each window in view; that
+  token is 0 until macOS's edge is measured, and the motion is not measured.
+  A click on the desktop does not bring the windows back.
 - The layout is the fit of the Mac script: within 3 points for one to three
   windows, 11 to 33 off for a corner pair, far off for four or more cascaded
   windows (nine end at .513 where macOS gave .434). A slot can pass the margin
@@ -316,31 +280,26 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   client draws at full rate while thumbnails show. With no wallpaper the strip
   and an empty thumbnail are 8 levels apart. The strip does not grow when the
   pointer is already at the top as Expansion opens, until it moves.
-- Names are "Desktop" and a number, in English, at 14 and 12 points fitted to
-  macOS's ink width. Cell names go when the strip grows and thumbnails appear
-  at their final place; the hand-over is not measured.
+- Names are "Desktop" and a number at 14 and 12 points fitted to macOS's ink
+  width. Cell names go when the strip grows and thumbnails appear at their
+  final place; the hand-over is not measured.
 - The hovered title shows only while nothing moves, with no fade, in a flat
   gray 244 at .365 capsule where macOS draws a light material. Only one capsule
   shows per frame, so sliding between two empty Desktops shows one.
-- The ring of the current thumbnail and the hover ring use BarrierKit's accent,
-  not macOS's blue. The hover ring shows at rest width while other windows
-  move, where macOS shows none or a scaled one; it is drawn under the shadows
-  of windows above and of the strip, and through the strip while opening.
-  Nested, it stays when the pointer leaves the host window. The close button's
-  cross is not measured.
+- The hover ring shows at rest width while other windows move, where macOS
+  shows none or a scaled one; it is drawn under the shadows of windows above
+  and of the strip, and through the strip while opening. Nested, it stays when
+  the pointer leaves the host window. The close button's cross is not
+  measured.
 - Adding a Desktop: the "+" preview within 80 of the right edge, its reach and
   motion are guesses; only the last Desktop's removal was measured. A Space
   removed while a new Desktop docks or peeks makes the row jump a frame. A
   click on another thumbnail slides the row as Expansion closes; macOS closes
   into it (low confidence). Reordered thumbnails snap with no motion.
-- A window dropped on "+", or on the bar while the "+" preview shows, opens a
-  new Desktop holding it. Held over the bar between or past the thumbnails it
-  opens a slot there, named by its app, and the others slide aside; dropped
-  there it goes full screen in a new Space at that place and Expansion stays
-  on its Desktop. It waits where it was dropped and flies into the new
-  thumbnail once the Space opens. Moving to another gap closes the first slot
-  at once. Not measured on macOS: the slot's motion, and whether Mission
-  Control follows the new Space.
+- A window held over the bar between or past the thumbnails opens a slot
+  there, and dropped there it goes full screen in a new Space. Not measured on
+  macOS: the slot's motion, and whether Mission Control follows the new Space.
+  Moving to another gap closes the first slot at once.
 - The windows of a removed Desktop land above the heir's, and the top one takes
   the focus.
 - Ctrl+arrows, Ctrl+digit and Alt+click are ignored during a window drag; a
@@ -371,11 +330,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   full size, and nothing is drawn when it goes. It does not carry child popups,
   does not grow again when remapped, and grows after showing whole if the
   material is asked late. Popovers close in one frame, as Finder. A
-  BarrierKit menu fades out on Esc or a click outside (200 ms), and after a
-  choice its row goes off and back on before it fades (205 ms), as macOS
-  27's; the compositor keeps drawing a dismissed popup while its app fades it
-  through `set_opacity`. Seen in the box at 1x in dark, and in light with
-  Reduce Transparency, on coarse frames.
+  BarrierKit menu's fade-out (200 ms) and choice blink (205 ms) were seen in
+  the box at 1x in dark, and in light with Reduce Transparency, on coarse
+  frames.
 - A drag from inside a menu is refused by Smithay (the grab has another
   serial).
 
@@ -396,12 +353,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Materials: sidebar, menu, popover, tooltip, sheet and HUD read `ctdesign`'s
   measured rows; the other eight draw the sidebar's. A real macOS 27 menu or
   popover is glass (step 55). A sheet is its veil, opaque in light and 90 % in
-  dark. Not drawn: `ext-background-effect-v1` and macOS's 5 % colour layer.
+  dark. Not drawn: `ext-background-effect-v1` and macOS's 5 % color layer.
 - A surface holds one effect, so a visual and a glass effect replace each
   other; an effect with no material or style draws nothing. The blending mode
   is ignored. A region with its own radius is not cut to the window corner.
 - Wallpaper tint: its amount is BarrierKit's `WALLPAPER_TINTING`; no capture
-  of a Mac window over a coloured wallpaper has measured macOS's.
+  of a Mac window over a colored wallpaper has measured macOS's.
   Thumbnails show only the regions of the window's own surface.
 - A region turns from solid to blur only when Expansion or the full-screen
   growth ends. Any client may ask for effects. Each region is its own capture,
@@ -414,7 +371,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   toolbar groups are the client's. Expansion's strip stays a 40 % tint with no
   blur. With reduced fills in a window that is not main, macOS has no
   measurement.
-- Every glass under Reduce Transparency is one constant colour (regular 255/51,
+- Every glass under Reduce Transparency is one constant color (regular 255/51,
   clear 64/21), on purpose: macOS's reduced glass still follows the backdrop.
 - Glass: a glass with no corner radius, and a large glass in a window that is
   not main, are built from `TOOLGROUP_BG` and the regular `MATERIAL` tier with
@@ -433,26 +390,29 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Its not-main look is not measured. In Expansion it is not drawn. A bar over a
   sidebar would tone it too.
 - An automatic scheme changes at its hour only on the next file change (no
-  timer). An invalid file falls back to defaults until the next valid save.
-  `org.freedesktop.appearance` is served by `malaysia-wallpaper`; while it is
-  not running, apps get gtk's values. Qt apps get no accent, and KDE apps
-  neither the scheme nor the accent (no `kdeglobals`).
+  timer). A `.domain` file that is not valid TOML reads as all defaults until
+  the next valid save. `org.freedesktop.appearance` is served only while
+  `malaysia-wallpaper` runs, which the session starts only when
+  `MALAYSIA_WALLPAPER` names a file; otherwise apps get gtk's values. Qt apps
+  get no accent, and KDE apps neither the scheme nor the accent (no
+  `kdeglobals`).
 
 ### Layer shell, wallpaper and private globals
 
-- Layer clients and `malaysia-expansion` are told apart by `/proc/<pid>/exe`.
-  As in KWin, this stops other and sandboxed programs, not same-user code that
-  forks first, and a reused pid passes. The globals are still listed to every
-  client.
+- Layer clients, `malaysia-expansion` and the shell's private requests are
+  told apart by `/proc/<pid>/exe`. As in KWin, this stops other programs, not
+  same-user code that forks first, and a reused pid passes. Layer shell is
+  hidden from sandboxed clients; the private globals are still listed to
+  every client.
 - One wallpaper serves every display and Desktop; a wallpaper per Desktop
-  needs `limitless_window_style_v1.set_desktop` (version 5). There is no
-  wallpaper store; the picture is not kept after the session. A layer surface
-  is not told the output's integer scale on its own. With the strip grown, the
-  wallpaper in the row and in a thumbnail share one element id and are damaged
-  whole each frame.
-- `malaysia-wallpaper` held 220 MB of video memory for a 1920x823 JPEG, wgpu's
-  default 128 MB and 64 MB blocks, and now 44 MB; only measured nested, and a
-  4K video, whose frames outgrow the smaller blocks, has not been tried.
+  needs `limitless_window_style_v1.set_desktop`, which the compositor
+  advertises but ignores. There is no wallpaper store; the picture is not kept
+  after the session. A layer surface is not told the output's integer scale on
+  its own. With the strip grown, the wallpaper in the row and in a thumbnail
+  share one element id and are damaged whole each frame.
+- `malaysia-wallpaper` keeps about 44 MB of video memory for a 1080p still
+  (220 MB with wgpu's default blocks); only measured nested, and a 4K video,
+  whose frames outgrow the smaller blocks, has not been tried.
 - `malaysia-wallpaper`: a 6400x3552 HEIC stays whole in video memory (91 MB)
   with no mipmaps, so a video may shimmer in a thumbnail. At some fractional
   scales one background column shows at the edge. A draw that fails twice
@@ -462,22 +422,22 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   video with no matrix is taken as BT.709 from 720 rows and BT.601 below.
   ferricast reads each frame back to the CPU. A lost GPU device ends the client
   and nothing restarts it.
-- Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
-  background.
+- Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
+  the background.
 - Color picking: the loupe samples one display.
-- Screenshots: ⇧⌘4 has no window mode (Space), no size readout and no
-  constrained drag (Shift, Option); ⇧⌘5 is not rebuilt; no shutter sound and
-  no floating thumbnail. The portal's `Screenshot` ignores
-  `interactive` and always takes the whole display, saved in
-  `$XDG_RUNTIME_DIR/malaysia`. A picture copied with ⌃⇧⌘3 is kept as raw pixels
-  and encoded again on each paste.
-- Screen capture: only the whole display, no window source (it needs
+- Screenshots: Shift+Super+4 has no window mode (Space), no size readout and
+  no constrained drag (Shift, Option); Shift+Super+5 is not rebuilt; no
+  shutter sound and no floating thumbnail. A picture copied with
+  Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
+- Screen capture: open to every unsandboxed client, with no indicator that the
+  screen is being captured. Only the whole display, no window source (it needs
   `ext-foreign-toplevel-list`), no dmabuf buffers and no wlr-screencopy. A
   frame is drawn again from the scene after the display's frame, so each
   capturing session costs one more render. Nested, the pointer is the host's
   and is never in the picture.
-- `limitless_focus_v1`'s `desktop` and `glass` events are not sent.
-  `limitless_window_style_v1` versions beyond 3 are not served.
+- `limitless_focus_surface_v1`'s `desktop` and `glass` events are not sent;
+  `limitless_window_style_v1`'s `set_cards`, `set_desktop` and `set_plates`
+  are ignored.
 
 ### Shell
 
@@ -485,53 +445,55 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
   opens Wi‑Fi Settings instead of asking for a password; the clock has no
-  open pill. Control Center's controls without a Linux backend in Malaysia are
-  drawn dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home,
-  Quick Note, Voice Memo, Music Recognition, Hearing, Voice Control,
-  Screenshot and Screen Recording (not tied to ⇧⌘3 yet), Alarm (no
-  time picker), Text Size, Accessibility Shortcuts, Calculator, Camera, Night
-  Shift (no gamma in the compositor) and Lock Screen (no locker). The
-  1×1 glyph beside Dark Mode is taken as Automatically Hide and Show the Dock,
-  not checked on the Mac. Edit mode has no menu bar "+" for extra Control
-  Center pages; a drop lands at the next place in reading order, not on the
-  exact free cell; a click outside the editor, the Dock included, does nothing,
-  since Apple's guide only says to click Done; macOS 27's extra Control Centers (its "+" in edit mode) are not built; with transparency on the gallery is one Liquid Glass panel
-  under the popover tint (the compositor blurs glass that large only lightly,
-  where the Mac's gallery looks more blurred), and its sidebar icons
-  are 20 points, not 28; the edit animations' timings are not measured on the
-  Mac. The expanded view grows from the module's place without the privacy
-  pill's offset. With transparency on, the panel has no plate, only a flat
-  untinted blur (sigma 2.5, fading out over 12 points at the edge) of what
-  lies under its modules' column; the feather width is estimated, not
-  measured; each module,
-  pill and expanded card is its own regular Liquid Glass, one corner of 32 for
-  all and at most 16 of them, with off glyph circles, empty cells and gallery
-  cards as translucent wells whose tint is not measured; under Reduce Transparency it is the menu
+  open pill.
+- Control Center: the controls without a Linux backend in Malaysia are drawn
+  dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home, Quick
+  Note, Voice Memo, Music Recognition, Hearing, Voice Control, Screenshot and
+  Screen Recording (not tied to Shift+Super+3 yet), Alarm (no time picker),
+  Text Size, Accessibility Shortcuts, Calculator, Camera, Night Shift (no
+  gamma in the compositor) and Lock Screen. The 1×1 glyph beside Dark Mode is
+  taken as Automatically Hide and Show the Dock, not checked on the Mac. Edit
+  mode has no "+" for extra Control Center pages; a drop lands at the next
+  place in reading order, not on the exact free cell; a click outside the
+  editor, the Dock included, does nothing, since Apple's guide only says to
+  click Done. With transparency on the gallery is one Liquid Glass panel under
+  the popover tint (the compositor blurs glass that large only lightly, where
+  the Mac's gallery looks more blurred), and its sidebar icons are 20 points,
+  not 28; the edit animations' timings are not measured on the Mac. The
+  expanded view grows from the module's place without the privacy pill's
+  offset. With transparency on, the panel has no plate, only a flat untinted
+  blur (sigma 2.5, fading out over an estimated 12 points at the edge) of what
+  lies under its modules' column; each module, pill and expanded card is its
+  own regular Liquid Glass, one corner of 32 for all and at most 16 of them,
+  with off glyph circles, empty cells and gallery cards as translucent wells
+  whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
-  Playing takes the menu's material and corner. When the bar is short, app menus
-  that do not fit hide from the right (the app's own menu stays) and status
-  items from the left (Control Center stays), with no way to reach them. Moving along the bar switches between
+  Playing takes the menu's material and corner.
+- When the bar is short, app menus that do not fit hide from the right (the
+  app's own menu stays) and status items from the left (Control Center
+  stays), with no way to reach them. Moving along the bar switches between
   status items only, not app menus.
 - Menu bar right side against macOS 27.2: the Mac's pitch is uneven (Now
   Playing to Spotlight 32.5, Wi‑Fi to Now Playing 35) where Malaysia keeps 36,
   so those two sit 4 to 5 px further left; the clock starts 1 px further from
   Control Center; the open pill may be 1 px shorter (the Mac's read from a
-  scaled JPEG); there is no ⌘-drag to reorder items; tray apps with only a
-  coloured icon stay in colour; no light Mac bar was measured.
+  scaled JPEG); there is no Super-drag to reorder items; tray apps with only a
+  colored icon stay in color; no light Mac bar was measured.
 - Menu bar items without a backend are left out: Siri, Time Machine, Weather,
   Screen Mirroring, AirDrop, Stage Manager, Accessibility Shortcuts, Hearing
   and Text Input (the compositor loads one keymap and switches no layout).
   Display has no active state on Linux, so it shows only with Always Show;
   Sound's menu bar panel lists no output devices (Control Center's expanded
-  Sound does); Fast User Switching cannot switch to
-  another account without a display manager; Settings has no per-app «Allow
-  in the Menu Bar» list; no seconds, flashing separators or analog clock. The
-  Focus, Display, Keyboard Brightness, user, VPN and Timer glyphs are drawn, not
-  fitted to a Mac capture. System Settings › Menu Bar has no rows for the
-  items left out, and its Clock Options sheet only the four clock options
-  above; its icons are tiles of original symbols, not macOS's app icons. Display, Keyboard Brightness and VPN were not run in the
-  box (no backlight, keyboard LED or VPN profile there).
+  Sound does); Fast User Switching cannot switch to another account without a
+  display manager; Settings has no per-app «Allow in the Menu Bar» list; no
+  seconds, flashing separators or analog clock. The Focus, Display, Keyboard
+  Brightness, user, VPN and Timer glyphs are drawn, not fitted to a Mac
+  capture. Settings › Menu Bar has no rows for the items left out, and its
+  Clock Options sheet only the four clock options; its icons are tiles of
+  original symbols, not macOS's app icons. Display, Keyboard Brightness and
+  VPN were not run in the box (no backlight, keyboard LED or VPN profile
+  there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), a list taller than
   the screen scrolls with no scroll bar and glass for at most 16 cards, no
@@ -549,111 +511,87 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Menu bar: menus fill only when their app comes to the front. Electron hides
   its menu bar when the Registrar exists. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The open title's
-  highlight is not drawn. The system
-  symbol is a stand-in. The system menu has no App Store
-  and no number of recent items in Settings (always ten); Force Quit lists
-  apps by window, not by process, kills an app by the program of its `Exec`
-  (a wrapper such as `flatpak` is not found). Lock Screen asks logind, and no locker answers its
-  `Lock` signal yet. Restart, Shut Down and Log Out do not ask apps to quit
-  first, and their alert dims the screen and has no «Reopen windows when
-  logging back in» (Malaysia restores no session), unlike macOS. About This
-  Computer has no More Info… and no model year, and names an Apple core
-  only up to M2; its glass was checked nested over Sonoma, not on DRM. The
-  standard About panel finds an app's own About by its label in the session's
-  language, reads no package manager's version and no Snap `meta/gui`
-  metainfo, and has no credits file; Recent Items
-  shows apps opened before Malaysia started only once they open a window. A menu opened with Option held starts unswapped until
-  the next Option event (BarrierKit). Fushi is not started again if it fails
-  before it owns its name. Icons sent by name are ignored, nothing limits what
-  an app sends, and the menu worker has no test.
-- When Empty Trash, Force Quit, power and Quit return, `main`'s code is not a
-  model: it could delete outside the Trash, kill the wrong app, power off
-  without asking apps and close other apps' windows.
+  highlight is not drawn. The system symbol is a stand-in. The system menu has
+  no number of recent items in Settings (always ten); Force Quit lists apps by
+  window, not by process, and kills an app by the program of its `Exec` (a
+  wrapper such as `flatpak` is not found). Restart, Shut Down and Log Out do
+  not ask apps to quit first, and their alert dims the screen and has no
+  «Reopen windows when logging back in» (Malaysia restores no session), unlike
+  macOS. About This Computer has no More Info… and no model year, and names an
+  Apple core only up to M2; its glass was checked nested over Sonoma, not on
+  DRM. The standard About panel finds an app's own About by its label in the
+  session's language, reads no package manager's version and no Snap
+  `meta/gui` metainfo, and has no credits file; Recent Items shows apps opened
+  before Malaysia started only once they open a window. A menu opened with
+  Option held starts unswapped until the next Option event (BarrierKit). Fushi
+  is not started again if it fails before it owns its name. Icons sent by name
+  are ignored, nothing limits what an app sends, and the menu worker has no
+  test.
 - Dock: stacks without per-stack options (Display as and View content as are
   for every stack) or a fan on a side edge, a kept folder is found by its path
-  so a renamed or moved one shows "?" instead of following it,
-  no highlight under a file drag, no second display.
-  The Empty Trash alert dims the screen behind it, which Finder's does not, and
-  nothing reads `AppleActionOnDoubleClick` yet. Its menus lack Open at Login
-  (the session runs no autostart entries), Options ▸ Assign To (no desktop
-  keeps an app) and Dock Settings… (Settings has no Dock pane); the Spanish
-  titles of the separator's menu and Hide Others are not checked against a
-  Mac, and a recent file belongs to an app when its bookmark's `exec` runs the
-  same program. It hides in full screen. An app whose
-  `app_id` is not its desktop entry name gets a question mark. Its measures
-  scale the 59-point Mac measures; the magnification reach (3.75 icons) is a
-  shell constant until `ctdesign` has it. New Fushi Window does
-  nothing when Fushi has windows and none is focused (BarrierKit turns it into
-  Activate).
+  so a renamed or moved one shows "?" instead of following it, no highlight
+  under a file drag, no second display. The Empty Trash alert dims the screen
+  behind it, which Finder's does not. Its menus lack Open at Login (the
+  session runs no autostart entries), Options ▸ Assign To (no desktop keeps an
+  app) and Dock Settings… (Settings has no Dock pane); the Spanish titles of
+  the separator's menu and Hide Others are not checked against a Mac, and a
+  recent file belongs to an app when its bookmark's `exec` runs the same
+  program. It hides in full screen. An app whose `app_id` is not its desktop
+  entry name gets a question mark. Its measures scale the 59-point Mac
+  measures; the magnification reach (3.75 icons) is a shell constant until
+  `ctdesign` has it. New Fushi Window does nothing when Fushi has windows and
+  none is focused (BarrierKit turns it into Activate).
 
-### System Settings
+### Settings
 
-- Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery and Displays
-  (only the refresh rate), with the local
-  account at the top; no Apple Account, Family, General or other panes yet.
-  Search lists pane, row and section titles in the sidebar, each with its
-  pane under it, not the networks or devices inside a pane.
-  Focused and empty, the search field opens Suggestions (the four panes
-  visited most, led at first by Displays, Bluetooth and Menu Bar, the panes
-  Malaysia has of macOS 27's Displays, Privacy & Security, Bluetooth and
-  Desktop & Dock) and Recents (the last ten panes shown; a pane can be in
-  both, as on macOS); the popover's place, width, corner and rows are
-  measured on macOS 27 in dark at 1x only, and how macOS ranks its
+- Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery, Displays, Menu
+  Bar and Notifications, with the local account at the top; no Apple Account,
+  Family, General, Trackpad, Lock Screen or other panes yet. Search finds
+  titles, not the networks or devices inside a pane. Suggestions start with
+  Displays, Bluetooth and Menu Bar; the popover's place, width, corner and
+  rows are measured on macOS 27 in dark at 1x only, and how macOS ranks its
   Suggestions is not documented.
-- A held switch or slider knob is the compositor's clear lens over the track,
-  in windows and in popups such as the status menus: it refracts the track
-  with a dark ring and a light rim, without lightening or blurring it, as
-  macOS 27's in dark at 1x; under Reduce Transparency the knob stays opaque.
-  Sliders use the switch's lens, and a knob in a popup was not seen on screen.
+- The knob lens (a dark ring and a light rim over the track) is measured on
+  macOS 27 in dark at 1x only; sliders use the switch's lens, and a knob in a
+  popup was not seen on screen.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and
   the active window were not measured. The search field is 251 points wide,
-  2 narrower than macOS's, so that the sidebar does not clip its rim. The
-  search field is pinned under the traffic lights and the rows scroll under
-  it, blurring away with transparency; under Reduce Transparency a line lies
-  10 points under it, as macOS 27's in dark at 1x (light not measured). Seven
-  panes fit the window, so the scrolled sidebar was checked on barrierkit's
-  pattern with more panes. The green button zooms only the
-  height, over the area the Dock leaves free; an auto-hidden Dock leaves its
-  2-point reveal strip. On one Mac, macOS 27.2.1 reported a `visibleFrame` that still
-  left out the Dock's height with auto-hide on; Malaysia follows Apple's
-  documented small boundary area instead.
-  A first window taller than the work area opens at its height; the sidebar
-  stays 271 points, whatever width an older version saved.
+  2 narrower than macOS's, so that the sidebar does not clip its rim; the line
+  under it under Reduce Transparency is measured in dark only. All panes fit
+  the window, so the scrolled sidebar was checked on BarrierKit's pattern
+  with more panes. The green button zooms only the height. On one Mac, macOS
+  27.2.1 reported a `visibleFrame` that still left out the Dock's height with
+  auto-hide on; Malaysia follows Apple's documented small boundary area
+  instead.
 - Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,
   and Ask to Join only stores its choice; nothing reads it yet.
 - Bluetooth: no PIN or passkey confirmation agent, so devices that ask for one
   fail to pair.
 - Network: no per-service settings beyond the details sheet; the firewall row
-  only shows whether firewalld runs. VPN imports WireGuard and OpenVPN files
-  through `nmcli`.
+  only shows whether firewalld runs.
 - Energy: Low Power Mode picks power-profiles-daemon's power-saver, and the
   menu bar applies Only on Battery and Only on Power Adapter when the power
-  source changes; no other energy options, no battery history and no usage chart.
+  source changes; no other energy options, no battery history and no usage
+  chart.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
 ### Search
 
-- Step 90 brought the search service, Haibara, the first phase of Malaysia's
-  Spotlight; step 91 the Spotlight query language, live renames, moves,
-  deletions and tag changes, and the change journal; step 92 contents, read
-  by a sandboxed extractor into a word index; step 93 the Command-Space
-  window, Haibara: the bar, results, keys, the Apps, Files, Actions and
-  Clipboard views, Quick Look and scopes. Next: Settings.
 - Haibara: the idle delay before the browse buttons show (3 s), how they
   come in and the selection's move between rows were not in the Mac
-  recordings and are estimated or left as they were; the keyboard selection's
-  #678cf6 was measured with the blue accent only, so other accents keep
-  their own colour; typing right after Escape leaves a view can
-  be lost while the field takes the focus back;
-  no drag of a result out of the list; no filter chips in the results list;
-  Actions has no source and Clipboard no history, by design until opted in; the
-  file icons come from a short extension table, not the MIME database; the
-  last row hands Fushi a `.savedSearch` that Fushi only selects; Malaysia has
-  no settings panes from System Settings; no GNOME `SearchProvider2` or
-  KDE `krunner1` results, actions, clipboard history, quick keys or network
-  results.
+  recordings and are estimated; the keyboard selection's #678cf6 was measured
+  with the blue accent only, so other accents keep their own color; typing
+  right after Escape leaves a view can be lost while the field takes the
+  focus back; no drag of a result out of the list; no filter chips in the
+  results list; Actions has no source and Clipboard no history, by design
+  until opted in; the file icons come from a short extension table, not the
+  MIME database; the last row hands Fushi a `.savedSearch` that Fushi only
+  selects; no Settings panes, GNOME `SearchProvider2` or KDE `krunner1`
+  results, quick keys or network results.
+- A query holds at most 10 000 rows, the first in index order, not the most
+  relevant.
 - Contents are matched word by word: a pattern with a space, such as a
   phrase, matches no document.
 - A live query runs again in full after each change the index applies, at
@@ -696,11 +634,14 @@ scale, on a rotated output, or in the NixOS machine check.
 - Signals on the direct backend, and a second signal while stopping (by
   calloop's code it ends the process with that signal's status).
 - A refused menu grab, a frame lost while paused, a page flip truly never
-  reported (the watchdog has only fired on late ones). Triple buffering ran
-  only on vkms with llvmpipe; a real GPU and its render fence are untested.
-  Adaptive sync, a rate change on a real display, the EDID range and the
-  variable `wp_presentation` refresh are untested: vkms has no
-  `VRR_ENABLED` and one 60 Hz mode.
+  reported (the watchdog, which takes a flip not reported in 30 refreshes as
+  done, has only fired on late ones). Triple buffering ran only on vkms with
+  llvmpipe; a real GPU and its render fence are untested. Adaptive sync, a
+  rate change on a real display, the EDID range and the variable
+  `wp_presentation` refresh are untested: vkms has no `VRR_ENABLED` and one
+  60 Hz mode.
+- Render times logged with `malaysia_compositor::frames=debug` have not been
+  read on a real display.
 - Scroll and the clipboard.
 - Scale: checked against mutter's table and a virtual 1600x900 panel at 5/3.
   A client's cursor above scale 1 on the direct backend, GTK 4 and Qt 6 at
@@ -712,14 +653,14 @@ scale, on a rotated output, or in the NixOS machine check.
   Directly on a display, the pointer in the picture and a session that waits
   for damage (a screencast) are untested.
 - Screenshots: the Desktop file, the clipboard (`wl-paste`) and the portal's
-  `Screenshot` were checked nested by calling the backend on D-Bus; the keys
-  themselves only by a unit test, and the portal only without
-  xdg-desktop-portal in front. ⇧⌘4's outline and its crop were checked from
-  a selection started in code; a real drag and the crosshair are untested.
+  `Screenshot` were checked nested by calling the backend on D-Bus, before the
+  portal started a selection; the keys themselves only by a unit test, and
+  the portal only without xdg-desktop-portal in front. Shift+Super+4's
+  outline and its crop were checked from a selection started in code; a real
+  drag and the crosshair are untested.
 - `linux-dmabuf`: only nested on the laptop's AMD GPU. The skip on a software
   GPU and a buffer that fails to import are not checked. The wait for a
-  buffer's GPU work before its commit applies is not checked on any GPU;
-  explicit sync (`linux-drm-syncobj`) is not offered.
+  buffer's GPU work before its commit applies is not checked on any GPU.
 
 ### Frame, shadow and slide
 
@@ -750,11 +691,12 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Expansion
 
-- Steps 24 to 40 were checked nested at 1 and 5/3 (step 39 at 1 only), plus the machine check for
-  steps 25, 29 to 40. Not checked: the strip's spring and the drop against a
-  high-speed capture; a client that never takes its tile; a title in a script
-  the fonts do not cover; the blurred copy's orientation on the DRM backend
-  with something behind the strip; a real launcher for `malaysia-expansion`.
+- Steps 24 to 40 were checked nested at 1 and 5/3 (step 39 at 1 only), plus
+  the machine check for steps 25, 29 to 40. Not checked: the strip's spring
+  and the drop against a high-speed capture; a client that never takes its
+  tile; a title in a script the fonts do not cover; the blurred copy's
+  orientation on the DRM backend with something behind the strip; a real
+  launcher for `malaysia-expansion`.
 - Swipes (step 37): only a uinput touchpad in the machine check. A real
   touchpad, its feel, and a swipe across a VT switch. The release rule is
   gnome-shell's (progress is distance over 300), not measured on macOS.
@@ -763,7 +705,7 @@ scale, on a rotated output, or in the NixOS machine check.
   opened during a move, libinput failing on a VT return, the protocol toggle
   cancelling a swipe, a swipe's release under Reduce Motion, a drop's flight.
 - Private globals: a sandboxed client, App Exposé after its first window
-  closes, the close button's pressed colour.
+  closes, the close button's pressed color.
 
 ### Effects and BarrierKit apps
 
@@ -774,11 +716,11 @@ scale, on a rotated output, or in the NixOS machine check.
 - Sidebar edge mask: the top and bottom edges, and the content macOS lets in
   at the divider.
 - Wallpaper tint (step 48): a resized window, a video wallpaper, the dark
-  sidebar's share against Finder over a coloured wallpaper (the token is
+  sidebar's share against Finder over a colored wallpaper (the token is
   AppKit's sidebar over solid wallpapers).
   Fushi got 41, 35, 35 where macOS gives 37, 35, 35 (BarrierKit's model).
 - Scroll edge (step 51): leading and trailing edges (unit test only), blur
-  width against macOS, the reduced fill with an accent window colour,
+  width against macOS, the reduced fill with an accent window color,
   Increase Contrast or a tinted app.
 - Small and large glass (steps 52, 53): scale 2 and fractional, where the
   half-resolution read and rim rows change; an odd pixel height off llvmpipe;
@@ -793,7 +735,7 @@ scale, on a rotated output, or in the NixOS machine check.
 - Drag and drop (step 56): between two windows or apps, onto a popup, a
   Desktop switch with two Desktops, no data source, the icon on the direct
   backend, a second `start_drag` with the same click, scale above 1.
-- Toolbar place (step 57): the curved ends' outline against Finder, a coloured
+- Toolbar place (step 57): the curved ends' outline against Finder, a colored
   backdrop, the inspector pane over a black and white edge and its saturation.
 - Sheets (step 58): a sheet from a menu, whose parent may not be told it is
   active until the next click. One not-active frame as it opens. A window
@@ -828,7 +770,7 @@ scale, on a rotated output, or in the NixOS machine check.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the
-  order, 36-point spacing, template ink in dark and light beside a colour SVG
+  order, 36-point spacing, template ink in dark and light beside a color SVG
   and a pixmap, both buttons, a menu with a checkbox, a disabled item and a
   submenu, `Activate` of an item with no menu, `NewStatus`, `NewIcon`, a quit
   from a menu or a signal, 19 items on a 1000-point bar, and `nm-applet` and
@@ -858,7 +800,8 @@ scale, on a rotated output, or in the NixOS machine check.
   plus-darker and plus-lighter blend, and a badge was not seen on screen. The
   magnified Dock keeping the icon under the pointer in place was seen with
   the pointer, not with Ctrl+F3's keyboard focus.
-- Dock (steps 68, 80, 86): a minimized window's picture in the magnified Dock on DRM (seen nested only), light, more apps than fit the width, an `Exec`
+- Dock (steps 68, 80, 86): a minimized window's picture in the magnified Dock
+  on DRM (seen nested only), light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
 - Dock menu over a still-moving Dock (a right click while it magnifies or
   slides in): the owner's case was not reproduced in the box; the menu now
