@@ -35,7 +35,7 @@ pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 pub enum Request {
     Start(OwnedObjectPath, Reply),
     Close(OwnedObjectPath),
-    Screenshot(oneshot::Sender<Option<PathBuf>>),
+    Screenshot(oneshot::Sender<Option<PathBuf>>, bool),
 }
 
 pub struct Pick {
@@ -86,10 +86,16 @@ impl Portal {
         _handle: OwnedObjectPath,
         _app_id: &str,
         _parent_window: &str,
-        _options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedValue>,
     ) -> (u32, HashMap<String, OwnedValue>) {
+        let option = |key| {
+            options
+                .get(key)
+                .is_some_and(|value| value.downcast_ref::<bool>().unwrap_or(false))
+        };
+        let asks = option("interactive") || !option("permission_store_checked");
         let (reply, saved) = oneshot::channel();
-        let saved = match self.0.send(Request::Screenshot(reply)) {
+        let saved = match self.0.send(Request::Screenshot(reply, asks)) {
             Ok(()) => saved.await.ok().flatten(),
             Err(_) => None,
         };
@@ -130,7 +136,6 @@ fn response(color: Option<[u8; 3]>) -> (u32, HashMap<String, OwnedValue>) {
 pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connection> {
     zbus::blocking::connection::Builder::session()?
         .name("org.freedesktop.impl.portal.desktop.malaysia.compositor")?
-        .allow_name_replacements(true)
         .replace_existing_names(true)
         .serve_at("/org/freedesktop/portal/desktop", Portal(requests))?
         .build()
@@ -273,11 +278,19 @@ impl State {
                     self.finish_pick(false);
                 }
             }
-            Request::Screenshot(reply) => self.take_screenshot(Destination::Portal(reply), None),
+            Request::Screenshot(..) if self.lock.locked() => {}
+            Request::Screenshot(reply, true) => self.start_selection(Destination::Portal(reply)),
+            Request::Screenshot(reply, false) => {
+                self.take_screenshot(Destination::Portal(reply), None)
+            }
         }
     }
 
     fn start_pick(&mut self, handle: OwnedObjectPath, reply: Reply) {
+        if self.lock.locked() {
+            let _ = reply.send(None);
+            return;
+        }
         let pick = Pick {
             handle,
             reply,

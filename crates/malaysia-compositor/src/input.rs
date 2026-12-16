@@ -222,11 +222,7 @@ impl State {
                                         )
                                 })
                                 .filter(|action| {
-                                    !state.lock.locked()
-                                        || matches!(
-                                            action,
-                                            KeyAction::Quit | KeyAction::SwitchVt(_)
-                                        )
+                                    !state.lock.locked() || matches!(action, KeyAction::SwitchVt(_))
                                 })
                                 .filter(|action| {
                                     !state.edit_space.editing
@@ -305,7 +301,9 @@ impl State {
                     Some(KeyAction::Screenshot { copy }) => {
                         self.take_screenshot(destination(copy), None)
                     }
-                    Some(KeyAction::SelectScreenshot { copy }) => self.start_selection(copy),
+                    Some(KeyAction::SelectScreenshot { copy }) => {
+                        self.start_selection(destination(copy))
+                    }
                     Some(KeyAction::CancelSelection) => self.finish_selection(None),
                     None => {}
                 }

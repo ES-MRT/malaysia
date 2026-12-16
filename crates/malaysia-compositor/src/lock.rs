@@ -4,6 +4,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
+use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
@@ -25,6 +26,7 @@ const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
 
 enum Phase {
     Unlocked,
+    Starting,
     Locking(SessionLocker),
     Locked,
 }
@@ -95,12 +97,17 @@ impl State {
         if !self.lock.owned() {
             self.lock.start_client();
         }
+        if matches!(self.lock.phase, Phase::Unlocked) {
+            self.lock.phase = Phase::Starting;
+            self.hold_seat_for_lock();
+            self.watch_lock_client();
+        }
     }
 
     pub fn unlock_session(&mut self) {
         match &self.lock.phase {
             Phase::Unlocked => {}
-            Phase::Locking(_) => self.unlock(),
+            Phase::Starting | Phase::Locking(_) => self.unlock(),
             Phase::Locked => match self.lock.owner.clone().filter(Resource::is_alive) {
                 Some(owner) => owner.finished(),
                 None => self.unlock(),
@@ -144,13 +151,30 @@ impl State {
     }
 
     pub fn keep_lock_focus(&mut self) {
-        let Some(surface) = self.lock.surface().cloned() else {
+        if !self.lock.locked() {
             return;
-        };
-        let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.current_focus().as_ref() != Some(&surface) {
-            keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
         }
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.with_grab(|_, grab| grab.is::<PopupKeyboardGrab<State>>()) == Some(true) {
+            keyboard.unset_grab(self);
+        }
+        let surface = self.lock.surface().cloned();
+        if keyboard.current_focus() != surface {
+            keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn hold_seat_for_lock(&mut self) {
+        self.end_swipe(true, InputTime::now());
+        self.finish_pick(false);
+        self.finish_selection(None);
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<State>>()) == Some(true) {
+            pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), InputTime::now());
+        }
+        self.keep_lock_focus();
+        self.move_pointer(pointer.current_location(), InputTime::now());
+        self.needs_redraw = true;
     }
 
     fn watch_lock_client(&mut self) {
@@ -198,17 +222,17 @@ impl SessionLockHandler for State {
         }
         self.lock.owner = Some(confirmation.ext_session_lock().clone());
         self.lock.surface = None;
-        if self.lock.locked() {
+        if matches!(self.lock.phase, Phase::Locked) {
             confirmation.lock();
             tracing::info!("session locked again by a new lock screen");
             return;
         }
+        let watched = matches!(self.lock.phase, Phase::Starting);
         self.lock.phase = Phase::Locking(confirmation);
-        self.end_swipe(true, InputTime::now());
-        let pointer = self.seat.get_pointer().unwrap();
-        self.move_pointer(pointer.current_location(), InputTime::now());
-        self.watch_lock_client();
-        self.needs_redraw = true;
+        self.hold_seat_for_lock();
+        if !watched {
+            self.watch_lock_client();
+        }
         if self.display_asleep() {
             self.confirm_lock();
         }

@@ -26,7 +26,7 @@ pub struct Shot {
 }
 
 pub struct Selection {
-    copy: bool,
+    destination: Destination,
     start: Option<Point<f64, Logical>>,
 }
 
@@ -225,8 +225,11 @@ impl State {
         self.needs_redraw = true;
     }
 
-    pub fn start_selection(&mut self, copy: bool) {
-        self.selection = Some(Selection { copy, start: None });
+    pub fn start_selection(&mut self, destination: Destination) {
+        self.selection = Some(Selection {
+            destination,
+            start: None,
+        });
         self.show_cursor(&CROSSHAIR);
     }
 
@@ -250,7 +253,7 @@ impl State {
             return;
         };
         if area.size.w >= 1.0 && area.size.h >= 1.0 {
-            self.take_screenshot(destination(selection.copy), Some(area));
+            self.take_screenshot(selection.destination, Some(area));
         }
     }
 

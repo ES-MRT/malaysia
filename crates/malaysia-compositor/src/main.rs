@@ -248,7 +248,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &display_handle,
             KdeDefaultMode::Server,
         ),
-        layer_shell_state: WlrLayerShellState::new::<State>(&display_handle),
+        layer_shell_state: WlrLayerShellState::new_with_filter::<State, _>(
+            &display_handle,
+            unsandboxed,
+        ),
         shm_state: ShmState::new::<State>(&display_handle, []),
         dmabuf_state,
         output_capture_source_state: OutputCaptureSourceState::new_with_filter::<State, _>(
