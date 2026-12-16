@@ -223,7 +223,8 @@ compositor on the virtual GPU. It types into a terminal, moves the cursor,
 switches VT and back, uses a text editor's menu, full screen and Split View,
 opens Expansion by request and by a three-finger swipe on a virtual touchpad,
 adds a Desktop and goes to it. A second machine with a 1600x900 panel checks
-that the compositor picks scale 5/3.
+that the compositor picks scale 5/3; a unit test checks that a 14-inch
+1080p panel gets 1.
 
 The session check boots NixOS with the module and GDM, which logs a user in
 to Malaysia. It checks that `malaysia-session` starts the compositor, the

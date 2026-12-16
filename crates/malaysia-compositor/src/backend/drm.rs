@@ -38,7 +38,7 @@ use smithay::wayland::compositor::with_states;
 use malaysia_config::{Displays, Offer};
 
 use crate::backend::refresh;
-use crate::backend::scale::output_scale;
+use crate::backend::scale::automatic_scale;
 use crate::cursor::Cursors;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
@@ -118,7 +118,7 @@ impl Drm {
         let mode = *modes.get(preferred).ok_or("connector has no mode")?;
         let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
         let output_mode = Mode::from(mode);
-        let scale = output_scale((width_mm as i32, height_mm as i32).into(), output_mode.size);
+        let scale = automatic_scale((width_mm as i32, height_mm as i32).into(), output_mode.size);
         tracing::info!(
             connector = ?connector.interface(),
             id = connector.interface_id(),

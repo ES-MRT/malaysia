@@ -70,8 +70,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   ends. It starts the wallpaper only when `MALAYSIA_WALLPAPER` names a file,
   since there is no wallpaper store. It takes localed's layout but not its
   variant or options, and the compositor logs to a file, not the journal.
-- The scale follows mutter's rule and cannot be set by hand. A display that
-  reports a wrong size gets a wrong scale; one that reports none gets 1.
+- The scale follows mutter's rule (the closest scale that divides the mode to
+  135 dpi under 20 inches, 110 above) with KWin's floor: a display that wants
+  less than 1.2 gets 1, so a 14-inch 1080p panel stays at 1 as GNOME showed
+  it. It cannot be set by hand. A display that reports a wrong size gets a
+  wrong scale; one that reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).
 - A client without `wp_fractional_scale_v1` (GTK 3) draws at the next whole
