@@ -10,11 +10,11 @@ license = "MIT"
 [workspace.dependencies]
 smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false }
-ctdesign = { git = "https://github.com/HBlanqueto/barrierkit", rev = "9dab28e2d75c081b20041bad8eeeaf85be2d650f", default-features = false }
-ctappearance = { git = "https://github.com/HBlanqueto/barrierkit", rev = "9dab28e2d75c081b20041bad8eeeaf85be2d650f", default-features = false }
-bk = { git = "https://github.com/HBlanqueto/barrierkit", rev = "9dab28e2d75c081b20041bad8eeeaf85be2d650f", default-features = false, features = ["a11y", "shell"] }
-simple = { git = "https://github.com/HBlanqueto/barrierkit", rev = "9dab28e2d75c081b20041bad8eeeaf85be2d650f", default-features = false, features = ["pdf"] }
-limitless = { git = "https://github.com/HBlanqueto/barrierkit", rev = "9dab28e2d75c081b20041bad8eeeaf85be2d650f", default-features = false, features = ["client", "server"] }
+ctdesign = { git = "https://github.com/HBlanqueto/barrierkit", rev = "081179905665c5b80ec3db6c4aea7aa5d06b3406", default-features = false }
+ctappearance = { git = "https://github.com/HBlanqueto/barrierkit", rev = "081179905665c5b80ec3db6c4aea7aa5d06b3406", default-features = false }
+bk = { git = "https://github.com/HBlanqueto/barrierkit", rev = "081179905665c5b80ec3db6c4aea7aa5d06b3406", default-features = false, features = ["a11y", "shell"] }
+simple = { git = "https://github.com/HBlanqueto/barrierkit", rev = "081179905665c5b80ec3db6c4aea7aa5d06b3406", default-features = false, features = ["pdf"] }
+limitless = { git = "https://github.com/HBlanqueto/barrierkit", rev = "081179905665c5b80ec3db6c4aea7aa5d06b3406", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }
 cursetools = { path = "crates/cursetools" }

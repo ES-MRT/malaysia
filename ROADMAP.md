@@ -61,7 +61,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   failed light) is tried again on each probe, but a changed mode list on a lit
   display is ignored. Unplugging the last display leaves the compositor retrying to draw
   on every refresh. Only one GPU is driven. The lock screen covers only the main display,
-  and the others show the plain background while locked.
+  and the others show their wallpaper while locked.
 - Closed-display mode does not ask for an external keyboard and mouse, as
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
@@ -110,7 +110,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the plain background. Every PAM prompt is answered with the password, so a
   second factor is not asked. Nested, logind is not watched. Locking before
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
-  closing a laptop's lid has not been tried.
+  closing a laptop's lid has not been tried. The lock and unlock fades were
+  seen only nested, the unlock with a test lock client, not on DRM.
 - The display sleep and the idle lock have one time each, not macOS's battery
   and power adapter pair, and no screen saver or dimming comes first. An idle
   inhibitor counts while its surface lives, even hidden or on another

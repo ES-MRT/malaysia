@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::process::{Child, Command};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -21,9 +22,34 @@ use crate::clamshell::UNDOCKED_GRACE;
 use crate::logind::{Logind, Request};
 use crate::protocols::sibling::INSTALL_DIR;
 use crate::security::unsandboxed;
+use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 
 const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
+const FADE: Duration = Duration::from_millis(ctdesign::LOCK_FADE_MS);
+const SETTLE: Duration = Duration::from_millis(ctdesign::LOCK_SETTLE_MS);
+const BASE_FADE: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
+
+#[derive(Clone, Copy, Default)]
+struct Fade {
+    since: Duration,
+    length: Duration,
+}
+
+impl Fade {
+    fn done(self, now: Duration) -> bool {
+        now.saturating_sub(self.since) >= self.length
+    }
+
+    fn eased(self, now: Duration) -> f32 {
+        match self.done(now) {
+            true => 1.0,
+            false => ctdesign::ease_in_out(
+                now.saturating_sub(self.since).as_secs_f32() / self.length.as_secs_f32(),
+            ),
+        }
+    }
+}
 
 enum Phase {
     Unlocked,
@@ -41,6 +67,9 @@ pub struct Lock {
     client: Option<Child>,
     pub logind: Option<Logind>,
     before_sleep: Vec<mpsc::Sender<()>>,
+    cover: Fade,
+    settle: Duration,
+    uncover: Option<Fade>,
 }
 
 impl Lock {
@@ -54,7 +83,26 @@ impl Lock {
             client: None,
             logind: None,
             before_sleep: Vec::new(),
+            cover: Fade::default(),
+            settle: Duration::ZERO,
+            uncover: None,
         }
+    }
+
+    pub fn cover(&self, now: Duration) -> Option<f32> {
+        match self.locked() {
+            true => Some(self.cover.eased(now)),
+            false => self.uncover.map(|fade| 1.0 - fade.eased(now)),
+        }
+    }
+
+    pub fn covering(&self, now: Duration) -> Option<Option<&WlSurface>> {
+        (self.locked() && self.cover.done(now))
+            .then(|| self.surface().filter(|_| self.settled(now)))
+    }
+
+    fn settled(&self, now: Duration) -> bool {
+        now.saturating_sub(self.cover.since) >= self.cover.length + self.settle
     }
 
     pub fn locked(&self) -> bool {
@@ -99,6 +147,7 @@ impl State {
             self.lock.start_client();
         }
         if matches!(self.lock.phase, Phase::Unlocked) {
+            self.start_cover();
             self.lock.phase = Phase::Starting;
             self.hold_seat_for_lock();
             self.watch_lock_client();
@@ -144,6 +193,28 @@ impl State {
                 logind.set_locked_hint(true);
             }
         }
+    }
+
+    pub fn advance_lock_cover(&mut self, now: Duration) {
+        if self.lock.uncover.is_some_and(|fade| fade.done(now)) {
+            self.lock.uncover = None;
+        }
+        self.needs_redraw |=
+            self.lock.uncover.is_some() || (self.lock.locked() && !self.lock.settled(now));
+    }
+
+    fn start_cover(&mut self) {
+        let at_once = !self.lock.before_sleep.is_empty() || self.display_asleep();
+        let (fade, settle) = match (at_once, REDUCED_MOTION.load(Ordering::Relaxed)) {
+            (true, _) => (Duration::ZERO, Duration::ZERO),
+            (false, true) => (BASE_FADE, Duration::ZERO),
+            (false, false) => (FADE, SETTLE),
+        };
+        self.lock.cover = Fade {
+            since: self.start_time.elapsed(),
+            length: fade,
+        };
+        self.lock.settle = settle;
     }
 
     pub fn lock_surface_under(&self) -> Option<(WlSurface, Point<f64, Logical>)> {
@@ -230,6 +301,9 @@ impl SessionLockHandler for State {
             return;
         }
         let watched = matches!(self.lock.phase, Phase::Starting);
+        if matches!(self.lock.phase, Phase::Unlocked) {
+            self.start_cover();
+        }
         self.lock.phase = Phase::Locking(confirmation);
         self.hold_seat_for_lock();
         if !watched {
@@ -243,6 +317,10 @@ impl SessionLockHandler for State {
     fn unlock(&mut self) {
         tracing::info!("session unlocked");
         self.lock.phase = Phase::Unlocked;
+        self.lock.uncover = Some(Fade {
+            since: self.start_time.elapsed(),
+            length: BASE_FADE,
+        });
         if let Some(logind) = &self.lock.logind {
             logind.set_locked_hint(false);
         }
@@ -267,5 +345,26 @@ impl SessionLockHandler for State {
         let pointer = self.seat.get_pointer().unwrap();
         self.move_pointer(pointer.current_location(), InputTime::now());
         self.needs_redraw = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fade_without_length_covers_at_once_and_one_with_length_eases_to_full() {
+        let at_once = Fade {
+            since: Duration::from_secs(1),
+            length: Duration::ZERO,
+        };
+        assert_eq!(at_once.eased(Duration::from_secs(1)), 1.0);
+        let fade = Fade {
+            since: Duration::ZERO,
+            length: Duration::from_secs(1),
+        };
+        assert_eq!(fade.eased(Duration::ZERO), 0.0);
+        assert_eq!(fade.eased(Duration::from_millis(500)), 0.5);
+        assert_eq!(fade.eased(Duration::from_secs(1)), 1.0);
     }
 }

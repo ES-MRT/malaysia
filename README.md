@@ -305,11 +305,15 @@ full name and a password field at the bottom. It locks through
 `ext-session-lock-v1` and checks the password with PAM (the `malaysia-lock`
 service) for the user of its uid.
 
-Locking fails closed: the compositor blanks the screen and holds input at
-once, before the lock client draws, and starts `malaysia-shell lock` again
-every second until a lock client holds the lock. While locked, popup grabs
-end, no key reaches an app, Ctrl+Alt+Backspace does not quit (only the VT
-switch works), and color picks and portal screenshots are refused.
+Locking fails closed: the compositor holds input at once, before the lock
+client draws, and starts `malaysia-shell lock` again every second until a
+lock client holds the lock. The wallpaper fades in over the desktop for
+`LOCK_FADE_MS` (over `DURATION_BASE` with Reduce Motion, at once when locking
+before sleep); from the first frame it fully covers, the desktop is no longer
+drawn and the lock client hears that the session is locked, and
+`LOCK_SETTLE_MS` later the lock screen shows over it. Unlocking fades the
+wallpaper out over `DURATION_BASE`. While locked, popup grabs end, no key
+reaches an app, Ctrl+Alt+Backspace does not quit (only the VT switch works), and color picks and portal screenshots are refused.
 
 Directly on DRM the compositor answers logind's `Lock` and `Unlock` for its
 session (`loginctl lock-session`, the menu bar's Lock Screen), keeps the

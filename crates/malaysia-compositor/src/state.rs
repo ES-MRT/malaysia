@@ -112,6 +112,7 @@ pub struct Row<'a> {
     pub windows_shown: f32,
     pub pick: Option<&'a mut Pick>,
     pub lock: Option<Option<&'a WlSurface>>,
+    pub cover: Option<f32>,
     pub primary: bool,
 }
 
@@ -162,8 +163,8 @@ pub fn elements(
     output: &Output,
     frame: &mut Vec<Element>,
 ) {
+    let scale = output.current_scale().fractional_scale();
     if let Some(lock) = row.lock {
-        let scale = output.current_scale().fractional_scale();
         frame.extend(
             lock.filter(|_| row.primary)
                 .into_iter()
@@ -178,7 +179,11 @@ pub fn elements(
                     )
                 }),
         );
+        push_wallpapers(renderer, row.layers, 0, 1.0, scale, frame);
         return;
+    }
+    if let Some(cover) = row.cover {
+        push_wallpapers(renderer, row.layers, 0, cover, scale, frame);
     }
     if !row.primary {
         return secondary_elements(renderer, effects, row, output, frame);
@@ -204,7 +209,6 @@ pub fn elements(
     let position = slide.map_or(current as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
-    let scale = output.current_scale().fractional_scale();
     frame.extend(closing.iter().map(|closing| closing.element(scale, now)));
     let width = output.current_mode().map_or(0, |mode| mode.size.w);
     let height = output.current_mode().map_or(0, |mode| mode.size.h);
@@ -383,16 +387,7 @@ pub fn elements(
         {
             continue;
         }
-        for (surface, geometry) in wallpapers(layers) {
-            frame.extend(render_elements_from_surface_tree::<_, Element>(
-                renderer,
-                surface,
-                geometry.loc.to_physical_precise_round(scale) + Point::from((strip_x, 0)),
-                scale,
-                1.0,
-                Kind::Unspecified,
-            ));
-        }
+        push_wallpapers(renderer, layers, strip_x, 1.0, scale, frame);
     }
     if let Some(vacated) = vacated
         && expansion.progress.value <= 0.0
@@ -411,6 +406,26 @@ pub fn elements(
     }
     if let Some(pick) = pick {
         pick.push_loupe(renderer, effects, pointer, output, frame);
+    }
+}
+
+fn push_wallpapers(
+    renderer: &mut GlesRenderer,
+    layers: &LayerMap,
+    x: i32,
+    alpha: f32,
+    scale: f64,
+    frame: &mut Vec<Element>,
+) {
+    for (surface, geometry) in wallpapers(layers) {
+        frame.extend(render_elements_from_surface_tree::<_, Element>(
+            renderer,
+            surface,
+            geometry.loc.to_physical_precise_round(scale) + Point::from((x, 0)),
+            scale,
+            alpha,
+            Kind::Unspecified,
+        ));
     }
 }
 
@@ -701,6 +716,7 @@ impl State {
             self.advance_panels(now);
             self.advance_closing(now);
             self.advance_theme_fade(now);
+            self.advance_lock_cover(now);
             self.needs_redraw |= now < self.popups_fading_until;
             self.advance_lights(now);
             self.advance_minimized(now);
@@ -785,7 +801,7 @@ impl State {
         self.needs_redraw |= effects.regions_fading.take() | effects.probing.take();
         self.render_captures(&output, cursor_elements);
         self.frame_elements.clear();
-        if rendered && primary {
+        if rendered && primary && self.lock.covering(now).is_some() {
             self.confirm_lock();
         }
         match (&self.backend, rendered) {
@@ -839,7 +855,8 @@ impl State {
             now,
             windows_shown: self.edit_space.windows_shown(),
             pick: self.pick.as_mut().filter(|_| primary),
-            lock: self.lock.locked().then(|| self.lock.surface()),
+            lock: self.lock.covering(now),
+            cover: self.lock.cover(now),
             primary,
         };
         let (renderer, effects) = self.backend.renderer_and_effects();
