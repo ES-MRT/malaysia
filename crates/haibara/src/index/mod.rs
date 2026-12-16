@@ -617,7 +617,12 @@ impl Index {
         }
     }
 
-    pub fn hits(&self, prepared: &Prepared, scope: Option<&Path>) -> (Vec<Hit>, bool) {
+    pub fn hits(
+        &self,
+        prepared: &Prepared,
+        scope: Option<&Path>,
+        limit: usize,
+    ) -> (Vec<Hit>, bool) {
         let roots: Vec<Arc<Root>> = read(&self.roots)
             .iter()
             .filter(|root| !root.gone.load(Ordering::Relaxed))
@@ -643,7 +648,12 @@ impl Index {
             let Some(scope) = scope else { continue };
             let matched = prepared.matched(&read(&root.words));
             let ids = volume.find(prepared, &root.path, scope, SEARCH_THREADS, &matched);
-            hits.extend(ids.into_iter().map(|id| volume.hit(&root.path, id)));
+            let room = limit.saturating_sub(hits.len());
+            hits.extend(
+                ids.into_iter()
+                    .take(room)
+                    .map(|id| volume.hit(&root.path, id)),
+            );
         }
         (hits, complete)
     }
@@ -1505,7 +1515,7 @@ pub fn locate(arguments: &[String]) {
             true
         }
         false => {
-            let (hits, complete) = index.hits(&prepared, query.scope.as_deref());
+            let (hits, complete) = index.hits(&prepared, query.scope.as_deref(), usize::MAX);
             count = hits.len();
             for hit in hits {
                 let _ = writeln!(out, "{}", hit.path.display());
@@ -1579,7 +1589,11 @@ mod tests {
     }
 
     fn hits(index: &Index, query: &Query) -> (Vec<Hit>, bool) {
-        index.hits(&Prepared::new(query).unwrap(), query.scope.as_deref())
+        index.hits(
+            &Prepared::new(query).unwrap(),
+            query.scope.as_deref(),
+            usize::MAX,
+        )
     }
 
     fn names(index: &Index, query: Query) -> Vec<String> {

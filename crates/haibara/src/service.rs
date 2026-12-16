@@ -462,12 +462,9 @@ async fn refresh(connection: &Connection, index: &Index, queries: &Queries, path
         .await;
         return;
     }
-    let (mut hits, complete) = index.hits(&query, scope.as_deref());
+    let (mut hits, complete) = index.hits(&query, scope.as_deref(), MAX_ROWS + 1);
     let complete = complete && hits.len() <= MAX_ROWS;
-    if hits.len() > MAX_ROWS {
-        hits.select_nth_unstable_by(MAX_ROWS, |one, other| one.path.cmp(&other.path));
-        hits.truncate(MAX_ROWS);
-    }
+    hits.truncate(MAX_ROWS);
     let rows: HashMap<Vec<u8>, Found> = hits
         .into_iter()
         .map(|hit| {
