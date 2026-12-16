@@ -34,7 +34,7 @@ mod xwayland;
 
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::server::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
@@ -321,6 +321,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dnd_icon: None,
         frame_elements: Vec::new(),
         closing: Vec::new(),
+        popups_fading_until: Duration::ZERO,
         wallpaper_sample: None,
         wallpaper_reading: Default::default(),
         wallpaper_changed: false,

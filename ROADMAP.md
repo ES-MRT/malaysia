@@ -357,6 +357,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   BarrierKit menu's fade-out (200 ms) and choice blink (205 ms) were seen in
   the box at 1x in dark, and in light with Reduce Transparency, on coarse
   frames.
+- A menu its app destroys fades out (250 ms, eased) from a picture taken when
+  its `xdg_popup` goes, at the parent's current place; one its app had faded
+  to nothing is not pictured. Seen nested with a GTK 4 menu (Nautilus) and a
+  BarrierKit app menu; not seen: Qt, foot, a popup unmapped before it is
+  destroyed (it just vanishes), a layer-shell popup, Reduce Motion, scale
+  above 1, the glass panel's blur in the picture.
 - A drag from inside a menu is refused by Smithay (the grab has another
   serial).
 

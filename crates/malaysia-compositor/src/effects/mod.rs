@@ -240,7 +240,18 @@ struct Cut {
 
 struct SpotlightFade(Cell<(f32, bool)>);
 
-type ShownPopup = (PopupKind, Point<i32, Logical>, Option<Instant>);
+struct DestroyedPopup {
+    texture: TextureBuffer<GlesTexture>,
+    drawn: Point<i32, Physical>,
+    geometry_loc: Point<i32, Logical>,
+}
+
+type ShownPopup = (
+    PopupKind,
+    Point<i32, Logical>,
+    Option<Instant>,
+    Option<DestroyedPopup>,
+);
 
 struct ShownPopups(Rc<RefCell<Vec<ShownPopup>>>);
 
@@ -251,24 +262,28 @@ const DISMISSED_POPUP_FADE: Duration = Duration::from_millis(
         + ctdesign::GLASS_MENU_CHOICE_CLOSE_DELAY_MS) as u64,
 );
 
+pub const DESTROYED_POPUP_FADE: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
+
 fn kept_while_fading(
     shown: &mut Vec<ShownPopup>,
     live: impl Iterator<Item = (PopupKind, Point<i32, Logical>)>,
     now: Instant,
 ) {
-    for (_, _, dismissed) in shown.iter_mut() {
+    for (_, _, dismissed, _) in shown.iter_mut() {
         dismissed.get_or_insert(now);
     }
     for (popup, offset) in live {
         match shown.iter_mut().find(|(kept, ..)| *kept == popup) {
-            Some(kept) => *kept = (popup, offset, None),
-            None => shown.push((popup, offset, None)),
+            Some(kept) => *kept = (popup, offset, None, None),
+            None => shown.push((popup, offset, None, None)),
         }
     }
-    shown.retain(|(popup, _, dismissed)| {
-        popup.alive()
-            && dismissed
-                .is_none_or(|dismissed| now.duration_since(dismissed) < DISMISSED_POPUP_FADE)
+    shown.retain(|(popup, _, dismissed, destroyed)| {
+        let (kept, fade) = match destroyed {
+            Some(_) => (true, DESTROYED_POPUP_FADE),
+            None => (popup.alive(), DISMISSED_POPUP_FADE),
+        };
+        kept && dismissed.is_none_or(|dismissed| now.duration_since(dismissed) < fade)
     });
 }
 
@@ -943,12 +958,32 @@ impl Effects {
                 .clone()
         });
         let mut shown = shown.borrow_mut();
-        kept_while_fading(
-            &mut shown,
-            PopupManager::popups_for_surface(surface),
-            Instant::now(),
-        );
-        for (popup, popup_offset, _) in shown.iter() {
+        let now = Instant::now();
+        kept_while_fading(&mut shown, PopupManager::popups_for_surface(surface), now);
+        for (popup, popup_offset, dismissed, destroyed) in shown.iter() {
+            if let (Some(destroyed), Some(dismissed)) = (destroyed, dismissed) {
+                let at = location
+                    + (geometry_loc + *popup_offset - destroyed.geometry_loc)
+                        .to_physical_precise_round(scale)
+                    + destroyed.drawn;
+                let faded = ctdesign::ease_in_out(
+                    (now.duration_since(*dismissed).as_secs_f32()
+                        / DESTROYED_POPUP_FADE.as_secs_f32())
+                    .min(1.0),
+                );
+                let texture = TextureRenderElement::from_texture_buffer(
+                    at.to_f64(),
+                    &destroyed.texture,
+                    Some(base.opacity * (1.0 - faded)),
+                    None,
+                    None,
+                    Kind::Unspecified,
+                );
+                frame.push(Element::Closing(RescaleRenderElement::from_element(
+                    texture, at, 1.0,
+                )));
+                continue;
+            }
             let (popup, popup_offset) = (popup.clone(), *popup_offset);
             let offset = (geometry_loc + popup_offset - popup.geometry().loc)
                 .to_physical_precise_round(scale);
@@ -976,36 +1011,105 @@ impl Effects {
                 arrow: arrow.map(|arrow| (geometry, arrow)),
                 wallpaper: None,
             };
-            let (lines, shadow) = self
-                .popup_frame(&popup, geometry, location + offset, &cut, scale)
-                .unzip();
-            frame.extend(lines.map(Element::Lines));
-            self.push_knobs(
-                popup.wl_surface(),
-                location + offset,
-                placed(geometry, location + offset, location + offset, scale, 1.0),
-                &cut,
-                scale,
-                frame,
-            );
-            self.push_tree(
-                renderer,
-                popup.wl_surface(),
-                location + offset,
-                &cut,
-                scale,
-                frame,
-            );
-            self.push_panel_blur(
-                popup.wl_surface(),
-                geometry,
-                location + offset,
-                &cut,
-                scale,
-                frame,
-            );
-            frame.extend(shadow.map(Element::Shadow));
+            self.push_popup(renderer, &popup, location + offset, &cut, scale, frame);
         }
+    }
+
+    fn push_popup(
+        &self,
+        renderer: &mut GlesRenderer,
+        popup: &PopupKind,
+        at: Point<i32, Physical>,
+        cut: &Cut,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let geometry = window_geometry(popup);
+        let (lines, shadow) = self.popup_frame(popup, geometry, at, cut, scale).unzip();
+        frame.extend(lines.map(Element::Lines));
+        self.push_knobs(
+            popup.wl_surface(),
+            at,
+            placed(geometry, at, at, scale, 1.0),
+            cut,
+            scale,
+            frame,
+        );
+        self.push_tree(renderer, popup.wl_surface(), at, cut, scale, frame);
+        self.push_panel_blur(popup.wl_surface(), geometry, at, cut, scale, frame);
+        frame.extend(shadow.map(Element::Shadow));
+    }
+
+    pub fn keep_destroyed_popup(
+        &self,
+        renderer: &mut GlesRenderer,
+        root: &WlSurface,
+        popup: &PopupKind,
+        scale: f64,
+    ) -> bool {
+        let Some(shown) = with_states(root, |states| {
+            states
+                .data_map
+                .get::<ShownPopups>()
+                .map(|shown| shown.0.clone())
+        }) else {
+            return false;
+        };
+        let mut shown = shown.borrow_mut();
+        let Some(entry) = shown.iter_mut().find(|(kept, ..)| kept == popup) else {
+            return false;
+        };
+        let opacity = with_states(popup.wl_surface(), |states| {
+            effects::committed(states).opacity.unwrap_or(1.0)
+        });
+        let popover =
+            matches!(popup, PopupKind::Xdg(xdg) if window_style::arrow_tip(xdg).is_some());
+        if opacity <= 0.0 || popover {
+            return false;
+        }
+        let cut = Cut {
+            window: None,
+            expansion: 1.0,
+            grown_from: None,
+            opacity,
+            blurred: false,
+            main: true,
+            commit: self.style,
+            arrow: None,
+            wallpaper: None,
+        };
+        let mut elements = Vec::new();
+        self.push_popup(
+            renderer,
+            popup,
+            Point::default(),
+            &cut,
+            scale,
+            &mut elements,
+        );
+        let Some(drawn) = elements
+            .iter()
+            .map(|element| element.geometry(scale.into()))
+            .reduce(Rectangle::merge)
+            .filter(|drawn| !drawn.is_empty())
+        else {
+            return false;
+        };
+        elements.clear();
+        let at = drawn.loc.upscale(-1);
+        self.push_popup(renderer, popup, at, &cut, scale, &mut elements);
+        let Ok(texture) = closing::snapshot(renderer, &elements, drawn.size, scale)
+            .inspect_err(|error| tracing::warn!(%error, "popup snapshot failed"))
+        else {
+            return false;
+        };
+        entry.2 = Some(Instant::now());
+        entry.3 = Some(DestroyedPopup {
+            texture: TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None),
+            drawn: drawn.loc,
+            geometry_loc: popup.geometry().loc,
+        });
+        true
     }
 
     fn push_panel_blur(

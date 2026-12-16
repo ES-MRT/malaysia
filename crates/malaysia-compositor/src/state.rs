@@ -634,6 +634,7 @@ pub struct State {
     pub dnd_icon: Option<DndIcon>,
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
+    pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,
     pub hidden: Vec<Hidden>,
     pub minimize_effect: MinimizeEffect,
@@ -682,6 +683,7 @@ impl State {
             self.advance_popovers(now);
             self.advance_panels(now);
             self.advance_closing(now);
+            self.needs_redraw |= now < self.popups_fading_until;
             self.advance_lights(now);
             self.advance_minimized(now);
             self.advance_shake(now);

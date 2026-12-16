@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -55,8 +56,10 @@ use smithay::wayland::xdg_activation::{
 };
 
 use crate::displays::output_geometry;
+use crate::effects::DESTROYED_POPUP_FADE;
 use crate::protocols::window_style;
 use crate::screenshot::{PNG, Picture, send_png};
+use crate::spring::REDUCED_MOTION;
 use crate::state::{Backend, ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{attached, main_window, system_window};
@@ -360,6 +363,16 @@ impl XdgShellHandler for State {
     }
 
     fn popup_destroyed(&mut self, surface: PopupSurface) {
+        let popup = PopupKind::Xdg(surface.clone());
+        if !REDUCED_MOTION.load(Ordering::Relaxed)
+            && let Ok(root) = find_popup_root_surface(&popup)
+        {
+            let scale = self.output.current_scale().fractional_scale();
+            let (renderer, effects) = self.backend.renderer_and_effects();
+            if effects.keep_destroyed_popup(renderer, &root, &popup, scale) {
+                self.popups_fading_until = self.start_time.elapsed() + DESTROYED_POPUP_FADE;
+            }
+        }
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.current_focus().as_ref() == Some(surface.wl_surface())
             && let Some(parent) = surface.get_parent_surface()
