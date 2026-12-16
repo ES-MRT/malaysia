@@ -867,10 +867,9 @@ impl Effects {
                     }));
                     continue;
                 }
-                if !self.transparency_reduced {
-                    let Some(program) = &self.glass else {
-                        return;
-                    };
+                if !self.transparency_reduced
+                    && let Some(program) = &self.glass
+                {
                     let outset = blur::glass::outset(scale);
                     let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;

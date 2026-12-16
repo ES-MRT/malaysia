@@ -147,6 +147,7 @@ impl Winit {
         drop(framebuffer);
         let mut feedback = scanout(&result.states);
         let Some(damage) = result.damage else {
+            feedback.discarded();
             return Ok((false, None));
         };
         self.backend.submit(Some(damage))?;

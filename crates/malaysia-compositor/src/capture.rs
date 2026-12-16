@@ -165,15 +165,19 @@ impl Capture {
     }
 }
 
-fn copy_into_shm(frame: &Frame, pixels: &[u8]) -> Result<(), Box<dyn Error>> {
+fn copy_into_shm(frame: &Frame, pixels: &[u8], mapping_width: usize) -> Result<(), Box<dyn Error>> {
     with_buffer_contents_mut(&frame.buffer(), |pool, length, data| {
         let pool = unsafe { std::slice::from_raw_parts_mut(pool, length) };
         let row_bytes = data.width as usize * 4;
+        let source_row_bytes = mapping_width * 4;
         pool[data.offset as usize..]
             .chunks_mut(data.stride as usize)
-            .zip(pixels.chunks_exact(row_bytes))
+            .zip(pixels.chunks_exact(source_row_bytes))
             .take(data.height as usize)
-            .for_each(|(row, line)| row[..row_bytes].copy_from_slice(line));
+            .for_each(|(row, line)| {
+                let copied = row_bytes.min(source_row_bytes);
+                row[..copied].copy_from_slice(&line[..copied])
+            });
     })?;
     Ok(())
 }
@@ -236,7 +240,7 @@ impl State {
                     frame,
                     damage,
                     presented,
-                } => match copy_into_shm(&frame, pixels) {
+                } => match copy_into_shm(&frame, pixels, mapping.size().w as usize) {
                     Ok(()) => frame.success(Transform::Normal, damage, presented),
                     Err(error) => tracing::warn!(%error, "a screen capture could not be copied"),
                 },

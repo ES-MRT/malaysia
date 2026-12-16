@@ -97,7 +97,15 @@ impl State {
             layer.with_surfaces(prefer_scale);
         }
         drop(layers);
-        for window in self.desktops.iter().flat_map(Space::elements) {
+        let unmapped = self.minimized.iter().map(|minimized| &minimized.window);
+        let unmapped = unmapped.chain(self.hidden.iter().map(|hidden| &hidden.window));
+        let unmapped = unmapped.chain(self.hidden_panels.iter().map(|(window, ..)| window));
+        for window in self
+            .desktops
+            .iter()
+            .flat_map(Space::elements)
+            .chain(unmapped)
+        {
             window.with_surfaces(prefer_scale);
         }
         self.fit_to_work_area();

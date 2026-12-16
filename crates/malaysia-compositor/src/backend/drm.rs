@@ -399,8 +399,9 @@ impl Drm {
             ctdesign::DESKTOP_BACKGROUND.premultiplied(),
             FrameFlags::DEFAULT,
         )?;
-        let feedback = scanout(&result.states);
+        let mut feedback = scanout(&result.states);
         if result.is_empty {
+            feedback.discarded();
             return Ok((false, None));
         }
         let fence = match &result.primary_element {
