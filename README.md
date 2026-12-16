@@ -504,7 +504,11 @@ A monitor is known by its EDID's vendor, name and serial
 (`AUS VG27WQ3B T6LMTF141794`), so its scale and refresh rate follow it to any
 port; one without a serial adds its connector (`BOE 0x0a2b @eDP-1`), and one
 without an EDID is its connector (`DP-1`, nested `winit` and `unseen`).
-Settings stores the scale and refresh rate under that name. A setup is its
+Settings stores the scale, the mode and the refresh rate under that name.
+Settings › Displays › Resolution is a row of up to five thumbnails from
+Larger Text to More Space with the default among them; Show all resolutions
+lists every scale and the display's modes, and the chosen mode's size sets
+the scales and refresh rates offered. A setup is its
 monitors' names, sorted and joined by `+`; a `[layout."<setup>"]` table in
 `displays.domain` places those monitors and picks the main one, as GNOME's
 `monitors.xml` keeps one configuration per set of monitors. The main display

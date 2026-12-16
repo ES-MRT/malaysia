@@ -18,6 +18,26 @@ pub fn native_rates(modes: &[Mode], preferred: usize) -> Vec<u32> {
     rates
 }
 
+pub fn sizes(modes: &[Mode]) -> Vec<(i32, i32)> {
+    let mut sizes: Vec<(i32, i32)> = modes
+        .iter()
+        .map(|mode| (mode.size.w, mode.size.h))
+        .collect();
+    sizes.sort_unstable_by_key(|&(width, height)| std::cmp::Reverse((width * height, width)));
+    sizes.dedup();
+    sizes
+}
+
+pub fn base(modes: &[Mode], preferred: usize, wanted: Option<(i32, i32)>) -> usize {
+    wanted
+        .and_then(|wanted| {
+            modes
+                .iter()
+                .position(|mode| (mode.size.w, mode.size.h) == wanted)
+        })
+        .unwrap_or(preferred)
+}
+
 pub fn choose(
     modes: &[Mode],
     preferred: usize,
@@ -77,6 +97,17 @@ mod tests {
             mode(1920, 1080, 60000),
             mode(3840, 2160, 30000),
         ]
+    }
+
+    #[test]
+    fn each_resolution_is_offered_once_largest_first_and_a_stored_one_picks_its_modes() {
+        assert_eq!(
+            sizes(&connector()),
+            [(3840, 2160), (2560, 1440), (1920, 1080)]
+        );
+        assert_eq!(base(&connector(), 1, Some((1920, 1080))), 2);
+        assert_eq!(base(&connector(), 1, Some((800, 600))), 1);
+        assert_eq!(choose(&connector(), 2, None, false), (2, false));
     }
 
     #[test]

@@ -245,6 +245,11 @@ impl Drm {
         removed.extend(off.into_iter().map(|monitor| monitor.output));
         self.monitors
             .sort_by_key(|monitor| (!monitor.built_in, monitor.output.name()));
+        self.publish_offers();
+        Ok((added, removed))
+    }
+
+    pub fn publish_offers(&self) {
         let offers = self
             .monitors
             .iter()
@@ -253,7 +258,6 @@ impl Drm {
         if let Err(error) = malaysia_config::publish_offers(&offers) {
             tracing::warn!(%error, "refresh offer not published");
         }
-        Ok((added, removed))
     }
 
     pub fn has_external(&self) -> bool {
@@ -343,6 +347,7 @@ impl Drm {
             height: output_mode.size.h,
             scales: supported_scales(output_mode.size),
             automatic_scale: scale,
+            sizes: refresh::sizes(&output_modes),
             identity: identity(&output),
             ..Offer::default()
         };
@@ -513,8 +518,15 @@ impl Drm {
 
 impl Monitor {
     fn apply_refresh(&mut self) -> Option<bool> {
-        let wanted = Displays::load().refresh_of(&self.offer.identity, &self.output.name());
-        let chosen = refresh::choose(&self.modes, self.preferred, wanted, self.offer.variable);
+        let displays = Displays::load();
+        let (identity, connector) = (&self.offer.identity, self.output.name());
+        let base = refresh::base(
+            &self.modes,
+            self.preferred,
+            displays.mode_of(identity, &connector),
+        );
+        let wanted = displays.refresh_of(identity, &connector);
+        let chosen = refresh::choose(&self.modes, base, wanted, self.offer.variable);
         if chosen == self.chosen {
             return None;
         }
@@ -528,6 +540,11 @@ impl Monitor {
             tracing::warn!(%error, "adaptive sync refused");
         }
         self.chosen = chosen;
+        self.offer.rates = refresh::native_rates(&self.modes, base);
+        (self.offer.width, self.offer.height) = (mode.size.w, mode.size.h);
+        self.offer.scales = supported_scales(mode.size);
+        self.offer.automatic_scale =
+            automatic_scale(self.output.physical_properties().size, mode.size);
         let variable = self.compositor.vrr_enabled();
         self.output
             .change_current_state(Some(mode), None, None, None);

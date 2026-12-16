@@ -86,8 +86,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   on the Dock's display. A shell surface that asked for no display moves to
   the main display when its display is unplugged; one that asked for that
   display is closed.
-- A display runs at its preferred mode; there is no mode choice (Settings ›
-  Displays › Resolution sets the scale). Adaptive sync is on for the whole
+- A mode other than the preferred one, chosen under Show all resolutions,
+  is tried only nested so far, where the display has one mode. Adaptive sync is on for the whole
   desktop, not only full screen as KWin's default, and its range comes only
   from an EDID range-limits descriptor. Rates read with a point (59.94), not
   the locale's comma. `wp_fifo` and `wp_commit_timing` are not served.
@@ -126,8 +126,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   niri starts it, and is started again when it ends unless it lived less
   than 5 seconds. X11 apps are checked only with `xeyes` nested and
   `xdpyinfo` in the session check.
-- Settings › Displays › Resolution is a pop-up, not macOS's row of
-  thumbnails. A display that reports a wrong size gets a wrong scale; one that
+- Settings › Displays › Resolution's thumbnails draw a window that grows
+  with the scale, not macOS's pictures of the desktop. A display that reports a wrong size gets a wrong scale; one that
   reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).

@@ -77,12 +77,23 @@ impl State {
         let Backend::Drm(drm) = &mut self.backend else {
             return;
         };
+        let mut changed = Vec::new();
         for frames in &mut self.frames {
             if let Some(variable) = drm.apply_refresh(&frames.output) {
                 frames.retune(variable);
-                self.needs_redraw = true;
+                changed.push(frames.output.clone());
             }
         }
+        if changed.is_empty() {
+            return;
+        }
+        drm.publish_offers();
+        for output in changed {
+            let scale = self.chosen_scale(&output);
+            self.rescale(&output, scale);
+        }
+        self.publish_places();
+        self.needs_redraw = true;
     }
 
     pub fn apply_scale(&mut self) {

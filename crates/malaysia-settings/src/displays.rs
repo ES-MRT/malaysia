@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
+use bk::choices::ChoiceCards;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
+use ctdesign::SETTINGS;
 use malaysia_config::{Displays, Offer, RefreshRate, offers};
 
 use crate::arrange::{DisplayStrip, Screen};
@@ -9,6 +11,7 @@ use crate::controls::{BLUE, unavailable};
 use crate::localize::tr;
 
 const MILLIHERTZ: u32 = 1000;
+const THUMBNAILS: usize = 5;
 
 pub fn pane() -> Pane {
     let stored = Displays::load();
@@ -29,14 +32,30 @@ pub fn pane() -> Pane {
                     .scale_of(&offer.identity, display)
                     .unwrap_or(offer.automatic_scale);
                 let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
+                let size = stored
+                    .mode_of(&offer.identity, display)
+                    .unwrap_or((offer.width, offer.height));
                 form.section(
                     Section::titled(display.clone())
-                        .row(Row::new(tr!("display-scale")).control(ScaleChoice {
-                            display: offer.identity.clone(),
-                            labels: scale_labels(offer, &scales),
-                            chosen: closest_position(&scales, scale),
-                            scales,
-                        }))
+                        .row(
+                            Row::new(tr!("display-scale"))
+                                .stacked()
+                                .control(Resolution {
+                                    display: offer.identity.clone(),
+                                    labels: scale_labels(offer, &scales),
+                                    captions: scale_captions(offer, &scales),
+                                    chosen: closest_position(&scales, scale),
+                                    automatic: closest_position(&scales, offer.automatic_scale),
+                                    aspect: offer.width as f32 / offer.height.max(1) as f32,
+                                    scales,
+                                    sizes: offer.sizes.clone(),
+                                    size: offer
+                                        .sizes
+                                        .iter()
+                                        .position(|known| *known == size)
+                                        .unwrap_or_default(),
+                                }),
+                        )
                         .row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
                             display: offer.identity.clone(),
                             choices,
@@ -136,6 +155,53 @@ fn hertz(millihertz: u32) -> String {
         .to_owned()
 }
 
+fn scale_captions(offer: &Offer, scales: &[f64]) -> Vec<String> {
+    let last = scales.len().saturating_sub(1);
+    (0..scales.len())
+        .map(|position| match position {
+            _ if scales[position] == offer.automatic_scale => {
+                tr!("scale-caption-default").to_owned()
+            }
+            0 if last > 0 => tr!("scale-caption-larger-text").to_owned(),
+            position if position == last && last > 0 => tr!("scale-caption-more-space").to_owned(),
+            _ => String::new(),
+        })
+        .collect()
+}
+
+fn thumbnail_positions(count: usize, automatic: usize) -> Vec<usize> {
+    if count <= THUMBNAILS {
+        return (0..count).collect();
+    }
+    let mut positions: Vec<usize> = (0..THUMBNAILS)
+        .map(|step| step * (count - 1) / (THUMBNAILS - 1))
+        .collect();
+    let nearest = (0..THUMBNAILS)
+        .min_by_key(|&step| positions[step].abs_diff(automatic))
+        .unwrap_or_default();
+    positions[nearest] = automatic;
+    positions
+}
+
+fn use_saved(chosen: usize, save: impl Fn(usize) + 'static) -> State<usize> {
+    let selection = use_state(|| chosen);
+    let mut stored = use_state(|| chosen);
+    use_side_effect(move || {
+        let chosen = *selection.read();
+        if chosen != *stored.peek() {
+            stored.set(chosen);
+            save(chosen);
+        }
+    });
+    selection
+}
+
+fn report(what: &str, result: std::io::Result<()>) {
+    if let Err(error) = result {
+        eprintln!("{what} was not saved: {error}");
+    }
+}
+
 #[derive(PartialEq)]
 struct RefreshChoice {
     display: String,
@@ -145,18 +211,13 @@ struct RefreshChoice {
 
 impl Component for RefreshChoice {
     fn render(&self) -> impl IntoElement {
-        let selection = use_state(|| self.chosen);
-        let mut stored = use_state(|| self.chosen);
         let display = self.display.clone();
         let rates: Vec<RefreshRate> = self.choices.iter().map(|(rate, _)| *rate).collect();
-        use_side_effect(move || {
-            let chosen = *selection.read();
-            if chosen != *stored.peek() {
-                stored.set(chosen);
-                if let Err(error) = Displays::store_refresh(&display, rates[chosen]) {
-                    eprintln!("the refresh rate was not saved: {error}");
-                }
-            }
+        let selection = use_saved(self.chosen, move |chosen| {
+            report(
+                "the refresh rate",
+                Displays::store_refresh(&display, rates[chosen]),
+            );
         });
         self.choices.iter().fold(
             PopUpButton::new(tr!("refresh-rate"), selection),
@@ -166,31 +227,170 @@ impl Component for RefreshChoice {
 }
 
 #[derive(PartialEq)]
-struct ScaleChoice {
+struct Resolution {
     display: String,
     labels: Vec<String>,
+    captions: Vec<String>,
     scales: Vec<f64>,
+    chosen: usize,
+    automatic: usize,
+    aspect: f32,
+    sizes: Vec<(i32, i32)>,
+    size: usize,
+}
+
+impl Component for Resolution {
+    fn render(&self) -> impl IntoElement {
+        let current = use_state(|| self.chosen);
+        let all = use_state(|| false);
+        let picker = |cards: bool, shown: Vec<usize>| ScalePicker {
+            display: self.display.clone(),
+            scales: self.scales.clone(),
+            labels: self.labels.clone(),
+            captions: self.captions.clone(),
+            aspect: self.aspect,
+            shown,
+            cards,
+            current,
+        };
+        let body = match *all.read() {
+            false => {
+                picker(true, thumbnail_positions(self.scales.len(), self.automatic)).into_element()
+            }
+            true => VStack::new()
+                .spacing(SETTINGS.card_gap as f32)
+                .child(picker(false, (0..self.scales.len()).collect()))
+                .child(ModeChoice {
+                    display: self.display.clone(),
+                    sizes: self.sizes.clone(),
+                    chosen: self.size,
+                })
+                .into_element(),
+        };
+        VStack::new()
+            .spacing(SETTINGS.card_gap as f32)
+            .child(body)
+            .child(
+                HStack::new()
+                    .spacing(SETTINGS.card_gap as f32)
+                    .cross_align(Alignment::Center)
+                    .child(Switch::new(tr!("show-all-resolutions"), all).size(ControlSize::Mini))
+                    .child(Text::new(tr!("show-all-resolutions"))),
+            )
+    }
+}
+
+#[derive(PartialEq)]
+struct ScalePicker {
+    display: String,
+    scales: Vec<f64>,
+    labels: Vec<String>,
+    captions: Vec<String>,
+    aspect: f32,
+    shown: Vec<usize>,
+    cards: bool,
+    current: State<usize>,
+}
+
+impl Component for ScalePicker {
+    fn render(&self) -> impl IntoElement {
+        let current = self.current;
+        let shown = self.shown.clone();
+        let start = shown
+            .iter()
+            .position(|position| *position == *current.peek())
+            .unwrap_or_default();
+        let display = self.display.clone();
+        let scales = self.scales.clone();
+        let selection = use_saved(start, move |index| {
+            let mut current = current;
+            current.set(shown[index]);
+            report(
+                "the scale",
+                Displays::store_scale(&display, scales[shown[index]]),
+            );
+        });
+        let largest = self.scales.first().copied().unwrap_or(1.0);
+        match self.cards {
+            true => self
+                .shown
+                .iter()
+                .fold(
+                    ChoiceCards::new(tr!("display-scale"), selection),
+                    |cards, &position| {
+                        let fraction = (self.scales[position] / largest) as f32 / 2.0;
+                        cards.option(
+                            self.captions[position].clone(),
+                            preview(self.aspect, fraction),
+                        )
+                    },
+                )
+                .into_element(),
+            false => self
+                .shown
+                .iter()
+                .fold(
+                    PopUpButton::new(tr!("display-scale"), selection),
+                    |popup, &position| popup.item(self.labels[position].clone()),
+                )
+                .into_element(),
+        }
+    }
+}
+
+fn preview(aspect: f32, fraction: f32) -> Rect {
+    let width = SETTINGS.card_width as f32;
+    let height = width / aspect;
+    rect()
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .corner_radius(SETTINGS.card_radius as f32)
+        .main_align(Alignment::Center)
+        .cross_align(Alignment::Center)
+        .background_style(ShapeStyle::Role(Role::SelectedContent))
+        .child(
+            rect()
+                .width(Size::px(width * fraction))
+                .height(Size::px(height * fraction))
+                .corner_radius(SETTINGS.card_radius as f32 * fraction)
+                .background_style(ShapeStyle::Role(Role::WindowBackground)),
+        )
+}
+
+#[derive(PartialEq)]
+struct ModeChoice {
+    display: String,
+    sizes: Vec<(i32, i32)>,
     chosen: usize,
 }
 
-impl Component for ScaleChoice {
+impl Component for ModeChoice {
     fn render(&self) -> impl IntoElement {
-        let selection = use_state(|| self.chosen);
-        let mut stored = use_state(|| self.chosen);
         let display = self.display.clone();
-        let scales = self.scales.clone();
-        use_side_effect(move || {
-            let chosen = *selection.read();
-            if chosen != *stored.peek() {
-                stored.set(chosen);
-                if let Err(error) = Displays::store_scale(&display, scales[chosen]) {
-                    eprintln!("the scale was not saved: {error}");
-                }
-            }
+        let sizes = self.sizes.clone();
+        let selection = use_saved(self.chosen, move |chosen| {
+            report(
+                "the resolution",
+                Displays::store_mode(&display, sizes[chosen]),
+            );
         });
-        self.labels.iter().fold(
-            PopUpButton::new(tr!("display-scale"), selection),
-            |popup, label| popup.item(label.clone()),
+        self.sizes.iter().fold(
+            PopUpButton::new(tr!("display-mode"), selection),
+            |popup, (width, height)| {
+                popup.item(tr!("display-mode-size", width = width, height = height))
+            },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn five_thumbnails_spread_from_larger_text_to_more_space_and_always_show_the_default() {
+        assert_eq!(thumbnail_positions(3, 1), [0, 1, 2]);
+        assert_eq!(thumbnail_positions(9, 2), [0, 2, 4, 6, 8]);
+        assert_eq!(thumbnail_positions(9, 3), [0, 3, 4, 6, 8]);
     }
 }
