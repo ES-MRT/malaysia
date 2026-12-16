@@ -173,7 +173,15 @@ pub fn secondary_elements(
             );
         }
     }
-    push_desktop(renderer, layers, expansion, shell_shown, scale, frame);
+    push_desktop(
+        renderer,
+        effects,
+        layers,
+        expansion,
+        shell_shown,
+        scale,
+        frame,
+    );
     for (surface, geometry) in wallpapers(layers) {
         frame.extend(render_elements_from_surface_tree::<_, Element>(
             renderer,

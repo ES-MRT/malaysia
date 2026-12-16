@@ -170,6 +170,7 @@ fn desktop_layers<'a>(
 
 pub fn push_desktop(
     renderer: &mut GlesRenderer,
+    effects: &Effects,
     layers: &LayerMap,
     expansion: &Expansion,
     shell: ShellShown,
@@ -177,14 +178,15 @@ pub fn push_desktop(
     frame: &mut Vec<Element>,
 ) {
     for (surface, location) in desktop_layers(layers, expansion, shell) {
-        frame.extend(render_elements_from_surface_tree::<_, Element>(
+        let location = location.to_physical_precise_round(scale);
+        effects.push_layer(
             renderer,
-            surface.wl_surface(),
-            location.to_physical_precise_round(scale),
-            scale,
+            surface,
+            location,
             bar_alpha(expansion),
-            Kind::Unspecified,
-        ));
+            scale,
+            frame,
+        );
     }
 }
 
@@ -231,6 +233,7 @@ pub fn push_shell(
                 under_dock = Some(frame.len());
             }
             effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
+            effects.push_notifications_veil(surface, location, alpha, scale, frame);
         }
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {

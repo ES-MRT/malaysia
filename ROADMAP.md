@@ -444,6 +444,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   after the session. A layer surface is not told the output's integer scale on
   its own. With the strip grown, the wallpaper in the row and in a thumbnail
   share one element id and are damaged whole each frame.
+- Layer surfaces: a material or scroll edge on a Top or Overlay surface's
+  subsurface is not drawn (BarrierKit opens chrome subsurfaces only in
+  windows), and the Dock has no glass plates under its icons. A Bottom
+  surface's materials were seen only with a test BarrierKit desktop, not with
+  Fushi's.
 - `malaysia-wallpaper` keeps about 44 MB of video memory for a 1080p still
   (220 MB with wgpu's default blocks); only measured nested, and a 4K video,
   whose frames outgrow the smaller blocks, has not been tried.
@@ -543,7 +548,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   notifications while the display sleeps, is locked or is mirrored, for
   Summarize Notifications or for Notification Grouping (no backend for any);
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
-  across restarts. Widgets: only Calendar, with no events (no calendar
+  across restarts. The soft blur behind the open panel takes Control
+  Center's panel blur and feather, not the earlier Malaysia's wider veil; it
+  goes at once when the panel finishes closing. Widgets: only Calendar, with
+  no events (no calendar
   service); no Edit Widgets or other widgets. Sizes come from the earlier
   measured Malaysia; macOS 27's are not measured.
 - Menu bar: menus fill only when their app comes to the front. An X11 app

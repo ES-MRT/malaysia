@@ -364,7 +364,15 @@ pub fn elements(
             effects.push_backdrop(index, area, true, frame);
         }
     }
-    push_desktop(renderer, layers, expansion, shell_shown, scale, frame);
+    push_desktop(
+        renderer,
+        effects,
+        layers,
+        expansion,
+        shell_shown,
+        scale,
+        frame,
+    );
     for (index, desktop) in desktops.iter().enumerate() {
         let strip_x = strip_x_of(index);
         if strip_x.abs() >= width

@@ -37,7 +37,7 @@ use smithay::utils::IsAlive;
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{
-    SurfaceData, TraversalAction, with_states, with_surface_tree_downward,
+    SurfaceAttributes, SurfaceData, TraversalAction, with_states, with_surface_tree_downward,
 };
 
 pub use badge::Badge;
@@ -746,16 +746,8 @@ impl Effects {
         frame.push(Element::Shadow(shadow));
     }
 
-    pub fn push_layer_popups(
-        &self,
-        renderer: &mut GlesRenderer,
-        layer: &LayerSurface,
-        location: Point<i32, Physical>,
-        opacity: f32,
-        scale: f64,
-        frame: &mut Vec<Element>,
-    ) {
-        let base = Cut {
+    fn layer_cut(&self, opacity: f32) -> Cut {
+        Cut {
             window: None,
             expansion: 1.0,
             grown_from: None,
@@ -765,7 +757,32 @@ impl Effects {
             commit: self.style,
             arrow: None,
             wallpaper: None,
-        };
+        }
+    }
+
+    pub fn push_layer(
+        &self,
+        renderer: &mut GlesRenderer,
+        layer: &LayerSurface,
+        location: Point<i32, Physical>,
+        opacity: f32,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let cut = self.layer_cut(opacity);
+        self.push_tree(renderer, layer.wl_surface(), location, &cut, scale, frame);
+    }
+
+    pub fn push_layer_popups(
+        &self,
+        renderer: &mut GlesRenderer,
+        layer: &LayerSurface,
+        location: Point<i32, Physical>,
+        opacity: f32,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let base = self.layer_cut(opacity);
         self.push_popups(
             renderer,
             layer.wl_surface(),
@@ -950,6 +967,82 @@ impl Effects {
                     programs: programs.clone(),
                 }));
             }
+        });
+    }
+
+    pub fn push_notifications_veil(
+        &self,
+        layer: &LayerSurface,
+        location: Point<i32, Physical>,
+        opacity: f32,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let Some(programs) = self
+            .backdrop
+            .as_ref()
+            .filter(|_| layer.namespace() == "notifications")
+        else {
+            return;
+        };
+        let bounds = layer.bbox().to_physical_precise_round(scale);
+        with_states(layer.wl_surface(), |states| {
+            let open = states
+                .cached_state
+                .get::<SurfaceAttributes>()
+                .current()
+                .input_region
+                .is_none();
+            let effect = effects::committed(states);
+            let cards = effect
+                .rects
+                .into_iter()
+                .filter(|rect| !rect.is_empty())
+                .reduce(Rectangle::merge);
+            let Some(cards) = cards.filter(|_| open) else {
+                return;
+            };
+            let margin = ctdesign::NOTIFICATION_MARGIN as i32;
+            let column = Rectangle::new(
+                (cards.loc.x - margin, 0).into(),
+                (
+                    cards.size.w + 2 * margin,
+                    cards.loc.y + cards.size.h + margin,
+                )
+                    .into(),
+            );
+            let shown = placed(column, location, location, scale, 1.0);
+            let Some(area) = clipped(shown, Rectangle::new(location + bounds.loc, bounds.size))
+            else {
+                return;
+            };
+            let mut veil = states
+                .data_map
+                .get_or_insert(|| {
+                    RefCell::new(PanelBlur {
+                        id: Id::new(),
+                        seen: None,
+                        commit: CommitCounter::default(),
+                    })
+                })
+                .borrow_mut();
+            let seen = Some((effect.commit, self.style));
+            if veil.seen != seen {
+                veil.seen = seen;
+                veil.commit.increment();
+            }
+            frame.push(Element::Backdrop(Backdrop {
+                id: veil.id.clone(),
+                commit: veil.commit,
+                area,
+                capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                shape: self.shape(shown, blur::PANEL_TRIM.feather * scale as f32),
+                material: blur::PANEL,
+                trim: blur::PANEL_TRIM,
+                scale,
+                opacity: opacity * effect.opacity.unwrap_or(1.0),
+                programs: programs.clone(),
+            }));
         });
     }
 

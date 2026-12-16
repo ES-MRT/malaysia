@@ -50,8 +50,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   (none with Reduce Motion); a popover still closes in one frame.
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
-  window, a bar or a popup. With Reduce Transparency each region is an opaque
-  fill instead. When a window gains or loses main, its regions fade between
+  window, a bar, a popup or a Bottom layer surface such as Fushi's desktop.
+  With Reduce Transparency each region is an opaque fill instead. When a
+  window gains or loses main, its regions fade between
   their two looks over 250 ms (at once with Reduce Motion). A shell
   surface's plates fade with the surface through
   `set_opacity`. A popup's material, frame lines and shadow turn with
@@ -266,7 +267,8 @@ unit conversions.
 - The menu bar's clock opens and closes the panel
   (`org.malaysia.Notifications.Toggle`); a click beside it or Escape closes
   it. Each app's notifications stack; a click expands a stack. Under the list
-  sits the Calendar widget.
+  sits the Calendar widget. While the panel is open, the windows behind its
+  column are blurred softly, as behind Control Center's modules.
 - A click invokes the `default` action or opens the app. The pointer on a
   card shows its clear button (Clear All on a stack or with Option) and its
   actions: one as a button, more under Options, and Reply for `inline-reply`
