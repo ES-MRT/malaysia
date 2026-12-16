@@ -2,8 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bk::date::CivilDate;
 use bk::extension::{
-    AppInstance, Connected, Extension, ExtensionHooks, ExtensionRole, InstanceRole, Runtime,
-    SurfaceRole,
+    AppInstance, Connected, Extension, ExtensionRole, InstanceRole, Runtime, SurfaceRole,
 };
 use bk::password::PasswordField;
 use bk::platform::RunError;
@@ -27,6 +26,7 @@ use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
 };
 use zeroize::Zeroizing;
 
+use crate::layer::NO_HOOKS;
 use crate::localize::tr;
 use crate::menubar::clock;
 use crate::menubar::fast_user::{self, Account};
@@ -42,14 +42,6 @@ const FIELD_WIDTH: f32 = 180.0;
 static LOCKED: AtomicBool = AtomicBool::new(false);
 
 struct Locker;
-
-const NO_HOOKS: ExtensionHooks = ExtensionHooks {
-    provide_contexts: |_, _| {},
-    new_seat: |_, _| {},
-    new_output: |_, _, _| {},
-    poll: |_| {},
-    kit_event: |_, _, _| {},
-};
 
 pub fn run() -> Result<(), RunError> {
     let Connected {

@@ -130,7 +130,7 @@ impl StripHandle {
     }
 }
 
-const NO_HOOKS: ExtensionHooks = ExtensionHooks {
+pub const NO_HOOKS: ExtensionHooks = ExtensionHooks {
     provide_contexts: |_, _| {},
     new_seat: |_, _| {},
     new_output: |_, _, _| {},
