@@ -1,5 +1,6 @@
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection};
 use bk::menu::MenuItem;
@@ -93,16 +94,42 @@ impl Watcher {
     async fn status_notifier_host_registered(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
+type Hosted = (
+    Vec<UnboundedSender<Feed<Vec<TrayItem>>>>,
+    Option<Feed<Vec<TrayItem>>>,
+);
+
+static HOSTED: Mutex<Hosted> = Mutex::new((Vec::new(), None));
+
 pub(super) fn watch(sender: UnboundedSender<Feed<Vec<TrayItem>>>) {
+    static HOSTING: AtomicBool = AtomicBool::new(false);
+    {
+        let mut hosted = HOSTED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(last) = hosted.1.clone() {
+            let _ = sender.unbounded_send(last);
+        }
+        hosted.0.push(sender);
+    }
+    if HOSTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     async_io::block_on(async {
-        if let Err(error) = host(&sender).await {
+        if let Err(error) = host().await {
             eprintln!("the tray is not served: {error}");
-            let _ = sender.unbounded_send(Feed::Missing);
+            share(Feed::Missing);
         }
     });
 }
 
-async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()> {
+fn share(feed: Feed<Vec<TrayItem>>) {
+    let mut hosted = HOSTED.lock().unwrap_or_else(PoisonError::into_inner);
+    hosted
+        .0
+        .retain(|listener| listener.unbounded_send(feed.clone()).is_ok());
+    hosted.1 = Some(feed);
+}
+
+async fn host() -> zbus::Result<()> {
     let bus = connection().await?;
     let _ = CLICKS.set(bus.clone());
     let (registered, mut registrations) = unbounded();
@@ -123,9 +150,7 @@ async fn host(sender: &UnboundedSender<Feed<Vec<TrayItem>>>) -> zbus::Result<()>
                 items.push(item);
             }
         }
-        if sender.unbounded_send(Feed::Ready(items)).is_err() {
-            return Ok(());
-        }
+        share(Feed::Ready(items));
         let mut changed = false;
         while !changed {
             let next = select(registrations.next(), select(owners.next(), signals.next())).await;

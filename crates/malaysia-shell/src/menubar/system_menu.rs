@@ -186,10 +186,13 @@ async fn serve_shortcuts() -> zbus::Result<()> {
 }
 
 pub(super) fn take_shortcuts() {
-    std::thread::spawn(|| {
-        if let Err(error) = async_io::block_on(serve_shortcuts()) {
-            eprintln!("⌥⌘⎋, ⌃⌘Q and ⇧⌘Q do not reach the system menu: {error}");
-        }
+    static TAKEN: std::sync::Once = std::sync::Once::new();
+    TAKEN.call_once(|| {
+        _ = std::thread::spawn(|| {
+            if let Err(error) = async_io::block_on(serve_shortcuts()) {
+                eprintln!("⌥⌘⎋, ⌃⌘Q and ⇧⌘Q do not reach the system menu: {error}");
+            }
+        })
     });
 }
 

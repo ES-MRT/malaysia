@@ -1,4 +1,5 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use bk::extension::export;
 use futures_channel::mpsc::UnboundedSender;
@@ -41,9 +42,21 @@ impl Windows {
     }
 }
 
+#[derive(Clone, Default)]
+struct Listeners(Arc<Mutex<Vec<UnboundedSender<Request>>>>);
+
+impl Listeners {
+    fn notify(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|listener| listener.unbounded_send(Request::Registered).is_ok());
+    }
+}
+
 struct Registrar {
     windows: Windows,
-    changed: UnboundedSender<Request>,
+    changed: Listeners,
 }
 
 #[zbus::interface(name = "com.canonical.AppMenu.Registrar")]
@@ -70,7 +83,7 @@ impl Registrar {
                 pid,
             });
         }
-        let _ = self.changed.unbounded_send(Request::Registered);
+        self.changed.notify();
         let _ = Self::window_registered(&emitter, window_id, &sender, menu_object_path).await;
     }
 
@@ -80,7 +93,7 @@ impl Registrar {
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) {
         self.windows.lock().retain(|window| window.id != window_id);
-        let _ = self.changed.unbounded_send(Request::Registered);
+        self.changed.notify();
         let _ = Self::window_unregistered(&emitter, window_id).await;
     }
 
@@ -144,10 +157,20 @@ pub async fn serve(
     connection: &zbus::Connection,
     changed: UnboundedSender<Request>,
 ) -> zbus::Result<Windows> {
-    let windows = Windows::default();
+    static SERVED: OnceLock<(Windows, Listeners)> = OnceLock::new();
+    static SERVING: AtomicBool = AtomicBool::new(false);
+    let (windows, listeners) = SERVED.get_or_init(Default::default).clone();
+    listeners
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(changed);
+    if SERVING.swap(true, Ordering::SeqCst) {
+        return Ok(windows);
+    }
     let registrar = Registrar {
         windows: windows.clone(),
-        changed: changed.clone(),
+        changed: listeners.clone(),
     };
     if export(connection, REGISTRAR_PATH, registrar).await {
         connection.request_name(REGISTRAR).await?;
@@ -165,7 +188,7 @@ pub async fn serve(
                     let Ok(args) = change.args() else { continue };
                     if args.new_owner().is_none() {
                         forget(&connection, &forgotten, args.name()).await;
-                        let _ = changed.unbounded_send(Request::Registered);
+                        listeners.notify();
                     }
                 }
             },

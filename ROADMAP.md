@@ -36,8 +36,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the screen capture portal.
-4. The menu bar on every display, as macOS shows it, and a real second
-   monitor lit at start and by hotplug.
+4. On the real second monitor: the menu bar on every display, seen so far
+   only nested.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
@@ -70,11 +70,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   nothing stores the arrangement. A new set of monitors gets the default
   arrangement, not the stored places of the monitors it shares with a known
   setup, as KWin does. A monitor without a serial is told apart by its
-  connector, so its scale and refresh rate do not follow it to another port. The menu bar shows only on the main display, not on every display;
-  each Desktop draws the same bar, showing the focused app's menus; `malaysia-shell`'s strips ask for no output, so each would
-  need one surface per `wl_output`. The other displays show the current
-  Desktop without its slide, and show no windows while Expansion is open.
-  Expansion gathers the windows of every display on the main one. Tiling,
+  connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
+  menus and watching the status items' services on its own; only the main
+  display's bar slides with its Desktop or reveals over a full-screen window.
+  The other displays show the current Desktop without its slide, and show no
+  windows while Expansion is open. Expansion gathers the windows of every
+  display on the main one. Tiling,
   maximizing, popup placement within the menu bar's work area, new windows
   and screenshots use the main display only. The Dock moves after the
   full-screen menu bar's reveal delay, not a pace measured on macOS; a

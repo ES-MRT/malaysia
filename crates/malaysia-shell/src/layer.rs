@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use bk::extension::{
     AppInstance, Connected, Extension, ExtensionHooks, ExtensionRole, InstanceRole, Runtime,
     SurfaceRole,
@@ -13,10 +15,12 @@ use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1
 };
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
 use sctk::compositor::Region;
+use wayland_client::globals::GlobalList;
+use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_region::WlRegion;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{self, ZwlrLayerShellV1};
@@ -144,6 +148,65 @@ pub fn run(
     strip: Strip,
     app: impl FnOnce(Followed, StripHandle) -> AppComponent,
 ) -> Result<(), RunError> {
+    let (conn, event_queue, mut rt, opener) = connect(strip, NO_HOOKS)?;
+    let qh = rt.qh.clone();
+    opener.open(&mut rt, &qh, None, app)?;
+    rt.run(conn, event_queue, |_, _| {})
+}
+
+pub fn run_on_every_output(
+    strip: Strip,
+    app: impl Fn(Followed, StripHandle) -> AppComponent + 'static,
+) -> Result<(), RunError> {
+    let hooks = ExtensionHooks {
+        new_output: |rt, qh, output| open_on(rt, qh, output),
+        ..NO_HOOKS
+    };
+    let (conn, event_queue, mut rt, opener) = connect(strip, hooks)?;
+    let qh = rt.qh.clone();
+    let outputs: Vec<WlOutput> = rt.output.outputs().collect();
+    EVERY_OUTPUT.with(|every| *every.borrow_mut() = Some((opener, Box::new(app))));
+    for output in outputs {
+        open_on(&mut rt, &qh, &output);
+    }
+    rt.run(conn, event_queue, |_, _| {})
+}
+
+type EveryOutput = (Opener, Box<dyn Fn(Followed, StripHandle) -> AppComponent>);
+
+thread_local! {
+    static EVERY_OUTPUT: RefCell<Option<EveryOutput>> = const { RefCell::new(None) };
+}
+
+fn open_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
+    let open = rt
+        .surfaces
+        .iter()
+        .any(|window| window.output == Some(output.id()));
+    if open {
+        return;
+    }
+    EVERY_OUTPUT.with(|every| {
+        if let Some((opener, app)) = every.borrow().as_ref()
+            && let Err(error) = opener.open(rt, qh, Some(output), app)
+        {
+            eprintln!("no {} on a display: {error}", opener.strip.namespace);
+        }
+    });
+}
+
+struct Opener {
+    strip: Strip,
+    globals: GlobalList,
+    layer_shell: ZwlrLayerShellV1,
+    seat: WlSeat,
+    followed: Followed,
+}
+
+fn connect(
+    strip: Strip,
+    hooks: ExtensionHooks,
+) -> Result<(Connection, EventQueue<Runtime>, Runtime, Opener), RunError> {
     let Connected {
         conn,
         event_queue,
@@ -170,65 +233,86 @@ pub fn run(
     };
     rt.extension = Some(Extension {
         state: Box::new(followed),
-        hooks: NO_HOOKS,
+        hooks,
     });
-    let surface = rt.compositor.create_surface(&qh);
-    let layer = layer_shell.get_layer_surface(
-        &surface,
-        None,
-        strip.layer,
-        strip.namespace.to_owned(),
-        &qh,
-        Shell,
-    );
-    layer.set_anchor(strip.anchor);
-    layer.set_size(strip.size.0, strip.size.1);
-    layer.set_exclusive_zone(strip.exclusive_zone);
-    layer.set_keyboard_interactivity(strip.keyboard);
-    if let Ok(focus) = globals.bind::<LimitlessFocusManagerV1, _, _>(&qh, 7..=7, ()) {
-        focus.get_focus_surface(&surface, &qh, Shell);
-    }
-    let plate = strip.plate.and_then(|(radius, height)| {
-        let effects: LimitlessEffectsV1 = globals.bind(&qh, 1..=4, ()).ok()?;
-        Some((
-            effects.create_visual_effect(&surface, &qh, ()),
-            radius,
-            height,
-        ))
-    });
-    let no_input =
-        Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
-    let input =
-        Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
-    let handle = StripHandle {
+    let opener = Opener {
+        strip,
+        globals,
+        layer_shell,
         seat,
-        arrange: globals.bind(&qh, 1..=1, Shell).ok(),
-        expansion: globals.bind(&qh, 2..=3, Shell).ok(),
-        layer: layer.clone(),
-        surface: surface.clone(),
-        plate,
-        no_input: no_input.wl_region().clone(),
-        input: input.wl_region().clone(),
+        followed,
     };
-    handle.resize(strip.size);
-    let app = AppInstance::new(
-        &rt.host(),
-        surface.id(),
-        app(followed, handle),
-        1.0,
-        strip.size,
-        InstanceRole::Surface,
-        |_| {},
-    );
-    let role = LayerRole {
-        layer,
-        surface: surface.clone(),
-        _no_input: no_input,
-        _input: input,
-    };
-    let window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
-    rt.surfaces.push(window);
-    rt.run(conn, event_queue, |_, _| {})
+    Ok((conn, event_queue, rt, opener))
+}
+
+impl Opener {
+    fn open(
+        &self,
+        rt: &mut Runtime,
+        qh: &QueueHandle<Runtime>,
+        output: Option<&WlOutput>,
+        app: impl FnOnce(Followed, StripHandle) -> AppComponent,
+    ) -> Result<(), RunError> {
+        let (strip, globals) = (&self.strip, &self.globals);
+        let surface = rt.compositor.create_surface(qh);
+        let layer = self.layer_shell.get_layer_surface(
+            &surface,
+            output,
+            strip.layer,
+            strip.namespace.to_owned(),
+            qh,
+            Shell,
+        );
+        layer.set_anchor(strip.anchor);
+        layer.set_size(strip.size.0, strip.size.1);
+        layer.set_exclusive_zone(strip.exclusive_zone);
+        layer.set_keyboard_interactivity(strip.keyboard);
+        if let Ok(focus) = globals.bind::<LimitlessFocusManagerV1, _, _>(qh, 7..=7, ()) {
+            focus.get_focus_surface(&surface, qh, Shell);
+        }
+        let plate = strip.plate.and_then(|(radius, height)| {
+            let effects: LimitlessEffectsV1 = globals.bind(qh, 1..=4, ()).ok()?;
+            Some((
+                effects.create_visual_effect(&surface, qh, ()),
+                radius,
+                height,
+            ))
+        });
+        let no_input =
+            Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
+        let input =
+            Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
+        let handle = StripHandle {
+            seat: self.seat.clone(),
+            arrange: globals.bind(qh, 1..=1, Shell).ok(),
+            expansion: globals.bind(qh, 2..=3, Shell).ok(),
+            layer: layer.clone(),
+            surface: surface.clone(),
+            plate,
+            no_input: no_input.wl_region().clone(),
+            input: input.wl_region().clone(),
+        };
+        handle.resize(strip.size);
+        let app = AppInstance::new(
+            &rt.host(),
+            surface.id(),
+            app(self.followed, handle),
+            1.0,
+            strip.size,
+            InstanceRole::Surface,
+            |_| {},
+        );
+        let role = LayerRole {
+            layer,
+            surface: surface.clone(),
+            _no_input: no_input,
+            _input: input,
+        };
+        let mut window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
+        window.output = output.map(Proxy::id);
+        rt.surfaces.push(window);
+        Ok(())
+    }
 }
 
 #[derive(Debug)]
@@ -310,7 +394,15 @@ impl Dispatch<ZwlrLayerSurfaceV1, Shell> for Runtime {
                 window.needs_redraw = true;
                 window.draw_after_configure(&rt.compositor, qh);
             }
-            zwlr_layer_surface_v1::Event::Closed => rt.needs_exit = true,
+            zwlr_layer_surface_v1::Event::Closed => {
+                rt.needs_exit |= rt.surfaces.iter().any(|window| {
+                    window.output.is_none()
+                        && window
+                            .role
+                            .as_extension_role::<LayerRole>()
+                            .is_some_and(|role| role.layer == *layer)
+                });
+            }
             _ => {}
         }
     }

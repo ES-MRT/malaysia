@@ -82,7 +82,7 @@ pub fn run() -> Result<(), RunError> {
         keyboard: KeyboardInteractivity::OnDemand,
         plate: None,
     };
-    layer::run(strip, |followed, strip| {
+    layer::run_on_every_output(strip, |followed, strip| {
         let _ = control_center::EXPANSION.set(strip.expansion.clone());
         AppComponent::new(Bar {
             followed,

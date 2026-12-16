@@ -15,7 +15,11 @@ pub(crate) fn use_clock() -> State<Option<(u32, u32)>> {
 }
 
 fn tick(timers: Timers, mut clock: State<Option<(u32, u32)>>) {
-    clock.set_if_modified(ctappearance::local_clock());
+    let Some(mut shown) = clock.try_write() else {
+        return;
+    };
+    *shown = ctappearance::local_clock();
+    drop(shown);
     let next = timers.clone();
     next.after(until_next_minute(), move || tick(timers.clone(), clock));
 }
