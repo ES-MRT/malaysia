@@ -16,7 +16,7 @@ use super::MenuAddress;
 use super::app_menu::active_id;
 use super::focus::GtkAddress;
 use super::gtk;
-use super::items::{AppMenu, app_menu};
+use super::items::{AppMenu, app_menu, submenu_ids};
 use super::registrar::{self, Windows};
 use crate::apps::FUSHI;
 use crate::toplevels::Toplevel;
@@ -25,6 +25,7 @@ const DBUSMENU: &str = "com.canonical.dbusmenu";
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
 const TITLES_HOLD: Duration = Duration::from_millis(400);
 pub const DEBOUNCE: Duration = Duration::from_millis(50);
+const PREPARE_ROUNDS: usize = 4;
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
 
@@ -43,6 +44,7 @@ pub struct Shown {
 pub enum Request {
     Follow(MenuAddress, GtkAddress, u32, u64),
     Open(MenuAddress, i32),
+    PrepareAll(MenuAddress),
     Click(MenuAddress, i32),
     Activate(MenuAddress, usize, Token),
     Registered,
@@ -63,6 +65,7 @@ struct Following {
 pub enum Wake {
     Changed(Option<u32>),
     Open(i32),
+    PrepareAll,
     Activate(usize, Token),
 }
 
@@ -216,6 +219,13 @@ async fn run(
                     let _ = current.wake.unbounded_send(Wake::Open(id));
                 }
             }
+            Request::PrepareAll(address) => {
+                if let Some(current) = &following
+                    && current.address.or_fushi() == address
+                {
+                    let _ = current.wake.unbounded_send(Wake::PrepareAll);
+                }
+            }
             Request::Activate(address, index, token) => {
                 if let Some(current) = &following
                     && current.address.or_fushi() == address
@@ -319,10 +329,10 @@ async fn follow(
     let mut prepared = Vec::new();
     show(fetch(&menu, &mut revision, &mut prepared).await);
     while let Some(next) = wakes.next().await {
-        let mut stale = wake_is_stale(&menu, next, revision).await;
+        let mut stale = wake_is_stale(&menu, next, revision, &mut prepared).await;
         async_io::Timer::after(DEBOUNCE).await;
         while let Some(Some(next)) = wakes.next().now_or_never() {
-            stale |= wake_is_stale(&menu, next, revision).await;
+            stale |= wake_is_stale(&menu, next, revision, &mut prepared).await;
         }
         if stale {
             show(fetch(&menu, &mut revision, &mut prepared).await);
@@ -345,13 +355,40 @@ fn changed(signal: &zbus::Message) -> Wake {
     }
 }
 
-async fn wake_is_stale(menu: &zbus::Proxy<'_>, wake: Wake, revision: u32) -> bool {
+async fn wake_is_stale(
+    menu: &zbus::Proxy<'_>,
+    wake: Wake,
+    revision: u32,
+    prepared: &mut Vec<i32>,
+) -> bool {
     match wake {
         Wake::Changed(Some(sent)) => sent > revision,
         Wake::Changed(None) => true,
         Wake::Open(id) => about_to_show(menu, id).await,
+        Wake::PrepareAll => prepare_all(menu, prepared).await,
         Wake::Activate(..) => false,
     }
+}
+
+async fn prepare_all(menu: &zbus::Proxy<'_>, prepared: &mut Vec<i32>) -> bool {
+    let mut sent = false;
+    for _ in 0..PREPARE_ROUNDS {
+        let layout: zbus::Result<DbusMenuLayout> =
+            within(menu.call("GetLayout", &(0i32, -1i32, Vec::<String>::new()))).await;
+        let Ok((_, root)) = layout else {
+            break;
+        };
+        let mut fresh = Vec::new();
+        submenu_ids(root, &mut fresh);
+        fresh.retain(|id| !prepared.contains(id));
+        if fresh.is_empty() {
+            break;
+        }
+        join_all(fresh.iter().map(|id| about_to_show(menu, *id))).await;
+        prepared.extend(fresh);
+        sent = true;
+    }
+    sent
 }
 
 async fn about_to_show(menu: &zbus::Proxy<'_>, id: i32) -> bool {

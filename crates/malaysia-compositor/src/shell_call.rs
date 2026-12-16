@@ -26,6 +26,7 @@ pub const FORCE_QUIT: ShellCall = system_menu("ForceQuit");
 pub const LOCK_SCREEN: ShellCall = system_menu("LockScreen");
 pub const LOG_OUT: ShellCall = system_menu("LogOut");
 pub const LOG_OUT_NOW: ShellCall = system_menu("LogOutNow");
+pub const SEARCH_HELP: ShellCall = system_menu("SearchHelp");
 
 const fn system_menu(member: &'static str) -> ShellCall {
     ShellCall {

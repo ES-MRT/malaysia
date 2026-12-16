@@ -136,7 +136,13 @@ into it under those names, and Settings… is greyed when the app has none. The
 Window menu, the app's or one the bar adds, ends with the app's windows, the
 focused one checked; the added one also has Close and Bring All to Front. The
 Help menu, the app's or one the bar adds, starts with a search field that
-lists every menu item whose title holds the text. Each Desktop carries the bar: switching
+lists every menu item whose title holds the text, under Menu Items, or Help
+Topics for the Help menu's own items, each with its menu path, disabled ones
+greyed. The first letter typed sends `AboutToShow` to every D-Bus submenu not
+yet filled, so items of menus never opened are found too. Up and Down light a
+result while the field keeps the caret, Return chooses it, Escape clears the
+text and a second Escape closes the menu; ⇧⌘? opens Help with the field
+focused. Each Desktop carries the bar: switching
 Desktops slides it with its Desktop, and a full-screen Space slides in
 without one, while the Dock stays in place.
 

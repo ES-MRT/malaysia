@@ -25,7 +25,8 @@ use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
-    FOCUS_DOCK, FORCE_QUIT, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, ShellCall, TOGGLE_SEARCH,
+    FOCUS_DOCK, FORCE_QUIT, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, SEARCH_HELP, ShellCall,
+    TOGGLE_SEARCH,
 };
 use crate::state::{Backend, State};
 use crate::windows::frame::Window;
@@ -108,6 +109,7 @@ fn key_action(
             Some(KeyAction::SystemMenu(&LOCK_SCREEN))
         }
         keysyms::KEY_q | keysyms::KEY_Q if shift_super => Some(KeyAction::SystemMenu(&LOG_OUT)),
+        keysyms::KEY_question if shift_super => Some(KeyAction::SystemMenu(&SEARCH_HELP)),
         keysyms::KEY_q | keysyms::KEY_Q if alt_shift_super => {
             Some(KeyAction::SystemMenu(&LOG_OUT_NOW))
         }
@@ -769,7 +771,8 @@ mod tests {
     }
 
     #[test]
-    fn option_command_escape_control_command_q_and_shift_command_q_reach_the_system_menu() {
+    fn option_command_escape_control_command_q_shift_command_q_and_command_question_mark_reach_the_shell()
+     {
         let held = |ctrl, alt, shift| ModifiersState {
             ctrl,
             alt,
@@ -794,6 +797,10 @@ mod tests {
         assert_eq!(
             action(held(false, true, true), keysyms::KEY_Q),
             system_menu(&LOG_OUT_NOW)
+        );
+        assert_eq!(
+            action(held(false, false, true), keysyms::KEY_question),
+            system_menu(&SEARCH_HELP)
         );
         assert_eq!(action(held(false, false, false), keysyms::KEY_q), None);
         assert_eq!(action(held(true, true, false), keysyms::KEY_Escape), None);

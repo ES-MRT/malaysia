@@ -526,6 +526,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Actions a GTK app installs on its widgets, such as Text Editor's `page.`
   actions and Preferences, are not exported over D-Bus, so those items show
   disabled.
+- A Help search result does not open its menu in the bar and point at the
+  item, as macOS does; the result shows its menu path instead.
 - The app-name menu's Services submenu is always empty. Show All brings
   hidden apps back by activating each app's latest window and then the focused
   one again, so the order of the other apps' windows changes. Hide, Hide

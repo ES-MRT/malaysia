@@ -169,6 +169,10 @@ impl Shortcuts {
     fn edit_controls(&self) {
         super::control_center::request_edit();
     }
+
+    fn search_help(&self) {
+        super::help::request_help();
+    }
 }
 
 async fn serve_shortcuts() -> zbus::Result<()> {

@@ -26,7 +26,7 @@ mod vpn;
 mod wifi;
 mod window;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::os::fd::AsFd;
 use std::rc::Rc;
@@ -56,6 +56,7 @@ use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
 pub use focus::{GtkAddress, MenuAddress};
+use futures_util::StreamExt;
 use gtk::GTK_ACTION;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
@@ -122,6 +123,18 @@ impl App for Bar {
             help::with_help_menu(window::with_window_menu(menus, windows), &query.read())
         });
         let menus = current_menus.call(());
+        let searching = use_hook(|| Rc::new(Cell::new(false)));
+        {
+            let requests = requests.clone();
+            use_side_effect(move || {
+                let typed = !query.read().trim().is_empty();
+                let was_typed = searching.replace(typed);
+                if typed && !was_typed {
+                    let address = shown.peek().address.clone();
+                    let _ = requests.unbounded_send(Request::PrepareAll(address));
+                }
+            });
+        }
         let shown = shown.read().clone();
         let arrange = self.arrange.clone();
         let expansion = self.expansion.clone();
@@ -173,6 +186,19 @@ impl App for Bar {
         let kept = kept_titles(&names, &title_widths.read(), &room.read());
         let opened = use_state(|| None);
         let summoned = use_state(|| None);
+        {
+            let current_menus = current_menus.clone();
+            use_hook(move || {
+                spawn(async move {
+                    let mut requests = help::help_requests();
+                    while requests.next().await.is_some() {
+                        let help = current_menus.call(()).iter().position(help::is_help);
+                        let mut summoned = summoned;
+                        summoned.set(help.map(|index| index + 1));
+                    }
+                })
+            });
+        }
         let count = kept + 1;
         let titles = menus
             .into_iter()

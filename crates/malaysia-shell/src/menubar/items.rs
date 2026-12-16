@@ -25,6 +25,17 @@ pub fn app_menu((id, properties, children): LayoutItem) -> Option<AppMenu> {
     })
 }
 
+pub fn submenu_ids((id, properties, children): LayoutItem, ids: &mut Vec<i32>) {
+    if id != 0 && text(&properties, "children-display").as_deref() == Some("submenu") {
+        ids.push(id);
+    }
+    for child in children {
+        if let Ok(child) = child.try_into() {
+            submenu_ids(child, ids);
+        }
+    }
+}
+
 fn text(properties: &Properties, name: &str) -> Option<String> {
     get(properties, name)
 }
