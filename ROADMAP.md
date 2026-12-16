@@ -75,7 +75,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).
 - A client without `wp_fractional_scale_v1` (GTK 3) draws at the next whole
-  scale and is scaled down, a little soft. `wl_shm` clients fill up to four
+  scale and is scaled down, a little soft; it reads the display's logical
+  size from `xdg_output`, since `wl_output` reports that whole scale. `wl_shm` clients fill up to four
   times the pixels on the CPU above scale 1.
 - `foot` snaps to its cells at its first configure after a fractional scale and
   loses a few pixels of height the first time its state changes.

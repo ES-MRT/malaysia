@@ -46,6 +46,7 @@ use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
@@ -159,6 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     seat.add_pointer();
 
     FractionalScaleManagerState::new::<State>(&display_handle);
+    OutputManagerState::new_with_xdg_output::<State>(&display_handle);
     ViewporterState::new::<State>(&display_handle);
     CursorShapeManagerState::new::<State>(&display_handle);
     XdgDialogState::new::<State>(&display_handle);

@@ -314,6 +314,7 @@ Resize and Full Screen Tile.
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
 | `wp_fractional_scale_v1`, `wp_viewporter` | |
 | `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
+| `zxdg_output_manager_v1` (3) | The logical size of each display, its mode divided by its scale. |
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
 | `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
