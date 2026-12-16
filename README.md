@@ -373,7 +373,9 @@ GPU with VA-API, other codecs on the CPU). Covered by a full-screen window, a
 video drops to one frame a second. A HEIC with light and dark pictures, as
 macOS's dynamic wallpapers have, shows the one of the current appearance and
 changes with it. To change the picture, start a second
-`malaysia-wallpaper` and end the first, or use the portal.
+`malaysia-wallpaper` and end the first, or use the portal. It asks wgpu for
+small memory blocks (`MemoryHints::MemoryUsage`), so a 1080p still keeps
+about 44 MB of video memory.
 
 The portal backend is `org.freedesktop.impl.portal.Wallpaper`, named
 `org.freedesktop.impl.portal.desktop.malaysia`. `data/portal` holds

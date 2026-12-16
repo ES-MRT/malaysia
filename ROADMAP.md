@@ -418,6 +418,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is not told the output's integer scale on its own. With the strip grown, the
   wallpaper in the row and in a thumbnail share one element id and are damaged
   whole each frame.
+- `malaysia-wallpaper` held 220 MB of video memory for a 1920x823 JPEG, wgpu's
+  default 128 MB and 64 MB blocks, and now 44 MB; only measured nested, and a
+  4K video, whose frames outgrow the smaller blocks, has not been tried.
 - `malaysia-wallpaper`: a 6400x3552 HEIC stays whole in video memory (91 MB)
   with no mipmaps, so a video may shimmer in a thumbnail. At some fractional
   scales one background column shows at the edge. A draw that fails twice

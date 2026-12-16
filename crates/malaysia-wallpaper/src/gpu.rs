@@ -56,6 +56,7 @@ impl Gpu {
         tracing::info!(adapter = %info.name, driver = %info.driver, "vulkan adapter");
         let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor {
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         }))
         .ok_or("the device request is pending")??;
