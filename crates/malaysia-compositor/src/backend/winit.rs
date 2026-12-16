@@ -102,18 +102,16 @@ impl Winit {
         let unseen = unseen(backend.renderer(), display_handle);
 
         let stop_loop_on_drop = StopLoopOnDrop(loop_signal);
+        let window_output = output.clone();
         loop_handle.insert_source(event_loop, move |event, _, state| {
             let _ = &stop_loop_on_drop;
             match event {
                 WinitEvent::Resized { size, scale_factor } => {
-                    state
-                        .output
-                        .change_current_state(Some(mode(size)), None, None, None);
+                    window_output.change_current_state(Some(mode(size)), None, None, None);
                     if let Backend::Winit(winit) = &mut state.backend {
                         winit.host_scale = scale_factor;
                     }
-                    let output = state.output.clone();
-                    state.rescale(&output, state.chosen_scale(&output));
+                    state.rescale(&window_output, state.chosen_scale(&window_output));
                 }
                 WinitEvent::Redraw => {
                     for index in 0..state.frames.len() {

@@ -1,8 +1,8 @@
 use malaysia_config::RefreshRate;
 use smithay::output::Mode;
 
-const EDID_DESCRIPTORS: std::ops::Range<usize> = 54..126;
-const EDID_DESCRIPTOR_LENGTH: usize = 18;
+pub const EDID_DESCRIPTORS: std::ops::Range<usize> = 54..126;
+pub const EDID_DESCRIPTOR_LENGTH: usize = 18;
 const EDID_RANGE_LIMITS: u8 = 0xFD;
 const EDID_MINIMUM_OFFSET: u8 = 0b11;
 const EDID_RATE_OFFSET: u32 = 255;

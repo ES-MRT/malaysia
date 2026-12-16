@@ -12,6 +12,8 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
+use malaysia_config::Displays;
+
 use crate::effects::{Effects, Placement};
 use crate::frames::Frames;
 use crate::layers::{Placed, push_desktop};
@@ -75,6 +77,26 @@ pub fn rescued(
             to.size.h,
         ),
     ))
+}
+
+pub fn identity(output: &Output) -> String {
+    let physical = output.physical_properties();
+    let named = [physical.make, physical.model]
+        .into_iter()
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    match (named.is_empty(), physical.serial_number.is_empty()) {
+        (true, _) => output.name(),
+        (false, true) => format!("{named} @{}", output.name()),
+        (false, false) => format!("{named} {}", physical.serial_number),
+    }
+}
+
+fn setup(identities: &[String]) -> String {
+    let mut sorted = identities.to_vec();
+    sorted.sort();
+    sorted.join("+")
 }
 
 pub fn output_geometry(output: &Output) -> Rectangle<i32, Logical> {
@@ -185,9 +207,28 @@ impl State {
     }
 
     pub fn arrange_outputs(&mut self) {
+        let identities: Vec<String> = self.outputs().map(identity).collect();
+        let layout = Displays::load()
+            .layout
+            .remove(&setup(&identities))
+            .unwrap_or_default();
+        if let Some(index) = layout
+            .main
+            .and_then(|main| identities.iter().position(|identity| *identity == main))
+        {
+            self.make_main(self.frames[index].output.clone());
+        }
+        let stored = identities
+            .iter()
+            .all(|identity| layout.at.contains_key(identity));
+        let main = identity(&self.output);
+        let others = self.outputs().filter(|output| **output != self.output);
         let mut x = 0;
-        for output in self.outputs() {
-            let location = Point::from((x, 0));
+        for output in std::iter::once(&self.output).chain(others) {
+            let location = match stored {
+                true => Point::from(layout.at[&identity(output)]) - Point::from(layout.at[&main]),
+                false => Point::from((x, 0)),
+            };
             if output.current_location() != location {
                 output.change_current_state(None, None, None, Some(location));
             }
@@ -235,6 +276,29 @@ impl State {
         }
         self.arrange_outputs();
         self.rescue_windows(gone);
+        self.needs_redraw = true;
+    }
+
+    fn make_main(&mut self, output: Output) {
+        if output == self.output {
+            return;
+        }
+        tracing::info!(output = output.name(), "main display");
+        let former = std::mem::replace(&mut self.output, output);
+        let mut layers = layer_map_for_output(&former);
+        let placed: Vec<LayerSurface> = layers
+            .layers()
+            .filter(|layer| layer.user_data().get::<Placed>().is_some())
+            .cloned()
+            .collect();
+        for layer in &placed {
+            layers.unmap_layer(layer);
+        }
+        drop(layers);
+        for layer in placed {
+            self.rehome_layer(layer);
+        }
+        self.fit_to_work_area();
         self.needs_redraw = true;
     }
 

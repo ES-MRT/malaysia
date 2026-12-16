@@ -65,9 +65,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Closed-display mode does not ask for an external keyboard and mouse, as
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
-- Several displays: the layout is fixed (the main display at the top left,
-  the others to its right), and nothing in Settings arranges or mirrors
-  them. The menu bar shows only on the main display, not on every display;
+- Several displays: a setup's layout and main display are written by hand
+  in `displays.domain`; nothing in Settings arranges or mirrors them, and
+  nothing stores the arrangement. A new set of monitors gets the default
+  arrangement, not the stored places of the monitors it shares with a known
+  setup, as KWin does. A monitor without a serial is told apart by its
+  connector, so its scale and refresh rate do not follow it to another port. The menu bar shows only on the main display, not on every display;
   each Desktop draws the same bar, showing the focused app's menus; `malaysia-shell`'s strips ask for no output, so each would
   need one surface per `wl_output`. The other displays show the current
   Desktop without its slide, and show no windows while Expansion is open.
@@ -663,6 +666,10 @@ scale, on a rotated output, or in the NixOS machine check.
   display's bottom edge moves the Dock there and back, and unplugging it
   brings the Dock home. No second real monitor has been lit yet, at start or
   by hotplug.
+- A stored layout was checked nested only, with the unseen display to the
+  left or to the right of the window's display and as the main display, and
+  with a live edit; the windows stayed on their display when the main
+  display changed. EDID names were checked only in a unit test.
 - Closed-display mode has not run: no lid was closed or opened under
   Malaysia, so the built-in panel turning off and back on, the move to the
   external display, the sleep on battery or without a display, the 8 s grace

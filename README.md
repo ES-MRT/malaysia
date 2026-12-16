@@ -406,6 +406,23 @@ and lit once another display frees one. When one is unplugged, the
 windows on it move to the main display, keeping their relative place, as
 mutter moves them.
 
+A monitor is known by its EDID's vendor, name and serial
+(`AUS VG27WQ3B T6LMTF141794`), so its scale and refresh rate follow it to any
+port; one without a serial adds its connector (`BOE 0x0a2b @eDP-1`), and one
+without an EDID is its connector (`DP-1`, nested `winit` and `unseen`).
+Settings stores the scale and refresh rate under that name. A setup is its
+monitors' names, sorted and joined by `+`; a `[layout."<setup>"]` table in
+`displays.domain` places those monitors and picks the main one, as GNOME's
+`monitors.xml` keeps one configuration per set of monitors. The main display
+always sits at the origin and the others keep their place around it. A
+setup with no layout gets the default arrangement, and edits apply live:
+
+```toml
+[layout."AUS VG27WQ3B T6LMTF141794+BOE 0x0a2b @eDP-1"]
+main = "AUS VG27WQ3B T6LMTF141794"
+at = { "AUS VG27WQ3B T6LMTF141794" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
+```
+
 Closing the lid works as macOS's closed-display mode. On power and with an
 external display lit, the built-in panel turns off and its windows, the
 menu bar and the Dock move to the external display, which becomes the main
@@ -578,8 +595,9 @@ default. Every key is read live unless the table says otherwise.
 | `trackpad` | `tap-to-click`, `natural-scrolling` | `true`, `false`; directly on a display | `true` |
 | | `secondary-click` | `two-fingers`, `bottom-right-corner` | `two-fingers` |
 | `accessibility` | `shake-to-locate` | `true`, `false`: the pointer grows while shaken; directly on a display | `true` |
-| `displays` | `refresh` | a table of display (`DP-1`) to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
-| | `scale` | a table of display (`eDP-1`, nested `winit`) to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
+| `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
+| | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
+| | `layout` | a table of setup to `main` (a monitor) and `at` (a table of monitor to `[x, y]` in logical pixels) | the main display at the top left, the others to its right |
 | `lock-screen` | `idle-timeout-seconds` | seconds without input before the screen locks, `0` never | `600` |
 | | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |

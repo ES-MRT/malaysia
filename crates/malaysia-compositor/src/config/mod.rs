@@ -10,6 +10,7 @@ use smithay::wayland::compositor::SurfaceData;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 
 use crate::backend::scale::closest_scale;
+use crate::displays::identity;
 use crate::spring::REDUCED_MOTION;
 use crate::state::{Backend, State};
 
@@ -34,6 +35,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                     state.watch_idle();
                     state.apply_refresh();
                     state.apply_scale();
+                    state.arrange_outputs();
                     if let Backend::Drm(drm) = &mut state.backend {
                         drm.apply_trackpad();
                     }
@@ -82,7 +84,7 @@ impl State {
     }
 
     pub fn chosen_scale(&self, output: &Output) -> f64 {
-        let wanted = Displays::load().scale.get(&output.name()).copied();
+        let wanted = Displays::load().scale_of(&identity(output), &output.name());
         match &self.backend {
             Backend::Drm(drm) => {
                 drm.offer(output)

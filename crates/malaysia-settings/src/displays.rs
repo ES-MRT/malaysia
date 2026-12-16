@@ -17,26 +17,23 @@ pub fn pane() -> Pane {
             .fold(Form::new(), |form, (display, offer)| {
                 let choices = choices(&offer);
                 let chosen = stored
-                    .refresh
-                    .get(&display)
-                    .and_then(|rate| choices.iter().position(|(known, _)| known == rate))
+                    .refresh_of(&offer.identity, &display)
+                    .and_then(|rate| choices.iter().position(|(known, _)| *known == rate))
                     .unwrap_or_default();
                 let scale = stored
-                    .scale
-                    .get(&display)
-                    .copied()
+                    .scale_of(&offer.identity, &display)
                     .unwrap_or(offer.automatic_scale);
                 let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
                 form.section(
                     Section::titled(display.clone())
                         .row(Row::new(tr!("display-scale")).control(ScaleChoice {
-                            display: display.clone(),
+                            display: offer.identity.clone(),
                             labels: scale_labels(&offer, &scales),
                             chosen: closest_position(&scales, scale),
                             scales,
                         }))
                         .row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
-                            display,
+                            display: offer.identity.clone(),
                             choices,
                             chosen,
                         })),

@@ -14,6 +14,15 @@ pub struct Displays {
     pub refresh: BTreeMap<String, RefreshRate>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub scale: BTreeMap<String, f64>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub layout: BTreeMap<String, Layout>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Layout {
+    pub main: Option<String>,
+    pub at: BTreeMap<String, (i32, i32)>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -56,11 +65,26 @@ pub struct Offer {
     pub height: i32,
     pub scales: Vec<f64>,
     pub automatic_scale: f64,
+    pub identity: String,
 }
 
 impl Displays {
     pub fn load() -> Displays {
         crate::load("displays")
+    }
+
+    pub fn refresh_of(&self, identity: &str, connector: &str) -> Option<RefreshRate> {
+        self.refresh
+            .get(identity)
+            .or(self.refresh.get(connector))
+            .copied()
+    }
+
+    pub fn scale_of(&self, identity: &str, connector: &str) -> Option<f64> {
+        self.scale
+            .get(identity)
+            .or(self.scale.get(connector))
+            .copied()
     }
 
     pub fn store_refresh(display: &str, rate: RefreshRate) -> io::Result<()> {

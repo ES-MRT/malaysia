@@ -39,11 +39,11 @@ use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
 use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 
-use crate::backend::refresh;
 use crate::backend::scale::{automatic_scale, supported_scales};
+use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::cursor::Cursors;
-use crate::displays::publish;
+use crate::displays::{identity, publish};
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, Row, State, elements};
@@ -306,14 +306,22 @@ impl Drm {
             scale,
             "native mode"
         );
+        let edid = edid(&self.device, connector.handle());
+        let names = edid.as_deref().and_then(edid::names);
         let output = Output::new(
             display_name(connector),
             PhysicalProperties {
                 size: (width_mm as i32, height_mm as i32).into(),
                 subpixel: connector.subpixel().into(),
-                make: String::new(),
-                model: String::new(),
-                serial_number: String::new(),
+                make: names
+                    .as_ref()
+                    .map(|names| names.make.clone())
+                    .unwrap_or_default(),
+                model: names
+                    .as_ref()
+                    .map(|names| names.model.clone())
+                    .unwrap_or_default(),
+                serial_number: names.map(|names| names.serial).unwrap_or_default(),
             },
         );
         output.set_preferred(output_mode);
@@ -347,12 +355,12 @@ impl Drm {
         let offer = Offer {
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
-            variable_minimum: edid(&self.device, connector.handle())
-                .and_then(|edid| refresh::variable_minimum(&edid)),
+            variable_minimum: edid.and_then(|edid| refresh::variable_minimum(&edid)),
             width: output_mode.size.w,
             height: output_mode.size.h,
             scales: supported_scales(output_mode.size),
             automatic_scale: scale,
+            identity: identity(&output),
         };
         tracing::info!(?offer, "refresh offered");
         publish(&output, display_handle);
@@ -584,7 +592,7 @@ impl Drm {
 
 impl Monitor {
     fn apply_refresh(&mut self) -> Option<bool> {
-        let wanted = Displays::load().refresh.get(&self.output.name()).copied();
+        let wanted = Displays::load().refresh_of(&self.offer.identity, &self.output.name());
         let chosen = refresh::choose(&self.modes, self.preferred, wanted, self.offer.variable);
         if chosen == self.chosen {
             return None;
