@@ -13,6 +13,7 @@ mod items;
 mod mpris;
 mod now_playing;
 mod recents;
+mod registrar;
 mod sound;
 mod status;
 mod status_menu;
@@ -79,13 +80,13 @@ struct Bar(Followed, Option<LimitlessArrangeV1>);
 
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
-        let (shown, requests) = use_app_menus(self.0.menu);
+        let (shown, requests) = use_app_menus(self.0.menu, self.0.pid);
         let shown = shown.read().clone();
         let address = self.0.menu.read().clone();
         let current = shown.address == address.or_fushi();
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
         let menus = window::with_window_menu(match self.active_app(&names) {
-            Some(app) if address.service.is_empty() => titled(app, Vec::new()),
+            Some(app) if current && !shown.own => titled(app, Vec::new()),
             Some(app) if current => titled(app, shown.menus),
             _ => shown.menus,
         });

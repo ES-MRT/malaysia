@@ -1,0 +1,176 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
+use bk::extension::export;
+use futures_channel::mpsc::UnboundedSender;
+use futures_util::StreamExt;
+use zbus::message::Header;
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::OwnedObjectPath;
+
+use super::MenuAddress;
+use super::bus::Request;
+
+const REGISTRAR: &str = "com.canonical.AppMenu.Registrar";
+const REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
+
+struct Window {
+    id: u32,
+    sender: String,
+    path: OwnedObjectPath,
+    pid: u32,
+}
+
+#[derive(Clone, Default)]
+pub struct Windows(Arc<Mutex<Vec<Window>>>);
+
+impl Windows {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Window>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn of_process(&self, pid: u32) -> Option<MenuAddress> {
+        let windows = self.lock();
+        let window = windows
+            .iter()
+            .rev()
+            .find(|window| pid != 0 && window.pid == pid)?;
+        Some(MenuAddress {
+            service: window.sender.clone(),
+            path: window.path.to_string(),
+        })
+    }
+}
+
+struct Registrar {
+    windows: Windows,
+    changed: UnboundedSender<Request>,
+}
+
+#[zbus::interface(name = "com.canonical.AppMenu.Registrar")]
+impl Registrar {
+    async fn register_window(
+        &self,
+        window_id: u32,
+        menu_object_path: OwnedObjectPath,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        let Some(sender) = header.sender().map(|sender| sender.to_string()) else {
+            return;
+        };
+        let pid = process_of(connection, &sender).await;
+        {
+            let mut windows = self.windows.lock();
+            windows.retain(|window| window.id != window_id);
+            windows.push(Window {
+                id: window_id,
+                sender: sender.clone(),
+                path: menu_object_path.clone(),
+                pid,
+            });
+        }
+        let _ = self.changed.unbounded_send(Request::Registered);
+        let _ = Self::window_registered(&emitter, window_id, &sender, menu_object_path).await;
+    }
+
+    async fn unregister_window(
+        &self,
+        window_id: u32,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        self.windows.lock().retain(|window| window.id != window_id);
+        let _ = self.changed.unbounded_send(Request::Registered);
+        let _ = Self::window_unregistered(&emitter, window_id).await;
+    }
+
+    fn get_menu_for_window(&self, window_id: u32) -> zbus::fdo::Result<(String, OwnedObjectPath)> {
+        self.windows
+            .lock()
+            .iter()
+            .find(|window| window.id == window_id)
+            .map(|window| (window.sender.clone(), window.path.clone()))
+            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no menu for window {window_id}")))
+    }
+
+    fn get_menus(&self) -> Vec<(u32, String, OwnedObjectPath)> {
+        self.windows
+            .lock()
+            .iter()
+            .map(|window| (window.id, window.sender.clone(), window.path.clone()))
+            .collect()
+    }
+
+    #[zbus(signal)]
+    async fn window_registered(
+        emitter: &SignalEmitter<'_>,
+        window_id: u32,
+        service: &str,
+        path: OwnedObjectPath,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn window_unregistered(emitter: &SignalEmitter<'_>, window_id: u32) -> zbus::Result<()>;
+}
+
+async fn process_of(connection: &zbus::Connection, sender: &str) -> u32 {
+    let Ok(bus) = zbus::fdo::DBusProxy::new(connection).await else {
+        return 0;
+    };
+    match sender.try_into() {
+        Ok(name) => bus.get_connection_unix_process_id(name).await.unwrap_or(0),
+        Err(_) => 0,
+    }
+}
+
+async fn forget(connection: &zbus::Connection, windows: &Windows, gone: &str) {
+    let mut ids = Vec::new();
+    windows.lock().retain(|window| {
+        let stays = window.sender != gone;
+        if !stays {
+            ids.push(window.id);
+        }
+        stays
+    });
+    let Ok(emitter) = SignalEmitter::new(connection, REGISTRAR_PATH) else {
+        return;
+    };
+    for id in ids {
+        let _ = Registrar::window_unregistered(&emitter, id).await;
+    }
+}
+
+pub async fn serve(
+    connection: &zbus::Connection,
+    changed: UnboundedSender<Request>,
+) -> zbus::Result<Windows> {
+    let windows = Windows::default();
+    let registrar = Registrar {
+        windows: windows.clone(),
+        changed: changed.clone(),
+    };
+    if export(connection, REGISTRAR_PATH, registrar).await {
+        connection.request_name(REGISTRAR).await?;
+    }
+    let bus = zbus::fdo::DBusProxy::new(connection).await?;
+    let mut owners = bus.receive_name_owner_changed().await?;
+    let forgotten = windows.clone();
+    let connection = connection.clone();
+    connection
+        .clone()
+        .executor()
+        .spawn(
+            async move {
+                while let Some(change) = owners.next().await {
+                    let Ok(args) = change.args() else { continue };
+                    if args.new_owner().is_none() {
+                        forget(&connection, &forgotten, args.name()).await;
+                        let _ = changed.unbounded_send(Request::Registered);
+                    }
+                }
+            },
+            "menubar-registrar",
+        )
+        .detach();
+    Ok(windows)
+}

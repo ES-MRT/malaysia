@@ -82,7 +82,13 @@ The global menu bar shows the focused app's menus, read with
 `org_kde_kwin_appmenu`, the status items and the clock, which reads as macOS
 27's («Mon Dec 14  4:20 PM», «Lun 14 de dic  4:20 pm»). It
 starts Fushi through D-Bus and restarts it when it ends. It follows each
-service's signals through `cursetools`. Each Desktop carries the bar: switching
+service's signals through `cursetools`. It serves
+`com.canonical.AppMenu.Registrar`, which Qt's KDE platform theme and Chromium
+need before they publish a menu; a window whose app gives no address shows the
+menu its process registered there, as Electron does on Wayland (VS Code with
+`window.titleBarStyle` set to `native`). Menu calls
+give up after 500 ms, and a burst of changes is read once, 50 ms after it
+starts. Each Desktop carries the bar: switching
 Desktops slides it with its Desktop, and a full-screen Space slides in
 without one, while the Dock stays in place.
 

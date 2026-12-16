@@ -32,6 +32,7 @@ pub struct Shell;
 #[derive(Clone, Copy)]
 pub struct Followed {
     pub menu: State<MenuAddress>,
+    pub pid: State<u32>,
     pub toplevels: State<Vec<Toplevel>>,
     pub over_full_screen: State<bool>,
 }
@@ -161,6 +162,7 @@ pub fn run(
         .map_err(|_| RunError::MissingGlobal("zwlr_foreign_toplevel_manager_v1"))?;
     let followed = Followed {
         menu: State::create_global(MenuAddress::default()),
+        pid: State::create_global(0),
         toplevels: State::create_global(Vec::new()),
         over_full_screen: State::create_global(false),
     };
@@ -181,7 +183,7 @@ pub fn run(
     layer.set_size(strip.size.0, strip.size.1);
     layer.set_exclusive_zone(strip.exclusive_zone);
     layer.set_keyboard_interactivity(strip.keyboard);
-    if let Ok(focus) = globals.bind::<LimitlessFocusManagerV1, _, _>(&qh, 6..=6, ()) {
+    if let Ok(focus) = globals.bind::<LimitlessFocusManagerV1, _, _>(&qh, 7..=7, ()) {
         focus.get_focus_surface(&surface, &qh, Shell);
     }
     let plate = strip.plate.and_then(|(radius, height)| {

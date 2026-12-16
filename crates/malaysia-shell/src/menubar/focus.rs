@@ -42,6 +42,7 @@ impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
             return;
         };
         match event {
+            Event::Pid { pid } => followed.pid.set_if_modified(pid),
             Event::Menu { service, path } => followed.menu.set(MenuAddress { service, path }),
             Event::Bar { revealed } => followed.over_full_screen.set(revealed == 1),
             _ => return,

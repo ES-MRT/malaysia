@@ -1,19 +1,25 @@
 use std::cell::Cell;
+use std::future::Future;
+use std::pin::pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_util::future::{join_all, select};
 use futures_util::{FutureExt, Stream, StreamExt};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedValue;
 
 use super::MenuAddress;
 use super::items::{AppMenu, app_menu};
+use super::registrar::{self, Windows};
 use crate::apps::FUSHI;
 
 const DBUSMENU: &str = "com.canonical.dbusmenu";
+const CALL_TIMEOUT: Duration = Duration::from_millis(500);
+const DEBOUNCE: Duration = Duration::from_millis(50);
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
 
@@ -24,21 +30,39 @@ pub fn session() -> zbus::Result<zbus::blocking::Connection> {
 #[derive(Clone, Default, PartialEq)]
 pub struct Shown {
     pub address: MenuAddress,
+    pub own: bool,
     pub menus: Vec<AppMenu>,
 }
 
 pub enum Request {
-    Follow(MenuAddress, u64),
+    Follow(MenuAddress, u32, u64),
     Click(MenuAddress, i32),
+    Registered,
 }
 
-pub fn use_app_menus(address: State<MenuAddress>) -> (State<Shown>, UnboundedSender<Request>) {
+struct Following {
+    address: MenuAddress,
+    pid: u32,
+    focus: u64,
+    served: MenuAddress,
+    _task: zbus::Task<zbus::Result<()>>,
+}
+
+enum Wake {
+    Changed(Option<u32>),
+}
+
+pub fn use_app_menus(
+    address: State<MenuAddress>,
+    pid: State<u32>,
+) -> (State<Shown>, UnboundedSender<Request>) {
     let mut shown = use_state(Shown::default);
     let focus = use_hook(|| Rc::new(Cell::new(0)));
     let requests = use_hook(|| {
         let (requests, incoming) = unbounded();
         let (updates, mut updated) = unbounded();
-        std::thread::spawn(move || async_io::block_on(run(incoming, updates)));
+        let registered = requests.clone();
+        std::thread::spawn(move || async_io::block_on(run(incoming, registered, updates)));
         let focus = focus.clone();
         spawn(async move {
             while let Some((fetched_for, next)) = updated.next().await {
@@ -52,42 +76,107 @@ pub fn use_app_menus(address: State<MenuAddress>) -> (State<Shown>, UnboundedSen
     use_side_effect({
         let requests = requests.clone();
         move || {
-            let address = address.read().or_fushi();
+            let address = address.read().clone();
+            let pid = *pid.read();
             focus.set(focus.get() + 1);
             shown.set_if_modified(Shown {
-                address: address.clone(),
+                address: address.or_fushi(),
+                own: false,
                 menus: Vec::new(),
             });
-            let _ = requests.unbounded_send(Request::Follow(address, focus.get()));
+            let _ = requests.unbounded_send(Request::Follow(address, pid, focus.get()));
         }
     });
     (shown, requests)
 }
 
-async fn run(mut incoming: UnboundedReceiver<Request>, updates: UnboundedSender<(u64, Shown)>) {
+fn served(address: &MenuAddress, pid: u32, windows: &Windows) -> (MenuAddress, bool) {
+    if !address.service.is_empty() {
+        return (address.clone(), true);
+    }
+    match windows.of_process(pid) {
+        Some(registered) => (registered, true),
+        None => (address.or_fushi(), false),
+    }
+}
+
+async fn run(
+    mut incoming: UnboundedReceiver<Request>,
+    registered: UnboundedSender<Request>,
+    updates: UnboundedSender<(u64, Shown)>,
+) {
     let Ok(connection) = connection().await else {
         return;
+    };
+    let windows = match registrar::serve(&connection, registered).await {
+        Ok(windows) => windows,
+        Err(error) => {
+            eprintln!("com.canonical.AppMenu.Registrar is not served: {error}");
+            Windows::default()
+        }
     };
     let _fushi = connection
         .executor()
         .spawn(keep_fushi_running(connection.clone()), "menubar-fushi");
-    let mut following = None;
+    let mut following: Option<Following> = None;
+    let start = |address: MenuAddress, pid: u32, focus: u64| {
+        let (served, own) = served(&address, pid, &windows);
+        let (wake, wakes) = unbounded();
+        let task = connection.executor().spawn(
+            follow(
+                connection.clone(),
+                served.clone(),
+                Shown {
+                    address: address.or_fushi(),
+                    own,
+                    menus: Vec::new(),
+                },
+                focus,
+                updates.clone(),
+                wake,
+                wakes,
+            ),
+            "menubar-follow",
+        );
+        Following {
+            address,
+            pid,
+            focus,
+            served,
+            _task: task,
+        }
+    };
     while let Some(request) = incoming.next().await {
         match request {
-            Request::Follow(address, focus) => {
+            Request::Follow(address, pid, focus) => {
                 drop(following.take());
-                following = Some(connection.executor().spawn(
-                    follow(connection.clone(), address, focus, updates.clone()),
-                    "menubar-follow",
-                ));
+                following = Some(start(address, pid, focus));
+            }
+            Request::Registered => {
+                if let Some(current) = following.take() {
+                    let (served, _) = served(&current.address, current.pid, &windows);
+                    following = Some(if served == current.served {
+                        current
+                    } else {
+                        drop(current._task);
+                        start(current.address, current.pid, current.focus)
+                    });
+                }
             }
             Request::Click(address, id) => {
+                let Some(served) = following
+                    .as_ref()
+                    .filter(|current| current.address.or_fushi() == address)
+                    .map(|current| current.served.clone())
+                else {
+                    continue;
+                };
                 let connection = connection.clone();
                 connection
                     .clone()
                     .executor()
                     .spawn(
-                        async move { click(&connection, &address, id).await },
+                        async move { click(&connection, &served, id).await },
                         "menubar-click",
                     )
                     .detach();
@@ -123,16 +212,23 @@ async fn keep_fushi_running(connection: zbus::Connection) -> zbus::Result<()> {
     }
 }
 
+async fn within<T>(call: impl Future<Output = zbus::Result<T>>) -> zbus::Result<T> {
+    let timeout = async {
+        async_io::Timer::after(CALL_TIMEOUT).await;
+        Err(zbus::Error::Failure("no answer in time".into()))
+    };
+    select(pin!(call), pin!(timeout)).await.factor_first().0
+}
+
 async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {
-    let clicked = connection
-        .call_method(
-            Some(address.service.as_str()),
-            address.path.as_str(),
-            Some(DBUSMENU),
-            "Event",
-            &(id, "clicked", OwnedValue::from(0i32), 0u32),
-        )
-        .await;
+    let clicked = within(connection.call_method(
+        Some(address.service.as_str()),
+        address.path.as_str(),
+        Some(DBUSMENU),
+        "Event",
+        &(id, "clicked", OwnedValue::from(0i32), 0u32),
+    ))
+    .await;
     if let Err(error) = clicked {
         eprintln!("the menu item was not chosen: {error}");
     }
@@ -141,12 +237,18 @@ async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {
 async fn follow(
     connection: zbus::Connection,
     address: MenuAddress,
+    shown: Shown,
     focus: u64,
     updates: UnboundedSender<(u64, Shown)>,
+    wake: UnboundedSender<Wake>,
+    mut wakes: UnboundedReceiver<Wake>,
 ) -> zbus::Result<()> {
     let show = |menus| {
-        let address = address.clone();
-        let _ = updates.unbounded_send((focus, Shown { address, menus }));
+        let shown = Shown {
+            menus,
+            ..shown.clone()
+        };
+        let _ = updates.unbounded_send((focus, shown));
     };
     let menu: zbus::Proxy<'static> = zbus::proxy::Builder::new(&connection)
         .destination(address.service.clone())?
@@ -155,59 +257,100 @@ async fn follow(
         .cache_properties(CacheProperties::No)
         .build()
         .await?;
-    let (changed, mut changes) = unbounded();
     let owners = zbus::fdo::DBusProxy::new(&connection)
         .await?
         .receive_name_owner_changed_with_args(&[(0, address.service.as_str())])
         .await?;
-    let _owners = forward(&connection, owners, &changed);
+    let _owners = forward(&connection, owners.map(|_| Wake::Changed(None)), &wake);
     let signals = menu.receive_all_signals().await?;
-    let _signals = forward(&connection, signals, &changed);
-    show(menus(&menu, true).await);
-    while changes.next().await.is_some() {
-        while let Some(Some(())) = changes.next().now_or_never() {}
-        show(menus(&menu, false).await);
+    let _signals = forward(&connection, signals.map(|signal| changed(&signal)), &wake);
+    let mut revision = 0;
+    let mut prepared = Vec::new();
+    show(fetch(&menu, &mut revision, &mut prepared).await);
+    while let Some(next) = wakes.next().await {
+        let mut stale = wake_is_stale(next, revision);
+        async_io::Timer::after(DEBOUNCE).await;
+        while let Some(Some(next)) = wakes.next().now_or_never() {
+            stale |= wake_is_stale(next, revision);
+        }
+        if stale {
+            show(fetch(&menu, &mut revision, &mut prepared).await);
+        }
     }
     Ok(())
 }
 
+fn changed(signal: &zbus::Message) -> Wake {
+    let header = signal.header();
+    match header.member().map(|member| member.as_str()) {
+        Some("LayoutUpdated") => Wake::Changed(
+            signal
+                .body()
+                .deserialize::<(u32, i32)>()
+                .ok()
+                .map(|(revision, _)| revision),
+        ),
+        _ => Wake::Changed(None),
+    }
+}
+
+fn wake_is_stale(wake: Wake, revision: u32) -> bool {
+    match wake {
+        Wake::Changed(Some(sent)) => sent > revision,
+        Wake::Changed(None) => true,
+    }
+}
+
+async fn about_to_show(menu: &zbus::Proxy<'_>, id: i32) -> bool {
+    within(menu.call::<_, _, bool>("AboutToShow", &(id,)))
+        .await
+        .unwrap_or(false)
+}
+
 fn forward(
     connection: &zbus::Connection,
-    mut stream: impl Stream + Unpin + Send + 'static,
-    changed: &UnboundedSender<()>,
+    mut stream: impl Stream<Item = Wake> + Unpin + Send + 'static,
+    wake: &UnboundedSender<Wake>,
 ) -> zbus::Task<()> {
-    let changed = changed.clone();
+    let wake = wake.clone();
     connection.executor().spawn(
         async move {
-            while stream.next().await.is_some() {
-                let _ = changed.unbounded_send(());
+            while let Some(next) = stream.next().await {
+                let _ = wake.unbounded_send(next);
             }
         },
         "menubar-signals",
     )
 }
 
-async fn top_level(menu: &zbus::Proxy<'_>) -> Vec<LayoutItem> {
-    let layout: zbus::Result<DbusMenuLayout> = menu
-        .call("GetLayout", &(0i32, -1i32, Vec::<String>::new()))
-        .await;
-    layout
-        .map(|(_, (_, _, children))| {
-            children
-                .into_iter()
-                .filter_map(|child| child.try_into().ok())
-                .collect()
-        })
-        .unwrap_or_default()
+async fn top_level(menu: &zbus::Proxy<'_>, revision: &mut u32) -> Vec<LayoutItem> {
+    let layout: zbus::Result<DbusMenuLayout> =
+        within(menu.call("GetLayout", &(0i32, -1i32, Vec::<String>::new()))).await;
+    let Ok((fetched, (_, _, children))) = layout else {
+        return Vec::new();
+    };
+    *revision = fetched;
+    children
+        .into_iter()
+        .filter_map(|child| child.try_into().ok())
+        .collect()
 }
 
-async fn menus(menu: &zbus::Proxy<'_>, about_to_show: bool) -> Vec<AppMenu> {
-    let mut top = top_level(menu).await;
-    if about_to_show {
-        for (id, ..) in &top {
-            let _ = menu.call::<_, _, bool>("AboutToShow", &(*id,)).await;
-        }
-        top = top_level(menu).await;
+async fn fetch(
+    menu: &zbus::Proxy<'_>,
+    revision: &mut u32,
+    prepared: &mut Vec<i32>,
+) -> Vec<AppMenu> {
+    let mut top = top_level(menu, revision).await;
+    let fresh: Vec<i32> = top
+        .iter()
+        .map(|(id, ..)| *id)
+        .filter(|id| !prepared.contains(id))
+        .collect();
+    if !fresh.is_empty() {
+        join_all(fresh.iter().map(|id| about_to_show(menu, *id))).await;
+        prepared.extend(fresh);
+        top = top_level(menu, revision).await;
     }
     top.into_iter().filter_map(app_menu).collect()
 }

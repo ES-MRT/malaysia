@@ -18,7 +18,7 @@ use crate::protocols::appmenu::MenuAddress;
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 #[derive(Default)]
 struct Followers {
@@ -68,10 +68,32 @@ pub fn send_bar(surface: &WlSurface, revealed: bool, height: u32) {
     });
 }
 
+#[derive(Clone, Default, PartialEq)]
+struct Sent {
+    menu: (String, String),
+    pid: u32,
+}
+
+impl Sent {
+    fn send(&self, follower: &LimitlessFocusSurfaceV1) {
+        if follower.version() >= limitless_focus_surface_v1::EVT_PID_SINCE {
+            follower.gtk_menus(
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            );
+            follower.pid(self.pid);
+        }
+        follower.menu(self.menu.0.clone(), self.menu.1.clone());
+    }
+}
+
 #[derive(Default)]
 pub struct GlobalMenu {
     pub toplevel: Option<WlSurface>,
-    sent: (String, String),
+    sent: Sent,
     followers: Vec<LimitlessFocusSurfaceV1>,
 }
 
@@ -89,17 +111,6 @@ fn menu_address(surface: &WlSurface) -> Option<(String, String)> {
     })
 }
 
-fn update_sent(sent: &mut (String, String), service: &str, path: &str) -> bool {
-    if sent.0 == service && sent.1 == path {
-        return false;
-    }
-    sent.0.clear();
-    sent.0.push_str(service);
-    sent.1.clear();
-    sent.1.push_str(path);
-    true
-}
-
 impl State {
     pub fn send_shell_bar(&mut self) {
         let over = u32::from(self.bar_reveal.over_full_screen);
@@ -111,20 +122,24 @@ impl State {
 
     pub fn send_menu(&mut self) {
         self.toplevels_changed = true;
-        let GlobalMenu {
-            toplevel,
-            sent,
-            followers,
-        } = &mut self.global_menu;
-        let (service, path) = successors(toplevel.clone(), parent)
+        let toplevel = self.global_menu.toplevel.clone();
+        let menu = successors(toplevel.clone(), parent)
             .take_while(Resource::is_alive)
             .find_map(|surface| menu_address(&surface))
             .unwrap_or_default();
-        let changed = update_sent(sent, &service, &path);
-        if changed {
+        let pid = toplevel
+            .and_then(|surface| surface.client())
+            .and_then(|client| client.get_credentials(&self.display_handle).ok())
+            .map_or(0, |credentials| credentials.pid as u32);
+        let next = Sent { menu, pid };
+        let GlobalMenu {
+            sent, followers, ..
+        } = &mut self.global_menu;
+        if *sent != next {
+            *sent = next;
             followers.retain(Resource::is_alive);
             for follower in followers.iter() {
-                follower.menu(sent.0.clone(), sent.1.clone());
+                sent.send(follower);
             }
         }
     }
@@ -165,8 +180,7 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
             if resource.version() >= limitless_focus_surface_v1::EVT_MENU_SINCE
                 && sibling::runs_sibling(client, dhandle, "malaysia-shell")
             {
-                let sent = &state.global_menu.sent;
-                resource.menu(sent.0.clone(), sent.1.clone());
+                state.global_menu.sent.send(&resource);
                 resource.bar(u32::from(state.bar_reveal.over_full_screen));
                 state.global_menu.followers.push(resource.clone());
             }
