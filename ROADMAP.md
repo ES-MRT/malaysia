@@ -591,7 +591,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS. About This Computer has no More Info… and no model year, and names an
   Apple core only up to M2; its glass was checked nested over Sonoma, not on
   DRM. The standard About panel finds an app's own About by its label in the
-  session's language, reads no package manager's version and no Snap
+  session's language or in English, reads no package manager's version and no Snap
   `meta/gui` metainfo, and has no credits file; Recent Items shows apps opened
   before Malaysia started only once they open a window. A menu opened with
   Option held starts unswapped until the next Option event (BarrierKit). Fushi

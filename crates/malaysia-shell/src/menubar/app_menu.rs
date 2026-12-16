@@ -1,12 +1,18 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bk::menu::{MenuItem, normalize_separators, strip_mnemonic};
+use i18n_embed::LanguageLoader;
+use i18n_embed::fluent::FluentLanguageLoader;
 
 use super::items::AppMenu;
 use crate::apps::App as DesktopApp;
-use crate::localize::tr;
+use crate::localize::{LOADER, tr};
+
+static ENGLISH: LazyLock<FluentLanguageLoader> =
+    LazyLock::new(|| LOADER.select_languages(&[LOADER.fallback_language()]));
 use crate::toplevels::Toplevel;
 
 pub(super) struct ActiveApp {
@@ -55,7 +61,12 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         .collect();
     let about = take_own(
         &mut menus,
-        &[tr!("about-app", app = name).as_str(), tr!("about-word")],
+        &[
+            tr!("about-app", app = name).as_str(),
+            tr!("about-word"),
+            ctappearance::tr!(ENGLISH, "about-app", app = name).as_str(),
+            ctappearance::tr!(ENGLISH, "about-word"),
+        ],
     );
     let settings = take_own(
         &mut menus,
@@ -63,6 +74,9 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             tr!("settings-word"),
             tr!("preferences-word"),
             tr!("configure-app", app = name).as_str(),
+            ctappearance::tr!(ENGLISH, "settings-word"),
+            ctappearance::tr!(ENGLISH, "preferences-word"),
+            ctappearance::tr!(ENGLISH, "configure-app", app = name).as_str(),
         ],
     );
     let quit = take_own(
@@ -71,6 +85,9 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             tr!("quit"),
             tr!("quit-app", app = name).as_str(),
             tr!("exit-word"),
+            ctappearance::tr!(ENGLISH, "quit"),
+            ctappearance::tr!(ENGLISH, "quit-app", app = name).as_str(),
+            ctappearance::tr!(ENGLISH, "exit-word"),
         ],
     );
     if let Some(first) = menus.first_mut().filter(|first| first.title.is_empty()) {
@@ -252,6 +269,26 @@ mod tests {
             ..app()
         };
         assert_eq!(ids(&titled(unlisted, Vec::new())[0].items)[0], "");
+    }
+
+    #[test]
+    fn an_english_apps_about_settings_and_exit_move_to_the_app_menu_in_any_language() {
+        let english = titled(
+            app(),
+            vec![
+                menu(
+                    "File",
+                    vec![MenuItem::action("1", "Open"), MenuItem::action("2", "Exit")],
+                ),
+                menu("Edit", vec![MenuItem::action("3", "Settings…")]),
+                menu("Help", vec![MenuItem::action("4", "About")]),
+            ],
+        );
+        let own = ids(&english[0].items);
+        assert_eq!(own[..3], ["4", "-", "3"]);
+        assert_eq!(own.last().map(String::as_str), Some("2"));
+        let titles: Vec<_> = english.iter().map(|menu| menu.title.as_str()).collect();
+        assert_eq!(titles, ["X", "File"]);
     }
 
     #[test]

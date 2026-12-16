@@ -135,8 +135,9 @@ at the menubar path, enabled as the window's own menu shows it; the bar reads
 an action there before its `app.` or `win.` group.
 The first menu, in bold, is named after the
 app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
-Show All and Quit. The app's own About, Settings or Preferences and Quit move
-into it under those names, and Settings… is greyed when the app has none. The
+Show All and Quit. The app's own About, Settings or Preferences and Quit (or
+Exit), labelled in the session's language or in English, move into it under
+those names, and Settings… is greyed when the app has none. The
 Window menu, the app's or one the bar adds, ends with the app's windows, the
 focused one checked; the added one also has Close and Bring All to Front. The
 Help menu, the app's or one the bar adds, starts with a search field that
