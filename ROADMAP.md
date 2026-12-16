@@ -164,9 +164,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is not shown. A rotated or flipped buffer is drawn square.
 - A window narrower or shorter than 3.5 times its corner gets Figma's shorter
   tails; macOS is not measured there.
-- Placement cascades per Desktop for any client; macOS cascades per app. Where
-  the cascade restarts and where macOS opens the first document window are not
-  measured. A window keeps its place when remapped or resized.
+- Placement cascades per app on each Desktop, as macOS; an app's first window
+  is centred. Where the cascade restarts and where macOS opens the first
+  document window are not measured. A window keeps its place when remapped or
+  resized.
 - A dialog is centred on its parent only when the parent is on the same
   Desktop and placed; otherwise it joins the cascade.
 - Every new window opens on the current Desktop and takes the focus, even a

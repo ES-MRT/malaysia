@@ -3,6 +3,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::protocols::window_style::Panel;
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::hide::app_id_of;
 use crate::workspaces::full_screen::is_full_screen;
 
 const STEP: i32 = ctdesign::WINDOW_CASCADE_STEP;
@@ -79,10 +80,11 @@ impl State {
                 .find(|other| placed(other) && *other.toplevel().unwrap().wl_surface() == parent)
                 .and_then(|other| desktop.element_geometry(other))
         });
+        let app_id = app_id_of(window);
         let previous = desktop
             .elements()
             .rev()
-            .find(|other| *other != window && placed(other))
+            .find(|other| *other != window && placed(other) && app_id_of(other) == app_id)
             .and_then(|other| desktop.element_location(other));
         desktop.relocate_element(window, location(free, size, parent, previous));
     }
