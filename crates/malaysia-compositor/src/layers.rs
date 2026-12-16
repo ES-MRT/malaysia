@@ -84,6 +84,7 @@ pub fn bar_alpha(expansion: &Expansion) -> f32 {
 pub struct ShellShown {
     bar: f64,
     dock: f64,
+    bar_per_desktop: [(f64, f64); 2],
 }
 
 fn shown<'a>(
@@ -201,29 +202,36 @@ pub fn push_shell(
     layers: &LayerMap,
     expansion: &Expansion,
     shell: ShellShown,
-    scale: f64,
+    (scale, stride): (f64, i32),
     frame: &mut Vec<Element>,
 ) -> Option<usize> {
     let mut under_dock = None;
     for (surface, alpha) in shown(layers, expansion, shell) {
-        let Some(drawn_at) = drawn_at(surface, layers, shell) else {
-            continue;
+        let copies = match is_dock(surface) || surface.layer() != Layer::Top {
+            true => [(0.0, 1.0), (0.0, 0.0)],
+            false => shell.bar_per_desktop,
         };
-        let location = drawn_at.to_physical_precise_round(scale);
-        effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
-        let drawn = render_elements_from_surface_tree::<_, Element>(
-            renderer,
-            surface.wl_surface(),
-            location,
-            scale,
-            alpha,
-            Kind::Unspecified,
-        );
-        frame.extend(effects.blur_fading_spotlight(renderer, surface, drawn, scale));
-        if is_dock(surface) {
-            under_dock = Some(frame.len());
+        for (desktop_offset, bar) in copies.into_iter().filter(|(_, bar)| *bar > 0.0) {
+            let Some(drawn_at) = drawn_at(surface, layers, ShellShown { bar, ..shell }) else {
+                continue;
+            };
+            let location = drawn_at.to_physical_precise_round(scale)
+                + Point::from(((desktop_offset * f64::from(stride)).round() as i32, 0));
+            effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
+            let drawn = render_elements_from_surface_tree::<_, Element>(
+                renderer,
+                surface.wl_surface(),
+                location,
+                scale,
+                alpha,
+                Kind::Unspecified,
+            );
+            frame.extend(effects.blur_fading_spotlight(renderer, surface, drawn, scale));
+            if is_dock(surface) {
+                under_dock = Some(frame.len());
+            }
+            effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
         }
-        effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {
         let location = location.to_physical_precise_round(scale);
@@ -283,21 +291,30 @@ impl State {
                 full_screen_window(&self.desktops[index]).is_none(),
             ))
         };
-        let desktop_share = self.slide.as_ref().map_or_else(
-            || is_desktop(self.current_desktop),
-            |slide| {
-                let position = slide
-                    .position
-                    .value
-                    .clamp(0.0, (self.desktops.len() - 1) as f64);
-                let fraction = position.fract();
-                is_desktop(position.floor() as usize) * (1.0 - fraction)
-                    + is_desktop(position.ceil() as usize) * fraction
-            },
-        );
+        let revealed = is_desktop(self.current_desktop).max(self.bar_reveal.slide.value);
+        let Some(slide) = &self.slide else {
+            return ShellShown {
+                bar: revealed,
+                dock: is_desktop(self.current_desktop),
+                bar_per_desktop: [(0.0, revealed), (0.0, 0.0)],
+            };
+        };
+        let sliding = slide.position.value;
+        let position = sliding.clamp(0.0, (self.desktops.len() - 1) as f64);
+        let (left, right) = (position.floor(), position.ceil());
+        let fraction = position.fract();
+        let desktop_share =
+            is_desktop(left as usize) * (1.0 - fraction) + is_desktop(right as usize) * fraction;
         ShellShown {
             bar: desktop_share.max(self.bar_reveal.slide.value),
             dock: desktop_share,
+            bar_per_desktop: [
+                (left - sliding, is_desktop(left as usize)),
+                (
+                    right - sliding,
+                    is_desktop(right as usize) * fraction.ceil(),
+                ),
+            ],
         }
     }
 

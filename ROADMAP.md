@@ -65,8 +65,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and the others show the plain background while locked.
 - Several displays: the layout is fixed (the main display at the top left,
   the others to its right), and nothing in Settings arranges or mirrors
-  them. The menu bar shows only on the main display, not on every display as
-  macOS shows it; `malaysia-shell`'s strips ask for no output, so each would
+  them. The menu bar shows only on the main display, not on every display;
+  each Desktop draws the same bar, showing the focused app's menus; `malaysia-shell`'s strips ask for no output, so each would
   need one surface per `wl_output`. The other displays show the current
   Desktop without its slide, and show no windows while Expansion is open.
   Expansion gathers the windows of every display on the main one. Tiling,

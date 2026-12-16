@@ -133,13 +133,14 @@ pub fn push_shell_over_minimized(
             })
     };
     frame.extend(pictures(true));
+    let width = output.current_mode().map_or(0, |mode| mode.size.w);
     let under_dock = push_shell(
         renderer,
         effects,
         row.layers,
         row.expansion,
         row.shell_shown,
-        scale,
+        (scale, stride(width, scale)),
         frame,
     );
     if let Some(at) = under_dock {

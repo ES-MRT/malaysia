@@ -78,7 +78,9 @@ The global menu bar shows the focused app's menus, read with
 `org_kde_kwin_appmenu`, the status items and the clock, which reads as macOS
 27's («Mon Dec 14  4:20 PM», «Lun 14 de dic  4:20 pm»). It
 starts Fushi through D-Bus and restarts it when it ends. It follows each
-service's signals through `cursetools`.
+service's signals through `cursetools`. Each Desktop carries the bar: switching
+Desktops slides it with its Desktop, and a full-screen Space slides in
+without one, while the Dock stays in place.
 
 The status items sit right of the menus, 36 points apart. `menubar.domain`
 shows or hides each one live; by default, as on macOS 27, Wi‑Fi, Battery and
