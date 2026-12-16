@@ -572,7 +572,7 @@ impl State {
             expansion.strip_in = Spring::default();
             expansion.app = None;
             if self.slide.is_none() {
-                self.suspend_hidden_desktops(now);
+                self.suspend_hidden_desktops();
             }
         }
     }

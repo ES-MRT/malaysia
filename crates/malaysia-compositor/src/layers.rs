@@ -118,7 +118,7 @@ fn bar_bottom(layers: &LayerMap) -> i32 {
         .unwrap_or(0)
 }
 
-pub(crate) fn drawn_at(
+pub fn drawn_at(
     surface: &LayerSurface,
     layers: &LayerMap,
     shell: ShellShown,

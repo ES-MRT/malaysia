@@ -88,7 +88,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   flips, so the panel falls to its minimum; idle frame callbacks go out a
   fastest refresh after the last ones.
   Animations are read at the predicted presentation. Frame callbacks go out
-  when a frame is queued; windows that are not shown get one a second. A page
+  when a frame is queued, stamped in CLOCK_MONOTONIC milliseconds like the
+  presentation times; windows that are not shown get one a second. A page
   flip not reported in 30 refreshes is taken as done: at two, vkms under load
   raised false alarms whose recovery made the next flip fail.
 - The render time is read from the render fence when the driver exports one;

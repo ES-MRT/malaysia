@@ -6,6 +6,7 @@ use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER, Serial};
 
+use crate::frames::monotonic_now;
 use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
 use crate::state::State;
@@ -72,13 +73,13 @@ pub fn desktop_x(index: usize, position: f64, stride: i32) -> i32 {
     ((index as f64 - position) * f64::from(stride)).round() as i32
 }
 
-pub fn suspend(window: &Window, output: &Output, time: Duration) {
+pub fn suspend(window: &Window, output: &Output) {
     let toplevel = window.toplevel().unwrap();
     toplevel.with_pending_state(|state| {
         state.states.set(ToplevelState::Suspended);
     });
     send_changed_state(window);
-    window.send_frame(output, time, Some(Duration::ZERO), |_, _| None);
+    window.send_frame(output, monotonic_now(), Some(Duration::ZERO), |_, _| None);
 }
 
 pub fn send_changed_state(window: &Window) {
@@ -176,15 +177,15 @@ impl State {
         }
         self.slide = None;
         if !self.expansion.strip.grown {
-            self.suspend_hidden_desktops(now);
+            self.suspend_hidden_desktops();
         }
     }
 
-    pub fn suspend_hidden_desktops(&mut self, now: Duration) {
+    pub fn suspend_hidden_desktops(&mut self) {
         for (index, desktop) in self.desktops.iter_mut().enumerate() {
             if index != self.current_desktop && desktop.outputs().next().is_some() {
                 for window in desktop.elements() {
-                    suspend(window, &self.output, now);
+                    suspend(window, &self.output);
                 }
                 desktop.unmap_output(&self.output);
             }
@@ -314,7 +315,7 @@ impl State {
             self.focus_top_window(SERIAL_COUNTER.next_serial());
         }
         if !self.expansion.strip.grown {
-            self.suspend_hidden_desktops(self.start_time.elapsed());
+            self.suspend_hidden_desktops();
         }
         self.rearrange_expansion();
         self.needs_redraw = true;

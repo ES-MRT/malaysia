@@ -697,7 +697,7 @@ impl State {
 
     pub fn frame_done(&mut self) {
         self.callbacks_sent();
-        let time = self.start_time.elapsed();
+        let time = monotonic_now();
         let primary_output = |_: &WlSurface, _: &SurfaceData| Some(self.output.clone());
         for window in mapped_windows(&self.desktops) {
             window.send_frame(

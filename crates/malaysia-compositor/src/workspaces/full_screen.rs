@@ -763,7 +763,7 @@ impl State {
                 return;
             }
             window.set_activated(false);
-            suspend(window, &self.output, self.start_time.elapsed());
+            suspend(window, &self.output);
         }
         self.focus_top_window(SERIAL_COUNTER.next_serial());
     }
