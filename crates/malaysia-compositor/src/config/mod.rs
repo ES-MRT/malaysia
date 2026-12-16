@@ -30,7 +30,9 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 {
                     state.set_key_repeat();
                     state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
-                    state.shake.enabled = malaysia_config::Accessibility::load().shake_to_locate;
+                    let accessibility = malaysia_config::Accessibility::load();
+                    state.shake.enabled = accessibility.shake_to_locate;
+                    state.choose_display_filter(&accessibility);
                     state.idle.settings = malaysia_config::LockScreen::load();
                     state.watch_idle();
                     state.apply_refresh();

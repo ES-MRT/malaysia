@@ -42,6 +42,7 @@ use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::capture::{Capture, Readback};
 use crate::clamshell::Lid;
+use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::secondary_elements;
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
@@ -92,6 +93,7 @@ render_elements! {
     Faded=TextureRenderElement<GlesTexture>,
     Genie=Genie,
     Loupe=Magnified,
+    Filtered=Filtered,
 }
 
 pub struct Row<'a> {
@@ -647,6 +649,7 @@ pub struct State {
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
     pub theme_fade: Option<ThemeFade>,
+    pub display_filter: DisplayFilter,
     pub look: Option<(ColorScheme, Rgba)>,
     pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,
@@ -749,12 +752,28 @@ impl State {
             self.frame_elements.extend(fade.element(&output, now));
         }
         self.push_scene(&output, now);
+        let (renderer, effects) = self.backend.renderer_and_effects();
+        let filtered = self.display_filter.element(
+            renderer,
+            &effects.display_filter,
+            &output,
+            &self.frame_elements,
+        );
+        let frame = filtered
+            .as_ref()
+            .map_or(&self.frame_elements[..], |(element, _)| {
+                std::slice::from_ref(element)
+            });
         let layers = layer_map_for_output(&output);
-        let scanout =
-            |states: &RenderElementStates| scanout(&output, &self.desktops, &layers, states);
+        let scanout = |states: &RenderElementStates| {
+            let states = filtered
+                .as_ref()
+                .map_or(states, |(_, unfiltered)| unfiltered);
+            scanout(&output, &self.desktops, &layers, states)
+        };
         let (rendered, fence) = match &mut self.backend {
-            Backend::Drm(drm) => drm.render(&output, &self.frame_elements, scanout),
-            Backend::Winit(winit) => winit.render(&output, &self.frame_elements, scanout),
+            Backend::Drm(drm) => drm.render(&output, frame, scanout),
+            Backend::Winit(winit) => winit.render(&output, frame, scanout),
         }
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "render failed");

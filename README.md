@@ -79,6 +79,12 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   each window and shell surface on screen draws the new look (at most
   `THEME_FADE_WAIT_MS`), then fades the picture out over `DURATION_SLOW_MS`.
   There is no fade with Reduce Motion or while the screen is locked.
+- **Display filters.** Settings › Accessibility › Display's Invert colors,
+  Display contrast and Color Filters (Grayscale, Red/Green, Green/Red,
+  Blue/Yellow, with an Intensity) change every display: the compositor draws
+  the frame into a texture of the display's size and then through one color
+  matrix, invert and contrast. With every filter off it draws as before.
+  Screenshots and screen sharing get the frame without the filters.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
@@ -338,14 +344,16 @@ input turns it back on, and an app's idle inhibitor holds both off.
 `malaysia-settings` is Settings (`org.malaysia.Settings.desktop`, named System
 Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<pane>`
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
-`energy`, `displays`, `menubar` or `notifications`. The local account sits at
-the top. Each pane starts its service the first time it shows and follows its
-signals.
+`energy`, `accessibility`, `displays`, `menubar` or `notifications`. The local
+account sits at the top. Each pane starts its service the first time it shows
+and follows its signals.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
   imports WireGuard and OpenVPN files through `nmcli`.
 - **Energy** or **Battery** on UPower and power-profiles-daemon: Low Power
   Mode, never, always, only on battery or only on power adapter.
+- **Accessibility › Display:** Invert colors and Display contrast, then Color
+  Filters: the switch, Filter type and Intensity.
 - **Displays:** Resolution lists the scales the display supports as the size
   it looks like, from Larger Text to More Space, with the automatic one marked
   Default; Refresh Rate lists Variable when the display has adaptive sync and
@@ -633,6 +641,9 @@ default. Every key is read live unless the table says otherwise.
 | `trackpad` | `tap-to-click`, `natural-scrolling` | `true`, `false`; directly on a display | `true` |
 | | `secondary-click` | `two-fingers`, `bottom-right-corner` | `two-fingers` |
 | `accessibility` | `shake-to-locate` | `true`, `false`: the pointer grows while shaken; directly on a display | `true` |
+| | `invert-colors`, `color-filters` | `true`, `false` | `false` |
+| | `color-filter` | `grayscale`, `red-green`, `green-red`, `blue-yellow` | `grayscale` |
+| | `color-filter-intensity`, `display-contrast` | 0 to 1; 1 to 4 | `1`, `1` |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | | `layout` | a table of setup to `main` (a monitor) and `at` (a table of monitor to `[x, y]` in logical pixels) | the main display at the top left, the others to its right |

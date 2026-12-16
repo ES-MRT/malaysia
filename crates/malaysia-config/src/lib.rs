@@ -12,7 +12,7 @@ mod notifications;
 mod trackpad;
 mod wifi;
 
-pub use accessibility::Accessibility;
+pub use accessibility::{Accessibility, ColorFilter, DISPLAY_CONTRAST};
 pub use appearance::{appearance, glass_tinted};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};

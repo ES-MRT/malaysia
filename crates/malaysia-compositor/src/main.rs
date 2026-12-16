@@ -3,6 +3,7 @@ mod capture;
 mod clamshell;
 mod config;
 mod cursor;
+mod display_filter;
 mod displays;
 mod dock;
 mod effects;
@@ -87,6 +88,7 @@ use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::Org
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
+use crate::display_filter::DisplayFilter;
 use crate::displays::map_outputs;
 use crate::frames::Frames;
 use crate::idle::Idle;
@@ -260,6 +262,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
     let lock = Lock::new(&display_handle, socket_name);
     let idle = Idle::new(&display_handle, loop_handle.clone());
+    let accessibility = Accessibility::load();
     let mut state = State {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
@@ -321,11 +324,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         frames,
         suppressed_keys: Vec::new(),
         cursor_status: CursorImageStatus::default_named(),
-        shake: Shake::new(Accessibility::load().shake_to_locate),
+        shake: Shake::new(accessibility.shake_to_locate),
         dnd_icon: None,
         frame_elements: Vec::new(),
         closing: Vec::new(),
         theme_fade: None,
+        display_filter: DisplayFilter::new(&accessibility),
         look: None,
         popups_fading_until: Duration::ZERO,
         wallpaper_sample: None,

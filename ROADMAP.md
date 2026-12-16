@@ -604,18 +604,18 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Settings
 
-- Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery, Displays, Menu
-  Bar and Notifications, with the local account at the top; no Apple Account,
-  Family, General, Trackpad, Lock Screen or other panes yet. Search finds
-  titles, not the networks or devices inside a pane. Suggestions start with
-  Displays, Bluetooth and Menu Bar; the popover's place, width, corner and
-  rows are measured on macOS 27 in dark at 1x only, and how macOS ranks its
-  Suggestions is not documented.
+- Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery, Accessibility,
+  Displays, Menu Bar and Notifications, with the local account at the top; no
+  Apple Account, Family, General, Trackpad, Lock Screen or other panes yet.
+  Search finds titles, not the networks or devices inside a pane. Suggestions
+  start with Displays, Bluetooth and Menu Bar; the popover's place, width,
+  corner and rows are measured on macOS 27 in dark at 1x only, and how macOS
+  ranks its Suggestions is not documented.
 - The knob lens (a dark ring and a light rim over the track) is measured on
   macOS 27 in dark at 1x only. The slider lens and the held shadow come from
-  the code before the rebuild and were not measured again; no slider with a
-  knob is on screen today (Control Center's are knobless), so the slider
-  lens was not seen. The menu bar's Wi-Fi switch shows its glass knob,
+  the code before the rebuild and were not measured again; the only sliders
+  with a knob are in Settings › Accessibility › Display, and their held lens
+  was not looked at. The menu bar's Wi-Fi switch shows its glass knob,
   nested.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
@@ -638,6 +638,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   menu bar applies Only on Battery and Only on Power Adapter when the power
   source changes; no other energy options, no battery history and no usage
   chart.
+- Accessibility holds only Vision › Display, and Display only Invert colors,
+  Display contrast and Color Filters: no Smart invert, Increase contrast,
+  Reduce transparency, Text, Pointer or Color Tint, and the rows were named
+  from Apple's guide, not measured on macOS.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
 ### Search
@@ -710,6 +714,12 @@ scale, on a rotated output, or in the NixOS machine check.
   untried.
 - The theme's cursors and shake to locate directly on a display, at its
   scale, and on the hardware cursor plane.
+- Display filters were checked nested only, through a build whose screenshots
+  took the filtered frame: grayscale, Red/Green at full and half intensity,
+  Blue/Yellow, invert and a contrast of 2.5. While a filter is on, each frame
+  takes a second pass and no window goes straight to a plane; the cost on a
+  real GPU and on the hardware cursor was not measured. The matrices are the
+  pre-rebuild compositor's and were not compared with macOS.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard
   in Expansion.
 - Signals on the direct backend, and a second signal while stopping (by

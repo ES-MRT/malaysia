@@ -1,3 +1,4 @@
+mod accessibility;
 mod account;
 mod bluetooth;
 mod controls;
@@ -76,6 +77,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(network::vpn_pane(nm))
         .pane(energy::pane(power, battery));
     let system = PaneGroup::new(None)
+        .pane(accessibility::pane())
         .pane(menu_bar::pane(battery))
         .pane(displays::pane());
     let attention = PaneGroup::new(None).pane(notifications::pane());

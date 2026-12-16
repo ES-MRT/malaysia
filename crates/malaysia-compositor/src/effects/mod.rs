@@ -83,6 +83,7 @@ pub enum Title {
 
 pub struct Effects {
     pub genie: GlesTexProgram,
+    pub display_filter: GlesTexProgram,
     clip: GlesTexProgram,
     lines: GlesPixelProgram,
     shadow: GlesPixelProgram,
@@ -419,6 +420,7 @@ impl Effects {
         let blur = blur::compile(renderer)?;
         Ok(Effects {
             genie: genie::compile(renderer)?,
+            display_filter: crate::display_filter::compile(renderer)?,
             clip: clip::compile(renderer)?,
             lines: lines::compile(renderer)?,
             shadow: shadow::compile(renderer)?,
