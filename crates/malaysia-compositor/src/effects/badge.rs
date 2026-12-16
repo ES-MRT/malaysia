@@ -65,6 +65,7 @@ impl Badge {
                 Uniform::new("arrow_edge", shape.arrow.edge),
                 Uniform::new("turn", turn),
             ],
+            hollow: Default::default(),
         }
     }
 

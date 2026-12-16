@@ -7,7 +7,7 @@ use smithay::backend::renderer::utils::CommitCounter;
 use smithay::utils::FrameExtents;
 
 use super::Shape;
-use super::shaded::Shaded;
+use super::shaded::{Shaded, cross};
 
 pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesPixelProgram, GlesError> {
     renderer.compile_custom_pixel_shader(
@@ -65,6 +65,16 @@ impl Lines {
     ) -> Lines {
         let (area, turn) =
             shape.turning(shape.bounds + FrameExtents::new(width, width, width, width));
+        let hollow = match shape.turn == 0.0 && shape.arrow.height <= 0.0 && width > 0 {
+            true => {
+                let corner = 2 * width
+                    + (shape.curve.reach() * (shape.radius + width as f32).max(0.0)).ceil() as i32
+                    + 1;
+                let rim = 6 * width;
+                cross(area.size, (corner, corner.max(rim)), (2 * width + 1, rim))
+            }
+            false => Default::default(),
+        };
         Shaded {
             id,
             commit,
@@ -89,6 +99,7 @@ impl Lines {
                 Uniform::new("rim_last", lining.rim[4]),
                 Uniform::new("turn", turn),
             ],
+            hollow,
         }
     }
 }

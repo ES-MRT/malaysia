@@ -41,7 +41,8 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 ### What the compositor does for apps
 
 - **Frames.** Every window gets the macOS corner, outline, inner line and
-  shadow. Apps that ask for a server-side
+  shadow; the shadow and the lines are shaded only around the window, never
+  across its inside, where they draw nothing. Apps that ask for a server-side
   title bar (`xdg-decoration`, or `org_kde_kwin_server_decoration` for GTK 3
   apps with no header bar) get macOS's 32-point bar from `ctdesign`. GTK 4,
   libadwaita and BarrierKit apps keep their own bar.

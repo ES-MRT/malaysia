@@ -4,10 +4,10 @@ use smithay::backend::renderer::gles::{
     GlesError, GlesPixelProgram, GlesRenderer, Uniform, UniformName, UniformType,
 };
 use smithay::backend::renderer::utils::CommitCounter;
-use smithay::utils::FrameExtents;
+use smithay::utils::{FrameExtents, Point};
 
 use super::Shape;
-use super::shaded::Shaded;
+use super::shaded::{Shaded, cross};
 
 pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesPixelProgram, GlesError> {
     renderer.compile_custom_pixel_shader(
@@ -56,6 +56,18 @@ impl Shadow {
         let (area, turn) =
             shape.turning(shape.bounds + FrameExtents::new(reach, reach, above, below));
         let size = shape.bounds.size;
+        let hollow = match shape.turn == 0.0 && shape.arrow.height <= 0.0 {
+            true => {
+                let corner = width
+                    + (shape.curve.reach() * (shape.radius - width as f32).max(0.0)).ceil() as i32
+                    + 1;
+                cross(size, (corner, corner), (width + 1, width + 1)).map(|mut band| {
+                    band.loc += Point::from((reach, above));
+                    band
+                })
+            }
+            false => Default::default(),
+        };
         Shaded {
             id,
             commit,
@@ -77,6 +89,7 @@ impl Shadow {
                 Uniform::new("arrow_edge", shape.arrow.edge),
                 Uniform::new("turn", turn),
             ],
+            hollow,
         }
     }
 }

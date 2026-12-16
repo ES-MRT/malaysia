@@ -203,6 +203,7 @@ impl Bar {
                 Uniform::new("glyph_middles", corners(1)),
                 Uniform::new("glyph_ends", corners(2)),
             ],
+            hollow: Default::default(),
         }
     }
 }

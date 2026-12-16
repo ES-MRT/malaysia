@@ -110,6 +110,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   once a second (count, mean, longest, frames that took a refresh or more);
   nested they include the buffer swap. They have not been read on a real
   display yet.
+- Window shadows and frame lines skip the inside of the window, where their
+  shaders write nothing: nested at the GPU's lowest clock that is 16 to 42 %
+  less GPU time per frame. A real display has not been measured.
 
 ### Input and cursor
 
