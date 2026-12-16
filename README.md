@@ -106,7 +106,9 @@ service's signals through `cursetools`. It serves
 `com.canonical.AppMenu.Registrar`, which Qt's KDE platform theme and Chromium
 need before they publish a menu; a window whose app gives no address shows the
 menu its process registered there, as Electron does on Wayland (VS Code with
-`window.titleBarStyle` set to `native`). Menu calls
+`window.titleBarStyle` set to `native`); the chord Electron writes at the end
+of a label, as «Open Folder... [Ctrl+K Ctrl+O]», becomes the item's shortcut,
+⌃K ⌃O. Menu calls
 give up after 500 ms, and a burst of changes is read once, 50 ms after it
 starts. A title or submenu sends `AboutToShow` as it opens, so a menu that an
 app such as Kate fills only then, marked `children-display` `submenu`, keeps
@@ -117,7 +119,8 @@ menu included, and the pointer moved along the bar with a menu open opens the
 title or status item under it. Holding Alt underlines the letter an item's
 label marks with `_`, in GTK and D-Bus menus alike. A GTK app's menus come from its `org.gtk.Menus`
 and `org.gtk.Actions` through `gtk_shell1`: its `app.`, `win.` and `unity.`
-actions, sections as separators, checks and radios from the actions' states,
+actions, sections as separators under their label when they have one, checks
+and radios from the actions' states,
 accelerators as shortcuts, and a click activates the action with an
 xdg-activation token; an item hidden
 when its action is missing or disabled, or on a macOS menu bar, stays hidden.
@@ -134,7 +137,8 @@ GTK action group, so the fork mirrors each one under its full name in a group
 at the menubar path, enabled as the window's own menu shows it; the bar reads
 an action there before its `app.` or `win.` group.
 The first menu, in bold, is named after the
-app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
+app, from its `.desktop` file or else from the last part of its app id
+(`org.xfce.mousepad` is Mousepad), and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
 Show All and Quit. The app's own About, Settings or Preferences and Quit (or
 Exit), labelled in the session's language or in English, move into it under
 those names, and Settings… is greyed when the app has none. The

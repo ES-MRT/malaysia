@@ -10,10 +10,10 @@ use i18n_embed::fluent::FluentLanguageLoader;
 use super::items::AppMenu;
 use crate::apps::App as DesktopApp;
 use crate::localize::{LOADER, tr};
+use crate::toplevels::Toplevel;
 
 static ENGLISH: LazyLock<FluentLanguageLoader> =
     LazyLock::new(|| LOADER.select_languages(&[LOADER.fallback_language()]));
-use crate::toplevels::Toplevel;
 
 pub(super) struct ActiveApp {
     pub(super) id: String,
@@ -37,12 +37,20 @@ pub(super) fn app_named(
     }
     let mut names = names.borrow_mut();
     let (name, installed) = names.entry(id.to_owned()).or_insert_with(|| {
-        DesktopApp::find(id).map_or_else(|| (id.to_owned(), false), |app| (app.name, true))
+        DesktopApp::find(id).map_or_else(|| (name_from_id(id), false), |app| (app.name, true))
     });
     Some(ActiveApp {
         id: id.to_owned(),
         name: name.clone(),
         installed: *installed,
+    })
+}
+
+fn name_from_id(id: &str) -> String {
+    let last = id.rsplit('.').next().unwrap_or(id);
+    let mut chars = last.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
     })
 }
 
@@ -217,6 +225,13 @@ mod tests {
             name: "X".into(),
             installed: true,
         }
+    }
+
+    #[test]
+    fn an_app_without_a_desktop_file_is_named_after_the_last_part_of_its_id() {
+        assert_eq!(name_from_id("org.xfce.mousepad"), "Mousepad");
+        assert_eq!(name_from_id("chromium-browser"), "Chromium-browser");
+        assert_eq!(name_from_id(""), "");
     }
 
     #[test]

@@ -51,7 +51,9 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 use crate::layer::{self, Followed, Strip};
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
-use app_menu::{ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, app_named, titled};
+use app_menu::{
+    ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_id, app_named, titled,
+};
 use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
@@ -111,7 +113,11 @@ impl App for Bar {
         let query = use_state(String::new);
         let current_menus = Callback::new(move |_| {
             let shown = shown.read().clone();
-            let app = app_named(&shown.app_id, &names);
+            let app_id = match shown.app_id.is_empty() {
+                true => active_id(&toplevels.read()),
+                false => shown.app_id.clone(),
+            };
+            let app = app_named(&app_id, &names);
             let windows = app.as_ref().map_or_else(Vec::new, |app| {
                 window::window_items(&toplevels.read(), &app.id, &app.name)
             });

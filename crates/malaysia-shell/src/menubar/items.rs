@@ -155,7 +155,13 @@ fn menu_item(id: i32, properties: &Properties, children: Vec<OwnedValue>) -> Men
             .with_enabled(enabled)
             .with_icon(icon);
     }
-    let mut action = MenuItem::action(id.to_string(), item_label(properties))
+    let label = item_label(properties);
+    let chord = electron_chord(&label).map(|(shown, keys)| (shown.to_owned(), keys.to_owned()));
+    let (label, keys) = match (shortcut(properties), chord) {
+        (None, Some((shown, keys))) => (shown, Some(keys)),
+        (keys, _) => (label, keys),
+    };
+    let mut action = MenuItem::action(id.to_string(), label)
         .with_enabled(enabled)
         .with_check(check(properties))
         .with_icon(icon)
@@ -163,10 +169,15 @@ fn menu_item(id: i32, properties: &Properties, children: Vec<OwnedValue>) -> Men
     if let Some(badge) = text(properties, "x-bk-badge") {
         action = action.with_badge(badge);
     }
-    if let Some(keys) = shortcut(properties) {
+    if let Some(keys) = keys {
         action = action.with_shortcut(keys);
     }
     action
+}
+
+fn electron_chord(label: &str) -> Option<(&str, &str)> {
+    let (shown, keys) = label.strip_suffix(']')?.rsplit_once(" [")?;
+    keys.contains('+').then_some((shown, keys))
 }
 
 #[cfg(test)]
@@ -190,6 +201,16 @@ mod tests {
             .build()
             .unwrap();
         owned(Value::Structure(structure))
+    }
+
+    #[test]
+    fn an_electron_chord_written_in_the_label_becomes_the_shortcut() {
+        assert_eq!(
+            electron_chord("Open Folder... [Ctrl+K Ctrl+O]"),
+            Some(("Open Folder...", "Ctrl+K Ctrl+O"))
+        );
+        assert_eq!(electron_chord("Save [draft]"), None);
+        assert_eq!(electron_chord("Open"), None);
     }
 
     #[test]

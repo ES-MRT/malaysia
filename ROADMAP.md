@@ -530,6 +530,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `gnome`: QGnomePlatform's theme has no D-Bus menu bar, and the module's
   `xdgdesktopportal` default yields to it. Checked nested with Kate, not in a
   real session.
+- Accelerators a GTK app sets with `set_accels_for_action` are not shown:
+  GTK exports no accelerators over D-Bus, only `accel` attributes in the menu
+  model.
 - A Help search result does not open its menu in the bar and point at the
   item, as macOS does; the result shows its menu path instead.
 - The app-name menu's Services submenu is always empty. Show All brings
@@ -581,8 +584,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   none in ours: windows of `xwayland-satellite` have no X11 id or process of
   their own. An Electron window is matched by its process, so a process
   with several windows shows the menu it registered last. Return to Previous Size is never
-  greyed; the shell does not know which window was arranged. The open title's
-  highlight is not drawn. The system symbol is a stand-in. The system menu has
+  greyed; the shell does not know which window was arranged. The system symbol is a stand-in. The system menu has
   no number of recent items in Settings (always ten); Force Quit lists apps by
   window, not by process, and kills an app by the program of its `Exec` (a
   wrapper such as `flatpak` is not found). Restart, Shut Down and Log Out do

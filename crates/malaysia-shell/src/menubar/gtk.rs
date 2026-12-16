@@ -381,6 +381,9 @@ impl Builder<'_> {
             }
             if let Some(section) = attributes.get(":section").and_then(link) {
                 items.push(MenuItem::Separator);
+                if attributes.contains_key("label") {
+                    items.push(MenuItem::header(label(attributes)));
+                }
                 items.extend(self.items(export, section));
                 items.push(MenuItem::Separator);
             } else if let Some(submenu) = attributes.get(":submenu").and_then(link) {
@@ -573,7 +576,8 @@ mod tests {
     }
 
     #[test]
-    fn sections_become_separators_and_actions_take_their_state_accel_and_visibility() {
+    fn sections_become_separators_under_their_label_and_actions_take_their_state_accel_and_visibility()
+     {
         let mut menubar = Export::default();
         menubar.subscribed.insert(0);
         menubar.menus.insert(
@@ -591,7 +595,10 @@ mod tests {
                     ("action", owned("app.dark")),
                     ("accel", owned("<Primary><Shift>d")),
                 ]),
-                row(vec![(":section", owned((0u32, 2u32)))]),
+                row(vec![
+                    ("label", owned("Color")),
+                    (":section", owned((0u32, 2u32))),
+                ]),
                 row(vec![
                     ("label", owned("Gone")),
                     ("action", owned("app.gone")),
@@ -641,6 +648,7 @@ mod tests {
                     .with_check(CheckState::Checkbox(true))
                     .with_shortcut("Primary+Shift+d"),
                 MenuItem::Separator,
+                MenuItem::header("Color"),
                 MenuItem::action("gtk:1", "Red").with_check(CheckState::Radio(true)),
             ]
         );
