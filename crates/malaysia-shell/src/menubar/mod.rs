@@ -51,7 +51,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 use crate::layer::{self, Followed, Strip};
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
-use app_menu::{ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_app, titled};
+use app_menu::{ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, app_named, titled};
 use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
@@ -99,23 +99,24 @@ struct Bar {
 
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
-        let (shown, requests) =
-            use_app_menus(self.followed.menu, self.followed.gtk, self.followed.pid);
-        let address = self.followed.menu;
         let toplevels = self.followed.toplevels;
+        let (shown, requests) = use_app_menus(
+            self.followed.menu,
+            self.followed.gtk,
+            self.followed.pid,
+            toplevels,
+        );
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
         let query = use_state(String::new);
         let current_menus = Callback::new(move |_| {
             let shown = shown.read().clone();
-            let address = address.read().clone();
-            let current = shown.address == address.or_fushi();
-            let app = active_app(toplevels, &names);
+            let app = app_named(&shown.app_id, &names);
             let windows = app.as_ref().map_or_else(Vec::new, |app| {
                 window::window_items(&toplevels.read(), &app.id, &app.name)
             });
             let menus = match app {
-                Some(app) if current && !shown.own => titled(app, Vec::new()),
-                Some(app) if current => titled(app, shown.menus),
+                Some(app) if !shown.own => titled(app, Vec::new()),
+                Some(app) => titled(app, shown.menus),
                 _ => shown.menus,
             };
             help::with_help_menu(window::with_window_menu(menus, windows), &query.read())
@@ -125,7 +126,6 @@ impl App for Bar {
         let arrange = self.arrange.clone();
         let expansion = self.expansion.clone();
         let seat = self.seat.clone();
-        let toplevels = self.followed.toplevels;
         use_hook(take_shortcuts);
         use_recent_apps(toplevels);
         let clock = use_clock();

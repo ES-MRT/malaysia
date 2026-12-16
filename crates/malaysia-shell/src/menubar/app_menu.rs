@@ -4,8 +4,6 @@ use std::collections::HashMap;
 
 use bk::menu::{MenuItem, normalize_separators, strip_mnemonic};
 
-use freya_core::prelude::*;
-
 use super::items::AppMenu;
 use crate::apps::App as DesktopApp;
 use crate::localize::tr;
@@ -17,21 +15,26 @@ pub(super) struct ActiveApp {
     installed: bool,
 }
 
-pub(super) fn active_app(
-    toplevels: State<Vec<Toplevel>>,
-    names: &RefCell<HashMap<String, (String, bool)>>,
-) -> Option<ActiveApp> {
-    let toplevels = toplevels.read();
-    let id = toplevels
+pub(super) fn active_id(toplevels: &[Toplevel]) -> String {
+    toplevels
         .iter()
         .find(|toplevel| toplevel.active && !toplevel.app_id.is_empty())
-        .map(|toplevel| &toplevel.app_id)?;
+        .map_or_else(String::new, |toplevel| toplevel.app_id.clone())
+}
+
+pub(super) fn app_named(
+    id: &str,
+    names: &RefCell<HashMap<String, (String, bool)>>,
+) -> Option<ActiveApp> {
+    if id.is_empty() {
+        return None;
+    }
     let mut names = names.borrow_mut();
-    let (name, installed) = names.entry(id.clone()).or_insert_with(|| {
-        DesktopApp::find(id).map_or_else(|| (id.clone(), false), |app| (app.name, true))
+    let (name, installed) = names.entry(id.to_owned()).or_insert_with(|| {
+        DesktopApp::find(id).map_or_else(|| (id.to_owned(), false), |app| (app.name, true))
     });
     Some(ActiveApp {
-        id: id.clone(),
+        id: id.to_owned(),
         name: name.clone(),
         installed: *installed,
     })

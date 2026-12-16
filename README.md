@@ -109,7 +109,9 @@ menu its process registered there, as Electron does on Wayland (VS Code with
 `window.titleBarStyle` set to `native`). Menu calls
 give up after 500 ms, and a burst of changes is read once, 50 ms after it
 starts. A title or submenu sends `AboutToShow` as it opens, and an open menu
-follows the app's changes. Left and Right move between the titles, the system
+follows the app's changes, GTK's included. When the focus moves to another app,
+the bar keeps the last app's titles until the new ones arrive, for at most
+400 ms. Left and Right move between the titles, the system
 menu included, and the pointer moved along the bar with a menu open opens the
 title or status item under it. Holding Alt underlines the letter an item's
 label marks with `_`, in GTK and D-Bus menus alike. A GTK app's menus come from its `org.gtk.Menus`

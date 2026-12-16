@@ -13,14 +13,17 @@ use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedValue;
 
 use super::MenuAddress;
+use super::app_menu::active_id;
 use super::focus::GtkAddress;
 use super::gtk;
 use super::items::{AppMenu, app_menu};
 use super::registrar::{self, Windows};
 use crate::apps::FUSHI;
+use crate::toplevels::Toplevel;
 
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
+const TITLES_HOLD: Duration = Duration::from_millis(400);
 pub const DEBOUNCE: Duration = Duration::from_millis(50);
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
@@ -34,6 +37,7 @@ pub struct Shown {
     pub address: MenuAddress,
     pub own: bool,
     pub menus: Vec<AppMenu>,
+    pub app_id: String,
 }
 
 pub enum Request {
@@ -66,19 +70,25 @@ pub fn use_app_menus(
     address: State<MenuAddress>,
     gtk: State<GtkAddress>,
     pid: State<u32>,
+    toplevels: State<Vec<Toplevel>>,
 ) -> (State<Shown>, UnboundedSender<Request>) {
     let mut shown = use_state(Shown::default);
     let focus = use_hook(|| Rc::new(Cell::new(0)));
+    let filled = use_hook(|| Rc::new(Cell::new(0)));
     let requests = use_hook(|| {
         let (requests, incoming) = unbounded();
         let (updates, mut updated) = unbounded();
         let registered = requests.clone();
         std::thread::spawn(move || async_io::block_on(run(incoming, registered, updates)));
-        let focus = focus.clone();
+        let (focus, filled) = (focus.clone(), filled.clone());
         spawn(async move {
             while let Some((fetched_for, next)) = updated.next().await {
                 if fetched_for == focus.get() {
-                    shown.set_if_modified(next);
+                    filled.set(fetched_for);
+                    shown.set_if_modified(Shown {
+                        app_id: active_id(&toplevels.peek()),
+                        ..next
+                    });
                 }
             }
         });
@@ -91,12 +101,22 @@ pub fn use_app_menus(
             let gtk = gtk.read().clone();
             let pid = *pid.read();
             focus.set(focus.get() + 1);
-            shown.set_if_modified(Shown {
+            let held_for = focus.get();
+            let empty = Shown {
                 address: address.or_fushi(),
-                own: false,
-                menus: Vec::new(),
+                ..Shown::default()
+            };
+            let _ = requests.unbounded_send(Request::Follow(address, gtk, pid, held_for));
+            let (focus, filled) = (focus.clone(), filled.clone());
+            spawn(async move {
+                async_io::Timer::after(TITLES_HOLD).await;
+                if focus.get() == held_for && filled.get() != held_for {
+                    shown.set_if_modified(Shown {
+                        app_id: active_id(&toplevels.peek()),
+                        ..empty
+                    });
+                }
             });
-            let _ = requests.unbounded_send(Request::Follow(address, gtk, pid, focus.get()));
         }
     });
     (shown, requests)
@@ -137,7 +157,7 @@ async fn run(
         let shown = Shown {
             address: address.or_fushi(),
             own: own || !gtk.bus_name.is_empty(),
-            menus: Vec::new(),
+            ..Shown::default()
         };
         let updates = updates.clone();
         let show = move |menus| {
