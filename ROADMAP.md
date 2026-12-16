@@ -510,6 +510,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
   Playing takes the menu's material and corner.
+- GTK reads `gtk_shell1`'s capabilities once, so a GTK app started before the
+  menu bar keeps its menus in its window until it restarts.
 - The app-name menu's Services submenu is always empty. Show All brings
   hidden apps back by activating each app's latest window and then the focused
   one again, so the order of the other apps' windows changes. Hide, Hide

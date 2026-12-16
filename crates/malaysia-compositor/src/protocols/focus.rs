@@ -15,6 +15,7 @@ use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::protocols::appmenu::MenuAddress;
+use crate::protocols::gtk_shell::GtkMenus;
 use crate::protocols::sibling;
 use crate::state::State;
 
@@ -71,19 +72,15 @@ pub fn send_bar(surface: &WlSurface, revealed: bool, height: u32) {
 #[derive(Clone, Default, PartialEq)]
 struct Sent {
     menu: (String, String),
+    gtk: [String; 5],
     pid: u32,
 }
 
 impl Sent {
     fn send(&self, follower: &LimitlessFocusSurfaceV1) {
         if follower.version() >= limitless_focus_surface_v1::EVT_PID_SINCE {
-            follower.gtk_menus(
-                String::new(),
-                String::new(),
-                String::new(),
-                String::new(),
-                String::new(),
-            );
+            let [bus_name, app_menu, menubar, window, application] = self.gtk.clone();
+            follower.gtk_menus(bus_name, app_menu, menubar, window, application);
             follower.pid(self.pid);
         }
         follower.menu(self.menu.0.clone(), self.menu.1.clone());
@@ -111,7 +108,19 @@ fn menu_address(surface: &WlSurface) -> Option<(String, String)> {
     })
 }
 
+fn gtk_menus(surface: &WlSurface) -> Option<[String; 5]> {
+    with_states(surface, |states| {
+        let menus = states.data_map.get::<GtkMenus>()?;
+        Some(menus.address.borrow().clone()).filter(|[bus_name, ..]| !bus_name.is_empty())
+    })
+}
+
 impl State {
+    pub fn menus_followed(&mut self) -> bool {
+        self.global_menu.followers.retain(Resource::is_alive);
+        !self.global_menu.followers.is_empty()
+    }
+
     pub fn send_shell_bar(&mut self) {
         let over = u32::from(self.bar_reveal.over_full_screen);
         self.global_menu.followers.retain(Resource::is_alive);
@@ -123,15 +132,18 @@ impl State {
     pub fn send_menu(&mut self) {
         self.toplevels_changed = true;
         let toplevel = self.global_menu.toplevel.clone();
-        let menu = successors(toplevel.clone(), parent)
-            .take_while(Resource::is_alive)
+        let lineage = || successors(toplevel.clone(), parent).take_while(Resource::is_alive);
+        let menu = lineage()
             .find_map(|surface| menu_address(&surface))
+            .unwrap_or_default();
+        let gtk = lineage()
+            .find_map(|surface| gtk_menus(&surface))
             .unwrap_or_default();
         let pid = toplevel
             .and_then(|surface| surface.client())
             .and_then(|client| client.get_credentials(&self.display_handle).ok())
             .map_or(0, |credentials| credentials.pid as u32);
-        let next = Sent { menu, pid };
+        let next = Sent { menu, gtk, pid };
         let GlobalMenu {
             sent, followers, ..
         } = &mut self.global_menu;

@@ -2230,6 +2230,7 @@ dependencies = [
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols-plasma",
+ "wayland-scanner",
  "xcursor",
  "zbus",
 ]

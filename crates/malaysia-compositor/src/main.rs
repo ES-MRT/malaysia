@@ -97,6 +97,8 @@ use crate::protocols::arrange::Arrange;
 use crate::protocols::effects::EffectsManager;
 use crate::protocols::expansion_toggle::ExpansionToggle;
 use crate::protocols::focus::{FocusManager, GlobalMenu};
+use crate::protocols::gtk_shell::GtkShell;
+use crate::protocols::gtk_shell::generated::gtk_shell1::GtkShell1;
 use crate::protocols::toplevels::ToplevelManager;
 use crate::protocols::window_style::WindowStyle;
 use crate::security::unsandboxed;
@@ -232,6 +234,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         protocols::appmenu::VERSION,
         AppmenuManager,
     );
+    display_handle.create_global::<State, GtkShell1, _>(protocols::gtk_shell::VERSION, GtkShell);
     display_handle.create_global::<State, ZwlrForeignToplevelManagerV1, _>(
         protocols::toplevels::VERSION,
         ToplevelManager,
