@@ -1,5 +1,7 @@
 use bk::extension::LayoutItem;
-use bk::menu::{CheckState, MenuIcon, MenuItem, normalize_separators};
+use bk::menu::{
+    CheckState, MNEMONIC_MARK, MenuIcon, MenuItem, normalize_separators, strip_mnemonic,
+};
 use bk::symbol::Symbol;
 use ctdesign::Rgba;
 use cursetools::bus::{Properties, get};
@@ -42,17 +44,26 @@ fn label(properties: &Properties) -> String {
     without_mnemonic(&text(properties, "label").unwrap_or_default())
 }
 
-pub fn without_mnemonic(label: &str) -> String {
+fn item_label(properties: &Properties) -> String {
+    marked(&text(properties, "label").unwrap_or_default())
+}
+
+pub fn marked(label: &str) -> String {
     let mut shown = String::new();
-    let mut chars = label.chars();
+    let mut chars = label.chars().peekable();
     while let Some(next) = chars.next() {
-        if next == '_' {
-            shown.extend(chars.next());
-        } else {
-            shown.push(next);
+        match (next, chars.next_if(|_| next == '_')) {
+            ('_', Some('_')) => shown.push('_'),
+            ('_', Some(letter)) => shown.extend([MNEMONIC_MARK, letter]),
+            ('_', None) => {}
+            _ => shown.push(next),
         }
     }
     shown
+}
+
+pub fn without_mnemonic(label: &str) -> String {
+    strip_mnemonic(&marked(label))
 }
 
 fn menu_items(children: Vec<OwnedValue>) -> Vec<MenuItem> {
@@ -127,12 +138,12 @@ fn menu_item(id: i32, properties: &Properties, children: Vec<OwnedValue>) -> Men
     let enabled = flag(properties, "enabled", true);
     let submenu = text(properties, "children-display").as_deref() == Some("submenu");
     if submenu || !children.is_empty() {
-        return MenuItem::submenu(label(properties), menu_items(children))
+        return MenuItem::submenu(item_label(properties), menu_items(children))
             .with_id(id.to_string())
             .with_enabled(enabled)
             .with_icon(icon);
     }
-    let mut action = MenuItem::action(id.to_string(), label(properties))
+    let mut action = MenuItem::action(id.to_string(), item_label(properties))
         .with_enabled(enabled)
         .with_check(check(properties))
         .with_icon(icon)
@@ -174,6 +185,8 @@ mod tests {
         assert_eq!(without_mnemonic("_File"), "File");
         assert_eq!(without_mnemonic("Save _As"), "Save As");
         assert_eq!(without_mnemonic("my__notes.txt"), "my_notes.txt");
+        assert_eq!(marked("Save _As"), "Save \u{2063}As");
+        assert_eq!(marked("my__notes_"), "my_notes");
     }
 
     #[test]

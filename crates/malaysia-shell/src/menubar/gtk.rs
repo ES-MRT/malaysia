@@ -13,7 +13,7 @@ use zbus::{MatchRule, Message, MessageStream};
 use super::app_menu::relabelled;
 use super::bus::{DEBOUNCE, Token, Wake, within};
 use super::focus::GtkAddress;
-use super::items::{AppMenu, without_mnemonic};
+use super::items::{AppMenu, marked, without_mnemonic};
 use crate::localize::tr;
 
 const MENUS: &str = "org.gtk.Menus";
@@ -122,6 +122,10 @@ fn owned_text(text: &str) -> OwnedValue {
 
 fn label(attributes: &Attributes) -> String {
     without_mnemonic(&text(attributes, "label").unwrap_or_default())
+}
+
+fn item_label(attributes: &Attributes) -> String {
+    marked(&text(attributes, "label").unwrap_or_default())
 }
 
 fn shortcut(accel: &str) -> String {
@@ -373,7 +377,7 @@ impl Builder<'_> {
                 self.submenus += 1;
                 let id = format!("gtk-submenu-{}", self.submenus);
                 let submenu = self.items(export, submenu);
-                items.push(MenuItem::submenu(label(attributes), submenu).with_id(id));
+                items.push(MenuItem::submenu(item_label(attributes), submenu).with_id(id));
             } else if let Some(item) = self.action(attributes) {
                 items.push(item);
             }
@@ -453,7 +457,7 @@ impl Builder<'_> {
         };
         let id = format!("{GTK_ACTION}{}", self.targets.len());
         self.targets.push((name.unwrap_or_default(), target));
-        let item = MenuItem::action(id, label(attributes))
+        let item = MenuItem::action(id, item_label(attributes))
             .with_enabled(enabled)
             .with_check(check);
         Some(match text(attributes, "accel") {
@@ -619,7 +623,7 @@ mod tests {
         assert_eq!(
             titles[0].items,
             [
-                MenuItem::action("gtk:0", "Dark")
+                MenuItem::action("gtk:0", "\u{2063}Dark")
                     .with_check(CheckState::Checkbox(true))
                     .with_shortcut("Primary+Shift+d"),
                 MenuItem::Separator,

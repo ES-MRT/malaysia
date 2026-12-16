@@ -1,5 +1,5 @@
-use bk::menu::MenuItem;
 use bk::menu::search::fold;
+use bk::menu::{MenuItem, strip_mnemonic};
 
 use super::items::AppMenu;
 use crate::localize::tr;
@@ -47,7 +47,9 @@ fn results(menus: &[AppMenu], query: &str) -> Vec<MenuItem> {
 fn matching(items: &[MenuItem], query: &str, found: &mut Vec<MenuItem>) {
     for item in items {
         match item {
-            MenuItem::Action { id, label, .. } if !id.is_empty() && fold(label).contains(query) => {
+            MenuItem::Action { id, label, .. }
+                if !id.is_empty() && fold(&strip_mnemonic(label)).contains(query) =>
+            {
                 found.push(item.clone())
             }
             MenuItem::Submenu { items, .. } => matching(items, query, found),

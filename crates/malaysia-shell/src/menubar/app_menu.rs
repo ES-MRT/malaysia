@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use bk::menu::{MenuItem, normalize_separators};
+use bk::menu::{MenuItem, normalize_separators, strip_mnemonic};
 
 use freya_core::prelude::*;
 
@@ -124,8 +124,8 @@ pub(super) fn relabelled(mut item: MenuItem, new: impl Into<Cow<'static, str>>) 
 }
 
 fn named(label: &str, words: &[&str]) -> bool {
-    let label = label.trim_end_matches(['…', '.']);
-    words.contains(&label)
+    let label = strip_mnemonic(label);
+    words.contains(&label.trim_end_matches(['…', '.']))
 }
 
 fn take_own(menus: &mut [AppMenu], words: &[&str]) -> Option<MenuItem> {
