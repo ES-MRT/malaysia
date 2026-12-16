@@ -370,7 +370,8 @@ Resize and Full Screen Tile.
 | `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement to a region for games and remote desktops, active while the pointer is on the surface; relative motion, accelerated and raw. |
 | `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` | An input method types into the focused text field; its popup is placed against the field. |
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key comes, which brings back the seat's own. |
-| `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see the screen lock, capture, input method or virtual keyboard globals. |
+| `zwlr_virtual_pointer_manager_v1` (2) | `wlrctl` and remote desktops move the pointer, click and scroll; absolute motion spans the display. |
+| `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see the screen lock, capture, input method, virtual keyboard or virtual pointer globals. |
 | `wp_linux_drm_syncobj_manager_v1` | Explicit sync, only directly on a display whose driver has syncobj eventfds. A commit waits for its acquire point. |
 | `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (5), `limitless_arrange_v1` | BarrierKit's private protocols. |
 | `limitless_expansion_v1` (2) | `toggle` only from `malaysia-expansion`; `show_app_windows` and `hide_app` only from `malaysia-shell`. |

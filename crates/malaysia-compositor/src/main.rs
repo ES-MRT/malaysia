@@ -23,6 +23,7 @@ mod shell_call;
 mod spring;
 mod state;
 mod virtual_keyboard;
+mod virtual_pointer;
 mod wallpaper;
 mod windows;
 mod workspaces;
@@ -66,6 +67,7 @@ use smithay::wayland::security_context::SecurityContextState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::text_input::TextInputManagerState;
 use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
+use smithay::wayland::virtual_pointer::VirtualPointerManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
@@ -195,6 +197,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     TextInputManagerState::new::<State>(&display_handle);
     InputMethodManagerState::new::<State, _>(&display_handle, unsandboxed);
     VirtualKeyboardManagerState::new::<State, _>(&display_handle, unsandboxed);
+    VirtualPointerManagerState::new::<State, _>(&display_handle, unsandboxed);
     display_handle.create_global::<State, LimitlessWindowStyleV1, _>(
         protocols::window_style::VERSION,
         WindowStyle,

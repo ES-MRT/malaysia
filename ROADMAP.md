@@ -162,6 +162,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Text input and the input method are not tried with a real input method
   such as fcitx5. A virtual keyboard is checked with `wtype` nested, into
   foot and the lock screen.
+- A virtual pointer is checked with `wlrctl` nested, into `wev`: motion,
+  a left click and a scroll. No remote desktop has used it yet.
 - Explicit sync (`wp_linux_drm_syncobj_manager_v1`) is served only where the
   driver has syncobj eventfds; no client has used it yet.
 - Sandboxed clients of the security context are checked with a small client
