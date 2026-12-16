@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] && [ "$1" = demo ] || { echo "Usage: dev.sh demo [wallpaper]" >&2; exit 2; }
-[ -n "${DEMO_BUS:-}" ] || DEMO_BUS=1 exec dbus-run-session -- "$0" "$@"
+[ -n "${DEMO_BUS:-}" ] || DEMO_BUS=1 XDG_DATA_DIRS="$XDG_RUNTIME_DIR/malaysia/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" exec dbus-run-session -- "$0" "$@"
 picture=${2:+$(realpath "$2")}
 cd "$(dirname "$0")"
 cargo build
@@ -10,13 +10,15 @@ fushi=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "${XDG_DATA_HOME:-$HOME/.local/share}/
 [ -z "$fushi" ] || ln -sf "$fushi" "$bin/fushi"
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 share="$XDG_RUNTIME_DIR/malaysia/share"
-mkdir -p "$share/applications"
+mkdir -p "$share/applications" "$share/dbus-1/services"
+sed "s|@bindir@|$bin|" data/dbus-1/services/org.malaysia.Haibara1.service >"$share/dbus-1/services/org.malaysia.Haibara1.service"
 ln -sf "$PWD"/crates/*/*.desktop "$share/applications/"
 ln -sfn "$PWD/data/icons" "$share/icons"
 fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}
 [ -f "$fushi_data/org.malaysia.Fushi.desktop" ] || fushi_data=
 [ -z "$fushi_data" ] || ln -sf "$fushi_data/org.malaysia.Fushi.desktop" "$share/applications/"
-export XDG_DATA_DIRS="$share:${fushi_data:+$fushi_data:}${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XDG_DATA_DIRS="${fushi_data:+$fushi_data:}$XDG_DATA_DIRS"
+export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT:-$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: //p')}"
 config="$XDG_RUNTIME_DIR/malaysia/config"
 mkdir -p "$config/gtk-4.0"
 printf '[Settings]\ngtk-icon-theme-name=Malaysia\n' >"$config/gtk-4.0/settings.ini"
