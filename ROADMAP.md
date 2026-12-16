@@ -36,7 +36,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the screen capture portal.
-4. Hotplug and several displays.
+4. Display hotplug.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
@@ -55,10 +55,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Session, hardware and output
 
-- No udev hotplug: displays and GPUs are read once at start and one connector
-  is driven, the built-in panel when one is connected, so an external monitor
-  stays dark beside a laptop panel, even with the lid closed. The lock
-  client's surfaces cover only the displays present when it locks.
+- No udev hotplug: displays and GPUs are read once at start, so a monitor
+  plugged in later stays dark. A closed lid does not turn the built-in panel
+  off. Only one GPU is driven. The lock screen covers only the main display,
+  and the others show the plain background while locked.
+- Several displays: the layout is fixed (the main display at the top left,
+  the others to its right), and nothing in Settings arranges or mirrors
+  them. The menu bar shows only on the main display, not on every display as
+  macOS shows it; `malaysia-shell`'s strips ask for no output, so each would
+  need one surface per `wl_output`. The other displays show the current
+  Desktop without its slide, and show no windows while Expansion is open.
+  Expansion gathers the windows of every display on the main one. Tiling,
+  maximizing, popup placement within the menu bar's work area, new windows
+  and screenshots use the main display only.
 - A display runs at its preferred mode; there is no mode choice (Settings ›
   Displays › Resolution sets the scale). Adaptive sync is on for the whole
   desktop, not only full screen as KWin's default, and its range comes only
@@ -628,6 +637,10 @@ scale, on a rotated output, or in the NixOS machine check.
   only for an ARGB8888 `wl_shm` buffer at the output's exact scale, uncropped,
   untransformed and small enough; everything else is drawn in the frame.
 - An absolute pointer ran only as QEMU's USB tablet.
+- Several displays are checked only nested, with the unseen second display of
+  `MALAYSIA_NESTED_SECOND_OUTPUT`: the wallpaper and Fushi's desktop show on
+  it, the pointer and a dragged window cross onto it, and the window keeps
+  redrawing there. No second real monitor has been lit yet.
 - The theme's cursors and shake to locate directly on a display, at its
   scale, and on the hardware cursor plane.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard

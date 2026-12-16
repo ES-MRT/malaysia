@@ -39,6 +39,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::capture::{Capture, Readback};
+use crate::displays::secondary_elements;
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
     Shadow, Title, round_edges,
@@ -104,6 +105,7 @@ pub struct Row<'a> {
     pub windows_shown: f32,
     pub pick: Option<&'a mut Pick>,
     pub lock: Option<Option<&'a WlSurface>>,
+    pub primary: bool,
 }
 
 pub fn elements(
@@ -115,17 +117,24 @@ pub fn elements(
 ) {
     if let Some(lock) = row.lock {
         let scale = output.current_scale().fractional_scale();
-        frame.extend(lock.into_iter().flat_map(|surface| {
-            render_elements_from_surface_tree::<_, Element>(
-                renderer,
-                surface,
-                (0, 0),
-                scale,
-                1.0,
-                Kind::Unspecified,
-            )
-        }));
+        frame.extend(
+            lock.filter(|_| row.primary)
+                .into_iter()
+                .flat_map(|surface| {
+                    render_elements_from_surface_tree::<_, Element>(
+                        renderer,
+                        surface,
+                        (0, 0),
+                        scale,
+                        1.0,
+                        Kind::Unspecified,
+                    )
+                }),
+        );
         return;
+    }
+    if !row.primary {
+        return secondary_elements(renderer, effects, row, output, frame);
     }
     let pick = row.pick.take();
     let Row {
@@ -599,7 +608,7 @@ pub struct State {
     pub popovers_unsettled: bool,
     pub pointer_press: Option<(Serial, WlSurface)>,
     pub popup_return_focus: Option<(WlSurface, Option<WlSurface>)>,
-    pub frames: Frames,
+    pub frames: Vec<Frames>,
     pub suppressed_keys: Vec<Keycode>,
     pub cursor_status: CursorImageStatus,
     pub shake: Shake,
@@ -632,24 +641,35 @@ pub struct ClientState {
 impl ClientData for ClientState {}
 
 impl State {
-    pub fn render(&mut self, ahead: Duration) {
-        self.needs_redraw = false;
+    pub fn render(&mut self, index: usize, ahead: Duration) {
+        if std::mem::take(&mut self.needs_redraw) {
+            for frames in &mut self.frames {
+                frames.needs_redraw = true;
+            }
+        }
+        self.frames[index].needs_redraw = false;
+        let output = self.frames[index].output.clone();
+        let primary = output == self.output;
         let started = monotonic_now();
         let now = self.start_time.elapsed() + ahead;
-        self.advance_slide(now);
-        self.advance_growth(now);
-        self.advance_expansion(now);
-        self.advance_bar(now);
-        self.advance_edit_space(now);
-        self.advance_popovers(now);
-        self.advance_panels(now);
-        self.advance_closing(now);
-        self.advance_lights(now);
-        self.advance_minimized(now);
-        self.advance_shake(now);
-        self.tint_windows(now);
+        if primary {
+            self.advance_slide(now);
+            self.advance_growth(now);
+            self.advance_expansion(now);
+            self.advance_bar(now);
+            self.advance_edit_space(now);
+            self.advance_popovers(now);
+            self.advance_panels(now);
+            self.advance_closing(now);
+            self.advance_lights(now);
+            self.advance_minimized(now);
+            self.advance_shake(now);
+            self.tint_windows(now);
+        }
         let pointer = self.seat.get_pointer().unwrap().current_location();
-        let layers = layer_map_for_output(&self.output);
+        let origin = output.current_location().to_f64();
+        let pointed = self.output_at(pointer) == Some(&output);
+        let layers = layer_map_for_output(&output);
         let row = Row {
             desktops: &self.desktops,
             current: self.current_desktop,
@@ -673,34 +693,40 @@ impl State {
             minimized: &self.minimized,
             now,
             windows_shown: self.edit_space.windows_shown(),
-            pick: self.pick.as_mut(),
+            pick: self.pick.as_mut().filter(|_| primary),
             lock: self.lock.locked().then(|| self.lock.surface()),
+            primary,
         };
         if let Backend::Drm(drm) = &mut self.backend
             && row.pick.is_none()
+            && pointed
         {
             drm.push_cursor(
-                &self.output,
+                &output,
                 match self.selection {
                     Some(_) => &CROSSHAIR,
                     None => &self.cursor_status,
                 },
-                pointer,
+                pointer - origin,
                 self.shake.scale(),
                 &mut self.frame_elements,
             );
         }
         let cursor_elements = self.frame_elements.len();
-        if let Some(selection) = &self.selection {
-            selection.push(&self.output, pointer, &mut self.frame_elements);
+        if let Some(selection) = self.selection.as_ref().filter(|_| primary) {
+            selection.push(&output, pointer, &mut self.frame_elements);
         }
-        if let Some(icon) = self.dnd_icon.as_ref().filter(|icon| icon.surface.alive()) {
-            let scale = self.output.current_scale().fractional_scale();
+        if let Some(icon) = self
+            .dnd_icon
+            .as_ref()
+            .filter(|icon| pointed && icon.surface.alive())
+        {
+            let scale = output.current_scale().fractional_scale();
             self.frame_elements
                 .extend(render_elements_from_surface_tree::<_, Element>(
                     self.backend.renderer(),
                     &icon.surface,
-                    (pointer + icon.offset.to_f64())
+                    (pointer - origin + icon.offset.to_f64())
                         .to_physical(scale)
                         .to_i32_round(),
                     scale,
@@ -709,56 +735,58 @@ impl State {
                 ));
         }
         let scanout =
-            |states: &RenderElementStates| scanout(&self.output, &self.desktops, &layers, states);
+            |states: &RenderElementStates| scanout(&output, &self.desktops, &layers, states);
         let (rendered, fence) = match &mut self.backend {
-            Backend::Drm(drm) => drm.render(row, &self.output, &mut self.frame_elements, scanout),
-            Backend::Winit(winit) => {
-                winit.render(row, &self.output, &mut self.frame_elements, scanout)
-            }
+            Backend::Drm(drm) => drm.render(row, &output, &mut self.frame_elements, scanout),
+            Backend::Winit(winit) => winit.render(row, &output, &mut self.frame_elements, scanout),
         }
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "render failed");
-            self.needs_redraw = true;
+            self.frames[index].needs_redraw = true;
             (false, None)
         });
         drop(layers);
-        self.render_captures(cursor_elements);
+        self.render_captures(&output, cursor_elements);
         self.frame_elements.clear();
-        if rendered {
+        if rendered && primary {
             self.confirm_lock();
         }
         match (&self.backend, rendered) {
             (Backend::Drm(_), true) => {
-                self.frame_in_flight();
-                self.measure_render(started, fence);
-                self.frame_done();
+                self.frame_in_flight(index);
+                self.measure_render(index, started, fence);
+                self.frame_done(index);
             }
             (Backend::Winit(_), _) => {
-                self.frames.in_flight = 0;
+                self.frames[index].in_flight = 0;
                 if rendered {
-                    self.measure_render(started, None);
-                    self.frame_done();
+                    self.measure_render(index, started, None);
+                    self.frame_done(index);
                 } else {
-                    self.wait_for_estimated_vblank();
+                    self.wait_for_estimated_vblank(index);
                 }
             }
-            (Backend::Drm(_), false) => self.wait_for_estimated_vblank(),
+            (Backend::Drm(_), false) => self.wait_for_estimated_vblank(index),
         }
     }
 
-    pub fn frame_done(&mut self) {
-        self.callbacks_sent();
+    pub fn frame_done(&mut self, index: usize) {
+        self.callbacks_sent(index);
+        let output = self.frames[index].output.clone();
         let time = monotonic_now();
-        let primary_output = |_: &WlSurface, _: &SurfaceData| Some(self.output.clone());
         for window in mapped_windows(&self.desktops) {
             window.send_frame(
-                &self.output,
+                &output,
                 time,
                 Some(HIDDEN_FRAME_INTERVAL),
                 surface_primary_scanout_output,
             );
         }
-        send_wallpaper_frames(&self.output, time);
+        send_wallpaper_frames(&output, time);
+        if output != self.output {
+            return;
+        }
+        let primary_output = |_: &WlSurface, _: &SurfaceData| Some(self.output.clone());
         if let Some(surface) = self.lock.surface() {
             send_frames_surface_tree(surface, &self.output, time, None, primary_output);
         }

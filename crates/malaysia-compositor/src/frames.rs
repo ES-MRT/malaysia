@@ -16,6 +16,7 @@ use smithay::reexports::calloop::{Interest, Mode, PostAction};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::compositor::SurfaceData;
+use smithay::wayland::fractional_scale::with_fractional_scale;
 
 use crate::state::{Backend, State};
 use crate::wallpaper::update_wallpaper_scanout;
@@ -160,6 +161,8 @@ impl Tally {
 }
 
 pub struct Frames {
+    pub output: Output,
+    pub needs_redraw: bool,
     pub clock: FrameClock,
     tally: Tally,
     pub in_flight: u8,
@@ -180,6 +183,8 @@ fn output_refresh(output: &Output) -> Duration {
 impl Frames {
     pub fn new(output: &Output, variable: bool) -> Frames {
         Frames {
+            output: output.clone(),
+            needs_redraw: true,
             clock: FrameClock::new(
                 output_refresh(output),
                 std::env::var_os(TRIPLE_BUFFERING_KILL_SWITCH).is_none(),
@@ -201,9 +206,9 @@ impl Frames {
             .add(render_time, self.clock.refresh, monotonic_now());
     }
 
-    pub fn retune(&mut self, output: &Output, variable: bool) {
+    pub fn retune(&mut self, variable: bool) {
         self.clock = FrameClock::new(
-            output_refresh(output),
+            output_refresh(&self.output),
             self.clock.triple_buffering_allowed,
             variable,
         );
@@ -228,6 +233,7 @@ pub fn scanout(
     states: &RenderElementStates,
 ) -> OutputPresentationFeedback {
     update_wallpaper_scanout(layers, output, states);
+    let scale = output.current_scale().fractional_scale();
     let mut feedback = OutputPresentationFeedback::new(output);
     let flags = |surface: &WlSurface, _: &SurfaceData| {
         surface_presentation_feedback_flags_from_states(surface, None, states)
@@ -242,6 +248,9 @@ pub fn scanout(
                 states,
                 default_primary_scanout_output_compare,
             );
+            if surface_primary_scanout_output(surface, data).as_ref() == Some(output) {
+                with_fractional_scale(data, |fractional| fractional.set_preferred_scale(scale));
+            }
         });
         window.take_presentation_feedback(&mut feedback, surface_primary_scanout_output, flags);
     }
@@ -252,125 +261,168 @@ pub fn scanout(
 }
 
 impl State {
-    pub fn redraw_if_needed(&mut self) {
-        if !self.needs_redraw
-            || self.frames.waiting_for_estimated_vblank
-            || self.frames.waiting_for_dispatch
-        {
-            return;
-        }
-        match &self.backend {
-            Backend::Drm(drm) if !drm.is_active() => {}
-            Backend::Drm(_) => self.schedule_render(),
-            Backend::Winit(winit) if self.frames.in_flight == 0 => {
-                winit.request_redraw();
-                self.frame_in_flight();
-            }
-            Backend::Winit(_) => {}
+    pub fn frames_index(&self, output: &Output) -> Option<usize> {
+        self.frames
+            .iter()
+            .position(|frames| frames.output == *output)
+    }
+
+    pub fn forget_frames_in_flight(&mut self) {
+        for frames in &mut self.frames {
+            frames.in_flight = 0;
         }
     }
 
-    fn schedule_render(&mut self) {
-        if self.frames.in_flight >= self.frames.clock.frames_allowed() {
+    pub fn redraw_if_needed(&mut self) {
+        if std::mem::take(&mut self.needs_redraw) {
+            for frames in &mut self.frames {
+                frames.needs_redraw = true;
+            }
+        }
+        for index in 0..self.frames.len() {
+            let frames = &self.frames[index];
+            if !frames.needs_redraw
+                || frames.waiting_for_estimated_vblank
+                || frames.waiting_for_dispatch
+            {
+                continue;
+            }
+            match &self.backend {
+                Backend::Drm(drm) if !drm.is_active() => {}
+                Backend::Drm(_) => self.schedule_render(index),
+                Backend::Winit(winit) if frames.in_flight == 0 => {
+                    winit.request_redraw();
+                    self.frame_in_flight(index);
+                }
+                Backend::Winit(_) => {}
+            }
+        }
+    }
+
+    fn schedule_render(&mut self, index: usize) {
+        let frames = &self.frames[index];
+        if frames.in_flight >= frames.clock.frames_allowed() {
             return;
         }
         let now = monotonic_now();
-        let (dispatch, target) = self.frames.clock.plan(now, self.frames.in_flight);
+        let (dispatch, target) = frames.clock.plan(now, frames.in_flight);
         if dispatch <= now {
-            return self.render(target - now);
+            return self.render(index, target - now);
         }
+        let output = frames.output.clone();
         let timer = Timer::from_duration(dispatch - now);
         match self.loop_handle.insert_source(timer, move |_, _, state| {
-            state.frames.waiting_for_dispatch = false;
+            let Some(index) = state.frames_index(&output) else {
+                return TimeoutAction::Drop;
+            };
+            state.frames[index].waiting_for_dispatch = false;
             if let Backend::Drm(drm) = &state.backend
                 && drm.is_active()
             {
-                state.render(target.saturating_sub(monotonic_now()));
+                state.render(index, target.saturating_sub(monotonic_now()));
             }
             TimeoutAction::Drop
         }) {
-            Ok(_) => self.frames.waiting_for_dispatch = true,
+            Ok(_) => self.frames[index].waiting_for_dispatch = true,
             Err(error) => tracing::error!(%error, "dispatch timer failed"),
         }
     }
 
-    pub fn measure_render(&mut self, started: Duration, fence: Option<OwnedFd>) {
+    pub fn measure_render(&mut self, index: usize, started: Duration, fence: Option<OwnedFd>) {
         let Some(fence) = fence else {
-            return self.frames.rendered(monotonic_now() - started);
+            return self.frames[index].rendered(monotonic_now() - started);
         };
+        let output = self.frames[index].output.clone();
         let source = Generic::new(fence, Interest::READ, Mode::OneShot);
         if let Err(error) = self.loop_handle.insert_source(source, move |_, _, state| {
-            state.frames.rendered(monotonic_now() - started);
+            if let Some(index) = state.frames_index(&output) {
+                state.frames[index].rendered(monotonic_now() - started);
+            }
             Ok(PostAction::Remove)
         }) {
             tracing::error!(%error, "render fence source failed");
         }
     }
 
-    pub fn frame_in_flight(&mut self) {
-        if self.frames.in_flight == 0 {
-            self.frames.flip_progress = monotonic_now();
+    pub fn frame_in_flight(&mut self, index: usize) {
+        let frames = &mut self.frames[index];
+        if frames.in_flight == 0 {
+            frames.flip_progress = monotonic_now();
         }
-        self.frames.in_flight += 1;
-        self.watch_flips();
+        frames.in_flight += 1;
+        self.watch_flips(index);
     }
 
-    pub fn flip_finished(&mut self) {
-        self.frames.in_flight = self.frames.in_flight.saturating_sub(1);
-        self.frames.flip_progress = monotonic_now();
+    pub fn flip_finished(&mut self, index: usize) {
+        let frames = &mut self.frames[index];
+        frames.in_flight = frames.in_flight.saturating_sub(1);
+        frames.flip_progress = monotonic_now();
     }
 
-    pub fn wait_for_estimated_vblank(&mut self) {
-        if self.frames.waiting_for_estimated_vblank {
+    pub fn wait_for_estimated_vblank(&mut self, index: usize) {
+        let frames = &self.frames[index];
+        if frames.waiting_for_estimated_vblank {
             return;
         }
         let now = monotonic_now();
-        let vblank = self
-            .frames
-            .clock
-            .estimated_vblank(now, self.frames.callbacks_sent);
+        let vblank = frames.clock.estimated_vblank(now, frames.callbacks_sent);
+        let output = frames.output.clone();
         let timer = Timer::from_duration(vblank - now);
-        match self.loop_handle.insert_source(timer, |_, _, state| {
-            state.frames.waiting_for_estimated_vblank = false;
-            let since_callbacks = monotonic_now().saturating_sub(state.frames.callbacks_sent);
-            if since_callbacks >= state.frames.clock.refresh / 2 {
-                state.frame_done();
+        match self.loop_handle.insert_source(timer, move |_, _, state| {
+            let Some(index) = state.frames_index(&output) else {
+                return TimeoutAction::Drop;
+            };
+            let frames = &mut state.frames[index];
+            frames.waiting_for_estimated_vblank = false;
+            let since_callbacks = monotonic_now().saturating_sub(frames.callbacks_sent);
+            if since_callbacks >= frames.clock.refresh / 2 {
+                state.frame_done(index);
             }
             TimeoutAction::Drop
         }) {
-            Ok(_) => self.frames.waiting_for_estimated_vblank = true,
+            Ok(_) => self.frames[index].waiting_for_estimated_vblank = true,
             Err(error) => tracing::error!(%error, "frame timer failed"),
         }
     }
 
-    pub fn callbacks_sent(&mut self) {
-        self.frames.callbacks_sent = monotonic_now();
+    pub fn callbacks_sent(&mut self, index: usize) {
+        self.frames[index].callbacks_sent = monotonic_now();
     }
 
-    fn watch_flips(&mut self) {
-        if self.frames.watching_flips {
+    fn watch_flips(&mut self, index: usize) {
+        let frames = &self.frames[index];
+        if frames.watching_flips {
             return;
         }
-        let timeout = self.frames.clock.refresh * FLIP_TIMEOUT_REFRESHES;
+        let timeout = frames.clock.refresh * FLIP_TIMEOUT_REFRESHES;
+        let output = frames.output.clone();
         match self
             .loop_handle
             .insert_source(Timer::from_duration(timeout), move |_, _, state| {
-                if state.frames.in_flight == 0 {
-                    state.frames.watching_flips = false;
+                let Some(index) = state.frames_index(&output) else {
+                    return TimeoutAction::Drop;
+                };
+                let frames = &mut state.frames[index];
+                if frames.in_flight == 0 {
+                    frames.watching_flips = false;
                     return TimeoutAction::Drop;
                 }
-                let stalled = monotonic_now().saturating_sub(state.frames.flip_progress);
+                let stalled = monotonic_now().saturating_sub(frames.flip_progress);
                 if stalled < timeout {
                     return TimeoutAction::ToDuration(timeout - stalled);
                 }
-                tracing::warn!(?stalled, "a frame was never presented");
+                tracing::warn!(
+                    ?stalled,
+                    output = output.name(),
+                    "a frame was never presented"
+                );
                 if let Backend::Drm(drm) = &mut state.backend {
-                    drop(drm.flip_completed());
+                    drm.forget_flip(&output);
                 }
-                state.flip_finished();
+                state.flip_finished(index);
                 TimeoutAction::ToDuration(timeout)
             }) {
-            Ok(_) => self.frames.watching_flips = true,
+            Ok(_) => self.frames[index].watching_flips = true,
             Err(error) => tracing::error!(%error, "flip watchdog failed"),
         }
     }

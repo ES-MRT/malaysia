@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use malaysia_config::{Change, Displays, Keyboard, Watch};
 use smithay::desktop::{Space, layer_map_for_output};
-use smithay::output::Scale;
+use smithay::output::{Output, Scale};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::compositor::SurfaceData;
@@ -59,44 +59,59 @@ impl State {
     }
 
     fn apply_refresh(&mut self) {
-        if let Backend::Drm(drm) = &mut self.backend
-            && let Some(variable) = drm.apply_refresh(&self.output)
-        {
-            self.frames.retune(&self.output, variable);
-            self.needs_redraw = true;
+        let Backend::Drm(drm) = &mut self.backend else {
+            return;
+        };
+        for frames in &mut self.frames {
+            if let Some(variable) = drm.apply_refresh(&frames.output) {
+                frames.retune(variable);
+                self.needs_redraw = true;
+            }
         }
     }
 
     pub fn apply_scale(&mut self) {
-        let scale = self.chosen_scale();
-        if scale != self.output.current_scale().fractional_scale() {
-            tracing::info!(scale, "scale chosen");
-            self.rescale(scale);
+        for index in 0..self.frames.len() {
+            let output = self.frames[index].output.clone();
+            let scale = self.chosen_scale(&output);
+            if scale != output.current_scale().fractional_scale() {
+                tracing::info!(output = output.name(), scale, "scale chosen");
+                self.rescale(&output, scale);
+            }
         }
     }
 
-    pub fn chosen_scale(&self) -> f64 {
-        let wanted = Displays::load().scale.get(&self.output.name()).copied();
+    pub fn chosen_scale(&self, output: &Output) -> f64 {
+        let wanted = Displays::load().scale.get(&output.name()).copied();
         match &self.backend {
-            Backend::Drm(drm) => wanted.map_or(drm.automatic_scale, |wanted| {
-                closest_scale(&drm.scales, wanted)
-            }),
+            Backend::Drm(drm) => {
+                drm.offer(output)
+                    .map_or(output.current_scale().fractional_scale(), |offer| {
+                        wanted.map_or(offer.automatic_scale, |wanted| {
+                            closest_scale(&offer.scales, wanted)
+                        })
+                    })
+            }
             Backend::Winit(winit) => wanted.unwrap_or(winit.host_scale),
         }
     }
 
-    pub fn rescale(&mut self, scale: f64) {
-        self.output
-            .change_current_state(None, None, Some(Scale::Fractional(scale)), None);
+    pub fn rescale(&mut self, output: &Output, scale: f64) {
+        output.change_current_state(None, None, Some(Scale::Fractional(scale)), None);
         let prefer_scale = |_: &WlSurface, states: &SurfaceData| {
             with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale))
         };
-        let mut layers = layer_map_for_output(&self.output);
+        let mut layers = layer_map_for_output(output);
         layers.arrange();
         for layer in layers.layers() {
             layer.with_surfaces(prefer_scale);
         }
         drop(layers);
+        self.arrange_outputs();
+        if *output != self.output {
+            self.needs_redraw = true;
+            return;
+        }
         let unmapped = self.minimized.iter().map(|minimized| &minimized.window);
         let unmapped = unmapped.chain(self.hidden.iter().map(|hidden| &hidden.window));
         let unmapped = unmapped.chain(self.hidden_panels.iter().map(|(window, ..)| window));

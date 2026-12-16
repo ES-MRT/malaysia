@@ -46,7 +46,7 @@ impl State {
         {
             drm.wake();
             tracing::info!("display awake");
-            self.frames.in_flight = 0;
+            self.forget_frames_in_flight();
             self.needs_redraw = true;
         }
         if self.idle.timer.is_none() {
@@ -113,7 +113,7 @@ impl State {
     }
 
     fn sleep_display(&mut self) {
-        if self.frames.in_flight > 0 {
+        if self.frames.iter().any(|frames| frames.in_flight > 0) {
             return;
         }
         if let Backend::Drm(drm) = &mut self.backend

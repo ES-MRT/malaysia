@@ -1,10 +1,13 @@
 use std::error::Error;
+use std::iter;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::RenderElementStates;
-use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+use smithay::backend::renderer::{Bind, Offscreen};
 use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
 use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
@@ -19,8 +22,17 @@ use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, Row, State, elements};
 
+const SECOND_OUTPUT: &str = "MALAYSIA_NESTED_SECOND_OUTPUT";
+
+struct Unseen {
+    output: Output,
+    damage_tracker: OutputDamageTracker,
+    texture: GlesTexture,
+}
+
 pub struct Winit {
     backend: WinitGraphicsBackend<GlesRenderer>,
+    unseen: Option<Unseen>,
     pub effects: Effects,
     damage_tracker: OutputDamageTracker,
     age: usize,
@@ -43,33 +55,50 @@ fn mode(size: Size<i32, Physical>) -> Mode {
     }
 }
 
+fn nested_output(name: &str, mode: Mode, display_handle: &DisplayHandle) -> Output {
+    let output = Output::new(
+        name.to_string(),
+        PhysicalProperties {
+            size: (0, 0).into(),
+            subpixel: Subpixel::Unknown,
+            make: String::new(),
+            model: String::new(),
+            serial_number: String::new(),
+        },
+    );
+    output.set_preferred(mode);
+    output.change_current_state(Some(mode), None, None, None);
+    output.create_global::<State>(display_handle);
+    output
+}
+
+fn unseen(renderer: &mut GlesRenderer, display_handle: &DisplayHandle) -> Option<Unseen> {
+    let size = std::env::var(SECOND_OUTPUT).ok()?;
+    let (width, height) = size.split_once('x')?;
+    let size = Size::from((width.parse().ok()?, height.parse().ok()?));
+    let output = nested_output("unseen", mode(size), display_handle);
+    let texture = renderer
+        .create_buffer(Fourcc::Abgr8888, (size.w, size.h).into())
+        .inspect_err(|error| tracing::warn!(%error, "no unseen output"))
+        .ok()?;
+    Some(Unseen {
+        damage_tracker: OutputDamageTracker::from_output(&output),
+        output,
+        texture,
+    })
+}
+
 impl Winit {
     pub fn init(
         display_handle: &DisplayHandle,
         loop_handle: &LoopHandle<'static, State>,
         loop_signal: LoopSignal,
-    ) -> Result<(Winit, Output), Box<dyn Error>> {
+    ) -> Result<(Winit, Vec<Output>), Box<dyn Error>> {
         let (mut backend, event_loop) = winit::init::<GlesRenderer>()?;
         let effects = Effects::new(backend.renderer(), loop_handle)?;
-        let output = Output::new(
-            "winit".to_string(),
-            PhysicalProperties {
-                size: (0, 0).into(),
-                subpixel: Subpixel::Unknown,
-                make: String::new(),
-                model: String::new(),
-                serial_number: String::new(),
-            },
-        );
-        let output_mode = mode(backend.window_size());
-        output.set_preferred(output_mode);
-        output.change_current_state(
-            Some(output_mode),
-            Some(Transform::Flipped180),
-            None,
-            Some((0, 0).into()),
-        );
-        output.create_global::<State>(display_handle);
+        let output = nested_output("winit", mode(backend.window_size()), display_handle);
+        output.change_current_state(None, Some(Transform::Flipped180), None, None);
+        let unseen = unseen(backend.renderer(), display_handle);
 
         let stop_loop_on_drop = StopLoopOnDrop(loop_signal);
         loop_handle.insert_source(event_loop, move |event, _, state| {
@@ -82,9 +111,14 @@ impl Winit {
                     if let Backend::Winit(winit) = &mut state.backend {
                         winit.host_scale = scale_factor;
                     }
-                    state.rescale(state.chosen_scale());
+                    let output = state.output.clone();
+                    state.rescale(&output, state.chosen_scale(&output));
                 }
-                WinitEvent::Redraw => state.render(Duration::ZERO),
+                WinitEvent::Redraw => {
+                    for index in 0..state.frames.len() {
+                        state.render(index, Duration::ZERO);
+                    }
+                }
                 WinitEvent::CloseRequested => {
                     tracing::info!("stopping: the host closed the window");
                     state.loop_signal.stop();
@@ -94,15 +128,19 @@ impl Winit {
                 _ => {}
             }
         })?;
+        let outputs = iter::once(output.clone())
+            .chain(unseen.as_ref().map(|unseen| unseen.output.clone()))
+            .collect();
         Ok((
             Winit {
+                unseen,
                 damage_tracker: OutputDamageTracker::from_output(&output),
                 age: 0,
                 host_scale: backend.window().scale_factor(),
                 effects,
                 backend,
             },
-            output,
+            outputs,
         ))
     }
 
@@ -135,6 +173,29 @@ impl Winit {
         frame: &mut Vec<Element>,
         scanout: impl FnOnce(&RenderElementStates) -> OutputPresentationFeedback,
     ) -> Result<(bool, Option<OwnedFd>), Box<dyn Error>> {
+        if let Some(unseen) = self
+            .unseen
+            .as_mut()
+            .filter(|unseen| unseen.output == *output)
+        {
+            let renderer = self.backend.renderer();
+            elements(renderer, &self.effects, row, output, frame);
+            let mut framebuffer = renderer.bind(&mut unseen.texture)?;
+            let result = unseen.damage_tracker.render_output(
+                renderer,
+                &mut framebuffer,
+                0,
+                frame,
+                ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+            )?;
+            scanout(&result.states).presented(
+                Time::<Monotonic>::from(monotonic_now()),
+                Refresh::Unknown,
+                0,
+                PresentationKind::empty(),
+            );
+            return Ok((true, None));
+        }
         let (renderer, mut framebuffer) = self.backend.bind()?;
         elements(renderer, &self.effects, row, output, frame);
         let result = self.damage_tracker.render_output(

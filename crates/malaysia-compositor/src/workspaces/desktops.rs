@@ -6,7 +6,8 @@ use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER, Serial};
 
-use crate::frames::monotonic_now;
+use crate::displays::{map_outputs, unmap_outputs};
+use crate::frames::{Frames, monotonic_now};
 use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
 use crate::state::State;
@@ -118,8 +119,8 @@ pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-fn wake(desktop: &mut Space<Window>, output: &Output) {
-    desktop.map_output(output, (0, 0));
+fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
+    map_outputs(desktop, frames);
     for window in desktop.elements() {
         window.toplevel().unwrap().with_pending_state(|state| {
             state.states.unset(ToplevelState::Suspended);
@@ -187,14 +188,14 @@ impl State {
                 for window in desktop.elements() {
                     suspend(window, &self.output);
                 }
-                desktop.unmap_output(&self.output);
+                unmap_outputs(desktop, &self.frames);
             }
         }
     }
 
     pub fn wake_desktops(&mut self) {
         for desktop in &mut self.desktops {
-            wake(desktop, &self.output);
+            wake(desktop, &self.frames);
         }
     }
 
@@ -249,7 +250,7 @@ impl State {
         let index = self.new_desktop_index()?;
         let mut desktop = Space::default();
         if self.expansion.strip.grown {
-            desktop.map_output(&self.output, (0, 0));
+            map_outputs(&mut desktop, &self.frames);
         }
         self.desktops.insert(index, desktop);
         self.reindex(|other| after_insertion(index, other));
@@ -310,7 +311,7 @@ impl State {
         self.expansion
             .strip
             .remove(index, self.start_time.elapsed());
-        wake(&mut self.desktops[self.current_desktop], &self.output);
+        wake(&mut self.desktops[self.current_desktop], &self.frames);
         if heir == self.current_desktop && !self.expansion.open {
             self.focus_top_window(SERIAL_COUNTER.next_serial());
         }
@@ -360,7 +361,7 @@ impl State {
             window.set_activated(false);
             send_changed_state(window);
         }
-        self.desktops[target].map_output(&self.output, (0, 0));
+        map_outputs(&mut self.desktops[target], &self.frames);
         if let Some((window, location)) = carried {
             self.desktops[target].map_element(window, location, true);
         }

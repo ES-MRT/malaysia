@@ -1,7 +1,7 @@
 use smithay::backend::input::InputTime;
 use smithay::input::pointer::{PointerHandle, RelativeMotionEvent};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point, Rectangle, Size};
+use smithay::utils::{Logical, Point};
 use smithay::wayland::pointer_constraints::{
     PointerConstraint, PointerConstraintsHandler, with_pointer_constraint,
 };
@@ -40,9 +40,7 @@ impl State {
         if let Held::Locked = held {
             return pointer.frame(self);
         }
-        let geometry = self.output_geometry().unwrap();
-        let inside = Rectangle::new(geometry.loc, geometry.size - Size::from((1, 1))).to_f64();
-        let mut target = (location + delta).constrain(inside);
+        let mut target = self.pointer_target(location, location + delta);
         if let (Held::Confined, Some((surface, origin))) = (&held, &under) {
             let allowed = |point: Point<f64, Logical>| {
                 with_pointer_constraint(surface, &pointer, |constraint| {

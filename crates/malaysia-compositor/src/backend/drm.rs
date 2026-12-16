@@ -25,7 +25,7 @@ use smithay::backend::udev::primary_gpu;
 use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
-use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector};
+use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector, crtc};
 use smithay::reexports::input::{ClickMethod, Device as InputDevice, Libinput};
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
@@ -35,6 +35,7 @@ use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Rectangle, Ti
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
+use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
 use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 
@@ -58,23 +59,30 @@ const BUILT_IN_PANELS: [connector::Interface; 3] = [
     connector::Interface::DSI,
 ];
 
+struct Monitor {
+    output: Output,
+    crtc: crtc::Handle,
+    compositor: Compositor,
+    connector_modes: Vec<control::Mode>,
+    modes: Vec<Mode>,
+    preferred: usize,
+    chosen: (usize, bool),
+    offer: Offer,
+    built_in: bool,
+}
+
 pub struct Drm {
     device: DrmDevice,
+    gbm: GbmDevice<DrmDeviceFd>,
+    scanner: DrmScanner,
+    monitors: Vec<Monitor>,
     renderer: GlesRenderer,
     pub effects: Effects,
-    compositor: Compositor,
     session: LibSeatSession,
     libinput: Libinput,
     touchpads: Vec<InputDevice>,
     cursors: Cursors,
     cursor_fallback: SolidColorBuffer,
-    connector_modes: Vec<control::Mode>,
-    modes: Vec<Mode>,
-    preferred: usize,
-    variable_supported: bool,
-    chosen: (usize, bool),
-    pub scales: Vec<f64>,
-    pub automatic_scale: f64,
     asleep: bool,
 }
 
@@ -91,7 +99,7 @@ impl Drm {
         path: Option<PathBuf>,
         display_handle: &DisplayHandle,
         loop_handle: &LoopHandle<'static, State>,
-    ) -> Result<(Drm, Output), Box<dyn Error>> {
+    ) -> Result<Drm, Box<dyn Error>> {
         let (mut session, session_notifier) = LibSeatSession::new()?;
         if !session.is_active() {
             return Err("session is not active".into());
@@ -106,28 +114,116 @@ impl Drm {
             OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
         )?;
         let fd = DrmDeviceFd::new(DeviceFd::from(fd));
-        let (mut drm, notifier) = DrmDevice::new(fd.clone(), true)?;
+        let (drm, notifier) = DrmDevice::new(fd.clone(), true)?;
         let gbm = GbmDevice::new(fd)?;
         let egl = unsafe { EGLDisplay::new(gbm.clone())? };
         let mut renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
         let effects = Effects::new(&mut renderer, loop_handle)?;
 
-        let resources = drm.resource_handles()?;
-        let connector = resources
-            .connectors()
+        let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
+            session.clone().into(),
+        );
+        libinput
+            .udev_assign_seat(&session.seat())
+            .map_err(|()| "libinput: udev_assign_seat failed")?;
+        loop_handle.insert_source(
+            LibinputInputBackend::new(libinput.clone()),
+            |event, _, state| state.process_input_event(event),
+        )?;
+        loop_handle.insert_source(notifier, move |event, metadata, state| match event {
+            DrmEvent::VBlank(crtc) => vblank(state, crtc, *metadata),
+            DrmEvent::Error(error) => tracing::error!(%error, "drm error"),
+        })?;
+        loop_handle.insert_source(session_notifier, |event, _, state| {
+            tracing::info!(?event, "session");
+            let Backend::Drm(drm) = &mut state.backend else {
+                return;
+            };
+            match event {
+                SessionEvent::PauseSession => {
+                    drm.pause();
+                    state.release_keys();
+                }
+                SessionEvent::ActivateSession => {
+                    if let Err(error) = drm.activate() {
+                        tracing::error!(%error, "session resume failed");
+                    }
+                    state.forget_frames_in_flight();
+                    state.needs_redraw = true;
+                }
+            }
+        })?;
+        let mut drm = Drm {
+            device: drm,
+            gbm,
+            scanner: DrmScanner::new(),
+            monitors: Vec::new(),
+            renderer,
+            effects,
+            session,
+            libinput,
+            touchpads: Vec::new(),
+            cursors: Cursors::load(),
+            cursor_fallback: SolidColorBuffer::new(
+                (
+                    ctdesign::CURSOR_FALLBACK_SIZE,
+                    ctdesign::CURSOR_FALLBACK_SIZE,
+                ),
+                ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
+            ),
+            asleep: false,
+        };
+        drm.scan(display_handle)?;
+        if drm.monitors.is_empty() {
+            return Err("no connected connector".into());
+        }
+        Ok(drm)
+    }
+
+    pub fn outputs(&self) -> impl Iterator<Item = &Output> {
+        self.monitors.iter().map(|monitor| &monitor.output)
+    }
+
+    fn scan(&mut self, display_handle: &DisplayHandle) -> Result<(), Box<dyn Error>> {
+        for event in self.scanner.scan_connectors(&self.device)? {
+            match event {
+                DrmScanEvent::Connected {
+                    connector,
+                    crtc: Some(crtc),
+                } if !connector.modes().is_empty() => {
+                    match self.light(&connector, crtc, display_handle) {
+                        Ok(monitor) => self.monitors.push(monitor),
+                        Err(error) => tracing::warn!(%error, ?crtc, "display not lit"),
+                    }
+                }
+                event => tracing::info!(?event, "display change ignored"),
+            }
+        }
+        self.monitors
+            .sort_by_key(|monitor| (!monitor.built_in, monitor.output.name()));
+        let offers = self
+            .monitors
             .iter()
-            .map(|handle| drm.get_connector(*handle, false))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .filter(|info| info.state() == connector::State::Connected && !info.modes().is_empty())
-            .min_by_key(|info| !BUILT_IN_PANELS.contains(&info.interface()))
-            .ok_or("no connected connector")?;
+            .map(|monitor| (monitor.output.name(), monitor.offer.clone()))
+            .collect::<BTreeMap<_, _>>();
+        if let Err(error) = malaysia_config::publish_offers(&offers) {
+            tracing::warn!(%error, "refresh offer not published");
+        }
+        Ok(())
+    }
+
+    fn light(
+        &mut self,
+        connector: &connector::Info,
+        crtc: crtc::Handle,
+        display_handle: &DisplayHandle,
+    ) -> Result<Monitor, Box<dyn Error>> {
         let modes = connector.modes().to_vec();
         let preferred = modes
             .iter()
             .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
             .unwrap_or_default();
-        let mode = *modes.get(preferred).ok_or("connector has no mode")?;
+        let mode = modes[preferred];
         let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
         let output_mode = Mode::from(mode);
         let scale = automatic_scale((width_mm as i32, height_mm as i32).into(), output_mode.size);
@@ -141,18 +237,6 @@ impl Drm {
             scale,
             "native mode"
         );
-        let crtc = connector
-            .encoders()
-            .iter()
-            .filter_map(|handle| drm.get_encoder(*handle).ok())
-            .find_map(|encoder| {
-                resources
-                    .filter_crtcs(encoder.possible_crtcs())
-                    .first()
-                    .copied()
-            })
-            .ok_or("no crtc for the connector")?;
-
         let output = Output::new(
             format!(
                 "{}-{}",
@@ -172,147 +256,90 @@ impl Drm {
             Some(output_mode),
             None,
             Some(Scale::Fractional(scale)),
-            Some((0, 0).into()),
+            None,
         );
-        output.create_global::<State>(display_handle);
-
-        let surface = drm.create_surface(crtc, mode, &[connector.handle()])?;
+        let surface = self
+            .device
+            .create_surface(crtc, mode, &[connector.handle()])?;
         let compositor = Compositor::new(
             &output,
             surface,
             None,
             GbmAllocator::new(
-                gbm.clone(),
+                self.gbm.clone(),
                 GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
             ),
-            GbmFramebufferExporter::new(gbm.clone(), NodeFilter::None),
+            GbmFramebufferExporter::new(self.gbm.clone(), NodeFilter::None),
             [Fourcc::Argb8888, Fourcc::Xrgb8888],
-            renderer.egl_context().dmabuf_render_formats().clone(),
-            drm.cursor_size(),
-            Some(gbm),
+            self.renderer.egl_context().dmabuf_render_formats().clone(),
+            self.device.cursor_size(),
+            Some(self.gbm.clone()),
         )?;
         let variable_supported = compositor
             .vrr_supported(connector.handle())
             .is_ok_and(|support| support != VrrSupport::NotSupported);
         let output_modes: Vec<Mode> = modes.iter().copied().map(Mode::from).collect();
-        let scales = supported_scales(output_mode.size);
         let offer = Offer {
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
-            variable_minimum: edid(&drm, connector.handle())
+            variable_minimum: edid(&self.device, connector.handle())
                 .and_then(|edid| refresh::variable_minimum(&edid)),
             width: output_mode.size.w,
             height: output_mode.size.h,
-            scales: scales.clone(),
+            scales: supported_scales(output_mode.size),
             automatic_scale: scale,
         };
         tracing::info!(?offer, "refresh offered");
-        if let Err(error) =
-            malaysia_config::publish_offers(&BTreeMap::from([(output.name(), offer)]))
-        {
-            tracing::warn!(%error, "refresh offer not published");
-        }
-
-        let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
-            session.clone().into(),
-        );
-        libinput
-            .udev_assign_seat(&session.seat())
-            .map_err(|()| "libinput: udev_assign_seat failed")?;
-        loop_handle.insert_source(
-            LibinputInputBackend::new(libinput.clone()),
-            |event, _, state| state.process_input_event(event),
-        )?;
-        loop_handle.insert_source(notifier, move |event, metadata, state| match event {
-            DrmEvent::VBlank(_) => vblank(state, *metadata),
-            DrmEvent::Error(error) => tracing::error!(%error, "drm error"),
-        })?;
-        loop_handle.insert_source(session_notifier, |event, _, state| {
-            tracing::info!(?event, "session");
-            let Backend::Drm(drm) = &mut state.backend else {
-                return;
-            };
-            match event {
-                SessionEvent::PauseSession => {
-                    drm.pause();
-                    state.release_keys();
-                }
-                SessionEvent::ActivateSession => {
-                    if let Err(error) = drm.activate() {
-                        tracing::error!(%error, "session resume failed");
-                    }
-                    state.frames.in_flight = 0;
-                    state.needs_redraw = true;
-                }
-            }
-        })?;
-        let mut drm = Drm {
-            device: drm,
-            renderer,
-            effects,
+        output.create_global::<State>(display_handle);
+        let mut monitor = Monitor {
+            output,
+            crtc,
             compositor,
-            session,
-            libinput,
-            touchpads: Vec::new(),
-            cursors: Cursors::load(),
-            cursor_fallback: SolidColorBuffer::new(
-                (
-                    ctdesign::CURSOR_FALLBACK_SIZE,
-                    ctdesign::CURSOR_FALLBACK_SIZE,
-                ),
-                ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
-            ),
             connector_modes: modes,
             modes: output_modes,
             preferred,
-            variable_supported,
             chosen: (usize::MAX, false),
-            scales,
-            automatic_scale: scale,
-            asleep: false,
+            offer,
+            built_in: BUILT_IN_PANELS.contains(&connector.interface()),
         };
-        drm.apply_refresh(&output);
-        Ok((drm, output))
+        monitor.apply_refresh();
+        Ok(monitor)
+    }
+
+    fn monitor(&mut self, output: &Output) -> Option<&mut Monitor> {
+        self.monitors
+            .iter_mut()
+            .find(|monitor| monitor.output == *output)
+    }
+
+    pub fn offer(&self, output: &Output) -> Option<&Offer> {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.output == *output)
+            .map(|monitor| &monitor.offer)
     }
 
     pub fn apply_refresh(&mut self, output: &Output) -> Option<bool> {
-        let wanted = Displays::load().refresh.get(&output.name()).copied();
-        let chosen = refresh::choose(&self.modes, self.preferred, wanted, self.variable_supported);
-        if chosen == self.chosen {
-            return None;
-        }
-        let (index, variable) = chosen;
-        let mode = self.modes[index];
-        if let Err(error) = self.compositor.use_mode(self.connector_modes[index]) {
-            tracing::warn!(%error, "refresh not changed");
-            return None;
-        }
-        if let Err(error) = self.compositor.use_vrr(variable) {
-            tracing::warn!(%error, "adaptive sync refused");
-        }
-        self.chosen = chosen;
-        let variable = self.variable_refresh();
-        output.change_current_state(Some(mode), None, None, None);
-        tracing::info!(
-            width = mode.size.w,
-            height = mode.size.h,
-            refresh = mode.refresh,
-            variable,
-            "refresh chosen"
-        );
-        Some(variable)
+        self.monitor(output)?.apply_refresh()
     }
 
-    pub fn variable_refresh(&self) -> bool {
-        self.compositor.vrr_enabled()
+    pub fn variable_refresh(&self, output: &Output) -> bool {
+        self.monitors
+            .iter()
+            .any(|monitor| monitor.output == *output && monitor.compositor.vrr_enabled())
     }
 
-    pub fn flip_completed(&mut self) -> Option<OutputPresentationFeedback> {
-        self.compositor
-            .frame_submitted()
-            .inspect_err(|error| tracing::error!(%error, "frame submit failed"))
-            .ok()
-            .flatten()
+    fn flip_completed(&mut self, crtc: crtc::Handle) -> Option<OutputPresentationFeedback> {
+        self.monitors
+            .iter_mut()
+            .find(|monitor| monitor.crtc == crtc)?
+            .flip_completed()
+    }
+
+    pub fn forget_flip(&mut self, output: &Output) {
+        if let Some(monitor) = self.monitor(output) {
+            drop(monitor.flip_completed());
+        }
     }
 
     pub fn is_active(&self) -> bool {
@@ -329,16 +356,20 @@ impl Drm {
     }
 
     pub fn sleep(&mut self) {
-        match self.compositor.clear() {
-            Ok(()) => self.asleep = true,
-            Err(error) => tracing::warn!(%error, "the display did not turn off"),
+        for monitor in &mut self.monitors {
+            match monitor.compositor.clear() {
+                Ok(()) => self.asleep = true,
+                Err(error) => tracing::warn!(%error, "the display did not turn off"),
+            }
         }
     }
 
     pub fn wake(&mut self) {
         self.asleep = false;
-        if let Err(error) = self.compositor.reset_state() {
-            tracing::warn!(%error, "the display state was not reset");
+        for monitor in &mut self.monitors {
+            if let Err(error) = monitor.compositor.reset_state() {
+                tracing::warn!(%error, "the display state was not reset");
+            }
         }
     }
 
@@ -378,9 +409,11 @@ impl Drm {
             tracing::error!("libinput resume failed");
         }
         self.device.activate(false)?;
-        self.compositor.reset_state()?;
-        if let Err(error) = self.compositor.frame_submitted() {
-            tracing::warn!(%error, "frame submit after resume failed");
+        for monitor in &mut self.monitors {
+            monitor.compositor.reset_state()?;
+            if let Err(error) = monitor.compositor.frame_submitted() {
+                tracing::warn!(%error, "frame submit after resume failed");
+            }
         }
         Ok(())
     }
@@ -392,8 +425,14 @@ impl Drm {
         frame: &mut Vec<Element>,
         scanout: impl FnOnce(&RenderElementStates) -> OutputPresentationFeedback,
     ) -> Result<(bool, Option<OwnedFd>), Box<dyn Error>> {
+        let compositor = &mut self
+            .monitors
+            .iter_mut()
+            .find(|monitor| monitor.output == *output)
+            .ok_or("the display is gone")?
+            .compositor;
         elements(&mut self.renderer, &self.effects, row, output, frame);
-        let result = self.compositor.render_frame(
+        let result = compositor.render_frame(
             &mut self.renderer,
             frame,
             ctdesign::DESKTOP_BACKGROUND.premultiplied(),
@@ -412,7 +451,7 @@ impl Drm {
             PrimaryPlaneElement::Swapchain(element) => element.sync.export(),
             PrimaryPlaneElement::Element(_) => None,
         };
-        self.compositor.queue_frame(feedback)?;
+        compositor.queue_frame(feedback)?;
         Ok((true, fence))
     }
 
@@ -478,6 +517,46 @@ impl Drm {
     }
 }
 
+impl Monitor {
+    fn apply_refresh(&mut self) -> Option<bool> {
+        let wanted = Displays::load().refresh.get(&self.output.name()).copied();
+        let chosen = refresh::choose(&self.modes, self.preferred, wanted, self.offer.variable);
+        if chosen == self.chosen {
+            return None;
+        }
+        let (index, variable) = chosen;
+        let mode = self.modes[index];
+        if let Err(error) = self.compositor.use_mode(self.connector_modes[index]) {
+            tracing::warn!(%error, "refresh not changed");
+            return None;
+        }
+        if let Err(error) = self.compositor.use_vrr(variable) {
+            tracing::warn!(%error, "adaptive sync refused");
+        }
+        self.chosen = chosen;
+        let variable = self.compositor.vrr_enabled();
+        self.output
+            .change_current_state(Some(mode), None, None, None);
+        tracing::info!(
+            output = self.output.name(),
+            width = mode.size.w,
+            height = mode.size.h,
+            refresh = mode.refresh,
+            variable,
+            "refresh chosen"
+        );
+        Some(variable)
+    }
+
+    fn flip_completed(&mut self) -> Option<OutputPresentationFeedback> {
+        self.compositor
+            .frame_submitted()
+            .inspect_err(|error| tracing::error!(%error, "frame submit failed"))
+            .ok()
+            .flatten()
+    }
+}
+
 fn configure_touchpad(device: &mut InputDevice, trackpad: &Trackpad) {
     let method = match trackpad.secondary_click {
         SecondaryClick::TwoFingers => ClickMethod::Clickfinger,
@@ -496,7 +575,7 @@ fn configure_touchpad(device: &mut InputDevice, trackpad: &Trackpad) {
     );
 }
 
-fn vblank(state: &mut State, metadata: Option<DrmEventMetadata>) {
+fn vblank(state: &mut State, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) {
     let (time, flags) = match metadata.map(|metadata| metadata.time) {
         Some(DrmEventTime::Monotonic(time)) if !time.is_zero() => (
             time,
@@ -505,17 +584,31 @@ fn vblank(state: &mut State, metadata: Option<DrmEventMetadata>) {
         _ => (monotonic_now(), PresentationKind::Vsync),
     };
     let sequence = metadata.map_or(0, |metadata| u64::from(metadata.sequence));
-    let refresh = match state.frames.clock.variable {
-        true => Refresh::variable(state.frames.clock.refresh),
-        false => Refresh::fixed(state.frames.clock.refresh),
+    let Backend::Drm(drm) = &mut state.backend else {
+        return;
     };
-    if let Backend::Drm(drm) = &mut state.backend
-        && let Some(mut feedback) = drm.flip_completed()
-    {
+    let feedback = drm.flip_completed(crtc);
+    let Some(output) = drm
+        .monitors
+        .iter()
+        .find(|monitor| monitor.crtc == crtc)
+        .map(|monitor| monitor.output.clone())
+    else {
+        return;
+    };
+    let Some(index) = state.frames_index(&output) else {
+        return;
+    };
+    let clock = &mut state.frames[index].clock;
+    let refresh = match clock.variable {
+        true => Refresh::variable(clock.refresh),
+        false => Refresh::fixed(clock.refresh),
+    };
+    if let Some(mut feedback) = feedback {
         feedback.presented(Time::<Monotonic>::from(time), refresh, sequence, flags);
     }
-    state.frames.clock.presented(time);
-    state.flip_finished();
+    clock.presented(time);
+    state.flip_finished(index);
 }
 
 fn edid(device: &DrmDevice, connector: connector::Handle) -> Option<Vec<u8>> {

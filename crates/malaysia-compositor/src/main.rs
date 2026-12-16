@@ -2,6 +2,7 @@ mod backend;
 mod capture;
 mod config;
 mod cursor;
+mod displays;
 mod effects;
 mod frames;
 mod handlers;
@@ -83,6 +84,7 @@ use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::Org
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
+use crate::displays::map_outputs;
 use crate::frames::Frames;
 use crate::idle::Idle;
 use crate::layers::BarReveal;
@@ -139,16 +141,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display = Display::<State>::new()?;
     let display_handle = display.handle();
     let loop_handle = event_loop.handle();
-    let (mut backend, output) = if device.is_none() && nested {
+    let (mut backend, outputs) = if device.is_none() && nested {
         tracing::info!("winit backend");
-        let (winit, output) = Winit::init(&display_handle, &loop_handle, event_loop.get_signal())?;
-        (Backend::Winit(Box::new(winit)), output)
+        let (winit, outputs) = Winit::init(&display_handle, &loop_handle, event_loop.get_signal())?;
+        (Backend::Winit(Box::new(winit)), outputs)
     } else {
-        let (drm, output) = Drm::init(device, &display_handle, &loop_handle)?;
-        (Backend::Drm(Box::new(drm)), output)
+        let drm = Drm::init(device, &display_handle, &loop_handle)?;
+        let outputs = drm.outputs().cloned().collect();
+        (Backend::Drm(Box::new(drm)), outputs)
     };
-    let mut space = Space::default();
-    space.map_output(&output, (0, 0));
+    let output = outputs[0].clone();
 
     let socket = ListeningSocketSource::new_auto()?;
     let socket_name = socket.socket_name().to_os_string();
@@ -233,10 +235,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     PresentationState::new::<State>(&display_handle, Clock::<Monotonic>::new().id() as u32);
-    let frames = Frames::new(
-        &output,
-        matches!(&backend, Backend::Drm(drm) if drm.variable_refresh()),
-    );
+    let frames = outputs
+        .iter()
+        .map(|output| {
+            Frames::new(
+                output,
+                matches!(&backend, Backend::Drm(drm) if drm.variable_refresh(output)),
+            )
+        })
+        .collect();
     let lock = Lock::new(&display_handle, socket_name);
     let idle = Idle::new(&display_handle, loop_handle.clone());
     let mut state = State {
@@ -283,7 +290,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         start_time: Instant::now(),
         backend,
         output,
-        desktops: vec![space],
+        desktops: vec![Space::default()],
         current_desktop: 0,
         hidden_panels: Vec::new(),
         slide: None,
@@ -333,6 +340,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     state.restyle();
     state.apply_scale();
+    state.arrange_outputs();
+    map_outputs(&mut state.desktops[0], &state.frames);
     let (picks, pick_requests) = channel::channel();
     state
         .loop_handle

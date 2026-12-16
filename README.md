@@ -360,6 +360,10 @@ picture, the wallpaper, with the built binaries on `PATH`. It serves
 and Fushi when its D-Bus service file is installed. The log is
 `$XDG_RUNTIME_DIR/malaysia/demo.log`.
 
+`MALAYSIA_NESTED_SECOND_OUTPUT=1600x900` adds a second display of that size
+to the right of the window. It is not shown, but clients see it, the pointer
+and windows cross onto it, and `grim -o unseen` captures it.
+
 `cargo run` runs the compositor alone. It logs the backend it chose, its
 socket name and why it stops.
 
@@ -376,8 +380,13 @@ socket name and why it stops.
    ```
 
 To pick a DRM device, pass it: `cargo run -- /dev/dri/card0`. The compositor
-drives one display: the built-in panel (eDP, LVDS or DSI) when one is
-connected, else the first connected display.
+lights every connected display as one extended desktop, as GNOME does
+without a saved layout. The built-in panel (eDP, LVDS or DSI), or else the
+first display by name, is the main display, at the top left. The others
+follow to its right, aligned at the top, each with its own scale, refresh
+rate and frame clock. Desktops span every display, as KWin's do. The menu
+bar, the Dock, Expansion and full screen stay on the main display. The
+wallpaper and Fushi's desktop show on each display.
 
 ### Run as a login session on NixOS
 
@@ -600,13 +609,13 @@ Previous Size) and Full Screen Tile.
 | `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, `wl_data_device_manager` | |
 | `xdg_shell`, `xdg_activation_v1`, `xdg_wm_dialog_v1` | Modal dialogs are sheets. |
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
-| `wp_fractional_scale_v1`, `wp_viewporter` | |
+| `wp_fractional_scale_v1`, `wp_viewporter` | A window's preferred scale is that of the display that shows most of it. |
 | `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
 | `zxdg_output_manager_v1` (3) | The logical size of each display; `grim` and `slurp` need it. |
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
 | `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | `wp_linux_drm_syncobj_manager_v1` | Explicit sync, only directly on a display whose driver has syncobj eventfds. |
-| wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
+| wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. A surface goes on the display it asks for, else on the main display. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
 | `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its surface lives. |

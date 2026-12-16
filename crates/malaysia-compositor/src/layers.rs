@@ -8,6 +8,7 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::desktop::{
     LayerMap, LayerSurface, PopupManager, WindowSurfaceType, layer_map_for_output,
 };
+use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
@@ -241,8 +242,9 @@ impl State {
         &self,
         location: Point<f64, Logical>,
     ) -> Option<(LayerSurface, WlSurface, Point<f64, Logical>)> {
-        let output = self.output_geometry()?.loc.to_f64();
-        let layers = layer_map_for_output(&self.output);
+        let screen = self.output_at(location)?;
+        let output = screen.current_location().to_f64();
+        let layers = layer_map_for_output(screen);
         let shell = self.shell_shown();
         shown(&layers, &self.expansion, shell)
             .map(|(surface, _)| surface)
@@ -261,8 +263,9 @@ impl State {
         location: Point<f64, Logical>,
         kind: WindowSurfaceType,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let output = self.output_geometry()?.loc.to_f64();
-        let layers = layer_map_for_output(&self.output);
+        let screen = self.output_at(location)?;
+        let output = screen.current_location().to_f64();
+        let layers = layer_map_for_output(screen);
         desktop_layers(&layers, &self.expansion, self.shell_shown()).find_map(
             |(surface, location_on_output)| {
                 let origin = output + location_on_output.to_f64();
@@ -431,7 +434,7 @@ impl State {
     }
 
     pub fn shell_layer(&self, surface: &WlSurface) -> Option<LayerSurface> {
-        layer_map_for_output(&self.output)
+        layer_map_for_output(&self.layer_output(surface)?)
             .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
             .filter(|layer| layer.user_data().get::<Shell>().is_some())
             .cloned()
@@ -462,7 +465,10 @@ impl State {
     }
 
     pub fn commit_layer(&mut self, root: &WlSurface) {
-        let mut layers = layer_map_for_output(&self.output);
+        let Some(output) = self.layer_output(root) else {
+            return;
+        };
+        let mut layers = layer_map_for_output(&output);
         let Some(layer) = layers
             .layer_for_surface(root, WindowSurfaceType::TOPLEVEL)
             .cloned()
@@ -522,7 +528,7 @@ impl WlrLayerShellHandler for State {
     fn new_layer_surface(
         &mut self,
         surface: WlrLayerSurface,
-        _output: Option<WlOutput>,
+        output: Option<WlOutput>,
         layer: Layer,
         namespace: String,
     ) {
@@ -538,7 +544,12 @@ impl WlrLayerShellHandler for State {
         if layer != Layer::Background {
             surface.user_data().insert_if_missing(|| Shell(binary));
         }
-        if let Err(error) = layer_map_for_output(&self.output).map_layer(&surface) {
+        let output = output
+            .as_ref()
+            .and_then(Output::from_resource)
+            .filter(|output| self.outputs().any(|known| known == output))
+            .unwrap_or_else(|| self.output.clone());
+        if let Err(error) = layer_map_for_output(&output).map_layer(&surface) {
             tracing::warn!(%error, "layer map failed");
         }
     }
@@ -549,14 +560,14 @@ impl WlrLayerShellHandler for State {
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
         self.needs_redraw = true;
-        let mut layers = layer_map_for_output(&self.output);
-        let layer = layers
-            .layer_for_surface(surface.wl_surface(), WindowSurfaceType::TOPLEVEL)
-            .cloned();
-        if let Some(layer) = &layer {
-            layers.unmap_layer(layer);
-        }
-        drop(layers);
+        let layer = self.layer_output(surface.wl_surface()).and_then(|output| {
+            let mut layers = layer_map_for_output(&output);
+            let layer = layers
+                .layer_for_surface(surface.wl_surface(), WindowSurfaceType::TOPLEVEL)
+                .cloned()?;
+            layers.unmap_layer(&layer);
+            Some(layer)
+        });
         self.fit_to_work_area();
         if layer.is_some_and(|layer| layer.layer() == Layer::Background) {
             self.wallpaper_sample = None;

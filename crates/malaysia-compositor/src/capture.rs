@@ -183,18 +183,28 @@ fn copy_into_shm(frame: &Frame, pixels: &[u8], mapping_width: usize) -> Result<(
 }
 
 impl State {
-    pub fn render_captures(&mut self, cursor_elements: usize) {
-        if self.shots.is_empty() && self.captures.iter().all(|capture| capture.frame.is_none()) {
+    pub fn render_captures(&mut self, output: &Output, cursor_elements: usize) {
+        let primary = *output == self.output;
+        let captured = |capture: &Capture| {
+            capture.frame.is_some()
+                && capture
+                    .session
+                    .source()
+                    .user_data()
+                    .get::<WeakOutput>()
+                    .is_some_and(|source| source == output)
+        };
+        if !(primary && !self.shots.is_empty()) && !self.captures.iter().any(captured) {
             return;
         }
-        let Some(size) = capture_size(&self.output) else {
+        let Some(size) = capture_size(output) else {
             return;
         };
-        let scale = self.output.current_scale().fractional_scale();
+        let scale = output.current_scale().fractional_scale();
         let presented = monotonic_now();
         let renderer = self.backend.renderer();
         for capture in &mut self.captures {
-            if capture.frame.is_none() {
+            if !captured(capture) {
                 continue;
             }
             let elements = match capture.session.draw_cursor() {
@@ -210,13 +220,15 @@ impl State {
             }
         }
         let picture_elements = &self.frame_elements[cursor_elements..];
-        for Shot { destination, area } in self.shots.drain(..) {
-            match draw_picture(renderer, picture_elements, size, scale, area) {
-                Ok(mapping) => self.readbacks.push(Readback {
-                    mapping,
-                    target: Target::Picture(destination),
-                }),
-                Err(error) => tracing::warn!(%error, "a screenshot could not be drawn"),
+        if primary {
+            for Shot { destination, area } in self.shots.drain(..) {
+                match draw_picture(renderer, picture_elements, size, scale, area) {
+                    Ok(mapping) => self.readbacks.push(Readback {
+                        mapping,
+                        target: Target::Picture(destination),
+                    }),
+                    Err(error) => tracing::warn!(%error, "a screenshot could not be drawn"),
+                }
             }
         }
         if !self.readbacks.is_empty() {

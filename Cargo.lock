@@ -2225,6 +2225,7 @@ dependencies = [
  "png",
  "rust-embed",
  "smithay",
+ "smithay-drm-extras",
  "tracing",
  "tracing-subscriber",
  "wayland-client",
@@ -3882,6 +3883,14 @@ dependencies = [
  "libc",
  "smithay-client-toolkit 0.20.0",
  "wayland-backend",
+]
+
+[[package]]
+name = "smithay-drm-extras"
+version = "0.1.0"
+source = "git+https://github.com/Smithay/smithay?rev=65aa86fa5236e41775c313408102a5d5c2d1e2ca#65aa86fa5236e41775c313408102a5d5c2d1e2ca"
+dependencies = [
+ "drm",
 ]
 
 [[package]]

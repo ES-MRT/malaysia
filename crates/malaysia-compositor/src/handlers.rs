@@ -54,6 +54,7 @@ use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
 
+use crate::displays::output_geometry;
 use crate::protocols::window_style;
 use crate::screenshot::{PNG, Picture, send_png};
 use crate::state::{Backend, ClientState, DndIcon, State};
@@ -550,18 +551,22 @@ impl State {
                 .desktops
                 .iter()
                 .find_map(|desktop| desktop.element_geometry(window))?;
-            let bounds = if is_full_screen(window) {
-                self.output_geometry()?
-            } else {
-                self.work_area()?
+            let centre =
+                window_geometry.loc.to_f64() + window_geometry.size.to_f64().downscale(2.0);
+            let bounds = match self
+                .output_at(centre)
+                .filter(|output| **output != self.output)
+            {
+                Some(output) => output_geometry(output),
+                None if is_full_screen(window) => self.output_geometry()?,
+                None => self.work_area()?,
             };
             return Some((bounds, window_geometry.loc + Point::from((0, window.bar()))));
         }
         let layer = self.shell_layer(&root)?;
-        let output = self.output_geometry()?;
-        let layer_origin = layer_map_for_output(&self.output)
-            .layer_geometry(&layer)?
-            .loc;
+        let screen = self.layer_output(&root)?;
+        let output = output_geometry(&screen);
+        let layer_origin = layer_map_for_output(&screen).layer_geometry(&layer)?.loc;
         Some((output, output.loc + layer_origin))
     }
 }
