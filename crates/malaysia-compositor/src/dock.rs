@@ -66,8 +66,10 @@ impl State {
             return;
         };
         layer_map_for_output(&from).unmap_layer(&dock);
-        if let Err(error) = layer_map_for_output(to).map_layer(&dock) {
-            tracing::warn!(%error, "dock not moved");
+        let mapped = layer_map_for_output(to).map_layer(&dock);
+        match mapped {
+            Ok(()) => self.arrive(&dock),
+            Err(error) => tracing::warn!(%error, "dock not moved"),
         }
         self.fit_to_work_area();
         self.needs_redraw = true;

@@ -15,7 +15,7 @@ use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRende
 use smithay::backend::renderer::element::{Kind, RenderElementStates};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::desktop::utils::{send_frames_surface_tree, surface_primary_scanout_output};
-use smithay::desktop::{LayerMap, PopupManager, Space, layer_map_for_output};
+use smithay::desktop::{LayerMap, LayerSurface, PopupManager, Space, layer_map_for_output};
 use smithay::input::keyboard::Keycode;
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatState};
@@ -55,6 +55,7 @@ use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
 use crate::screenshot::{CROSSHAIR, Selection, Shot};
 use crate::shake::Shake;
+use crate::spring::Spring;
 use crate::theme_fade::ThemeFade;
 use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
@@ -684,6 +685,7 @@ pub struct State {
     pub toplevel_followers: Vec<Follower>,
     pub toplevels_changed: bool,
     pub bar_reveal: BarReveal,
+    pub arrivals: Vec<(LayerSurface, Spring)>,
     pub edit_space: crate::windows::edit_space::EditSpace,
     pub pick: Option<Pick>,
     pub lock: crate::lock::Lock,
@@ -716,6 +718,7 @@ impl State {
             self.advance_growth(now);
             self.advance_expansion(now);
             self.advance_bar(now);
+            self.advance_arrivals(now);
             self.advance_edit_space(now);
             self.advance_popovers(now);
             self.advance_panels(now);

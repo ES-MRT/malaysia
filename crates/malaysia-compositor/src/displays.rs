@@ -316,12 +316,14 @@ impl State {
         self.needs_redraw = true;
     }
 
-    fn rehome_layer(&self, layer: LayerSurface) {
+    fn rehome_layer(&mut self, layer: LayerSurface) {
         if layer.user_data().get::<Placed>().is_none() {
             return layer.layer_surface().send_close();
         }
-        if let Err(error) = layer_map_for_output(&self.output).map_layer(&layer) {
-            tracing::warn!(%error, "layer map failed");
+        let mapped = layer_map_for_output(&self.output).map_layer(&layer);
+        match mapped {
+            Ok(()) => self.arrive(&layer),
+            Err(error) => tracing::warn!(%error, "layer map failed"),
         }
     }
 

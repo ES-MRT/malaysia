@@ -257,7 +257,8 @@ it has no window).
   pointer against the Dock's edge (the bottom, or the side it sits on) of
   another display moves it there, as macOS moves it; an edge that leads into
   another display does not. A minimized window's picture follows the Dock.
-  When its display is unplugged, the Dock returns to the main display.
+  When its display is unplugged, the Dock returns to the main display. On the
+  display it reaches it slides up from below the edge into its place.
 - **Keyboard.** Ctrl+F3 (`org.malaysia.Dock.Focus`) gives it the keyboard:
   the arrow keys choose an icon, Return opens it and Escape leaves.
 - **Badges.** An app's `com.canonical.Unity.LauncherEntry` count shows as a
@@ -474,8 +475,9 @@ without a saved layout. The built-in panel (eDP, LVDS or DSI), or else the
 first display by name, is the main display, at the top left. The others
 follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. Every
-display has its own menu bar. Expansion opens on every display at once,
-each showing its own windows, with the Spaces bar on the main display. Full
+display has its own menu bar, which slides down from above the top edge
+when the display lights. Expansion opens on every display at once, each
+showing its own windows, with the Spaces bar on the main display. Full
 screen stays on the main display; the Dock starts
 there and moves to another display when the pointer pushes against its
 edge. The

@@ -12,7 +12,7 @@ use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
-use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
+use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::wlr_layer::{
     Anchor, ExclusiveZone, KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface,
     LayerSurfaceCachedState, WlrLayerShellHandler, WlrLayerShellState,
@@ -76,6 +76,8 @@ pub struct BarReveal {
     pub over_full_screen: bool,
 }
 
+pub struct Arrival(Cell<f64>);
+
 pub fn bar_alpha(expansion: &Expansion) -> f32 {
     (1.0 - expansion.progress.value).clamp(0.0, 1.0) as f32
 }
@@ -132,12 +134,16 @@ pub fn drawn_at(
     shell: ShellShown,
 ) -> Option<Point<f64, Logical>> {
     let geometry = layers.layer_geometry(surface)?;
+    let arrived = surface
+        .user_data()
+        .get::<Arrival>()
+        .map_or(1.0, |arrival| arrival.0.get());
     let hidden = if surface.layer() != Layer::Top {
         0.0
     } else if is_dock(surface) {
-        (1.0 - shell.dock) * f64::from(geometry.size.h)
+        (1.0 - shell.dock * arrived) * f64::from(geometry.size.h)
     } else {
-        (shell.bar - 1.0) * f64::from(bar_bottom(layers))
+        (shell.bar * arrived - 1.0) * f64::from(bar_bottom(layers))
     };
     let edge = match is_dock(surface) {
         true => on_its_edge(surface, geometry.size),
@@ -455,6 +461,35 @@ impl State {
         self.drop_title_bars();
     }
 
+    pub fn arrive(&mut self, surface: &LayerSurface) {
+        let arrival = surface
+            .user_data()
+            .get_or_insert(|| Arrival(Cell::new(0.0)));
+        arrival.0.set(0.0);
+        self.arrivals.retain(|(arriving, _)| arriving != surface);
+        let now = self.start_time.elapsed();
+        self.arrivals
+            .push((surface.clone(), Spring::new(0.0, 0.0, now)));
+        self.needs_redraw = true;
+    }
+
+    pub fn advance_arrivals(&mut self, now: Duration) {
+        let scale = self.output.current_scale().fractional_scale();
+        self.arrivals.retain_mut(|(surface, slide)| {
+            if surface.bbox().is_empty() {
+                *slide = Spring::new(0.0, 0.0, now);
+                return surface.alive();
+            }
+            let stride = f64::from(surface.bbox().size.h) * scale;
+            let moving = slide.advance(OMEGA, DAMPING, 1.0, now, stride) == Some(true);
+            if let Some(arrival) = surface.user_data().get::<Arrival>() {
+                arrival.0.set(slide.value);
+            }
+            moving && surface.alive()
+        });
+        self.needs_redraw |= !self.arrivals.is_empty();
+    }
+
     pub fn shell_layer(&self, surface: &WlSurface) -> Option<LayerSurface> {
         layer_map_for_output(&self.layer_output(surface)?)
             .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
@@ -574,8 +609,11 @@ impl WlrLayerShellHandler for State {
                 surface.user_data().insert_if_missing(|| Placed);
                 self.output.clone()
             });
-        if let Err(error) = layer_map_for_output(&output).map_layer(&surface) {
-            tracing::warn!(%error, "layer map failed");
+        let mapped = layer_map_for_output(&output).map_layer(&surface);
+        match mapped {
+            Ok(()) if layer == Layer::Top => self.arrive(&surface),
+            Ok(()) => {}
+            Err(error) => tracing::warn!(%error, "layer map failed"),
         }
     }
 

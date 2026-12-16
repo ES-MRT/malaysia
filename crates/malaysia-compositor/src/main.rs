@@ -344,6 +344,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dock_push: None,
         lid: Default::default(),
         bar_reveal: BarReveal::default(),
+        arrivals: Vec::new(),
         edit_space: Default::default(),
         pick: None,
         lock,
