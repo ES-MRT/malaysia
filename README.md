@@ -153,7 +153,9 @@ itself after a 60-second countdown.
 The Dock follows `dock.domain` live: kept apps, then open and recent apps,
 minimized windows (a picture of each) and the Trash, on Liquid Glass (tinted
 when `NSGlassTintAmount` is 1). Size, magnification, position, auto-hide,
-the launch bounce and the open-app dots come from those settings. Hovering an
+the launch bounce and the open-app dots come from those settings. While it
+magnifies, each icon is drawn once at the magnified size and only scaled as
+it grows and shrinks, as macOS's Dock scales its icon layers. Hovering an
 icon shows its name in a popover (and Running in Background under Fushi when
 it has no window).
 

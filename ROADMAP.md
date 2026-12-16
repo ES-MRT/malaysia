@@ -803,6 +803,12 @@ scale, on a rotated output, or in the NixOS machine check.
 - Dock (steps 68, 80, 86): a minimized window's picture in the magnified Dock
   on DRM (seen nested only), light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
+- Dock magnification scales each tile's picture, drawn once at the magnified
+  size, instead of drawing it again at every size; icons between the rest and
+  the magnified size are that picture shrunk, not drawn at their own size.
+  Measured nested only (10 s pointer sweeps): the Dock's CPU fell from 20–33 %
+  to 9–11 % on a first sweep and from 14 % to 10 % with a 500 Hz pointer, the
+  compositor's did not change. Not yet measured on the real display.
 - Dock menu over a still-moving Dock (a right click while it magnifies or
   slides in): the owner's case was not reproduced in the box; the menu now
   anchors on the icon as drawn and freezes the Dock's motion until it closes.

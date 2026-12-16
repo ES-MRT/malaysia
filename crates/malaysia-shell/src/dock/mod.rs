@@ -342,6 +342,7 @@ impl App for Dock {
         let mut focused = use_state(|| None::<usize>);
         let mut confirming = use_state(|| false);
         let label_popup = use_hook(|| Rc::new(RefCell::new(None::<(Shown, PopupId)>)));
+        let label_name = use_hook(|| Rc::new(RefCell::new(None::<(Item, Option<String>)>)));
         let label_text = use_state(LabelText::default);
         let stack_popups = use_hook(|| Rc::new(stack::Shown::default()));
         use_hook(|| focus::follow(focused));
@@ -529,6 +530,10 @@ impl App for Dock {
             }
             _ => 0.0,
         };
+        let drawn = match magnified > 0.0 {
+            true => largesize,
+            false => icon,
+        };
         let mut separators_seen = 0;
         for (index, item) in order.iter().enumerate() {
             let at = placed[index];
@@ -618,6 +623,7 @@ impl App for Dock {
                         Tile {
                             item: (*item).clone(),
                             size,
+                            drawn,
                             origin: (x, y),
                             extent: (width, height),
                             toplevels: self.toplevels,
@@ -736,7 +742,7 @@ impl App for Dock {
         let wanted_label = hovered
             .filter(|_| !*menu_open.read() && !stack_open)
             .and_then(|index| {
-                let name = label_of(order[index])?;
+                let name = remembered_label(&label_name, order[index])?;
                 let at = placed[index];
                 let lift = EDGE_GAP
                     + slide
@@ -1032,6 +1038,17 @@ fn label_of(item: &Item) -> Option<String> {
     }
 }
 
+fn remembered_label(
+    remembered: &RefCell<Option<(Item, Option<String>)>>,
+    item: &Item,
+) -> Option<String> {
+    let mut remembered = remembered.borrow_mut();
+    if remembered.as_ref().is_none_or(|(known, _)| known != item) {
+        *remembered = Some((item.clone(), label_of(item)));
+    }
+    remembered.as_ref().and_then(|(_, name)| name.clone())
+}
+
 type LabelText = (String, Option<&'static str>);
 
 #[derive(PartialEq)]
@@ -1163,24 +1180,15 @@ async fn follow_settings(mut settings: State<Settings>) -> io::Result<()> {
 }
 
 #[derive(PartialEq)]
-struct Tile {
+struct Picture {
     item: Item,
     size: f32,
-    origin: (f32, f32),
-    extent: (f32, f32),
-    toplevels: State<Vec<Toplevel>>,
-    strip: StripHandle,
     settings: State<Settings>,
-    bounces: State<Bounces>,
-    drag: State<Option<Drag>>,
-    dropped: State<bool>,
-    menu_open: State<bool>,
     stack: State<Option<stack::Opened>>,
-    confirming: State<bool>,
     badge: Option<i64>,
 }
 
-impl Component for Tile {
+impl Component for Picture {
     fn render(&self) -> impl IntoElement {
         let item = self.item.clone();
         let icon = use_hook({
@@ -1195,16 +1203,6 @@ impl Component for Tile {
                         .map(|name| themed_icon(name).map(Image::contents_of_file)),
                     _ => [None, None],
                 })
-            }
-        });
-        let app_name = use_hook({
-            let item = item.clone();
-            move || {
-                Rc::new(
-                    matches!(item, Item::App(_))
-                        .then(|| label_of(&item))
-                        .flatten(),
-                )
             }
         });
         let full = use_state(|| trash_directory().as_deref().is_some_and(has_items));
@@ -1302,6 +1300,47 @@ impl Component for Tile {
                 .size(self.size / 2.0)
                 .into(),
         };
+        rect()
+            .width(Size::px(self.size))
+            .height(Size::px(self.size))
+            .center()
+            .child(picture)
+            .children(self.badge.map(|count| badges::badge(count, self.size)))
+    }
+}
+
+#[derive(PartialEq)]
+struct Tile {
+    item: Item,
+    size: f32,
+    drawn: f32,
+    origin: (f32, f32),
+    extent: (f32, f32),
+    toplevels: State<Vec<Toplevel>>,
+    strip: StripHandle,
+    settings: State<Settings>,
+    bounces: State<Bounces>,
+    drag: State<Option<Drag>>,
+    dropped: State<bool>,
+    menu_open: State<bool>,
+    stack: State<Option<stack::Opened>>,
+    confirming: State<bool>,
+    badge: Option<i64>,
+}
+
+impl Component for Tile {
+    fn render(&self) -> impl IntoElement {
+        let item = self.item.clone();
+        let app_name = use_hook({
+            let item = item.clone();
+            move || {
+                Rc::new(
+                    matches!(item, Item::App(_))
+                        .then(|| label_of(&item))
+                        .flatten(),
+                )
+            }
+        });
         let area = Area::new(self.origin.into(), self.extent.into());
         let name = app_name
             .as_ref()
@@ -1387,8 +1426,20 @@ impl Component for Tile {
                     menu::open_item(pressed, &toplevels.peek(), &seat, &settings.peek(), bounces)
                 }
             })
-            .child(picture)
-            .children(self.badge.map(|count| badges::badge(count, self.size)))
+            .child(
+                rect()
+                    .width(Size::px(self.drawn))
+                    .height(Size::px(self.drawn))
+                    .scale(self.size / self.drawn)
+                    .interactive(false)
+                    .child(Picture {
+                        item: self.item.clone(),
+                        size: self.drawn,
+                        settings: self.settings,
+                        stack: self.stack,
+                        badge: self.badge,
+                    }),
+            )
     }
 
     fn render_key(&self) -> DiffKey {
