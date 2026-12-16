@@ -7,7 +7,7 @@ use ctdesign::{
 };
 pub use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::Panel;
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::{
-    self, LimitlessWindowStyleV1, PopoverShape,
+    self, Knob, LimitlessWindowStyleV1, PopoverShape,
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -44,6 +44,7 @@ pub fn corner_radius(surface: &WlSurface) -> f32 {
 
 #[derive(Clone, Copy, Default)]
 pub struct Knobs {
+    pub switch: bool,
     pub tint: [f32; 4],
     pub rects: [Rectangle<i32, Logical>; MAX_KNOBS],
     pub commit: CommitCounter,
@@ -55,7 +56,7 @@ impl Cacheable for Knobs {
     }
 
     fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
-        if (self.tint, self.rects) != (into.tint, into.rects) {
+        if (self.switch, self.tint, self.rects) != (into.switch, into.tint, into.rects) {
             *into = Knobs {
                 commit: into.commit,
                 ..self
@@ -267,13 +268,14 @@ impl Dispatch2<LimitlessWindowStyleV1, State> for WindowStyle {
             }
             limitless_window_style_v1::Request::SetKnobs {
                 surface,
+                kind,
                 tint,
                 knobs,
-                ..
             } => with_states(&surface, |states| {
                 let parsed = crate::protocols::effects::parsed(&knobs);
                 let mut cached = states.cached_state.get::<Knobs>();
                 let pending = cached.pending();
+                pending.switch = kind == WEnum::Value(Knob::Switch);
                 pending.tint = tint_of(tint);
                 pending.rects = *parsed.first_chunk().unwrap();
             }),

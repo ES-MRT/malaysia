@@ -323,7 +323,7 @@ fn placed(
     ))
 }
 
-struct KnobIds([Id; window_style::MAX_KNOBS]);
+struct KnobIds([(Id, Id); window_style::MAX_KNOBS]);
 
 fn clipped(
     area: Rectangle<i32, Physical>,
@@ -743,6 +743,15 @@ impl Effects {
             renderer,
             layer.wl_surface(),
             (location, Point::default()),
+            &base,
+            scale,
+            frame,
+        );
+        let bounds = layer.bbox().to_physical_precise_round(scale);
+        self.push_knobs(
+            layer.wl_surface(),
+            location,
+            Rectangle::new(location + bounds.loc, bounds.size),
             &base,
             scale,
             frame,
@@ -1214,14 +1223,24 @@ impl Effects {
             let knobs = window_style::knobs(states);
             let ids = states
                 .data_map
-                .get_or_insert(|| KnobIds(std::array::from_fn(|_| Id::new())));
-            for (rect, id) in knobs.rects.iter().zip(&ids.0) {
+                .get_or_insert(|| KnobIds(std::array::from_fn(|_| (Id::new(), Id::new()))));
+            let lens = match (knobs.switch, self.dark) {
+                (true, _) => ctdesign::SWITCH.knob_lens,
+                (false, false) => ctdesign::SLIDER.knob_lens,
+                (false, true) => ctdesign::SLIDER.knob_lens_dark,
+            };
+            let held_shadow = if self.dark {
+                ctdesign::KNOB_HELD_SHADOW_DARK
+            } else {
+                ctdesign::KNOB_HELD_SHADOW_LIGHT
+            };
+            for (rect, (id, shadow_id)) in knobs.rects.iter().zip(&ids.0) {
                 if rect.is_empty() {
                     continue;
                 }
                 let bounds = placed(*rect, location, location, scale, 1.0);
                 let shape = self.shape(bounds, bounds.size.w.min(bounds.size.h) as f32 / 2.0);
-                let look = blur::glass::knob(ctdesign::SWITCH.knob_lens, knobs.tint);
+                let look = blur::glass::knob(lens, knobs.tint);
                 let outset = blur::glass::outset(scale);
                 let outsets = FrameExtents::new(outset, outset, outset, outset);
                 frame.extend(clipped(shape.bounds + outsets, clip).map(|area| {
@@ -1238,6 +1257,17 @@ impl Effects {
                         opacity: cut.opacity,
                     })
                 }));
+                let mut shadow = Shadow::new(
+                    shadow_id.clone(),
+                    knobs.commit,
+                    shape,
+                    0,
+                    shadow::scaled(held_shadow, scale),
+                    0.0,
+                    self.shadow.clone(),
+                );
+                shadow.opacity *= cut.opacity;
+                frame.push(Element::Shadow(shadow));
             }
         });
     }

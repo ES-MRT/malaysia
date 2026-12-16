@@ -576,8 +576,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   rows are measured on macOS 27 in dark at 1x only, and how macOS ranks its
   Suggestions is not documented.
 - The knob lens (a dark ring and a light rim over the track) is measured on
-  macOS 27 in dark at 1x only; sliders use the switch's lens, and a knob in a
-  popup was not seen on screen.
+  macOS 27 in dark at 1x only. The slider lens and the held shadow come from
+  the code before the rebuild and were not measured again; no slider with a
+  knob is on screen today (Control Center's are knobless), so the slider
+  lens was not seen. The menu bar's Wi-Fi switch shows its glass knob,
+  nested.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and

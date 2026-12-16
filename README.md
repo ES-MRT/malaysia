@@ -52,7 +52,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   fill instead. A shell surface's plates fade with the surface through
   `set_opacity`. A popup's material, frame lines and shadow turn with
   `set_rotation`, as the Dock's fan tilts its names. A held switch or slider
-  knob is a clear lens drawn over the track (`set_knobs`).
+  knob, in a window, a popup or a shell surface, is a clear lens drawn over
+  the track with a soft shadow below it (`set_knobs`); a slider's lens is the
+  Dock's and a switch's its own.
 - **Wallpaper tint.** Through `limitless_focus_manager_v1` the compositor tells
   a BarrierKit app the average color of the wallpaper behind its window,
   following the window as it moves. With `wallpaper_tinting`, a dark sidebar
