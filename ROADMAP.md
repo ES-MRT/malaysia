@@ -35,8 +35,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the screen capture portal.
 4. Hotplug and several displays.
-5. Laptop needs: display power, idle, and a Trackpad pane in Settings for
-   `trackpad.domain`.
+5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
+   Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
 
 ## Known gaps
@@ -82,6 +82,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   password, so a second factor is not asked. Nested, logind is not watched.
   Locking before sleep waits at most 4 seconds; it is checked only by the
   inhibitor, and closing a laptop's lid has not been tried.
+- The display sleep and the idle lock have one time each, not macOS's battery
+  and power adapter pair, and no screen saver or dimming comes first. An idle
+  inhibitor counts while its surface lives, even hidden or on another
+  Desktop, where mutter counts only visible ones. Display sleep turns off the
+  KMS output and is checked only on the virtual GPU of the session check, not
+  on a real panel.
 - The built-in panel is preferred and only one display is driven: an
   external monitor stays dark beside a laptop panel, even with the lid closed.
 - The scale follows mutter's rule (the closest scale that divides the mode to

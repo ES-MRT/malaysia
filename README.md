@@ -199,7 +199,10 @@ or DSI) when one is connected, else the first connected display. On DRM the
 compositor answers logind's `Lock` and `Unlock` for its session, so
 `loginctl lock-session` and the menu bar's Lock Screen start the lock screen,
 keeps the session's `LockedHint`, and holds a logind delay inhibitor so that
-the screen is locked before the system sleeps.
+the screen is locked before the system sleeps. After `lock-screen.domain`'s
+idle times without input it locks the screen and turns the display off (DPMS
+off through KMS); any input turns it back on. An app's idle inhibitor holds
+both off.
 
 ### Run in the vm.sh box
 
@@ -250,8 +253,9 @@ is active with the compositor's `WAYLAND_DISPLAY`, that a second
 `malaysia-session` refuses to start, that a crashed Dock is restarted, that
 `loginctl lock-session` locks the screen and sets `LockedHint`, that a wrong
 password leaves it locked and the user's password unlocks it, that
-`loginctl unlock-session` unlocks it, that the sleep inhibitor is held, and
-that ending the login session takes `WAYLAND_DISPLAY` out of the user
+`loginctl unlock-session` unlocks it, that the sleep inhibitor is held, that
+short idle times lock the screen and turn the display off and a key turns it
+back on, and that ending the login session takes `WAYLAND_DISPLAY` out of the user
 manager.
 
 The menu bar's tray is tested with `malaysia-shell tray-item`, never with
@@ -297,6 +301,8 @@ hand. A missing file or key takes its default.
 | `accessibility.domain` | `shake-to-locate` | `true`, `false`: the pointer grows while it is shaken from side to side, as macOS's Shake mouse pointer to locate; directly on a display | `true` | live |
 | `displays.domain` | `refresh` | a table of display (`DP-1`) to `variable` or a rate in millihertz | `variable` when the display offers it, else its fastest rate | live |
 | | `scale` | a table of display (`eDP-1`, nested `winit`) to a scale such as `1.25`; on a display, the closest one whose logical size is whole | on a display, mutter's rule with KWin's floor at 1.2; nested, the host's | live |
+| `lock-screen.domain` | `idle-timeout-seconds` | seconds without input before the screen locks, `0` never | `600`: macOS asks for the password as soon as the display turns off | live |
+| | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600`, macOS's on power adapter | live |
 | `haibara.domain` | `excluded` | absolute folder paths, never indexed | `[]` | live, rebuilds the index |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` | live |
 
@@ -353,6 +359,7 @@ Resize and Full Screen Tile.
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
+| `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its surface lives. |
 | `ext_session_lock_manager_v1` | While locked only the lock surface and the pointer are drawn, keys go only to it, and the compositor's shortcuts but Ctrl+Alt+Backspace and the VT switch are off. `locked` is sent after the first frame drawn without the desktop. A second lock is refused while the first lock client lives. |
 | `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer, upright, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
 | `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (5), `limitless_arrange_v1` | BarrierKit's private protocols. |

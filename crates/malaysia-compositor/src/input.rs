@@ -158,6 +158,12 @@ impl State {
     }
 
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
+        if !matches!(
+            event,
+            InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
+        ) {
+            self.note_activity();
+        }
         match event {
             InputEvent::Keyboard { event, .. } => {
                 self.keep_lock_focus();

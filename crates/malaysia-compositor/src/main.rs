@@ -5,6 +5,7 @@ mod cursor;
 mod effects;
 mod frames;
 mod handlers;
+mod idle;
 mod input;
 mod layers;
 mod lock;
@@ -70,6 +71,7 @@ use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::Org
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::frames::Frames;
+use crate::idle::Idle;
 use crate::layers::BarReveal;
 use crate::lock::Lock;
 use crate::protocols::appmenu::AppmenuManager;
@@ -213,6 +215,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         matches!(&backend, Backend::Drm(drm) if drm.variable_refresh()),
     );
     let lock = Lock::new(&display_handle, socket_name);
+    let idle = Idle::new(&display_handle, loop_handle.clone());
     let mut state = State {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
@@ -276,6 +279,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         edit_space: Default::default(),
         pick: None,
         lock,
+        idle,
         shell_calls: shell_call::spawn(),
     };
     if let Backend::Drm(_) = state.backend {
@@ -285,6 +289,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
             .ok();
     }
+    state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");
     }

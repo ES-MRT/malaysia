@@ -208,6 +208,9 @@ impl SessionLockHandler for State {
         self.move_pointer(pointer.current_location(), InputTime::now());
         self.watch_lock_client();
         self.needs_redraw = true;
+        if self.display_asleep() {
+            self.confirm_lock();
+        }
     }
 
     fn unlock(&mut self) {

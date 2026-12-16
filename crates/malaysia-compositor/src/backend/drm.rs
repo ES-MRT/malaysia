@@ -74,6 +74,7 @@ pub struct Drm {
     chosen: (usize, bool),
     pub scales: Vec<f64>,
     pub automatic_scale: f64,
+    asleep: bool,
 }
 
 impl Drm {
@@ -267,6 +268,7 @@ impl Drm {
             chosen: (usize::MAX, false),
             scales,
             automatic_scale: scale,
+            asleep: false,
         };
         drm.apply_refresh(&output);
         Ok((drm, output))
@@ -313,7 +315,25 @@ impl Drm {
     }
 
     pub fn is_active(&self) -> bool {
-        self.device.is_active()
+        self.device.is_active() && !self.asleep
+    }
+
+    pub fn asleep(&self) -> bool {
+        self.asleep
+    }
+
+    pub fn sleep(&mut self) {
+        match self.compositor.clear() {
+            Ok(()) => self.asleep = true,
+            Err(error) => tracing::warn!(%error, "the display did not turn off"),
+        }
+    }
+
+    pub fn wake(&mut self) {
+        self.asleep = false;
+        if let Err(error) = self.compositor.reset_state() {
+            tracing::warn!(%error, "the display state was not reset");
+        }
     }
 
     pub fn change_vt(&mut self, vt: i32) {
