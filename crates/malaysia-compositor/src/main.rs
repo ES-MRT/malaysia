@@ -1,5 +1,6 @@
 mod backend;
 mod config;
+mod cursor;
 mod effects;
 mod frames;
 mod handlers;
@@ -41,6 +42,7 @@ use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwl
 use smithay::reexports::wayland_server::Display;
 use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::compositor::CompositorState;
+use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
@@ -158,6 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     FractionalScaleManagerState::new::<State>(&display_handle);
     ViewporterState::new::<State>(&display_handle);
+    CursorShapeManagerState::new::<State>(&display_handle);
     XdgDialogState::new::<State>(&display_handle);
     XdgDecorationState::new::<State>(&display_handle);
     display_handle.create_global::<State, LimitlessWindowStyleV1, _>(

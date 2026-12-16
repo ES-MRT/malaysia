@@ -2227,6 +2227,7 @@ dependencies = [
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols-plasma",
+ "xcursor",
  "zbus",
 ]
 

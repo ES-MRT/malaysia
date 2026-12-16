@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use malaysia_config::MinimizeEffect;
 use smithay::backend::input::InputTime;
+use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -68,6 +69,7 @@ render_elements! {
     Light=CropRenderElement<Light>,
     Shadow=Shadow,
     Solid=SolidColorRenderElement,
+    Cursor=MemoryRenderBufferRenderElement<GlesRenderer>,
     Badge=Badge,
     Veil=CropRenderElement<Badge>,
     Backdrop=Backdrop,

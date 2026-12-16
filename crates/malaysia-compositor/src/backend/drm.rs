@@ -14,6 +14,7 @@ use smithay::backend::drm::{
 };
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
+use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::element::{Kind, RenderElementStates};
@@ -21,7 +22,7 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::primary_gpu;
-use smithay::input::pointer::{CursorImageAttributes, CursorImageStatus};
+use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector};
@@ -30,7 +31,7 @@ use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
-use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Time};
+use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Rectangle, Time};
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::with_states;
 
@@ -38,6 +39,7 @@ use malaysia_config::{Displays, Offer};
 
 use crate::backend::refresh;
 use crate::backend::scale::output_scale;
+use crate::cursor::Cursors;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, Row, State, elements};
@@ -56,6 +58,7 @@ pub struct Drm {
     compositor: Compositor,
     session: LibSeatSession,
     libinput: Libinput,
+    cursors: Cursors,
     cursor_fallback: SolidColorBuffer,
     connector_modes: Vec<control::Mode>,
     modes: Vec<Mode>,
@@ -233,6 +236,7 @@ impl Drm {
             compositor,
             session,
             libinput,
+            cursors: Cursors::load(),
             cursor_fallback: SolidColorBuffer::new(
                 (
                     ctdesign::CURSOR_FALLBACK_SIZE,
@@ -356,8 +360,8 @@ impl Drm {
         frame: &mut Vec<Element>,
     ) {
         let scale = output.current_scale().fractional_scale();
-        match cursor {
-            CursorImageStatus::Hidden => {}
+        let icon = match cursor {
+            CursorImageStatus::Hidden => return,
             CursorImageStatus::Surface(surface) if surface.alive() => {
                 let hotspot = with_states(surface, |states| {
                     states
@@ -379,14 +383,32 @@ impl Drm {
                     1.0,
                     Kind::Cursor,
                 ));
+                return;
             }
-            _ => frame.push(Element::Solid(SolidColorRenderElement::from_buffer(
+            CursorImageStatus::Named(icon) => *icon,
+            CursorImageStatus::Surface(_) => CursorIcon::Default,
+        };
+        let Some((image, factor)) = self.cursors.frame(icon, scale) else {
+            frame.push(Element::Solid(SolidColorRenderElement::from_buffer(
                 &self.cursor_fallback,
                 pointer.to_physical(scale).to_i32_round(),
                 scale,
                 1.0,
                 Kind::Cursor,
-            ))),
+            )));
+            return;
+        };
+        match MemoryRenderBufferRenderElement::from_buffer(
+            &mut self.renderer,
+            (pointer - image.hotspot(factor)).to_physical(scale),
+            &image.buffer,
+            None,
+            Some(Rectangle::from_size(image.size(1.0).to_f64())),
+            Some(image.size(factor)),
+            Kind::Cursor,
+        ) {
+            Ok(element) => frame.push(Element::Cursor(element)),
+            Err(error) => tracing::warn!(%error, "cursor image not uploaded"),
         }
     }
 }

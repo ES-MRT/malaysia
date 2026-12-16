@@ -313,6 +313,7 @@ Resize and Full Screen Tile.
 | `xdg_shell`, `xdg_activation_v1`, `xdg_wm_dialog_v1` | Modal dialogs are sheets. |
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
 | `wp_fractional_scale_v1`, `wp_viewporter` | |
+| `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
 | `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
@@ -332,6 +333,7 @@ one installed beside the compositor.
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
 | `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. When it is unset, `malaysia-session` takes localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
+| `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `data/portal/malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The file `malaysia-session` passes to `malaysia-wallpaper`. Unset or missing, the session starts no wallpaper. |

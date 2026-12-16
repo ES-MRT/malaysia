@@ -11,6 +11,7 @@ use smithay::desktop::{
 };
 use smithay::input::dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source};
 use smithay::input::pointer::{ClickGrab, CursorImageStatus, Focus, GrabStartData};
+use smithay::input::tablet::TabletSeatHandler;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::reexports::calloop::Interest;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
@@ -576,6 +577,10 @@ impl SeatHandler for State {
         self.cursor_status = image;
         self.needs_redraw = true;
     }
+}
+
+impl TabletSeatHandler for State {
+    type ToolFocus = WlSurface;
 }
 
 impl PointerConstraintsHandler for State {}

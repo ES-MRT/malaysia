@@ -104,8 +104,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Clients are not told which display the cursor is on, so some toolkits draw
   a soft cursor above scale 1. foot and GTK are right.
-- The fallback cursor is a white square; there are no cursor themes and no
-  cursor shapes (the Split View divider shows no resize cursor).
+- Cursors come from the Xcursor theme, the image nearest to the size at the
+  display's scale, scaled to it; animated cursors show their first frame. With
+  no theme found the cursor is a white square.
 - The pointer starts at the top left corner.
 - Letters in key bindings are matched by keysym, so a non-Latin layout has no
   F, C or R; digits are matched by key position.
@@ -619,6 +620,8 @@ scale, on a rotated output, or in the NixOS machine check.
   only for an ARGB8888 `wl_shm` buffer at the output's exact scale, uncropped,
   untransformed and small enough; everything else is drawn in the frame.
 - An absolute pointer ran only as QEMU's USB tablet.
+- The theme's cursors directly on a display, at its scale, and on the
+  hardware cursor plane.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard
   in Expansion.
 - Signals on the direct backend, and a second signal while stopping (by
