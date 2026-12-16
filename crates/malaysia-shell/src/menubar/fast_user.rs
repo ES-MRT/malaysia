@@ -1,6 +1,7 @@
 use malaysia_config::UserShown;
 
 use freya_core::prelude::{Bytes, Callback};
+use nix::unistd::{User, getuid};
 
 use super::status::Glyph;
 use super::status_menu::{Row, Trailing};
@@ -37,8 +38,16 @@ pub(super) fn accounts(passwd: &str) -> Vec<Account> {
         .collect()
 }
 
+pub(crate) fn login() -> String {
+    User::from_uid(getuid())
+        .ok()
+        .flatten()
+        .map(|user| user.name)
+        .unwrap_or_else(|| std::env::var("USER").unwrap_or_default())
+}
+
 pub(crate) fn own() -> Account {
-    let login = std::env::var("USER").unwrap_or_default();
+    let login = login();
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
     accounts(&passwd)
         .into_iter()
@@ -58,7 +67,7 @@ pub(super) fn shown(shows: UserShown) -> (Option<String>, Option<Glyph>) {
 }
 
 pub(super) fn rows() -> Vec<Row> {
-    let login = std::env::var("USER").unwrap_or_default();
+    let login = login();
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
     let mut listed = accounts(&passwd);
     if !listed.iter().any(|account| account.login == login) {

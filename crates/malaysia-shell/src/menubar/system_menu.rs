@@ -105,7 +105,7 @@ pub(super) fn use_allowed() -> State<Allowed> {
 }
 
 fn user_name() -> String {
-    let login = std::env::var("USER").unwrap_or_default();
+    let login = super::fast_user::login();
     std::fs::read_to_string("/etc/passwd")
         .unwrap_or_default()
         .lines()

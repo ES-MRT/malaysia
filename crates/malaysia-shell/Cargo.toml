@@ -19,7 +19,7 @@ i18n-embed-fl = "0.10"
 limitless.workspace = true
 malaysia-config.workspace = true
 quick-xml = { version = "0.41", default-features = false }
-nix = { version = "0.31", default-features = false, features = ["inotify"] }
+nix = { version = "0.31", default-features = false, features = ["inotify", "user"] }
 rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
 simple = { workspace = true, features = ["thumbnailing"] }

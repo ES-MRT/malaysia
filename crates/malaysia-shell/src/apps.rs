@@ -26,6 +26,9 @@ pub struct App {
 
 impl App {
     pub fn find(id: &str) -> Option<App> {
+        if id.contains('/') {
+            return None;
+        }
         let file = format!("applications/{id}.desktop");
         let (path, text) = data_dirs().find_map(|dir| {
             let path = dir.join(&file);
