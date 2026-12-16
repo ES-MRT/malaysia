@@ -19,6 +19,7 @@ use smithay::wayland::image_copy_capture::{
 use smithay::wayland::shm::{with_buffer_contents, with_buffer_contents_mut};
 
 use crate::frames::monotonic_now;
+use crate::screenshot::{Destination, Picture, deliver};
 use crate::state::{Element, State};
 
 const SHM_FORMATS: [(wl_shm::Format, Fourcc); 2] = [
@@ -39,15 +40,45 @@ struct Screen {
 }
 
 pub struct Readback {
-    frame: Frame,
     mapping: GlesMapping,
-    damage: Vec<Rectangle<i32, Buffer>>,
-    presented: Duration,
+    target: Target,
+}
+
+enum Target {
+    Frame {
+        frame: Frame,
+        damage: Vec<Rectangle<i32, Buffer>>,
+        presented: Duration,
+    },
+    Picture(Destination),
 }
 
 fn capture_size(output: &Output) -> Option<Size<i32, Physical>> {
     let mode = output.current_mode()?;
     Some(output.current_transform().transform_size(mode.size))
+}
+
+fn draw_picture(
+    renderer: &mut GlesRenderer,
+    elements: &[Element],
+    size: Size<i32, Physical>,
+    scale: f64,
+) -> Result<GlesMapping, Box<dyn Error>> {
+    let buffer_size = Size::from((size.w, size.h));
+    let mut texture: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, buffer_size)?;
+    let mut framebuffer = renderer.bind(&mut texture)?;
+    OutputDamageTracker::new(size, scale, Transform::Normal).render_output(
+        renderer,
+        &mut framebuffer,
+        0,
+        elements,
+        ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+    )?;
+    Ok(renderer.copy_framebuffer(
+        &framebuffer,
+        Rectangle::from_size(buffer_size),
+        Fourcc::Abgr8888,
+    )?)
 }
 
 fn shm_fourcc(frame: &Frame) -> Option<Fourcc> {
@@ -95,22 +126,24 @@ impl Capture {
         )?;
         let readback = match (result.damage, self.frame.take()) {
             (Some(damage), Some(frame)) => Some(Readback {
-                frame,
                 mapping: renderer.copy_framebuffer(
                     &framebuffer,
                     Rectangle::from_size(buffer_size),
                     fourcc,
                 )?,
-                damage: damage
-                    .iter()
-                    .map(|rect| {
-                        Rectangle::new(
-                            (rect.loc.x, rect.loc.y).into(),
-                            (rect.size.w, rect.size.h).into(),
-                        )
-                    })
-                    .collect(),
-                presented,
+                target: Target::Frame {
+                    frame,
+                    damage: damage
+                        .iter()
+                        .map(|rect| {
+                            Rectangle::new(
+                                (rect.loc.x, rect.loc.y).into(),
+                                (rect.size.w, rect.size.h).into(),
+                            )
+                        })
+                        .collect(),
+                    presented,
+                },
             }),
             (_, frame) => {
                 self.frame = frame;
@@ -123,25 +156,22 @@ impl Capture {
     }
 }
 
-impl Readback {
-    fn copy(&self, renderer: &mut GlesRenderer) -> Result<(), Box<dyn Error>> {
-        let pixels = renderer.map_texture(&self.mapping)?;
-        with_buffer_contents_mut(&self.frame.buffer(), |pool, length, data| {
-            let pool = unsafe { std::slice::from_raw_parts_mut(pool, length) };
-            let row_bytes = data.width as usize * 4;
-            pool[data.offset as usize..]
-                .chunks_mut(data.stride as usize)
-                .zip(pixels.chunks_exact(row_bytes))
-                .take(data.height as usize)
-                .for_each(|(row, line)| row[..row_bytes].copy_from_slice(line));
-        })?;
-        Ok(())
-    }
+fn copy_into_shm(frame: &Frame, pixels: &[u8]) -> Result<(), Box<dyn Error>> {
+    with_buffer_contents_mut(&frame.buffer(), |pool, length, data| {
+        let pool = unsafe { std::slice::from_raw_parts_mut(pool, length) };
+        let row_bytes = data.width as usize * 4;
+        pool[data.offset as usize..]
+            .chunks_mut(data.stride as usize)
+            .zip(pixels.chunks_exact(row_bytes))
+            .take(data.height as usize)
+            .for_each(|(row, line)| row[..row_bytes].copy_from_slice(line));
+    })?;
+    Ok(())
 }
 
 impl State {
     pub fn render_captures(&mut self, cursor_elements: usize) {
-        if self.captures.iter().all(|capture| capture.frame.is_none()) {
+        if self.shots.is_empty() && self.captures.iter().all(|capture| capture.frame.is_none()) {
             return;
         }
         let Some(size) = capture_size(&self.output) else {
@@ -162,10 +192,18 @@ impl State {
                 Ok(readback) => self.readbacks.extend(readback),
                 Err(error) => {
                     tracing::warn!(%error, "a screen capture could not be drawn");
-                    if let Some(frame) = capture.frame.take() {
-                        frame.fail(CaptureFailureReason::Unknown);
-                    }
+                    capture.frame = None;
                 }
+            }
+        }
+        let picture_elements = &self.frame_elements[cursor_elements..];
+        for destination in self.shots.drain(..) {
+            match draw_picture(renderer, picture_elements, size, scale) {
+                Ok(mapping) => self.readbacks.push(Readback {
+                    mapping,
+                    target: Target::Picture(destination),
+                }),
+                Err(error) => tracing::warn!(%error, "a screenshot could not be drawn"),
             }
         }
         if !self.readbacks.is_empty() {
@@ -176,17 +214,29 @@ impl State {
 
     fn finish_readbacks(&mut self) {
         let renderer = self.backend.renderer();
-        for readback in self.readbacks.drain(..) {
-            match readback.copy(renderer) {
-                Ok(()) => {
-                    readback
-                        .frame
-                        .success(Transform::Normal, readback.damage, readback.presented)
-                }
+        for Readback { mapping, target } in self.readbacks.drain(..) {
+            let pixels = match renderer.map_texture(&mapping) {
+                Ok(pixels) => pixels,
                 Err(error) => {
-                    tracing::warn!(%error, "a screen capture could not be copied");
-                    readback.frame.fail(CaptureFailureReason::Unknown);
+                    tracing::warn!(%error, "a screen capture could not be read");
+                    continue;
                 }
+            };
+            match target {
+                Target::Frame {
+                    frame,
+                    damage,
+                    presented,
+                } => match copy_into_shm(&frame, pixels) {
+                    Ok(()) => frame.success(Transform::Normal, damage, presented),
+                    Err(error) => tracing::warn!(%error, "a screen capture could not be copied"),
+                },
+                Target::Picture(destination) => deliver(
+                    destination,
+                    Picture::new(mapping.size(), pixels.to_vec()),
+                    &self.display_handle,
+                    &self.seat,
+                ),
             }
         }
     }

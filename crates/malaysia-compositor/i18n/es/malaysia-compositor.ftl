@@ -1,3 +1,8 @@
 desktop = Escritorio
 joined = {" "}y{" "}
 no-windows = No hay ventanas disponibles
+screenshot = Captura de pantalla { $date } a las { $time }{ $evening ->
+        [yes] {" "}pm
+        [no] {" "}am
+       *[none] {""}
+    }

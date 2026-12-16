@@ -13,8 +13,10 @@ ctdesign.workspace = true
 futures-channel = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
+libc = "0.2"
 limitless.workspace = true
 malaysia-config.workspace = true
+png = "0.18"
 rust-embed = "8"
 smithay.workspace = true
 tracing.workspace = true

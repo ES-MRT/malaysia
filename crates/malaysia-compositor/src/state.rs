@@ -47,6 +47,7 @@ use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
+use crate::screenshot::Destination;
 use crate::shake::Shake;
 use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
@@ -568,6 +569,7 @@ pub struct State {
     pub image_copy_capture_state: ImageCopyCaptureState,
     pub captures: Vec<Capture>,
     pub readbacks: Vec<Readback>,
+    pub shots: Vec<Destination>,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,
     pub xdg_activation_state: XdgActivationState,

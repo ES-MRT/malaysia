@@ -22,6 +22,7 @@ use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial,
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::protocols::window_style::Panel;
+use crate::screenshot::Destination;
 use crate::shell_call::{
     FOCUS_DOCK, FORCE_QUIT, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, ShellCall, TOGGLE_SEARCH,
 };
@@ -36,6 +37,7 @@ use crate::workspaces::swipe::{self, Swipe};
 const SWIPE_FINGERS: u32 = 3;
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
+const KEYCODE_3: u32 = 12;
 
 #[derive(Debug, PartialEq)]
 enum KeyAction {
@@ -59,6 +61,7 @@ enum KeyAction {
     RevealDesktop,
     FocusDock,
     SystemMenu(&'static ShellCall),
+    Screenshot { copy: bool },
 }
 
 fn key_action(
@@ -77,6 +80,11 @@ fn key_action(
     let alt_super = modifiers.alt && modifiers.logo && !modifiers.ctrl && !modifiers.shift;
     let shift_super = modifiers.shift && modifiers.logo && !modifiers.ctrl && !modifiers.alt;
     let alt_shift_super = modifiers.alt && modifiers.shift && modifiers.logo && !modifiers.ctrl;
+    if keycode == KEYCODE_3 && (shift_super || control_shift_super) {
+        return Some(KeyAction::Screenshot {
+            copy: modifiers.ctrl,
+        });
+    }
     match keysym.raw() {
         vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
             KeyAction::SwitchVt((vt - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
@@ -188,6 +196,7 @@ impl State {
                                             KeyAction::ToggleSearch
                                                 | KeyAction::Quit
                                                 | KeyAction::SwitchVt(_)
+                                                | KeyAction::Screenshot { .. }
                                         )
                                 })
                                 .filter(|action| {
@@ -197,6 +206,7 @@ impl State {
                                             KeyAction::Quit
                                                 | KeyAction::SwitchVt(_)
                                                 | KeyAction::SystemMenu(_)
+                                                | KeyAction::Screenshot { .. }
                                         )
                                 })
                             };
@@ -262,6 +272,10 @@ impl State {
                     Some(KeyAction::FocusDock) => _ = self.shell_calls.send(&FOCUS_DOCK),
                     Some(KeyAction::ToggleSearch) => _ = self.shell_calls.send(&TOGGLE_SEARCH),
                     Some(KeyAction::SystemMenu(call)) => _ = self.shell_calls.send(call),
+                    Some(KeyAction::Screenshot { copy }) => self.take_screenshot(match copy {
+                        true => Destination::Clipboard,
+                        false => Destination::Desktop,
+                    }),
                     None => {}
                 }
             }
@@ -916,6 +930,32 @@ mod tests {
         assert_eq!(key_action(&ctrl, one, 10, false), None);
         assert_eq!(key_action(&ctrl_shift, one, 10, true), None);
         assert_eq!(key_action(&ModifiersState::default(), one, 10, true), None);
+    }
+
+    #[test]
+    fn shift_super_3_screenshots_by_the_key_whatever_the_layout_and_control_copies_it() {
+        let shift_super = ModifiersState {
+            shift: true,
+            logo: true,
+            ..Default::default()
+        };
+        let control_shift_super = ModifiersState {
+            ctrl: true,
+            ..shift_super
+        };
+        let middle_dot = Keysym::new(keysyms::KEY_periodcentered);
+        assert_eq!(
+            key_action(&shift_super, middle_dot, KEYCODE_3, false),
+            Some(KeyAction::Screenshot { copy: false })
+        );
+        assert_eq!(
+            key_action(&control_shift_super, middle_dot, KEYCODE_3, false),
+            Some(KeyAction::Screenshot { copy: true })
+        );
+        assert_eq!(
+            key_action(&ModifiersState::default(), middle_dot, KEYCODE_3, false),
+            None
+        );
     }
 
     #[test]

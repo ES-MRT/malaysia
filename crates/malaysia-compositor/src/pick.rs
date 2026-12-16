@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 
 use futures_channel::oneshot;
 
@@ -16,6 +18,7 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
 use crate::effects::Effects;
+use crate::screenshot::Destination;
 use crate::state::{Backend, Element, State};
 
 const LOUPE_PIXELS: i32 = 15;
@@ -32,6 +35,7 @@ pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 pub enum Request {
     Start(OwnedObjectPath, Reply),
     Close(OwnedObjectPath),
+    Screenshot(oneshot::Sender<Option<PathBuf>>),
 }
 
 pub struct Pick {
@@ -76,6 +80,39 @@ impl Portal {
         }
         response(color)
     }
+
+    async fn screenshot(
+        &self,
+        _handle: OwnedObjectPath,
+        _app_id: &str,
+        _parent_window: &str,
+        _options: HashMap<String, OwnedValue>,
+    ) -> (u32, HashMap<String, OwnedValue>) {
+        let (reply, saved) = oneshot::channel();
+        let saved = match self.0.send(Request::Screenshot(reply)) {
+            Ok(()) => saved.await.ok().flatten(),
+            Err(_) => None,
+        };
+        match saved.and_then(|path| Value::from(file_uri(&path)).try_to_owned().ok()) {
+            Some(uri) => (SUCCESS, HashMap::from([("uri".to_owned(), uri)])),
+            None => (CANCELLED, HashMap::new()),
+        }
+    }
+}
+
+fn file_uri(path: &Path) -> String {
+    path.as_os_str()
+        .as_bytes()
+        .iter()
+        .fold(String::from("file://"), |mut uri, &byte| {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'.' | b'_' | b'~' => {
+                    uri.push(char::from(byte))
+                }
+                _ => uri.push_str(&format!("%{byte:02X}")),
+            }
+            uri
+        })
 }
 
 fn response(color: Option<[u8; 3]>) -> (u32, HashMap<String, OwnedValue>) {
@@ -236,6 +273,7 @@ impl State {
                     self.finish_pick(false);
                 }
             }
+            Request::Screenshot(reply) => self.take_screenshot(Destination::Portal(reply)),
         }
     }
 

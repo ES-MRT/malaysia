@@ -417,7 +417,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and nothing restarts it.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
-- Color picking: no `Screenshot` method; the loupe samples one display.
+- Color picking: the loupe samples one display.
+- Screenshots: ⇧⌘4, its window mode and ⇧⌘5 are not rebuilt; no shutter
+  sound and no floating thumbnail. The portal's `Screenshot` ignores
+  `interactive` and always takes the whole display, saved in
+  `$XDG_RUNTIME_DIR/malaysia`. A picture copied with ⌃⇧⌘3 is kept as raw pixels
+  and encoded again on each paste.
 - Screen capture: only the whole display, no window source (it needs
   `ext-foreign-toplevel-list`), no dmabuf buffers and no wlr-screencopy. A
   frame is drawn again from the scene after the display's frame, so each
@@ -435,7 +440,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   open pill. Control Center's controls without a Linux backend in Malaysia are
   drawn dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home,
   Quick Note, Voice Memo, Music Recognition, Hearing, Voice Control,
-  Screenshot and Screen Recording (the portal has only `PickColor`), Alarm (no
+  Screenshot and Screen Recording (not tied to ⇧⌘3 yet), Alarm (no
   time picker), Text Size, Accessibility Shortcuts, Calculator, Camera, Night
   Shift (no gamma in the compositor) and Lock Screen (no locker). The
   1×1 glyph beside Dark Mode is taken as Automatically Hide and Show the Dock,
@@ -658,6 +663,10 @@ scale, on a rotated output, or in the NixOS machine check.
 - Screen capture: `grim` only nested on the laptop's AMD GPU at scale 1.25.
   Directly on a display, the pointer in the picture and a session that waits
   for damage (a screencast) are untested.
+- Screenshots: the Desktop file, the clipboard (`wl-paste`) and the portal's
+  `Screenshot` were checked nested by calling the backend on D-Bus; the keys
+  themselves only by a unit test, and the portal only without
+  xdg-desktop-portal in front.
 - `linux-dmabuf`: only nested on the laptop's AMD GPU. The skip on a software
   GPU and a buffer that fails to import are not checked. The wait for a
   buffer's GPU work before its commit applies is not checked on any GPU;

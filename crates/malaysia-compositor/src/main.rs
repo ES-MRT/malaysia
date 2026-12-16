@@ -12,6 +12,7 @@ mod localize {
 }
 mod pick;
 mod protocols;
+mod screenshot;
 mod shake;
 mod shell_call;
 mod spring;
@@ -225,6 +226,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         image_copy_capture_state: ImageCopyCaptureState::new::<State>(&display_handle),
         captures: Vec::new(),
         readbacks: Vec::new(),
+        shots: Vec::new(),
         data_device_state: DataDeviceState::new::<State>(&display_handle),
         xdg_activation_state: XdgActivationState::new::<State>(&display_handle),
         seat_state,

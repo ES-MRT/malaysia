@@ -1,4 +1,7 @@
 use std::cell::Cell;
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
 use std::time::Duration;
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -31,10 +34,10 @@ use smithay::wayland::dmabuf::{
 use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::pointer_constraints::PointerConstraintsHandler;
-use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus,
 };
+use smithay::wayland::selection::{SelectionHandler, SelectionTarget};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 use smithay::wayland::shell::xdg::dialog::{ToplevelDialogHint, XdgDialogHandler};
 use smithay::wayland::shell::xdg::{
@@ -46,6 +49,7 @@ use smithay::wayland::xdg_activation::{
 };
 
 use crate::protocols::window_style;
+use crate::screenshot::{PNG, Picture, send_png};
 use crate::state::{Backend, ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{attached, main_window, system_window};
@@ -586,7 +590,20 @@ impl TabletSeatHandler for State {
 impl PointerConstraintsHandler for State {}
 
 impl SelectionHandler for State {
-    type SelectionUserData = ();
+    type SelectionUserData = Arc<Picture>;
+
+    fn send_selection(
+        &mut self,
+        _target: SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+        _seat: Seat<Self>,
+        picture: &Arc<Picture>,
+    ) {
+        if mime_type == PNG {
+            send_png(picture.clone(), File::from(fd));
+        }
+    }
 }
 
 impl DataDeviceHandler for State {

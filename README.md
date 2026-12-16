@@ -281,8 +281,10 @@ hand. A missing file or key takes its default.
 ### Keys and gestures
 
 Window keys put Super where macOS has fn and Alt where it has Command.
-Super+Space and Super+M follow the key's place instead: on a Mac keyboard
-Super is the Command key, so they are ⌘Space and ⌘M.
+Super+Space, Super+M and the screenshot keys follow the key's place instead:
+on a Mac keyboard Super is the Command key, so they are ⌘Space, ⌘M, ⇧⌘3 and
+⌃⇧⌘3. The screenshot keys go by the key, not the symbol, so Shift+3 works on
+layouts where it types another character.
 
 | Input | Action |
 |---|---|
@@ -299,6 +301,8 @@ Super is the Command key, so they are ⌘Space and ⌘M.
 | Ctrl+Alt+F | Enter or leave full screen. |
 | Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
 | Super+M | Minimize into the Dock. |
+| Shift+Super+3 | Screenshot of the whole display, saved on the Desktop (`XDG_DESKTOP_DIR`) as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png», in 24-hour time when the menu bar's clock is. The pointer is left out. |
+| Ctrl+Shift+Super+3 | The same screenshot, copied to the clipboard as `image/png`. |
 | Super+F11, Alt+Mission Control key | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
@@ -381,7 +385,8 @@ The compositor serves `org.freedesktop.impl.portal.Screenshot` `PickColor` as
 `org.freedesktop.impl.portal.desktop.malaysia.compositor`
 (`malaysia-compositor.portal`), on the session bus it finds at start. A loupe
 magnifies the pixels under the pointer; a click picks the middle one and
-Escape cancels.
+Escape cancels. Its `Screenshot` takes the whole display, saves it in
+`$XDG_RUNTIME_DIR/malaysia` and answers its `file://` URI.
 
 ### Search
 
