@@ -546,6 +546,16 @@ display's place and the main one in `$XDG_RUNTIME_DIR/malaysia/displays.toml`
 for the sheet, and when the arrangement changes the windows move with their
 display.
 
+Each display's Rotation pop-up (Standard, 90°, 180° or 270°) stores
+`[rotation]` in `displays.domain` and the compositor turns that display's
+output at once, its places, layers and windows following. Night Shift… opens
+a sheet with a Custom schedule (from and to, in half hours), Turn on until
+tomorrow, which holds until the schedule's next end, and Colour temperature,
+from Less Warm (6000 K) to More Warm (2700 K); it is stored in
+`[night-shift]` and the compositor multiplies that tint into the display
+filter, checking the clock once a minute. Advanced… holds Show resolutions as
+list, which opens each display's resolutions as the full list.
+
 Each display's Use as pop-up, shown when more than one display is plugged
 in, makes it the main display, an extended one or a mirror of another, as
 macOS's does, and writes the layout's `mirror` table (`mirror = { "<mirror>"

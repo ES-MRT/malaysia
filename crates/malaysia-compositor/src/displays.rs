@@ -342,6 +342,7 @@ impl State {
     pub fn add_output(&mut self, output: Output, variable: bool) {
         tracing::info!(output = output.name(), "display plugged in");
         self.frames.push(Frames::new(&output, variable));
+        self.rotate(&output);
         let scale = self.chosen_scale(&output);
         self.rescale(&output, scale);
     }

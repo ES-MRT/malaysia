@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use ctappearance::replace_file;
@@ -18,6 +19,71 @@ pub struct Displays {
     pub layout: BTreeMap<String, Layout>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub mode: BTreeMap<String, (i32, i32)>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub rotation: BTreeMap<String, u16>,
+    pub night_shift: NightShift,
+    pub resolutions_as_list: bool,
+}
+
+const NIGHT_SHIFT_KELVIN: RangeInclusive<f32> = 2700.0..=6000.0;
+const MINUTES_A_DAY: i64 = 24 * 60;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct NightShift {
+    pub scheduled: bool,
+    pub from: u16,
+    pub to: u16,
+    pub warmth: f32,
+    pub manual_on: bool,
+    pub manual_until: i64,
+}
+
+impl Default for NightShift {
+    fn default() -> NightShift {
+        NightShift {
+            scheduled: false,
+            from: 22 * 60,
+            to: 7 * 60,
+            warmth: 0.5,
+            manual_on: false,
+            manual_until: 0,
+        }
+    }
+}
+
+pub fn local_minute() -> (u16, i64) {
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    unsafe { libc::localtime_r(&now, &mut local) };
+    let minute = u16::try_from(local.tm_hour * 60 + local.tm_min).unwrap_or_default();
+    (minute, now)
+}
+
+impl NightShift {
+    pub fn on(&self, minute: u16, now: i64) -> bool {
+        if now < self.manual_until {
+            return self.manual_on;
+        }
+        self.scheduled
+            && match self.from <= self.to {
+                true => (self.from..self.to).contains(&minute),
+                false => minute >= self.from || minute < self.to,
+            }
+    }
+
+    pub fn schedule_end(&self, minute: u16, now: i64) -> i64 {
+        let left = (i64::from(self.to) - i64::from(minute)).rem_euclid(MINUTES_A_DAY);
+        now + if left == 0 { MINUTES_A_DAY } else { left } * 60
+    }
+
+    pub fn tint(&self) -> [f32; 3] {
+        let (warmest, coolest) = NIGHT_SHIFT_KELVIN.into_inner();
+        let hundreds = (coolest - (coolest - warmest) * self.warmth.clamp(0.0, 1.0)) / 100.0;
+        let green = (99.470_8 * hundreds.ln() - 161.119_57) / 255.0;
+        let blue = (138.517_73 * (hundreds - 10.0).ln() - 305.044_8) / 255.0;
+        [1.0, green.clamp(0.0, 1.0), blue.clamp(0.0, 1.0)]
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -128,6 +194,29 @@ impl Displays {
             .copied()
     }
 
+    pub fn rotation_of(&self, identity: &str, connector: &str) -> Option<u16> {
+        self.rotation
+            .get(identity)
+            .or(self.rotation.get(connector))
+            .copied()
+    }
+
+    pub fn store_rotation(display: &str, degrees: u16) -> io::Result<()> {
+        crate::store_at(
+            "displays",
+            &["rotation", display],
+            i64::from(degrees).into(),
+        )
+    }
+
+    pub fn store_resolutions_as_list(listed: bool) -> io::Result<()> {
+        crate::store_at("displays", &["resolutions-as-list"], listed.into())
+    }
+
+    pub fn store_night_shift(key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
+        crate::store_at("displays", &["night-shift", key], value.into())
+    }
+
     pub fn store_mode(display: &str, (width, height): (i32, i32)) -> io::Result<()> {
         let size = vec![i64::from(width), i64::from(height)];
         crate::store_at("displays", &["mode", display], size.into())
@@ -203,6 +292,40 @@ mod tests {
             toml::Value::from(RefreshRate::Millihertz(60000)),
             toml::Value::Integer(60000)
         );
+    }
+
+    #[test]
+    fn night_shift_follows_its_schedule_across_midnight_and_a_manual_choice_wins_until_it_ends() {
+        let night = NightShift {
+            scheduled: true,
+            ..NightShift::default()
+        };
+        assert!(night.on(23 * 60, 0));
+        assert!(night.on(6 * 60, 0));
+        assert!(!night.on(12 * 60, 0));
+        assert_eq!(night.schedule_end(23 * 60, 0), 8 * 3600);
+        let paused = NightShift {
+            manual_on: false,
+            manual_until: 100,
+            ..night
+        };
+        assert!(!paused.on(23 * 60, 99));
+        assert!(paused.on(23 * 60, 100));
+    }
+
+    #[test]
+    fn a_warmer_night_shift_takes_more_blue_than_green_and_keeps_all_the_red() {
+        let tint = |warmth| {
+            NightShift {
+                warmth,
+                ..NightShift::default()
+            }
+            .tint()
+        };
+        let (cool, warm) = (tint(0.0), tint(1.0));
+        assert_eq!((cool[0], warm[0]), (1.0, 1.0));
+        assert!(warm[1] < cool[1] && warm[2] < cool[2]);
+        assert!(cool[1] - warm[1] < cool[2] - warm[2]);
     }
 
     #[test]

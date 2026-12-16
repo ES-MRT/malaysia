@@ -358,6 +358,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         idle,
         shell_calls: shell_call::spawn(),
     };
+    display_filter::follow_night_shift(&state.loop_handle);
     if let Backend::Drm(_) = state.backend {
         state.lock.logind = logind::watch(&state.loop_handle)
             .inspect_err(

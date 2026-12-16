@@ -72,7 +72,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   shows its source at the scale that fits it, with the rest of the panel
   blank instead of the picture stretched, and the strip of thumbnails at the
   top of the pane shows the change only when the pane opens again. Mirroring
-  was checked nested only. Snapping to aligned edges in
+  was checked nested only. Rotation was checked nested, so which way a real
+  panel turns is not verified. Night Shift has no Sunset to Sunrise schedule
+  and its tint cannot be seen in screenshots, which skip the display filter;
+  it was checked through the filter the compositor chose. The pane has no
+  brightness slider for the built-in display, which needs the menu bar's
+  backlight code shared with Settings and a check on real hardware, and
+  Advanced… holds only Show resolutions as list. Snapping to aligned edges in
   the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus and watching the status items' services on its own; only the main

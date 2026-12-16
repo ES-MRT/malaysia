@@ -1,5 +1,7 @@
+use std::time::Duration;
+
 use ctdesign::Rgba;
-use malaysia_config::{Accessibility, ColorFilter};
+use malaysia_config::{Accessibility, ColorFilter, Displays, local_minute};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::{Error as DamageError, OutputDamageTracker};
 use smithay::backend::renderer::element::{self, Id, Kind, RenderElement, RenderElementStates};
@@ -10,6 +12,8 @@ use smithay::backend::renderer::gles::{
 use smithay::backend::renderer::utils::{CommitCounter, DamageSet};
 use smithay::backend::renderer::{Bind, Offscreen, Texture};
 use smithay::output::{Output, WeakOutput};
+use smithay::reexports::calloop::LoopHandle;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
@@ -51,12 +55,13 @@ struct Filter {
 }
 
 impl Filter {
-    fn chosen(settings: &Accessibility) -> Option<Filter> {
+    fn chosen(settings: &Accessibility, night: Option<[f32; 3]>) -> Option<Filter> {
+        let matrix = match settings.color_filters {
+            true => mix(matrix_of(settings), settings.color_filter_intensity),
+            false => IDENTITY,
+        };
         let filter = Filter {
-            matrix: match settings.color_filters {
-                true => mix(matrix_of(settings), settings.color_filter_intensity),
-                false => IDENTITY,
-            },
+            matrix: night.map_or(matrix, |tint| warmed(matrix, tint)),
             inverted: settings.invert_colors,
             contrast: settings.display_contrast,
         };
@@ -75,6 +80,29 @@ fn matrix_of(settings: &Accessibility) -> Matrix {
             let tint = Rgba { r, g, b, a: 1.0 }.to_linear();
             [[tint.r, 0.0, 0.0], [0.0, tint.g, 0.0], [0.0, 0.0, tint.b]]
         }
+    }
+}
+
+fn warmed(matrix: Matrix, [r, g, b]: [f32; 3]) -> Matrix {
+    let tint = Rgba { r, g, b, a: 1.0 }.to_linear();
+    let gains = [tint.r, tint.g, tint.b];
+    std::array::from_fn(|row| matrix[row].map(|value| value * gains[row]))
+}
+
+fn night_tint() -> Option<[f32; 3]> {
+    let night = Displays::load().night_shift;
+    let (minute, now) = local_minute();
+    night.on(minute, now).then(|| night.tint())
+}
+
+pub fn follow_night_shift(handle: &LoopHandle<'static, State>) {
+    let minute = Duration::from_secs(60);
+    let checked = handle.insert_source(Timer::from_duration(minute), move |_, _, state| {
+        state.choose_display_filter(&Accessibility::load());
+        TimeoutAction::ToDuration(minute)
+    });
+    if let Err(error) = checked {
+        tracing::warn!(%error, "night shift is not followed");
     }
 }
 
@@ -160,7 +188,7 @@ pub struct DisplayFilter {
 impl DisplayFilter {
     pub fn new(settings: &Accessibility) -> DisplayFilter {
         DisplayFilter {
-            filter: Filter::chosen(settings),
+            filter: Filter::chosen(settings, night_tint()),
             targets: Vec::new(),
         }
     }
@@ -211,7 +239,7 @@ impl DisplayFilter {
 
 impl State {
     pub fn choose_display_filter(&mut self, settings: &Accessibility) {
-        let filter = Filter::chosen(settings);
+        let filter = Filter::chosen(settings, night_tint());
         if filter != self.display_filter.filter {
             self.display_filter.filter = filter;
             self.display_filter.targets.clear();
@@ -326,18 +354,21 @@ mod tests {
     }
 
     fn filtered(color_filter: ColorFilter, intensity: f32) -> Filter {
-        Filter::chosen(&Accessibility {
-            color_filters: true,
-            color_filter,
-            color_filter_intensity: intensity,
-            ..Accessibility::default()
-        })
+        Filter::chosen(
+            &Accessibility {
+                color_filters: true,
+                color_filter,
+                color_filter_intensity: intensity,
+                ..Accessibility::default()
+            },
+            None,
+        )
         .unwrap()
     }
 
     #[test]
     fn the_default_settings_need_no_filter_pass() {
-        assert_eq!(Filter::chosen(&Accessibility::default()), None);
+        assert_eq!(Filter::chosen(&Accessibility::default(), None), None);
     }
 
     #[test]
@@ -372,12 +403,15 @@ mod tests {
 
     #[test]
     fn colour_tint_turns_white_into_the_tint_and_keeps_black() {
-        let filter = Filter::chosen(&Accessibility {
-            color_filters: true,
-            color_filter: ColorFilter::ColorTint,
-            color_tint: [1.0, 0.5, 0.0],
-            ..Accessibility::default()
-        })
+        let filter = Filter::chosen(
+            &Accessibility {
+                color_filters: true,
+                color_filter: ColorFilter::ColorTint,
+                color_tint: [1.0, 0.5, 0.0],
+                ..Accessibility::default()
+            },
+            None,
+        )
         .unwrap();
         assert!(close(shown(filter, [1.0; 3]), [1.0, 0.5, 0.0]));
         assert!(close(shown(filter, [0.0; 3]), [0.0; 3]));
@@ -385,11 +419,14 @@ mod tests {
 
     #[test]
     fn invert_and_contrast_work_around_middle_grey() {
-        let filter = Filter::chosen(&Accessibility {
-            invert_colors: true,
-            display_contrast: 2.0,
-            ..Accessibility::default()
-        })
+        let filter = Filter::chosen(
+            &Accessibility {
+                invert_colors: true,
+                display_contrast: 2.0,
+                ..Accessibility::default()
+            },
+            None,
+        )
         .unwrap();
         assert!(close(shown(filter, [0.0, 0.5, 0.75]), [1.0, 0.5, 0.0]));
     }

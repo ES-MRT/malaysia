@@ -8,6 +8,7 @@ mod displays;
 mod energy;
 mod menu_bar;
 mod network;
+mod night_shift;
 mod notifications;
 mod wifi;
 mod localize {

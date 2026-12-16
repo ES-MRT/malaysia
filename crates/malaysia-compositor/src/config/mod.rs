@@ -6,6 +6,7 @@ use smithay::desktop::{Space, layer_map_for_output};
 use smithay::output::{Output, Scale};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::Transform;
 use smithay::wayland::compositor::SurfaceData;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 
@@ -39,6 +40,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                     state.idle.settings = malaysia_config::LockScreen::load();
                     state.watch_idle();
                     state.apply_refresh();
+                    state.apply_rotation();
                     state.apply_scale();
                     state.arrange_outputs();
                     if let Backend::Drm(drm) = &mut state.backend {
@@ -105,6 +107,31 @@ impl State {
                 self.rescale(&output, scale);
             }
         }
+    }
+
+    pub fn apply_rotation(&mut self) {
+        for index in 0..self.frames.len() {
+            let output = self.frames[index].output.clone();
+            if self.rotate(&output) {
+                self.rescale(&output, output.current_scale().fractional_scale());
+            }
+        }
+    }
+
+    pub fn rotate(&self, output: &Output) -> bool {
+        let degrees = Displays::load().rotation_of(&identity(output), &output.name());
+        let transform = match degrees {
+            Some(90) => Transform::_90,
+            Some(180) => Transform::_180,
+            Some(270) => Transform::_270,
+            _ => Transform::Normal,
+        };
+        let rotated =
+            !output.current_transform().flipped() && output.current_transform() != transform;
+        if rotated {
+            output.change_current_state(None, Some(transform), None, None);
+        }
+        rotated
     }
 
     pub fn chosen_scale(&self, output: &Output) -> f64 {

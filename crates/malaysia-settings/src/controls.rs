@@ -166,3 +166,10 @@ impl Component for StoredSwitch {
         Switch::new(self.label, shown).size(ControlSize::Mini)
     }
 }
+
+pub fn done_sheet(form: Form, mut open: State<bool>) -> Element {
+    let done = HStack::new()
+        .child(Spacer::new())
+        .child(Button::new(tr!("done")).on_press(move |_| open.set(false)));
+    embedded(form.section(Section::new().header(done))).into_element()
+}

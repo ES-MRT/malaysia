@@ -6,12 +6,15 @@ use bk::prelude::*;
 use ctdesign::SETTINGS;
 use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
 
+use crate::accessibility::use_setting;
 use crate::arrange::{DisplayStrip, Screen, current_layout};
-use crate::controls::{BLUE, unavailable};
+use crate::controls::{BLUE, done_sheet, unavailable};
 use crate::localize::tr;
+use crate::night_shift::NightShiftSheet;
 
 const MILLIHERTZ: u32 = 1000;
 const THUMBNAILS: usize = 5;
+const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
 
 pub fn pane() -> Pane {
     let stored = Displays::load();
@@ -20,76 +23,92 @@ pub fn pane() -> Pane {
     let several = offered.len() > 1;
     let form = match offered.is_empty() {
         true => unavailable(tr!("displays-unavailable")),
-        false => offered.iter().fold(
-            Form::new().section(Section::new().header(DisplayStrip {
-                screens: screens(&stored, &offered, &layout.mirror),
-            })),
-            |form, (display, offer)| {
-                let choices = choices(offer);
-                let chosen = stored
-                    .refresh_of(&offer.identity, display)
-                    .and_then(|rate| choices.iter().position(|(known, _)| *known == rate))
-                    .unwrap_or_default();
-                let scale = stored
-                    .scale_of(&offer.identity, display)
-                    .unwrap_or(offer.automatic_scale);
-                let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
-                let size = stored
-                    .mode_of(&offer.identity, display)
-                    .unwrap_or((offer.width, offer.height));
-                let others: Vec<(String, String)> = offered
-                    .iter()
-                    .filter(|(_, other)| other.identity != offer.identity)
-                    .map(|(name, other)| (other.identity.clone(), name.clone()))
-                    .collect();
-                let used = match layout.mirror.get(&offer.identity) {
-                    Some(source) => {
-                        2 + others
-                            .iter()
-                            .position(|(identity, _)| identity == source)
-                            .unwrap_or_default()
-                    }
-                    None if offer.main => 0,
-                    None => 1,
-                };
-                let section = Section::titled(display.clone());
-                let section = match several {
-                    true => section.row(Row::new(tr!("use-as")).control(UseAs {
-                        display: offer.identity.clone(),
-                        others,
-                        chosen: used,
-                    })),
-                    false => section,
-                };
-                form.section(
-                    section
-                        .row(
-                            Row::new(tr!("display-scale"))
-                                .stacked()
-                                .control(Resolution {
+        false => offered
+            .iter()
+            .fold(
+                Form::new().section(Section::new().header(DisplayStrip {
+                    screens: screens(&stored, &offered, &layout.mirror),
+                })),
+                |form, (display, offer)| {
+                    let choices = choices(offer);
+                    let chosen = stored
+                        .refresh_of(&offer.identity, display)
+                        .and_then(|rate| choices.iter().position(|(known, _)| *known == rate))
+                        .unwrap_or_default();
+                    let scale = stored
+                        .scale_of(&offer.identity, display)
+                        .unwrap_or(offer.automatic_scale);
+                    let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
+                    let size = stored
+                        .mode_of(&offer.identity, display)
+                        .unwrap_or((offer.width, offer.height));
+                    let others: Vec<(String, String)> = offered
+                        .iter()
+                        .filter(|(_, other)| other.identity != offer.identity)
+                        .map(|(name, other)| (other.identity.clone(), name.clone()))
+                        .collect();
+                    let used = match layout.mirror.get(&offer.identity) {
+                        Some(source) => {
+                            2 + others
+                                .iter()
+                                .position(|(identity, _)| identity == source)
+                                .unwrap_or_default()
+                        }
+                        None if offer.main => 0,
+                        None => 1,
+                    };
+                    let section = Section::titled(display.clone());
+                    let section = match several {
+                        true => section.row(Row::new(tr!("use-as")).control(UseAs {
+                            display: offer.identity.clone(),
+                            others,
+                            chosen: used,
+                        })),
+                        false => section,
+                    };
+                    form.section(
+                        section
+                            .row(
+                                Row::new(tr!("display-scale"))
+                                    .stacked()
+                                    .control(Resolution {
+                                        listed: stored.resolutions_as_list,
+                                        display: offer.identity.clone(),
+                                        labels: scale_labels(offer, &scales),
+                                        captions: scale_captions(offer, &scales),
+                                        chosen: closest_position(&scales, scale),
+                                        automatic: closest_position(&scales, offer.automatic_scale),
+                                        aspect: offer.width as f32 / offer.height.max(1) as f32,
+                                        scales,
+                                        sizes: offer.sizes.clone(),
+                                        size: offer
+                                            .sizes
+                                            .iter()
+                                            .position(|known| *known == size)
+                                            .unwrap_or_default(),
+                                    }),
+                            )
+                            .row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
+                                display: offer.identity.clone(),
+                                choices,
+                                chosen,
+                            }))
+                            .row(
+                                Row::new(tr!("rotation")).control(RotationChoice {
                                     display: offer.identity.clone(),
-                                    labels: scale_labels(offer, &scales),
-                                    captions: scale_captions(offer, &scales),
-                                    chosen: closest_position(&scales, scale),
-                                    automatic: closest_position(&scales, offer.automatic_scale),
-                                    aspect: offer.width as f32 / offer.height.max(1) as f32,
-                                    scales,
-                                    sizes: offer.sizes.clone(),
-                                    size: offer
-                                        .sizes
+                                    chosen: ROTATIONS
                                         .iter()
-                                        .position(|known| *known == size)
+                                        .position(|degrees| {
+                                            Some(*degrees)
+                                                == stored.rotation_of(&offer.identity, display)
+                                        })
                                         .unwrap_or_default(),
                                 }),
-                        )
-                        .row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
-                            display: offer.identity.clone(),
-                            choices,
-                            chosen,
-                        })),
-                )
-            },
-        ),
+                            ),
+                    )
+                },
+            )
+            .section(Section::new().header(MoreSettings)),
     };
     Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
 }
@@ -227,7 +246,7 @@ fn use_saved(chosen: usize, save: impl Fn(usize) + 'static) -> State<usize> {
     selection
 }
 
-fn report(what: &str, result: std::io::Result<()>) {
+pub fn report(what: &str, result: std::io::Result<()>) {
     if let Err(error) = result {
         eprintln!("{what} was not saved: {error}");
     }
@@ -289,6 +308,71 @@ impl Component for UseAs {
 }
 
 #[derive(PartialEq)]
+struct MoreSettings;
+
+impl Component for MoreSettings {
+    fn render(&self) -> impl IntoElement {
+        let mut advanced = use_state(|| false);
+        let mut night_shift = use_state(|| false);
+        HStack::new()
+            .spacing(SETTINGS.card_gap as f32)
+            .main_align(Alignment::End)
+            .width(Size::fill())
+            .child(Button::new(tr!("advanced")).on_press(move |_| advanced.set(true)))
+            .child(Button::new(tr!("night-shift")).on_press(move |_| night_shift.set(true)))
+            .sheet(advanced, move || Advanced { open: advanced }.into_element())
+            .sheet(night_shift, move || {
+                NightShiftSheet { open: night_shift }.into_element()
+            })
+    }
+}
+
+#[derive(PartialEq)]
+struct Advanced {
+    open: State<bool>,
+}
+
+impl Component for Advanced {
+    fn render(&self) -> impl IntoElement {
+        let listed = use_setting(Displays::load().resolutions_as_list, |listed: bool| {
+            report(
+                "the resolution list",
+                Displays::store_resolutions_as_list(listed),
+            );
+        });
+        let form =
+            Form::new().section(Section::new().row(
+                Row::new(tr!("resolutions-as-list")).control(
+                    Switch::new(tr!("resolutions-as-list"), listed).size(ControlSize::Mini),
+                ),
+            ));
+        done_sheet(form, self.open)
+    }
+}
+
+#[derive(PartialEq)]
+struct RotationChoice {
+    display: String,
+    chosen: usize,
+}
+
+impl Component for RotationChoice {
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let selection = use_saved(self.chosen, move |chosen| {
+            report(
+                "the rotation",
+                Displays::store_rotation(&display, ROTATIONS[chosen]),
+            );
+        });
+        ROTATIONS.iter().skip(1).fold(
+            PopUpButton::new(tr!("rotation"), selection).item(tr!("rotation-standard")),
+            |popup, degrees: &u16| popup.item(tr!("rotation-degrees", degrees = degrees)),
+        )
+    }
+}
+
+#[derive(PartialEq)]
 struct RefreshChoice {
     display: String,
     choices: Vec<(RefreshRate, String)>,
@@ -314,6 +398,7 @@ impl Component for RefreshChoice {
 
 #[derive(PartialEq)]
 struct Resolution {
+    listed: bool,
     display: String,
     labels: Vec<String>,
     captions: Vec<String>,
@@ -328,7 +413,7 @@ struct Resolution {
 impl Component for Resolution {
     fn render(&self) -> impl IntoElement {
         let current = use_state(|| self.chosen);
-        let all = use_state(|| false);
+        let all = use_state(|| self.listed);
         let picker = |cards: bool, shown: Vec<usize>| ScalePicker {
             display: self.display.clone(),
             scales: self.scales.clone(),

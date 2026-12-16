@@ -37,7 +37,10 @@ pub fn pane() -> Pane {
     .page(motion_page(&appearance))
 }
 
-fn use_setting<T: Copy + PartialEq + 'static>(stored: T, save: impl Fn(T) + 'static) -> State<T> {
+pub fn use_setting<T: Copy + PartialEq + 'static>(
+    stored: T,
+    save: impl Fn(T) + 'static,
+) -> State<T> {
     let mut last = use_state(|| stored);
     let mut shown = use_state(|| stored);
     if *last.peek() != stored {
