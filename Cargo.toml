@@ -29,3 +29,9 @@ wgpu = { version = "30.0.1", default-features = false, features = ["std", "vulka
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.dev.package.openh264-sys2]
+opt-level = 1
+
+[profile.dev.package.rusty_vp9]
+opt-level = 1

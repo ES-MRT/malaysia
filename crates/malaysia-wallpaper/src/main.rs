@@ -7,7 +7,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ferricast_core::YuvColour;
+use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
@@ -332,6 +332,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .finish()
         .with("info,ferricast=warn".parse::<Targets>()?)
         .init();
+    BackendSelection::set_override(
+        CodecTarget::decode(Codec::H264),
+        Some(AutoSelect::default().into()),
+    );
     let path = std::env::args_os()
         .nth(1)
         .ok_or("usage: malaysia-wallpaper <image.heic | image.png | image.jpg | video>")?;
