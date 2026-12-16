@@ -20,10 +20,7 @@ fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}
 export XDG_DATA_DIRS="${fushi_data:+$fushi_data:}$XDG_DATA_DIRS"
 : "${XKB_DEFAULT_LAYOUT:=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: \([^(].*\)/\1/p')}"
 [ -z "$XKB_DEFAULT_LAYOUT" ] || export XKB_DEFAULT_LAYOUT
-config="$XDG_RUNTIME_DIR/malaysia/config"
-mkdir -p "$config/gtk-4.0"
-printf '[Settings]\ngtk-icon-theme-name=Malaysia\n' >"$config/gtk-4.0/settings.ini"
-export XDG_CONFIG_DIRS="$config:${XDG_CONFIG_DIRS:-/etc/xdg}"
+export XDG_CONFIG_DIRS="$PWD/data/session:${XDG_CONFIG_DIRS:-/etc/xdg}"
 log="$XDG_RUNTIME_DIR/malaysia/demo.log"
 "$bin/malaysia-compositor" >"$log" 2>&1 &
 compositor=$!
