@@ -156,6 +156,11 @@ fn sample(renderer: &mut GlesRenderer, mapping: &GlesMapping) -> Result<Sample, 
 
 impl State {
     pub fn tint_windows(&mut self, now: Duration) {
+        if !self.windows_tinted {
+            self.wallpaper_sample = None;
+            self.wallpaper_reading.mapping = None;
+            return;
+        }
         if let Some(mapping) = self.wallpaper_reading.mapping.take() {
             match sample(self.backend.renderer(), &mapping) {
                 Ok(sample) => {

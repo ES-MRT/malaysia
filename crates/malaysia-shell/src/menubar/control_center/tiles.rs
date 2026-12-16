@@ -151,10 +151,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
         Control::DarkMode => {
             let dark = resolved().scheme.is_dark();
             Look::toggle(Glyph::Symbol(Symbol::CircleHalf), dark, None, move || {
-                let scheme = if dark { "light" } else { "dark" };
-                let stored = malaysia_config::store("appearance", "automatic_scheme", false)
-                    .and_then(|_| malaysia_config::store("appearance", "color_scheme", scheme));
-                if let Err(error) = stored {
+                if let Err(error) = malaysia_config::store_scheme(false, !dark) {
                     eprintln!("the appearance was not saved: {error}");
                 }
             })

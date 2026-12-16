@@ -157,6 +157,9 @@ impl State {
     pub fn restyle(&mut self, wallpaper_replaced: bool) {
         let appearance = malaysia_config::appearance();
         REDUCED_MOTION.store(appearance.reduced_motion, Ordering::Relaxed);
+        let windows_tinted = appearance.wallpaper_tinting.is_some();
+        self.wallpaper_changed |= windows_tinted && !self.windows_tinted;
+        self.windows_tinted = windows_tinted;
         let look = Some((appearance.scheme, appearance.accent));
         let looked = std::mem::replace(&mut self.look, look);
         if wallpaper_replaced || looked.is_some() && looked != look {

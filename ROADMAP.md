@@ -439,16 +439,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the strip is the window background and macOS's toolbar hairline is missing.
   Its not-main look is not measured. In Expansion it is not drawn. A bar over a
   sidebar would tone it too.
-- An automatic scheme changes at its hour only on the next file change (no
-  timer). A `.domain` file that is not valid TOML reads as all defaults until
-  the next valid save. The fork tints a libadwaita window with the wallpaper
+- An automatic scheme changes within a minute of its hour: `malaysia-wallpaper`
+  checks the clock each minute and rewrites `wallpaper.state` on a flip, so it
+  needs `malaysia-wallpaper` running. A `.domain` file that is not valid TOML
+  reads as all defaults until the next valid save. The fork tints a libadwaita window with the wallpaper
   behind it only when the window has an `AdwToolbarView`, the only windows
   its focus mode follows; others get the wallpaper's dominant color.
   `org.freedesktop.appearance` is served only while
   `malaysia-wallpaper` runs, which the session starts only when
   `MALAYSIA_WALLPAPER` names a file; otherwise apps get gtk's values. Qt apps
-  get no accent, and KDE apps neither the scheme nor the accent (no
-  `kdeglobals`).
+  get no accent and no text size, and KDE apps neither the scheme nor the
+  accent (no `kdeglobals`). The GTK and Qt bridges are gone for good; the
+  portal's `button-placement`, `button-layout`, `text-scaling-factor` and
+  `gtk-theme` take their place.
+- Liquid Glass's slider moves app glass and the Dock along macOS's clear,
+  middle and tinted knots; menus, popovers, HUDs and tooltips move their veil
+  toward the opaque one by the regular glass's fill, which is not measured on
+  macOS system menus.
 
 ### Layer shell, wallpaper and private globals
 
@@ -968,7 +975,8 @@ scale, on a rotated output, or in the NixOS machine check.
 - Store (steps 41, 42): the light scheme over Expansion.
 - Appearance portal: seen live in the box with gnome-text-editor (libadwaita
   1.10); not with a Qt or KDE app, `wallpaper_accent` or a custom
-  `accent_color`.
+  `accent_color`. The GNOME keys were read back nested with `busctl`, not yet
+  with a GTK 3 or GTK 4 app.
 - Search (step 90): the systemd user unit and its limits (the box has no
   systemd user session), the battery rule, a removable or Btrfs volume, a
   real Flatpak app (a bubblewrap root with `/.flatpak-info` was refused).

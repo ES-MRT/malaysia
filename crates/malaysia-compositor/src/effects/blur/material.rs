@@ -527,6 +527,24 @@ fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
     }
 }
 
+impl Material {
+    pub fn tinted(self, kind: Kind, share: f32) -> Self {
+        if !matches!(
+            kind,
+            Kind::Material(Wire::Menu | Wire::Popover | Wire::HudWindow | Wire::ToolTip)
+        ) {
+            return self;
+        }
+        Material {
+            veil: Rgba {
+                a: self.veil.a + (self.reduced.a - self.veil.a) * share,
+                ..self.veil.mix(self.reduced, share)
+            },
+            ..self
+        }
+    }
+}
+
 pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
     let material = (match kind {
         Kind::Material(Wire::Menu) => MENU,

@@ -15,7 +15,7 @@ mod wifi;
 pub use accessibility::{
     Accessibility, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST, POINTER_SIZE,
 };
-pub use appearance::{appearance, glass_tinted};
+pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
 pub use ctappearance::{AppearanceConfig, load_appearance};
@@ -49,14 +49,24 @@ pub fn domain_path(domain: &str) -> PathBuf {
     config_dir().join(format!("{domain}.domain"))
 }
 
+pub fn unset(domain: &str, key: &str) -> io::Result<()> {
+    edit(domain, |table| {
+        table.remove(key);
+    })
+}
+
 fn store_at(domain: &str, path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
+    edit(domain, |table| set(table, path_in_table, value))
+}
+
+fn edit(domain: &str, change: impl FnOnce(&mut toml::Table)) -> io::Result<()> {
     let path = domain_path(domain);
     let mut table: toml::Table = match std::fs::read_to_string(&path) {
         Ok(text) => text.parse().map_err(io::Error::other)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
         Err(error) => return Err(error),
     };
-    set(&mut table, path_in_table, value);
+    change(&mut table);
     replace_file(&path, table.to_string().as_bytes(), 0o644)
 }
 

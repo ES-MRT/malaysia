@@ -340,6 +340,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         wallpaper_sample: None,
         wallpaper_reading: Default::default(),
         wallpaper_changed: false,
+        windows_tinted: false,
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
         toplevels_changed: false,

@@ -93,7 +93,8 @@ pub struct Effects {
     backdrop: Option<blur::Programs>,
     glass: Option<GlesTexProgram>,
     knob: Option<GlesTexProgram>,
-    dock_glass: Style,
+    glass_tint: f32,
+    menu_tint: f32,
     dark: bool,
     transparency_reduced: bool,
     pub windows_shown: std::cell::Cell<f32>,
@@ -429,7 +430,8 @@ impl Effects {
             backdrop: blur.clone(),
             glass: blur::glass::compile(renderer, include_str!("blur/glass.frag")),
             knob: blur::glass::compile(renderer, include_str!("blur/knob.frag")),
-            dock_glass: Style::Clear,
+            glass_tint: 0.0,
+            menu_tint: 0.0,
             blur,
             dark: false,
             windows_shown: std::cell::Cell::new(1.0),
@@ -468,10 +470,9 @@ impl Effects {
         self.transparency_reduced = transparency_reduced;
         self.sidebars_tinted =
             appearance.wallpaper_tinting.is_some() && appearance.tint_parts.sidebars;
-        self.dock_glass = match malaysia_config::glass_tinted() {
-            true => Style::Regular,
-            false => Style::Clear,
-        };
+        self.glass_tint = appearance.glass_tint;
+        self.menu_tint =
+            blur::glass::tint(Style::Regular, dark).fill_alpha_at(appearance.glass_tint);
         self.backdrop = self.blur.clone().filter(|_| !transparency_reduced);
         self.style.increment();
     }
@@ -928,9 +929,16 @@ impl Effects {
                     let outset = blur::glass::outset(scale);
                     let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
-                    let mut look =
-                        blur::glass::look(self.dock_glass, self.dark, false, true, shorter, None);
-                    if dock && matches!(self.dock_glass, Style::Clear) {
+                    let mut look = blur::glass::look(
+                        Style::Clear,
+                        self.dark,
+                        false,
+                        true,
+                        shorter,
+                        None,
+                        self.glass_tint,
+                    );
+                    if dock {
                         look[blur::glass::FACE] = [
                             ctdesign::DOCK_GLASS_FACE_LIGHT,
                             ctdesign::DOCK_GLASS_FACE_DARK,
@@ -1532,9 +1540,9 @@ impl Effects {
             regions.seen = seen;
             regions.commit.increment();
         }
-        let material = effect
-            .kind
-            .map(|kind| blur::material(kind, self.dark, cut.wallpaper));
+        let material = effect.kind.map(|kind| {
+            blur::material(kind, self.dark, cut.wallpaper).tinted(kind, self.menu_tint)
+        });
         let probe = match (cut.window, effect.kind, material) {
             (
                 None,
@@ -1714,6 +1722,7 @@ impl Effects {
                     main,
                     shorter,
                     effect.place,
+                    self.glass_tint,
                 )
             };
             let (inactive, active) = (looked(false), looked(true));

@@ -1,16 +1,28 @@
 use ctappearance::{Resolved, load_appearance, load_dominant, resolve};
-use serde::Deserialize;
+
+const DOMAIN: &str = "appearance";
 
 pub fn appearance() -> Resolved {
     resolve(&load_appearance(), load_dominant(), false)
 }
 
-#[derive(Default, Deserialize)]
-struct Glass {
-    #[serde(rename = "NSGlassTintAmount", default)]
-    tint_amount: f32,
+pub fn store_scheme(automatic: bool, dark: bool) -> std::io::Result<()> {
+    let dark_tint = load_appearance().dark_tint;
+    crate::edit(DOMAIN, |table| {
+        table.insert("automatic_scheme".into(), automatic.into());
+        table.insert("dark_tint".into(), dark_tint.into());
+        table.insert(
+            "color_scheme".into(),
+            if dark { "dark" } else { "light" }.into(),
+        );
+    })
 }
 
-pub fn glass_tinted() -> bool {
-    crate::load::<Glass>("appearance").tint_amount >= 0.5
+pub fn store_dark_tint(on: bool) -> std::io::Result<()> {
+    crate::edit(DOMAIN, |table| {
+        table.insert("dark_tint".into(), on.into());
+        if table.get("color_scheme").and_then(toml::Value::as_str) == Some("dark_tint") {
+            table.insert("color_scheme".into(), "dark".into());
+        }
+    })
 }

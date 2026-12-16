@@ -679,6 +679,7 @@ pub struct State {
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_reading: Reading,
     pub wallpaper_changed: bool,
+    pub windows_tinted: bool,
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,
     pub toplevels_changed: bool,

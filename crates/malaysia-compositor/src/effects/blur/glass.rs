@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::sync::LazyLock;
 
 use ctdesign::{
-    GlassRim, GlassSet, RIM_ANGLE_BIN, RIM_BINS, RIM_FINE_STEP, RIM_SHADOW_FROM, RIM_START, Rgba,
+    GlassRim, GlassSet, GlassTint, RIM_ANGLE_BIN, RIM_BINS, RIM_FINE_STEP, RIM_SHADOW_FROM,
+    RIM_START, Rgba,
 };
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::{Place, Style};
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
@@ -144,6 +145,15 @@ fn set(style: Style, dark: bool) -> GlassSet {
     }
 }
 
+pub fn tint(style: Style, dark: bool) -> GlassTint {
+    match (style, dark) {
+        (Style::Clear, false) => ctdesign::LIQUID_GLASS_TINT_CLEAR_LIGHT,
+        (Style::Clear, true) => ctdesign::LIQUID_GLASS_TINT_CLEAR_DARK,
+        (_, false) => ctdesign::LIQUID_GLASS_TINT_REGULAR_LIGHT,
+        (_, true) => ctdesign::LIQUID_GLASS_TINT_REGULAR_DARK,
+    }
+}
+
 pub fn unblurred(shorter: f32) -> bool {
     let set = ctdesign::LIQUID_GLASS_REGULAR_LIGHT;
     set.active.adapted(&set.scale, shorter).blur_opacity[0] <= 0.0
@@ -193,13 +203,22 @@ pub fn look(
     main: bool,
     shorter: f32,
     place: Option<Place>,
+    tint_amount: f32,
 ) -> Look {
     let set = set(style, dark);
     let placed = place == Some(Place::ToolbarGroup) && dark && !solid;
     let reduced_group = place == Some(Place::ToolbarGroup) && solid;
     let (reduced_fill_color, reduced_outline) = REDUCED_TOOLBAR_GROUP[usize::from(dark)];
     let ([gain, offset], outline) = TOOLBAR_GROUP[usize::from(main)];
-    let adapted = if main { set.active } else { set.inactive }.adapted(&set.scale, shorter);
+    let adapted = match main {
+        true => tint(style, dark).applied(
+            &set.active.adapted(&set.scale, shorter),
+            &set.scale,
+            tint_amount,
+            shorter,
+        ),
+        false => set.inactive.adapted(&set.scale, shorter),
+    };
     let [amount, height] = adapted.refraction;
     let lens = ctdesign::LIQUID_GLASS_LENS;
     let decayed = (-lens.decay).exp();
@@ -490,7 +509,15 @@ mod tests {
         ];
         for style in [Style::Regular, Style::Clear] {
             for (main, [gain, offset]) in tones {
-                let packed = look(style, true, false, main, 36.0, Some(Place::ToolbarGroup));
+                let packed = look(
+                    style,
+                    true,
+                    false,
+                    main,
+                    36.0,
+                    Some(Place::ToolbarGroup),
+                    0.0,
+                );
                 for level in 0..=255 {
                     let capture = [level, 255 - level, level / 2].map(|value| value as f32 / 255.0);
                     for (shown, channel) in faced(&packed, capture).into_iter().zip(capture) {
@@ -509,7 +536,7 @@ mod tests {
     fn the_packed_rim_read_by_the_shader_tent_equals_the_rim_levels_from_minus_8_to_1_25_points() {
         for style in [Style::Regular, Style::Clear] {
             for dark in [false, true] {
-                let packed = look(style, dark, false, true, 36.0, None);
+                let packed = look(style, dark, false, true, 36.0, None, 0.0);
                 let (angles, distances) = packed[3..].as_flattened().split_at(24);
                 let (first, second) = distances.split_at(SENT_BINS);
                 let rim = set(style, dark).rim;
@@ -554,7 +581,7 @@ mod tests {
         for dark in [false, true] {
             for shorter in [160.0, 400.0] {
                 let [inner, deep, ..] =
-                    look(Style::Regular, dark, false, true, shorter, None)[BLUR];
+                    look(Style::Regular, dark, false, true, shorter, None, 0.0)[BLUR];
                 for scale in [1.0, 2.0] {
                     let level = (1 << halvings_for(inner * scale)) as f32;
                     assert!(inner * scale / level >= 1.0, "{inner} pt at {scale}");

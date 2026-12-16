@@ -678,19 +678,21 @@ default. Every key is read live unless the table says otherwise.
 
 | File | Key | Values | Default |
 |---|---|---|---|
-| `appearance` | `color_scheme` | `light`, `dark`, `dark_tint` | `light` |
-| | `automatic_scheme`, `automatic_dark_from`, `automatic_dark_until` | `true`, `false`; hours | `false`, `19`, `7` |
-| | `accent`, `accent_color` | color name; `[r, g, b]` | unset: automatic |
+| `appearance` | `color_scheme` | `light`, `dark`; `dark_tint` reads as `dark` with `dark_tint` on | `light` |
+| | `dark_tint` | `true`, `false`: dark is Dark Tint, kept while light is shown | `false` |
+| | `automatic_scheme`, `automatic_dark_from`, `automatic_dark_until` | `true`, `false`; hours, followed within a minute | `false`, `19`, `7` |
+| | `accent_color` | `[r, g, b]` | unset: Multicolor |
+| | `highlight_color` | `[r, g, b]` | unset: the accent's |
 | | `wallpaper_accent` | `true`, `false` | `false` |
 | | `reduced_motion` | `true`, `false`: springs land at once | `false` |
 | | `contrast` | `true`, `false`: Increase Contrast | `false` |
 | | `reduce_transparency` | `true`, `false` | `false` |
 | | `differentiate_without_color`, `show_borders`, `prefer_non_blinking_cursor` | `true`, `false` | `false` |
 | | `text_size` | a value of `ctdesign::TEXT_SIZES` | `1.0` |
-| | `wallpaper_tinting` | `true`, `false` | `false` |
+| | `wallpaper_tinting` | `true`, `false` | `true` |
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` |
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
-| | `NSGlassTintAmount` | `0` clear, `1` tinted Dock glass | `0` |
+| | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0` |
 | `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "malaysia-expansion", "foot"]` |
 | | `persistent-others` | folders shown as stacks before the Trash, `~/` for home | `["~/Downloads"]` |
 | | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
@@ -848,8 +850,12 @@ portal.
   from `appearance.domain`: `color-scheme` (1 for `dark` and `dark_tint`, 2
   for `light`), `accent-color` (the accent's control color, or out of range
   when no accent is chosen), `contrast` and `reduced-motion`, with
-  `SettingChanged` when the file changes. `malaysia-portals.conf` lists
-  `malaysia;gtk` for Settings, so gtk keeps serving the `org.gnome.*` keys.
+  `SettingChanged` when the file changes. It adds `button-placement` (close,
+  minimize and maximize leading), and for GTK `org.gnome.desktop.interface`
+  `text-scaling-factor` (`text_size`) and `gtk-theme` (`Adwaita` or
+  `Adwaita-dark`) and `org.gnome.desktop.wm.preferences` `button-layout`.
+  `malaysia-portals.conf` lists `malaysia;gtk` for Settings, so gtk keeps
+  serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:
   `accent-color`, the exact accent, and `gtk4-css`, one `prefers-color-scheme`
   block for each scheme that sets libadwaita's `--window-bg-color`,

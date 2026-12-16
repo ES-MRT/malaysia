@@ -2,15 +2,18 @@ use std::collections::HashMap;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Duration;
 
-use ctappearance::backdrop::{Oklab, WallpaperTinting, lift};
+use ctappearance::backdrop::{TintShift, WallpaperTinting};
 use ctappearance::{
-    AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
+    AppearanceConfig, ColorScheme, Resolved, load_appearance, load_bar_luma, load_dominant,
+    resolve, store_wallpaper_state,
 };
 use ctdesign::Rgba;
 use malaysia_config::{Change, Watch};
 use sctk::reexports::calloop::channel::Sender;
 use sctk::reexports::calloop::generic::Generic;
+use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
 use sctk::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -23,6 +26,11 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.impl.portal.Settings";
 const APPEARANCE: &str = "org.freedesktop.appearance";
 const LIVE: &str = "org.malaysia.appearance";
+const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
+const GNOME_WINDOWS: &str = "org.gnome.desktop.wm.preferences";
+const LEADING_CONTROLS: [&str; 3] = ["close", "minimize", "maximize"];
+const BUTTON_LAYOUT: &str = "close,minimize,maximize:";
+const CLOCK_CHECK: Duration = Duration::from_secs(60);
 const BEHIND: &str = "--malaysia-behind";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
@@ -87,16 +95,16 @@ impl Appearance {
         }
     }
 
-    fn current() -> Self {
-        Self::of(&malaysia_config::appearance())
-    }
-
-    fn values(self) -> [(&'static str, Value<'static>); 4] {
-        [
+    fn values(self) -> Vec<(&'static str, Value<'static>)> {
+        vec![
             ("color-scheme", self.color_scheme.into()),
             ("accent-color", self.accent_color.into()),
             ("contrast", self.contrast.into()),
             ("reduced-motion", self.reduced_motion.into()),
+            (
+                "button-placement",
+                (LEADING_CONTROLS.to_vec(), Vec::<&str>::new()).into(),
+            ),
         ]
     }
 }
@@ -118,9 +126,10 @@ impl Live {
             };
             resolve(&config, dominant, false)
         };
-        let dark_scheme = match config.color_scheme {
-            ColorScheme::DarkTint => ColorScheme::DarkTint,
-            _ => ColorScheme::Dark,
+        let dark_scheme = if config.dark_tint {
+            ColorScheme::DarkTint
+        } else {
+            ColorScheme::Dark
         };
         let (light, dark) = (in_scheme(ColorScheme::Light), in_scheme(dark_scheme));
         let shown = if config.color_scheme.is_dark() {
@@ -142,9 +151,9 @@ impl Live {
         }
     }
 
-    fn values(&self) -> [(&'static str, Value<'static>); 2] {
-        [
-            ("gtk4-css", self.css.clone().into()),
+    fn values(self) -> Vec<(&'static str, Value<'static>)> {
+        vec![
+            ("gtk4-css", self.css.into()),
             ("accent-color", self.accent.into()),
         ]
     }
@@ -153,7 +162,7 @@ impl Live {
 fn css_block(scheme: &str, resolved: &Resolved, dominant: Option<Rgba>) -> String {
     let fallback = dominant.unwrap_or(resolved.menu_parent);
     let background = |own: Rgba, reference: Rgba, tinting: Option<WallpaperTinting>| match tinting {
-        Some(tinting) => behind_css(own, reference, tinting, fallback),
+        Some(tinting) => behind_css(tinting.shift(own, reference), fallback),
         None => css_color(own),
     };
     let tinting = |part: bool| resolved.wallpaper_tinting.filter(|_| part);
@@ -173,18 +182,15 @@ fn css_block(scheme: &str, resolved: &Resolved, dominant: Option<Rgba>) -> Strin
     )
 }
 
-fn behind_css(own: Rgba, reference: Rgba, tinting: WallpaperTinting, fallback: Rgba) -> String {
-    let (own_lab, base) = (Oklab::from_rgba(own), Oklab::from_rgba(reference));
-    let chroma = tinting.chroma.clamp(0.0, 1.0);
-    let lightness = own_lab.l + Oklab::from_rgba(lift(reference, tinting.lift)).l - base.l;
-    let channel = |name: &str, own: f32, base: f32| {
-        format!("calc({name} * {chroma:.4} + {:.4})", own - base * chroma)
-    };
+fn behind_css(shift: TintShift, fallback: Rgba) -> String {
+    let channel =
+        |name: &str, offset: f32| format!("calc({name} * {:.4} + {offset:.4})", shift.chroma);
     format!(
-        "oklab(from var({BEHIND}, {}) {lightness:.4} {} {})",
+        "oklab(from var({BEHIND}, {}) {:.4} {} {})",
         css_color(fallback),
-        channel("a", own_lab.a, base.a),
-        channel("b", own_lab.b, base.b)
+        shift.lightness,
+        channel("a", shift.a),
+        channel("b", shift.b)
     )
 }
 
@@ -193,11 +199,34 @@ fn css_color(color: Rgba) -> String {
     format!("rgb({r} {g} {b} / {})", color.a)
 }
 
-fn settings() -> [(&'static str, Vec<(&'static str, Value<'static>)>); 2] {
+type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 4];
+
+fn settings() -> Settings {
+    let resolved = malaysia_config::appearance();
+    let theme = if resolved.scheme.is_dark() {
+        "Adwaita-dark"
+    } else {
+        "Adwaita"
+    };
     [
-        (APPEARANCE, Appearance::current().values().into()),
-        (LIVE, Live::current().values().into()),
+        (APPEARANCE, Appearance::of(&resolved).values()),
+        (LIVE, Live::current().values()),
+        (
+            GNOME_INTERFACE,
+            vec![
+                (
+                    "text-scaling-factor",
+                    f64::from(load_appearance().text_size).into(),
+                ),
+                ("gtk-theme", theme.into()),
+            ],
+        ),
+        (GNOME_WINDOWS, vec![("button-layout", BUTTON_LAYOUT.into())]),
     ]
+}
+
+fn scheme_of(settings: &Settings) -> &Value<'static> {
+    &settings[0].1[0].1
 }
 
 #[derive(Debug, zbus::DBusError)]
@@ -208,10 +237,10 @@ enum SettingsError {
     NotFound(String),
 }
 
-struct Settings;
+struct SettingsPortal;
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Settings")]
-impl Settings {
+impl SettingsPortal {
     fn read_all(
         &self,
         namespaces: Vec<String>,
@@ -249,7 +278,7 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
         .allow_name_replacements(true)
         .replace_existing_names(true)
         .serve_at(PATH, Portal(requests))?
-        .serve_at(PATH, Settings)?
+        .serve_at(PATH, SettingsPortal)?
         .build()
 }
 
@@ -260,8 +289,7 @@ pub fn publish_appearance<T>(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut watch = Watch::new()?;
     let fd = watch.as_fd().try_clone_to_owned()?;
-    let mut published = Appearance::current();
-    let mut published_live = Live::current();
+    let mut published = settings();
     event_loop.insert_source(
         Generic::new(fd, Interest::READ, Mode::Level),
         move |_, _, data| {
@@ -272,25 +300,12 @@ pub fn publish_appearance<T>(
             if !changes.iter().any(Change::restyles) {
                 return Ok(PostAction::Continue);
             }
-            let current = Appearance::current();
-            if current.color_scheme != published.color_scheme {
+            let current = settings();
+            if scheme_of(&current) != scheme_of(&published) {
                 scheme_changed(data);
             }
-            let live = Live::current();
-            let changed = [
-                (
-                    APPEARANCE,
-                    current.values().to_vec(),
-                    published.values().to_vec(),
-                ),
-                (
-                    LIVE,
-                    live.values().to_vec(),
-                    published_live.values().to_vec(),
-                ),
-            ];
-            for (namespace, values, old) in changed {
-                for ((key, value), (_, old)) in values.into_iter().zip(old) {
+            for ((namespace, values), (_, old)) in current.iter().zip(&published) {
+                for ((key, value), (_, old)) in values.iter().zip(old) {
                     if value != old
                         && let Some(connection) = &connection
                         && let Err(error) = connection.emit_signal(
@@ -306,10 +321,27 @@ pub fn publish_appearance<T>(
                 }
             }
             published = current;
-            published_live = live;
             Ok(PostAction::Continue)
         },
     )?;
+    follow_clock(event_loop)?;
+    Ok(())
+}
+
+fn follow_clock<T>(event_loop: &LoopHandle<'static, T>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut shown = load_appearance().color_scheme;
+    event_loop.insert_source(Timer::from_duration(CLOCK_CHECK), move |_, _, _| {
+        let config = load_appearance();
+        if config.automatic_scheme
+            && config.color_scheme != shown
+            && let Err(error) =
+                store_wallpaper_state(load_bar_luma().unwrap_or(f32::NAN), load_dominant())
+        {
+            tracing::warn!(%error, "the automatic appearance waits for the next change");
+        }
+        shown = config.color_scheme;
+        TimeoutAction::ToDuration(CLOCK_CHECK)
+    })?;
     Ok(())
 }
 
@@ -344,7 +376,11 @@ mod tests {
             for scheme in [ColorScheme::Light, ColorScheme::Dark] {
                 let config = AppearanceConfig {
                     color_scheme: scheme,
-                    accent: Some(accent.name.into()),
+                    accent_color: Some([
+                        accent.light.control.r,
+                        accent.light.control.g,
+                        accent.light.control.b,
+                    ]),
                     ..AppearanceConfig::default()
                 };
                 let control = accent.colors(scheme.is_dark(), false).control;
@@ -364,11 +400,6 @@ mod tests {
 
     #[test]
     fn multicolor_publishes_an_out_of_range_accent_that_means_unset() {
-        let config = AppearanceConfig {
-            accent: Some("multicolor".into()),
-            ..AppearanceConfig::default()
-        };
-        assert_eq!(published(config).accent_color, UNSET_ACCENT);
         assert_eq!(
             published(AppearanceConfig::default()).accent_color,
             UNSET_ACCENT
