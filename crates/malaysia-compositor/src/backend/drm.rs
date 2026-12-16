@@ -26,7 +26,7 @@ use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStat
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector};
-use smithay::reexports::input::Libinput;
+use smithay::reexports::input::{ClickMethod, Device as InputDevice, Libinput};
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::desktop::utils::OutputPresentationFeedback;
@@ -35,7 +35,7 @@ use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Rectangle, Ti
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::with_states;
 
-use malaysia_config::{Displays, Offer};
+use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 
 use crate::backend::refresh;
 use crate::backend::scale::{automatic_scale, supported_scales};
@@ -58,6 +58,7 @@ pub struct Drm {
     compositor: Compositor,
     session: LibSeatSession,
     libinput: Libinput,
+    touchpads: Vec<InputDevice>,
     cursors: Cursors,
     cursor_fallback: SolidColorBuffer,
     connector_modes: Vec<control::Mode>,
@@ -243,6 +244,7 @@ impl Drm {
             compositor,
             session,
             libinput,
+            touchpads: Vec::new(),
             cursors: Cursors::load(),
             cursor_fallback: SolidColorBuffer::new(
                 (
@@ -311,6 +313,25 @@ impl Drm {
         tracing::info!(vt, "switching vt");
         if let Err(error) = self.session.change_vt(vt) {
             tracing::error!(%error, vt, "vt switch failed");
+        }
+    }
+
+    pub fn add_input_device(&mut self, mut device: InputDevice) {
+        if device.config_tap_finger_count() == 0 {
+            return;
+        }
+        configure_touchpad(&mut device, &Trackpad::load());
+        self.touchpads.push(device);
+    }
+
+    pub fn remove_input_device(&mut self, device: &InputDevice) {
+        self.touchpads.retain(|touchpad| touchpad != device);
+    }
+
+    pub fn apply_trackpad(&mut self) {
+        let trackpad = Trackpad::load();
+        for touchpad in &mut self.touchpads {
+            configure_touchpad(touchpad, &trackpad);
         }
     }
 
@@ -421,6 +442,24 @@ impl Drm {
             Err(error) => tracing::warn!(%error, "cursor image not uploaded"),
         }
     }
+}
+
+fn configure_touchpad(device: &mut InputDevice, trackpad: &Trackpad) {
+    let method = match trackpad.secondary_click {
+        SecondaryClick::TwoFingers => ClickMethod::Clickfinger,
+        SecondaryClick::BottomRightCorner => ClickMethod::ButtonAreas,
+    };
+    let tap = device.config_tap_set_enabled(trackpad.tap_to_click);
+    let natural = device.config_scroll_set_natural_scroll_enabled(trackpad.natural_scrolling);
+    let click = device.config_click_set_method(method);
+    tracing::info!(
+        name = %device.name(),
+        ?trackpad,
+        ?tap,
+        ?natural,
+        ?click,
+        "touchpad configured"
+    );
 }
 
 fn vblank(state: &mut State, metadata: Option<DrmEventMetadata>) {

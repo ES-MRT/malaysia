@@ -35,8 +35,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the lock screen and the screen capture portal.
 4. Hotplug and several displays.
-5. Laptop needs: display power, idle and touchpad settings such as
-   tap-to-click.
+5. Laptop needs: display power, idle, and a Trackpad pane in Settings for
+   `trackpad.domain`.
 6. The rest of window management, the shell and the apps.
 
 ## Known gaps
@@ -629,7 +629,9 @@ scale, on a rotated output, or in the NixOS machine check.
   are untested.
 - Directly on a display the compositor has run only on vkms and QEMU's
   virtio GPU with software rendering and QEMU's input. A real GPU driver on the
-  direct backend, a touchpad and several GPUs are untested.
+  direct backend, a touchpad and several GPUs are untested. Tap to click,
+  natural scrolling and the secondary click are set on each touchpad libinput
+  adds (again after a VT switch), but no real touchpad has run them.
 - Which path a real cursor takes: Smithay puts a cursor on the hardware plane
   only for an ARGB8888 `wl_shm` buffer at the output's exact scale, uncropped,
   untransformed and small enough; everything else is drawn in the frame.

@@ -269,6 +269,9 @@ hand. A missing file or key takes its default.
 | | `AppleActionOnDoubleClick` | `Fill`, `Zoom` (or `Maximize`), `Minimize`, `None` | `Fill` | not yet |
 | `keyboard.domain` | `repeat-delay` | milliseconds | `200` | live |
 | | `repeat-rate` | keys per second | `25` | live |
+| `trackpad.domain` | `tap-to-click` | `true`, `false` | `true`, as GNOME | live, directly on a display |
+| | `natural-scrolling` | `true`, `false`: content follows the fingers | `true` | live, directly on a display |
+| | `secondary-click` | `two-fingers` (a click with two fingers), `bottom-right-corner` | `two-fingers` | live, directly on a display |
 | `accessibility.domain` | `shake-to-locate` | `true`, `false`: the pointer grows while it is shaken from side to side, as macOS's Shake mouse pointer to locate; directly on a display | `true` | live |
 | `displays.domain` | `refresh` | a table of display (`DP-1`) to `variable` or a rate in millihertz | `variable` when the display offers it, else its fastest rate | live |
 | | `scale` | a table of display (`eDP-1`, nested `winit`) to a scale such as `1.25`; on a display, the closest one whose logical size is whole | on a display, mutter's rule with KWin's floor at 1.2; nested, the host's | live |

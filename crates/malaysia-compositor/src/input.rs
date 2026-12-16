@@ -10,6 +10,7 @@ use smithay::input::SeatHandler;
 use smithay::input::dnd::DnDGrab;
 use smithay::input::keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
+use smithay::reexports::input::Device as InputDevice;
 use smithay::reexports::input::event::gesture::{
     GestureEventCoordinates, GestureSwipeUpdateEvent as LibinputSwipeUpdate,
 };
@@ -264,6 +265,22 @@ impl State {
                     None => {}
                 }
             }
+            InputEvent::DeviceAdded { device } => {
+                if let (Backend::Drm(drm), Some(device)) = (
+                    &mut self.backend,
+                    (&device as &dyn Any).downcast_ref::<InputDevice>(),
+                ) {
+                    drm.add_input_device(device.clone());
+                }
+            }
+            InputEvent::DeviceRemoved { device } => {
+                if let (Backend::Drm(drm), Some(device)) = (
+                    &mut self.backend,
+                    (&device as &dyn Any).downcast_ref::<InputDevice>(),
+                ) {
+                    drm.remove_input_device(device);
+                }
+            }
             InputEvent::PointerMotion { event, .. } => {
                 let geometry = self.output_geometry().unwrap();
                 let inside =
@@ -383,7 +400,9 @@ impl State {
                         .amount(axis)
                         .unwrap_or_else(|| v120.unwrap_or(0.0) * 15.0 / 120.0);
                     if amount != 0.0 {
-                        frame = frame.value(axis, amount);
+                        frame = frame
+                            .value(axis, amount)
+                            .relative_direction(axis, event.relative_direction(axis));
                         if let Some(discrete) = v120 {
                             frame = frame.v120(axis, discrete as i32);
                         }

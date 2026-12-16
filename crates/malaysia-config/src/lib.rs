@@ -8,6 +8,7 @@ mod haibara;
 mod keyboard;
 mod menubar;
 mod notifications;
+mod trackpad;
 mod wifi;
 
 pub use accessibility::Accessibility;
@@ -26,6 +27,7 @@ pub use notifications::{
     AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
 };
 pub use toml::Value as StoredValue;
+pub use trackpad::{SecondaryClick, Trackpad};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::io;
