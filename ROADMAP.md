@@ -36,7 +36,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the screen capture portal.
-4. Display hotplug.
+4. The menu bar on every display, as macOS shows it, and a real second
+   monitor lit at start and by hotplug.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
@@ -55,9 +56,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Session, hardware and output
 
-- No udev hotplug: displays and GPUs are read once at start, so a monitor
-  plugged in later stays dark. A closed lid does not turn the built-in panel
-  off. Only one GPU is driven. The lock screen covers only the main display,
+- Displays are probed again on each udev change of the GPU and when the
+  session resumes, but a display that fails to light is not tried again until
+  it is plugged in again, and a changed mode list on a connected display is
+  ignored. Unplugging the last display leaves the compositor retrying to draw
+  on every refresh. A closed lid does not turn the built-in panel off. Only
+  one GPU is driven. The lock screen covers only the main display,
   and the others show the plain background while locked.
 - Several displays: the layout is fixed (the main display at the top left,
   the others to its right), and nothing in Settings arranges or mirrors
@@ -640,7 +644,10 @@ scale, on a rotated output, or in the NixOS machine check.
 - Several displays are checked only nested, with the unseen second display of
   `MALAYSIA_NESTED_SECOND_OUTPUT`: the wallpaper and Fushi's desktop show on
   it, the pointer and a dragged window cross onto it, and the window keeps
-  redrawing there. No second real monitor has been lit yet.
+  redrawing there. Unplugging it with `SIGUSR1` moves the window back to its
+  relative place on the main display, and plugging it back in brings back
+  the wallpaper and the desktop. No second real monitor has been lit yet, at
+  start or by hotplug.
 - The theme's cursors and shake to locate directly on a display, at its
   scale, and on the hardware cursor plane.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard

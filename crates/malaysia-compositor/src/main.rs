@@ -137,7 +137,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let nested = std::env::var_os("WAYLAND_DISPLAY").is_some();
 
     let mut event_loop = EventLoop::<State>::try_new()?;
-    let signals = Signals::new(&[Signal::SIGTERM, Signal::SIGINT, Signal::SIGHUP])?;
+    let signals = Signals::new(&[
+        Signal::SIGTERM,
+        Signal::SIGINT,
+        Signal::SIGHUP,
+        Signal::SIGUSR1,
+    ])?;
     let display = Display::<State>::new()?;
     let display_handle = display.handle();
     let loop_handle = event_loop.handle();
@@ -170,6 +175,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
     loop_handle.insert_source(signals, |event, _, state| {
+        if event.signal() == Signal::SIGUSR1 {
+            return state.toggle_unseen_output();
+        }
         tracing::info!(signal = ?event.signal(), "stopping: signal");
         state.loop_signal.stop();
     })?;

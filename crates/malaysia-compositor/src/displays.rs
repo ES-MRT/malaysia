@@ -1,8 +1,14 @@
+use std::cell::RefCell;
+use std::time::Duration;
+
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::gles::GlesRenderer;
-use smithay::desktop::{Space, WindowSurfaceType, layer_map_for_output};
+use smithay::desktop::{LayerSurface, Space, WindowSurfaceType, layer_map_for_output};
 use smithay::output::Output;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::wayland_server::DisplayHandle;
+use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
@@ -14,6 +20,62 @@ use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
 use crate::workspaces::full_screen::{is_full_screen, roundness};
+
+const GLOBAL_REMOVAL_DELAY: Duration = Duration::from_secs(10);
+
+pub fn publish(output: &Output, display_handle: &DisplayHandle) {
+    let global = output.create_global::<State>(display_handle);
+    output
+        .user_data()
+        .insert_if_missing(|| RefCell::new(None::<GlobalId>));
+    output
+        .user_data()
+        .get::<RefCell<Option<GlobalId>>>()
+        .unwrap()
+        .replace(Some(global));
+}
+
+pub fn rescued(
+    window: Rectangle<i32, Logical>,
+    from: Rectangle<i32, Logical>,
+    to: Rectangle<i32, Logical>,
+) -> Point<i32, Logical> {
+    let along =
+        |position: i32, size: i32, from_start: i32, from_size: i32, to_start: i32, to_size: i32| {
+            let from_room = from_size - size;
+            let to_room = to_size - size;
+            let placed = if from_room > 0
+                && to_room >= 0
+                && (from_start..=from_start + from_room).contains(&position)
+            {
+                to_start
+                    + (i64::from(position - from_start) * i64::from(to_room) / i64::from(from_room))
+                        as i32
+            } else {
+                let centre = f64::from(position + size / 2 - from_start) / f64::from(from_size);
+                to_start + (centre.clamp(0.0, 1.0) * f64::from(to_size)) as i32 - size / 2
+            };
+            placed.clamp(to_start, to_start + to_room.max(0))
+        };
+    Point::from((
+        along(
+            window.loc.x,
+            window.size.w,
+            from.loc.x,
+            from.size.w,
+            to.loc.x,
+            to.size.w,
+        ),
+        along(
+            window.loc.y,
+            window.size.h,
+            from.loc.y,
+            from.size.h,
+            to.loc.y,
+            to.size.h,
+        ),
+    ))
+}
 
 pub fn output_geometry(output: &Output) -> Rectangle<i32, Logical> {
     let scale = output.current_scale().fractional_scale();
@@ -146,6 +208,81 @@ impl State {
         }
     }
 
+    pub fn add_output(&mut self, output: Output, variable: bool) {
+        tracing::info!(output = output.name(), "display plugged in");
+        self.frames.push(Frames::new(&output, variable));
+        let scale = self.chosen_scale(&output);
+        self.rescale(&output, scale);
+    }
+
+    pub fn remove_output(&mut self, output: &Output) {
+        let Some(index) = self.frames_index(output) else {
+            return;
+        };
+        if self.frames.len() == 1 {
+            return tracing::warn!(output = output.name(), "the last display is gone");
+        }
+        tracing::info!(output = output.name(), "display unplugged");
+        let gone = output_geometry(output);
+        self.frames.remove(index);
+        self.withdraw(output);
+        let mut layers = layer_map_for_output(output);
+        let surfaces: Vec<LayerSurface> = layers.layers().cloned().collect();
+        for layer in surfaces {
+            layers.unmap_layer(&layer);
+            layer.layer_surface().send_close();
+        }
+        drop(layers);
+        for desktop in &mut self.desktops {
+            desktop.unmap_output(output);
+        }
+        if *output == self.output {
+            self.output = self.frames[0].output.clone();
+        }
+        self.arrange_outputs();
+        self.rescue_windows(gone);
+        self.needs_redraw = true;
+    }
+
+    fn withdraw(&self, output: &Output) {
+        let Some(global) = output
+            .user_data()
+            .get::<RefCell<Option<GlobalId>>>()
+            .and_then(RefCell::take)
+        else {
+            return;
+        };
+        self.display_handle.disable_global::<State>(global.clone());
+        let timer = Timer::from_duration(GLOBAL_REMOVAL_DELAY);
+        if let Err(error) = self.loop_handle.insert_source(timer, move |_, _, state| {
+            state.display_handle.remove_global::<State>(global.clone());
+            TimeoutAction::Drop
+        }) {
+            tracing::warn!(%error, "the display's global stays");
+        }
+    }
+
+    fn rescue_windows(&mut self, gone: Rectangle<i32, Logical>) {
+        let Some(area) = self.work_area() else {
+            return;
+        };
+        let shown: Vec<_> = self.outputs().map(output_geometry).collect();
+        for desktop in &mut self.desktops {
+            let lost: Vec<_> = desktop
+                .elements()
+                .filter_map(|window| {
+                    let geometry = desktop.element_geometry(window)?;
+                    (geometry.overlaps(gone)
+                        && !shown.iter().any(|screen| screen.overlaps(geometry)))
+                    .then(|| (window.clone(), rescued(geometry, gone, area)))
+                })
+                .collect();
+            for (window, location) in lost {
+                desktop.relocate_element(&window, location);
+            }
+        }
+    }
+
     pub fn pointer_target(
         &self,
         from: Point<f64, Logical>,
@@ -156,5 +293,32 @@ impl State {
         }
         let geometry = output_geometry(self.output_at(from).unwrap_or(&self.output));
         to.constrain(Rectangle::new(geometry.loc, geometry.size - Size::from((1, 1))).to_f64())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rectangle(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
+        Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn a_window_on_a_lost_display_keeps_its_relative_place_on_the_main_one() {
+        let lost = rectangle(1920, 0, 2560, 1440);
+        let work_area = rectangle(0, 30, 1920, 1050);
+        let centred = rectangle(1920 + 1080, 570, 400, 300);
+        assert_eq!(rescued(centred, lost, work_area), Point::from((760, 405)));
+        let top_left = rectangle(1920, 0, 400, 300);
+        assert_eq!(rescued(top_left, lost, work_area), Point::from((0, 30)));
+    }
+
+    #[test]
+    fn a_window_larger_than_the_main_display_lands_with_its_top_left_corner_inside() {
+        let lost = rectangle(1920, 0, 2560, 1440);
+        let work_area = rectangle(0, 30, 1920, 1050);
+        let wide = rectangle(2000, 20, 2400, 1400);
+        assert_eq!(rescued(wide, lost, work_area), Point::from((0, 30)));
     }
 }

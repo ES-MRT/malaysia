@@ -21,7 +21,7 @@ use smithay::backend::renderer::element::{Kind, RenderElementStates};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
-use smithay::backend::udev::primary_gpu;
+use smithay::backend::udev::{UdevBackend, UdevEvent, primary_gpu};
 use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
@@ -42,6 +42,7 @@ use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 use crate::backend::refresh;
 use crate::backend::scale::{automatic_scale, supported_scales};
 use crate::cursor::Cursors;
+use crate::displays::publish;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, Row, State, elements};
@@ -150,6 +151,7 @@ impl Drm {
                     }
                     state.forget_frames_in_flight();
                     state.needs_redraw = true;
+                    rescan(state);
                 }
             }
         })?;
@@ -177,6 +179,17 @@ impl Drm {
         if drm.monitors.is_empty() {
             return Err("no connected connector".into());
         }
+        let device_id = drm.device.device_fd().dev_id()?;
+        loop_handle.insert_source(
+            UdevBackend::new(drm.session.seat())?,
+            move |event, _, state| {
+                if let UdevEvent::Changed { device_id: changed } = event
+                    && changed == device_id
+                {
+                    rescan(state);
+                }
+            },
+        )?;
         Ok(drm)
     }
 
@@ -184,15 +197,33 @@ impl Drm {
         self.monitors.iter().map(|monitor| &monitor.output)
     }
 
-    fn scan(&mut self, display_handle: &DisplayHandle) -> Result<(), Box<dyn Error>> {
+    fn scan(
+        &mut self,
+        display_handle: &DisplayHandle,
+    ) -> Result<(Vec<Output>, Vec<Output>), Box<dyn Error>> {
+        let (mut added, mut removed) = (Vec::new(), Vec::new());
         for event in self.scanner.scan_connectors(&self.device)? {
             match event {
+                DrmScanEvent::Disconnected {
+                    crtc: Some(crtc), ..
+                } => {
+                    if let Some(index) = self
+                        .monitors
+                        .iter()
+                        .position(|monitor| monitor.crtc == crtc)
+                    {
+                        removed.push(self.monitors.remove(index).output);
+                    }
+                }
                 DrmScanEvent::Connected {
                     connector,
                     crtc: Some(crtc),
                 } if !connector.modes().is_empty() => {
                     match self.light(&connector, crtc, display_handle) {
-                        Ok(monitor) => self.monitors.push(monitor),
+                        Ok(monitor) => {
+                            added.push(monitor.output.clone());
+                            self.monitors.push(monitor);
+                        }
                         Err(error) => tracing::warn!(%error, ?crtc, "display not lit"),
                     }
                 }
@@ -209,7 +240,7 @@ impl Drm {
         if let Err(error) = malaysia_config::publish_offers(&offers) {
             tracing::warn!(%error, "refresh offer not published");
         }
-        Ok(())
+        Ok((added, removed))
     }
 
     fn light(
@@ -290,7 +321,7 @@ impl Drm {
             automatic_scale: scale,
         };
         tracing::info!(?offer, "refresh offered");
-        output.create_global::<State>(display_handle);
+        publish(&output, display_handle);
         let mut monitor = Monitor {
             output,
             crtc,
@@ -573,6 +604,32 @@ fn configure_touchpad(device: &mut InputDevice, trackpad: &Trackpad) {
         ?click,
         "touchpad configured"
     );
+}
+
+fn rescan(state: &mut State) {
+    let Backend::Drm(drm) = &mut state.backend else {
+        return;
+    };
+    if !drm.device.is_active() {
+        return;
+    }
+    let (added, removed) = match drm.scan(&state.display_handle) {
+        Ok(changes) => changes,
+        Err(error) => return tracing::warn!(%error, "displays not scanned"),
+    };
+    let added: Vec<_> = added
+        .into_iter()
+        .map(|output| {
+            let variable = drm.variable_refresh(&output);
+            (output, variable)
+        })
+        .collect();
+    for output in &removed {
+        state.remove_output(output);
+    }
+    for (output, variable) in added {
+        state.add_output(output, variable);
+    }
 }
 
 fn vblank(state: &mut State, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) {

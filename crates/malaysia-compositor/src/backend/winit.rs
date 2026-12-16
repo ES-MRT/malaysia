@@ -18,6 +18,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Monotonic, Physical, Size, Time, Transform};
 use smithay::wayland::presentation::Refresh;
 
+use crate::displays::publish;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, Row, State, elements};
@@ -68,7 +69,7 @@ fn nested_output(name: &str, mode: Mode, display_handle: &DisplayHandle) -> Outp
     );
     output.set_preferred(mode);
     output.change_current_state(Some(mode), None, None, None);
-    output.create_global::<State>(display_handle);
+    publish(&output, display_handle);
     output
 }
 
@@ -220,5 +221,23 @@ impl Winit {
             PresentationKind::empty(),
         );
         Ok((true, None))
+    }
+}
+
+impl State {
+    pub fn toggle_unseen_output(&mut self) {
+        let Backend::Winit(winit) = &self.backend else {
+            return;
+        };
+        let Some(output) = winit.unseen.as_ref().map(|unseen| unseen.output.clone()) else {
+            return;
+        };
+        match self.frames_index(&output) {
+            Some(_) => self.remove_output(&output),
+            None => {
+                publish(&output, &self.display_handle);
+                self.add_output(output, false);
+            }
+        }
     }
 }

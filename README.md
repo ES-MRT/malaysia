@@ -362,7 +362,8 @@ and Fushi when its D-Bus service file is installed. The log is
 
 `MALAYSIA_NESTED_SECOND_OUTPUT=1600x900` adds a second display of that size
 to the right of the window. It is not shown, but clients see it, the pointer
-and windows cross onto it, and `grim -o unseen` captures it.
+and windows cross onto it, and `grim -o unseen` captures it. Each `SIGUSR1`
+to the compositor unplugs it or plugs it back in.
 
 `cargo run` runs the compositor alone. It logs the backend it chose, its
 socket name and why it stops.
@@ -386,7 +387,10 @@ first display by name, is the main display, at the top left. The others
 follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. The menu
 bar, the Dock, Expansion and full screen stay on the main display. The
-wallpaper and Fushi's desktop show on each display.
+wallpaper and Fushi's desktop show on each display. A display plugged in
+while Malaysia runs lights up at the right end. When one is unplugged, the
+windows on it move to the main display, keeping their relative place, as
+mutter moves them.
 
 ### Run as a login session on NixOS
 
