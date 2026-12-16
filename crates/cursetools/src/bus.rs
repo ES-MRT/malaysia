@@ -19,6 +19,7 @@ pub type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 pub const SETTLE: Duration = Duration::from_millis(120);
+const RETRY: Duration = Duration::from_secs(1);
 const METHOD_TIMEOUT: Duration = Duration::from_secs(25);
 
 #[derive(Clone, PartialEq)]
@@ -150,7 +151,12 @@ pub fn follow<T>(
             if result.is_ok() || !send(Feed::Missing) {
                 return;
             }
-            owners.next().await;
+            match BusName::try_from(name) {
+                Ok(bus_name) if dbus.get_name_owner(bus_name.clone()).await.is_ok() => {
+                    async_io::Timer::after(RETRY).await;
+                }
+                _ => _ = owners.next().await,
+            }
         }
     });
 }
