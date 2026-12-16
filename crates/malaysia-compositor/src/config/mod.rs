@@ -10,7 +10,7 @@ use smithay::wayland::compositor::SurfaceData;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 
 use crate::backend::scale::closest_scale;
-use crate::displays::identity;
+use crate::displays::{identity, mirror_scale};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{Backend, State};
 
@@ -108,6 +108,9 @@ impl State {
     }
 
     pub fn chosen_scale(&self, output: &Output) -> f64 {
+        if let Some(source) = self.mirror_source(output) {
+            return mirror_scale(output, source);
+        }
         let wanted = Displays::load().scale_of(&identity(output), &output.name());
         match &self.backend {
             Backend::Drm(drm) => {

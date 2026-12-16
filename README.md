@@ -546,6 +546,17 @@ display's place and the main one in `$XDG_RUNTIME_DIR/malaysia/displays.toml`
 for the sheet, and when the arrangement changes the windows move with their
 display.
 
+Each display's Use as pop-up, shown when more than one display is plugged
+in, makes it the main display, an extended one or a mirror of another, as
+macOS's does, and writes the layout's `mirror` table (`mirror = { "<mirror>"
+= "<source>" }`). A mirror sits on its source's place at the scale that fits
+the source into its panel, draws the source's menu bar, Dock, wallpaper and
+windows, and is skipped when the pointer or a new window looks for a display,
+so it never holds a window of its own: the windows it had move to its source.
+Mirroring a display that is itself a mirror mirrors that one's source, and
+mirroring the main display makes its source the main one. Mirrors are left
+out of the strip, the Arrange sheet and Shift+Super+3.
+
 Closing the lid works as macOS's closed-display mode. On power and with an
 external display lit, the built-in panel turns off and its windows, the
 menu bar and the Dock move to the external display, which becomes the main

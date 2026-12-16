@@ -687,6 +687,7 @@ pub struct State {
     pub arrivals: Vec<(LayerSurface, Spring)>,
     pub edit_space: crate::windows::edit_space::EditSpace,
     pub pick: Option<Pick>,
+    pub mirrors: Vec<(Output, Output)>,
     pub lock: crate::lock::Lock,
     pub idle: crate::idle::Idle,
     pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,
@@ -732,7 +733,8 @@ impl State {
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let origin = output.current_location().to_f64();
-        let pointed = self.output_at(pointer) == Some(&output);
+        let scene = self.mirror_source(&output).unwrap_or(&output);
+        let pointed = self.output_at(pointer) == Some(scene);
         let chosen = self.chosen_area(pointer);
         if !(primary && self.pick.is_some()) && pointed {
             self.cursors.push(
@@ -830,10 +832,11 @@ impl State {
     }
 
     pub fn push_scene(&mut self, output: &Output, now: Duration) {
-        let primary = *output == self.output;
+        let scene = self.mirror_source(output).unwrap_or(output).clone();
+        let primary = scene == self.output;
         let pointer = self.seat.get_pointer().unwrap().current_location();
-        let docked = self.dock_output() == *output;
-        let layers = layer_map_for_output(output);
+        let docked = self.dock_output() == scene;
+        let layers = layer_map_for_output(&scene);
         let row = Row {
             desktops: &self.desktops,
             current: self.current_desktop,

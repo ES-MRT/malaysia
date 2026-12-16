@@ -353,6 +353,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         arrivals: Vec::new(),
         edit_space: Default::default(),
         pick: None,
+        mirrors: Vec::new(),
         lock,
         idle,
         shell_calls: shell_call::spawn(),

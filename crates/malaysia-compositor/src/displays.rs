@@ -109,6 +109,18 @@ pub fn output_geometry(output: &Output) -> Rectangle<i32, Logical> {
 
 type Moved = (Rectangle<i32, Logical>, Point<i32, Logical>);
 
+pub fn mirror_scale(mirror: &Output, source: &Output) -> f64 {
+    let wanted = output_geometry(source).size.to_f64();
+    let pixels = mirror.current_mode().map_or(wanted, |mode| {
+        mirror
+            .current_transform()
+            .transform_size(mode.size)
+            .to_f64()
+            .to_logical(1.0)
+    });
+    ((pixels.w / wanted.w).min(pixels.h / wanted.h) * 120.0).floor() / 120.0
+}
+
 pub fn map_outputs(desktop: &mut Space<Window>, frames: &[Frames]) {
     for frames in frames {
         desktop.map_output(&frames.output, frames.output.current_location());
@@ -202,8 +214,17 @@ impl State {
     }
 
     pub fn output_at(&self, location: Point<f64, Logical>) -> Option<&Output> {
-        self.outputs()
-            .find(|output| output_geometry(output).to_f64().contains(location))
+        self.outputs().find(|output| {
+            self.mirror_source(output).is_none()
+                && output_geometry(output).to_f64().contains(location)
+        })
+    }
+
+    pub fn mirror_source(&self, output: &Output) -> Option<&Output> {
+        self.mirrors
+            .iter()
+            .find(|(mirror, _)| mirror == output)
+            .map(|(_, source)| source)
     }
 
     pub fn layer_output(&self, surface: &WlSurface) -> Option<Output> {
@@ -227,14 +248,34 @@ impl State {
         {
             self.make_main(self.frames[index].output.clone());
         }
+        let by_identity = |wanted: &String| {
+            self.outputs()
+                .find(|output| identity(output) == *wanted)
+                .cloned()
+        };
+        let mirrors = layout
+            .mirror
+            .iter()
+            .filter(|(_, source)| !layout.mirror.contains_key(*source))
+            .filter_map(|(mirror, source)| Some((by_identity(mirror)?, by_identity(source)?)))
+            .filter(|(mirror, _)| *mirror != self.output)
+            .collect();
+        let ended: Vec<Output> = std::mem::replace(&mut self.mirrors, mirrors)
+            .into_iter()
+            .map(|(ended, _)| ended)
+            .filter(|ended| self.mirror_source(ended).is_none())
+            .collect();
         let placed = |output: &Output| {
             let anchor = layout.at.get(&identity(&self.output))?;
             let at = layout.at.get(&identity(output))?;
             Some(Point::from(*at) - Point::from(*anchor))
         };
-        let others = self.outputs().filter(|output| **output != self.output);
+        let others = self
+            .outputs()
+            .filter(|output| **output != self.output && self.mirror_source(output).is_none());
         let mut x = self
             .outputs()
+            .filter(|output| self.mirror_source(output).is_none())
             .filter_map(|output| Some(placed(output)?.x + output_geometry(output).size.w))
             .max()
             .unwrap_or(0);
@@ -246,12 +287,24 @@ impl State {
                 location
             });
             if output.current_location() != location {
-                moved.push((
-                    output_geometry(output),
-                    location - output.current_location(),
-                ));
+                if !ended.contains(output) {
+                    moved.push((
+                        output_geometry(output),
+                        location - output.current_location(),
+                    ));
+                }
                 output.change_current_state(None, None, None, Some(location));
             }
+        }
+        for (mirror, source) in self.mirrors.clone() {
+            let location = source.current_location();
+            if mirror.current_location() != location {
+                moved.push((
+                    output_geometry(&mirror),
+                    location - mirror.current_location(),
+                ));
+            }
+            mirror.change_current_state(None, None, None, Some(location));
         }
         self.follow_displays(&moved);
         for desktop in &mut self.desktops {
@@ -260,6 +313,15 @@ impl State {
             }
         }
         self.publish_places();
+        for output in ended {
+            self.rescale(&output, self.chosen_scale(&output));
+        }
+        for (mirror, source) in self.mirrors.clone() {
+            let scale = mirror_scale(&mirror, &source);
+            if mirror.current_scale().fractional_scale() != scale {
+                self.rescale(&mirror, scale);
+            }
+        }
     }
 
     pub fn publish_places(&self) {

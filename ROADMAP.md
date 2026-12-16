@@ -68,7 +68,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
 - Several displays: Settings › Displays › Arrange… places the displays and
-  picks the main one, but nothing mirrors them. Snapping to aligned edges in
+  picks the main one, and Use as mirrors one display on another. A mirror
+  shows its source at the scale that fits it, with the rest of the panel
+  blank instead of the picture stretched, and the strip of thumbnails at the
+  top of the pane shows the change only when the pane opens again. Mirroring
+  was checked nested only. Snapping to aligned edges in
   the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus and watching the status items' services on its own; only the main

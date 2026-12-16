@@ -4,7 +4,7 @@ use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use ctdesign::SETTINGS;
-use malaysia_config::{Displays, setup};
+use malaysia_config::{Displays, Layout, offers, setup};
 use torin::prelude::Position;
 
 use crate::localize::tr;
@@ -74,6 +74,27 @@ pub fn snapped(
         .flat_map(|other| beside(*other))
         .filter(|place| !others.iter().any(|other| overlaps((*place, size), *other)))
         .min_by_key(distance)
+}
+
+pub fn current_layout() -> (String, Layout) {
+    let offered = offers();
+    let identities: Vec<String> = offered
+        .values()
+        .map(|offer| offer.identity.clone())
+        .collect();
+    let mut layout = Displays::load().layout_for(&identities);
+    let main = offered.values().find(|offer| offer.main);
+    let origin = main.map_or((0, 0), |offer| offer.at);
+    layout.main = main.map(|offer| offer.identity.clone());
+    layout.at = offered
+        .values()
+        .filter(|offer| !layout.mirror.contains_key(&offer.identity))
+        .map(|offer| {
+            let place = (offer.at.0 - origin.0, offer.at.1 - origin.1);
+            (offer.identity.clone(), place)
+        })
+        .collect();
+    (setup(&identities), layout)
 }
 
 pub fn main_at_origin(screens: &[Screen]) -> BTreeMap<String, Place> {
@@ -320,21 +341,13 @@ impl Component for Arrangement {
                 tr!("done"),
                 move |_| {
                     let arranged = screens.peek().clone();
-                    let identities: Vec<String> = arranged
-                        .iter()
-                        .map(|screen| screen.identity.clone())
-                        .collect();
-                    let main = arranged
+                    let (setup, mut layout) = current_layout();
+                    layout.main = arranged
                         .iter()
                         .find(|screen| screen.main)
                         .map(|screen| screen.identity.clone());
-                    if let Some(main) = main
-                        && let Err(error) = Displays::store_layout(
-                            &setup(&identities),
-                            &main,
-                            &main_at_origin(&arranged),
-                        )
-                    {
+                    layout.at = main_at_origin(&arranged);
+                    if let Err(error) = Displays::store_layout(&setup, &layout) {
                         eprintln!("the arrangement was not saved: {error}");
                     }
                     saved.set(arranged);

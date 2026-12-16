@@ -4,9 +4,9 @@ use bk::choices::ChoiceCards;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::SETTINGS;
-use malaysia_config::{Displays, Offer, RefreshRate, offers};
+use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
 
-use crate::arrange::{DisplayStrip, Screen};
+use crate::arrange::{DisplayStrip, Screen, current_layout};
 use crate::controls::{BLUE, unavailable};
 use crate::localize::tr;
 
@@ -16,11 +16,13 @@ const THUMBNAILS: usize = 5;
 pub fn pane() -> Pane {
     let stored = Displays::load();
     let offered = offers();
+    let (_, layout) = current_layout();
+    let several = offered.len() > 1;
     let form = match offered.is_empty() {
         true => unavailable(tr!("displays-unavailable")),
         false => offered.iter().fold(
             Form::new().section(Section::new().header(DisplayStrip {
-                screens: screens(&stored, &offered),
+                screens: screens(&stored, &offered, &layout.mirror),
             })),
             |form, (display, offer)| {
                 let choices = choices(offer);
@@ -35,8 +37,32 @@ pub fn pane() -> Pane {
                 let size = stored
                     .mode_of(&offer.identity, display)
                     .unwrap_or((offer.width, offer.height));
+                let others: Vec<(String, String)> = offered
+                    .iter()
+                    .filter(|(_, other)| other.identity != offer.identity)
+                    .map(|(name, other)| (other.identity.clone(), name.clone()))
+                    .collect();
+                let used = match layout.mirror.get(&offer.identity) {
+                    Some(source) => {
+                        2 + others
+                            .iter()
+                            .position(|(identity, _)| identity == source)
+                            .unwrap_or_default()
+                    }
+                    None if offer.main => 0,
+                    None => 1,
+                };
+                let section = Section::titled(display.clone());
+                let section = match several {
+                    true => section.row(Row::new(tr!("use-as")).control(UseAs {
+                        display: offer.identity.clone(),
+                        others,
+                        chosen: used,
+                    })),
+                    false => section,
+                };
                 form.section(
-                    Section::titled(display.clone())
+                    section
                         .row(
                             Row::new(tr!("display-scale"))
                                 .stacked()
@@ -68,9 +94,14 @@ pub fn pane() -> Pane {
     Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
 }
 
-fn screens(stored: &Displays, offered: &BTreeMap<String, Offer>) -> Vec<Screen> {
+fn screens(
+    stored: &Displays,
+    offered: &BTreeMap<String, Offer>,
+    mirror: &BTreeMap<String, String>,
+) -> Vec<Screen> {
     let mut screens: Vec<Screen> = offered
         .iter()
+        .filter(|(_, offer)| !mirror.contains_key(&offer.identity))
         .map(|(display, offer)| {
             let scale = stored
                 .scale_of(&offer.identity, display)
@@ -199,6 +230,61 @@ fn use_saved(chosen: usize, save: impl Fn(usize) + 'static) -> State<usize> {
 fn report(what: &str, result: std::io::Result<()>) {
     if let Err(error) = result {
         eprintln!("{what} was not saved: {error}");
+    }
+}
+
+fn used_as(mut layout: Layout, display: &str, main: bool, source: Option<String>) -> Layout {
+    layout.mirror.remove(display);
+    if main {
+        layout.main = Some(display.to_owned());
+    }
+    let Some(source) = source else {
+        return layout;
+    };
+    let source = match layout.mirror.get(&source) {
+        Some(further) if further != display => further.clone(),
+        _ => source,
+    };
+    layout.mirror.remove(&source);
+    for target in layout.mirror.values_mut() {
+        if target == display {
+            *target = source.clone();
+        }
+    }
+    if layout.main.as_deref() == Some(display) {
+        layout.main = Some(source.clone());
+    }
+    layout.mirror.insert(display.to_owned(), source);
+    layout
+}
+
+#[derive(PartialEq)]
+struct UseAs {
+    display: String,
+    others: Vec<(String, String)>,
+    chosen: usize,
+}
+
+impl Component for UseAs {
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let others: Vec<String> = self
+            .others
+            .iter()
+            .map(|(identity, _)| identity.clone())
+            .collect();
+        let selection = use_saved(self.chosen, move |chosen| {
+            let (setup, layout) = current_layout();
+            let source = chosen.checked_sub(2).map(|other| others[other].clone());
+            let layout = used_as(layout, &display, chosen == 0, source);
+            report("the display's use", Displays::store_layout(&setup, &layout));
+        });
+        self.others.iter().fold(
+            PopUpButton::new(tr!("use-as"), selection)
+                .item(tr!("use-as-main"))
+                .item(tr!("use-as-extended")),
+            |popup, (_, name)| popup.item(tr!("use-as-mirror", display = name.clone())),
+        )
     }
 }
 
@@ -386,6 +472,35 @@ impl Component for ModeChoice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_display_mirrors_the_display_its_source_mirrors_and_never_itself() {
+        let layout = |main: &str, mirror: &[(&str, &str)]| Layout {
+            main: Some(main.to_owned()),
+            mirror: mirror
+                .iter()
+                .map(|(mirror, source)| (mirror.to_string(), source.to_string()))
+                .collect(),
+            ..Layout::default()
+        };
+        let mirror_for = |source: &str| Some(source.to_owned());
+        assert_eq!(
+            used_as(layout("A", &[("C", "B")]), "D", false, mirror_for("C")),
+            layout("A", &[("C", "B"), ("D", "B")])
+        );
+        assert_eq!(
+            used_as(layout("A", &[("B", "A")]), "A", false, mirror_for("B")),
+            layout("B", &[("A", "B")])
+        );
+        assert_eq!(
+            used_as(layout("A", &[("B", "A")]), "B", false, None),
+            layout("A", &[])
+        );
+        assert_eq!(
+            used_as(layout("A", &[("B", "A")]), "B", true, None),
+            layout("B", &[])
+        );
+    }
 
     #[test]
     fn five_thumbnails_spread_from_larger_text_to_more_space_and_always_show_the_default() {

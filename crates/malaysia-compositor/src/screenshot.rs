@@ -254,7 +254,11 @@ impl State {
         });
         let held = self.output_at(at).unwrap_or(&self.output).clone();
         if area.is_none() && matches!(destination, Destination::Desktop) {
-            let every: Vec<Output> = self.outputs().cloned().collect();
+            let every: Vec<Output> = self
+                .outputs()
+                .filter(|output| self.mirror_source(output).is_none())
+                .cloned()
+                .collect();
             for output in every {
                 self.shots.push(Shot {
                     destination: Destination::Desktop,

@@ -25,6 +25,7 @@ pub struct Displays {
 pub struct Layout {
     pub main: Option<String>,
     pub at: BTreeMap<String, (i32, i32)>,
+    pub mirror: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -99,6 +100,9 @@ impl Displays {
         layout
             .at
             .retain(|identity, _| identities.contains(identity));
+        layout
+            .mirror
+            .retain(|mirror, source| identities.contains(mirror) && identities.contains(source));
         layout.main = layout.main.filter(|main| layout.at.contains_key(main));
         layout
     }
@@ -137,19 +141,25 @@ impl Displays {
         crate::store_at("displays", &["scale", display], scale.into())
     }
 
-    pub fn store_layout(
-        setup: &str,
-        main: &str,
-        at: &BTreeMap<String, (i32, i32)>,
-    ) -> io::Result<()> {
-        let places = at
+    pub fn store_layout(setup: &str, layout: &Layout) -> io::Result<()> {
+        let places = layout
+            .at
             .iter()
             .map(|(display, (x, y))| (display.clone(), vec![i64::from(*x), i64::from(*y)].into()))
             .collect::<toml::Table>();
-        let layout = toml::Table::from_iter([
-            ("main".to_owned(), main.into()),
+        let mirrors = layout
+            .mirror
+            .iter()
+            .map(|(mirror, source)| (mirror.clone(), source.as_str().into()))
+            .collect::<toml::Table>();
+        let main = layout
+            .main
+            .as_deref()
+            .map(|main| ("main".to_owned(), main.into()));
+        let layout = toml::Table::from_iter(main.into_iter().chain([
             ("at".to_owned(), places.into()),
-        ]);
+            ("mirror".to_owned(), mirrors.into()),
+        ]));
         crate::store_at("displays", &["layout", setup], layout.into())
     }
 }
