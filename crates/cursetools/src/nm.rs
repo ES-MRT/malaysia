@@ -9,7 +9,7 @@ use zeroize::Zeroizing;
 
 use crate::bus::{Feed, Properties, follow, get, managed_objects, set};
 
-pub const NM: &str = "org.freedesktop.NetworkManager";
+pub(crate) const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
 const SETTINGS_PATH: &str = "/org/freedesktop/NetworkManager/Settings";
 const SETTINGS: &str = "org.freedesktop.NetworkManager.Settings";
@@ -22,7 +22,7 @@ const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 const WIFI_TYPE: &str = "802-11-wireless";
 const SECURITY: &str = "802-11-wireless-security";
 const VPN_TYPES: [&str; 2] = ["vpn", "wireguard"];
-pub const ETHERNET: u32 = 1;
+pub(crate) const ETHERNET: u32 = 1;
 pub const WIFI: u32 = 2;
 pub const BLUETOOTH: u32 = 5;
 pub const MODEM: u32 = 8;
@@ -369,7 +369,7 @@ fn network(
     })
 }
 
-pub fn bars(strength: u8) -> u8 {
+pub(crate) fn bars(strength: u8) -> u8 {
     (strength / STRENGTH_PER_BAR + 1).min(3)
 }
 

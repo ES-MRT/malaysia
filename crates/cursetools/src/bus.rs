@@ -14,7 +14,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{MatchRule, Message, MessageStream};
 
 pub type Properties = HashMap<String, OwnedValue>;
-pub type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
+pub(crate) type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
 
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
@@ -101,7 +101,7 @@ pub fn report<R>(action: &'static str) -> impl FnOnce(zbus::Result<R>) {
     }
 }
 
-pub fn follow<T>(
+pub(crate) fn follow<T>(
     name: &'static str,
     mut read: impl FnMut(&Connection, &[Message]) -> zbus::Result<T>,
     sender: UnboundedSender<Feed<T>>,
@@ -170,7 +170,11 @@ async fn owner(dbus: &DBusProxy<'_>, name: &'static str) -> zbus::Result<String>
     Ok(dbus.get_name_owner(bus_name).await?.to_string())
 }
 
-pub fn managed_objects(bus: &Connection, service: &str, path: &str) -> zbus::Result<Objects> {
+pub(crate) fn managed_objects(
+    bus: &Connection,
+    service: &str,
+    path: &str,
+) -> zbus::Result<Objects> {
     bus.call_method(
         Some(service),
         path,
@@ -182,7 +186,7 @@ pub fn managed_objects(bus: &Connection, service: &str, path: &str) -> zbus::Res
     .deserialize()
 }
 
-pub fn properties(
+pub(crate) fn properties(
     bus: &Connection,
     service: &str,
     path: &str,
