@@ -36,6 +36,7 @@ pub enum MinimizeEffect {
     #[default]
     Genie,
     Scale,
+    Suck,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]

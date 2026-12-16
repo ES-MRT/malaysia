@@ -1,3 +1,4 @@
+use malaysia_config::Orientation;
 use smithay::backend::renderer::Texture;
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
 use smithay::backend::renderer::gles::{
@@ -20,6 +21,9 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
             UniformName::new("pinch", UniformType::_1f),
             UniformName::new("slide", UniformType::_1f),
             UniformName::new("funnel", UniformType::_1f),
+            UniformName::new("mouth", UniformType::_1f),
+            UniformName::new("turn", UniformType::_1f),
+            UniformName::new("flip", UniformType::_1f),
         ],
     )
 }
@@ -33,6 +37,8 @@ pub struct Genie {
     pub pinch: f32,
     pub slide: f32,
     pub funnel: f32,
+    pub mouth: f32,
+    pub edge: Orientation,
     pub program: GlesTexProgram,
 }
 
@@ -81,6 +87,11 @@ impl RenderElement<GlesRenderer> for Genie {
         _cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
         let area = self.area();
+        let (turn, flip) = match self.edge {
+            Orientation::Bottom => (0.0, 0.0),
+            Orientation::Left => (1.0, 1.0),
+            Orientation::Right => (1.0, 0.0),
+        };
         frame.render_texture_from_to(
             &self.texture,
             src,
@@ -97,6 +108,9 @@ impl RenderElement<GlesRenderer> for Genie {
                 Uniform::new("pinch", self.pinch),
                 Uniform::new("slide", self.slide),
                 Uniform::new("funnel", self.funnel),
+                Uniform::new("mouth", self.mouth),
+                Uniform::new("turn", turn),
+                Uniform::new("flip", flip),
             ],
         )
     }

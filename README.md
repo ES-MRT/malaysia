@@ -64,7 +64,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   content and form cards one step towards it, as macOS's desktop tinting does.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
   a sheet and animates in and out; a BarrierKit panel behaves as `NSPanel`.
-- **Minimize.** A minimized window goes into the Dock with the Genie effect.
+- **Minimize.** A minimized window goes into the Dock with the Genie effect,
+  bending toward the edge the Dock sits on; `mineffect = "suck"` (not in the
+  Dock's menu, as macOS hides it) pours it through a point instead.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
@@ -585,7 +587,7 @@ default. Every key is read live unless the table says otherwise.
 | | `tilesize` | 16 to 128 points | `48` |
 | | `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` |
 | | `orientation` | `left`, `bottom`, `right` | `bottom` |
-| | `mineffect` | `genie`, `scale` | `genie` |
+| | `mineffect` | `genie`, `scale`, `suck` | `genie` |
 | | `minimize-to-application` | `true`, `false` | `false` |
 | | `autohide`, `autohide-delay`, `autohide-time-modifier` | `true`, `false`; seconds; seconds of the slide, 0.5 is 280 ms | `false`, `0.2`, `0.5` |
 | | `launchanim`, `show-process-indicators`, `show-recents` | `true`, `false` | `true` |

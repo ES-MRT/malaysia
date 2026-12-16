@@ -858,6 +858,8 @@ scale, on a rotated output, or in the NixOS machine check.
 - Dock (steps 68, 80, 86): a minimized window's picture in the magnified Dock
   on DRM (seen nested only), light, more apps than fit the width, an `Exec`
   with a spaced file name on screen.
+- Minimizing into a Dock on the left or right and the Suck effect: seen
+  nested only, not compared with macOS captures.
 - Dock magnification scales each tile's picture, drawn once at the magnified
   size, instead of drawing it again at every size; icons between the rest and
   the magnified size are that picture shrunk, not drawn at their own size.

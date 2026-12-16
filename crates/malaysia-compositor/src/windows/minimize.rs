@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use malaysia_config::MinimizeEffect;
+use malaysia_config::{MinimizeEffect, Orientation};
 use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::gles::{GlesTexProgram, GlesTexture};
@@ -97,12 +97,12 @@ impl Minimized {
             return None;
         }
         let slot = self.target(layers, shell, output);
-        if !moving && slot.loc.y >= f64::from(output.loc.y + output.size.h) {
+        if !moving && !output.to_f64().overlaps(slot) {
             return None;
         }
         let travelled = self.travelled(now);
         let (pinch, slide, funnel) = match self.effect {
-            MinimizeEffect::Genie => genie(travelled),
+            MinimizeEffect::Genie | MinimizeEffect::Suck => genie(travelled),
             MinimizeEffect::Scale => {
                 let eased = ctdesign::ease_in_out(travelled);
                 (eased, eased, 1.0)
@@ -117,6 +117,11 @@ impl Minimized {
             pinch,
             slide,
             funnel,
+            mouth: match self.effect {
+                MinimizeEffect::Suck => 0.0,
+                _ => 1.0,
+            },
+            edge: nearest_edge(slot, output),
             program: program.clone(),
         }))
     }
@@ -127,6 +132,20 @@ fn genie(travelled: f32) -> (f32, f32, f32) {
     let pinch = ctdesign::smoothstep((travelled / share).min(1.0));
     let slide = ctdesign::ease_in_out(((travelled - share) / (1.0 - share)).clamp(0.0, 1.0));
     (pinch, slide, 0.0)
+}
+
+fn nearest_edge(slot: Rectangle<f64, Logical>, output: Rectangle<i32, Logical>) -> Orientation {
+    let output = output.to_f64();
+    let gap = output.loc + output.size.to_point() - slot.loc - slot.size.to_point();
+    [
+        (Orientation::Bottom, gap.y),
+        (Orientation::Left, slot.loc.x - output.loc.x),
+        (Orientation::Right, gap.x),
+    ]
+    .into_iter()
+    .min_by(|(_, a), (_, b)| a.total_cmp(b))
+    .unwrap()
+    .0
 }
 
 fn started(now: Duration, elapsed: Duration) -> Duration {
@@ -289,6 +308,21 @@ mod tests {
         let fit = fitted(slot, (1600.0, 1000.0).into());
         assert_eq!(fit.size, Size::from((60.0, 37.5)));
         assert_eq!(fit.loc, Point::from((100.0, 61.25)));
+    }
+
+    #[test]
+    fn a_slot_bends_toward_the_screen_edge_it_is_nearest_to() {
+        let output = Rectangle::new((1280, 0).into(), (1280, 800).into());
+        let slot = |x: f64, y: f64| Rectangle::new((x, y).into(), (48.0, 48.0).into());
+        assert_eq!(
+            nearest_edge(slot(1900.0, 748.0), output),
+            Orientation::Bottom
+        );
+        assert_eq!(nearest_edge(slot(1284.0, 400.0), output), Orientation::Left);
+        assert_eq!(
+            nearest_edge(slot(2500.0, 400.0), output),
+            Orientation::Right
+        );
     }
 
     #[test]
