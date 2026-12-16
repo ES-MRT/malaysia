@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 bk.workspace = true
+ctappearance.workspace = true
 ctdesign.workspace = true
 cursetools.workspace = true
 i18n-embed = { version = "0.16", features = ["fluent-system"] }

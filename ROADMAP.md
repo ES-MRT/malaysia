@@ -452,6 +452,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   accent (no `kdeglobals`). The GTK and Qt bridges are gone for good; the
   portal's `button-placement`, `button-layout`, `text-scaling-factor` and
   `gtk-theme` take their place.
+- Settings › Appearance has no Sidebar icon size (BarrierKit has no sidebar
+  icon sizes) and no Folder color outside Tinted (Fushi's folders follow no
+  system folder color). The Multicolor caption under the first swatch runs
+  past the row's left edge.
 - Liquid Glass's slider moves app glass and the Dock along macOS's clear,
   middle and tinted knots; menus, popovers, HUDs and tooltips move their veil
   toward the opaque one by the regular glass's fill, which is not measured on
@@ -977,6 +981,12 @@ scale, on a rotated output, or in the NixOS machine check.
   1.10); not with a Qt or KDE app, `wallpaper_accent` or a custom
   `accent_color`. The GNOME keys were read back nested with `busctl`, not yet
   with a GTK 3 or GTK 4 app.
+- Settings › Appearance: seen nested with every shell element: the scheme
+  cards, Liquid Glass at 0 and 1 (Dock and menus), the accent, text highlight
+  and icon style, and Dark Tint kept through Control Center's Dark Mode. The
+  automatic scheme flipped at 15:00 with no file change (the portal sent
+  `color-scheme` 1 and `Adwaita-dark`); the screen itself was behind the
+  nested idle lock. Not on DRM.
 - Search (step 90): the systemd user unit and its limits (the box has no
   systemd user session), the battery rule, a removable or Btrfs volume, a
   real Flatpak app (a bubblewrap root with `/.flatpak-info` was refused).

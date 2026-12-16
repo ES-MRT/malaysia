@@ -381,7 +381,8 @@ input turns it back on, and an app's idle inhibitor holds both off.
 `malaysia-settings` is Settings (`org.malaysia.Settings.desktop`, named System
 Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<pane>`
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
-`energy`, `accessibility`, `displays`, `menubar` or `notifications`. The local
+`energy`, `accessibility`, `appearance`, `displays`, `menubar` or
+`notifications`. The local
 account sits at the top. Each pane starts its service the first time it shows
 and follows its signals.
 
@@ -396,6 +397,13 @@ and follows its signals.
   for Color Tint, and Intensity). Vision › Motion holds Reduce motion and
   Prefer non-blinking cursor. Every control applies at once, and the pane
   follows the files when they change.
+- **Appearance,** in macOS 27's order: Light, Dark and Auto, the Liquid Glass
+  slider from clear to tinted, Color with Multicolor first, Color from
+  wallpaper, Text highlight color, the icon and widget style with its tone and
+  color, Tint window background with wallpaper color, Show scroll bars and
+  Click in the scroll bar to. A Malaysia section adds the window controls,
+  Dark Tint and how windows are tinted. Every control applies at once, and
+  the pane follows changes made elsewhere.
 - **Displays:** Resolution lists the scales the display supports as the size
   it looks like, from Larger Text to More Space, with the automatic one marked
   Default; Refresh Rate lists Variable when the display has adaptive sync and
