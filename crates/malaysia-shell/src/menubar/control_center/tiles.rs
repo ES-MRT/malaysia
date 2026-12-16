@@ -248,13 +248,13 @@ fn vpn(feeds: Feeds) -> Look {
         Some(vpn) => vpn.name.clone(),
         None => tr!("not-connected").to_owned(),
     };
-    let first = &nm.vpns[0];
-    let profile = first.profile.to_string();
-    let first_active = first.active.as_ref().map(|path| path.to_string());
+    let pressed = active.unwrap_or(&nm.vpns[0]);
+    let profile = pressed.profile.to_string();
+    let pressed_active = pressed.active.as_ref().map(|path| path.to_string());
     Look::toggle(glyph, active.is_some(), Some(value), move || {
-        let (profile, first_active) = (profile.clone(), first_active.clone());
+        let (profile, pressed_active) = (profile.clone(), pressed_active.clone());
         run(
-            move |bus| match first_active.as_deref() {
+            move |bus| match pressed_active.as_deref() {
                 Some(active) => nm::deactivate(bus, active),
                 None => nm::activate(bus, &profile).map(drop),
             },

@@ -348,9 +348,9 @@ pub fn clipboard(on_answer: impl FnMut(Event<PressEventData>) + Clone + 'static)
 
 fn size_label(bytes: u64) -> String {
     match bytes {
-        bytes if bytes >= 1 << 30 => format!("{:.1} GB", bytes as f64 / 1e9),
-        bytes if bytes >= 1 << 20 => format!("{:.1} MB", bytes as f64 / 1e6),
-        bytes if bytes >= 1 << 10 => format!("{:.0} KB", bytes as f64 / 1e3),
+        bytes if bytes >= 1_000_000_000 => format!("{:.1} GB", bytes as f64 / 1e9),
+        bytes if bytes >= 1_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
+        bytes if bytes >= 1_000 => format!("{:.0} KB", bytes as f64 / 1e3),
         bytes => tr!("bytes", count = bytes),
     }
 }
