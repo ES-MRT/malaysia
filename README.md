@@ -82,9 +82,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 
 ### Design decisions
 
-These decisions were made on 2026-11-25 and 2026-12-10. Only the process model,
-the menu bar's use of `zbus`, `cursetools` and the lock screen are built; the roadmap says when
-each part comes.
+These decisions were made on 2026-11-25 and 2026-12-10. Only the process
+model, the menu bar's use of `zbus`, `cursetools`, the lock screen and X11
+apps are built; the roadmap says when each part comes.
 
 | Part | Decision |
 |---|---|
@@ -169,7 +169,9 @@ To pick a DRM device, pass it: `cargo run -- /dev/dri/card0`.
 2. Rebuild the system, then choose Malaysia in the display manager's session
    menu and log in.
 
-The module adds the Malaysia session to the display manager, `foot` for the
+The module adds the Malaysia session to the display manager,
+`xwayland-satellite` for X11 apps, `NIXOS_OZONE_WL=1` so that Chromium and
+Electron apps run on Wayland, `foot` for the
 Dock, Haibara's D-Bus service and user unit, Malaysia's and GTK's portals,
 polkit, the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as the default sans font.
 `programs.malaysia.fushi.package` adds Fushi and
@@ -183,8 +185,8 @@ active), as `niri-session` does. It sets `XDG_CURRENT_DESKTOP`,
 `XDG_SESSION_DESKTOP` and `XDG_SESSION_TYPE`, and picks the Malaysia icon
 theme for GTK 4 through a `settings.ini` of its own in `XDG_CONFIG_DIRS`. It
 starts the compositor on DRM with `WAYLAND_DISPLAY` and `DISPLAY` unset, so it
-never nests by accident, hands its `WAYLAND_DISPLAY` to D-Bus activation and
-the systemd user manager, and starts `malaysia-session.target`, which brings
+never nests by accident, hands its `WAYLAND_DISPLAY` and `DISPLAY` to D-Bus
+activation and the systemd user manager, and starts `malaysia-session.target`, which brings
 up `graphical-session.target` and one `malaysia-shell@<component>.service` for
 the menu bar, the Dock, Haibara and the notifications; when
 `MALAYSIA_WALLPAPER` names a file it starts `malaysia-wallpaper@<path>.service`.
@@ -249,7 +251,8 @@ The session check boots NixOS with the module and GDM, which logs a user in
 to Malaysia. It checks that `malaysia-session` starts the compositor, the
 menu bar, the Dock, Haibara and the notifications with
 `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that `graphical-session.target`
-is active with the compositor's `WAYLAND_DISPLAY`, that a second
+is active with the compositor's `WAYLAND_DISPLAY`, that `DISPLAY` reaches
+the shell and an X11 client connects to it, that a second
 `malaysia-session` refuses to start, that a crashed Dock is restarted, that
 `loginctl lock-session` locks the screen and sets `LockedHint`, that a wrong
 password leaves it locked and the user's password unlocks it, that
@@ -373,6 +376,7 @@ one installed beside the compositor.
 | Variable | Effect |
 |---|---|
 | `WAYLAND_DISPLAY` | When set and no device is given, the compositor runs nested. |
+| `DISPLAY` | Set by the compositor for X11 apps: it claims the first free display (`/tmp/.X<n>-lock`), listens on `/tmp/.X11-unix/X<n>` and its abstract twin, and runs `xwayland-satellite :<n>` on those sockets, nested too; `malaysia-session` exports it. When `xwayland-satellite` is not in `PATH` there are no X11 apps. |
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
 | `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. When it is unset, `malaysia-session` takes localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |

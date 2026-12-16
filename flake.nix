@@ -105,6 +105,7 @@
             environment.systemPackages = [
               malaysia
               pkgs.foot
+              pkgs.xwayland-satellite
             ]
             ++ fushi
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
@@ -120,6 +121,7 @@
             };
             security.polkit.enable = true;
             security.pam.services.malaysia-lock = { };
+            environment.sessionVariables.NIXOS_OZONE_WL = "1";
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];
             fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];
@@ -543,6 +545,7 @@
                 linger = true;
                 password = "alice-lock-test";
               };
+              environment.systemPackages = [ pkgs.xdpyinfo ];
               services.displayManager = {
                 gdm.enable = true;
                 autoLogin = {
@@ -567,6 +570,10 @@
                   for component in ("dock", "haibara", "notifications", "menubar"):
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
+                  machine.succeed("grep -qz '^NIXOS_OZONE_WL=1$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
+                  x11_display = machine.succeed(user % "show-environment | sed -n 's/^DISPLAY=//p'").strip()
+                  machine.succeed(f"grep -qz '^DISPLAY={x11_display}$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
+                  machine.succeed(f"su - alice -c 'DISPLAY={x11_display} xdpyinfo' | grep -q 'X.Org Foundation'")
                   machine.screenshot("session")
                   machine.fail("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-session'")
                   session = machine.succeed("loginctl list-sessions --no-legend | awk '$3 == \"alice\" && $4 == \"seat0\" {print $1; exit}'").strip()
@@ -628,6 +635,7 @@
               foot
               mold
               rustfmt
+              xwayland-satellite
             ];
             inherit (self.packages.${system}.default) SKIA_BINARIES_URL;
             RUSTFLAGS = "-C link-arg=-fuse-ld=mold";

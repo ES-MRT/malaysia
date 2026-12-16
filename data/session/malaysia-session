@@ -13,7 +13,7 @@ export XDG_CONFIG_DIRS="$out/share/malaysia/config:${XDG_CONFIG_DIRS:-/etc/xdg}"
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 log="$XDG_RUNTIME_DIR/malaysia/session.log"
 [ ! -e "$log" ] || mv -f "$log" "$log.old"
-activation="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS"
+activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS"
 saved=$(systemctl --user show-environment | grep -E "^($(echo $activation | tr ' ' '|'))=" || true)
 restore_activation() {
     systemctl --user unset-environment $activation
@@ -32,6 +32,8 @@ while [ -z "$socket" ]; do
     socket=$(sed -n '/listening/s/.*\(wayland-[0-9]*\).*/\1/p' "$log")
 done
 export WAYLAND_DISPLAY="$socket"
+display=$(sed -n '/X11 display ready/s/.*\(:[0-9][0-9]*\).*/\1/p' "$log")
+[ -z "$display" ] || export DISPLAY="$display"
 dbus-update-activation-environment --systemd $activation
 systemctl --user start malaysia-session.target
 if [ -f "${MALAYSIA_WALLPAPER:-}" ]; then

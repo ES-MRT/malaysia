@@ -10,6 +10,7 @@ mod input;
 mod layers;
 mod lock;
 mod logind;
+mod xwayland;
 mod localize {
     ctappearance::localize!();
 }
@@ -158,6 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.loop_signal.stop();
     })?;
 
+    let _xwayland = xwayland::start(&socket_name);
     tracing::info!(socket = %socket_name.to_string_lossy(), "listening");
 
     let mut seat_state = SeatState::new();

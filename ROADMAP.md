@@ -88,6 +88,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Desktop, where mutter counts only visible ones. Display sleep turns off the
   KMS output and is checked only on the virtual GPU of the session check, not
   on a real panel.
+- `xwayland-satellite` runs from the start, not on the first X11 client as
+  niri starts it, and is started again when it ends unless it lived less
+  than 5 seconds. X11 apps are checked only with `xeyes` nested and
+  `xdpyinfo` in the session check.
 - The built-in panel is preferred and only one display is driven: an
   external monitor stays dark beside a laptop panel, even with the lid closed.
 - The scale follows mutter's rule (the closest scale that divides the mode to
