@@ -186,6 +186,7 @@ impl App for Bar {
         let kept = kept_titles(&names, &title_widths.read(), &room.read());
         let opened = use_state(|| None);
         let summoned = use_state(|| None);
+        let pointer = use_state(Default::default);
         {
             let current_menus = current_menus.clone();
             use_hook(move || {
@@ -234,6 +235,7 @@ impl App for Bar {
                         opened,
                         summoned,
                         query,
+                        pointer,
                         ink,
                         pill,
                     })
@@ -262,6 +264,7 @@ impl App for Bar {
                 opened,
                 summoned,
                 query,
+                pointer,
                 ink,
                 pill,
             })

@@ -23,6 +23,12 @@ pub(super) enum Heading {
     Text(String, Font),
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct Pointer {
+    at: Option<(f64, f64)>,
+    resting: Option<(f64, f64)>,
+}
+
 #[derive(PartialEq)]
 pub(super) struct Title {
     pub(super) heading: Heading,
@@ -35,6 +41,7 @@ pub(super) struct Title {
     pub(super) opened: Opened,
     pub(super) summoned: State<Option<usize>>,
     pub(super) query: State<String>,
+    pub(super) pointer: State<Pointer>,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
 }
@@ -90,7 +97,11 @@ impl Component for Title {
                 }
             }
         };
-        let enter = move |_| {
+        let mut pointer = self.pointer;
+        let enter = move |event: Event<PointerEventData>| {
+            if pointer.peek().resting == Some(event.global_location().to_tuple()) {
+                return;
+            }
             let other_open = opened
                 .peek()
                 .as_ref()
@@ -106,6 +117,14 @@ impl Component for Title {
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_press(press)
             .on_pointer_enter(enter)
+            .on_pointer_move(move |event: Event<PointerEventData>| {
+                let at = Some(event.global_location().to_tuple());
+                let resting = pointer
+                    .peek()
+                    .resting
+                    .filter(|_| pointer.peek().resting == at);
+                pointer.set(Pointer { at, resting });
+            })
             .maybe_child(pill)
             .child(
                 rect()
@@ -124,6 +143,7 @@ fn opener(title: &Title) -> Opener {
         title.on_will_open.clone(),
     );
     let (index, count, summoned, query) = (title.index, title.count, title.summoned, title.query);
+    let pointer = title.pointer;
     let menu_id = title.menu_id.clone();
     Callback::new(move |(mut area, dismissed): (Area, Dismissed)| {
         if items.call(()).is_empty() {
@@ -139,6 +159,9 @@ fn opener(title: &Title) -> Opener {
             items: Rc::new(move || items.call(())),
             will_open: Rc::new(move |id: &str| on_will_open.call(id.to_owned())),
             step: Rc::new(move |step: i8| {
+                let mut pointer = pointer;
+                let at = pointer.peek().at;
+                pointer.set(Pointer { at, resting: at });
                 let mut summoned = summoned;
                 let next = (index as isize + isize::from(step)).rem_euclid(count as isize);
                 summoned.set(Some(next as usize));
