@@ -227,9 +227,35 @@ impl State {
     }
 
     pub fn work_area(&self) -> Option<Rectangle<i32, Logical>> {
-        let output = self.output_geometry()?;
-        let zone = layer_map_for_output(&self.output).non_exclusive_zone();
-        Some(Rectangle::new(output.loc + zone.loc, zone.size))
+        self.work_area_of(&self.output)
+    }
+
+    pub fn work_area_of(&self, output: &Output) -> Option<Rectangle<i32, Logical>> {
+        let screen = self.desktops[self.current_desktop].output_geometry(output)?;
+        let zone = layer_map_for_output(output).non_exclusive_zone();
+        Some(Rectangle::new(screen.loc + zone.loc, zone.size))
+    }
+
+    pub fn active_output(&self) -> Output {
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        let focused = focus.and_then(|surface| match self.window_for_surface(&surface) {
+            Some(window) => Some(self.window_output(window)),
+            None => self.layer_output(&surface),
+        });
+        focused.unwrap_or_else(|| {
+            let pointer = self.seat.get_pointer().unwrap().current_location();
+            self.output_at(pointer).unwrap_or(&self.output).clone()
+        })
+    }
+
+    pub fn window_output(&self, window: &Window) -> Output {
+        let frame = self.desktops[self.current_desktop].element_geometry(window);
+        frame
+            .and_then(|frame| {
+                self.output_at(frame.loc.to_f64() + frame.size.to_f64().downscale(2.0))
+            })
+            .unwrap_or(&self.output)
+            .clone()
     }
 
     pub fn switch_desktop(&mut self, direction: Direction, time: InputTime) {

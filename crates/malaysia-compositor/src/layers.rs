@@ -31,6 +31,8 @@ struct Shell(&'static str);
 
 pub struct Placed;
 
+struct Summoned(Cell<bool>);
+
 type Placement = (
     Size<i32, Logical>,
     Anchor,
@@ -498,18 +500,52 @@ impl State {
     }
 
     pub fn exclusive_layer(&self) -> Option<WlSurface> {
-        let layers = layer_map_for_output(&self.output);
-        [Layer::Overlay, Layer::Top]
-            .into_iter()
-            .flat_map(|layer| layers.layers_on(layer).rev())
-            .find(|layer| {
-                layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
-            })
-            .map(|layer| layer.wl_surface().clone())
+        self.outputs().find_map(|output| {
+            let layers = layer_map_for_output(output);
+            [Layer::Overlay, Layer::Top]
+                .into_iter()
+                .flat_map(|layer| layers.layers_on(layer).rev())
+                .find(|layer| {
+                    layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
+                })
+                .map(|layer| layer.wl_surface().clone())
+        })
+    }
+
+    fn summon_to_active_display(&mut self, root: &WlSurface) {
+        let Some(from) = self.layer_output(root) else {
+            return;
+        };
+        let Some(layer) = layer_map_for_output(&from)
+            .layer_for_surface(root, WindowSurfaceType::TOPLEVEL)
+            .cloned()
+        else {
+            return;
+        };
+        let summoned =
+            layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive;
+        let was_summoned = layer
+            .user_data()
+            .get_or_insert(|| Summoned(Cell::new(false)))
+            .0
+            .replace(summoned);
+        if !summoned || was_summoned || layer.user_data().get::<Placed>().is_none() {
+            return;
+        }
+        let to = self.active_output();
+        if to == from {
+            return;
+        }
+        layer_map_for_output(&from).unmap_layer(&layer);
+        let mapped = layer_map_for_output(&to).map_layer(&layer);
+        if let Err(error) = mapped {
+            tracing::warn!(%error, "layer not moved to the active display");
+        }
     }
 
     pub fn desktop_layer(&self) -> Option<WlSurface> {
-        layer_map_for_output(&self.output)
+        let pointer = self.seat.get_pointer().unwrap().current_location();
+        layer_map_for_output(self.output_at(pointer).unwrap_or(&self.output))
             .layers_on(Layer::Bottom)
             .filter(|_| self.is_desktop(self.current_desktop))
             .find(|layer| layer.can_receive_keyboard_focus())
@@ -522,6 +558,7 @@ impl State {
     }
 
     pub fn commit_layer(&mut self, root: &WlSurface) {
+        self.summon_to_active_display(root);
         let Some(output) = self.layer_output(root) else {
             return;
         };

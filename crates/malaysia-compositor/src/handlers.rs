@@ -244,7 +244,9 @@ impl XdgShellHandler for State {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        let bounds = self.work_area().map(|area| area.size);
+        let bounds = self
+            .work_area_of(&self.active_output())
+            .map(|area| area.size);
         surface.with_pending_state(|state| state.bounds = bounds);
         let window = Window::new(surface);
         self.desktops[self.current_desktop].map_element(window, (0, 0), false);
@@ -567,15 +569,10 @@ impl State {
                 .desktops
                 .iter()
                 .find_map(|desktop| desktop.element_geometry(window))?;
-            let centre =
-                window_geometry.loc.to_f64() + window_geometry.size.to_f64().downscale(2.0);
-            let bounds = match self
-                .output_at(centre)
-                .filter(|output| **output != self.output)
-            {
-                Some(output) => output_geometry(output),
-                None if is_full_screen(window) => self.output_geometry()?,
-                None => self.work_area()?,
+            let output = self.window_output(window);
+            let bounds = match is_full_screen(window) {
+                true => output_geometry(&output),
+                false => self.work_area_of(&output)?,
             };
             return Some((bounds, window_geometry.loc + Point::from((0, window.bar()))));
         }

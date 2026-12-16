@@ -155,7 +155,7 @@ pub fn send_if_all_acked(toplevel: &ToplevelSurface) {
 }
 
 fn room_above(data: &State, window: &Window) -> Option<i32> {
-    let top = data.work_area()?.loc.y;
+    let top = data.work_area_of(&data.window_output(window))?.loc.y;
     let location = data.desktops[data.current_desktop].element_location(window)?;
     Some(location.y + window.client_geometry().size.h - top)
 }
@@ -185,7 +185,7 @@ impl PointerGrab<State> for WindowGrab {
                 let mut location = (initial_location.to_f64()
                     + (event.location - self.start_data.location))
                     .to_i32_round::<i32>();
-                if let Some(area) = data.work_area() {
+                if let Some(area) = data.work_area_of(&data.active_output()) {
                     location.y = location.y.max(area.loc.y);
                 }
                 data.desktops[data.current_desktop].relocate_element(&self.window, location);

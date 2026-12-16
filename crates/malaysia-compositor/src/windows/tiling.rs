@@ -217,7 +217,7 @@ impl State {
     }
 
     fn tile_window(&mut self, window: &Window, frame: Rectangle<i32, Logical>, tile: Tile) {
-        let Some(free) = self.work_area() else {
+        let Some(free) = self.work_area_of(&self.window_output(window)) else {
             return;
         };
         let target = tile_frame(free, frame, tile, fixed_width(window));
@@ -253,11 +253,13 @@ impl State {
     }
 
     pub fn toggle_window_fill(&mut self, window: &Window, frame: Rectangle<i32, Logical>) {
-        let filled = self.work_area().is_some_and(|free| {
-            let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
-            saved.is_some_and(|(_, tile)| tile == Tile::Fill)
-                && filled_frame(free, frame, fixed_width(window)).loc == frame.loc
-        });
+        let filled = self
+            .work_area_of(&self.window_output(window))
+            .is_some_and(|free| {
+                let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
+                saved.is_some_and(|(_, tile)| tile == Tile::Fill)
+                    && filled_frame(free, frame, fixed_width(window)).loc == frame.loc
+            });
         if filled {
             self.restore_window(window);
         } else {

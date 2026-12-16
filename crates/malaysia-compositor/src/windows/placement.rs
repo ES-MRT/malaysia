@@ -63,30 +63,37 @@ impl State {
             return;
         }
         self.keep_out_of_full_screen(window);
-        let Some(free) = self.work_area() else {
-            return;
-        };
         let Some(index) = self.entry_holding(window) else {
             return;
         };
-        let desktop = &mut self.desktops[index];
-        if centered_on_display(window.panel()) {
-            desktop.relocate_element(window, location(free, size, None, None));
-            return;
-        }
+        let centered = centered_on_display(window.panel());
+        let desktop = &self.desktops[index];
         let parent = window.toplevel().unwrap().parent().and_then(|parent| {
             desktop
                 .elements()
                 .find(|other| placed(other) && *other.toplevel().unwrap().wl_surface() == parent)
-                .and_then(|other| desktop.element_geometry(other))
         });
+        let parent = parent.filter(|_| !centered);
+        let display =
+            parent.map_or_else(|| self.active_output(), |parent| self.window_output(parent));
         let app_id = app_id_of(window);
-        let previous = desktop
-            .elements()
-            .rev()
-            .find(|other| *other != window && placed(other) && app_id_of(other) == app_id)
-            .and_then(|other| desktop.element_location(other));
-        desktop.relocate_element(window, location(free, size, parent, previous));
+        let previous = desktop.elements().rev().find(|other| {
+            *other != window
+                && placed(other)
+                && app_id_of(other) == app_id
+                && self.window_output(other) == display
+        });
+        let previous = previous.filter(|_| !centered);
+        let Some(free) = self.work_area_of(&display) else {
+            return;
+        };
+        let at = location(
+            free,
+            size,
+            parent.and_then(|parent| desktop.element_geometry(parent)),
+            previous.and_then(|previous| desktop.element_location(previous)),
+        );
+        self.desktops[index].relocate_element(window, at);
     }
 }
 

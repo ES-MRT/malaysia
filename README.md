@@ -477,7 +477,12 @@ follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. Every
 display has its own menu bar, which slides down from above the top edge
 when the display lights. Expansion opens on every display at once, each
-showing its own windows, with the Spaces bar on the main display. Full
+showing its own windows, with the Spaces bar on the main display. The active display is the one with the
+keyboard focus, or else the pointer, as macOS's active menu bar: new
+windows open on it, centred or cascaded from the app's last window there, a
+dialog opens over its parent, and Haibara and the other shell panels that
+asked for no display open on it. Tiling and popups keep to the work area of
+their own window's display. Full
 screen stays on the main display; the Dock starts
 there and moves to another display when the pointer pushes against its
 edge. The

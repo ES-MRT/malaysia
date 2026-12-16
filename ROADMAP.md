@@ -37,8 +37,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the screen capture portal.
 4. On the real second monitor: the menu bar on every display, Expansion on
-   every display and the Dock and menu bar sliding in, seen so far only
-   nested.
+   every display, the Dock and menu bar sliding in, the active display and
+   the Dock's frame rate after a move, seen so far only nested.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
@@ -79,9 +79,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Spaces bar shows only on the main display and dragging a window from one
   display to another in Expansion is not tried. The Dock and the menu bar
   slide in with the full-screen menu bar's spring, not the Dock's own hiding
-  time. Tiling,
-  maximizing, popup placement within the menu bar's work area, new windows
-  and screenshots use the main display only. The Dock moves after the
+  time. Full
+  screen and screenshots use the main display only. The Dock moves after the
   full-screen menu bar's reveal delay, not a pace measured on macOS; a
   window minimized from another display flies only
   on the Dock's display. A shell surface that asked for no display moves to
