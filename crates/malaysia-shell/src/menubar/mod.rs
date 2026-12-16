@@ -56,6 +56,7 @@ use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
 pub use focus::{GtkAddress, MenuAddress};
+use gtk::GTK_ACTION;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
@@ -150,9 +151,14 @@ impl App for Bar {
                 }
             })
         };
+        let gtk = self.followed.gtk;
         let choose = Callback::new(move |id: String| {
             if let Ok(id) = id.parse() {
                 let _ = requests.unbounded_send(Request::Click(shown.address.clone(), id));
+            } else if let Some(index) = id.strip_prefix(GTK_ACTION).and_then(|i| i.parse().ok()) {
+                let token = Box::pin(bk::portal::activation_token(&gtk.peek().bus_name));
+                let _ =
+                    requests.unbounded_send(Request::Activate(shown.address.clone(), index, token));
             } else if let Some(app) = id.strip_prefix(ABOUT_APP) {
                 open_shell(&["about-app", app]);
             } else if let Some((arrange, layout)) = arrange.as_ref().zip(window::arrangement(&id)) {

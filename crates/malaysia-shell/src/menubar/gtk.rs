@@ -10,13 +10,14 @@ use zbus::message::Type;
 use zbus::zvariant::{DynamicType, OwnedValue, Signature};
 use zbus::{MatchRule, Message, MessageStream};
 
-use super::bus::{DEBOUNCE, Wake, within};
+use super::bus::{DEBOUNCE, Token, Wake, within};
 use super::focus::GtkAddress;
 use super::items::{AppMenu, without_mnemonic};
 
 const MENUS: &str = "org.gtk.Menus";
 const ACTIONS: &str = "org.gtk.Actions";
 const START_ROUNDS: usize = 16;
+pub const GTK_ACTION: &str = "gtk:";
 
 type Attributes = HashMap<String, OwnedValue>;
 type Description = (bool, Signature, Vec<OwnedValue>);
@@ -99,6 +100,10 @@ fn link(value: &OwnedValue) -> Option<(u32, u32)> {
 
 fn text(attributes: &Attributes, key: &str) -> Option<String> {
     String::try_from(attributes.get(key)?.try_clone().ok()?).ok()
+}
+
+fn owned_text(text: &str) -> OwnedValue {
+    OwnedValue::from(zbus::zvariant::Str::from(text.to_owned()))
 }
 
 fn label(attributes: &Attributes) -> String {
@@ -224,11 +229,8 @@ impl Session {
         true
     }
 
-    async fn activate(&self, id: i32) {
-        let Some((name, target)) = usize::try_from(id - 1)
-            .ok()
-            .and_then(|index| self.targets.get(index))
-        else {
+    async fn activate(&self, index: usize, token: Token) {
+        let Some((name, target)) = self.targets.get(index) else {
             return;
         };
         let Some((prefix, action)) = name.split_once('.') else {
@@ -244,7 +246,13 @@ impl Session {
             .iter()
             .filter_map(|target| target.try_clone().ok())
             .collect();
-        let platform_data: HashMap<String, OwnedValue> = HashMap::new();
+        let platform_data: HashMap<&str, OwnedValue> = token
+            .await
+            .into_iter()
+            .flat_map(|token| {
+                ["activation-token", "desktop-startup-id"].map(|key| (key, owned_text(&token)))
+            })
+            .collect();
         let activated: zbus::Result<()> = self
             .call(
                 path,
@@ -279,8 +287,8 @@ impl Session {
     async fn handle(&mut self, event: Event) -> bool {
         match event {
             Event::Signal(message) => self.changed(&message).await,
-            Event::Wake(Wake::Click(id)) => {
-                self.activate(id).await;
+            Event::Wake(Wake::Activate(index, token)) => {
+                self.activate(index, token).await;
                 false
             }
             Event::Wake(_) => false,
@@ -353,8 +361,9 @@ impl Builder<'_> {
             }
             (None, _) => CheckState::None,
         };
+        let id = format!("{GTK_ACTION}{}", self.targets.len());
         self.targets.push((name.unwrap_or_default(), target));
-        let item = MenuItem::action(self.targets.len().to_string(), label(attributes))
+        let item = MenuItem::action(id, label(attributes))
             .with_enabled(enabled)
             .with_check(check);
         Some(match text(attributes, "accel") {
@@ -519,11 +528,11 @@ mod tests {
         assert_eq!(
             titles[0].items,
             [
-                MenuItem::action("1", "Dark")
+                MenuItem::action("gtk:0", "Dark")
                     .with_check(CheckState::Checkbox(true))
                     .with_shortcut("Primary+Shift+d"),
                 MenuItem::Separator,
-                MenuItem::action("2", "Red").with_check(CheckState::Radio(true)),
+                MenuItem::action("gtk:1", "Red").with_check(CheckState::Radio(true)),
             ]
         );
         assert_eq!(builder.targets[1].0, "win.color");

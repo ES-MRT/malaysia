@@ -1,6 +1,6 @@
 use std::cell::Cell;
 use std::future::Future;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -40,8 +40,11 @@ pub enum Request {
     Follow(MenuAddress, GtkAddress, u32, u64),
     Open(MenuAddress, i32),
     Click(MenuAddress, i32),
+    Activate(MenuAddress, usize, Token),
     Registered,
 }
+
+pub type Token = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
 
 struct Following {
     address: MenuAddress,
@@ -56,7 +59,7 @@ struct Following {
 pub enum Wake {
     Changed(Option<u32>),
     Open(i32),
-    Click(i32),
+    Activate(usize, Token),
 }
 
 pub fn use_app_menus(
@@ -193,6 +196,13 @@ async fn run(
                     let _ = current.wake.unbounded_send(Wake::Open(id));
                 }
             }
+            Request::Activate(address, index, token) => {
+                if let Some(current) = &following
+                    && current.address.or_fushi() == address
+                {
+                    let _ = current.wake.unbounded_send(Wake::Activate(index, token));
+                }
+            }
             Request::Click(address, id) => {
                 let Some(current) = following
                     .as_ref()
@@ -200,10 +210,6 @@ async fn run(
                 else {
                     continue;
                 };
-                if !current.gtk.bus_name.is_empty() {
-                    let _ = current.wake.unbounded_send(Wake::Click(id));
-                    continue;
-                }
                 let served = current.served.clone();
                 let connection = connection.clone();
                 connection
@@ -324,7 +330,7 @@ async fn wake_is_stale(menu: &zbus::Proxy<'_>, wake: Wake, revision: u32) -> boo
         Wake::Changed(Some(sent)) => sent > revision,
         Wake::Changed(None) => true,
         Wake::Open(id) => about_to_show(menu, id).await,
-        Wake::Click(_) => false,
+        Wake::Activate(..) => false,
     }
 }
 

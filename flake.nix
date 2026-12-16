@@ -4,14 +4,26 @@
     url = "github:HBlanqueto/barrierkit/fbe4459b2bc27502e85d35725936f077686430ce";
     inputs.nixpkgs.follows = "nixpkgs";
   };
+  inputs.libadwaita = {
+    url = "github:HBlanqueto/libadwaita/eda66375c0c6f733e90c8a1e2d9237aa96131a56";
+    flake = false;
+  };
 
   outputs =
-    { self, nixpkgs, barrierkit, ... }:
+    { self, nixpkgs, barrierkit, libadwaita, ... }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [
         "aarch64-linux"
         "x86_64-linux"
       ];
+      libadwaitaFork =
+        pkgs:
+        pkgs.libadwaita.overrideAttrs (old: {
+          src = libadwaita;
+          nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.wayland-scanner ];
+          buildInputs = old.buildInputs ++ [ pkgs.wayland ];
+          doCheck = false;
+        });
     in
     {
       packages = forAllSystems (
@@ -20,6 +32,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
         in
         {
+          libadwaita = libadwaitaFork pkgs;
           default = pkgs.rustPlatform.buildRustPackage {
             pname = "malaysia-compositor";
             version = "0.1.0";
@@ -119,6 +132,12 @@
               ];
               configPackages = [ malaysia ];
             };
+            system.replaceDependencies.replacements = [
+              {
+                oldDependency = pkgs.libadwaita;
+                newDependency = libadwaitaFork pkgs;
+              }
+            ];
             security.polkit.enable = true;
             security.pam.services.malaysia-lock = { };
             environment.sessionVariables.NIXOS_OZONE_WL = "1";

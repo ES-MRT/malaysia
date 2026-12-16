@@ -114,7 +114,8 @@ menu included, and the pointer moved along the bar with a menu open opens the
 title or status item under it. A GTK app's menus come from its `org.gtk.Menus`
 and `org.gtk.Actions` through `gtk_shell1`: its `app.`, `win.` and `unity.`
 actions, sections as separators, checks and radios from the actions' states,
-accelerators as shortcuts, and a click activates the action; an item hidden
+accelerators as shortcuts, and a click activates the action with an
+xdg-activation token; an item hidden
 when its action is missing or disabled, or on a macOS menu bar, stays hidden.
 The first menu, in bold, is named after the
 app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
@@ -512,7 +513,11 @@ The module adds the Malaysia session, `xwayland-satellite`,
 `NIXOS_OZONE_WL=1` so that Chromium and Electron apps run on Wayland, `foot`,
 `haibarad`'s D-Bus service and user unit, Malaysia's and GTK's portals,
 polkit, the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as
-the default sans font. `programs.malaysia.fushi.package` adds Fushi and
+the default sans font. Through `system.replaceDependencies` it swaps the
+system's libadwaita for the fork at
+[`github.com/HBlanqueto/libadwaita`](https://github.com/HBlanqueto/libadwaita),
+built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
+bar without rebuilding the apps. `programs.malaysia.fushi.package` adds Fushi and
 `programs.malaysia.iconTheme.package` the Malaysia icon theme. To show a
 wallpaper, set `environment.sessionVariables.MALAYSIA_WALLPAPER` to a picture
 or video.

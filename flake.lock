@@ -37,6 +37,23 @@
         "type": "github"
       }
     },
+    "libadwaita": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797437103,
+        "narHash": "sha256-8J0OTKa7+M0MknbzS3T/b9oK0UjoUJTlYkjG/7Ake1c=",
+        "owner": "HBlanqueto",
+        "repo": "libadwaita",
+        "rev": "eda66375c0c6f733e90c8a1e2d9237aa96131a56",
+        "type": "github"
+      },
+      "original": {
+        "owner": "HBlanqueto",
+        "repo": "libadwaita",
+        "rev": "eda66375c0c6f733e90c8a1e2d9237aa96131a56",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795234589,
@@ -56,6 +73,7 @@
     "root": {
       "inputs": {
         "barrierkit": "barrierkit",
+        "libadwaita": "libadwaita",
         "nixpkgs": "nixpkgs"
       }
     }
