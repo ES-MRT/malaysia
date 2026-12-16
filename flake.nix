@@ -24,6 +24,29 @@
           buildInputs = old.buildInputs ++ [ pkgs.wayland ];
           doCheck = false;
         });
+      appmenuGtkModule =
+        pkgs:
+        pkgs.stdenv.mkDerivation {
+          pname = "appmenu-gtk-module";
+          inherit (pkgs.appmenu-glib-translator) version src;
+          sourceRoot = "source/subprojects/appmenu-gtk-module";
+          patches = [ ./nix/appmenu-gtk-module-wayland-realize.patch ];
+          postPatch = ''
+            substituteInPlace src/gtk-3.0/meson.build \
+              --replace-fail "gtk3.get_variable(pkgconfig:'libdir')" "get_option('prefix'), get_option('libdir')"
+          '';
+          nativeBuildInputs = with pkgs; [
+            glib
+            meson
+            ninja
+            pkg-config
+          ];
+          buildInputs = [ pkgs.gtk3 ];
+          mesonFlags = [ "-Dgtk=3" ];
+          postFixup = ''
+            glib-compile-schemas $out/share/gsettings-schemas/$name/glib-2.0/schemas
+          '';
+        };
     in
     {
       packages = forAllSystems (
@@ -33,6 +56,7 @@
         in
         {
           libadwaita = libadwaitaFork pkgs;
+          appmenu-gtk-module = appmenuGtkModule pkgs;
           default = pkgs.rustPlatform.buildRustPackage {
             pname = "malaysia-compositor";
             version = "0.1.0";
@@ -103,6 +127,7 @@
           cfg = config.programs.malaysia;
           malaysia = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
           fushi = lib.optional (cfg.fushi.package != null) cfg.fushi.package;
+          appmenu = appmenuGtkModule pkgs;
           optionalPackage = lib.mkOption {
             type = lib.types.nullOr lib.types.package;
             default = null;
@@ -120,6 +145,7 @@
               malaysia
               pkgs.foot
               pkgs.xwayland-satellite
+              appmenu
             ]
             ++ fushi
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
@@ -141,7 +167,11 @@
             ];
             security.polkit.enable = true;
             security.pam.services.malaysia-lock = { };
-            environment.sessionVariables.NIXOS_OZONE_WL = "1";
+            environment.sessionVariables = {
+              NIXOS_OZONE_WL = "1";
+              GTK_MODULES = [ "appmenu-gtk-module" ];
+              XDG_DATA_DIRS = [ (pkgs.glib.getSchemaDataDirPath appmenu) ];
+            };
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];
             fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];

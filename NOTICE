@@ -1,3 +1,12 @@
+appmenu-gtk-module
+LGPL-3.0-or-later
+
+The file `nix/appmenu-gtk-module-wayland-realize.patch` changes
+`subprojects/appmenu-gtk-module/src/hijack.c` of vala-panel-appmenu
+(https://gitlab.com/vala-panel-project/vala-panel-appmenu, tag 25.04) and
+quotes its lines.
+
+
 GTK Shell protocol
 LGPL-2.1-or-later
 

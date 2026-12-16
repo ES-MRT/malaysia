@@ -314,7 +314,9 @@ impl Session {
             open: Vec::new(),
         };
         let mut app_items = builder.items(&self.exports[0], (0, 0));
-        let titles = builder.titles(&self.exports[1], (0, 0));
+        let mut titles = builder.titles(&self.exports[1], (0, 0));
+        let mut seen = BTreeSet::new();
+        titles.retain(|menu| seen.insert(menu.title.clone()));
         app_items.append(&mut builder.app);
         self.targets = builder.targets;
         let app = (!app_items.is_empty()).then(|| AppMenu {

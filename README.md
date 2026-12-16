@@ -120,7 +120,10 @@ actions, sections as separators, checks and radios from the actions' states,
 accelerators as shortcuts, and a click activates the action with an
 xdg-activation token; an item hidden
 when its action is missing or disabled, or on a macOS menu bar, stays hidden.
-A libadwaita app's ☰ menu, which the fork publishes, is split as on a Mac:
+When an app's menubar holds two menus with one title, as when
+`appmenu-gtk-module` adds a window's `GtkMenuBar` built from the app's own
+model, the bar keeps the first. A libadwaita app's ☰ menu, which the fork
+publishes, is split as on a Mac:
 About, Preferences and Quit go to the app-name menu, help and keyboard
 shortcuts to Help, full screen is left to the window, and the rest becomes File
 when it opens or saves, else Options; widgets inside it, such as Text Editor's
@@ -525,7 +528,11 @@ the default sans font. Through `system.replaceDependencies` it swaps the
 system's libadwaita for the fork at
 [`github.com/HBlanqueto/libadwaita`](https://github.com/HBlanqueto/libadwaita),
 built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
-bar without rebuilding the apps. `programs.malaysia.fushi.package` adds Fushi and
+bar without rebuilding the apps. It also loads `appmenu-gtk-module`
+(`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
+its settings schema on `XDG_DATA_DIRS`, so a GTK 3 window's `GtkMenuBar` reaches
+the menu bar too; the patch in `nix/` makes it hand its menus to `gtk_shell1`
+after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi and
 `programs.malaysia.iconTheme.package` the Malaysia icon theme. To show a
 wallpaper, set `environment.sessionVariables.MALAYSIA_WALLPAPER` to a picture
 or video.
