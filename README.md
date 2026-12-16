@@ -388,7 +388,9 @@ follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. The menu
 bar, the Dock, Expansion and full screen stay on the main display. The
 wallpaper and Fushi's desktop show on each display. A display plugged in
-while Malaysia runs lights up at the right end. When one is unplugged, the
+while Malaysia runs lights up at the right end, on any connector (HDMI,
+DisplayPort, USB-C, DVI, VGA or MST). One that finds no free CRTC is logged
+and lit once another display frees one. When one is unplugged, the
 windows on it move to the main display, keeping their relative place, as
 mutter moves them.
 

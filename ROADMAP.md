@@ -57,9 +57,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Session, hardware and output
 
 - Displays are probed again on each udev change of the GPU and when the
-  session resumes, but a display that fails to light is not tried again until
-  it is plugged in again, and a changed mode list on a connected display is
-  ignored. Unplugging the last display leaves the compositor retrying to draw
+  session resumes; a display left unlit (no modes yet, no free CRTC, or a
+  failed light) is tried again on each probe, but a changed mode list on a lit
+  display is ignored. Unplugging the last display leaves the compositor retrying to draw
   on every refresh. A closed lid does not turn the built-in panel off. Only
   one GPU is driven. The lock screen covers only the main display,
   and the others show the plain background while locked.

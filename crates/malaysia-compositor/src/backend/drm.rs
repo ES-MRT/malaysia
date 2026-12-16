@@ -203,31 +203,48 @@ impl Drm {
     ) -> Result<(Vec<Output>, Vec<Output>), Box<dyn Error>> {
         let (mut added, mut removed) = (Vec::new(), Vec::new());
         for event in self.scanner.scan_connectors(&self.device)? {
-            match event {
-                DrmScanEvent::Disconnected {
-                    crtc: Some(crtc), ..
-                } => {
-                    if let Some(index) = self
-                        .monitors
-                        .iter()
-                        .position(|monitor| monitor.crtc == crtc)
-                    {
-                        removed.push(self.monitors.remove(index).output);
-                    }
+            if let DrmScanEvent::Disconnected {
+                crtc: Some(crtc), ..
+            } = event
+                && let Some(index) = self
+                    .monitors
+                    .iter()
+                    .position(|monitor| monitor.crtc == crtc)
+            {
+                removed.push(self.monitors.remove(index).output);
+            }
+        }
+        let unlit = self
+            .scanner
+            .connectors()
+            .values()
+            .filter(|connector| {
+                connector.state() == connector::State::Connected && !connector.modes().is_empty()
+            })
+            .map(|connector| {
+                (
+                    connector.clone(),
+                    self.scanner.crtc_for_connector(&connector.handle()),
+                )
+            })
+            .filter(|(_, crtc)| {
+                !self
+                    .monitors
+                    .iter()
+                    .any(|monitor| Some(monitor.crtc) == *crtc)
+            })
+            .collect::<Vec<_>>();
+        for (connector, crtc) in unlit {
+            let Some(crtc) = crtc else {
+                tracing::warn!(display = %display_name(&connector), "display not lit: no free CRTC");
+                continue;
+            };
+            match self.light(&connector, crtc, display_handle) {
+                Ok(monitor) => {
+                    added.push(monitor.output.clone());
+                    self.monitors.push(monitor);
                 }
-                DrmScanEvent::Connected {
-                    connector,
-                    crtc: Some(crtc),
-                } if !connector.modes().is_empty() => {
-                    match self.light(&connector, crtc, display_handle) {
-                        Ok(monitor) => {
-                            added.push(monitor.output.clone());
-                            self.monitors.push(monitor);
-                        }
-                        Err(error) => tracing::warn!(%error, ?crtc, "display not lit"),
-                    }
-                }
-                event => tracing::info!(?event, "display change ignored"),
+                Err(error) => tracing::warn!(%error, ?crtc, "display not lit"),
             }
         }
         self.monitors
@@ -269,11 +286,7 @@ impl Drm {
             "native mode"
         );
         let output = Output::new(
-            format!(
-                "{}-{}",
-                connector.interface().as_str(),
-                connector.interface_id()
-            ),
+            display_name(connector),
             PhysicalProperties {
                 size: (width_mm as i32, height_mm as i32).into(),
                 subpixel: connector.subpixel().into(),
@@ -604,6 +617,14 @@ fn configure_touchpad(device: &mut InputDevice, trackpad: &Trackpad) {
         ?click,
         "touchpad configured"
     );
+}
+
+fn display_name(connector: &connector::Info) -> String {
+    format!(
+        "{}-{}",
+        connector.interface().as_str(),
+        connector.interface_id()
+    )
 }
 
 fn rescan(state: &mut State) {
