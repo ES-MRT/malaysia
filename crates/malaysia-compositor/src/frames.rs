@@ -29,6 +29,7 @@ const DISPATCH_MARGIN: Duration = Duration::from_millis(1);
 const DOUBLE_BUFFERING_SHARE: f64 = 0.95;
 const FRAMES_BEFORE_DOUBLE_BUFFERING: u8 = 10;
 const TRIPLE_BUFFERING_KILL_SWITCH: &str = "MALAYSIA_DISABLE_TRIPLE_BUFFERING";
+const TALLY_PERIOD: Duration = Duration::from_secs(1);
 
 pub struct FrameClock {
     pub refresh: Duration,
@@ -126,8 +127,41 @@ impl FrameClock {
     }
 }
 
+#[derive(Default)]
+struct Tally {
+    since: Duration,
+    frames: u32,
+    total: Duration,
+    longest: Duration,
+    late: u32,
+}
+
+impl Tally {
+    fn add(&mut self, render_time: Duration, refresh: Duration, now: Duration) {
+        self.frames += 1;
+        self.total += render_time;
+        self.longest = self.longest.max(render_time);
+        self.late += u32::from(render_time >= refresh);
+        if now.saturating_sub(self.since) < TALLY_PERIOD {
+            return;
+        }
+        tracing::debug!(
+            frames = self.frames,
+            mean = ?self.total / self.frames,
+            longest = ?self.longest,
+            late = self.late,
+            "frame times"
+        );
+        *self = Tally {
+            since: now,
+            ..Tally::default()
+        };
+    }
+}
+
 pub struct Frames {
     pub clock: FrameClock,
+    tally: Tally,
     pub in_flight: u8,
     waiting_for_estimated_vblank: bool,
     waiting_for_dispatch: bool,
@@ -151,6 +185,7 @@ impl Frames {
                 std::env::var_os(TRIPLE_BUFFERING_KILL_SWITCH).is_none(),
                 variable,
             ),
+            tally: Tally::default(),
             in_flight: 0,
             waiting_for_estimated_vblank: false,
             waiting_for_dispatch: false,
@@ -158,6 +193,12 @@ impl Frames {
             flip_progress: Duration::ZERO,
             callbacks_sent: Duration::ZERO,
         }
+    }
+
+    fn rendered(&mut self, render_time: Duration) {
+        self.clock.rendered(render_time);
+        self.tally
+            .add(render_time, self.clock.refresh, monotonic_now());
     }
 
     pub fn retune(&mut self, output: &Output, variable: bool) {
@@ -255,11 +296,11 @@ impl State {
 
     pub fn measure_render(&mut self, started: Duration, fence: Option<OwnedFd>) {
         let Some(fence) = fence else {
-            return self.frames.clock.rendered(monotonic_now() - started);
+            return self.frames.rendered(monotonic_now() - started);
         };
         let source = Generic::new(fence, Interest::READ, Mode::OneShot);
         if let Err(error) = self.loop_handle.insert_source(source, move |_, _, state| {
-            state.frames.clock.rendered(monotonic_now() - started);
+            state.frames.rendered(monotonic_now() - started);
             Ok(PostAction::Remove)
         }) {
             tracing::error!(%error, "render fence source failed");

@@ -347,7 +347,7 @@ one installed beside the compositor.
 | `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. When it is unset, `malaysia-session` takes localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
-| `RUST_LOG` | Log level per module, for example `smithay=debug`. |
+| `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `data/portal/malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The file `malaysia-session` passes to `malaysia-wallpaper`. Unset or missing, the session starts no wallpaper. |
 

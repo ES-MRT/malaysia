@@ -710,6 +710,7 @@ impl State {
             (Backend::Winit(_), _) => {
                 self.frames.in_flight = 0;
                 if rendered {
+                    self.measure_render(started, None);
                     self.frame_done();
                 } else {
                     self.wait_for_estimated_vblank();

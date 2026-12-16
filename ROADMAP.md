@@ -106,6 +106,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The render time is read from the render fence when the driver exports one;
   otherwise the fence is waited on and the time includes the CPU work.
   Nested, the host paces the frames; the render time is not used there.
+- With `RUST_LOG=malaysia_compositor::frames=debug` the render times are logged
+  once a second (count, mean, longest, frames that took a refresh or more);
+  nested they include the buffer swap. They have not been read on a real
+  display yet.
 
 ### Input and cursor
 
