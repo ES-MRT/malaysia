@@ -449,8 +449,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.
-- Screenshots: Shift+Super+4 has no window mode (Space), no size readout and
-  no constrained drag (Shift, Option); Shift+Super+5 is not rebuilt; no
+- Screenshots: Shift+Super+4's window mode (Space) takes the window's area
+  of the screen, so a window over it shows too, without the shadow; it has no
+  camera pointer, no size readout and no constrained drag (Shift, Option); Shift+Super+5 is not rebuilt; no
   shutter sound and no floating thumbnail. A picture copied with
   Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
 - Screen capture: open to every unsandboxed client, with no indicator that the
@@ -704,8 +705,9 @@ scale, on a rotated output, or in the NixOS machine check.
   `Screenshot` were checked nested by calling the backend on D-Bus, before the
   portal started a selection; the keys themselves only by a unit test, and
   the portal only without xdg-desktop-portal in front. Shift+Super+4's
-  outline and its crop were checked from a selection started in code; a real
-  drag and the crosshair are untested.
+  outline and its crop were checked from a selection started in code. Nested,
+  with virtual keys and pointer: the dim before a drag, the dim around a
+  dragged area and the window picked with Space; the crosshair is untested.
 - `linux-dmabuf`: only nested on the laptop's AMD GPU. The skip on a software
   GPU and a buffer that fails to import are not checked. The wait for a
   buffer's GPU work before its commit applies is not checked on any GPU.

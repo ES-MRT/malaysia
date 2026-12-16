@@ -692,6 +692,7 @@ impl State {
         let pointed = self.output_at(pointer) == Some(&output);
         let docked = self.dock_output() == output;
         let layers = layer_map_for_output(&output);
+        let chosen = self.chosen_area(pointer);
         let row = Row {
             desktops: &self.desktops,
             current: self.current_desktop,
@@ -739,7 +740,7 @@ impl State {
         }
         let cursor_elements = self.frame_elements.len();
         if let Some(selection) = self.selection.as_ref().filter(|_| primary) {
-            selection.push(&output, pointer, &mut self.frame_elements);
+            selection.push(&output, chosen, &mut self.frame_elements);
         }
         if let Some(icon) = self
             .dnd_icon

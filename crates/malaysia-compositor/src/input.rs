@@ -66,6 +66,7 @@ enum KeyAction {
     Screenshot { copy: bool },
     SelectScreenshot { copy: bool },
     CancelSelection,
+    ToggleWindowSelection,
 }
 
 fn key_action(
@@ -201,6 +202,10 @@ impl State {
                                 Some(KeyAction::CancelPick)
                             } else if escape && state.selection.is_some() {
                                 Some(KeyAction::CancelSelection)
+                            } else if handle.modified_sym().raw() == keysyms::KEY_space
+                                && state.selection.is_some()
+                            {
+                                Some(KeyAction::ToggleWindowSelection)
                             } else if escape && state.dragging() {
                                 Some(KeyAction::CancelDrag)
                             } else {
@@ -306,6 +311,7 @@ impl State {
                         self.start_selection(destination(copy))
                     }
                     Some(KeyAction::CancelSelection) => self.finish_selection(None),
+                    Some(KeyAction::ToggleWindowSelection) => self.toggle_window_selection(),
                     None => {}
                 }
             }

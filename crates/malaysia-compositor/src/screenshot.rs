@@ -28,6 +28,7 @@ pub struct Shot {
 pub struct Selection {
     destination: Destination,
     start: Option<Point<f64, Logical>>,
+    windows: bool,
 }
 
 pub struct Picture {
@@ -74,12 +75,17 @@ impl Picture {
 }
 
 impl Selection {
-    pub fn push(&self, output: &Output, pointer: Point<f64, Logical>, frame: &mut Vec<Element>) {
-        let Some(start) = self.start else {
+    pub fn push(
+        &self,
+        output: &Output,
+        chosen: Option<Rectangle<f64, Logical>>,
+        frame: &mut Vec<Element>,
+    ) {
+        let Some(mode) = output.current_mode() else {
             return;
         };
+        let screen = Rectangle::from_size(output.current_transform().transform_size(mode.size));
         let scale = output.current_scale().fractional_scale();
-        let area = selected_area(start, pointer).to_physical_precise_round(scale);
         let border = (f64::from(ctdesign::SCREENSHOT_BORDER_WIDTH) * scale).round() as i32;
         let solid = |rect, color: ctdesign::Rgba| {
             Element::Solid(SolidColorRenderElement::new(
@@ -90,13 +96,21 @@ impl Selection {
                 Kind::Unspecified,
             ))
         };
-        let [top, bottom, left, right, inside] = outlined(area, border.max(1));
-        frame.extend(
-            [top, bottom, left, right]
-                .map(|edge| solid(edge, ctdesign::SCREENSHOT_BORDER))
-                .into_iter()
-                .chain([solid(inside, ctdesign::SCREENSHOT_SELECTION)]),
-        );
+        match chosen {
+            Some(area) => {
+                let area = area.to_physical_precise_round(scale);
+                frame.extend(
+                    outlined(area, border.max(1))
+                        .map(|edge| solid(edge, ctdesign::SCREENSHOT_BORDER))
+                        .into_iter()
+                        .chain(
+                            around(area, screen).map(|rest| solid(rest, ctdesign::SCREENSHOT_DIM)),
+                        ),
+                );
+            }
+            None if !self.windows => frame.push(solid(screen, ctdesign::SCREENSHOT_IDLE_DIM)),
+            None => {}
+        }
     }
 }
 
@@ -113,7 +127,7 @@ fn selected_area(start: Point<f64, Logical>, end: Point<f64, Logical>) -> Rectan
     Rectangle::new(corner, size)
 }
 
-fn outlined(area: Rectangle<i32, Physical>, border: i32) -> [Rectangle<i32, Physical>; 5] {
+fn outlined(area: Rectangle<i32, Physical>, border: i32) -> [Rectangle<i32, Physical>; 4] {
     let Rectangle { loc, size } = area;
     let inner = (size.h - 2 * border).max(0);
     [
@@ -127,10 +141,22 @@ fn outlined(area: Rectangle<i32, Physical>, border: i32) -> [Rectangle<i32, Phys
             (loc.x + size.w - border, loc.y + border).into(),
             (border, inner).into(),
         ),
-        Rectangle::new(
-            (loc.x + border, loc.y + border).into(),
-            ((size.w - 2 * border).max(0), inner).into(),
-        ),
+    ]
+}
+
+fn around(
+    area: Rectangle<i32, Physical>,
+    screen: Rectangle<i32, Physical>,
+) -> [Rectangle<i32, Physical>; 4] {
+    let inside = area.intersection(screen).unwrap_or_default();
+    let (top, bottom) = (inside.loc.y, inside.loc.y + inside.size.h);
+    let (left, right) = (inside.loc.x, inside.loc.x + inside.size.w);
+    let (width, height) = (screen.size.w, screen.size.h);
+    [
+        Rectangle::new((0, 0).into(), (width, top).into()),
+        Rectangle::new((0, bottom).into(), (width, height - bottom).into()),
+        Rectangle::new((0, top).into(), (left, bottom - top).into()),
+        Rectangle::new((right, top).into(), (width - right, bottom - top).into()),
     ]
 }
 
@@ -229,30 +255,52 @@ impl State {
         self.selection = Some(Selection {
             destination,
             start: None,
+            windows: false,
         });
         self.show_cursor(&CROSSHAIR);
+        self.needs_redraw = true;
+    }
+
+    pub fn toggle_window_selection(&mut self) {
+        if let Some(selection) = self
+            .selection
+            .as_mut()
+            .filter(|selection| selection.start.is_none())
+        {
+            selection.windows = !selection.windows;
+            self.needs_redraw = true;
+        }
+    }
+
+    pub fn chosen_area(&self, pointer: Point<f64, Logical>) -> Option<Rectangle<f64, Logical>> {
+        let selection = self.selection.as_ref()?;
+        if !selection.windows {
+            return selection.start.map(|start| selected_area(start, pointer));
+        }
+        let desktop = &self.desktops[self.current_desktop];
+        let (window, _) = desktop.element_under(pointer)?;
+        desktop.element_geometry(window).map(|area| area.to_f64())
     }
 
     pub fn press_selection(&mut self, at: Point<f64, Logical>) {
-        if let Some(selection) = &mut self.selection {
-            selection.start = Some(at);
+        match &mut self.selection {
+            Some(selection) if !selection.windows => selection.start = Some(at),
+            Some(_) => self.end_selection(self.chosen_area(at)),
+            None => {}
         }
     }
 
     pub fn finish_selection(&mut self, end: Option<Point<f64, Logical>>) {
+        self.end_selection(end.and_then(|end| self.chosen_area(end)));
+    }
+
+    fn end_selection(&mut self, area: Option<Rectangle<f64, Logical>>) {
         let Some(selection) = self.selection.take() else {
             return;
         };
         self.show_cursor(&self.cursor_status.clone());
         self.needs_redraw = true;
-        let Some(area) = selection
-            .start
-            .zip(end)
-            .map(|(start, end)| selected_area(start, end))
-        else {
-            return;
-        };
-        if area.size.w >= 1.0 && area.size.h >= 1.0 {
+        if let Some(area) = area.filter(|area| area.size.w >= 1.0 && area.size.h >= 1.0) {
             self.take_screenshot(selection.destination, Some(area));
         }
     }
@@ -277,7 +325,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_drag_selects_the_same_area_in_any_direction_and_its_outline_frames_the_fill() {
+    fn a_drag_selects_the_same_area_in_any_direction_and_its_outline_frames_it() {
         let area = Rectangle::new((10.0, 20.0).into(), (30.0, 40.0).into());
         assert_eq!(
             selected_area((40.0, 60.0).into(), (10.0, 20.0).into()),
@@ -287,13 +335,29 @@ mod tests {
             selected_area((10.0, 60.0).into(), (40.0, 20.0).into()),
             area
         );
-        let [top, bottom, left, right, inside] =
+        let [top, bottom, left, right] =
             outlined(Rectangle::new((10, 20).into(), (30, 40).into()), 2);
         assert_eq!(top, Rectangle::new((10, 20).into(), (30, 2).into()));
         assert_eq!(bottom, Rectangle::new((10, 58).into(), (30, 2).into()));
         assert_eq!(left, Rectangle::new((10, 22).into(), (2, 36).into()));
         assert_eq!(right, Rectangle::new((38, 22).into(), (2, 36).into()));
-        assert_eq!(inside, Rectangle::new((12, 22).into(), (26, 36).into()));
+    }
+
+    #[test]
+    fn the_dim_covers_the_screen_around_the_area_and_never_spills_past_its_edges() {
+        let screen = Rectangle::from_size((100, 80).into());
+        let [top, bottom, left, right] =
+            around(Rectangle::new((10, 20).into(), (30, 40).into()), screen);
+        assert_eq!(top, Rectangle::new((0, 0).into(), (100, 20).into()));
+        assert_eq!(bottom, Rectangle::new((0, 60).into(), (100, 20).into()));
+        assert_eq!(left, Rectangle::new((0, 20).into(), (10, 40).into()));
+        assert_eq!(right, Rectangle::new((40, 20).into(), (60, 40).into()));
+        let [top, bottom, left, right] =
+            around(Rectangle::new((-10, 70).into(), (30, 40).into()), screen);
+        assert_eq!(top, Rectangle::new((0, 0).into(), (100, 70).into()));
+        assert_eq!(bottom, Rectangle::new((0, 80).into(), (100, 0).into()));
+        assert_eq!(left, Rectangle::new((0, 70).into(), (0, 10).into()));
+        assert_eq!(right, Rectangle::new((20, 70).into(), (80, 10).into()));
     }
 
     #[test]

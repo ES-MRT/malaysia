@@ -632,7 +632,7 @@ what Linux reads from a Mac keyboard's F3.
 | Super+M | Minimize into the Dock. |
 | Shift+Super+3 | Screenshot of the whole display, without the pointer, saved on the Desktop (`XDG_DESKTOP_DIR`) as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png». |
 | Ctrl+Shift+Super+3 | The same screenshot, copied to the clipboard as `image/png`. |
-| Shift+Super+4, Ctrl+Shift+Super+4 | Drag over an area to save it on the Desktop, or with Ctrl copy it. Escape cancels. |
+| Shift+Super+4, Ctrl+Shift+Super+4 | The screen dims; drag over an area to save it on the Desktop, or with Ctrl copy it, while all but the area stays dim. Space before the drag picks the window under the pointer instead, and a click takes it. Escape cancels. |
 | Super+F11, Alt+Mission Control key | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Alt+Super+Escape | Force Quit. |
