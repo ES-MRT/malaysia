@@ -762,7 +762,8 @@ impl State {
             (false, None)
         });
         drop(layers);
-        self.needs_redraw |= self.backend.renderer_and_effects().1.regions_fading.take();
+        let effects = self.backend.renderer_and_effects().1;
+        self.needs_redraw |= effects.regions_fading.take() | effects.probing.take();
         self.render_captures(&output, cursor_elements);
         self.frame_elements.clear();
         if rendered && primary {

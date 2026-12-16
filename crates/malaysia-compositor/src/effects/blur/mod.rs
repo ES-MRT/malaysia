@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
@@ -18,11 +19,13 @@ use super::Shape;
 
 pub mod glass;
 mod material;
+mod probe;
 
 pub use material::{
     DOCK, DOCK_TRIM, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, SPOTLIGHT, STRIP,
     Trim, material,
 };
+pub use probe::Probe;
 
 #[derive(Clone)]
 pub struct Programs {
@@ -113,6 +116,7 @@ pub struct Backdrop {
     pub(in crate::effects) scale: f64,
     pub(in crate::effects) opacity: f32,
     pub(in crate::effects) programs: Programs,
+    pub(in crate::effects) probe: Option<Rc<Probe>>,
 }
 
 struct Textures {
@@ -459,6 +463,9 @@ impl RenderElement<GlesRenderer> for Backdrop {
             sigma,
             &self.programs.blur,
         )?;
+        if let Some(probe) = &self.probe {
+            probe.sample(renderer, blurred, size);
+        }
         Ok(())
     }
 

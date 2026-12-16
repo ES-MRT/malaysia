@@ -493,6 +493,26 @@ impl Material {
             self.solid
         }
     }
+
+    pub fn luma_over(&self, backdrop: Rgba) -> f32 {
+        let level = backdrop.luma();
+        let saturate = |channel: f32| (level + self.saturation * (channel - level)).clamp(0.0, 1.0);
+        let veiled = Rgba {
+            r: saturate(backdrop.r),
+            g: saturate(backdrop.g),
+            b: saturate(backdrop.b),
+            a: 1.0,
+        }
+        .mix(self.veil, self.veil.a);
+        let bound = |channel: f32| channel.min(self.cap).max(self.floor);
+        Rgba {
+            r: bound(veiled.r),
+            g: bound(veiled.g),
+            b: bound(veiled.b),
+            a: 1.0,
+        }
+        .luma()
+    }
 }
 
 fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
@@ -532,6 +552,22 @@ pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_glass_seen_is_the_backdrop_under_a_clear_veil_and_only_the_veil_under_an_opaque_one() {
+        let backdrop = Rgba::rgb8(200, 40, 90);
+        let clear = Material {
+            saturation: 1.0,
+            veil: Rgba::TRANSPARENT,
+            cap: 1.0,
+            floor: 0.0,
+            ..MENU[0]
+        };
+        assert!((clear.luma_over(backdrop) - backdrop.luma()).abs() < 1e-6);
+        let veil = Rgba::rgb8(30, 30, 30);
+        let opaque = Material { veil, ..clear };
+        assert!((opaque.luma_over(backdrop) - veil.luma()).abs() < 1e-6);
+    }
 
     #[test]
     fn a_dark_sidebar_takes_the_measured_share_of_its_wallpaper_and_nothing_else_does() {

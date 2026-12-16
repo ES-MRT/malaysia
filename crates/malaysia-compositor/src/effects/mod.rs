@@ -53,7 +53,7 @@ pub use shadow::Shadow;
 
 use crate::layers::is_spotlight;
 use crate::protocols::effects::{self, MAX_RECTS};
-use crate::protocols::focus::sent_wallpaper;
+use crate::protocols::focus::{send_glass, sent_wallpaper};
 use crate::protocols::window_style::{self, corner_radius};
 use crate::state::{Element, State};
 use crate::windows::closing;
@@ -97,6 +97,7 @@ pub struct Effects {
     transparency_reduced: bool,
     pub windows_shown: std::cell::Cell<f32>,
     pub regions_fading: Cell<bool>,
+    pub probing: Rc<Cell<bool>>,
     sidebars_tinted: bool,
     curve: Curve,
     gap: Id,
@@ -431,6 +432,7 @@ impl Effects {
             dark: false,
             windows_shown: std::cell::Cell::new(1.0),
             regions_fading: Cell::new(false),
+            probing: Rc::default(),
             transparency_reduced: false,
             sidebars_tinted: false,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
@@ -914,6 +916,7 @@ impl Effects {
                         scale,
                         opacity,
                         programs: programs.clone(),
+                        probe: None,
                     }));
                     continue;
                 }
@@ -965,6 +968,7 @@ impl Effects {
                     scale,
                     opacity,
                     programs: programs.clone(),
+                    probe: None,
                 }));
             }
         });
@@ -1042,6 +1046,7 @@ impl Effects {
                 scale,
                 opacity: opacity * effect.opacity.unwrap_or(1.0),
                 programs: programs.clone(),
+                probe: None,
             }));
         });
     }
@@ -1280,6 +1285,7 @@ impl Effects {
                 scale,
                 opacity: cut.opacity,
                 programs: programs.clone(),
+                probe: None,
             }));
         });
     }
@@ -1407,7 +1413,7 @@ impl Effects {
                     )),
                     (None, None) => Element::Surface(element),
                 });
-                self.push_regions(states, geometry, cut, scale, frame);
+                self.push_regions(renderer, states, geometry, cut, scale, frame);
             },
             |_, _, _| true,
         );
@@ -1483,6 +1489,7 @@ impl Effects {
 
     fn push_regions(
         &self,
+        renderer: &mut GlesRenderer,
         states: &SurfaceData,
         surface: Rectangle<i32, Physical>,
         cut: &Cut,
@@ -1526,6 +1533,26 @@ impl Effects {
         let material = effect
             .kind
             .map(|kind| blur::material(kind, self.dark, cut.wallpaper));
+        let probe = match (cut.window, effect.kind, material) {
+            (
+                None,
+                Some(effects::Kind::Material(Wire::Menu) | effects::Kind::Glass(_)),
+                Some(material),
+            ) => {
+                let probe = states
+                    .data_map
+                    .get_or_insert(|| Rc::new(blur::Probe::new(self.probing.clone())))
+                    .clone();
+                if let Some(luma) = probe.luma(renderer, &material) {
+                    send_glass(states, luma);
+                }
+                if probe.resample_due() {
+                    regions.commit.increment();
+                }
+                Some(probe)
+            }
+            _ => None,
+        };
         let (origin, clip) = cut.window.map_or_else(
             || {
                 let origin = cut.grown_from.unwrap_or(surface.loc);
@@ -1602,6 +1629,7 @@ impl Effects {
                     scale,
                     opacity,
                     programs: programs.clone(),
+                    probe: probe.clone().filter(|_| *id == regions.ids[0]),
                 })),
                 _ if flat.a == 0.0 => None,
                 _ => {

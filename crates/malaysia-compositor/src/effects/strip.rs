@@ -316,6 +316,7 @@ impl Effects {
                 scale,
                 opacity: 1.0,
                 programs: programs.clone(),
+                probe: None,
             }),
             None => solid(
                 &self.strip.bar,

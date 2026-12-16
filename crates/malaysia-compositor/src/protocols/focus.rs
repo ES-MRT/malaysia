@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::iter::successors;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use ctappearance::menu::dark_ink_over;
 use limitless::server::focus::limitless_focus_v1::limitless_focus_manager_v1::{
     self, LimitlessFocusManagerV1,
 };
@@ -10,7 +11,7 @@ use limitless::server::focus::limitless_focus_v1::limitless_focus_surface_v1::{
 };
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
-use smithay::wayland::compositor::with_states;
+use smithay::wayland::compositor::{SurfaceData, with_states};
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
@@ -25,6 +26,7 @@ pub const VERSION: u32 = 7;
 struct Followers {
     resources: RefCell<Vec<LimitlessFocusSurfaceV1>>,
     wallpaper: Cell<Option<u32>>,
+    glass: Cell<Option<f32>>,
 }
 
 pub fn send_wallpaper(surface: &WlSurface, rgb: u32) {
@@ -40,6 +42,28 @@ pub fn send_wallpaper(surface: &WlSurface, rgb: u32) {
             }
         }
     });
+}
+
+pub fn send_glass(states: &SurfaceData, luma: f32) {
+    let Some(followers) = states.data_map.get::<Followers>() else {
+        return;
+    };
+    let ink_flips = followers
+        .glass
+        .get()
+        .is_none_or(|sent| dark_ink_over(sent) != dark_ink_over(luma));
+    if !ink_flips {
+        return;
+    }
+    followers.glass.set(Some(luma));
+    let thousandths = (luma * ctdesign::THOUSANDTHS).round() as u32;
+    let mut resources = followers.resources.borrow_mut();
+    resources.retain(Resource::is_alive);
+    for resource in resources.iter() {
+        if resource.version() >= limitless_focus_surface_v1::EVT_GLASS_SINCE {
+            resource.glass(thousandths);
+        }
+    }
 }
 
 pub fn sent_wallpaper(surface: &WlSurface) -> Option<u32> {

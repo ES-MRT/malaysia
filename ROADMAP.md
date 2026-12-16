@@ -365,6 +365,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   above 1, the glass panel's blur in the picture.
 - A drag from inside a menu is refused by Smithay (the grab has another
   serial).
+- The glass luma sent to a menu is the average of its blurred backdrop
+  passed through the material's saturation, veil, cap and floor, not the
+  pixels the shader draws: its rim and edges are left out. A glass popup drawn
+  as Liquid Glass and a region under Reduce Transparency send none. Seen
+  nested with a BarrierKit app menu in dark (light ink over a dark window,
+  dark ink over a white wallpaper); not seen on DRM, at scale above 1, or with
+  the backdrop changing under an open menu.
 
 ### Sheets and panels
 

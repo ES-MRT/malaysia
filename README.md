@@ -51,8 +51,12 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
   window, a bar, a popup or a Bottom layer surface such as Fushi's desktop.
-  With Reduce Transparency each region is an opaque fill instead. When a
-  window gains or loses main, its regions fade between
+  With Reduce Transparency each region is an opaque fill instead. Under a
+  menu or a glass popup the compositor reads how light its blurred glass is,
+  at most four times a second and without waiting on the GPU, and tells the
+  app through `limitless_focus_surface_v1.glass` whenever the ink that suits
+  it turns from dark to light or back. When a window gains or loses main, its
+  regions fade between
   their two looks over 250 ms (at once with Reduce Motion). A shell
   surface's plates fade with the surface through
   `set_opacity`. A popup's material, frame lines and shadow turn with
