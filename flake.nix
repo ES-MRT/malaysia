@@ -5,7 +5,7 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
   inputs.libadwaita = {
-    url = "github:HBlanqueto/libadwaita/eda66375c0c6f733e90c8a1e2d9237aa96131a56";
+    url = "github:HBlanqueto/libadwaita/08a29a02f5fc37c81b52c81490f4771fb4a7d261";
     flake = false;
   };
 

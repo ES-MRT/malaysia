@@ -3,6 +3,7 @@ use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+use ctappearance::backdrop::{Oklab, WallpaperTinting, lift};
 use ctappearance::{
     AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
 };
@@ -22,6 +23,7 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.impl.portal.Settings";
 const APPEARANCE: &str = "org.freedesktop.appearance";
 const LIVE: &str = "org.malaysia.appearance";
+const BEHIND: &str = "--malaysia-behind";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
 const UNSET_ACCENT: (f64, f64, f64) = (-1.0, -1.0, -1.0);
@@ -114,11 +116,7 @@ impl Live {
                 color_scheme,
                 ..config.clone()
             };
-            let resolved = resolve(&config, dominant, false);
-            match dominant {
-                Some(wallpaper) => resolved.behind_window(wallpaper),
-                None => resolved,
-            }
+            resolve(&config, dominant, false)
         };
         let dark_scheme = match config.color_scheme {
             ColorScheme::DarkTint => ColorScheme::DarkTint,
@@ -131,10 +129,12 @@ impl Live {
             &light
         };
         let accent = shown.control_accent;
-        let tinted = light.window_tint.is_some() || dark.window_tint.is_some();
+        let tinted = [&light, &dark]
+            .iter()
+            .any(|resolved| resolved.window_tint.is_some() || resolved.wallpaper_tinting.is_some());
         Self {
             css: if tinted {
-                css_block("light", &light) + &css_block("dark", &dark)
+                css_block("light", &light, dominant) + &css_block("dark", &dark, dominant)
             } else {
                 String::new()
             },
@@ -150,12 +150,41 @@ impl Live {
     }
 }
 
-fn css_block(scheme: &str, resolved: &Resolved) -> String {
+fn css_block(scheme: &str, resolved: &Resolved, dominant: Option<Rgba>) -> String {
+    let fallback = dominant.unwrap_or(resolved.menu_parent);
+    let background = |own: Rgba, reference: Rgba, tinting: Option<WallpaperTinting>| match tinting {
+        Some(tinting) => behind_css(own, reference, tinting, fallback),
+        None => css_color(own),
+    };
+    let tinting = |part: bool| resolved.wallpaper_tinting.filter(|_| part);
     format!(
         "@media (prefers-color-scheme: {scheme}) {{\n  :root {{\n    --window-bg-color: {};\n    --sidebar-bg-color: {};\n    --popover-bg-color: {};\n  }}\n}}\n",
-        css_color(resolved.surfaces.window),
-        css_color(resolved.sidebar.bg),
+        background(
+            resolved.surfaces.window,
+            resolved.menu_parent,
+            tinting(resolved.tint_parts.window)
+        ),
+        background(
+            resolved.sidebar.bg,
+            resolved.sidebar.bg,
+            tinting(resolved.tint_parts.sidebars).map(WallpaperTinting::sidebar)
+        ),
         css_color(resolved.menu.bg),
+    )
+}
+
+fn behind_css(own: Rgba, reference: Rgba, tinting: WallpaperTinting, fallback: Rgba) -> String {
+    let (own_lab, base) = (Oklab::from_rgba(own), Oklab::from_rgba(reference));
+    let chroma = tinting.chroma.clamp(0.0, 1.0);
+    let lightness = own_lab.l + Oklab::from_rgba(lift(reference, tinting.lift)).l - base.l;
+    let channel = |name: &str, own: f32, base: f32| {
+        format!("calc({name} * {chroma:.4} + {:.4})", own - base * chroma)
+    };
+    format!(
+        "oklab(from var({BEHIND}, {}) {lightness:.4} {} {})",
+        css_color(fallback),
+        channel("a", own_lab.a, base.a),
+        channel("b", own_lab.b, base.b)
     )
 }
 
@@ -357,5 +386,24 @@ mod tests {
         assert_eq!((appearance.contrast, appearance.reduced_motion), (1, 1));
         let appearance = published(AppearanceConfig::default());
         assert_eq!((appearance.contrast, appearance.reduced_motion), (0, 0));
+    }
+
+    #[test]
+    fn wallpaper_tinting_gives_libadwaita_the_wallpaper_behind_each_window_and_an_accent_tint_does_not()
+     {
+        let dark = AppearanceConfig {
+            color_scheme: ColorScheme::Dark,
+            wallpaper_tinting: true,
+            reduce_transparency: false,
+            ..AppearanceConfig::default()
+        };
+        let block = css_block("dark", &resolve(&dark, None, false), None);
+        assert!(block.contains("--window-bg-color: oklab(from var(--malaysia-behind"));
+        assert!(block.contains("--sidebar-bg-color: oklab(from var(--malaysia-behind"));
+        let accent = AppearanceConfig {
+            window_color: ctappearance::WindowColorMode::Accent,
+            ..dark
+        };
+        assert!(!css_block("dark", &resolve(&accent, None, false), None).contains(BEHIND));
     }
 }

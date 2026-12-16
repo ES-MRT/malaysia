@@ -40,17 +40,17 @@
     "libadwaita": {
       "flake": false,
       "locked": {
-        "lastModified": 1797437103,
-        "narHash": "sha256-8J0OTKa7+M0MknbzS3T/b9oK0UjoUJTlYkjG/7Ake1c=",
+        "lastModified": 1797440855,
+        "narHash": "sha256-FFR3psyTCkJL7xXyVy7uXMjnzCETSaBELh1d39Lf6y4=",
         "owner": "HBlanqueto",
         "repo": "libadwaita",
-        "rev": "eda66375c0c6f733e90c8a1e2d9237aa96131a56",
+        "rev": "08a29a02f5fc37c81b52c81490f4771fb4a7d261",
         "type": "github"
       },
       "original": {
         "owner": "HBlanqueto",
         "repo": "libadwaita",
-        "rev": "eda66375c0c6f733e90c8a1e2d9237aa96131a56",
+        "rev": "08a29a02f5fc37c81b52c81490f4771fb4a7d261",
         "type": "github"
       }
     },
