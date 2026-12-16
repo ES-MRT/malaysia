@@ -491,8 +491,10 @@ keyboard focus, or else the pointer, as macOS's active menu bar: new
 windows open on it, centred or cascaded from the app's last window there, a
 dialog opens over its parent, and Haibara and the other shell panels that
 asked for no display open on it. Tiling and popups keep to the work area of
-their own window's display. Full
-screen stays on the main display; the Dock starts
+their own window's display. Full screen, from the green button or
+Ctrl+Alt+F, fills the window's own display and leaves the others blank, as
+macOS does when displays do not have separate Spaces; Split View stays on the
+main display. The Dock starts
 there and moves to another display when the pointer pushes against its
 edge. The
 wallpaper and Fushi's desktop show on each display. A display plugged in

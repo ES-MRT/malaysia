@@ -1,13 +1,15 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
 use smithay::desktop::Space;
+use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
+use crate::displays::output_geometry;
 use crate::spring::{REDUCED_MOTION, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -107,6 +109,7 @@ struct FullScreen {
     client_size: Cell<Option<Size<i32, Logical>>>,
     side: Cell<Option<Direction>>,
     origin: Cell<usize>,
+    display: RefCell<Option<Output>>,
 }
 
 fn marker(window: &Window) -> &FullScreen {
@@ -339,8 +342,10 @@ impl State {
             .filter(|window| !is_full_screen(window))
             .cloned()
             && self.desktops.len() < MAX_DESKTOPS
-            && let Some(output) = self.output_geometry()
         {
+            let display = self.window_output(&window);
+            let output = output_geometry(&display);
+            marker(&window).display.replace(Some(display));
             if waiting(&window) {
                 self.cancel_splits();
             } else {
@@ -768,10 +773,15 @@ impl State {
         self.focus_top_window(SERIAL_COUNTER.next_serial());
     }
 
+    fn full_screen_display(&self, window: &Window) -> Output {
+        let display = marker(window).display.borrow().clone();
+        display
+            .filter(|display| side(window).is_none() && self.outputs().any(|live| live == display))
+            .unwrap_or_else(|| self.output.clone())
+    }
+
     fn place_in_space(&mut self, window: &Window, index: usize) {
-        let Some(output) = self.output_geometry() else {
-            return;
-        };
+        let output = output_geometry(&self.full_screen_display(window));
         let free = output.size - window.geometry().size;
         let x = match side(window) {
             None => free.w / 2,
@@ -834,11 +844,7 @@ impl State {
         let was_current = own == self.current_desktop;
         let from = self
             .growth_from(window)
-            .or_else(|| {
-                self.desktops[own]
-                    .output_geometry(&self.output)
-                    .map(Rectangle::to_f64)
-            })
+            .or_else(|| Some(output_geometry(&self.full_screen_display(window)).to_f64()))
             .filter(|_| was_current);
         let now = self.start_time.elapsed();
         let row = self.strip(now);
