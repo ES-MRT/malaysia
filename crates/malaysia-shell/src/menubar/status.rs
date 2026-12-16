@@ -161,12 +161,12 @@ pub(super) fn item_width(label: Option<&str>, glyph: bool) -> f32 {
     }
 }
 
-fn close(mut opened: Opened, popup: PopupId) {
+pub(super) fn close(mut opened: Opened, popup: PopupId) {
     Popups::get().close(popup);
     opened.set(None);
 }
 
-fn show(mut opened: Opened, id: String, area: Area, open: &Opener) {
+pub(super) fn show(mut opened: Opened, id: String, area: Area, open: &Opener) {
     let previous = opened.peek().clone();
     if let Some((_, popup)) = previous {
         Popups::get().close(popup);

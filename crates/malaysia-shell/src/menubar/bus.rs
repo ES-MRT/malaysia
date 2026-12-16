@@ -36,6 +36,7 @@ pub struct Shown {
 
 pub enum Request {
     Follow(MenuAddress, u32, u64),
+    Open(MenuAddress, i32),
     Click(MenuAddress, i32),
     Registered,
 }
@@ -45,11 +46,13 @@ struct Following {
     pid: u32,
     focus: u64,
     served: MenuAddress,
+    wake: UnboundedSender<Wake>,
     _task: zbus::Task<zbus::Result<()>>,
 }
 
 enum Wake {
     Changed(Option<u32>),
+    Open(i32),
 }
 
 pub fn use_app_menus(
@@ -133,7 +136,7 @@ async fn run(
                 },
                 focus,
                 updates.clone(),
-                wake,
+                wake.clone(),
                 wakes,
             ),
             "menubar-follow",
@@ -143,6 +146,7 @@ async fn run(
             pid,
             focus,
             served,
+            wake,
             _task: task,
         }
     };
@@ -161,6 +165,13 @@ async fn run(
                         drop(current._task);
                         start(current.address, current.pid, current.focus)
                     });
+                }
+            }
+            Request::Open(address, id) => {
+                if let Some(current) = &following
+                    && current.address.or_fushi() == address
+                {
+                    let _ = current.wake.unbounded_send(Wake::Open(id));
                 }
             }
             Request::Click(address, id) => {
@@ -268,10 +279,10 @@ async fn follow(
     let mut prepared = Vec::new();
     show(fetch(&menu, &mut revision, &mut prepared).await);
     while let Some(next) = wakes.next().await {
-        let mut stale = wake_is_stale(next, revision);
+        let mut stale = wake_is_stale(&menu, next, revision).await;
         async_io::Timer::after(DEBOUNCE).await;
         while let Some(Some(next)) = wakes.next().now_or_never() {
-            stale |= wake_is_stale(next, revision);
+            stale |= wake_is_stale(&menu, next, revision).await;
         }
         if stale {
             show(fetch(&menu, &mut revision, &mut prepared).await);
@@ -294,10 +305,11 @@ fn changed(signal: &zbus::Message) -> Wake {
     }
 }
 
-fn wake_is_stale(wake: Wake, revision: u32) -> bool {
+async fn wake_is_stale(menu: &zbus::Proxy<'_>, wake: Wake, revision: u32) -> bool {
     match wake {
         Wake::Changed(Some(sent)) => sent > revision,
         Wake::Changed(None) => true,
+        Wake::Open(id) => about_to_show(menu, id).await,
     }
 }
 

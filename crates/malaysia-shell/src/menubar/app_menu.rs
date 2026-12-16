@@ -3,10 +3,12 @@ use std::collections::HashMap;
 
 use bk::menu::MenuItem;
 
-use super::Bar;
+use freya_core::prelude::*;
+
 use super::items::AppMenu;
 use crate::apps::App as DesktopApp;
 use crate::localize::tr;
+use crate::toplevels::Toplevel;
 
 pub(super) struct ActiveApp {
     id: String,
@@ -14,26 +16,24 @@ pub(super) struct ActiveApp {
     installed: bool,
 }
 
-impl Bar {
-    pub(super) fn active_app(
-        &self,
-        names: &RefCell<HashMap<String, (String, bool)>>,
-    ) -> Option<ActiveApp> {
-        let toplevels = self.0.toplevels.read();
-        let id = toplevels
-            .iter()
-            .find(|toplevel| toplevel.active && !toplevel.app_id.is_empty())
-            .map(|toplevel| &toplevel.app_id)?;
-        let mut names = names.borrow_mut();
-        let (name, installed) = names.entry(id.clone()).or_insert_with(|| {
-            DesktopApp::find(id).map_or_else(|| (id.clone(), false), |app| (app.name, true))
-        });
-        Some(ActiveApp {
-            id: id.clone(),
-            name: name.clone(),
-            installed: *installed,
-        })
-    }
+pub(super) fn active_app(
+    toplevels: State<Vec<Toplevel>>,
+    names: &RefCell<HashMap<String, (String, bool)>>,
+) -> Option<ActiveApp> {
+    let toplevels = toplevels.read();
+    let id = toplevels
+        .iter()
+        .find(|toplevel| toplevel.active && !toplevel.app_id.is_empty())
+        .map(|toplevel| &toplevel.app_id)?;
+    let mut names = names.borrow_mut();
+    let (name, installed) = names.entry(id.clone()).or_insert_with(|| {
+        DesktopApp::find(id).map_or_else(|| (id.clone(), false), |app| (app.name, true))
+    });
+    Some(ActiveApp {
+        id: id.clone(),
+        name: name.clone(),
+        installed: *installed,
+    })
 }
 
 pub(super) const ABOUT_APP: &str = "about-app:";
@@ -53,6 +53,7 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         menus.insert(
             0,
             AppMenu {
+                id: None,
                 title: app.name.clone(),
                 items,
             },
@@ -122,6 +123,7 @@ mod tests {
         };
         let about = MenuItem::action("9", tr!("about-app", app = "X"));
         let menu = |title: &str, items: Vec<MenuItem>| AppMenu {
+            id: None,
             title: title.into(),
             items,
         };

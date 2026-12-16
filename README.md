@@ -88,7 +88,10 @@ need before they publish a menu; a window whose app gives no address shows the
 menu its process registered there, as Electron does on Wayland (VS Code with
 `window.titleBarStyle` set to `native`). Menu calls
 give up after 500 ms, and a burst of changes is read once, 50 ms after it
-starts. Each Desktop carries the bar: switching
+starts. A title or submenu sends `AboutToShow` as it opens, and an open menu
+follows the app's changes. Left and Right move between the titles, the system
+menu included, and the pointer moved along the bar with a menu open opens the
+title or status item under it. Each Desktop carries the bar: switching
 Desktops slides it with its Desktop, and a full-screen Space slides in
 without one, while the Dock stays in place.
 

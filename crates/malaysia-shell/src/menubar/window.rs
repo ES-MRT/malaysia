@@ -40,6 +40,7 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         ];
         items.extend(system_items());
         let menu = AppMenu {
+            id: None,
             title: tr!("window").into(),
             items,
         };
@@ -213,6 +214,7 @@ mod tests {
 
     fn menu(title: &str, items: Vec<MenuItem>) -> AppMenu {
         AppMenu {
+            id: None,
             title: title.into(),
             items,
         }

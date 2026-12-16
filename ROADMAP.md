@@ -503,8 +503,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Playing takes the menu's material and corner.
 - When the bar is short, app menus that do not fit hide from the right (the
   app's own menu stays) and status items from the left (Control Center
-  stays), with no way to reach them. Moving along the bar switches between
-  status items only, not app menus.
+  stays), with no way to reach them.
 - Menu bar right side against macOS 27.2: the Mac's pitch is uneven (Now
   Playing to Spotlight 32.5, Wi‑Fi to Now Playing 35) where Malaysia keeps 36,
   so those two sit 4 to 5 px further left; the clock starts 1 px further from

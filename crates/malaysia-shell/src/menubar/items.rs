@@ -1,5 +1,5 @@
 use bk::extension::LayoutItem;
-use bk::menu::{CheckState, MenuIcon, MenuItem};
+use bk::menu::{CheckState, MenuIcon, MenuItem, normalize_separators};
 use bk::symbol::Symbol;
 use ctdesign::Rgba;
 use cursetools::bus::{Properties, get};
@@ -7,14 +7,18 @@ use zbus::zvariant::OwnedValue;
 
 #[derive(Clone, PartialEq)]
 pub struct AppMenu {
+    pub id: Option<String>,
     pub title: String,
     pub items: Vec<MenuItem>,
 }
 
-pub fn app_menu((_, properties, children): LayoutItem) -> Option<AppMenu> {
+pub fn app_menu((id, properties, children): LayoutItem) -> Option<AppMenu> {
+    let mut items = menu_items(children);
+    normalize_separators(&mut items);
     visible(&properties).then(|| AppMenu {
+        id: Some(id.to_string()),
         title: label(&properties),
-        items: menu_items(children),
+        items,
     })
 }
 
@@ -124,6 +128,7 @@ fn menu_item(id: i32, properties: &Properties, children: Vec<OwnedValue>) -> Men
     let submenu = text(properties, "children-display").as_deref() == Some("submenu");
     if submenu || !children.is_empty() {
         return MenuItem::submenu(label(properties), menu_items(children))
+            .with_id(id.to_string())
             .with_enabled(enabled)
             .with_icon(icon);
     }

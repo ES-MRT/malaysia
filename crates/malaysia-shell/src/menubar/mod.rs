@@ -48,14 +48,16 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::layer::{self, Followed, Strip};
-use app_menu::{ABOUT_APP, titled};
+use app_menu::{ABOUT_APP, active_app, titled};
 use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
 pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
-use system_menu::{choose_system, open_shell, take_shortcuts, use_allowed, use_recent_apps};
+use system_menu::{
+    choose_system, open_shell, system_items, take_shortcuts, use_allowed, use_recent_apps,
+};
 use title::{Heading, Title, kept_titles};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
@@ -81,15 +83,21 @@ struct Bar(Followed, Option<LimitlessArrangeV1>);
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
         let (shown, requests) = use_app_menus(self.0.menu, self.0.pid);
-        let shown = shown.read().clone();
-        let address = self.0.menu.read().clone();
-        let current = shown.address == address.or_fushi();
+        let address = self.0.menu;
+        let toplevels = self.0.toplevels;
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
-        let menus = window::with_window_menu(match self.active_app(&names) {
-            Some(app) if current && !shown.own => titled(app, Vec::new()),
-            Some(app) if current => titled(app, shown.menus),
-            _ => shown.menus,
+        let current_menus = Callback::new(move |_| {
+            let shown = shown.read().clone();
+            let address = address.read().clone();
+            let current = shown.address == address.or_fushi();
+            window::with_window_menu(match active_app(toplevels, &names) {
+                Some(app) if current && !shown.own => titled(app, Vec::new()),
+                Some(app) if current => titled(app, shown.menus),
+                _ => shown.menus,
+            })
         });
+        let menus = current_menus.call(());
+        let shown = shown.read().clone();
         let arrange = self.1.clone();
         let toplevels = self.0.toplevels;
         use_hook(take_shortcuts);
@@ -109,6 +117,14 @@ impl App for Bar {
                 ink_over_wallpaper(Some(palette.bar.luma())).unwrap_or((palette.text, solid_pill));
             (palette.bar, ink, solid_pill)
         };
+        let will_open = {
+            let (requests, address) = (requests.clone(), shown.address.clone());
+            Callback::new(move |id: String| {
+                if let Ok(id) = id.parse() {
+                    let _ = requests.unbounded_send(Request::Open(address.clone(), id));
+                }
+            })
+        };
         let choose = Callback::new(move |id: String| {
             if let Ok(id) = id.parse() {
                 let _ = requests.unbounded_send(Request::Click(shown.address.clone(), id));
@@ -126,6 +142,9 @@ impl App for Bar {
         let mut room = use_state(|| (f32::INFINITY, Vec::<String>::new(), 0));
         let names: Vec<String> = menus.iter().map(|menu| menu.title.clone()).collect();
         let kept = kept_titles(&names, &title_widths.read(), &room.read());
+        let opened = use_state(|| None);
+        let summoned = use_state(|| None);
+        let count = kept + 1;
         let titles = menus
             .into_iter()
             .take(kept)
@@ -133,6 +152,7 @@ impl App for Bar {
             .map(|(index, menu)| {
                 let face = if index == 0 { HEADLINE } else { BODY };
                 let name = menu.title.clone();
+                let current_menus = current_menus.clone();
                 rect()
                     .height(Size::fill())
                     .on_sized(move |event: Event<SizedEventData>| {
@@ -143,8 +163,21 @@ impl App for Bar {
                     })
                     .child(Title {
                         heading: Heading::Text(menu.title, face),
-                        items: menu.items,
+                        index: index + 1,
+                        count,
+                        menu_id: menu.id,
+                        items: Callback::new(move |_| {
+                            current_menus
+                                .call(())
+                                .into_iter()
+                                .nth(index)
+                                .map(|menu| menu.items)
+                                .unwrap_or_default()
+                        }),
                         on_choose: choose.clone(),
+                        on_will_open: will_open.clone(),
+                        opened,
+                        summoned,
                         ink,
                         pill,
                     })
@@ -152,8 +185,7 @@ impl App for Bar {
             });
         let menu_bar = use_menu_bar();
         let time = clock::label(*clock.read(), &menu_bar.read());
-        let allowed = *use_allowed().read();
-        let opened = use_state(|| None);
+        let allowed = use_allowed();
         rect()
             .a11y_role(AccessibilityRole::MenuBar)
             .width(Size::fill())
@@ -164,9 +196,15 @@ impl App for Bar {
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .child(Title {
-                heading: Heading::System(allowed),
-                items: Vec::new(),
+                heading: Heading::System,
+                index: 0,
+                count,
+                menu_id: None,
+                items: Callback::new(move |_| system_items(*allowed.read())),
                 on_choose: Callback::new(|id: String| choose_system(&id)),
+                on_will_open: Callback::new(|_| {}),
+                opened,
+                summoned,
                 ink,
                 pill,
             })

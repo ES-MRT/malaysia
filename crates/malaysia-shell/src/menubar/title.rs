@@ -1,6 +1,7 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 
-use bk::menu::{MenuItem, pop_up_tracking};
+use bk::menu::{MenuDelegate, MenuItem, pop_up_delegated};
 use bk::style::text;
 use bk::symbol::Image;
 use bk::theme::{color, resolved};
@@ -12,21 +13,27 @@ use freya_core::prelude::*;
 use torin::prelude::{Area, Position, Size};
 
 use super::ITEM_PADDING;
-use super::system_menu::{SYSTEM_SYMBOL, system_items};
+use super::status::{Dismissed, Opened, Opener, close, show};
+use super::system_menu::SYSTEM_SYMBOL;
 use crate::localize::tr;
-use crate::power::Allowed;
 
 #[derive(PartialEq)]
 pub(super) enum Heading {
-    System(Allowed),
+    System,
     Text(String, Font),
 }
 
 #[derive(PartialEq)]
 pub(super) struct Title {
     pub(super) heading: Heading,
-    pub(super) items: Vec<MenuItem>,
+    pub(super) index: usize,
+    pub(super) count: usize,
+    pub(super) menu_id: Option<String>,
+    pub(super) items: Callback<(), Vec<MenuItem>>,
     pub(super) on_choose: Callback<String, ()>,
+    pub(super) on_will_open: Callback<String, ()>,
+    pub(super) opened: Opened,
+    pub(super) summoned: State<Option<usize>>,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
 }
@@ -34,23 +41,20 @@ pub(super) struct Title {
 impl Component for Title {
     fn render(&self) -> impl IntoElement {
         let mut area = use_state(Area::default);
-        let mut open = use_state(|| false);
-        let items = self.items.clone();
-        let allowed = match self.heading {
-            Heading::System(allowed) => Some(allowed),
-            Heading::Text(..) => None,
-        };
-        let on_choose = self.on_choose.clone();
+        let opened = self.opened;
+        let id = format!("title-{}", self.index);
+        let is_open = opened.read().as_ref().is_some_and(|(open, _)| *open == id);
+        let open = opener(self);
         let ink = self.ink;
         let (heading, alt): (Element, &str) = match &self.heading {
-            Heading::System(_) => (
+            Heading::System => (
                 Image::system(SYSTEM_SYMBOL).font(BODY).color(ink).into(),
                 tr!("system"),
             ),
             Heading::Text(label, face) => (text(label.clone(), *face, ink).into(), label),
         };
         let menu = resolved().menu;
-        let pill = (*open.read()).then(|| {
+        let pill = is_open.then(|| {
             let top = (MENUBAR_HEIGHT as f32 - menu.bar_title_open_height) / 2.0;
             rect()
                 .position(
@@ -65,26 +69,42 @@ impl Component for Title {
                 .corner_radius(menu.bar_title_open_radius)
                 .background(color(self.pill))
         });
+        let (index, mut summoned) = (self.index, self.summoned);
+        use_side_effect({
+            let (id, open) = (id.clone(), open.clone());
+            move || {
+                if *summoned.read() == Some(index) {
+                    summoned.set(None);
+                    show(opened, id.clone(), *area.peek(), &open);
+                }
+            }
+        });
+        let press = {
+            let (id, open) = (id.clone(), open.clone());
+            move |_| {
+                let shown = opened.peek().clone();
+                match shown {
+                    Some((shown, popup)) if shown == id => close(opened, popup),
+                    _ => show(opened, id.clone(), *area.peek(), &open),
+                }
+            }
+        };
+        let enter = move |_| {
+            let other_open = opened
+                .peek()
+                .as_ref()
+                .is_some_and(|(shown, _)| *shown != id);
+            if other_open {
+                show(opened, id.clone(), *area.peek(), &open);
+            }
+        };
         rect()
             .a11y_role(AccessibilityRole::MenuItem)
             .a11y_alt(alt)
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
-            .on_press(move |_| {
-                let items = allowed.map_or_else(|| items.clone(), system_items);
-                if items.is_empty() {
-                    return;
-                }
-                let mut title_and_gap = *area.peek();
-                title_and_gap.size.height += MENUBAR_MENU_GAP;
-                open.set(true);
-                _ = pop_up_tracking(items.clone(), title_and_gap, on_choose.clone(), move || {
-                    let mut open = open;
-                    if let Some(mut open) = open.try_write() {
-                        *open = false;
-                    }
-                });
-            })
+            .on_press(press)
+            .on_pointer_enter(enter)
             .maybe_child(pill)
             .child(
                 rect()
@@ -94,6 +114,42 @@ impl Component for Title {
                     .child(heading),
             )
     }
+}
+
+fn opener(title: &Title) -> Opener {
+    let (items, on_choose, on_will_open) = (
+        title.items.clone(),
+        title.on_choose.clone(),
+        title.on_will_open.clone(),
+    );
+    let (index, count, summoned) = (title.index, title.count, title.summoned);
+    let menu_id = title.menu_id.clone();
+    Callback::new(move |(mut area, dismissed): (Area, Dismissed)| {
+        if items.call(()).is_empty() {
+            return None;
+        }
+        if let Some(id) = &menu_id {
+            on_will_open.call(id.clone());
+        }
+        area.size.height += MENUBAR_MENU_GAP;
+        let items = items.clone();
+        let on_will_open = on_will_open.clone();
+        let delegate = MenuDelegate {
+            items: Rc::new(move || items.call(())),
+            will_open: Rc::new(move |id: &str| on_will_open.call(id.to_owned())),
+            step: Rc::new(move |step: i8| {
+                let mut summoned = summoned;
+                let next = (index as isize + isize::from(step)).rem_euclid(count as isize);
+                summoned.set(Some(next as usize));
+            }),
+        };
+        Some(pop_up_delegated(
+            area,
+            on_choose.clone(),
+            move || dismissed(),
+            delegate,
+        ))
+    })
 }
 
 pub(super) fn kept_titles(
