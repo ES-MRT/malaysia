@@ -116,6 +116,18 @@ pub struct Row<'a> {
     pub primary: bool,
 }
 
+pub fn hovered<'a>(row: &Row<'a>) -> Option<&'a Window> {
+    let expansion = row.expansion;
+    (expansion.open
+        && expansion.progress.value >= 1.0
+        && row.slide.is_none()
+        && expansion.dragged.is_none()
+        && !expansion.flying())
+    .then(|| expansion.window_at(row.desktops, row.pointer))
+    .flatten()
+    .map(|(window, ..)| window)
+}
+
 pub fn push_shell_over_minimized(
     renderer: &mut GlesRenderer,
     effects: &Effects,
@@ -264,14 +276,7 @@ pub fn elements(
         );
     }
     let lifted = lifted.map(|lifted| lifted.window);
-    let hovered = (expansion.open
-        && expansion.progress.value >= 1.0
-        && slide.is_none()
-        && expansion.dragged.is_none()
-        && !expansion.flying())
-    .then(|| expansion.window_at(desktops, pointer))
-    .flatten()
-    .map(|(window, ..)| window);
+    let hovered = hovered(&row);
     let previewed = expansion.previewed.as_ref();
     let mut no_windows_shown = false;
     let others = desktops

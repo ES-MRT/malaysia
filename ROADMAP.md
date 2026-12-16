@@ -36,8 +36,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
 3. `bk` components: the screen capture portal.
-4. On the real second monitor: the menu bar on every display, seen so far
-   only nested.
+4. On the real second monitor: the menu bar and Expansion on every display,
+   seen so far only nested.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
@@ -73,9 +73,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus and watching the status items' services on its own; only the main
   display's bar slides with its Desktop or reveals over a full-screen window.
-  The other displays show the current Desktop without its slide, and show no
-  windows while Expansion is open. Expansion gathers the windows of every
-  display on the main one. Tiling,
+  The other displays show the current Desktop without its slide. Expansion
+  opens on every display at once with each display's own windows, but the
+  Spaces bar shows only on the main display and dragging a window from one
+  display to another in Expansion is not tried. Tiling,
   maximizing, popup placement within the menu bar's work area, new windows
   and screenshots use the main display only. The Dock moves after the
   full-screen menu bar's reveal delay, not a pace measured on macOS; a

@@ -14,13 +14,14 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 
 use malaysia_config::Displays;
 
-use crate::effects::{Effects, Placement};
+use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
 use crate::layers::{Placed, push_desktop};
-use crate::state::{Element, Row, State, push_shell_over_minimized};
+use crate::state::{Element, Row, State, hovered, push_shell_over_minimized};
 use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
+use crate::workspaces::expansion::of_app;
 use crate::workspaces::full_screen::{is_full_screen, roundness};
 
 const GLOBAL_REMOVAL_DELAY: Duration = Duration::from_secs(10);
@@ -143,28 +144,33 @@ pub fn secondary_elements(
     } = row;
     let scale = output.current_scale().fractional_scale();
     let desktop = &desktops[current];
-    if let Some(screen) = desktop
-        .output_geometry(output)
-        .filter(|_| expansion.progress.value <= 0.0)
-    {
+    if let Some(screen) = desktop.output_geometry(output) {
         let top = desktop.elements().next_back().filter(|_| focused);
         let sheeted_main = main_window(desktop).filter(|_| focused);
+        let hovered = hovered(&row);
         for window in desktop.elements().rev() {
             let Some(geometry) = desktop
                 .element_geometry(window)
-                .filter(|geometry| geometry.overlaps(screen))
+                .filter(|_| of_app(window, expansion.app.as_ref()))
             else {
                 continue;
             };
+            let (loc, factor) = expansion.drawn(window, geometry);
+            if !Rectangle::new(loc, geometry.size.to_f64().upscale(factor))
+                .overlaps(screen.to_f64())
+            {
+                continue;
+            }
+            let still = expansion.at_rest() && !expansion.preview_moving(window);
             effects.push_window(
                 renderer,
                 window,
                 Placement {
-                    geometry: Rectangle::new(geometry.loc - screen.loc, geometry.size),
+                    geometry: Rectangle::new(loc.to_i32_round() - screen.loc, geometry.size),
                     desktop_offset: Point::default(),
-                    expansion: 1.0,
-                    ringed: false,
-                    title: None,
+                    expansion: factor,
+                    ringed: Some(window) == hovered && still,
+                    title: (Some(window) == hovered && still).then_some(Title::Centred),
                     roundness: roundness(is_full_screen(window), None),
                 },
                 scale,

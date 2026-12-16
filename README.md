@@ -474,8 +474,9 @@ without a saved layout. The built-in panel (eDP, LVDS or DSI), or else the
 first display by name, is the main display, at the top left. The others
 follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. Every
-display has its own menu bar. Expansion and full screen stay on the main
-display; the Dock starts
+display has its own menu bar. Expansion opens on every display at once,
+each showing its own windows, with the Spaces bar on the main display. Full
+screen stays on the main display; the Dock starts
 there and moves to another display when the pointer pushes against its
 edge. The
 wallpaper and Fushi's desktop show on each display. A display plugged in

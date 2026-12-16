@@ -2,10 +2,11 @@ pub mod layout;
 pub mod strip;
 
 use std::cell::Cell;
+use std::iter;
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
-use smithay::desktop::Space;
+use smithay::desktop::{Space, layer_map_for_output};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::reexports::wayland_server::Resource;
@@ -220,6 +221,47 @@ fn laid_out<'a>(
         })
 }
 
+fn area_within(
+    output: Rectangle<i32, Logical>,
+    work: Rectangle<i32, Logical>,
+    strip_height: i32,
+) -> Rectangle<f64, Logical> {
+    let side = ctdesign::EXPANSION_MARGIN_SIDE;
+    let top = strip_height + ctdesign::EXPANSION_MARGIN_TOP;
+    let work = work.intersection(output).unwrap_or(output);
+    let left = work.loc.x - output.loc.x;
+    let right = output.loc.x + output.size.w - work.loc.x - work.size.w;
+    let bottom = output.loc.y + output.size.h - work.loc.y - work.size.h;
+    let area = (output
+        - FrameExtents::new(
+            left + side,
+            right + side,
+            top,
+            bottom + ctdesign::EXPANSION_MARGIN_BOTTOM,
+        ))
+    .to_f64();
+    Rectangle::new(
+        area.loc,
+        (area.size.w.max(1.0), area.size.h.max(1.0)).into(),
+    )
+}
+
+fn home(
+    frame: Rectangle<f64, Logical>,
+    screens: impl Iterator<Item = Rectangle<i32, Logical>>,
+) -> usize {
+    let covered = |screen: Rectangle<i32, Logical>| {
+        frame
+            .intersection(screen.to_f64())
+            .map_or(0.0, |overlap| overlap.size.w * overlap.size.h)
+    };
+    let most_covered = |(best, most), (index, screen)| match covered(screen) {
+        area if area > most => (index, area),
+        _ => (best, most),
+    };
+    screens.enumerate().fold((0, 0.0), most_covered).0
+}
+
 impl Expansion {
     pub fn drawn(
         &self,
@@ -292,24 +334,7 @@ impl Expansion {
         } else {
             self.strip.target_height()
         };
-        let side = ctdesign::EXPANSION_MARGIN_SIDE;
-        let top = strip_height + ctdesign::EXPANSION_MARGIN_TOP;
-        let work = self.work.intersection(output).unwrap_or(output);
-        let left = work.loc.x - output.loc.x;
-        let right = output.loc.x + output.size.w - work.loc.x - work.size.w;
-        let bottom = output.loc.y + output.size.h - work.loc.y - work.size.h;
-        let area = (output
-            - FrameExtents::new(
-                left + side,
-                right + side,
-                top,
-                bottom + ctdesign::EXPANSION_MARGIN_BOTTOM,
-            ))
-        .to_f64();
-        Rectangle::new(
-            area.loc,
-            (area.size.w.max(1.0), area.size.h.max(1.0)).into(),
-        )
+        area_within(output, self.work, strip_height)
     }
 
     pub fn preview_moving(&self, window: &Window) -> bool {
@@ -1227,6 +1252,15 @@ impl State {
         let Some(output) = desktop.output_geometry(&self.output) else {
             return;
         };
+        let others = self.outputs().filter(|other| **other != self.output);
+        let screens: Vec<_> = others
+            .filter_map(|other| {
+                let screen = desktop.output_geometry(other)?;
+                let zone = layer_map_for_output(other).non_exclusive_zone();
+                let work = Rectangle::new(screen.loc + zone.loc, zone.size);
+                Some((screen, area_within(screen, work, 0)))
+            })
+            .collect();
         let expansion = &mut self.expansion;
         let reflowed = expansion.work != work;
         expansion.work = work;
@@ -1244,23 +1278,38 @@ impl State {
         expansion
             .frames
             .extend(laid_out(desktop, expansion.app.as_ref()).map(|(_, frame)| frame.to_f64()));
-        let area = expansion.area(output);
-        let scale = if expansion.app.is_some() {
-            grid(area, &expansion.frames, &mut expansion.slots)
-        } else {
-            arrange(
-                area,
-                &expansion.frames,
-                &mut expansion.slots,
-                &mut expansion.pushes,
-            )
-        };
+        let screens: Vec<_> = iter::once((output, expansion.area(output)))
+            .chain(screens)
+            .collect();
+        let homes: Vec<usize> = expansion
+            .frames
+            .iter()
+            .map(|frame| home(*frame, screens.iter().map(|(screen, _)| *screen)))
+            .collect();
+        let mut placed = vec![(Rectangle::default(), 1.0); homes.len()];
+        for (index, (_, area)) in screens.iter().enumerate() {
+            let (homed, frames): (Vec<usize>, Vec<_>) = homes
+                .iter()
+                .zip(&expansion.frames)
+                .enumerate()
+                .filter(|(_, (home, _))| **home == index)
+                .map(|(at, (_, frame))| (at, *frame))
+                .unzip();
+            let scale = if expansion.app.is_some() {
+                grid(*area, &frames, &mut expansion.slots)
+            } else {
+                arrange(*area, &frames, &mut expansion.slots, &mut expansion.pushes)
+            };
+            for (at, slot) in homed.into_iter().zip(&expansion.slots) {
+                placed[at] = (*slot, scale);
+            }
+        }
         if settling {
             expansion.unsettle(&self.desktops, self.start_time.elapsed());
         }
         let before_growth = !expansion.strip.grown;
-        for ((window, frame), slot) in
-            laid_out(desktop, expansion.app.as_ref()).zip(&expansion.slots)
+        for ((window, frame), (slot, scale)) in
+            laid_out(desktop, expansion.app.as_ref()).zip(placed)
         {
             let kept = window.user_data().get_or_insert(|| Slot {
                 loc: Cell::new((slot.loc, scale)),
