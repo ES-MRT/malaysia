@@ -1,16 +1,29 @@
 #!/bin/sh
 set -eu
 out=$(dirname "$(dirname "$(realpath "$0")")")
+if systemctl --user -q is-active graphical-session.target; then
+    echo "malaysia-session: another graphical session of this user is running" >&2
+    exit 1
+fi
+unset WAYLAND_DISPLAY DISPLAY
 export XDG_CURRENT_DESKTOP=malaysia:X-Malaysia XDG_SESSION_DESKTOP=malaysia XDG_SESSION_TYPE=wayland
 export XDG_CONFIG_DIRS="$out/share/malaysia/config:${XDG_CONFIG_DIRS:-/etc/xdg}"
 : "${XKB_DEFAULT_LAYOUT:=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: //p')}"
 [ -z "$XKB_DEFAULT_LAYOUT" ] || export XKB_DEFAULT_LAYOUT
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 log="$XDG_RUNTIME_DIR/malaysia/session.log"
+[ ! -e "$log" ] || mv -f "$log" "$log.old"
+activation="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS"
+saved=$(systemctl --user show-environment | grep -E "^($(echo $activation | tr ' ' '|'))=" || true)
+restore_activation() {
+    systemctl --user unset-environment $activation
+    printf '%s\n' "$saved" | while IFS= read -r variable; do
+        [ -z "$variable" ] || systemctl --user set-environment "$variable"
+    done
+}
 "$out/bin/malaysia-compositor" >"$log" 2>&1 &
 compositor=$!
-clients=
-trap 'kill "$compositor" $clients 2>/dev/null || true; systemctl --user stop malaysia-session.target' EXIT
+trap 'set +e; kill "$compositor" 2>/dev/null; systemctl --user stop malaysia-session.target; restore_activation' EXIT
 trap exit INT TERM HUP
 socket=
 while [ -z "$socket" ]; do
@@ -19,14 +32,9 @@ while [ -z "$socket" ]; do
     socket=$(sed -n '/listening/s/.*\(wayland-[0-9]*\).*/\1/p' "$log")
 done
 export WAYLAND_DISPLAY="$socket"
-dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS
+dbus-update-activation-environment --systemd $activation
 systemctl --user start malaysia-session.target
-for component in dock haibara notifications menubar; do
-    "$out/bin/malaysia-shell" "$component" &
-    clients="$clients $!"
-done
 if [ -f "${MALAYSIA_WALLPAPER:-}" ]; then
-    "$out/bin/malaysia-wallpaper" "$MALAYSIA_WALLPAPER" &
-    clients="$clients $!"
+    systemctl --user start "malaysia-wallpaper@$(systemd-escape --path "$MALAYSIA_WALLPAPER").service"
 fi
 wait "$compositor"

@@ -200,7 +200,11 @@ impl App {
                         .env("XDG_ACTIVATION_TOKEN", token)
                         .env("DESKTOP_STARTUP_ID", token);
                 }
-                command.args(&argv[1..]).spawn()
+                let child = command.args(&argv[1..]).spawn()?;
+                if let Err(error) = async_io::block_on(own_scope(&self.id, child.id())) {
+                    eprintln!("{} stays in the shell's unit: {error}", self.name);
+                }
+                Ok(child)
             })
             .collect();
         for child in started {
@@ -292,6 +296,34 @@ pub fn themed_icon(name: &str) -> Option<PathBuf> {
         .entry((icon_theme::user_theme(), name.to_owned()))
         .or_insert_with_key(|(theme, name)| icons.find(&[name], ICON_PIXELS, 1, theme.as_deref()))
         .clone()
+}
+
+async fn own_scope(id: &str, pid: u32) -> zbus::Result<()> {
+    let unit = format!("app-malaysia-{}-{pid}.scope", unit_name_escape(id));
+    let properties = [("PIDs", Value::from(vec![pid]))];
+    let auxiliary: [(&str, [(&str, Value); 0]); 0] = [];
+    connection()
+        .await?
+        .call_method(
+            Some("org.freedesktop.systemd1"),
+            "/org/freedesktop/systemd1",
+            Some("org.freedesktop.systemd1.Manager"),
+            "StartTransientUnit",
+            &(unit, "fail", properties, auxiliary),
+        )
+        .await
+        .map(drop)
+}
+
+fn unit_name_escape(id: &str) -> String {
+    id.bytes()
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'_' | b':' => {
+                (byte as char).to_string()
+            }
+            _ => format!("\\x{byte:02x}"),
+        })
+        .collect()
 }
 
 #[cfg(test)]

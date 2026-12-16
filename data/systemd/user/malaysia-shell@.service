@@ -1,0 +1,7 @@
+[Unit]
+Description=Malaysia shell: %i
+PartOf=malaysia-session.target
+
+[Service]
+ExecStart=@bindir@/malaysia-shell %i
+Restart=on-failure

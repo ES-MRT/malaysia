@@ -47,8 +47,8 @@
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
               install -Dm644 data/dbus-1/services/org.malaysia.Haibara1.service -t $out/share/dbus-1/services
-              install -Dm644 data/systemd/user/haibarad.service data/systemd/user/malaysia-session.target -t $out/lib/systemd/user
-              substituteInPlace $out/share/dbus-1/services/org.malaysia.Haibara1.service $out/lib/systemd/user/haibarad.service \
+              install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
+              substituteInPlace $out/share/dbus-1/services/org.malaysia.Haibara1.service $out/lib/systemd/user/*.service \
                 --subst-var-by bindir $out/bin
               install -Dm755 data/session/malaysia-session -t $out/bin
               install -Dm644 data/session/gtk-4.0/settings.ini -t $out/share/malaysia/config/gtk-4.0
@@ -538,6 +538,7 @@
               users.users.alice = {
                 isNormalUser = true;
                 uid = 1000;
+                linger = true;
               };
               services.displayManager = {
                 gdm.enable = true;
@@ -564,6 +565,14 @@
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.screenshot("session")
+                  machine.fail("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-session'")
+                  machine.succeed(user % "kill --signal=SIGABRT --kill-whom=main malaysia-shell@dock.service")
+                  machine.wait_until_succeeds(user % "show -p NRestarts --value malaysia-shell@dock.service | grep -qx 1", timeout=60)
+                  machine.wait_until_succeeds(user % "is-active malaysia-shell@dock.service", timeout=60)
+                  machine.succeed("loginctl terminate-session $(loginctl list-sessions --no-legend | awk '$3 == \"alice\" && $4 == \"seat0\" {print $1; exit}')")
+                  machine.wait_until_fails("pgrep -u alice -x malaysia-composi", timeout=120)
+                  machine.wait_until_fails(user % "is-active malaysia-session.target", timeout=120)
+                  machine.wait_until_fails(user % "show-environment | grep -q '^WAYLAND_DISPLAY='", timeout=60)
               finally:
                   print(machine.execute("cat /run/user/1000/malaysia/session.log")[1])
             '';

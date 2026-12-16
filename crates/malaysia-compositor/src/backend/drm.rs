@@ -51,6 +51,12 @@ type Compositor = DrmCompositor<
     DrmDeviceFd,
 >;
 
+const BUILT_IN_PANELS: [connector::Interface; 3] = [
+    connector::Interface::EmbeddedDisplayPort,
+    connector::Interface::LVDS,
+    connector::Interface::DSI,
+];
+
 pub struct Drm {
     device: DrmDevice,
     renderer: GlesRenderer,
@@ -111,7 +117,8 @@ impl Drm {
             .map(|handle| drm.get_connector(*handle, false))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
-            .find(|info| info.state() == connector::State::Connected)
+            .filter(|info| info.state() == connector::State::Connected && !info.modes().is_empty())
+            .min_by_key(|info| !BUILT_IN_PANELS.contains(&info.interface()))
             .ok_or("no connected connector")?;
         let modes = connector.modes().to_vec();
         let preferred = modes

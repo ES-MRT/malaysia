@@ -176,15 +176,25 @@ polkit, graphics drivers and Adwaita Sans as the default sans font.
 To show a wallpaper, set
 `environment.sessionVariables.MALAYSIA_WALLPAPER` to a picture or video.
 
-The session runs `malaysia-session`. It sets `XDG_CURRENT_DESKTOP`,
+The session runs `malaysia-session`. It refuses to start while another
+graphical session of the same user is running (`graphical-session.target` is
+active), as `niri-session` does. It sets `XDG_CURRENT_DESKTOP`,
 `XDG_SESSION_DESKTOP` and `XDG_SESSION_TYPE`, and picks the Malaysia icon
 theme for GTK 4 through a `settings.ini` of its own in `XDG_CONFIG_DIRS`. It
-starts the compositor on DRM, hands its `WAYLAND_DISPLAY` to D-Bus activation
-and the systemd user manager, and starts `malaysia-session.target`, which
-brings up `graphical-session.target`. Then it starts the menu bar, the Dock,
-Haibara, the notifications and, when `MALAYSIA_WALLPAPER` names a file, the
-wallpaper. When the compositor ends, it stops them and the session ends. The
-compositor's log is `$XDG_RUNTIME_DIR/malaysia/session.log`.
+starts the compositor on DRM with `WAYLAND_DISPLAY` and `DISPLAY` unset, so it
+never nests by accident, hands its `WAYLAND_DISPLAY` to D-Bus activation and
+the systemd user manager, and starts `malaysia-session.target`, which brings
+up `graphical-session.target` and one `malaysia-shell@<component>.service` for
+the menu bar, the Dock, Haibara and the notifications; when
+`MALAYSIA_WALLPAPER` names a file it starts `malaysia-wallpaper@<path>.service`.
+systemd restarts a component that crashes (`Restart=on-failure`), and the apps
+the Dock and Haibara open move into scopes of their own,
+`app-malaysia-<app id>-<pid>.scope`, so a restart does not take them down.
+When the compositor ends, it stops the target and puts back the user manager's
+values of the variables it changed. The compositor's log is
+`$XDG_RUNTIME_DIR/malaysia/session.log`, and the previous session's
+`session.log.old`. On DRM the compositor takes the built-in panel (eDP, LVDS
+or DSI) when one is connected, else the first connected display.
 
 ### Run in the vm.sh box
 
@@ -230,8 +240,11 @@ that the compositor picks scale 5/3; a unit test checks that a 14-inch
 The session check boots NixOS with the module and GDM, which logs a user in
 to Malaysia. It checks that `malaysia-session` starts the compositor, the
 menu bar, the Dock, Haibara and the notifications with
-`XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, and that `graphical-session.target`
-is active with the compositor's `WAYLAND_DISPLAY`.
+`XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that `graphical-session.target`
+is active with the compositor's `WAYLAND_DISPLAY`, that a second
+`malaysia-session` refuses to start, that a crashed Dock is restarted, and
+that ending the login session takes `WAYLAND_DISPLAY` out of the user
+manager.
 
 The menu bar's tray is tested with `malaysia-shell tray-item`, never with
 third-party apps.

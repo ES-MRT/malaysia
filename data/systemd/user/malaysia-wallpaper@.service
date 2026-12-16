@@ -1,0 +1,7 @@
+[Unit]
+Description=Malaysia wallpaper: %f
+PartOf=malaysia-session.target
+
+[Service]
+ExecStart=@bindir@/malaysia-wallpaper %f
+Restart=on-failure

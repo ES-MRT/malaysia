@@ -66,10 +66,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   bare compositor the entries shown only in `X-Malaysia`, such as
   `malaysia-expansion`, appear in no menu; `desktop-file-validate` refuses a
   bare `Malaysia`.
-- `malaysia-session` starts the shell components once and restarts none that
-  ends. It starts the wallpaper only when `MALAYSIA_WALLPAPER` names a file,
-  since there is no wallpaper store. It takes localed's layout but not its
-  variant or options, and the compositor logs to a file, not the journal.
+- `malaysia-session` starts the wallpaper only when `MALAYSIA_WALLPAPER`
+  names a file, since there is no wallpaper store, and a path too long for a
+  unit name is not shown. It takes localed's layout but not its variant or
+  options, and the compositor logs to a file, not the journal. The D-Bus
+  daemon's activation environment keeps the session's values after it ends;
+  only the systemd user manager's are put back. An app the Dock opens can fork
+  before it moves into its scope, and that child stays in the Dock's unit.
+- The built-in panel is preferred and only one display is driven: an
+  external monitor stays dark beside a laptop panel, even with the lid closed.
 - The scale follows mutter's rule (the closest scale that divides the mode to
   135 dpi under 20 inches, 110 above) with KWin's floor: a display that wants
   less than 1.2 gets 1, so a 14-inch 1080p panel stays at 1 as GNOME showed
