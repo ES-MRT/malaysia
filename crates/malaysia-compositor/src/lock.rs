@@ -18,6 +18,7 @@ use smithay::wayland::session_lock::{
 
 use crate::logind::{Logind, Request};
 use crate::protocols::sibling::INSTALL_DIR;
+use crate::security::unsandboxed;
 use crate::state::State;
 
 const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
@@ -42,7 +43,7 @@ pub struct Lock {
 impl Lock {
     pub fn new(display: &DisplayHandle, socket: OsString) -> Lock {
         Lock {
-            manager: SessionLockManagerState::new::<State, _>(display, |_| true),
+            manager: SessionLockManagerState::new::<State, _>(display, unsandboxed),
             socket,
             phase: Phase::Unlocked,
             owner: None,

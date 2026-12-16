@@ -34,6 +34,7 @@ use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_pre
 use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Rectangle, Time};
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::compositor::with_states;
+use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 
 use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 
@@ -316,6 +317,11 @@ impl Drm {
 
     pub fn is_active(&self) -> bool {
         self.device.is_active() && !self.asleep
+    }
+
+    pub fn syncobj_state(&self, display: &DisplayHandle) -> Option<DrmSyncobjState> {
+        let device = self.device.device_fd().clone();
+        supports_syncobj_eventfd(&device).then(|| DrmSyncobjState::new::<State>(display, device))
     }
 
     pub fn asleep(&self) -> bool {

@@ -545,7 +545,10 @@
                 linger = true;
                 password = "alice-lock-test";
               };
-              environment.systemPackages = [ pkgs.xdpyinfo ];
+              environment.systemPackages = [
+                pkgs.xdpyinfo
+                pkgs.wayland-utils
+              ];
               services.displayManager = {
                 gdm.enable = true;
                 autoLogin = {
@@ -574,6 +577,10 @@
                   x11_display = machine.succeed(user % "show-environment | sed -n 's/^DISPLAY=//p'").strip()
                   machine.succeed(f"grep -qz '^DISPLAY={x11_display}$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.succeed(f"su - alice -c 'DISPLAY={x11_display} xdpyinfo' | grep -q 'X.Org Foundation'")
+                  globals = machine.succeed("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 wayland-info'")
+                  for interface in ("zwp_primary_selection_device_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1", "zwp_text_input_manager_v3", "zwp_input_method_manager_v2", "zwp_virtual_keyboard_manager_v1", "wp_security_context_manager_v1"):
+                      assert f"'{interface}'" in globals, interface
+                  print("drm syncobj served:", "'wp_linux_drm_syncobj_manager_v1'" in globals)
                   machine.screenshot("session")
                   machine.fail("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-session'")
                   session = machine.succeed("loginctl list-sessions --no-legend | awk '$3 == \"alice\" && $4 == \"seat0\" {print $1; exit}'").strip()

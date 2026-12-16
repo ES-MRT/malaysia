@@ -18,7 +18,7 @@ use smithay::reexports::wayland_server::protocol::{
     wl_data_source::WlDataSource, wl_surface::WlSurface,
 };
 use smithay::reexports::wayland_server::{Client, Resource};
-use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
+use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::protocols::window_style::Panel;
@@ -166,6 +166,7 @@ impl State {
         }
         match event {
             InputEvent::Keyboard { event, .. } => {
+                self.restore_keymap::<I>();
                 self.keep_lock_focus();
                 let serial = SERIAL_COUNTER.next_serial();
                 let keycode = event.key_code();
@@ -326,13 +327,9 @@ impl State {
                 }
             }
             InputEvent::PointerMotion { event, .. } => {
-                let geometry = self.output_geometry().unwrap();
-                let inside =
-                    Rectangle::new(geometry.loc, geometry.size - Size::from((1, 1))).to_f64();
-                let location = self.seat.get_pointer().unwrap().current_location() + event.delta();
                 self.shake
                     .observe(event.delta_x(), self.start_time.elapsed());
-                self.move_pointer(location.constrain(inside), event.time());
+                self.move_pointer_by(event.delta(), event.delta_unaccel(), event.time());
             }
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 let output_geometry = self.output_geometry().unwrap();
@@ -699,7 +696,7 @@ impl State {
         }
     }
 
-    fn surface_under(
+    pub fn surface_under(
         &self,
         location: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {

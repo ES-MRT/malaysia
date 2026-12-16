@@ -155,6 +155,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   open. Super stands in for fn, so Ctrl+Super+F is Fill, where macOS's
   Control+Command+F is full screen.
 - `pointer-gestures` is not served, and the nested session gets no swipes.
+- Pointer constraints and relative pointer are only listed by `wayland-info`;
+  no game or remote desktop has tried them. A confined pointer stops on each
+  axis that would leave the region, so it slides along a straight edge but
+  halts at a slanted one.
+- Text input and the input method are not tried with a real input method
+  such as fcitx5. A virtual keyboard is checked with `wtype` nested, into
+  foot and the lock screen.
+- Explicit sync (`wp_linux_drm_syncobj_manager_v1`) is served only where the
+  driver has syncobj eventfds; no client has used it yet.
+- Sandboxed clients of the security context are checked with a small client
+  nested; Flatpak itself has not run.
 - Swipes follow gnome-shell's rule (300 to open Expansion, 400 per entry, one
   entry at most), since macOS's is not measured. Only three fingers count.
 - With a Qt app Smithay logs `surface missing from known popups` when a menu

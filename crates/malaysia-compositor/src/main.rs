@@ -10,20 +10,23 @@ mod input;
 mod layers;
 mod lock;
 mod logind;
-mod xwayland;
 mod localize {
     ctappearance::localize!();
 }
 mod pick;
+mod pointer_constraints;
 mod protocols;
 mod screenshot;
+mod security;
 mod shake;
 mod shell_call;
 mod spring;
 mod state;
+mod virtual_keyboard;
 mod wallpaper;
 mod windows;
 mod workspaces;
+mod xwayland;
 
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
@@ -56,6 +59,13 @@ use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::image_capture_source::OutputCaptureSourceState;
 use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::input_method::InputMethodManagerState;
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
+use smithay::wayland::security_context::SecurityContextState;
+use smithay::wayland::selection::primary_selection::PrimarySelectionState;
+use smithay::wayland::text_input::TextInputManagerState;
+use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
@@ -82,6 +92,7 @@ use crate::protocols::expansion_toggle::ExpansionToggle;
 use crate::protocols::focus::{FocusManager, GlobalMenu};
 use crate::protocols::toplevels::ToplevelManager;
 use crate::protocols::window_style::WindowStyle;
+use crate::security::unsandboxed;
 use crate::shake::Shake;
 use crate::state::{Backend, ClientState, State};
 use crate::workspaces::expansion::Expansion;
@@ -178,6 +189,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     CursorShapeManagerState::new::<State>(&display_handle);
     XdgDialogState::new::<State>(&display_handle);
     XdgDecorationState::new::<State>(&display_handle);
+    SecurityContextState::new::<State, _>(&display_handle, unsandboxed);
+    PointerConstraintsState::new::<State>(&display_handle);
+    RelativePointerManagerState::new::<State>(&display_handle);
+    TextInputManagerState::new::<State>(&display_handle);
+    InputMethodManagerState::new::<State, _>(&display_handle, unsandboxed);
+    VirtualKeyboardManagerState::new::<State, _>(&display_handle, unsandboxed);
     display_handle.create_global::<State, LimitlessWindowStyleV1, _>(
         protocols::window_style::VERSION,
         WindowStyle,
@@ -231,13 +248,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         layer_shell_state: WlrLayerShellState::new::<State>(&display_handle),
         shm_state: ShmState::new::<State>(&display_handle, []),
         dmabuf_state,
-        output_capture_source_state: OutputCaptureSourceState::new::<State>(&display_handle),
-        image_copy_capture_state: ImageCopyCaptureState::new::<State>(&display_handle),
+        output_capture_source_state: OutputCaptureSourceState::new_with_filter::<State, _>(
+            &display_handle,
+            unsandboxed,
+        ),
+        image_copy_capture_state: ImageCopyCaptureState::new_with_filter::<State, _>(
+            &display_handle,
+            unsandboxed,
+        ),
         captures: Vec::new(),
         readbacks: Vec::new(),
         shots: Vec::new(),
         selection: None,
         data_device_state: DataDeviceState::new::<State>(&display_handle),
+        primary_selection_state: PrimarySelectionState::new::<State>(&display_handle),
+        virtual_keymap: false,
+        syncobj_state: match &backend {
+            Backend::Drm(drm) => drm.syncobj_state(&display_handle),
+            Backend::Winit(_) => None,
+        },
         xdg_activation_state: XdgActivationState::new::<State>(&display_handle),
         seat_state,
         seat,

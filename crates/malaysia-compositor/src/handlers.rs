@@ -8,6 +8,7 @@ use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::input::InputTime;
 use smithay::backend::renderer::ImportDma;
 use smithay::backend::renderer::utils::on_commit_buffer_handler;
+use smithay::desktop::space::SpaceElement;
 use smithay::desktop::{
     PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Space,
     find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output,
@@ -31,11 +32,15 @@ use smithay::wayland::compositor::{
 use smithay::wayland::dmabuf::{
     DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier, get_dmabuf,
 };
+use smithay::wayland::drm_syncobj::{DrmSyncobjCachedState, DrmSyncobjHandler, DrmSyncobjState};
 use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
+use smithay::wayland::input_method::{InputMethodHandler, PopupSurface as ImePopupSurface};
 use smithay::wayland::output::OutputHandler;
-use smithay::wayland::pointer_constraints::PointerConstraintsHandler;
 use smithay::wayland::selection::data_device::{
     DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus,
+};
+use smithay::wayland::selection::primary_selection::{
+    PrimarySelectionHandler, PrimarySelectionState, set_primary_focus,
 };
 use smithay::wayland::selection::{SelectionHandler, SelectionTarget};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
@@ -44,6 +49,7 @@ use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ToplevelSurface, XDG_POPUP_ROLE, XdgShellHandler, XdgShellState,
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
+use smithay::wayland::text_input::TextInputActivation;
 use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
@@ -86,8 +92,8 @@ impl CompositorHandler for State {
             if unmapping {
                 state.capture_closing(surface);
             }
-            let dmabuf = with_states(surface, |states| {
-                match states
+            let (dmabuf, acquire_point) = with_states(surface, |states| {
+                let dmabuf = match states
                     .cached_state
                     .get::<SurfaceAttributes>()
                     .pending()
@@ -96,11 +102,27 @@ impl CompositorHandler for State {
                 {
                     Some(BufferAssignment::NewBuffer(buffer)) => get_dmabuf(buffer).cloned().ok(),
                     _ => None,
-                }
+                };
+                let mut syncobj = states.cached_state.get::<DrmSyncobjCachedState>();
+                (dmabuf, syncobj.pending().acquire_point.clone())
             });
             let (Some(dmabuf), Some(client)) = (dmabuf, surface.client()) else {
                 return;
             };
+            if let Some(Ok((blocker, ready))) = acquire_point.map(|point| point.generate_blocker())
+            {
+                let waited = state.loop_handle.insert_source(ready, move |_, _, state| {
+                    let display = state.display_handle.clone();
+                    state
+                        .client_compositor_state(&client)
+                        .blocker_cleared(state, &display);
+                    Ok(())
+                });
+                if waited.is_ok() {
+                    add_blocker(surface, blocker);
+                }
+                return;
+            }
             let Ok((blocker, ready)) = dmabuf.generate_blocker(Interest::READ) else {
                 return;
             };
@@ -555,7 +577,8 @@ impl SeatHandler for State {
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|surface| self.display_handle.get_client(surface.id()).ok());
-        set_data_device_focus(&self.display_handle, seat, client);
+        set_data_device_focus(&self.display_handle, seat, client.clone());
+        set_primary_focus(&self.display_handle, seat, client);
         match focused {
             None => self.global_menu.toplevel = None,
             Some(surface) if self.keeps_app_menu(surface) => return,
@@ -587,8 +610,6 @@ impl TabletSeatHandler for State {
     type ToolFocus = WlSurface;
 }
 
-impl PointerConstraintsHandler for State {}
-
 impl SelectionHandler for State {
     type SelectionUserData = Arc<Picture>;
 
@@ -603,6 +624,42 @@ impl SelectionHandler for State {
         if mime_type == PNG {
             send_png(picture.clone(), File::from(fd));
         }
+    }
+}
+
+impl DrmSyncobjHandler for State {
+    fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
+        self.syncobj_state.as_mut()
+    }
+}
+
+impl PrimarySelectionHandler for State {
+    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
+        &mut self.primary_selection_state
+    }
+}
+
+impl TextInputActivation for State {}
+
+impl InputMethodHandler for State {
+    fn new_popup(&mut self, surface: ImePopupSurface) {
+        if let Err(error) = self.popups.track_popup(PopupKind::from(surface)) {
+            tracing::warn!(%error, "input method popup not tracked");
+        }
+    }
+
+    fn dismiss_popup(&mut self, surface: ImePopupSurface) {
+        if let Some(parent) = surface.get_parent().map(|parent| parent.surface.clone()) {
+            let _ = PopupManager::dismiss_popup(&parent, &PopupKind::from(surface));
+        }
+    }
+
+    fn popup_repositioned(&mut self, _surface: ImePopupSurface) {}
+
+    fn parent_geometry(&self, parent: &WlSurface) -> Rectangle<i32, Logical> {
+        self.window_for_surface(parent)
+            .map(SpaceElement::geometry)
+            .unwrap_or_default()
     }
 }
 

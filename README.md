@@ -252,7 +252,8 @@ to Malaysia. It checks that `malaysia-session` starts the compositor, the
 menu bar, the Dock, Haibara and the notifications with
 `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that `graphical-session.target`
 is active with the compositor's `WAYLAND_DISPLAY`, that `DISPLAY` reaches
-the shell and an X11 client connects to it, that a second
+the shell and an X11 client connects to it, that the input, selection and
+security context globals are served directly on DRM, that a second
 `malaysia-session` refuses to start, that a crashed Dock is restarted, that
 `loginctl lock-session` locks the screen and sets `LockedHint`, that a wrong
 password leaves it locked and the user's password unlocks it, that
@@ -365,6 +366,12 @@ Resize and Full Screen Tile.
 | `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its surface lives. |
 | `ext_session_lock_manager_v1` | While locked only the lock surface and the pointer are drawn, keys go only to it, and the compositor's shortcuts but Ctrl+Alt+Backspace and the VT switch are off. `locked` is sent after the first frame drawn without the desktop. A second lock is refused while the first lock client lives. |
 | `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer, upright, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
+| `zwp_primary_selection_device_manager_v1` | Middle-click paste. |
+| `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement to a region for games and remote desktops, active while the pointer is on the surface; relative motion, accelerated and raw. |
+| `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` | An input method types into the focused text field; its popup is placed against the field. |
+| `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key comes, which brings back the seat's own. |
+| `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see the screen lock, capture, input method or virtual keyboard globals. |
+| `wp_linux_drm_syncobj_manager_v1` | Explicit sync, only directly on a display whose driver has syncobj eventfds. A commit waits for its acquire point. |
 | `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (5), `limitless_arrange_v1` | BarrierKit's private protocols. |
 | `limitless_expansion_v1` (2) | `toggle` only from `malaysia-expansion`; `show_app_windows` and `hide_app` only from `malaysia-shell`. |
 

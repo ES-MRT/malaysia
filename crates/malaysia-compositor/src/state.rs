@@ -29,6 +29,7 @@ use smithay::wayland::dmabuf::DmabufState;
 use smithay::wayland::image_capture_source::OutputCaptureSourceState;
 use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::selection::data_device::DataDeviceState;
+use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
 use smithay::wayland::shell::xdg::XdgShellState;
@@ -588,6 +589,9 @@ pub struct State {
     pub selection: Option<Selection>,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,
+    pub primary_selection_state: PrimarySelectionState,
+    pub virtual_keymap: bool,
+    pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
     pub xdg_activation_state: XdgActivationState,
     pub seat: Seat<State>,
     pub needs_redraw: bool,
@@ -622,6 +626,7 @@ pub struct State {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    pub sandboxed: bool,
 }
 
 impl ClientData for ClientState {}
