@@ -3,7 +3,10 @@ use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-use ctappearance::Resolved;
+use ctappearance::{
+    AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
+};
+use ctdesign::Rgba;
 use malaysia_config::{Change, Watch};
 use sctk::reexports::calloop::channel::Sender;
 use sctk::reexports::calloop::generic::Generic;
@@ -18,6 +21,7 @@ const FAILED: u32 = 2;
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.impl.portal.Settings";
 const APPEARANCE: &str = "org.freedesktop.appearance";
+const LIVE: &str = "org.malaysia.appearance";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
 const UNSET_ACCENT: (f64, f64, f64) = (-1.0, -1.0, -1.0);
@@ -95,6 +99,78 @@ impl Appearance {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct Live {
+    css: String,
+    accent: (f64, f64, f64),
+}
+
+impl Live {
+    fn current() -> Self {
+        let config = load_appearance();
+        let dominant = load_dominant();
+        let in_scheme = |color_scheme| {
+            let config = AppearanceConfig {
+                color_scheme,
+                ..config.clone()
+            };
+            let resolved = resolve(&config, dominant, false);
+            match dominant {
+                Some(wallpaper) => resolved.behind_window(wallpaper),
+                None => resolved,
+            }
+        };
+        let dark_scheme = match config.color_scheme {
+            ColorScheme::DarkTint => ColorScheme::DarkTint,
+            _ => ColorScheme::Dark,
+        };
+        let (light, dark) = (in_scheme(ColorScheme::Light), in_scheme(dark_scheme));
+        let shown = if config.color_scheme.is_dark() {
+            &dark
+        } else {
+            &light
+        };
+        let accent = shown.control_accent;
+        let tinted = light.window_tint.is_some() || dark.window_tint.is_some();
+        Self {
+            css: if tinted {
+                css_block("light", &light) + &css_block("dark", &dark)
+            } else {
+                String::new()
+            },
+            accent: (accent.r.into(), accent.g.into(), accent.b.into()),
+        }
+    }
+
+    fn values(&self) -> [(&'static str, Value<'static>); 2] {
+        [
+            ("gtk4-css", self.css.clone().into()),
+            ("accent-color", self.accent.into()),
+        ]
+    }
+}
+
+fn css_block(scheme: &str, resolved: &Resolved) -> String {
+    format!(
+        "@media (prefers-color-scheme: {scheme}) {{\n  :root {{\n    --window-bg-color: {};\n    --sidebar-bg-color: {};\n    --popover-bg-color: {};\n  }}\n}}\n",
+        css_color(resolved.surfaces.window),
+        css_color(resolved.sidebar.bg),
+        css_color(resolved.menu.bg),
+    )
+}
+
+fn css_color(color: Rgba) -> String {
+    let [r, g, b] = [color.r, color.g, color.b].map(|channel| (channel * 255.0).round());
+    format!("rgb({r} {g} {b} / {})", color.a)
+}
+
+fn settings() -> [(&'static str, Vec<(&'static str, Value<'static>)>); 2] {
+    [
+        (APPEARANCE, Appearance::current().values().into()),
+        (LIVE, Live::current().values().into()),
+    ]
+}
+
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "org.freedesktop.portal.Error")]
 enum SettingsError {
@@ -111,24 +187,28 @@ impl Settings {
         &self,
         namespaces: Vec<String>,
     ) -> HashMap<&'static str, HashMap<&'static str, Value<'static>>> {
-        let wanted = namespaces.is_empty()
-            || namespaces
-                .iter()
-                .any(|pattern| match pattern.strip_suffix('*') {
-                    Some(prefix) => APPEARANCE.starts_with(prefix),
-                    None => pattern.is_empty() || pattern == APPEARANCE,
-                });
-        wanted
-            .then(|| (APPEARANCE, Appearance::current().values().into()))
+        let wanted = |namespace: &str| {
+            namespaces.is_empty()
+                || namespaces
+                    .iter()
+                    .any(|pattern| match pattern.strip_suffix('*') {
+                        Some(prefix) => namespace.starts_with(prefix),
+                        None => pattern.is_empty() || pattern == namespace,
+                    })
+        };
+        settings()
             .into_iter()
+            .filter(|(namespace, _)| wanted(namespace))
+            .map(|(namespace, values)| (namespace, values.into_iter().collect()))
             .collect()
     }
 
     fn read(&self, namespace: &str, key: &str) -> Result<OwnedValue, SettingsError> {
-        Appearance::current()
-            .values()
+        settings()
             .into_iter()
-            .find(|(name, _)| namespace == APPEARANCE && *name == key)
+            .filter(|(name, _)| *name == namespace)
+            .flat_map(|(_, values)| values)
+            .find(|(name, _)| *name == key)
             .and_then(|(_, value)| OwnedValue::try_from(value).ok())
             .ok_or_else(|| SettingsError::NotFound(format!("{namespace} {key}")))
     }
@@ -152,6 +232,7 @@ pub fn publish_appearance<T>(
     let mut watch = Watch::new()?;
     let fd = watch.as_fd().try_clone_to_owned()?;
     let mut published = Appearance::current();
+    let mut published_live = Live::current();
     event_loop.insert_source(
         Generic::new(fd, Interest::READ, Mode::Level),
         move |_, _, data| {
@@ -166,21 +247,37 @@ pub fn publish_appearance<T>(
             if current.color_scheme != published.color_scheme {
                 scheme_changed(data);
             }
-            for ((key, value), (_, old)) in current.values().into_iter().zip(published.values()) {
-                if value != old
-                    && let Some(connection) = &connection
-                    && let Err(error) = connection.emit_signal(
-                        None::<BusName>,
-                        PATH,
-                        SETTINGS,
-                        "SettingChanged",
-                        &(APPEARANCE, key, value),
-                    )
-                {
-                    tracing::warn!(%error, key, "the appearance change was not published");
+            let live = Live::current();
+            let changed = [
+                (
+                    APPEARANCE,
+                    current.values().to_vec(),
+                    published.values().to_vec(),
+                ),
+                (
+                    LIVE,
+                    live.values().to_vec(),
+                    published_live.values().to_vec(),
+                ),
+            ];
+            for (namespace, values, old) in changed {
+                for ((key, value), (_, old)) in values.into_iter().zip(old) {
+                    if value != old
+                        && let Some(connection) = &connection
+                        && let Err(error) = connection.emit_signal(
+                            None::<BusName>,
+                            PATH,
+                            SETTINGS,
+                            "SettingChanged",
+                            &(namespace, key, value),
+                        )
+                    {
+                        tracing::warn!(%error, key, "the appearance change was not published");
+                    }
                 }
             }
             published = current;
+            published_live = live;
             Ok(PostAction::Continue)
         },
     )?;

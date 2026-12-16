@@ -787,12 +787,18 @@ portal.
 - **Wallpaper** (`org.freedesktop.impl.portal.desktop.malaysia`, served by
   `malaysia-wallpaper`). The first request shows the portal's access dialog,
   which needs `xdg-permission-store` and the gtk Access backend.
-- **Settings** (same name and process) serves only `org.freedesktop.appearance`
+- **Settings** (same name and process) serves `org.freedesktop.appearance`
   from `appearance.domain`: `color-scheme` (1 for `dark` and `dark_tint`, 2
   for `light`), `accent-color` (the accent's control color, or out of range
   when no accent is chosen), `contrast` and `reduced-motion`, with
   `SettingChanged` when the file changes. `malaysia-portals.conf` lists
   `malaysia;gtk` for Settings, so gtk keeps serving the `org.gnome.*` keys.
+  It also serves `org.malaysia.appearance`, which the libadwaita fork reads:
+  `accent-color`, the exact accent, and `gtk4-css`, one `prefers-color-scheme`
+  block for each scheme that sets libadwaita's `--window-bg-color`,
+  `--sidebar-bg-color` and `--popover-bg-color` to the tinted window, sidebar
+  and menu colors, tinted by the wallpaper's dominant color when wallpaper
+  tinting is on, and is empty when nothing is tinted.
   GTK 4 and libadwaita apps follow the scheme and the accent live. Qt 6.5 and
   later read only `color-scheme`, and only with
   `QT_QPA_PLATFORMTHEME=xdgdesktopportal`; Qt 6.10 adds `contrast`.

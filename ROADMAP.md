@@ -433,7 +433,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sidebar would tone it too.
 - An automatic scheme changes at its hour only on the next file change (no
   timer). A `.domain` file that is not valid TOML reads as all defaults until
-  the next valid save. `org.freedesktop.appearance` is served only while
+  the next valid save. `org.malaysia.appearance` tints with the wallpaper's
+  dominant color, not the part of the wallpaper behind each window as the
+  compositor does. `org.freedesktop.appearance` is served only while
   `malaysia-wallpaper` runs, which the session starts only when
   `MALAYSIA_WALLPAPER` names a file; otherwise apps get gtk's values. Qt apps
   get no accent, and KDE apps neither the scheme nor the accent (no
