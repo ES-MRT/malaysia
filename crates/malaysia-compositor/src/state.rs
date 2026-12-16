@@ -747,7 +747,8 @@ impl State {
             );
         }
         let cursor_elements = self.frame_elements.len();
-        if let Some(selection) = self.selection.as_ref().filter(|_| primary) {
+        if let Some(selection) = self.selection.as_ref() {
+            let chosen = chosen.map(|area| Rectangle::new(area.loc - origin, area.size));
             selection.push(&output, chosen, &mut self.frame_elements);
         }
         if let Some(icon) = self

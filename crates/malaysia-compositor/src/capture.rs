@@ -184,7 +184,6 @@ fn copy_into_shm(frame: &Frame, pixels: &[u8], mapping_width: usize) -> Result<(
 
 impl State {
     pub fn render_captures(&mut self, output: &Output, cursor_elements: usize) {
-        let primary = *output == self.output;
         let captured = |capture: &Capture| {
             capture.frame.is_some()
                 && capture
@@ -194,7 +193,8 @@ impl State {
                     .get::<WeakOutput>()
                     .is_some_and(|source| source == output)
         };
-        if !(primary && !self.shots.is_empty()) && !self.captures.iter().any(captured) {
+        let shot = |shot: &Shot| shot.output == *output;
+        if !self.shots.iter().any(shot) && !self.captures.iter().any(captured) {
             return;
         }
         let Some(size) = capture_size(output) else {
@@ -220,15 +220,16 @@ impl State {
             }
         }
         let picture_elements = &self.frame_elements[cursor_elements..];
-        if primary {
-            for Shot { destination, area } in self.shots.drain(..) {
-                match draw_picture(renderer, picture_elements, size, scale, area) {
-                    Ok(mapping) => self.readbacks.push(Readback {
-                        mapping,
-                        target: Target::Picture(destination),
-                    }),
-                    Err(error) => tracing::warn!(%error, "a screenshot could not be drawn"),
-                }
+        for Shot {
+            destination, area, ..
+        } in self.shots.extract_if(.., |held| held.output == *output)
+        {
+            match draw_picture(renderer, picture_elements, size, scale, area) {
+                Ok(mapping) => self.readbacks.push(Readback {
+                    mapping,
+                    target: Target::Picture(destination),
+                }),
+                Err(error) => tracing::warn!(%error, "a screenshot could not be drawn"),
             }
         }
         if !self.readbacks.is_empty() {

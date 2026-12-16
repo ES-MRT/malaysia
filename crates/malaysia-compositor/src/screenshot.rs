@@ -23,6 +23,7 @@ pub const CROSSHAIR: CursorImageStatus = CursorImageStatus::Named(CursorIcon::Cr
 pub struct Shot {
     pub destination: Destination,
     pub area: Option<Rectangle<f64, Logical>>,
+    pub output: Output,
 }
 
 pub struct Selection {
@@ -247,7 +248,29 @@ impl State {
         destination: Destination,
         area: Option<Rectangle<f64, Logical>>,
     ) {
-        self.shots.push(Shot { destination, area });
+        let pointer = self.seat.get_pointer().unwrap().current_location();
+        let at = area.map_or(pointer, |area| {
+            area.loc + area.size.downscale(2.0).to_point()
+        });
+        let held = self.output_at(at).unwrap_or(&self.output).clone();
+        if area.is_none() && matches!(destination, Destination::Desktop) {
+            let every: Vec<Output> = self.outputs().cloned().collect();
+            for output in every {
+                self.shots.push(Shot {
+                    destination: Destination::Desktop,
+                    area: None,
+                    output,
+                });
+            }
+        } else {
+            let origin = held.current_location().to_f64();
+            let area = area.map(|area| Rectangle::new(area.loc - origin, area.size));
+            self.shots.push(Shot {
+                destination,
+                area,
+                output: held,
+            });
+        }
         self.needs_redraw = true;
     }
 

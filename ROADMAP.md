@@ -81,7 +81,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   display to another in Expansion is not tried. The Dock and the menu bar
   slide in with the full-screen menu bar's spring, not the Dock's own hiding
   time. Full
-  screen and screenshots use the main display only. The Dock moves after the
+  screen uses the main display only. An area screenshot that spans two
+  displays keeps only the part on the display under its centre. The Dock moves after the
   full-screen menu bar's reveal delay, not a pace measured on macOS; a
   window minimized from another display flies only
   on the Dock's display. A shell surface that asked for no display moves to
