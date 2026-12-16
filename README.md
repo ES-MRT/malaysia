@@ -128,7 +128,11 @@ publishes, is split as on a Mac:
 About, Preferences and Quit go to the app-name menu, help and keyboard
 shortcuts to Help, full screen is left to the window, and the rest becomes File
 when it opens or saves, else Options; widgets inside it, such as Text Editor's
-style switcher, are left out.
+style switcher, are left out. Actions the window installs on its widgets, such
+as Text Editor's `page.save` and `win.show-preferences`, are exported by no
+GTK action group, so the fork mirrors each one under its full name in a group
+at the menubar path, enabled as the window's own menu shows it; the bar reads
+an action there before its `app.` or `win.` group.
 The first menu, in bold, is named after the
 app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
 Show All and Quit. The app's own About, Settings or Preferences and Quit move

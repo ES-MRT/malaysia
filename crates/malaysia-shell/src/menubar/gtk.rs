@@ -153,6 +153,10 @@ fn opens_files(action: &str) -> bool {
     })
 }
 
+fn mirrored(name: &str) -> String {
+    format!("unity.{name}")
+}
+
 fn action_groups(address: &GtkAddress) -> [(&'static str, &str); 3] {
     [
         ("app", &address.application),
@@ -272,7 +276,11 @@ impl Session {
         let Some((name, target)) = self.targets.get(index) else {
             return;
         };
-        let Some((prefix, action)) = name.split_once('.') else {
+        let split = match self.actions.contains_key(&mirrored(name)) {
+            true => Some(("unity", name.as_str())),
+            false => name.split_once('.'),
+        };
+        let Some((prefix, action)) = split else {
             return;
         };
         let Some((_, path)) = action_groups(&self.address)
@@ -436,7 +444,11 @@ impl Builder<'_> {
 
     fn action(&mut self, attributes: &Attributes) -> Option<MenuItem> {
         let name = text(attributes, "action");
-        let action = name.as_deref().and_then(|name| self.actions.get(name));
+        let action = name.as_deref().and_then(|name| {
+            self.actions
+                .get(&mirrored(name))
+                .or_else(|| self.actions.get(name))
+        });
         let enabled = action.is_some_and(|action| action.enabled);
         let hidden = match text(attributes, "hidden-when").as_deref() {
             Some("action-missing") => action.is_none(),

@@ -523,9 +523,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Playing takes the menu's material and corner.
 - GTK reads `gtk_shell1`'s capabilities once, so a GTK app started before the
   menu bar keeps its menus in its window until it restarts.
-- Actions a GTK app installs on its widgets, such as Text Editor's `page.`
-  actions and Preferences, are not exported over D-Bus, so those items show
-  disabled.
+- The libadwaita fork mirrors the enabled state of the actions a window
+  installs on its widgets, not their state, so such a check or radio item
+  shows no mark.
 - A Help search result does not open its menu in the bar and point at the
   item, as macOS does; the result shows its menu path instead.
 - The app-name menu's Services submenu is always empty. Show All brings
