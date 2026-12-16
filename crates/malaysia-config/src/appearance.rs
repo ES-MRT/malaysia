@@ -1,4 +1,4 @@
-use ctappearance::{Resolved, lenient, load_appearance, load_dominant, resolve};
+use ctappearance::{Resolved, load_appearance, load_dominant, resolve};
 use serde::Deserialize;
 
 pub fn appearance() -> Resolved {
@@ -7,10 +7,10 @@ pub fn appearance() -> Resolved {
 
 #[derive(Default, Deserialize)]
 struct Glass {
-    #[serde(rename = "NSGlassTintAmount", default, deserialize_with = "lenient")]
+    #[serde(rename = "NSGlassTintAmount", default)]
     tint_amount: f32,
 }
 
 pub fn glass_tinted() -> bool {
-    ctappearance::load_domain::<Glass>("appearance").tint_amount >= 0.5
+    crate::load::<Glass>("appearance").tint_amount >= 0.5
 }

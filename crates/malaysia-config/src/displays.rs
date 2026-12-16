@@ -10,7 +10,9 @@ const VARIABLE: &str = "variable";
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Displays {
+    #[serde(deserialize_with = "crate::valid_entries")]
     pub refresh: BTreeMap<String, RefreshRate>,
+    #[serde(deserialize_with = "crate::valid_entries")]
     pub scale: BTreeMap<String, f64>,
 }
 
@@ -58,27 +60,15 @@ pub struct Offer {
 
 impl Displays {
     pub fn load() -> Displays {
-        ctappearance::load_domain("displays")
+        crate::load("displays")
     }
 
     pub fn store_refresh(display: &str, rate: RefreshRate) -> io::Result<()> {
-        let mut refresh: toml::Table = Displays::load()
-            .refresh
-            .into_iter()
-            .map(|(name, rate)| (name, rate.into()))
-            .collect();
-        refresh.insert(display.to_owned(), rate.into());
-        crate::store("displays", "refresh", refresh)
+        crate::store_at("displays", &["refresh", display], rate.into())
     }
 
     pub fn store_scale(display: &str, scale: f64) -> io::Result<()> {
-        let mut scales: toml::Table = Displays::load()
-            .scale
-            .into_iter()
-            .map(|(name, scale)| (name, scale.into()))
-            .collect();
-        scales.insert(display.to_owned(), scale.into());
-        crate::store("displays", "scale", scales)
+        crate::store_at("displays", &["scale", display], scale.into())
     }
 }
 
@@ -96,7 +86,6 @@ pub fn offers() -> BTreeMap<String, Offer> {
 
 pub fn publish_offers(offers: &BTreeMap<String, Offer>) -> io::Result<()> {
     let path = offers_path().ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
-    std::fs::create_dir_all(path.parent().unwrap())?;
     let text = toml::to_string(offers).map_err(io::Error::other)?;
     replace_file(&path, text.as_bytes(), 0o644)
 }

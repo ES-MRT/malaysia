@@ -11,6 +11,6 @@ pub struct Haibara {
 
 impl Haibara {
     pub fn load() -> Haibara {
-        ctappearance::load_domain("haibara")
+        crate::load("haibara")
     }
 }

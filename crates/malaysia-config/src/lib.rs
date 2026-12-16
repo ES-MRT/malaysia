@@ -17,9 +17,7 @@ pub use appearance::{appearance, glass_tinted};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
 pub use displays::{Displays, Offer, RefreshRate, offers, publish_offers};
-pub use dock::{
-    Dock, DoubleClick, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
-};
+pub use dock::{Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView};
 pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
 pub use keyboard::Keyboard;
@@ -32,17 +30,92 @@ pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
+use std::collections::BTreeMap;
 use std::io;
 
 use ctappearance::{config_dir, replace_file};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 
 pub fn store(domain: &str, key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
+    store_at(domain, &[key], value.into())
+}
+
+fn store_at(domain: &str, path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
     let path = config_dir().join(format!("{domain}.domain"));
     let mut table: toml::Table = match std::fs::read_to_string(&path) {
         Ok(text) => text.parse().map_err(io::Error::other)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
         Err(error) => return Err(error),
     };
-    table.insert(key.to_owned(), value.into());
+    set(&mut table, path_in_table, value);
     replace_file(&path, table.to_string().as_bytes(), 0o644)
+}
+
+fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
+    let Some((key, parents)) = path.split_last() else {
+        return;
+    };
+    let mut table = table;
+    for parent in parents {
+        let entry = table
+            .entry(*parent)
+            .or_insert_with(|| toml::Table::new().into());
+        if !entry.is_table() {
+            *entry = toml::Table::new().into();
+        }
+        let Some(child) = entry.as_table_mut() else {
+            return;
+        };
+        table = child;
+    }
+    table.insert((*key).to_owned(), value);
+}
+
+fn load<T: Default + DeserializeOwned>(domain: &str) -> T {
+    let path = config_dir().join(format!("{domain}.domain"));
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => {
+            if error.kind() != io::ErrorKind::NotFound {
+                tracing::warn!(path = %path.display(), %error, "settings not read; using the defaults");
+            }
+            return T::default();
+        }
+    };
+    match text.parse() {
+        Ok(table) => tolerant(table),
+        Err(error) => {
+            tracing::warn!(path = %path.display(), %error, "invalid settings; using the defaults");
+            T::default()
+        }
+    }
+}
+
+fn tolerant<T: Default + DeserializeOwned>(table: toml::Table) -> T {
+    toml::Value::Table(table.clone())
+        .try_into()
+        .unwrap_or_else(|_| {
+            let mut kept = toml::Table::new();
+            for (key, value) in table {
+                kept.insert(key.clone(), value);
+                if let Err(error) = toml::Value::Table(kept.clone()).try_into::<T>() {
+                    tracing::warn!(%key, %error, "invalid setting; using its default");
+                    kept.remove(&key);
+                }
+            }
+            toml::Value::Table(kept).try_into().unwrap_or_default()
+        })
+}
+
+fn valid_entries<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let entries = BTreeMap::<String, toml::Value>::deserialize(deserializer)?;
+    Ok(entries
+        .into_iter()
+        .filter_map(|(key, value)| Some((key, value.try_into().ok()?)))
+        .collect())
 }

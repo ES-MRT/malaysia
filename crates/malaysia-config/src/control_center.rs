@@ -1,10 +1,11 @@
 use std::io;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct ControlCenter {
+    #[serde(deserialize_with = "valid_modules")]
     pub modules: Vec<Module>,
 }
 
@@ -65,9 +66,17 @@ impl Default for ControlCenter {
     }
 }
 
+fn valid_modules<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Module>, D::Error> {
+    let modules = Vec::<toml::Value>::deserialize(deserializer)?;
+    Ok(modules
+        .into_iter()
+        .filter_map(|module| module.try_into().ok())
+        .collect())
+}
+
 impl ControlCenter {
     pub fn load() -> ControlCenter {
-        ctappearance::load_domain("control-center")
+        crate::load("control-center")
     }
 
     pub fn store(modules: &[Module]) -> io::Result<()> {

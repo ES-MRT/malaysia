@@ -1,53 +1,33 @@
 use std::io;
 
-use ctappearance::lenient;
 use serde::{Deserialize, Deserializer};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Dock {
-    #[serde(deserialize_with = "lenient")]
     pub persistent_apps: Vec<String>,
-    #[serde(deserialize_with = "lenient")]
     pub persistent_others: Vec<String>,
-    #[serde(deserialize_with = "lenient")]
     pub stack_view: StackView,
-    #[serde(deserialize_with = "lenient")]
     pub stack_display_as: StackDisplay,
-    #[serde(deserialize_with = "lenient")]
     pub stack_sort: StackSort,
-    #[serde(
-        rename = "mineffect",
-        alias = "minimize-effect",
-        deserialize_with = "lenient"
-    )]
+    #[serde(rename = "mineffect")]
     pub minimize_effect: MinimizeEffect,
     #[serde(deserialize_with = "icon_size")]
     pub tilesize: f32,
-    #[serde(deserialize_with = "lenient")]
     pub magnification: bool,
     #[serde(deserialize_with = "icon_size")]
     pub largesize: f32,
-    #[serde(deserialize_with = "lenient")]
     pub orientation: Orientation,
-    #[serde(deserialize_with = "lenient")]
     pub minimize_to_application: bool,
-    #[serde(deserialize_with = "lenient")]
     pub autohide: bool,
     #[serde(deserialize_with = "seconds")]
     pub autohide_delay: f32,
     #[serde(deserialize_with = "seconds")]
     pub autohide_time_modifier: f32,
-    #[serde(deserialize_with = "lenient")]
     pub launchanim: bool,
-    #[serde(deserialize_with = "lenient")]
     pub show_process_indicators: bool,
-    #[serde(deserialize_with = "lenient")]
     pub show_recents: bool,
-    #[serde(deserialize_with = "lenient")]
     pub recent_apps: Vec<String>,
-    #[serde(rename = "AppleActionOnDoubleClick", deserialize_with = "lenient")]
-    pub action_on_double_click: DoubleClick,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -96,16 +76,6 @@ pub enum Orientation {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-pub enum DoubleClick {
-    #[default]
-    Fill,
-    #[serde(alias = "Maximize")]
-    Zoom,
-    Minimize,
-    None,
-}
-
 const ICON_SIZES: std::ops::RangeInclusive<f32> = 16.0..=128.0;
 
 impl Default for Dock {
@@ -136,23 +106,21 @@ impl Default for Dock {
             show_process_indicators: true,
             show_recents: true,
             recent_apps: Vec::new(),
-            action_on_double_click: DoubleClick::Fill,
         }
     }
 }
 
 fn icon_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    let size = lenient::<D, Option<f32>>(deserializer)?.unwrap_or(48.0);
-    Ok(size.clamp(*ICON_SIZES.start(), *ICON_SIZES.end()))
+    Ok(f32::deserialize(deserializer)?.clamp(*ICON_SIZES.start(), *ICON_SIZES.end()))
 }
 
 fn seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(lenient::<D, Option<f32>>(deserializer)?.map_or(0.0, |seconds| seconds.clamp(0.0, 10.0)))
+    Ok(f32::deserialize(deserializer)?.clamp(0.0, 10.0))
 }
 
 impl Dock {
     pub fn load() -> Dock {
-        ctappearance::load_domain("dock")
+        crate::load("dock")
     }
 
     pub fn magnified_size(&self) -> f32 {
@@ -193,19 +161,30 @@ mod tests {
 
     #[test]
     fn sizes_stay_between_16_and_128_and_a_bad_value_falls_back_alone() {
-        let dock: Dock = toml::from_str(
-            "tilesize = 4\nlargesize = 900\nautohide = \"yes\"\nshow-recents = false",
-        )
-        .unwrap();
+        let dock: Dock = crate::tolerant(
+            "tilesize = 4\nlargesize = 900\nautohide = \"yes\"\nshow-recents = false"
+                .parse()
+                .unwrap(),
+        );
         assert_eq!((dock.tilesize, dock.largesize), (16.0, 128.0));
         assert!(!dock.autohide);
         assert!(!dock.show_recents);
     }
 
     #[test]
-    fn the_older_minimize_effect_key_still_reads() {
-        let dock: Dock = toml::from_str("minimize-effect = \"scale\"").unwrap();
-        assert_eq!(dock.minimize_effect, MinimizeEffect::Scale);
+    fn a_bad_value_falls_back_to_the_default_of_its_key() {
+        let dock: Dock = crate::tolerant(
+            "persistent-apps = \"foot\"\nlargesize = \"big\"\nlaunchanim = 3\nmineffect = \"scale\""
+                .parse()
+                .unwrap(),
+        );
+        assert_eq!(
+            dock,
+            Dock {
+                minimize_effect: MinimizeEffect::Scale,
+                ..Dock::default()
+            }
+        );
     }
 
     #[test]

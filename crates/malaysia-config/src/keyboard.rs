@@ -18,6 +18,6 @@ impl Default for Keyboard {
 
 impl Keyboard {
     pub fn load() -> Keyboard {
-        ctappearance::load_domain("keyboard")
+        crate::load("keyboard")
     }
 }

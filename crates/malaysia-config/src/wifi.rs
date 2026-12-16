@@ -1,12 +1,9 @@
-use ctappearance::lenient;
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Wifi {
-    #[serde(deserialize_with = "lenient")]
     pub ask_to_join_networks: AskToJoinNetworks,
-    #[serde(deserialize_with = "lenient")]
     pub ask_to_join_hotspots: AskToJoinHotspots,
 }
 
@@ -62,6 +59,6 @@ impl AskToJoinHotspots {
 
 impl Wifi {
     pub fn load() -> Wifi {
-        ctappearance::load_domain("wifi")
+        crate::load("wifi")
     }
 }

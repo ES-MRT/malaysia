@@ -1,4 +1,3 @@
-use ctappearance::lenient;
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -8,19 +7,13 @@ pub struct MenuBar {
     pub bluetooth: bool,
     pub battery: bool,
     pub battery_percentage: bool,
-    #[serde(deserialize_with = "lenient")]
     pub focus: Shown,
-    #[serde(deserialize_with = "lenient")]
     pub display: Shown,
-    #[serde(deserialize_with = "lenient")]
     pub sound: Shown,
-    #[serde(deserialize_with = "lenient")]
     pub now_playing: Shown,
-    #[serde(deserialize_with = "lenient")]
     pub timer: Shown,
     pub keyboard_brightness: bool,
     pub fast_user_switching: bool,
-    #[serde(deserialize_with = "lenient")]
     pub fast_user_switching_shows: UserShown,
     pub vpn: bool,
     pub haibara: bool,
@@ -74,8 +67,6 @@ impl Default for MenuBar {
 }
 
 impl Shown {
-    pub const ALL: [Shown; 3] = [Shown::WhenActive, Shown::Always, Shown::Never];
-
     pub fn key(self) -> &'static str {
         match self {
             Shown::WhenActive => "when-active",
@@ -107,7 +98,7 @@ impl UserShown {
 
 impl MenuBar {
     pub fn load() -> MenuBar {
-        ctappearance::load_domain("menubar")
+        crate::load("menubar")
     }
 }
 
@@ -121,8 +112,11 @@ mod tests {
         assert_eq!(fresh, MenuBar::default());
         assert!(fresh.wifi && fresh.battery && fresh.haibara && !fresh.bluetooth && !fresh.vpn);
         assert!(!fresh.sound.shows(false) && fresh.sound.shows(true));
-        let chosen: MenuBar =
-            toml::from_str("bluetooth = true\nsound = \"always\"\nfocus = \"loud\"").unwrap();
+        let chosen: MenuBar = crate::tolerant(
+            "bluetooth = true\nsound = \"always\"\nfocus = \"loud\""
+                .parse()
+                .unwrap(),
+        );
         assert!(chosen.bluetooth && chosen.sound.shows(false));
         assert_eq!(chosen.focus, Shown::WhenActive);
     }

@@ -18,6 +18,6 @@ impl Default for LockScreen {
 
 impl LockScreen {
     pub fn load() -> LockScreen {
-        ctappearance::load_domain("lock-screen")
+        crate::load("lock-screen")
     }
 }

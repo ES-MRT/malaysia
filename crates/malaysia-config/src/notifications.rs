@@ -2,16 +2,15 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 
-use ctappearance::{config_dir, lenient, replace_file};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 const DOMAIN: &str = "notifications";
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Notifications {
-    #[serde(deserialize_with = "lenient")]
     pub previews: Previews,
+    #[serde(deserialize_with = "tolerant_apps")]
     pub apps: BTreeMap<String, AppNotifications>,
 }
 
@@ -24,11 +23,9 @@ pub struct AppNotifications {
     pub desktop: bool,
     pub center: bool,
     pub lock_screen: bool,
-    #[serde(deserialize_with = "lenient")]
     pub style: AlertStyle,
     pub badge: bool,
     pub sound: bool,
-    #[serde(deserialize_with = "lenient")]
     pub previews: Previews,
 }
 
@@ -107,7 +104,7 @@ impl Previews {
 
 impl Notifications {
     pub fn load() -> Notifications {
-        ctappearance::load_domain(DOMAIN)
+        crate::load(DOMAIN)
     }
 
     pub fn app(&self, app_id: &str) -> AppNotifications {
@@ -124,39 +121,26 @@ pub fn store_previews(previews: Previews) -> io::Result<()> {
 }
 
 fn store(path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
-    let path = config_dir().join(format!("{DOMAIN}.domain"));
-    let mut table: toml::Table = match std::fs::read_to_string(&path) {
-        Ok(text) => text.parse().map_err(io::Error::other)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
-        Err(error) => return Err(error),
-    };
-    set(&mut table, path_in_table, value);
-    replace_file(&path, table.to_string().as_bytes(), 0o644)
+    crate::store_at(DOMAIN, path_in_table, value)
 }
 
-fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
-    let Some((key, parents)) = path.split_last() else {
-        return;
-    };
-    let mut table = table;
-    for parent in parents {
-        let entry = table
-            .entry(*parent)
-            .or_insert_with(|| toml::Table::new().into());
-        if !entry.is_table() {
-            *entry = toml::Table::new().into();
-        }
-        let Some(child) = entry.as_table_mut() else {
-            return;
-        };
-        table = child;
-    }
-    table.insert((*key).to_owned(), value);
+fn tolerant_apps<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, AppNotifications>, D::Error> {
+    let apps = BTreeMap::<String, toml::Value>::deserialize(deserializer)?;
+    Ok(apps
+        .into_iter()
+        .filter_map(|(id, app)| match app {
+            toml::Value::Table(app) => Some((id, crate::tolerant(app))),
+            _ => None,
+        })
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::set;
 
     #[test]
     fn an_app_never_seen_gets_macos_defaults_temporary_banners_with_everything_on() {
@@ -198,5 +182,17 @@ mod tests {
         set(&mut table, &["apps", "org.lab.Mail", "allow"], false.into());
         let read: Notifications = toml::from_str(&table.to_string()).unwrap();
         assert!(!read.app("org.lab.Mail").allow);
+    }
+
+    #[test]
+    fn a_bad_app_setting_falls_back_alone_and_other_apps_keep_theirs() {
+        let read: Notifications = crate::tolerant(
+            "previews = 7\n[apps.foot]\nallow = \"no\"\nbadge = false\n[apps.mpv]\nallow = false"
+                .parse()
+                .unwrap(),
+        );
+        assert_eq!(read.previews, Previews::WhenUnlocked);
+        assert!(read.app("foot").allow && !read.app("foot").badge);
+        assert!(!read.app("mpv").allow);
     }
 }

@@ -1,10 +1,8 @@
-use ctappearance::lenient;
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Energy {
-    #[serde(deserialize_with = "lenient")]
     pub low_power_mode: LowPowerMode,
     pub profile_before_low_power: Option<String>,
 }
@@ -48,6 +46,6 @@ impl LowPowerMode {
 
 impl Energy {
     pub fn load() -> Energy {
-        ctappearance::load_domain("energy")
+        crate::load("energy")
     }
 }

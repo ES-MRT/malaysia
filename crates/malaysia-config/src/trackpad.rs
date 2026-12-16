@@ -1,4 +1,3 @@
-use ctappearance::lenient;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -6,7 +5,6 @@ use serde::Deserialize;
 pub struct Trackpad {
     pub tap_to_click: bool,
     pub natural_scrolling: bool,
-    #[serde(deserialize_with = "lenient")]
     pub secondary_click: SecondaryClick,
 }
 
@@ -30,6 +28,6 @@ impl Default for Trackpad {
 
 impl Trackpad {
     pub fn load() -> Trackpad {
-        ctappearance::load_domain("trackpad")
+        crate::load("trackpad")
     }
 }

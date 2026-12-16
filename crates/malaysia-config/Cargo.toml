@@ -7,4 +7,5 @@ license.workspace = true
 [dependencies]
 ctappearance.workspace = true
 serde = { version = "1", features = ["derive"] }
+tracing.workspace = true
 toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }

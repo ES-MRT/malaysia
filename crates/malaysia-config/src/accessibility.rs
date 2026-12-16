@@ -16,6 +16,6 @@ impl Default for Accessibility {
 
 impl Accessibility {
     pub fn load() -> Accessibility {
-        ctappearance::load_domain("accessibility")
+        crate::load("accessibility")
     }
 }
