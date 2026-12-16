@@ -7,27 +7,24 @@ use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
 use smithay::desktop::utils::OutputPresentationFeedback;
-use smithay::desktop::{Space, layer_map_for_output};
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
-use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
+use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
 use smithay::reexports::wayland_server::DisplayHandle;
-use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Monotonic, Physical, Size, Time, Transform};
 use smithay::wayland::presentation::Refresh;
-use smithay::wayland::compositor::SurfaceData;
-use smithay::wayland::fractional_scale::with_fractional_scale;
 
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
-use crate::state::{Element, Row, State, elements};
+use crate::state::{Backend, Element, Row, State, elements};
 
 pub struct Winit {
     backend: WinitGraphicsBackend<GlesRenderer>,
     pub effects: Effects,
     damage_tracker: OutputDamageTracker,
     age: usize,
+    pub host_scale: f64,
 }
 
 struct StopLoopOnDrop(LoopSignal);
@@ -79,29 +76,13 @@ impl Winit {
             let _ = &stop_loop_on_drop;
             match event {
                 WinitEvent::Resized { size, scale_factor } => {
-                    state.output.change_current_state(
-                        Some(mode(size)),
-                        None,
-                        Some(Scale::Fractional(scale_factor)),
-                        None,
-                    );
-                    let prefer_scale = |_: &WlSurface, states: &SurfaceData| {
-                        with_fractional_scale(states, |fractional| {
-                            fractional.set_preferred_scale(scale_factor)
-                        })
-                    };
-                    let mut layers = layer_map_for_output(&state.output);
-                    layers.arrange();
-                    for layer in layers.layers() {
-                        layer.with_surfaces(prefer_scale);
+                    state
+                        .output
+                        .change_current_state(Some(mode(size)), None, None, None);
+                    if let Backend::Winit(winit) = &mut state.backend {
+                        winit.host_scale = scale_factor;
                     }
-                    drop(layers);
-                    for window in state.desktops.iter().flat_map(Space::elements) {
-                        window.with_surfaces(prefer_scale);
-                    }
-                    state.fit_to_work_area();
-                    state.rearrange_expansion();
-                    state.needs_redraw = true;
+                    state.rescale(state.chosen_scale());
                 }
                 WinitEvent::Redraw => state.render(Duration::ZERO),
                 WinitEvent::CloseRequested => {
@@ -117,6 +98,7 @@ impl Winit {
             Winit {
                 damage_tracker: OutputDamageTracker::from_output(&output),
                 age: 0,
+                host_scale: backend.window().scale_factor(),
                 effects,
                 backend,
             },

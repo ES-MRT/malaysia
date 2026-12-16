@@ -38,7 +38,7 @@ use smithay::wayland::compositor::with_states;
 use malaysia_config::{Displays, Offer};
 
 use crate::backend::refresh;
-use crate::backend::scale::automatic_scale;
+use crate::backend::scale::{automatic_scale, supported_scales};
 use crate::cursor::Cursors;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
@@ -65,6 +65,8 @@ pub struct Drm {
     preferred: usize,
     variable_supported: bool,
     chosen: (usize, bool),
+    pub scales: Vec<f64>,
+    pub automatic_scale: f64,
 }
 
 impl Drm {
@@ -183,11 +185,16 @@ impl Drm {
             .vrr_supported(connector.handle())
             .is_ok_and(|support| support != VrrSupport::NotSupported);
         let output_modes: Vec<Mode> = modes.iter().copied().map(Mode::from).collect();
+        let scales = supported_scales(output_mode.size);
         let offer = Offer {
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
             variable_minimum: edid(&drm, connector.handle())
                 .and_then(|edid| refresh::variable_minimum(&edid)),
+            width: output_mode.size.w,
+            height: output_mode.size.h,
+            scales: scales.clone(),
+            automatic_scale: scale,
         };
         tracing::info!(?offer, "refresh offered");
         if let Err(error) =
@@ -249,6 +256,8 @@ impl Drm {
             preferred,
             variable_supported,
             chosen: (usize::MAX, false),
+            scales,
+            automatic_scale: scale,
         };
         drm.apply_refresh(&output);
         Ok((drm, output))

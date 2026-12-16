@@ -73,8 +73,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The scale follows mutter's rule (the closest scale that divides the mode to
   135 dpi under 20 inches, 110 above) with KWin's floor: a display that wants
   less than 1.2 gets 1, so a 14-inch 1080p panel stays at 1 as GNOME showed
-  it. It cannot be set by hand. A display that reports a wrong size gets a
-  wrong scale; one that reports none gets 1.
+  it. Settings ▸ Displays ▸ Resolution changes it live through
+  `displays.domain` (`scale`), offering the scales whose logical size is whole
+  and at least 600×600; nested, the host's scale unless one is set for
+  `winit`. Shown as a pop-up, not macOS's row of thumbnails. A display that
+  reports a wrong size gets a wrong scale; one that reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).
 - A client without `wp_fractional_scale_v1` (GTK 3) draws at the next whole

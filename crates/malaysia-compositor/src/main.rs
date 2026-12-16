@@ -264,6 +264,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!(%error, "the settings are not followed live");
     }
     state.restyle();
+    state.apply_scale();
     let (picks, pick_requests) = channel::channel();
     state
         .loop_handle

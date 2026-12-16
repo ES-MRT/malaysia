@@ -11,6 +11,7 @@ const VARIABLE: &str = "variable";
 #[serde(default, rename_all = "kebab-case")]
 pub struct Displays {
     pub refresh: BTreeMap<String, RefreshRate>,
+    pub scale: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -49,6 +50,10 @@ pub struct Offer {
     pub rates: Vec<u32>,
     pub variable: bool,
     pub variable_minimum: Option<u32>,
+    pub width: i32,
+    pub height: i32,
+    pub scales: Vec<f64>,
+    pub automatic_scale: f64,
 }
 
 impl Displays {
@@ -64,6 +69,16 @@ impl Displays {
             .collect();
         refresh.insert(display.to_owned(), rate.into());
         crate::store("displays", "refresh", refresh)
+    }
+
+    pub fn store_scale(display: &str, scale: f64) -> io::Result<()> {
+        let mut scales: toml::Table = Displays::load()
+            .scale
+            .into_iter()
+            .map(|(name, scale)| (name, scale.into()))
+            .collect();
+        scales.insert(display.to_owned(), scale.into());
+        crate::store("displays", "scale", scales)
     }
 }
 
@@ -91,11 +106,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_refresh_rate_is_stored_as_millihertz_or_variable_and_read_back() {
-        let text = "[refresh]\nDP-1 = \"variable\"\neDP-1 = 143973\n";
+    fn a_refresh_rate_is_stored_as_millihertz_or_variable_and_a_scale_as_a_number() {
+        let text = "[refresh]\nDP-1 = \"variable\"\neDP-1 = 143973\n[scale]\neDP-1 = 1.25\n";
         let displays: Displays = toml::from_str(text).unwrap();
         assert_eq!(displays.refresh["DP-1"], RefreshRate::Variable);
         assert_eq!(displays.refresh["eDP-1"], RefreshRate::Millihertz(143973));
+        assert_eq!(displays.scale["eDP-1"], 1.25);
         assert_eq!(
             toml::Value::from(RefreshRate::Millihertz(60000)),
             toml::Value::Integer(60000)
