@@ -51,6 +51,7 @@ about-app-license = Licencia: { $license }
 trash = Basurero
 window = Ventana
 help = Ayuda
+file-menu = Archivo
 help-search = Buscar
 no-results = Sin resultados
 settings-ellipsis = Ajustes…

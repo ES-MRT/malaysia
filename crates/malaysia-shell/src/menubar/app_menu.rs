@@ -94,6 +94,7 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         tr!("quit-app", app = name),
     );
     let own = std::mem::take(&mut menus[0].items);
+    let about = about.map(|about| relabelled(about, tr!("about-app", app = name)));
     let mut items: Vec<MenuItem> = about.or(standard_about).into_iter().collect();
     items.extend([MenuItem::Separator, settings]);
     items.extend(own);
@@ -115,7 +116,7 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
     menus
 }
 
-fn relabelled(mut item: MenuItem, new: impl Into<Cow<'static, str>>) -> MenuItem {
+pub(super) fn relabelled(mut item: MenuItem, new: impl Into<Cow<'static, str>>) -> MenuItem {
     if let MenuItem::Action { label, .. } = &mut item {
         *label = new.into();
     }

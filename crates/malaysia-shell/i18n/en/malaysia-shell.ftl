@@ -51,6 +51,7 @@ about-app-license = License: { $license }
 trash = Trash
 window = Window
 help = Help
+file-menu = File
 help-search = Search
 no-results = No Results
 settings-ellipsis = Settings…

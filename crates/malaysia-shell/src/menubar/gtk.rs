@@ -10,14 +10,18 @@ use zbus::message::Type;
 use zbus::zvariant::{DynamicType, OwnedValue, Signature};
 use zbus::{MatchRule, Message, MessageStream};
 
+use super::app_menu::relabelled;
 use super::bus::{DEBOUNCE, Token, Wake, within};
 use super::focus::GtkAddress;
 use super::items::{AppMenu, without_mnemonic};
+use crate::localize::tr;
 
 const MENUS: &str = "org.gtk.Menus";
 const ACTIONS: &str = "org.gtk.Actions";
 const START_ROUNDS: usize = 16;
 pub const GTK_ACTION: &str = "gtk:";
+const ADW_APP_MENU: &str = "x-adw-app-menu";
+const FILE_WORDS: [&str; 5] = ["new-window", "new-tab", "new", "open", "save"];
 
 type Attributes = HashMap<String, OwnedValue>;
 type Description = (bool, Signature, Vec<OwnedValue>);
@@ -85,8 +89,18 @@ struct Session {
 struct Builder<'a> {
     actions: &'a HashMap<String, Action>,
     targets: Vec<(String, Option<OwnedValue>)>,
+    app: Vec<MenuItem>,
     submenus: usize,
     open: Vec<(u32, u32)>,
+}
+
+enum Slot {
+    About,
+    Preferences,
+    Quit,
+    Help,
+    Hidden,
+    Other,
 }
 
 enum Event {
@@ -112,6 +126,27 @@ fn label(attributes: &Attributes) -> String {
 
 fn shortcut(accel: &str) -> String {
     accel.replace('<', "").replace('>', "+")
+}
+
+fn slot(action: &str) -> Slot {
+    match action {
+        "app.about" => Slot::About,
+        "app.preferences" | "app.settings" | "win.show-preferences" => Slot::Preferences,
+        "app.quit" => Slot::Quit,
+        "app.help" | "app.shortcuts" | "win.show-help-overlay" | "win.shortcuts" => Slot::Help,
+        "win.fullscreen" | "win.unfullscreen" | "win.toggle-fullscreen" | "app.fullscreen" => {
+            Slot::Hidden
+        }
+        _ => Slot::Other,
+    }
+}
+
+fn opens_files(action: &str) -> bool {
+    let name = action.split_once('.').map_or(action, |(_, name)| name);
+    FILE_WORDS.iter().any(|word| {
+        name.strip_prefix(word)
+            .is_some_and(|tail| tail.is_empty() || tail.starts_with('-'))
+    })
 }
 
 fn action_groups(address: &GtkAddress) -> [(&'static str, &str); 3] {
@@ -270,11 +305,13 @@ impl Session {
         let mut builder = Builder {
             actions: &self.actions,
             targets: Vec::new(),
+            app: Vec::new(),
             submenus: 0,
             open: Vec::new(),
         };
-        let app_items = builder.items(&self.exports[0], (0, 0));
+        let mut app_items = builder.items(&self.exports[0], (0, 0));
         let titles = builder.titles(&self.exports[1], (0, 0));
+        app_items.append(&mut builder.app);
         self.targets = builder.targets;
         let app = (!app_items.is_empty()).then(|| AppMenu {
             id: None,
@@ -303,11 +340,16 @@ impl Builder<'_> {
             if let Some(section) = attributes.get(":section").and_then(link) {
                 titles.extend(self.titles(export, section));
             } else if let Some(submenu) = attributes.get(":submenu").and_then(link) {
-                titles.push(AppMenu {
-                    id: None,
-                    title: label(attributes),
-                    items: self.items(export, submenu),
-                });
+                let items = self.items(export, submenu);
+                if attributes.contains_key(ADW_APP_MENU) {
+                    titles.extend(self.split_primary_menu(items));
+                } else {
+                    titles.push(AppMenu {
+                        id: None,
+                        title: label(attributes),
+                        items,
+                    });
+                }
             }
         }
         titles
@@ -320,6 +362,9 @@ impl Builder<'_> {
         self.open.push(menu);
         let mut items = Vec::new();
         for attributes in export.items(menu) {
+            if attributes.contains_key("custom") {
+                continue;
+            }
             if let Some(section) = attributes.get(":section").and_then(link) {
                 items.push(MenuItem::Separator);
                 items.extend(self.items(export, section));
@@ -336,6 +381,51 @@ impl Builder<'_> {
         self.open.pop();
         normalize_separators(&mut items);
         items
+    }
+
+    fn split_primary_menu(&mut self, items: Vec<MenuItem>) -> Vec<AppMenu> {
+        let (mut rest, mut help) = (Vec::new(), Vec::new());
+        for item in items {
+            let action = match &item {
+                MenuItem::Action { id, .. } => self.action_name(id),
+                _ => "",
+            };
+            match slot(action) {
+                Slot::About => self.app.push(relabelled(item, tr!("about-word"))),
+                Slot::Preferences => self.app.push(relabelled(item, tr!("preferences-word"))),
+                Slot::Quit => self.app.push(relabelled(item, tr!("quit"))),
+                Slot::Help => help.push(item),
+                Slot::Hidden => {}
+                Slot::Other => rest.push(item),
+            }
+        }
+        let opens_files = rest.iter().any(|item| match item {
+            MenuItem::Action { id, .. } => opens_files(self.action_name(id)),
+            _ => false,
+        });
+        let rest_title = if opens_files {
+            tr!("file-menu")
+        } else {
+            tr!("options")
+        };
+        [(rest_title, rest), (tr!("help"), help)]
+            .into_iter()
+            .filter_map(|(title, mut items)| {
+                normalize_separators(&mut items);
+                (!items.is_empty()).then(|| AppMenu {
+                    id: None,
+                    title: title.into(),
+                    items,
+                })
+            })
+            .collect()
+    }
+
+    fn action_name(&self, id: &str) -> &str {
+        id.strip_prefix(GTK_ACTION)
+            .and_then(|index| index.parse::<usize>().ok())
+            .and_then(|index| self.targets.get(index))
+            .map_or("", |(name, _)| name)
     }
 
     fn action(&mut self, attributes: &Attributes) -> Option<MenuItem> {
@@ -520,6 +610,7 @@ mod tests {
         let mut builder = Builder {
             actions: &actions,
             targets: Vec::new(),
+            app: Vec::new(),
             submenus: 0,
             open: Vec::new(),
         };
@@ -536,6 +627,57 @@ mod tests {
             ]
         );
         assert_eq!(builder.targets[1].0, "win.color");
+    }
+
+    #[test]
+    fn an_adw_app_menu_gives_about_to_the_app_menu_drops_widgets_and_full_screen_and_splits_off_file_and_help()
+     {
+        let item = |action: &str| {
+            row(vec![
+                ("label", owned(action.to_owned())),
+                ("action", owned(action.to_owned())),
+            ])
+        };
+        let mut menubar = Export::default();
+        menubar.menus.insert(
+            (0, 0),
+            vec![row(vec![
+                ("label", owned("app")),
+                (ADW_APP_MENU, owned(true)),
+                (":submenu", owned((0u32, 1u32))),
+            ])],
+        );
+        menubar.menus.insert(
+            (0, 1),
+            vec![
+                row(vec![("custom", owned("theme"))]),
+                item("app.new-window"),
+                item("win.fullscreen"),
+                item("app.shortcuts"),
+                item("app.about"),
+            ],
+        );
+        let actions = HashMap::new();
+        let mut builder = Builder {
+            actions: &actions,
+            targets: Vec::new(),
+            app: Vec::new(),
+            submenus: 0,
+            open: Vec::new(),
+        };
+        let titles = builder.titles(&menubar, (0, 0));
+        let titled: Vec<(&str, Option<&str>)> = titles
+            .iter()
+            .map(|menu| (menu.title.as_str(), menu.items[0].label()))
+            .collect();
+        assert_eq!(
+            titled,
+            [
+                (tr!("file-menu"), Some("app.new-window")),
+                (tr!("help"), Some("app.shortcuts")),
+            ]
+        );
+        assert_eq!(builder.app[0].label(), Some(tr!("about-word")));
     }
 
     #[test]

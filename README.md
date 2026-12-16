@@ -117,6 +117,11 @@ actions, sections as separators, checks and radios from the actions' states,
 accelerators as shortcuts, and a click activates the action with an
 xdg-activation token; an item hidden
 when its action is missing or disabled, or on a macOS menu bar, stays hidden.
+A libadwaita app's ☰ menu, which the fork publishes, is split as on a Mac:
+About, Preferences and Quit go to the app-name menu, help and keyboard
+shortcuts to Help, full screen is left to the window, and the rest becomes File
+when it opens or saves, else Options; widgets inside it, such as Text Editor's
+style switcher, are left out.
 The first menu, in bold, is named after the
 app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
 Show All and Quit. The app's own About, Settings or Preferences and Quit move
