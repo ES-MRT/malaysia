@@ -1,0 +1,266 @@
+use std::error::Error;
+use std::time::Duration;
+
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::renderer::damage::OutputDamageTracker;
+use smithay::backend::renderer::gles::{GlesMapping, GlesRenderer, GlesTexture};
+use smithay::backend::renderer::{Bind, ExportMem, Offscreen, Texture};
+use smithay::output::{Output, WeakOutput};
+use smithay::reexports::wayland_server::protocol::wl_shm;
+use smithay::utils::{Buffer, Physical, Rectangle, Size, Transform};
+use smithay::wayland::image_capture_source::{
+    ImageCaptureSource, ImageCaptureSourceHandler, OutputCaptureSourceHandler,
+    OutputCaptureSourceState,
+};
+use smithay::wayland::image_copy_capture::{
+    BufferConstraints, CaptureFailureReason, Frame, FrameRef, ImageCopyCaptureHandler,
+    ImageCopyCaptureState, Session, SessionRef,
+};
+use smithay::wayland::shm::{with_buffer_contents, with_buffer_contents_mut};
+
+use crate::frames::monotonic_now;
+use crate::state::{Element, State};
+
+const SHM_FORMATS: [(wl_shm::Format, Fourcc); 2] = [
+    (wl_shm::Format::Xrgb8888, Fourcc::Xrgb8888),
+    (wl_shm::Format::Argb8888, Fourcc::Argb8888),
+];
+
+pub struct Capture {
+    session: Session,
+    frame: Option<Frame>,
+    screen: Option<Screen>,
+}
+
+struct Screen {
+    texture: GlesTexture,
+    damage: OutputDamageTracker,
+    scale: f64,
+}
+
+pub struct Readback {
+    frame: Frame,
+    mapping: GlesMapping,
+    damage: Vec<Rectangle<i32, Buffer>>,
+    presented: Duration,
+}
+
+fn capture_size(output: &Output) -> Option<Size<i32, Physical>> {
+    let mode = output.current_mode()?;
+    Some(output.current_transform().transform_size(mode.size))
+}
+
+fn shm_fourcc(frame: &Frame) -> Option<Fourcc> {
+    let format = with_buffer_contents(&frame.buffer(), |_, _, data| data.format).ok()?;
+    SHM_FORMATS
+        .iter()
+        .find(|(shm, _)| *shm == format)
+        .map(|(_, fourcc)| *fourcc)
+}
+
+impl Capture {
+    fn draw(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        elements: &[Element],
+        size: Size<i32, Physical>,
+        scale: f64,
+        presented: Duration,
+    ) -> Result<Option<Readback>, Box<dyn Error>> {
+        let fourcc = self
+            .frame
+            .as_ref()
+            .and_then(shm_fourcc)
+            .ok_or("the capture buffer is not wl_shm XRGB8888 or ARGB8888")?;
+        let buffer_size = Size::from((size.w, size.h));
+        let fits = |screen: &Screen| screen.texture.size() == buffer_size && screen.scale == scale;
+        let (mut screen, age) = match self.screen.take().filter(fits) {
+            Some(screen) => (screen, 1),
+            None => (
+                Screen {
+                    texture: renderer.create_buffer(Fourcc::Abgr8888, buffer_size)?,
+                    damage: OutputDamageTracker::new(size, scale, Transform::Normal),
+                    scale,
+                },
+                0,
+            ),
+        };
+        let mut framebuffer = renderer.bind(&mut screen.texture)?;
+        let result = screen.damage.render_output(
+            renderer,
+            &mut framebuffer,
+            age,
+            elements,
+            ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+        )?;
+        let readback = match (result.damage, self.frame.take()) {
+            (Some(damage), Some(frame)) => Some(Readback {
+                frame,
+                mapping: renderer.copy_framebuffer(
+                    &framebuffer,
+                    Rectangle::from_size(buffer_size),
+                    fourcc,
+                )?,
+                damage: damage
+                    .iter()
+                    .map(|rect| {
+                        Rectangle::new(
+                            (rect.loc.x, rect.loc.y).into(),
+                            (rect.size.w, rect.size.h).into(),
+                        )
+                    })
+                    .collect(),
+                presented,
+            }),
+            (_, frame) => {
+                self.frame = frame;
+                None
+            }
+        };
+        drop(framebuffer);
+        self.screen = Some(screen);
+        Ok(readback)
+    }
+}
+
+impl Readback {
+    fn copy(&self, renderer: &mut GlesRenderer) -> Result<(), Box<dyn Error>> {
+        let pixels = renderer.map_texture(&self.mapping)?;
+        with_buffer_contents_mut(&self.frame.buffer(), |pool, length, data| {
+            let pool = unsafe { std::slice::from_raw_parts_mut(pool, length) };
+            let row_bytes = data.width as usize * 4;
+            pool[data.offset as usize..]
+                .chunks_mut(data.stride as usize)
+                .zip(pixels.chunks_exact(row_bytes))
+                .take(data.height as usize)
+                .for_each(|(row, line)| row[..row_bytes].copy_from_slice(line));
+        })?;
+        Ok(())
+    }
+}
+
+impl State {
+    pub fn render_captures(&mut self, cursor_elements: usize) {
+        if self.captures.iter().all(|capture| capture.frame.is_none()) {
+            return;
+        }
+        let Some(size) = capture_size(&self.output) else {
+            return;
+        };
+        let scale = self.output.current_scale().fractional_scale();
+        let presented = monotonic_now();
+        let renderer = self.backend.renderer();
+        for capture in &mut self.captures {
+            if capture.frame.is_none() {
+                continue;
+            }
+            let elements = match capture.session.draw_cursor() {
+                true => &self.frame_elements[..],
+                false => &self.frame_elements[cursor_elements..],
+            };
+            match capture.draw(renderer, elements, size, scale, presented) {
+                Ok(readback) => self.readbacks.extend(readback),
+                Err(error) => {
+                    tracing::warn!(%error, "a screen capture could not be drawn");
+                    if let Some(frame) = capture.frame.take() {
+                        frame.fail(CaptureFailureReason::Unknown);
+                    }
+                }
+            }
+        }
+        if !self.readbacks.is_empty() {
+            self.loop_handle
+                .insert_idle(|state| state.finish_readbacks());
+        }
+    }
+
+    fn finish_readbacks(&mut self) {
+        let renderer = self.backend.renderer();
+        for readback in self.readbacks.drain(..) {
+            match readback.copy(renderer) {
+                Ok(()) => {
+                    readback
+                        .frame
+                        .success(Transform::Normal, readback.damage, readback.presented)
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "a screen capture could not be copied");
+                    readback.frame.fail(CaptureFailureReason::Unknown);
+                }
+            }
+        }
+    }
+}
+
+impl ImageCaptureSourceHandler for State {}
+
+impl OutputCaptureSourceHandler for State {
+    fn output_capture_source_state(&mut self) -> &mut OutputCaptureSourceState {
+        &mut self.output_capture_source_state
+    }
+
+    fn output_source_created(&mut self, source: ImageCaptureSource, output: &Output) {
+        source.user_data().insert_if_missing(|| output.downgrade());
+    }
+}
+
+impl ImageCopyCaptureHandler for State {
+    fn image_copy_capture_state(&mut self) -> &mut ImageCopyCaptureState {
+        &mut self.image_copy_capture_state
+    }
+
+    fn capture_constraints(&mut self, source: &ImageCaptureSource) -> Option<BufferConstraints> {
+        let output = source.user_data().get::<WeakOutput>()?.upgrade()?;
+        let size = capture_size(&output)?;
+        Some(BufferConstraints {
+            size: Size::from((size.w, size.h)),
+            shm: SHM_FORMATS.map(|(shm, _)| shm).to_vec(),
+            dma: None,
+        })
+    }
+
+    fn new_session(&mut self, session: Session) {
+        self.captures.push(Capture {
+            session,
+            frame: None,
+            screen: None,
+        });
+    }
+
+    fn frame(&mut self, session: &SessionRef, frame: Frame) {
+        let constraints = self.capture_constraints(&session.source());
+        let Some(capture) = self
+            .captures
+            .iter_mut()
+            .find(|capture| capture.session == *session)
+        else {
+            return frame.fail(CaptureFailureReason::Unknown);
+        };
+        let Some(constraints) = constraints else {
+            return frame.fail(CaptureFailureReason::Stopped);
+        };
+        if session.current_constraints().map(|current| current.size) != Some(constraints.size) {
+            session.update_constraints(constraints);
+            return frame.fail(CaptureFailureReason::BufferConstraints);
+        }
+        capture.frame = Some(frame);
+        self.needs_redraw = true;
+    }
+
+    fn frame_aborted(&mut self, frame: FrameRef) {
+        for capture in &mut self.captures {
+            if capture
+                .frame
+                .as_ref()
+                .is_some_and(|pending| *pending == frame)
+            {
+                capture.frame = None;
+            }
+        }
+    }
+
+    fn session_destroyed(&mut self, session: SessionRef) {
+        self.captures.retain(|capture| capture.session != session);
+        self.image_copy_capture_state.cleanup();
+    }
+}

@@ -416,6 +416,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Portal: no `show-preview`; `lockscreen` fails and `both` sets only the
   background.
 - Color picking: no `Screenshot` method; the loupe samples one display.
+- Screen capture: only the whole display, no window source (it needs
+  `ext-foreign-toplevel-list`), no dmabuf buffers and no wlr-screencopy. A
+  frame is drawn again from the scene after the display's frame, so each
+  capturing session costs one more render. Nested, the pointer is the host's
+  and is never in the picture.
 - `limitless_focus_v1`'s `desktop` and `glass` events are not sent.
   `limitless_window_style_v1` versions beyond 3 are not served.
 
@@ -646,6 +651,9 @@ scale, on a rotated output, or in the NixOS machine check.
 - Menus: one GTK 3 app and, nested, one Qt 6 app (FeatherPad). A popup that asks
   to move after it is shown is untested; GTK and Qt nested menus closed parent
   first, or closed while a button is held, are not checked.
+- Screen capture: `grim` only nested on the laptop's AMD GPU at scale 1.25.
+  Directly on a display, the pointer in the picture and a session that waits
+  for damage (a screencast) are untested.
 - `linux-dmabuf`: only nested on the laptop's AMD GPU. The skip on a software
   GPU and a buffer that fails to import are not checked. The wait for a
   buffer's GPU work before its commit applies is not checked on any GPU;

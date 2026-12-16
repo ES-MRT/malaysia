@@ -1,4 +1,5 @@
 mod backend;
+mod capture;
 mod config;
 mod cursor;
 mod effects;
@@ -46,6 +47,8 @@ use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::image_capture_source::OutputCaptureSourceState;
+use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
@@ -216,6 +219,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         layer_shell_state: WlrLayerShellState::new::<State>(&display_handle),
         shm_state: ShmState::new::<State>(&display_handle, []),
         dmabuf_state,
+        output_capture_source_state: OutputCaptureSourceState::new::<State>(&display_handle),
+        image_copy_capture_state: ImageCopyCaptureState::new::<State>(&display_handle),
+        captures: Vec::new(),
+        readbacks: Vec::new(),
         data_device_state: DataDeviceState::new::<State>(&display_handle),
         xdg_activation_state: XdgActivationState::new::<State>(&display_handle),
         seat_state,

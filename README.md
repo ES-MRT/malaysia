@@ -316,12 +316,13 @@ Resize and Full Screen Tile.
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
 | `wp_fractional_scale_v1`, `wp_viewporter` | |
 | `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
-| `zxdg_output_manager_v1` (3) | The logical size of each display, its mode divided by its scale. |
+| `zxdg_output_manager_v1` (3) | The logical size of each display, its mode divided by its scale; `grim` and `slurp` need it. |
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
 | `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
+| `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer, upright, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
 | `limitless_window_style_v1` (3), `limitless_focus_manager_v1`, `limitless_effects_v1` (5), `limitless_arrange_v1` | BarrierKit's private protocols. |
 | `limitless_expansion_v1` (2) | `toggle` only from `malaysia-expansion`; `show_app_windows` and `hide_app` only from `malaysia-shell`. |
 

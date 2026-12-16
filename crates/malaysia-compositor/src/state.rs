@@ -26,6 +26,8 @@ use smithay::render_elements;
 use smithay::utils::{IsAlive, Logical, Physical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, SurfaceData};
 use smithay::wayland::dmabuf::DmabufState;
+use smithay::wayland::image_capture_source::OutputCaptureSourceState;
+use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
@@ -35,6 +37,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
+use crate::capture::{Capture, Readback};
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
     Shadow, Title, round_edges,
@@ -560,6 +563,10 @@ pub struct State {
     pub layer_shell_state: WlrLayerShellState,
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
+    pub output_capture_source_state: OutputCaptureSourceState,
+    pub image_copy_capture_state: ImageCopyCaptureState,
+    pub captures: Vec<Capture>,
+    pub readbacks: Vec<Readback>,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,
     pub xdg_activation_state: XdgActivationState,
@@ -650,6 +657,7 @@ impl State {
                 &mut self.frame_elements,
             );
         }
+        let cursor_elements = self.frame_elements.len();
         if let Some(icon) = self.dnd_icon.as_ref().filter(|icon| icon.surface.alive()) {
             let scale = self.output.current_scale().fractional_scale();
             self.frame_elements
@@ -678,6 +686,7 @@ impl State {
             (false, None)
         });
         drop(layers);
+        self.render_captures(cursor_elements);
         self.frame_elements.clear();
         match (&self.backend, rendered) {
             (Backend::Drm(_), true) => {
