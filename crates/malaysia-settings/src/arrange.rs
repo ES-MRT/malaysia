@@ -35,10 +35,26 @@ fn overlaps((at, size): (Place, Place), (other, other_size): (Place, Place)) -> 
         && other.1 < at.1 + size.1
 }
 
-pub fn snapped(dropped: Place, size: Place, others: &[(Place, Place)]) -> Option<Place> {
+pub fn snapped(
+    dropped: Place,
+    size: Place,
+    others: &[(Place, Place)],
+    reach: i32,
+) -> Option<Place> {
+    let aligned = |free: i32, start: i32, length: i32, own: i32| {
+        [start, start + length - own, start + (length - own) / 2]
+            .into_iter()
+            .filter(|edge| (edge - free).abs() <= reach)
+            .min_by_key(|edge| (edge - free).abs())
+            .unwrap_or(free)
+    };
     let beside = |(at, other): (Place, Place)| {
         let y = dropped.1.clamp(at.1 - size.1 + 1, at.1 + other.1 - 1);
         let x = dropped.0.clamp(at.0 - size.0 + 1, at.0 + other.0 - 1);
+        let (x, y) = (
+            aligned(x, at.0, other.0, size.0),
+            aligned(y, at.1, other.1, size.1),
+        );
         [
             (at.0 + other.0, y),
             (at.0 - size.0, y),
@@ -283,8 +299,9 @@ impl Component for Arrangement {
                                         .filter(|(other, _)| *other != index)
                                         .map(|(_, screen)| (screen.at, screen.size))
                                         .collect();
+                                    let reach = (GAP / canvas.factor).round() as i32;
                                     if let Some(place) =
-                                        snapped(dropped, screens[index].size, &others)
+                                        snapped(dropped, screens[index].size, &others, reach)
                                     {
                                         screens[index].at = place;
                                     }
@@ -337,11 +354,11 @@ mod tests {
     #[test]
     fn a_display_dropped_on_another_moves_to_the_nearest_edge_and_touches_it() {
         assert_eq!(
-            snapped((1000, 100), MONITOR, &[((0, 0), PANEL)]),
+            snapped((1000, 100), MONITOR, &[((0, 0), PANEL)], 0),
             Some((1536, 100))
         );
         assert_eq!(
-            snapped((100, 800), MONITOR, &[((0, 0), PANEL)]),
+            snapped((100, 800), MONITOR, &[((0, 0), PANEL)], 0),
             Some((100, 960))
         );
     }
@@ -349,9 +366,25 @@ mod tests {
     #[test]
     fn a_display_dropped_far_away_comes_back_to_touch_the_others_by_at_least_one_point() {
         assert_eq!(
-            snapped((9000, -5000), MONITOR, &[((0, 0), PANEL)]),
+            snapped((9000, -5000), MONITOR, &[((0, 0), PANEL)], 0),
             Some((1536, -1439))
         );
+    }
+
+    #[test]
+    fn a_display_dropped_near_an_aligned_edge_or_centre_lines_up_with_it() {
+        let panel = &[((0, 0), PANEL)];
+        assert_eq!(snapped((1600, 30), MONITOR, panel, 40), Some((1536, 0)));
+        assert_eq!(
+            snapped((1600, -450), MONITOR, panel, 40),
+            Some((1536, -480))
+        );
+        assert_eq!(
+            snapped((1600, -260), MONITOR, panel, 40),
+            Some((1536, -240))
+        );
+        assert_eq!(snapped((-490, 1000), MONITOR, panel, 40), Some((-512, 960)));
+        assert_eq!(snapped((1600, 200), MONITOR, panel, 40), Some((1536, 200)));
     }
 
     #[test]

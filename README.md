@@ -525,7 +525,10 @@ monitors' names, sorted and joined by `+`; a `[layout."<setup>"]` table in
 `displays.domain` places those monitors and picks the main one, as GNOME's
 `monitors.xml` keeps one configuration per set of monitors. The main display
 always sits at the origin and the others keep their place around it. A
-setup with no layout gets the default arrangement, and edits apply live:
+setup with no layout takes the layout that places the most of its monitors,
+at least two, keeps their places and adds the rest at the right, as KWin
+reuses what it knows of each output; with none it gets the default
+arrangement. Edits apply live:
 
 ```toml
 [layout."AUS VG27WQ3B T6LMTF141794+BOE 0x0a2b @eDP-1"]
@@ -535,7 +538,9 @@ at = { "AUS VG27WQ3B T6LMTF141794" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
 
 Settings › Displays shows the displays in a strip, the main one with a white
 menu bar, and Arrange… writes that table: a display dragged in the sheet
-lands touching the nearest edge of another, and the white menu bar dragged
+lands touching the nearest edge of another, lining up with its top, bottom
+or centre (or its left, right or centre above and below) when dropped within
+the canvas's gap of it, and the white menu bar dragged
 to another display makes it the main one. The compositor publishes each
 display's place and the main one in `$XDG_RUNTIME_DIR/malaysia/displays.toml`
 for the sheet, and when the arrangement changes the windows move with their

@@ -12,7 +12,7 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use malaysia_config::{Displays, offers, publish_offers, setup};
+use malaysia_config::{Displays, offers, publish_offers};
 
 use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
@@ -218,28 +218,33 @@ impl State {
 
     pub fn arrange_outputs(&mut self) {
         let identities: Vec<String> = self.outputs().map(identity).collect();
-        let layout = Displays::load()
-            .layout
-            .remove(&setup(&identities))
-            .unwrap_or_default();
+        let layout = Displays::load().layout_for(&identities);
         if let Some(index) = layout
             .main
-            .and_then(|main| identities.iter().position(|identity| *identity == main))
+            .as_ref()
+            .or_else(|| layout.at.keys().next())
+            .and_then(|main| identities.iter().position(|identity| identity == main))
         {
             self.make_main(self.frames[index].output.clone());
         }
-        let stored = identities
-            .iter()
-            .all(|identity| layout.at.contains_key(identity));
-        let main = identity(&self.output);
+        let placed = |output: &Output| {
+            let anchor = layout.at.get(&identity(&self.output))?;
+            let at = layout.at.get(&identity(output))?;
+            Some(Point::from(*at) - Point::from(*anchor))
+        };
         let others = self.outputs().filter(|output| **output != self.output);
-        let mut x = 0;
+        let mut x = self
+            .outputs()
+            .filter_map(|output| Some(placed(output)?.x + output_geometry(output).size.w))
+            .max()
+            .unwrap_or(0);
         let mut moved = Vec::new();
         for output in std::iter::once(&self.output).chain(others) {
-            let location = match stored {
-                true => Point::from(layout.at[&identity(output)]) - Point::from(layout.at[&main]),
-                false => Point::from((x, 0)),
-            };
+            let location = placed(output).unwrap_or_else(|| {
+                let location = Point::from((x, 0));
+                x += output_geometry(output).size.w;
+                location
+            });
             if output.current_location() != location {
                 moved.push((
                     output_geometry(output),
@@ -247,7 +252,6 @@ impl State {
                 ));
                 output.change_current_state(None, None, None, Some(location));
             }
-            x += output_geometry(output).size.w;
         }
         self.follow_displays(&moved);
         for desktop in &mut self.desktops {

@@ -68,10 +68,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
 - Several displays: Settings › Displays › Arrange… places the displays and
-  picks the main one, but nothing mirrors them, and the Arrange sheet does not
-  snap aligned edges as macOS's does. A new set of monitors gets the default
-  arrangement, not the stored places of the monitors it shares with a known
-  setup, as KWin does. A monitor without a serial is told apart by its
+  picks the main one, but nothing mirrors them. Snapping to aligned edges in
+  the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus and watching the status items' services on its own; only the main
   display's bar slides with its Desktop or reveals over a full-screen window.

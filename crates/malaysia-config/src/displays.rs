@@ -78,6 +78,31 @@ impl Displays {
         crate::load("displays")
     }
 
+    pub fn layout_for(mut self, identities: &[String]) -> Layout {
+        if let Some(exact) = self.layout.remove(&setup(identities)) {
+            return exact;
+        }
+        let known = |layout: &Layout| {
+            identities
+                .iter()
+                .filter(|identity| layout.at.contains_key(*identity))
+                .count()
+        };
+        let Some(mut layout) = self
+            .layout
+            .into_values()
+            .filter(|layout| known(layout) >= 2)
+            .max_by_key(known)
+        else {
+            return Layout::default();
+        };
+        layout
+            .at
+            .retain(|identity, _| identities.contains(identity));
+        layout.main = layout.main.filter(|main| layout.at.contains_key(main));
+        layout
+    }
+
     pub fn refresh_of(&self, identity: &str, connector: &str) -> Option<RefreshRate> {
         self.refresh
             .get(identity)
@@ -168,5 +193,21 @@ mod tests {
             toml::Value::from(RefreshRate::Millihertz(60000)),
             toml::Value::Integer(60000)
         );
+    }
+
+    #[test]
+    fn a_new_set_of_displays_keeps_the_places_of_the_most_displays_it_already_knows() {
+        let text = "[layout.\"A+B\"]\nmain = \"A\"\nat = { A = [0, 0], B = [1536, 0] }\n\
+                    [layout.\"B+C+D\"]\nmain = \"D\"\nat = { B = [0, 0], C = [0, 900], D = [9, 9] }\n";
+        let displays: Displays = toml::from_str(text).unwrap();
+        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        let reused = displays.clone().layout_for(&names(&["A", "B", "E"]));
+        assert_eq!(reused.main.as_deref(), Some("A"));
+        assert_eq!(reused.at.len(), 2);
+        let partial = displays.clone().layout_for(&names(&["B", "C", "E"]));
+        assert_eq!(partial.main, None);
+        assert_eq!(partial.at["C"], (0, 900));
+        assert!(!partial.at.contains_key("D"));
+        assert_eq!(displays.layout_for(&names(&["A", "E"])), Layout::default());
     }
 }
