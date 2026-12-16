@@ -8,6 +8,7 @@ mod do_not_disturb;
 mod extras;
 pub(crate) mod fast_user;
 mod focus;
+mod help;
 mod ink;
 mod items;
 mod mpris;
@@ -48,17 +49,21 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::layer::{self, Followed, Strip};
-use app_menu::{ABOUT_APP, active_app, titled};
+use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
+use app_menu::{ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_app, titled};
 use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
 pub use focus::MenuAddress;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
+use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use system_menu::{
     choose_system, open_shell, system_items, take_shortcuts, use_allowed, use_recent_apps,
 };
 use title::{Heading, Title, kept_titles};
+use wayland_client::protocol::wl_seat::WlSeat;
+use window::{BRING_ALL_TO_FRONT, CLOSE_WINDOW, WINDOW};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
 
@@ -74,38 +79,56 @@ pub fn run() -> Result<(), RunError> {
     };
     layer::run(strip, |followed, strip| {
         let _ = control_center::EXPANSION.set(strip.expansion.clone());
-        AppComponent::new(Bar(followed, strip.arrange))
+        AppComponent::new(Bar {
+            followed,
+            arrange: strip.arrange,
+            expansion: strip.expansion,
+            seat: strip.seat,
+        })
     })
 }
 
-struct Bar(Followed, Option<LimitlessArrangeV1>);
+struct Bar {
+    followed: Followed,
+    arrange: Option<LimitlessArrangeV1>,
+    expansion: Option<LimitlessExpansionV1>,
+    seat: WlSeat,
+}
 
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
-        let (shown, requests) = use_app_menus(self.0.menu, self.0.pid);
-        let address = self.0.menu;
-        let toplevels = self.0.toplevels;
+        let (shown, requests) = use_app_menus(self.followed.menu, self.followed.pid);
+        let address = self.followed.menu;
+        let toplevels = self.followed.toplevels;
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
+        let query = use_state(String::new);
         let current_menus = Callback::new(move |_| {
             let shown = shown.read().clone();
             let address = address.read().clone();
             let current = shown.address == address.or_fushi();
-            window::with_window_menu(match active_app(toplevels, &names) {
+            let app = active_app(toplevels, &names);
+            let windows = app.as_ref().map_or_else(Vec::new, |app| {
+                window::window_items(&toplevels.read(), &app.id, &app.name)
+            });
+            let menus = match app {
                 Some(app) if current && !shown.own => titled(app, Vec::new()),
                 Some(app) if current => titled(app, shown.menus),
                 _ => shown.menus,
-            })
+            };
+            help::with_help_menu(window::with_window_menu(menus, windows), &query.read())
         });
         let menus = current_menus.call(());
         let shown = shown.read().clone();
-        let arrange = self.1.clone();
-        let toplevels = self.0.toplevels;
+        let arrange = self.arrange.clone();
+        let expansion = self.expansion.clone();
+        let seat = self.seat.clone();
+        let toplevels = self.followed.toplevels;
         use_hook(take_shortcuts);
         use_recent_apps(toplevels);
         let clock = use_clock();
         let palette = resolved().shell;
         let solid_pill = resolved().menu.bar_title_open_bg;
-        let (fill, ink, pill) = if *self.0.over_full_screen.read() {
+        let (fill, ink, pill) = if *self.followed.over_full_screen.read() {
             let ink = palette.full_screen_text;
             (palette.full_screen_bar, ink, MENUBAR_TITLE_OPEN_OVER_DARK)
         } else if palette.bar.a == 0.0 {
@@ -132,10 +155,8 @@ impl App for Bar {
                 open_shell(&["about-app", app]);
             } else if let Some((arrange, layout)) = arrange.as_ref().zip(window::arrangement(&id)) {
                 arrange.arrange(layout);
-            } else if id == "minimize"
-                && let Some(toplevel) = toplevels.peek().iter().find(|toplevel| toplevel.active)
-            {
-                toplevel.minimize();
+            } else {
+                choose_for_app(&id, &toplevels.peek(), expansion.as_ref(), &seat);
             }
         });
         let mut title_widths = use_state(HashMap::<String, f32>::new);
@@ -178,6 +199,7 @@ impl App for Bar {
                         on_will_open: will_open.clone(),
                         opened,
                         summoned,
+                        query,
                         ink,
                         pill,
                     })
@@ -205,6 +227,7 @@ impl App for Bar {
                 on_will_open: Callback::new(|_| {}),
                 opened,
                 summoned,
+                query,
                 ink,
                 pill,
             })
@@ -239,6 +262,54 @@ impl App for Bar {
                     .child(clock_face(time, ink)),
             )
     }
+}
+
+fn choose_for_app(
+    id: &str,
+    toplevels: &[Toplevel],
+    expansion: Option<&LimitlessExpansionV1>,
+    seat: &WlSeat,
+) {
+    let active = toplevels.iter().find(|toplevel| toplevel.active);
+    let app = active.map_or("", |toplevel| toplevel.app_id.as_str());
+    match id {
+        "minimize" => active.into_iter().for_each(Toplevel::minimize),
+        CLOSE_WINDOW => active.into_iter().for_each(Toplevel::close),
+        HIDE_APP => hide_app(toplevels, expansion, app),
+        HIDE_OTHERS => hide_others(toplevels, expansion, app),
+        QUIT_APP => app_windows(toplevels, app).for_each(Toplevel::close),
+        SHOW_ALL => show_all(toplevels, active, seat),
+        BRING_ALL_TO_FRONT => {
+            let mut windows: Vec<&Toplevel> = app_windows(toplevels, app).collect();
+            windows.sort_by_key(|toplevel| toplevel.active);
+            windows
+                .into_iter()
+                .for_each(|toplevel| toplevel.activate(seat));
+        }
+        window => {
+            let key = window.strip_prefix(WINDOW);
+            if let Some(toplevel) = toplevels
+                .iter()
+                .find(|toplevel| Some(toplevel.key().as_str()) == key)
+            {
+                toplevel.activate(seat);
+            }
+        }
+    }
+}
+
+fn show_all(toplevels: &[Toplevel], active: Option<&Toplevel>, seat: &WlSeat) {
+    let mut latest: HashMap<&str, &Toplevel> = HashMap::new();
+    for toplevel in toplevels.iter().filter(|toplevel| !toplevel.minimized) {
+        let kept = latest.entry(toplevel.app_id.as_str()).or_insert(toplevel);
+        if toplevel.last_active > kept.last_active {
+            *kept = toplevel;
+        }
+    }
+    latest
+        .into_values()
+        .chain(active)
+        .for_each(|toplevel| toplevel.activate(seat));
 }
 
 fn clock_face(time: String, ink: Rgba) -> impl IntoElement {

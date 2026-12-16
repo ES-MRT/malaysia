@@ -100,7 +100,14 @@ give up after 500 ms, and a burst of changes is read once, 50 ms after it
 starts. A title or submenu sends `AboutToShow` as it opens, and an open menu
 follows the app's changes. Left and Right move between the titles, the system
 menu included, and the pointer moved along the bar with a menu open opens the
-title or status item under it. Each Desktop carries the bar: switching
+title or status item under it. The first menu, in bold, is named after the
+app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
+Show All and Quit. The app's own About, Settings or Preferences and Quit move
+into it under those names, and Settings… is greyed when the app has none. The
+Window menu, the app's or one the bar adds, ends with the app's windows, the
+focused one checked; the added one also has Close and Bring All to Front. The
+Help menu, the app's or one the bar adds, starts with a search field that
+lists every menu item whose title holds the text. Each Desktop carries the bar: switching
 Desktops slides it with its Desktop, and a full-screen Space slides in
 without one, while the Dock stays in place.
 

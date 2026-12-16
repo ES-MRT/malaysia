@@ -34,6 +34,7 @@ pub(super) struct Title {
     pub(super) on_will_open: Callback<String, ()>,
     pub(super) opened: Opened,
     pub(super) summoned: State<Option<usize>>,
+    pub(super) query: State<String>,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
 }
@@ -122,7 +123,7 @@ fn opener(title: &Title) -> Opener {
         title.on_choose.clone(),
         title.on_will_open.clone(),
     );
-    let (index, count, summoned) = (title.index, title.count, title.summoned);
+    let (index, count, summoned, query) = (title.index, title.count, title.summoned, title.query);
     let menu_id = title.menu_id.clone();
     Callback::new(move |(mut area, dismissed): (Area, Dismissed)| {
         if items.call(()).is_empty() {
@@ -142,11 +143,16 @@ fn opener(title: &Title) -> Opener {
                 let next = (index as isize + isize::from(step)).rem_euclid(count as isize);
                 summoned.set(Some(next as usize));
             }),
+            query,
         };
         Some(pop_up_delegated(
             area,
             on_choose.clone(),
-            move || dismissed(),
+            move || {
+                let mut query = query;
+                query.set(String::new());
+                dismissed()
+            },
             delegate,
         ))
     })

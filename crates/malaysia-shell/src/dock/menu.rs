@@ -22,7 +22,7 @@ use crate::haibara::ask_fushi;
 use crate::haibara::views::recent_files;
 use crate::layer::StripHandle;
 use crate::localize::tr;
-use crate::toplevels::Toplevel;
+use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 
 pub fn open_item(
     item: &Item,
@@ -33,7 +33,7 @@ pub fn open_item(
 ) {
     match item {
         Item::App(id) => {
-            let latest = windows(toplevels, id).max_by_key(|toplevel| toplevel.last_active);
+            let latest = app_windows(toplevels, id).max_by_key(|toplevel| toplevel.last_active);
             match (latest, DesktopApp::find(id)) {
                 (Some(toplevel), _) => toplevel.activate(seat),
                 (None, _) if bounces.peek().launching(id) => {}
@@ -202,12 +202,6 @@ fn remember(settings: &Settings, id: &str) {
     }
 }
 
-fn windows<'a>(toplevels: &'a [Toplevel], id: &'a str) -> impl Iterator<Item = &'a Toplevel> {
-    toplevels
-        .iter()
-        .filter(move |toplevel| toplevel.app_id == id)
-}
-
 fn open_trash() {
     if let Some((fushi, trash)) = DesktopApp::find(FUSHI).zip(trash_directory()) {
         fushi.open(&[trash]);
@@ -216,7 +210,7 @@ fn open_trash() {
 
 fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuItem> {
     let app = DesktopApp::find(id);
-    let windows: Vec<MenuItem> = windows(toplevels, id)
+    let windows: Vec<MenuItem> = app_windows(toplevels, id)
         .enumerate()
         .map(|(index, toplevel)| {
             let check = match (toplevel.minimized, toplevel.active) {
@@ -577,28 +571,11 @@ fn choose_for_app(
         }
         "all-windows" => match &strip.expansion {
             Some(expansion) => expansion.show_app_windows(id.to_owned()),
-            None => windows(toplevels, id).for_each(|toplevel| toplevel.activate(&strip.seat)),
+            None => app_windows(toplevels, id).for_each(|toplevel| toplevel.activate(&strip.seat)),
         },
-        "hide" => match &strip.expansion {
-            Some(expansion) => expansion.hide_app(id.to_owned()),
-            None => windows(toplevels, id).for_each(Toplevel::minimize),
-        },
-        "hide-others" => {
-            let mut others: Vec<&str> = toplevels
-                .iter()
-                .map(|toplevel| toplevel.app_id.as_str())
-                .filter(|other| *other != id)
-                .collect();
-            others.sort_unstable();
-            others.dedup();
-            for other in others {
-                match &strip.expansion {
-                    Some(expansion) => expansion.hide_app(other.to_owned()),
-                    None => windows(toplevels, other).for_each(Toplevel::minimize),
-                }
-            }
-        }
-        "quit" => windows(toplevels, id).for_each(Toplevel::close),
+        "hide" => hide_app(toplevels, strip.expansion.as_ref(), id),
+        "hide-others" => hide_others(toplevels, strip.expansion.as_ref(), id),
+        "quit" => app_windows(toplevels, id).for_each(Toplevel::close),
         "force-quit" => {
             if let Some(app) = app {
                 app.force_quit();
@@ -624,7 +601,7 @@ fn choose_for_app(
             let index = window
                 .strip_prefix("window:")
                 .and_then(|index| index.parse::<usize>().ok());
-            if let Some(toplevel) = index.and_then(|index| windows(toplevels, id).nth(index)) {
+            if let Some(toplevel) = index.and_then(|index| app_windows(toplevels, id).nth(index)) {
                 toplevel.activate(&strip.seat);
             }
         }

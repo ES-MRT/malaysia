@@ -1,7 +1,8 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use bk::menu::MenuItem;
+use bk::menu::{MenuItem, normalize_separators};
 
 use freya_core::prelude::*;
 
@@ -11,8 +12,8 @@ use crate::localize::tr;
 use crate::toplevels::Toplevel;
 
 pub(super) struct ActiveApp {
-    id: String,
-    name: String,
+    pub(super) id: String,
+    pub(super) name: String,
     installed: bool,
 }
 
@@ -37,67 +38,113 @@ pub(super) fn active_app(
 }
 
 pub(super) const ABOUT_APP: &str = "about-app:";
+pub(super) const HIDE_APP: &str = "hide-app";
+pub(super) const HIDE_OTHERS: &str = "hide-others";
+pub(super) const SHOW_ALL: &str = "show-all";
+pub(super) const QUIT_APP: &str = "quit-app";
 
 pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
-    let labels = [
-        tr!("about-app", app = app.name.as_str()),
-        tr!("about-word").to_owned(),
-        format!("{}…", tr!("about-word")),
-    ];
-    let about = menus
-        .iter_mut()
-        .find_map(|menu| own_about(&mut menu.items, &labels));
+    let name = app.name.as_str();
+    let about = take_own(
+        &mut menus,
+        &[tr!("about-app", app = name).as_str(), tr!("about-word")],
+    );
+    let settings = take_own(
+        &mut menus,
+        &[
+            tr!("settings-word"),
+            tr!("preferences-word"),
+            tr!("configure-app", app = name).as_str(),
+        ],
+    );
+    let quit = take_own(
+        &mut menus,
+        &[
+            tr!("quit"),
+            tr!("quit-app", app = name).as_str(),
+            tr!("exit-word"),
+        ],
+    );
     menus.retain(|menu| !menu.items.is_empty() || menu.title == app.name);
     if menus.first().is_none_or(|first| first.title != app.name) {
-        let items = Vec::new();
         menus.insert(
             0,
             AppMenu {
                 id: None,
                 title: app.name.clone(),
-                items,
+                items: Vec::new(),
             },
         );
     }
-    let standard = app.installed.then(|| {
+    let standard_about = app.installed.then(|| {
         MenuItem::action(
             format!("{ABOUT_APP}{}", app.id),
-            tr!("about-app", app = app.name.as_str()),
+            tr!("about-app", app = name),
         )
     });
-    if let Some(about) = about.or(standard) {
-        let items = &mut menus[0].items;
-        if !items.is_empty() && !matches!(items[0], MenuItem::Separator) {
-            items.insert(0, MenuItem::Separator);
-        }
-        items.insert(0, about);
-    }
+    let settings = match settings {
+        Some(settings) => relabelled(settings, tr!("settings-ellipsis")),
+        None => MenuItem::action("", tr!("settings-ellipsis")).with_enabled(false),
+    };
+    let quit = relabelled(
+        quit.unwrap_or_else(|| MenuItem::action(QUIT_APP, "")),
+        tr!("quit-app", app = name),
+    );
+    let own = std::mem::take(&mut menus[0].items);
+    let mut items: Vec<MenuItem> = about.or(standard_about).into_iter().collect();
+    items.extend([MenuItem::Separator, settings]);
+    items.extend(own);
+    items.extend([
+        MenuItem::Separator,
+        MenuItem::submenu(
+            tr!("services"),
+            vec![MenuItem::placeholder(tr!("no-services"))],
+        ),
+        MenuItem::Separator,
+        MenuItem::action(HIDE_APP, tr!("hide-app", app = name)),
+        MenuItem::action(HIDE_OTHERS, tr!("hide-others")),
+        MenuItem::action(SHOW_ALL, tr!("show-all")),
+        MenuItem::Separator,
+        quit,
+    ]);
+    normalize_separators(&mut items);
+    menus[0].items = items;
     menus
 }
 
-fn own_about(items: &mut Vec<MenuItem>, labels: &[String]) -> Option<MenuItem> {
-    let index = items.iter().position(
-        |item| matches!(item, MenuItem::Action { label, .. } if labels.iter().any(|about| about == label)),
-    );
+fn relabelled(mut item: MenuItem, new: impl Into<Cow<'static, str>>) -> MenuItem {
+    if let MenuItem::Action { label, .. } = &mut item {
+        *label = new.into();
+    }
+    item
+}
+
+fn named(label: &str, words: &[&str]) -> bool {
+    let label = label.trim_end_matches(['…', '.']);
+    words.contains(&label)
+}
+
+fn take_own(menus: &mut [AppMenu], words: &[&str]) -> Option<MenuItem> {
+    menus
+        .iter_mut()
+        .find_map(|menu| take_from(&mut menu.items, words))
+}
+
+fn take_from(items: &mut Vec<MenuItem>, words: &[&str]) -> Option<MenuItem> {
+    let index = items
+        .iter()
+        .position(|item| matches!(item, MenuItem::Action { label, .. } if named(label, words)));
     let Some(index) = index else {
-        let about = items.iter_mut().find_map(|item| match item {
-            MenuItem::Submenu { items, .. } => own_about(items, labels),
+        let own = items.iter_mut().find_map(|item| match item {
+            MenuItem::Submenu { items, .. } => take_from(items, words),
             _ => None,
         });
         items.retain(|item| !matches!(item, MenuItem::Submenu { items, .. } if items.is_empty()));
-        return about;
+        return own;
     };
-    let about = items.remove(index);
-    let separator_left = |at: Option<&MenuItem>| matches!(at, None | Some(MenuItem::Separator));
-    if index < items.len()
-        && matches!(items[index], MenuItem::Separator)
-        && (index == 0 || separator_left(items.get(index - 1)))
-    {
-        items.remove(index);
-    } else if index == items.len() && index > 0 && matches!(items[index - 1], MenuItem::Separator) {
-        items.pop();
-    }
-    Some(about)
+    let own = items.remove(index);
+    normalize_separators(items);
+    Some(own)
 }
 
 #[cfg(test)]
@@ -109,44 +156,50 @@ mod tests {
             .iter()
             .map(|item| match item {
                 MenuItem::Action { id, .. } => id.clone(),
+                MenuItem::Submenu { .. } => ">".into(),
                 _ => "-".into(),
             })
             .collect()
     }
 
-    #[test]
-    fn the_app_menu_starts_with_the_apps_own_about_or_else_the_standard_panel() {
-        let app = || ActiveApp {
-            id: "org.x".into(),
-            name: "X".into(),
-            installed: true,
-        };
-        let about = MenuItem::action("9", tr!("about-app", app = "X"));
-        let menu = |title: &str, items: Vec<MenuItem>| AppMenu {
+    fn menu(title: &str, items: Vec<MenuItem>) -> AppMenu {
+        AppMenu {
             id: None,
             title: title.into(),
             items,
-        };
-        assert_eq!(
-            ids(&titled(app(), Vec::new())[0].items),
-            ["about-app:org.x"]
-        );
+        }
+    }
+
+    fn app() -> ActiveApp {
+        ActiveApp {
+            id: "org.x".into(),
+            name: "X".into(),
+            installed: true,
+        }
+    }
+
+    #[test]
+    fn the_app_menu_is_appkits_with_the_apps_own_about_settings_and_quit_moved_into_it() {
+        let standard = ["-", ">", "-", HIDE_APP, HIDE_OTHERS, SHOW_ALL, "-"];
+        let fallback = titled(app(), Vec::new());
+        let mut expected = vec!["about-app:org.x", "-", ""];
+        expected.extend(standard);
+        expected.push(QUIT_APP);
+        assert_eq!(ids(&fallback[0].items), expected);
+
+        let about = MenuItem::action("9", tr!("about-app", app = "X"));
         let own = titled(
-            app(),
-            vec![menu(
-                "X",
-                vec![
-                    about.clone(),
-                    MenuItem::Separator,
-                    MenuItem::action("2", "Quit X"),
-                ],
-            )],
-        );
-        assert_eq!(ids(&own[0].items), ["9", "-", "2"]);
-        let in_help = titled(
             app(),
             vec![
                 menu("File", vec![MenuItem::action("1", "Open")]),
+                menu(
+                    "Edit",
+                    vec![
+                        MenuItem::action("5", format!("{}…", tr!("preferences-word"))),
+                        MenuItem::Separator,
+                        MenuItem::action("2", tr!("quit")),
+                    ],
+                ),
                 menu(
                     "Help",
                     vec![
@@ -157,13 +210,23 @@ mod tests {
                 ),
             ],
         );
-        assert_eq!(in_help[0].title, "X");
-        assert_eq!(ids(&in_help[0].items), ["9"]);
-        assert_eq!(ids(&in_help[2].items), ["3"]);
+        let titles: Vec<_> = own.iter().map(|menu| menu.title.as_str()).collect();
+        assert_eq!(titles, ["X", "File", "Help"]);
+        let mut expected = vec!["9", "-", "5"];
+        expected.extend(standard);
+        expected.push("2");
+        assert_eq!(ids(&own[0].items), expected);
+        assert_eq!(own[0].items[2].label(), Some(tr!("settings-ellipsis")));
+        assert_eq!(
+            own[0].items.last().and_then(MenuItem::label),
+            Some(tr!("quit-app", app = "X").as_str())
+        );
+        assert_eq!(ids(&own[2].items), ["3"]);
+
         let unlisted = ActiveApp {
             installed: false,
             ..app()
         };
-        assert!(titled(unlisted, Vec::new())[0].items.is_empty());
+        assert_eq!(ids(&titled(unlisted, Vec::new())[0].items)[0], "");
     }
 }

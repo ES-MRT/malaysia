@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use bk::extension::Runtime;
-use bk::menu::{MenuIcon, MenuItem};
+use bk::menu::{CheckState, MenuIcon, MenuItem, normalize_separators};
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::{
     Event, Layout, LimitlessArrangeV1,
 };
@@ -10,14 +10,37 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 use super::items::AppMenu;
 use crate::layer::Shell;
 use crate::localize::tr;
+use crate::toplevels::{Toplevel, app_windows};
 
 const ARRANGE: &str = "arrange-";
+pub const WINDOW: &str = "window:";
+pub const CLOSE_WINDOW: &str = "close-window";
+pub const BRING_ALL_TO_FRONT: &str = "bring-all-to-front";
 
 pub fn arrangement(id: &str) -> Option<Layout> {
     Layout::try_from(id.strip_prefix(ARRANGE)?.parse::<u32>().ok()?).ok()
 }
 
-pub fn with_window_menu(mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
+pub fn window_items(toplevels: &[Toplevel], app_id: &str, app_name: &str) -> Vec<MenuItem> {
+    app_windows(toplevels, app_id)
+        .map(|toplevel| {
+            let title = toplevel.title();
+            let label = if title.is_empty() {
+                app_name.to_owned()
+            } else {
+                title
+            };
+            let check = match (toplevel.active, toplevel.minimized) {
+                (true, _) => CheckState::Checkbox(true),
+                (false, true) => CheckState::Minimized,
+                (false, false) => CheckState::None,
+            };
+            MenuItem::action(format!("{WINDOW}{}", toplevel.key()), label).with_check(check)
+        })
+        .collect()
+}
+
+pub fn with_window_menu(mut menus: Vec<AppMenu>, windows: Vec<MenuItem>) -> Vec<AppMenu> {
     let is = |menu: &AppMenu, titles: [&str; 2]| titles.contains(&menu.title.as_str());
     if let Some(menu) = menus
         .iter_mut()
@@ -30,6 +53,10 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             .unwrap_or(menu.items.len());
         menu.items
             .splice(size_group_end..size_group_end, system_items());
+        if !windows.is_empty() {
+            menu.items.push(MenuItem::Separator);
+            menu.items.extend(windows);
+        }
     } else {
         let help = menus
             .iter()
@@ -39,6 +66,15 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             arrange(Layout::Zoom, tr!("zoom"), None, None),
         ];
         items.extend(system_items());
+        items.extend([
+            MenuItem::Separator,
+            MenuItem::action(CLOSE_WINDOW, tr!("close")),
+            MenuItem::Separator,
+            MenuItem::action(BRING_ALL_TO_FRONT, tr!("bring-all-to-front")),
+            MenuItem::Separator,
+        ]);
+        items.extend(windows);
+        normalize_separators(&mut items);
         let menu = AppMenu {
             id: None,
             title: tr!("window").into(),
@@ -221,24 +257,37 @@ mod tests {
     }
 
     #[test]
-    fn the_arrangements_join_an_apps_window_menu_after_its_size_group_or_a_new_one_before_help() {
+    fn the_arrangements_join_an_apps_window_menu_after_its_size_group_or_a_new_one_before_help_that_ends_with_its_windows()
+     {
         let size_group = vec![
             MenuItem::action("1", "Minimize"),
             MenuItem::Separator,
             MenuItem::action("2", "Bring All to Front"),
         ];
-        let joined = with_window_menu(vec![menu("Fushi", Vec::new()), menu("Window", size_group)]);
+        let joined = with_window_menu(
+            vec![menu("Fushi", Vec::new()), menu("Window", size_group)],
+            Vec::new(),
+        );
         let fill = format!("{ARRANGE}{}", Layout::Fill as u32);
         assert!(matches!(&joined[1].items[1], MenuItem::Action { id, .. } if *id == fill));
         assert_eq!(joined[1].items.len(), 3 + system_items().len());
         assert_eq!(joined[1].items[6], MenuItem::Separator);
 
-        let added = with_window_menu(vec![
-            menu("KCalc", Vec::new()),
-            menu(tr!("help"), Vec::new()),
-        ]);
+        let added = with_window_menu(
+            vec![menu("KCalc", Vec::new()), menu(tr!("help"), Vec::new())],
+            vec![MenuItem::action(format!("{WINDOW}1"), "KCalc")],
+        );
         let titles: Vec<_> = added.iter().map(|menu| menu.title.as_str()).collect();
         assert_eq!(titles, ["KCalc", tr!("window"), tr!("help")]);
+        let window = &added[1].items;
+        assert_eq!(
+            window.last(),
+            Some(&MenuItem::action(format!("{WINDOW}1"), "KCalc"))
+        );
+        assert!(window.contains(&MenuItem::action(
+            BRING_ALL_TO_FRONT,
+            tr!("bring-all-to-front")
+        )));
         assert_eq!(
             arrangement(&format!("{ARRANGE}{}", Layout::Quarters as u32)),
             Some(Layout::Quarters)

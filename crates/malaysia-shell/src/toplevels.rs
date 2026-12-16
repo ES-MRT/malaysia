@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use bk::extension::Runtime;
 use freya_core::prelude::State;
+use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, event_created_child};
@@ -51,6 +52,35 @@ impl Toplevel {
 
     pub fn set_slot(&self, surface: &WlSurface, [x, y, width, height]: [i32; 4]) {
         self.handle.set_rectangle(surface, x, y, width, height);
+    }
+}
+
+pub fn app_windows<'a>(
+    toplevels: &'a [Toplevel],
+    id: &'a str,
+) -> impl Iterator<Item = &'a Toplevel> {
+    toplevels
+        .iter()
+        .filter(move |toplevel| toplevel.app_id == id)
+}
+
+pub fn hide_app(toplevels: &[Toplevel], expansion: Option<&LimitlessExpansionV1>, id: &str) {
+    match expansion {
+        Some(expansion) => expansion.hide_app(id.to_owned()),
+        None => app_windows(toplevels, id).for_each(Toplevel::minimize),
+    }
+}
+
+pub fn hide_others(toplevels: &[Toplevel], expansion: Option<&LimitlessExpansionV1>, id: &str) {
+    let mut others: Vec<&str> = toplevels
+        .iter()
+        .map(|toplevel| toplevel.app_id.as_str())
+        .filter(|other| *other != id)
+        .collect();
+    others.sort_unstable();
+    others.dedup();
+    for other in others {
+        hide_app(toplevels, expansion, other);
     }
 }
 
