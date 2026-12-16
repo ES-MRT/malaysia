@@ -503,7 +503,7 @@
 
                 try:
                     hidpi.wait_for_file("/run/user/1000/wayland-1", timeout=600)
-                    hidpi.succeed("grep -q 'mode chosen.*width=1600 height=900.*scale=1.6666666666666667' /tmp/malaysia.log")
+                    hidpi.succeed("grep -q 'native mode.*width=1600 height=900.*scale=1.6666666666666667' /tmp/malaysia.log")
                     hidpi.wait_until_succeeds("[ $(grep -c 'New device' /tmp/malaysia.log) -ge $(ls /dev/input/event* | wc -l) ]", timeout=120)
                     hidpi.send_monitor_command("mouse_move 300 300")
                     for _ in range(60):
@@ -618,7 +618,7 @@
                   machine.wait_until_succeeds(user % "show -p NRestarts --value malaysia-shell@dock.service | grep -qx 1", timeout=60)
                   machine.wait_until_succeeds(user % "is-active malaysia-shell@dock.service", timeout=60)
                   machine.succeed(f"loginctl terminate-session {session}")
-                  machine.wait_until_fails("pgrep -u alice -x malaysia-composi", timeout=120)
+                  machine.wait_until_fails("pgrep -u alice -x malaysia-compos", timeout=120)
                   machine.wait_until_fails(user % "is-active malaysia-session.target", timeout=120)
                   machine.wait_until_fails(user % "show-environment | grep -q '^WAYLAND_DISPLAY='", timeout=60)
               finally:

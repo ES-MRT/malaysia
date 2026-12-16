@@ -8,7 +8,7 @@ fi
 unset WAYLAND_DISPLAY DISPLAY
 export XDG_CURRENT_DESKTOP=malaysia:X-Malaysia XDG_SESSION_DESKTOP=malaysia XDG_SESSION_TYPE=wayland
 export XDG_CONFIG_DIRS="$out/share/malaysia/config:${XDG_CONFIG_DIRS:-/etc/xdg}"
-: "${XKB_DEFAULT_LAYOUT:=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: //p')}"
+: "${XKB_DEFAULT_LAYOUT:=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: \([^(].*\)/\1/p')}"
 [ -z "$XKB_DEFAULT_LAYOUT" ] || export XKB_DEFAULT_LAYOUT
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 log="$XDG_RUNTIME_DIR/malaysia/session.log"
@@ -37,6 +37,6 @@ display=$(sed -n '/X11 display ready/s/.*\(:[0-9][0-9]*\).*/\1/p' "$log")
 dbus-update-activation-environment --systemd $activation
 systemctl --user start malaysia-session.target
 if [ -f "${MALAYSIA_WALLPAPER:-}" ]; then
-    systemctl --user start "malaysia-wallpaper@$(systemd-escape --path "$MALAYSIA_WALLPAPER").service"
+    systemctl --user start "malaysia-wallpaper@$(systemd-escape --path "$MALAYSIA_WALLPAPER").service" || true
 fi
 wait "$compositor"
