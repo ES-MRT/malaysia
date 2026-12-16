@@ -1,3 +1,4 @@
+mod accessibility;
 mod appearance;
 mod control_center;
 mod displays;
@@ -9,6 +10,7 @@ mod menubar;
 mod notifications;
 mod wifi;
 
+pub use accessibility::Accessibility;
 pub use appearance::{appearance, glass_tinted};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};

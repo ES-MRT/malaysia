@@ -12,6 +12,7 @@ mod localize {
 }
 mod pick;
 mod protocols;
+mod shake;
 mod shell_call;
 mod spring;
 mod state;
@@ -28,7 +29,7 @@ use limitless::server::effects::limitless_effects_v1::limitless_effects_v1::Limi
 use limitless::server::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use limitless::server::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
-use malaysia_config::Keyboard;
+use malaysia_config::{Accessibility, Keyboard};
 use smithay::backend::egl::EGLDevice;
 use smithay::backend::renderer::ImportDma;
 use smithay::desktop::{PopupManager, Space};
@@ -74,6 +75,7 @@ use crate::protocols::expansion_toggle::ExpansionToggle;
 use crate::protocols::focus::{FocusManager, GlobalMenu};
 use crate::protocols::toplevels::ToplevelManager;
 use crate::protocols::window_style::WindowStyle;
+use crate::shake::Shake;
 use crate::state::{Backend, ClientState, State};
 use crate::workspaces::expansion::Expansion;
 
@@ -250,6 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         frames,
         suppressed_keys: Vec::new(),
         cursor_status: CursorImageStatus::default_named(),
+        shake: Shake::new(Accessibility::load().shake_to_locate),
         dnd_icon: None,
         frame_elements: Vec::new(),
         closing: Vec::new(),

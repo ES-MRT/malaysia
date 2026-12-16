@@ -29,6 +29,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 {
                     state.set_key_repeat();
                     state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
+                    state.shake.enabled = malaysia_config::Accessibility::load().shake_to_locate;
                     state.apply_refresh();
                     state.apply_scale();
                 }

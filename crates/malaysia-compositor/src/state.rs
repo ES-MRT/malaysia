@@ -47,6 +47,7 @@ use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
+use crate::shake::Shake;
 use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
 use crate::windows::closing::Closing;
@@ -579,6 +580,7 @@ pub struct State {
     pub frames: Frames,
     pub suppressed_keys: Vec<Keycode>,
     pub cursor_status: CursorImageStatus,
+    pub shake: Shake,
     pub dnd_icon: Option<DndIcon>,
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
@@ -619,6 +621,7 @@ impl State {
         self.advance_closing(now);
         self.advance_lights(now);
         self.advance_minimized(now);
+        self.advance_shake(now);
         self.tint_windows(now);
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let layers = layer_map_for_output(&self.output);
@@ -654,6 +657,7 @@ impl State {
                 &self.output,
                 &self.cursor_status,
                 pointer,
+                self.shake.scale(),
                 &mut self.frame_elements,
             );
         }

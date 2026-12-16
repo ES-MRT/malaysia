@@ -366,6 +366,7 @@ impl Drm {
         output: &Output,
         cursor: &CursorImageStatus,
         pointer: Point<f64, Logical>,
+        boost: f64,
         frame: &mut Vec<Element>,
     ) {
         let scale = output.current_scale().fractional_scale();
@@ -381,14 +382,14 @@ impl Drm {
                         .unwrap()
                         .hotspot
                 });
-                let location = (pointer - hotspot.to_f64())
+                let location = (pointer - hotspot.to_f64().upscale(boost))
                     .to_physical(scale)
                     .to_i32_round();
                 frame.extend(render_elements_from_surface_tree::<_, Element>(
                     &mut self.renderer,
                     surface,
                     location,
-                    scale,
+                    scale * boost,
                     1.0,
                     Kind::Cursor,
                 ));
@@ -397,7 +398,7 @@ impl Drm {
             CursorImageStatus::Named(icon) => *icon,
             CursorImageStatus::Surface(_) => CursorIcon::Default,
         };
-        let Some((image, factor)) = self.cursors.frame(icon, scale) else {
+        let Some((image, factor)) = self.cursors.frame(icon, scale * boost) else {
             frame.push(Element::Solid(SolidColorRenderElement::from_buffer(
                 &self.cursor_fallback,
                 pointer.to_physical(scale).to_i32_round(),
@@ -409,11 +410,11 @@ impl Drm {
         };
         match MemoryRenderBufferRenderElement::from_buffer(
             &mut self.renderer,
-            (pointer - image.hotspot(factor)).to_physical(scale),
+            (pointer - image.hotspot(factor * boost)).to_physical(scale),
             &image.buffer,
             None,
             Some(Rectangle::from_size(image.size(1.0).to_f64())),
-            Some(image.size(factor)),
+            Some(image.size(factor * boost)),
             Kind::Cursor,
         ) {
             Ok(element) => frame.push(Element::Cursor(element)),

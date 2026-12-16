@@ -115,6 +115,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   display's scale, scaled to it; animated cursors show their first frame. With
   no theme found the cursor is a white square.
 - The pointer starts at the top left corner.
+- Shake to locate grows the pointer only directly on a display; nested, the
+  host draws the cursor. Its thresholds are not measured on macOS.
 - Letters in key bindings are matched by keysym, so a non-Latin layout has no
   F, C or R; digits are matched by key position.
 - Ctrl+Left, Ctrl+Right, Ctrl+Up, Ctrl+Down and Ctrl+Alt+F are taken from
@@ -632,8 +634,8 @@ scale, on a rotated output, or in the NixOS machine check.
   only for an ARGB8888 `wl_shm` buffer at the output's exact scale, uncropped,
   untransformed and small enough; everything else is drawn in the frame.
 - An absolute pointer ran only as QEMU's USB tablet.
-- The theme's cursors directly on a display, at its scale, and on the
-  hardware cursor plane.
+- The theme's cursors and shake to locate directly on a display, at its
+  scale, and on the hardware cursor plane.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard
   in Expansion.
 - Signals on the direct backend, and a second signal while stopping (by

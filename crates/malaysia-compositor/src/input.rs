@@ -269,6 +269,8 @@ impl State {
                 let inside =
                     Rectangle::new(geometry.loc, geometry.size - Size::from((1, 1))).to_f64();
                 let location = self.seat.get_pointer().unwrap().current_location() + event.delta();
+                self.shake
+                    .observe(event.delta_x(), self.start_time.elapsed());
                 self.move_pointer(location.constrain(inside), event.time());
             }
             InputEvent::PointerMotionAbsolute { event, .. } => {
