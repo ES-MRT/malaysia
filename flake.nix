@@ -47,12 +47,16 @@
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
               install -Dm644 data/dbus-1/services/org.malaysia.Haibara1.service -t $out/share/dbus-1/services
-              install -Dm644 data/systemd/user/haibarad.service -t $out/share/systemd/user
-              substituteInPlace $out/share/dbus-1/services/org.malaysia.Haibara1.service $out/share/systemd/user/haibarad.service \
+              install -Dm644 data/systemd/user/haibarad.service data/systemd/user/malaysia-session.target -t $out/lib/systemd/user
+              substituteInPlace $out/share/dbus-1/services/org.malaysia.Haibara1.service $out/lib/systemd/user/haibarad.service \
                 --subst-var-by bindir $out/bin
+              install -Dm755 data/session/malaysia-session -t $out/bin
+              install -Dm644 data/session/gtk-4.0/settings.ini -t $out/share/malaysia/config/gtk-4.0
+              install -Dm644 data/wayland-sessions/malaysia.desktop -t $out/share/wayland-sessions
             '';
+            passthru.providedSessions = [ "malaysia" ];
             postFixup = ''
-              patchelf --add-rpath ${pkgs.vulkan-loader}/lib $out/bin/malaysia-wallpaper
+              patchelf --add-rpath ${pkgs.vulkan-loader}/lib $out/bin/malaysia-wallpaper $out/bin/malaysia-shell $out/bin/malaysia-settings
             '';
             SKIA_BINARIES_URL = "file://${barrierkit.packages.${system}.skia-binaries}/skia-binaries.tar.gz";
             buildInputs = with pkgs; [
@@ -77,6 +81,48 @@
           };
         }
       );
+
+      nixosModules.default =
+        { config, lib, pkgs, ... }:
+        let
+          cfg = config.programs.malaysia;
+          malaysia = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          fushi = lib.optional (cfg.fushi.package != null) cfg.fushi.package;
+          optionalPackage = lib.mkOption {
+            type = lib.types.nullOr lib.types.package;
+            default = null;
+          };
+        in
+        {
+          options.programs.malaysia = {
+            enable = lib.mkEnableOption "the Malaysia desktop session";
+            fushi.package = optionalPackage;
+            iconTheme.package = optionalPackage;
+          };
+          config = lib.mkIf cfg.enable {
+            services.displayManager.sessionPackages = [ malaysia ];
+            environment.systemPackages = [
+              malaysia
+              pkgs.foot
+            ]
+            ++ fushi
+            ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
+            services.dbus.packages = [ malaysia ] ++ fushi;
+            systemd.packages = [ malaysia ] ++ fushi;
+            xdg.portal = {
+              enable = true;
+              extraPortals = [
+                malaysia
+                pkgs.xdg-desktop-portal-gtk
+              ];
+              configPackages = [ malaysia ];
+            };
+            security.polkit.enable = true;
+            hardware.graphics.enable = true;
+            fonts.packages = [ pkgs.adwaita-fonts ];
+            fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];
+          };
+        };
 
       checks = forAllSystems (
         system:
@@ -483,6 +529,44 @@
                 finally:
                     print(hidpi.execute("grep -v 'GL Extensions\\|EGL.*extensions' /tmp/malaysia.log")[1])
               '';
+          };
+          session = pkgs.testers.runNixOSTest {
+            name = "malaysia-session";
+            nodes.machine = {
+              imports = [ self.nixosModules.default ];
+              programs.malaysia.enable = true;
+              users.users.alice = {
+                isNormalUser = true;
+                uid = 1000;
+              };
+              services.displayManager = {
+                gdm.enable = true;
+                autoLogin = {
+                  enable = true;
+                  user = "alice";
+                };
+                defaultSession = "malaysia";
+              };
+              virtualisation.qemu.options = [
+                "-vga none"
+                "-device virtio-gpu-pci"
+              ];
+              virtualisation.memorySize = 2048;
+            };
+            testScript = ''
+              user = "su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user %s'"
+              try:
+                  machine.wait_until_succeeds("grep -q listening /run/user/1000/malaysia/session.log", timeout=600)
+                  machine.wait_until_succeeds(user % "is-active graphical-session.target", timeout=120)
+                  machine.succeed(user % "show-environment | grep -q '^WAYLAND_DISPLAY=wayland-'")
+                  machine.sleep(10)
+                  for component in ("dock", "haibara", "notifications", "menubar"):
+                      machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
+                  machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
+                  machine.screenshot("session")
+              finally:
+                  print(machine.execute("cat /run/user/1000/malaysia/session.log")[1])
+            '';
           };
         }
       );

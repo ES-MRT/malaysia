@@ -62,10 +62,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   warning each time.
 - Nested works only inside a Wayland host, not X11, and the host draws its own
   cursor instead of the client's.
-- The compositor starts no session and no program, so nothing exports
-  `XDG_CURRENT_DESKTOP`. The `malaysia-expansion` entry, shown only in
-  `X-Malaysia`, appears in no menu; `desktop-file-validate` refuses a bare
-  `Malaysia`.
+- Only `malaysia-session` exports `XDG_CURRENT_DESKTOP`. Under `dev.sh` or a
+  bare compositor the entries shown only in `X-Malaysia`, such as
+  `malaysia-expansion`, appear in no menu; `desktop-file-validate` refuses a
+  bare `Malaysia`.
+- `malaysia-session` starts the shell components once and restarts none that
+  ends. It starts the wallpaper only when `MALAYSIA_WALLPAPER` names a file,
+  since there is no wallpaper store. It takes localed's layout but not its
+  variant or options, and the compositor logs to a file, not the journal.
 - The scale follows mutter's rule and cannot be set by hand. A display that
   reports a wrong size gets a wrong scale; one that reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
@@ -603,6 +607,11 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Hardware and session
 
+- The login session ran only in the session check, through GDM's automatic
+  login on QEMU's virtio GPU. Choosing Malaysia in GDM on a real machine,
+  logging out, Fushi and the Malaysia icon theme through the module, and
+  whether the GTK portal's icon theme overrides the session's `settings.ini`
+  are untested.
 - Directly on a display the compositor has run only on vkms and QEMU's
   virtio GPU with software rendering and QEMU's input. A real GPU driver on the
   direct backend, a touchpad and several GPUs are untested.

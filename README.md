@@ -143,6 +143,48 @@ its socket name and why it stops. It starts no clients.
 
 To pick a DRM device, pass it: `cargo run -- /dev/dri/card0`.
 
+### Run as a login session on NixOS
+
+1. Add the flake's module to the system and enable it:
+
+   ```nix
+   {
+     inputs.malaysia.url = "github:HBlanqueto/malaysia/the-culling-branch";
+     outputs = { nixpkgs, malaysia, ... }: {
+       nixosConfigurations.host = nixpkgs.lib.nixosSystem {
+         modules = [
+           malaysia.nixosModules.default
+           {
+             programs.malaysia.enable = true;
+             services.displayManager.gdm.enable = true;
+           }
+         ];
+       };
+     };
+   }
+   ```
+
+2. Rebuild the system, then choose Malaysia in the display manager's session
+   menu and log in.
+
+The module adds the Malaysia session to the display manager, `foot` for the
+Dock, Haibara's D-Bus service and user unit, Malaysia's and GTK's portals,
+polkit, graphics drivers and Adwaita Sans as the default sans font.
+`programs.malaysia.fushi.package` adds Fushi and
+`programs.malaysia.iconTheme.package` the package of the Malaysia icon theme.
+To show a wallpaper, set
+`environment.sessionVariables.MALAYSIA_WALLPAPER` to a picture or video.
+
+The session runs `malaysia-session`. It sets `XDG_CURRENT_DESKTOP`,
+`XDG_SESSION_DESKTOP` and `XDG_SESSION_TYPE`, and picks the Malaysia icon
+theme for GTK 4 through a `settings.ini` of its own in `XDG_CONFIG_DIRS`. It
+starts the compositor on DRM, hands its `WAYLAND_DISPLAY` to D-Bus activation
+and the systemd user manager, and starts `malaysia-session.target`, which
+brings up `graphical-session.target`. Then it starts the menu bar, the Dock,
+Haibara, the notifications and, when `MALAYSIA_WALLPAPER` names a file, the
+wallpaper. When the compositor ends, it stops them and the session ends. The
+compositor's log is `$XDG_RUNTIME_DIR/malaysia/session.log`.
+
 ### Run in the vm.sh box
 
 If you are on a Mac, use the Linux box of `vm.sh`: aarch64 Linux with Nix, a
@@ -174,6 +216,7 @@ aliases, and rebuilds the font cache.
 
 2. Run the NixOS machine check: `nix build .#checks.<system>.vm`. On a Mac,
    run `./vm.sh test /tmp/shots` to get its screenshots.
+3. Run the session check: `nix build .#checks.<system>.session`.
 
 The machine check boots NixOS, logs a user in on a TTY and runs the
 compositor on the virtual GPU. It types into a terminal, moves the cursor,
@@ -181,6 +224,12 @@ switches VT and back, uses a text editor's menu, full screen and Split View,
 opens Expansion by request and by a three-finger swipe on a virtual touchpad,
 adds a Desktop and goes to it. A second machine with a 1600x900 panel checks
 that the compositor picks scale 5/3.
+
+The session check boots NixOS with the module and GDM, which logs a user in
+to Malaysia. It checks that `malaysia-session` starts the compositor, the
+menu bar, the Dock, Haibara and the notifications with
+`XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, and that `graphical-session.target`
+is active with the compositor's `WAYLAND_DISPLAY`.
 
 The menu bar's tray is tested with `malaysia-shell tray-item`, never with
 third-party apps.
@@ -281,10 +330,11 @@ one installed beside the compositor.
 |---|---|
 | `WAYLAND_DISPLAY` | When set and no device is given, the compositor runs nested. |
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
-| `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. |
+| `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. When it is unset, `malaysia-session` takes localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. |
-| `XDG_CURRENT_DESKTOP=malaysia` | Makes xdg-desktop-portal read `data/portal/malaysia-portals.conf`. |
+| `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `data/portal/malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
+| `MALAYSIA_WALLPAPER` | The file `malaysia-session` passes to `malaysia-wallpaper`. Unset or missing, the session starts no wallpaper. |
 
 ### Wallpaper
 
@@ -406,6 +456,8 @@ and the user unit (`background.slice`, `CPUWeight=1`, `IOWeight=1`,
 `MemoryMax=512M`); without a systemd user session D-Bus runs the `Exec` line.
 
 ### Requirements on a real machine
+
+The NixOS module sets up polkit, Adwaita Sans and the graphics drivers.
 
 - A logind session or seatd. With logind no group is needed.
 - The active VT: start from the TTY on the screen.

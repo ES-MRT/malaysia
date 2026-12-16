@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Malaysia
+Comment=The Malaysia desktop
+Exec=malaysia-session
+DesktopNames=malaysia;X-Malaysia;
