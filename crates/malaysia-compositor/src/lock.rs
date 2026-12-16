@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use smithay::backend::input::InputTime;
 use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
@@ -19,6 +20,7 @@ use smithay::wayland::session_lock::{
 };
 
 use crate::clamshell::UNDOCKED_GRACE;
+use crate::displays::output_geometry;
 use crate::logind::{Logind, Request};
 use crate::protocols::sibling::INSTALL_DIR;
 use crate::security::unsandboxed;
@@ -63,7 +65,7 @@ pub struct Lock {
     socket: OsString,
     phase: Phase,
     owner: Option<ExtSessionLockV1>,
-    surface: Option<LockSurface>,
+    surfaces: Vec<(Output, LockSurface)>,
     client: Option<Child>,
     pub logind: Option<Logind>,
     before_sleep: Vec<mpsc::Sender<()>>,
@@ -79,7 +81,7 @@ impl Lock {
             socket,
             phase: Phase::Unlocked,
             owner: None,
-            surface: None,
+            surfaces: Vec::new(),
             client: None,
             logind: None,
             before_sleep: Vec::new(),
@@ -96,9 +98,9 @@ impl Lock {
         }
     }
 
-    pub fn covering(&self, now: Duration) -> Option<Option<&WlSurface>> {
+    pub fn covering(&self, now: Duration, output: &Output) -> Option<Option<&WlSurface>> {
         (self.locked() && self.cover.done(now))
-            .then(|| self.surface().filter(|_| self.settled(now)))
+            .then(|| self.surface_on(output).filter(|_| self.settled(now)))
     }
 
     fn settled(&self, now: Duration) -> bool {
@@ -109,11 +111,11 @@ impl Lock {
         !matches!(self.phase, Phase::Unlocked)
     }
 
-    pub fn surface(&self) -> Option<&WlSurface> {
-        self.surface
-            .as_ref()
-            .filter(|surface| surface.alive())
-            .map(LockSurface::wl_surface)
+    pub fn surface_on(&self, output: &Output) -> Option<&WlSurface> {
+        self.surfaces
+            .iter()
+            .find(|(shown_on, surface)| shown_on == output && surface.alive())
+            .map(|(_, surface)| surface.wl_surface())
     }
 
     fn owned(&self) -> bool {
@@ -217,10 +219,19 @@ impl State {
         self.lock.settle = settle;
     }
 
-    pub fn lock_surface_under(&self) -> Option<(WlSurface, Point<f64, Logical>)> {
+    pub fn lock_surface_under(
+        &self,
+        location: Point<f64, Logical>,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let output = self.output_at(location).unwrap_or(&self.output);
         self.lock
-            .surface()
-            .map(|surface| (surface.clone(), Point::default()))
+            .surface_on(output)
+            .map(|surface| (surface.clone(), output_geometry(output).loc.to_f64()))
+    }
+
+    fn pointed_lock_surface(&self) -> Option<WlSurface> {
+        let pointer = self.seat.get_pointer().unwrap().current_location();
+        self.lock_surface_under(pointer).map(|(surface, _)| surface)
     }
 
     pub fn keep_lock_focus(&mut self) {
@@ -231,7 +242,7 @@ impl State {
         if keyboard.with_grab(|_, grab| grab.is::<PopupKeyboardGrab<State>>()) == Some(true) {
             keyboard.unset_grab(self);
         }
-        let surface = self.lock.surface().cloned();
+        let surface = self.pointed_lock_surface();
         if keyboard.current_focus() != surface {
             keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
         }
@@ -268,15 +279,13 @@ impl State {
         }
     }
 
-    fn fit_lock_surface(&self, surface: &LockSurface) {
-        let Some(size) = self.output_geometry().map(|geometry| geometry.size) else {
-            return;
-        };
+    fn fit_lock_surface(&self, surface: &LockSurface, output: &Output) {
+        let size = output_geometry(output).size;
         surface
             .with_pending_state(|state| state.size = Some((size.w as u32, size.h as u32).into()));
         surface.send_configure();
-        self.output.enter(surface.wl_surface());
-        let scale = self.output.current_scale().fractional_scale();
+        output.enter(surface.wl_surface());
+        let scale = output.current_scale().fractional_scale();
         with_states(surface.wl_surface(), |states| {
             with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale))
         });
@@ -294,7 +303,7 @@ impl SessionLockHandler for State {
             return;
         }
         self.lock.owner = Some(confirmation.ext_session_lock().clone());
-        self.lock.surface = None;
+        self.lock.surfaces.clear();
         if matches!(self.lock.phase, Phase::Locked) {
             confirmation.lock();
             tracing::info!("session locked again by a new lock screen");
@@ -325,7 +334,7 @@ impl SessionLockHandler for State {
             logind.set_locked_hint(false);
         }
         self.lock.owner = None;
-        self.lock.surface = None;
+        self.lock.surfaces.clear();
         match self.top_window() {
             Some(window) => self.focus_window(&window, SERIAL_COUNTER.next_serial()),
             None => self.clear_focus(SERIAL_COUNTER.next_serial()),
@@ -335,12 +344,18 @@ impl SessionLockHandler for State {
         self.needs_redraw = true;
     }
 
-    fn new_surface(&mut self, surface: LockSurface, _output: WlOutput) {
+    fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
         if self.lock.owner.as_ref() != Some(surface.ext_session_lock()) {
             return;
         }
-        self.fit_lock_surface(&surface);
-        self.lock.surface = Some(surface);
+        let Some(output) = Output::from_resource(&output) else {
+            return;
+        };
+        self.fit_lock_surface(&surface, &output);
+        self.lock
+            .surfaces
+            .retain(|(shown_on, _)| *shown_on != output);
+        self.lock.surfaces.push((output, surface));
         self.keep_lock_focus();
         let pointer = self.seat.get_pointer().unwrap();
         self.move_pointer(pointer.current_location(), InputTime::now());

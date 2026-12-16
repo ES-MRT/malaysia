@@ -711,7 +711,7 @@ impl State {
         location: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.lock.locked() {
-            return self.lock_surface_under();
+            return self.lock_surface_under(location);
         }
         if let Some((_, surface, at)) = self.shell_under(location) {
             return Some((surface, at));

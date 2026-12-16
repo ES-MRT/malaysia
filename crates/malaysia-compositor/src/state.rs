@@ -179,20 +179,16 @@ pub fn elements(
 ) {
     let scale = output.current_scale().fractional_scale();
     if let Some(lock) = row.lock {
-        frame.extend(
-            lock.filter(|_| row.primary)
-                .into_iter()
-                .flat_map(|surface| {
-                    render_elements_from_surface_tree::<_, Element>(
-                        renderer,
-                        surface,
-                        (0, 0),
-                        scale,
-                        1.0,
-                        Kind::Unspecified,
-                    )
-                }),
-        );
+        frame.extend(lock.into_iter().flat_map(|surface| {
+            render_elements_from_surface_tree::<_, Element>(
+                renderer,
+                surface,
+                (0, 0),
+                scale,
+                1.0,
+                Kind::Unspecified,
+            )
+        }));
         push_wallpapers(renderer, row.layers, 0, 1.0, scale, frame);
         return;
     }
@@ -809,7 +805,7 @@ impl State {
         self.needs_redraw |= effects.regions_fading.take() | effects.probing.take();
         self.render_captures(&output, cursor_elements);
         self.frame_elements.clear();
-        if rendered && primary && self.lock.covering(now).is_some() {
+        if rendered && primary && self.lock.covering(now, &output).is_some() {
             self.confirm_lock();
         }
         match (&self.backend, rendered) {
@@ -863,7 +859,7 @@ impl State {
             now,
             windows_shown: self.edit_space.windows_shown(),
             pick: self.pick.as_mut().filter(|_| primary),
-            lock: self.lock.covering(now),
+            lock: self.lock.covering(now, output),
             cover: self.lock.cover(now),
             primary,
         };
@@ -884,13 +880,14 @@ impl State {
             );
         }
         send_wallpaper_frames(&output, time);
+        if let Some(surface) = self.lock.surface_on(&output) {
+            let drawn_here = |_: &WlSurface, _: &SurfaceData| Some(output.clone());
+            send_frames_surface_tree(surface, &output, time, None, drawn_here);
+        }
         if output != self.output {
             return;
         }
         let primary_output = |_: &WlSurface, _: &SurfaceData| Some(self.output.clone());
-        if let Some(surface) = self.lock.surface() {
-            send_frames_surface_tree(surface, &self.output, time, None, primary_output);
-        }
         if let CursorImageStatus::Surface(surface) = &self.cursor_status {
             send_frames_surface_tree(
                 surface,

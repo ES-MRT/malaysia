@@ -342,7 +342,9 @@ lock client holds the lock. The wallpaper fades in over the desktop for
 `LOCK_FADE_MS` (over `DURATION_BASE` with Reduce Motion, at once when locking
 before sleep); from the first frame it fully covers, the desktop is no longer
 drawn and the lock client hears that the session is locked, and
-`LOCK_SETTLE_MS` later the lock screen shows over it. Unlocking fades the
+`LOCK_SETTLE_MS` later the lock screen shows over it, on every display:
+each display holds its own lock surface at its size, and the keys go to the
+one under the pointer. Unlocking fades the
 wallpaper out over `DURATION_BASE`. While locked, popup grabs end, no key
 reaches an app, Ctrl+Alt+Backspace does not quit (only the VT switch works), and color picks and portal screenshots are refused.
 

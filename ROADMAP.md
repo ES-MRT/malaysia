@@ -61,8 +61,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   session resumes; a display left unlit (no modes yet, no free CRTC, or a
   failed light) is tried again on each probe, but a changed mode list on a lit
   display is ignored. Unplugging the last display leaves the compositor retrying to draw
-  on every refresh. Only one GPU is driven. The lock screen covers only the main display,
-  and the others show their wallpaper while locked.
+  on every refresh. Only one GPU is driven. The lock screen shows its sign-in on every
+  display, not only on the main one as macOS's, and a display plugged in
+  while locked shows its wallpaper until the next lock.
 - Closed-display mode does not ask for an external keyboard and mouse, as
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
