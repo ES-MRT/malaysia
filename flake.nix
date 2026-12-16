@@ -43,6 +43,7 @@
                 ./Cargo.lock
                 ./crates
                 ./data
+                ./protocols
               ];
             };
             cargoLock = {
