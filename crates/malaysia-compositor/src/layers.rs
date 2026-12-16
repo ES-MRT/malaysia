@@ -108,6 +108,10 @@ fn is_dock(surface: &LayerSurface) -> bool {
     surface.namespace() == "dock"
 }
 
+pub fn is_spotlight(surface: &LayerSurface) -> bool {
+    surface.namespace() == "haibara"
+}
+
 fn bar_bottom(layers: &LayerMap) -> i32 {
     layers
         .layers_on(Layer::Top)
@@ -396,9 +400,8 @@ impl State {
         let now = self.start_time.elapsed();
         let reveal = &mut self.bar_reveal;
         let target = f64::from(u8::from(reveal.shown));
-        let (value, velocity) = reveal.slide.at(OMEGA, DAMPING, target, now);
+        reveal.slide.retarget(OMEGA, DAMPING, target, now);
         reveal.shown = shown;
-        reveal.slide = Spring::new(value, velocity, now);
         self.needs_redraw = true;
     }
 

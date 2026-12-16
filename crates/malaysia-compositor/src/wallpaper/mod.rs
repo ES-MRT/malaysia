@@ -12,6 +12,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::shell::wlr_layer::Layer;
 
+use crate::layers::is_spotlight;
+
 pub mod tint;
 
 pub const HIDDEN_FRAME_INTERVAL: Duration = Duration::from_secs(1);
@@ -42,7 +44,7 @@ pub fn update_wallpaper_scanout(layers: &LayerMap, output: &Output, states: &Ren
 
 pub fn send_wallpaper_frames(output: &Output, time: Duration) {
     for layer in layer_map_for_output(output).layers() {
-        let drawn_blurred = layer.namespace() == "haibara";
+        let drawn_blurred = is_spotlight(layer);
         layer.send_frame(
             output,
             time,

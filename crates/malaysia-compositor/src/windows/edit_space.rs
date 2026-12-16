@@ -29,8 +29,7 @@ impl State {
         }
         let now = self.start_time.elapsed();
         let target = f64::from(u8::from(self.edit_space.editing));
-        let (value, velocity) = self.edit_space.hidden.at(OMEGA, DAMPING, target, now);
-        self.edit_space.hidden = Spring::new(value, velocity, now);
+        self.edit_space.hidden.retarget(OMEGA, DAMPING, target, now);
         self.edit_space.editing = editing;
         let time = InputTime::now();
         self.end_swipe(true, time);

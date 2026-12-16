@@ -78,6 +78,11 @@ impl Spring {
         }
     }
 
+    pub fn retarget(&mut self, omega: f64, damping: f64, old_target: f64, now: Duration) {
+        let (value, velocity) = self.at(omega, damping, old_target, now);
+        *self = Spring::new(value, velocity, now);
+    }
+
     pub fn moving(&self) -> bool {
         self.motion.is_some()
     }

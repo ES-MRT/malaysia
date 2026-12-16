@@ -50,6 +50,7 @@ pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
 pub use shadow::Shadow;
 
+use crate::layers::is_spotlight;
 use crate::protocols::effects::{self, MAX_RECTS};
 use crate::protocols::focus::sent_wallpaper;
 use crate::protocols::window_style::{self, corner_radius};
@@ -755,11 +756,7 @@ impl Effects {
         drawn: Vec<Element>,
         scale: f64,
     ) -> Vec<Element> {
-        let Some(programs) = self
-            .blur
-            .as_ref()
-            .filter(|_| layer.namespace() == "haibara")
-        else {
+        let Some(programs) = self.blur.as_ref().filter(|_| is_spotlight(layer)) else {
             return drawn;
         };
         let (opacity, opening) = with_states(layer.wl_surface(), |states| {
@@ -841,7 +838,7 @@ impl Effects {
                 plate.seen = seen;
                 plate.commit.increment();
             }
-            let spotlight = layer.namespace() == "haibara";
+            let spotlight = is_spotlight(layer);
             let plates = match dock {
                 true => &effect.rects[..1],
                 false => &effect.rects[..],

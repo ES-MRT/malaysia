@@ -70,8 +70,7 @@ impl State {
             false => 1.0,
         };
         if target != shake.target {
-            let (value, velocity) = shake.growth.at(OMEGA, DAMPING, shake.target, now);
-            shake.growth = Spring::new(value, velocity, now);
+            shake.growth.retarget(OMEGA, DAMPING, shake.target, now);
             shake.target = target;
             if target == SCALE {
                 tracing::info!("pointer enlarged: shake to locate");
