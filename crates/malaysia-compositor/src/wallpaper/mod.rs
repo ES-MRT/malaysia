@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use smithay::backend::renderer::element::{
-    RenderElementStates, default_primary_scanout_output_compare,
-};
+use smithay::backend::renderer::element::{RenderElementState, RenderElementStates};
 use smithay::desktop::utils::{
     surface_primary_scanout_output, update_surface_primary_scanout_output,
 };
@@ -36,10 +34,19 @@ pub fn update_wallpaper_scanout(layers: &LayerMap, output: &Output, states: &Ren
                 data,
                 None,
                 states,
-                default_primary_scanout_output_compare,
+                the_output_it_is_drawn_on,
             );
         });
     }
+}
+
+fn the_output_it_is_drawn_on<'a>(
+    _: &'a Output,
+    _: &'a RenderElementState,
+    drawn_on: &'a Output,
+    _: &'a RenderElementState,
+) -> &'a Output {
+    drawn_on
 }
 
 pub fn send_wallpaper_frames(output: &Output, time: Duration) {
