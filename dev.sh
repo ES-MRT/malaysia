@@ -9,6 +9,18 @@ bin=$(realpath "${CARGO_TARGET_DIR:-target}")/debug
 fushi=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.malaysia.Fushi.service" /usr/share/dbus-1/services/org.malaysia.Fushi.service 2>/dev/null | head -n 1)
 [ -z "$fushi" ] || ln -sf "$fushi" "$bin/fushi"
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
+share="$XDG_RUNTIME_DIR/malaysia/share"
+mkdir -p "$share/applications"
+ln -sf "$PWD"/crates/*/*.desktop "$share/applications/"
+ln -sfn "$PWD/data/icons" "$share/icons"
+fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}
+[ -f "$fushi_data/org.malaysia.Fushi.desktop" ] || fushi_data=
+[ -z "$fushi_data" ] || ln -sf "$fushi_data/org.malaysia.Fushi.desktop" "$share/applications/"
+export XDG_DATA_DIRS="$share:${fushi_data:+$fushi_data:}${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+config="$XDG_RUNTIME_DIR/malaysia/config"
+mkdir -p "$config/gtk-4.0"
+printf '[Settings]\ngtk-icon-theme-name=Malaysia\n' >"$config/gtk-4.0/settings.ini"
+export XDG_CONFIG_DIRS="$config:${XDG_CONFIG_DIRS:-/etc/xdg}"
 log="$XDG_RUNTIME_DIR/malaysia/demo.log"
 "$bin/malaysia-compositor" >"$log" 2>&1 &
 compositor=$!
@@ -21,6 +33,7 @@ while [ -z "$socket" ]; do
     sleep 0.1
     socket=$(sed -n '/listening/s/.*\(wayland-[0-9]*\).*/\1/p' "$log")
 done
+dbus-update-activation-environment WAYLAND_DISPLAY="$socket" XDG_DATA_DIRS XDG_CONFIG_DIRS PATH="$bin:$PATH"
 PATH=$bin:$PATH WAYLAND_DISPLAY=$socket sh -c '
     [ -z "$2" ] || "$1/malaysia-wallpaper" "$2" &
     "$1/malaysia-shell" dock &
