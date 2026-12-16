@@ -69,6 +69,11 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Minimize.** A minimized window goes into the Dock with the Genie effect,
   bending toward the edge the Dock sits on; `mineffect = "suck"` (not in the
   Dock's menu, as macOS hides it) pours it through a point instead.
+- **Appearance changes.** When light or dark, the accent or the wallpaper
+  changes, the compositor keeps a picture of every display as it was until
+  each window and shell surface on screen draws the new look (at most
+  `THEME_FADE_WAIT_MS`), then fades the picture out over `DURATION_SLOW_MS`.
+  There is no fade with Reduce Motion or while the screen is locked.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.

@@ -170,6 +170,9 @@ impl CompositorHandler for State {
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
+        if let Some(fade) = &mut self.theme_fade {
+            fade.drawn(&root);
+        }
         if let Some(window) = self.window_for_surface(&root).cloned() {
             window.on_commit();
             let listed = !window.geometry().size.is_empty() && !attached(&window);

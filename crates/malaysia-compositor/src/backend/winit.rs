@@ -21,7 +21,7 @@ use smithay::wayland::presentation::Refresh;
 use crate::displays::publish;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
-use crate::state::{Backend, Element, Row, State, elements};
+use crate::state::{Backend, Element, State};
 
 const SECOND_OUTPUT: &str = "MALAYSIA_NESTED_SECOND_OUTPUT";
 
@@ -167,9 +167,8 @@ impl Winit {
 
     pub fn render(
         &mut self,
-        row: Row,
         output: &Output,
-        frame: &mut Vec<Element>,
+        frame: &[Element],
         scanout: impl FnOnce(&RenderElementStates) -> OutputPresentationFeedback,
     ) -> Result<(bool, Option<OwnedFd>), Box<dyn Error>> {
         if let Some(unseen) = self
@@ -178,7 +177,6 @@ impl Winit {
             .filter(|unseen| unseen.output == *output)
         {
             let renderer = self.backend.renderer();
-            elements(renderer, &self.effects, row, output, frame);
             let mut framebuffer = renderer.bind(&mut unseen.texture)?;
             let result = unseen.damage_tracker.render_output(
                 renderer,
@@ -196,7 +194,6 @@ impl Winit {
             return Ok((true, None));
         }
         let (renderer, mut framebuffer) = self.backend.bind()?;
-        elements(renderer, &self.effects, row, output, frame);
         let result = self.damage_tracker.render_output(
             renderer,
             &mut framebuffer,

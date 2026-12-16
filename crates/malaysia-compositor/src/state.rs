@@ -1,6 +1,8 @@
 use std::iter;
 use std::time::{Duration, Instant};
 
+use ctappearance::ColorScheme;
+use ctdesign::Rgba;
 use malaysia_config::MinimizeEffect;
 use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
@@ -52,6 +54,7 @@ use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
 use crate::screenshot::{CROSSHAIR, Selection, Shot};
 use crate::shake::Shake;
+use crate::theme_fade::ThemeFade;
 use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
 use crate::windows::closing::Closing;
@@ -86,6 +89,7 @@ render_elements! {
     BarTitle=CropRenderElement<RescaleRenderElement<TextureRenderElement<GlesTexture>>>,
     Rescaled=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Closing=RescaleRenderElement<TextureRenderElement<GlesTexture>>,
+    Faded=TextureRenderElement<GlesTexture>,
     Genie=Genie,
     Loupe=Magnified,
 }
@@ -634,6 +638,8 @@ pub struct State {
     pub dnd_icon: Option<DndIcon>,
     pub frame_elements: Vec<Element>,
     pub closing: Vec<Closing>,
+    pub theme_fade: Option<ThemeFade>,
+    pub look: Option<(ColorScheme, Rgba)>,
     pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,
     pub hidden: Vec<Hidden>,
@@ -683,6 +689,7 @@ impl State {
             self.advance_popovers(now);
             self.advance_panels(now);
             self.advance_closing(now);
+            self.advance_theme_fade(now);
             self.needs_redraw |= now < self.popups_fading_until;
             self.advance_lights(now);
             self.advance_minimized(now);
@@ -692,41 +699,9 @@ impl State {
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let origin = output.current_location().to_f64();
         let pointed = self.output_at(pointer) == Some(&output);
-        let docked = self.dock_output() == output;
-        let layers = layer_map_for_output(&output);
         let chosen = self.chosen_area(pointer);
-        let row = Row {
-            desktops: &self.desktops,
-            current: self.current_desktop,
-            slide: self.slide.as_ref(),
-            growth: &self.growth,
-            expansion: &self.expansion,
-            pointer,
-            layers: &layers,
-            shell_shown: self.shell_shown(),
-            focused: self
-                .global_menu
-                .toplevel
-                .as_ref()
-                .is_some_and(|toplevel| self.window_for_surface(toplevel).is_some())
-                || self
-                    .seat
-                    .get_keyboard()
-                    .and_then(|keyboard| keyboard.current_focus())
-                    .is_some_and(|focus| self.keeps_app_menu(&focus)),
-            closing: &self.closing,
-            minimized: match docked {
-                true => &self.minimized,
-                false => &[],
-            },
-            now,
-            windows_shown: self.edit_space.windows_shown(),
-            pick: self.pick.as_mut().filter(|_| primary),
-            lock: self.lock.locked().then(|| self.lock.surface()),
-            primary,
-        };
         if let Backend::Drm(drm) = &mut self.backend
-            && row.pick.is_none()
+            && !(primary && self.pick.is_some())
             && pointed
         {
             drm.push_cursor(
@@ -762,11 +737,16 @@ impl State {
                     Kind::Unspecified,
                 ));
         }
+        if let Some(fade) = self.theme_fade.as_ref() {
+            self.frame_elements.extend(fade.element(&output, now));
+        }
+        self.push_scene(&output, now);
+        let layers = layer_map_for_output(&output);
         let scanout =
             |states: &RenderElementStates| scanout(&output, &self.desktops, &layers, states);
         let (rendered, fence) = match &mut self.backend {
-            Backend::Drm(drm) => drm.render(row, &output, &mut self.frame_elements, scanout),
-            Backend::Winit(winit) => winit.render(row, &output, &mut self.frame_elements, scanout),
+            Backend::Drm(drm) => drm.render(&output, &self.frame_elements, scanout),
+            Backend::Winit(winit) => winit.render(&output, &self.frame_elements, scanout),
         }
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "render failed");
@@ -797,6 +777,45 @@ impl State {
             }
             (Backend::Drm(_), false) => self.wait_for_estimated_vblank(index),
         }
+    }
+
+    pub fn push_scene(&mut self, output: &Output, now: Duration) {
+        let primary = *output == self.output;
+        let pointer = self.seat.get_pointer().unwrap().current_location();
+        let docked = self.dock_output() == *output;
+        let layers = layer_map_for_output(output);
+        let row = Row {
+            desktops: &self.desktops,
+            current: self.current_desktop,
+            slide: self.slide.as_ref(),
+            growth: &self.growth,
+            expansion: &self.expansion,
+            pointer,
+            layers: &layers,
+            shell_shown: self.shell_shown(),
+            focused: self
+                .global_menu
+                .toplevel
+                .as_ref()
+                .is_some_and(|toplevel| self.window_for_surface(toplevel).is_some())
+                || self
+                    .seat
+                    .get_keyboard()
+                    .and_then(|keyboard| keyboard.current_focus())
+                    .is_some_and(|focus| self.keeps_app_menu(&focus)),
+            closing: &self.closing,
+            minimized: match docked {
+                true => &self.minimized,
+                false => &[],
+            },
+            now,
+            windows_shown: self.edit_space.windows_shown(),
+            pick: self.pick.as_mut().filter(|_| primary),
+            lock: self.lock.locked().then(|| self.lock.surface()),
+            primary,
+        };
+        let (renderer, effects) = self.backend.renderer_and_effects();
+        elements(renderer, effects, row, output, &mut self.frame_elements);
     }
 
     pub fn frame_done(&mut self, index: usize) {

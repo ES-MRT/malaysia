@@ -46,7 +46,7 @@ use crate::cursor::Cursors;
 use crate::displays::{identity, publish};
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
-use crate::state::{Backend, Element, Row, State, elements};
+use crate::state::{Backend, Element, State};
 
 type Compositor = DrmCompositor<
     GbmAllocator<DrmDeviceFd>,
@@ -493,9 +493,8 @@ impl Drm {
 
     pub fn render(
         &mut self,
-        row: Row,
         output: &Output,
-        frame: &mut Vec<Element>,
+        frame: &[Element],
         scanout: impl FnOnce(&RenderElementStates) -> OutputPresentationFeedback,
     ) -> Result<(bool, Option<OwnedFd>), Box<dyn Error>> {
         let compositor = &mut self
@@ -504,7 +503,6 @@ impl Drm {
             .find(|monitor| monitor.output == *output)
             .ok_or("the display is gone")?
             .compositor;
-        elements(&mut self.renderer, &self.effects, row, output, frame);
         let result = compositor.render_frame(
             &mut self.renderer,
             frame,

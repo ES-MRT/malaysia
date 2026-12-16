@@ -22,7 +22,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
         move |_, _, state| match watch.drain() {
             Ok(events) => {
                 if events.iter().any(Change::restyles) {
-                    state.restyle();
+                    state.restyle(events.contains(&Change::Wallpaper));
                 }
                 if events
                     .iter()
@@ -130,9 +130,14 @@ impl State {
         self.needs_redraw = true;
     }
 
-    pub fn restyle(&mut self) {
+    pub fn restyle(&mut self, wallpaper_replaced: bool) {
         let appearance = malaysia_config::appearance();
         REDUCED_MOTION.store(appearance.reduced_motion, Ordering::Relaxed);
+        let look = Some((appearance.scheme, appearance.accent));
+        let looked = std::mem::replace(&mut self.look, look);
+        if wallpaper_replaced || looked.is_some() && looked != look {
+            self.start_theme_fade();
+        }
         let effects = match &mut self.backend {
             Backend::Drm(drm) => &mut drm.effects,
             Backend::Winit(winit) => &mut winit.effects,

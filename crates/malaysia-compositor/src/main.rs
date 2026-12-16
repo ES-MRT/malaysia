@@ -25,6 +25,7 @@ mod shake;
 mod shell_call;
 mod spring;
 mod state;
+mod theme_fade;
 mod virtual_keyboard;
 mod virtual_pointer;
 mod wallpaper;
@@ -321,6 +322,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dnd_icon: None,
         frame_elements: Vec::new(),
         closing: Vec::new(),
+        theme_fade: None,
+        look: None,
         popups_fading_until: Duration::ZERO,
         wallpaper_sample: None,
         wallpaper_reading: Default::default(),
@@ -354,7 +357,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");
     }
-    state.restyle();
+    state.restyle(false);
     state.apply_scale();
     state.arrange_outputs();
     map_outputs(&mut state.desktops[0], &state.frames);

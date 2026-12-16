@@ -808,6 +808,11 @@ scale, on a rotated output, or in the NixOS machine check.
 - Alerts: light, the inspector's fills, the toolbar rim from `ctdesign`, a
   64-point glass.
 - Sheet and alert animations (step 77): Reduce Motion on screen.
+- Appearance fade: seen nested for light to dark and back and for a new
+  wallpaper through the portal; not seen for an accent, on a second display,
+  with Reduce Motion or on DRM. An app that does not redraw for the new look
+  holds the old picture the whole `THEME_FADE_WAIT_MS`, and a second change
+  during a fade jumps.
 
 ### Shell and wallpaper
 
