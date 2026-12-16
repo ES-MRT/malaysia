@@ -19,7 +19,7 @@ pub use appearance::{appearance, glass_tinted};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
 pub use ctappearance::{AppearanceConfig, load_appearance};
-pub use displays::{Displays, Offer, RefreshRate, offers, publish_offers};
+pub use displays::{Displays, Offer, RefreshRate, offers, publish_offers, setup};
 pub use dock::{Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView};
 pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;

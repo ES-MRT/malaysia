@@ -1,5 +1,6 @@
 mod accessibility;
 mod account;
+mod arrange;
 mod bluetooth;
 mod controls;
 mod displays;

@@ -2256,6 +2256,7 @@ dependencies = [
  "i18n-embed-fl",
  "malaysia-config",
  "rust-embed",
+ "torin",
  "zbus",
  "zeroize",
 ]

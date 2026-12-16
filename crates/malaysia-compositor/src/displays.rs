@@ -12,7 +12,7 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use malaysia_config::Displays;
+use malaysia_config::{Displays, offers, publish_offers, setup};
 
 use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
@@ -94,12 +94,6 @@ pub fn identity(output: &Output) -> String {
     }
 }
 
-fn setup(identities: &[String]) -> String {
-    let mut sorted = identities.to_vec();
-    sorted.sort();
-    sorted.join("+")
-}
-
 pub fn output_geometry(output: &Output) -> Rectangle<i32, Logical> {
     let scale = output.current_scale().fractional_scale();
     let size = output
@@ -112,6 +106,8 @@ pub fn output_geometry(output: &Output) -> Rectangle<i32, Logical> {
         .to_i32_round();
     Rectangle::new(output.current_location(), size)
 }
+
+type Moved = (Rectangle<i32, Logical>, Point<i32, Logical>);
 
 pub fn map_outputs(desktop: &mut Space<Window>, frames: &[Frames]) {
     for frames in frames {
@@ -238,20 +234,42 @@ impl State {
         let main = identity(&self.output);
         let others = self.outputs().filter(|output| **output != self.output);
         let mut x = 0;
+        let mut moved = Vec::new();
         for output in std::iter::once(&self.output).chain(others) {
             let location = match stored {
                 true => Point::from(layout.at[&identity(output)]) - Point::from(layout.at[&main]),
                 false => Point::from((x, 0)),
             };
             if output.current_location() != location {
+                moved.push((
+                    output_geometry(output),
+                    location - output.current_location(),
+                ));
                 output.change_current_state(None, None, None, Some(location));
             }
             x += output_geometry(output).size.w;
         }
+        self.follow_displays(&moved);
         for desktop in &mut self.desktops {
             if desktop.outputs().next().is_some() {
                 map_outputs(desktop, &self.frames);
             }
+        }
+        self.publish_places();
+    }
+
+    pub fn publish_places(&self) {
+        let mut offered = offers();
+        let mut changed = false;
+        for output in self.outputs() {
+            if let Some(offer) = offered.get_mut(&output.name()) {
+                let place = (output.current_location().into(), *output == self.output);
+                changed |= (offer.at, offer.main) != place;
+                (offer.at, offer.main) = place;
+            }
+        }
+        if changed && let Err(error) = publish_offers(&offered) {
+            tracing::warn!(%error, "display places not published");
         }
     }
 
@@ -312,6 +330,7 @@ impl State {
         for layer in placed {
             self.rehome_layer(layer);
         }
+        self.fitted_work_area = None;
         self.fit_to_work_area();
         self.needs_redraw = true;
     }
@@ -342,6 +361,23 @@ impl State {
             TimeoutAction::Drop
         }) {
             tracing::warn!(%error, "the display's global stays");
+        }
+    }
+
+    fn follow_displays(&mut self, moved: &[Moved]) {
+        for desktop in &mut self.desktops {
+            let following: Vec<_> = desktop
+                .elements()
+                .filter_map(|window| {
+                    let frame = desktop.element_geometry(window)?;
+                    let centre = frame.loc + frame.size.downscale(2).to_point();
+                    let (_, shift) = moved.iter().find(|(screen, _)| screen.contains(centre))?;
+                    Some((window.clone(), frame.loc + *shift))
+                })
+                .collect();
+            for (window, location) in following {
+                desktop.relocate_element(&window, location);
+            }
         }
     }
 

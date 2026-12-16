@@ -66,6 +66,8 @@ pub struct Offer {
     pub scales: Vec<f64>,
     pub automatic_scale: f64,
     pub identity: String,
+    pub at: (i32, i32),
+    pub main: bool,
 }
 
 impl Displays {
@@ -94,6 +96,28 @@ impl Displays {
     pub fn store_scale(display: &str, scale: f64) -> io::Result<()> {
         crate::store_at("displays", &["scale", display], scale.into())
     }
+
+    pub fn store_layout(
+        setup: &str,
+        main: &str,
+        at: &BTreeMap<String, (i32, i32)>,
+    ) -> io::Result<()> {
+        let places = at
+            .iter()
+            .map(|(display, (x, y))| (display.clone(), vec![i64::from(*x), i64::from(*y)].into()))
+            .collect::<toml::Table>();
+        let layout = toml::Table::from_iter([
+            ("main".to_owned(), main.into()),
+            ("at".to_owned(), places.into()),
+        ]);
+        crate::store_at("displays", &["layout", setup], layout.into())
+    }
+}
+
+pub fn setup(identities: &[String]) -> String {
+    let mut sorted = identities.to_vec();
+    sorted.sort();
+    sorted.join("+")
 }
 
 fn offers_path() -> Option<PathBuf> {

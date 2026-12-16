@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use malaysia_config::{Displays, Offer, RefreshRate, offers};
 
+use crate::arrange::{DisplayStrip, Screen};
 use crate::controls::{BLUE, unavailable};
 use crate::localize::tr;
 
@@ -12,23 +15,25 @@ pub fn pane() -> Pane {
     let offered = offers();
     let form = match offered.is_empty() {
         true => unavailable(tr!("displays-unavailable")),
-        false => offered
-            .into_iter()
-            .fold(Form::new(), |form, (display, offer)| {
-                let choices = choices(&offer);
+        false => offered.iter().fold(
+            Form::new().section(Section::new().header(DisplayStrip {
+                screens: screens(&stored, &offered),
+            })),
+            |form, (display, offer)| {
+                let choices = choices(offer);
                 let chosen = stored
-                    .refresh_of(&offer.identity, &display)
+                    .refresh_of(&offer.identity, display)
                     .and_then(|rate| choices.iter().position(|(known, _)| *known == rate))
                     .unwrap_or_default();
                 let scale = stored
-                    .scale_of(&offer.identity, &display)
+                    .scale_of(&offer.identity, display)
                     .unwrap_or(offer.automatic_scale);
                 let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
                 form.section(
                     Section::titled(display.clone())
                         .row(Row::new(tr!("display-scale")).control(ScaleChoice {
                             display: offer.identity.clone(),
-                            labels: scale_labels(&offer, &scales),
+                            labels: scale_labels(offer, &scales),
                             chosen: closest_position(&scales, scale),
                             scales,
                         }))
@@ -38,9 +43,31 @@ pub fn pane() -> Pane {
                             chosen,
                         })),
                 )
-            }),
+            },
+        ),
     };
     Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
+}
+
+fn screens(stored: &Displays, offered: &BTreeMap<String, Offer>) -> Vec<Screen> {
+    let mut screens: Vec<Screen> = offered
+        .iter()
+        .map(|(display, offer)| {
+            let scale = stored
+                .scale_of(&offer.identity, display)
+                .unwrap_or(offer.automatic_scale);
+            let logical = |length: i32| (f64::from(length) / scale).round() as i32;
+            Screen {
+                name: display.clone(),
+                identity: offer.identity.clone(),
+                size: (logical(offer.width), logical(offer.height)),
+                at: offer.at,
+                main: offer.main,
+            }
+        })
+        .collect();
+    screens.sort_by_key(|screen| screen.at);
+    screens
 }
 
 fn choices(offer: &Offer) -> Vec<(RefreshRate, String)> {

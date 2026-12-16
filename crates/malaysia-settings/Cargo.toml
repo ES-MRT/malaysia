@@ -12,5 +12,6 @@ i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
 malaysia-config.workspace = true
 rust-embed = "8"
+torin = "=0.5.3"
 zbus.workspace = true
 zeroize = "1"

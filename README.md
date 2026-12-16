@@ -517,6 +517,14 @@ main = "AUS VG27WQ3B T6LMTF141794"
 at = { "AUS VG27WQ3B T6LMTF141794" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
 ```
 
+Settings › Displays shows the displays in a strip, the main one with a white
+menu bar, and Arrange… writes that table: a display dragged in the sheet
+lands touching the nearest edge of another, and the white menu bar dragged
+to another display makes it the main one. The compositor publishes each
+display's place and the main one in `$XDG_RUNTIME_DIR/malaysia/displays.toml`
+for the sheet, and when the arrangement changes the windows move with their
+display.
+
 Closing the lid works as macOS's closed-display mode. On power and with an
 external display lit, the built-in panel turns off and its windows, the
 menu bar and the Dock move to the external display, which becomes the main

@@ -344,6 +344,7 @@ impl Drm {
             scales: supported_scales(output_mode.size),
             automatic_scale: scale,
             identity: identity(&output),
+            ..Offer::default()
         };
         tracing::info!(?offer, "refresh offered");
         publish(&output, display_handle);
@@ -600,6 +601,7 @@ pub fn rescan(state: &mut State) {
     for output in &removed {
         state.remove_output(output);
     }
+    state.publish_places();
     state.judge_lid(UNDOCKED_GRACE);
 }
 

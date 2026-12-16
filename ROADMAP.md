@@ -66,9 +66,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Closed-display mode does not ask for an external keyboard and mouse, as
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
-- Several displays: a setup's layout and main display are written by hand
-  in `displays.domain`; nothing in Settings arranges or mirrors them, and
-  nothing stores the arrangement. A new set of monitors gets the default
+- Several displays: Settings › Displays › Arrange… places the displays and
+  picks the main one, but nothing mirrors them, and the Arrange sheet does not
+  snap aligned edges as macOS's does. A new set of monitors gets the default
   arrangement, not the stored places of the monitors it shares with a known
   setup, as KWin does. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's

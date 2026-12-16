@@ -300,6 +300,13 @@ impl State {
         if before == after {
             return;
         }
+        let Some(screen) = self.output_geometry() else {
+            return;
+        };
+        let on_main = |frame: &Option<Rectangle<i32, Logical>>| {
+            frame
+                .is_none_or(|frame| screen.contains(frame.loc + frame.size.downscale(2).to_point()))
+        };
         let windows: Vec<_> = self
             .desktops
             .iter()
@@ -308,6 +315,7 @@ impl State {
                     .elements()
                     .map(move |window| (window.clone(), desktop.element_geometry(window)))
             })
+            .filter(|(_, frame)| on_main(frame))
             .collect();
         for (window, frame) in windows {
             let toplevel = window.toplevel().unwrap();
