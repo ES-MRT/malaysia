@@ -13,13 +13,15 @@ use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedValue;
 
 use super::MenuAddress;
+use super::focus::GtkAddress;
+use super::gtk;
 use super::items::{AppMenu, app_menu};
 use super::registrar::{self, Windows};
 use crate::apps::FUSHI;
 
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
-const DEBOUNCE: Duration = Duration::from_millis(50);
+pub const DEBOUNCE: Duration = Duration::from_millis(50);
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
 
@@ -35,7 +37,7 @@ pub struct Shown {
 }
 
 pub enum Request {
-    Follow(MenuAddress, u32, u64),
+    Follow(MenuAddress, GtkAddress, u32, u64),
     Open(MenuAddress, i32),
     Click(MenuAddress, i32),
     Registered,
@@ -43,6 +45,7 @@ pub enum Request {
 
 struct Following {
     address: MenuAddress,
+    gtk: GtkAddress,
     pid: u32,
     focus: u64,
     served: MenuAddress,
@@ -50,13 +53,15 @@ struct Following {
     _task: zbus::Task<zbus::Result<()>>,
 }
 
-enum Wake {
+pub enum Wake {
     Changed(Option<u32>),
     Open(i32),
+    Click(i32),
 }
 
 pub fn use_app_menus(
     address: State<MenuAddress>,
+    gtk: State<GtkAddress>,
     pid: State<u32>,
 ) -> (State<Shown>, UnboundedSender<Request>) {
     let mut shown = use_state(Shown::default);
@@ -80,6 +85,7 @@ pub fn use_app_menus(
         let requests = requests.clone();
         move || {
             let address = address.read().clone();
+            let gtk = gtk.read().clone();
             let pid = *pid.read();
             focus.set(focus.get() + 1);
             shown.set_if_modified(Shown {
@@ -87,7 +93,7 @@ pub fn use_app_menus(
                 own: false,
                 menus: Vec::new(),
             });
-            let _ = requests.unbounded_send(Request::Follow(address, pid, focus.get()));
+            let _ = requests.unbounded_send(Request::Follow(address, gtk, pid, focus.get()));
         }
     });
     (shown, requests)
@@ -122,27 +128,38 @@ async fn run(
         .executor()
         .spawn(keep_fushi_running(connection.clone()), "menubar-fushi");
     let mut following: Option<Following> = None;
-    let start = |address: MenuAddress, pid: u32, focus: u64| {
+    let start = |address: MenuAddress, gtk: GtkAddress, pid: u32, focus: u64| {
         let (served, own) = served(&address, pid, &windows);
         let (wake, wakes) = unbounded();
-        let task = connection.executor().spawn(
-            follow(
+        let shown = Shown {
+            address: address.or_fushi(),
+            own: own || !gtk.bus_name.is_empty(),
+            menus: Vec::new(),
+        };
+        let updates = updates.clone();
+        let show = move |menus| {
+            let shown = Shown {
+                menus,
+                ..shown.clone()
+            };
+            let _ = updates.unbounded_send((focus, shown));
+        };
+        let task = if gtk.bus_name.is_empty() {
+            let follow = follow(
                 connection.clone(),
                 served.clone(),
-                Shown {
-                    address: address.or_fushi(),
-                    own,
-                    menus: Vec::new(),
-                },
-                focus,
-                updates.clone(),
+                show,
                 wake.clone(),
                 wakes,
-            ),
-            "menubar-follow",
-        );
+            );
+            connection.executor().spawn(follow, "menubar-follow")
+        } else {
+            let follow = gtk::follow(connection.clone(), gtk.clone(), show, wakes);
+            connection.executor().spawn(follow, "menubar-follow-gtk")
+        };
         Following {
             address,
+            gtk,
             pid,
             focus,
             served,
@@ -152,19 +169,21 @@ async fn run(
     };
     while let Some(request) = incoming.next().await {
         match request {
-            Request::Follow(address, pid, focus) => {
+            Request::Follow(address, gtk, pid, focus) => {
                 drop(following.take());
-                following = Some(start(address, pid, focus));
+                following = Some(start(address, gtk, pid, focus));
             }
             Request::Registered => {
                 if let Some(current) = following.take() {
                     let (served, _) = served(&current.address, current.pid, &windows);
-                    following = Some(if served == current.served {
-                        current
-                    } else {
-                        drop(current._task);
-                        start(current.address, current.pid, current.focus)
-                    });
+                    following = Some(
+                        if served == current.served || !current.gtk.bus_name.is_empty() {
+                            current
+                        } else {
+                            drop(current._task);
+                            start(current.address, current.gtk, current.pid, current.focus)
+                        },
+                    );
                 }
             }
             Request::Open(address, id) => {
@@ -175,13 +194,17 @@ async fn run(
                 }
             }
             Request::Click(address, id) => {
-                let Some(served) = following
+                let Some(current) = following
                     .as_ref()
                     .filter(|current| current.address.or_fushi() == address)
-                    .map(|current| current.served.clone())
                 else {
                     continue;
                 };
+                if !current.gtk.bus_name.is_empty() {
+                    let _ = current.wake.unbounded_send(Wake::Click(id));
+                    continue;
+                }
+                let served = current.served.clone();
                 let connection = connection.clone();
                 connection
                     .clone()
@@ -223,7 +246,7 @@ async fn keep_fushi_running(connection: zbus::Connection) -> zbus::Result<()> {
     }
 }
 
-async fn within<T>(call: impl Future<Output = zbus::Result<T>>) -> zbus::Result<T> {
+pub async fn within<T>(call: impl Future<Output = zbus::Result<T>>) -> zbus::Result<T> {
     let timeout = async {
         async_io::Timer::after(CALL_TIMEOUT).await;
         Err(zbus::Error::Failure("no answer in time".into()))
@@ -248,19 +271,10 @@ async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {
 async fn follow(
     connection: zbus::Connection,
     address: MenuAddress,
-    shown: Shown,
-    focus: u64,
-    updates: UnboundedSender<(u64, Shown)>,
+    show: impl Fn(Vec<AppMenu>),
     wake: UnboundedSender<Wake>,
     mut wakes: UnboundedReceiver<Wake>,
 ) -> zbus::Result<()> {
-    let show = |menus| {
-        let shown = Shown {
-            menus,
-            ..shown.clone()
-        };
-        let _ = updates.unbounded_send((focus, shown));
-    };
     let menu: zbus::Proxy<'static> = zbus::proxy::Builder::new(&connection)
         .destination(address.service.clone())?
         .path(address.path.clone())?
@@ -310,6 +324,7 @@ async fn wake_is_stale(menu: &zbus::Proxy<'_>, wake: Wake, revision: u32) -> boo
         Wake::Changed(Some(sent)) => sent > revision,
         Wake::Changed(None) => true,
         Wake::Open(id) => about_to_show(menu, id).await,
+        Wake::Click(_) => false,
     }
 }
 

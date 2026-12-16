@@ -65,6 +65,9 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             tr!("exit-word"),
         ],
     );
+    if let Some(first) = menus.first_mut().filter(|first| first.title.is_empty()) {
+        first.title = app.name.clone();
+    }
     menus.retain(|menu| !menu.items.is_empty() || menu.title == app.name);
     if menus.first().is_none_or(|first| first.title != app.name) {
         menus.insert(

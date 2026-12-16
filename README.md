@@ -101,7 +101,12 @@ give up after 500 ms, and a burst of changes is read once, 50 ms after it
 starts. A title or submenu sends `AboutToShow` as it opens, and an open menu
 follows the app's changes. Left and Right move between the titles, the system
 menu included, and the pointer moved along the bar with a menu open opens the
-title or status item under it. The first menu, in bold, is named after the
+title or status item under it. A GTK app's menus come from its `org.gtk.Menus`
+and `org.gtk.Actions` through `gtk_shell1`: its `app.`, `win.` and `unity.`
+actions, sections as separators, checks and radios from the actions' states,
+accelerators as shortcuts, and a click activates the action; an item hidden
+when its action is missing or disabled, or on a macOS menu bar, stays hidden.
+The first menu, in bold, is named after the
 app and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
 Show All and Quit. The app's own About, Settings or Preferences and Quit move
 into it under those names, and Settings… is greyed when the app has none. The

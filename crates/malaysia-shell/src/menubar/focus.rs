@@ -16,6 +16,15 @@ pub struct MenuAddress {
     pub path: String,
 }
 
+#[derive(Clone, Default, PartialEq)]
+pub struct GtkAddress {
+    pub bus_name: String,
+    pub app_menu: String,
+    pub menubar: String,
+    pub window: String,
+    pub application: String,
+}
+
 impl MenuAddress {
     pub fn or_fushi(&self) -> MenuAddress {
         if self.service.is_empty() {
@@ -42,6 +51,19 @@ impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
             return;
         };
         match event {
+            Event::GtkMenus {
+                bus_name,
+                app_menu_path,
+                menubar_path,
+                window_path,
+                application_path,
+            } => followed.gtk.set_if_modified(GtkAddress {
+                bus_name,
+                app_menu: app_menu_path,
+                menubar: menubar_path,
+                window: window_path,
+                application: application_path,
+            }),
             Event::Pid { pid } => followed.pid.set_if_modified(pid),
             Event::Menu { service, path } => followed.menu.set(MenuAddress { service, path }),
             Event::Bar { revealed } => followed.over_full_screen.set(revealed == 1),

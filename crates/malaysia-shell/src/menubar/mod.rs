@@ -8,6 +8,7 @@ mod do_not_disturb;
 mod extras;
 pub(crate) mod fast_user;
 mod focus;
+mod gtk;
 mod help;
 mod ink;
 mod items;
@@ -54,7 +55,7 @@ use app_menu::{ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_app,
 use bus::{Request, use_app_menus};
 use clock::use_clock;
 use extras::Extras;
-pub use focus::MenuAddress;
+pub use focus::{GtkAddress, MenuAddress};
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
@@ -97,7 +98,8 @@ struct Bar {
 
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
-        let (shown, requests) = use_app_menus(self.followed.menu, self.followed.pid);
+        let (shown, requests) =
+            use_app_menus(self.followed.menu, self.followed.gtk, self.followed.pid);
         let address = self.followed.menu;
         let toplevels = self.followed.toplevels;
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));

@@ -24,7 +24,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     self, Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1,
 };
 
-use crate::menubar::MenuAddress;
+use crate::menubar::{GtkAddress, MenuAddress};
 use crate::toplevels::Toplevel;
 
 pub struct Shell;
@@ -32,6 +32,7 @@ pub struct Shell;
 #[derive(Clone, Copy)]
 pub struct Followed {
     pub menu: State<MenuAddress>,
+    pub gtk: State<GtkAddress>,
     pub pid: State<u32>,
     pub toplevels: State<Vec<Toplevel>>,
     pub over_full_screen: State<bool>,
@@ -162,6 +163,7 @@ pub fn run(
         .map_err(|_| RunError::MissingGlobal("zwlr_foreign_toplevel_manager_v1"))?;
     let followed = Followed {
         menu: State::create_global(MenuAddress::default()),
+        gtk: State::create_global(GtkAddress::default()),
         pid: State::create_global(0),
         toplevels: State::create_global(Vec::new()),
         over_full_screen: State::create_global(false),

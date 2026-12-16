@@ -42,7 +42,7 @@ fn label(properties: &Properties) -> String {
     without_mnemonic(&text(properties, "label").unwrap_or_default())
 }
 
-fn without_mnemonic(label: &str) -> String {
+pub fn without_mnemonic(label: &str) -> String {
     let mut shown = String::new();
     let mut chars = label.chars();
     while let Some(next) = chars.next() {
