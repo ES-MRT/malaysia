@@ -619,6 +619,8 @@ scale, on a rotated output, or in the NixOS machine check.
   only for an ARGB8888 `wl_shm` buffer at the output's exact scale, uncropped,
   untransformed and small enough; everything else is drawn in the frame.
 - An absolute pointer ran only as QEMU's USB tablet.
+- Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard
+  in Expansion.
 - Signals on the direct backend, and a second signal while stopping (by
   calloop's code it ends the process with that signal's status).
 - A refused menu grab, a frame lost while paused, a page flip truly never

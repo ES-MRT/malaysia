@@ -182,7 +182,12 @@ impl State {
                                 .filter(|action| {
                                     !state.expansion.open
                                         || state.exclusive_layer().is_none()
-                                        || *action == KeyAction::ToggleSearch
+                                        || matches!(
+                                            action,
+                                            KeyAction::ToggleSearch
+                                                | KeyAction::Quit
+                                                | KeyAction::SwitchVt(_)
+                                        )
                                 })
                                 .filter(|action| {
                                     !state.edit_space.editing

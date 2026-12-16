@@ -297,8 +297,8 @@ Super is the Command key, so they are ⌘Space and ⌘M.
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
 | Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
-| Ctrl+Alt+Backspace | Quit. Only directly on a display. |
-| Ctrl+Alt+F1 to F12 | Switch VT. Only directly on a display. |
+| Ctrl+Alt+Backspace | Quit, also while a panel holds the keyboard in Expansion. Only directly on a display. |
+| Ctrl+Alt+F1 to F12 | Switch VT, also while a panel holds the keyboard in Expansion. Only directly on a display. |
 
 In Expansion you can also drag a window onto a thumbnail or "+", drag
 thumbnails to reorder them, and drop a window on a full-screen thumbnail to
