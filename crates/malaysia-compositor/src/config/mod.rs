@@ -1,7 +1,7 @@
 use std::os::fd::AsFd;
 use std::sync::atomic::Ordering;
 
-use malaysia_config::{Change, Displays, Keyboard, Watch};
+use malaysia_config::{Accessibility, Change, Displays, Keyboard, Watch};
 use smithay::desktop::{Space, layer_map_for_output};
 use smithay::output::{Output, Scale};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
@@ -26,13 +26,16 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 }
                 if events
                     .iter()
+                    .any(|event| matches!(event, Change::Defaults(_) | Change::Appearance))
+                {
+                    state.apply_accessibility();
+                }
+                if events
+                    .iter()
                     .any(|event| matches!(event, Change::Defaults(_)))
                 {
                     state.set_key_repeat();
                     state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
-                    let accessibility = malaysia_config::Accessibility::load();
-                    state.shake.enabled = accessibility.shake_to_locate;
-                    state.choose_display_filter(&accessibility);
                     state.idle.settings = malaysia_config::LockScreen::load();
                     state.watch_idle();
                     state.apply_refresh();
@@ -54,6 +57,14 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
 }
 
 impl State {
+    fn apply_accessibility(&mut self) {
+        let accessibility = Accessibility::load();
+        self.shake.enabled = accessibility.shake_to_locate;
+        self.shake.size = f64::from(accessibility.pointer_size);
+        self.choose_display_filter(&accessibility);
+        self.needs_redraw = true;
+    }
+
     fn set_key_repeat(&self) {
         let keyboard = Keyboard::load();
         self.seat

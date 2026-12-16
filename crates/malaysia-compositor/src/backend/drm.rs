@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
@@ -14,15 +13,11 @@ use smithay::backend::drm::{
 };
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
-use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
-use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
-use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
-use smithay::backend::renderer::element::{Kind, RenderElementStates};
+use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{UdevBackend, UdevEvent, primary_gpu};
-use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector, crtc};
@@ -31,9 +26,8 @@ use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
-use smithay::utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Rectangle, Time};
+use smithay::utils::{DeviceFd, Monotonic, Time};
 use smithay::wayland::presentation::Refresh;
-use smithay::wayland::compositor::with_states;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
@@ -42,7 +36,6 @@ use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
 use crate::backend::scale::{automatic_scale, supported_scales};
 use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
-use crate::cursor::Cursors;
 use crate::displays::{identity, publish};
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
@@ -83,8 +76,6 @@ pub struct Drm {
     session: LibSeatSession,
     libinput: Libinput,
     touchpads: Vec<InputDevice>,
-    cursors: Cursors,
-    cursor_fallback: SolidColorBuffer,
     asleep: bool,
     pub lid_closed: bool,
 }
@@ -167,14 +158,6 @@ impl Drm {
             session,
             libinput,
             touchpads: Vec::new(),
-            cursors: Cursors::load(),
-            cursor_fallback: SolidColorBuffer::new(
-                (
-                    ctdesign::CURSOR_FALLBACK_SIZE,
-                    ctdesign::CURSOR_FALLBACK_SIZE,
-                ),
-                ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
-            ),
             asleep: false,
             lid_closed: false,
         };
@@ -524,67 +507,6 @@ impl Drm {
         };
         compositor.queue_frame(feedback)?;
         Ok((true, fence))
-    }
-
-    pub fn push_cursor(
-        &mut self,
-        output: &Output,
-        cursor: &CursorImageStatus,
-        pointer: Point<f64, Logical>,
-        boost: f64,
-        frame: &mut Vec<Element>,
-    ) {
-        let scale = output.current_scale().fractional_scale();
-        let icon = match cursor {
-            CursorImageStatus::Hidden => return,
-            CursorImageStatus::Surface(surface) if surface.alive() => {
-                let hotspot = with_states(surface, |states| {
-                    states
-                        .data_map
-                        .get::<Mutex<CursorImageAttributes>>()
-                        .unwrap()
-                        .lock()
-                        .unwrap()
-                        .hotspot
-                });
-                let location = (pointer - hotspot.to_f64().upscale(boost))
-                    .to_physical(scale)
-                    .to_i32_round();
-                frame.extend(render_elements_from_surface_tree::<_, Element>(
-                    &mut self.renderer,
-                    surface,
-                    location,
-                    scale * boost,
-                    1.0,
-                    Kind::Cursor,
-                ));
-                return;
-            }
-            CursorImageStatus::Named(icon) => *icon,
-            CursorImageStatus::Surface(_) => CursorIcon::Default,
-        };
-        let Some((image, factor)) = self.cursors.frame(icon, scale * boost) else {
-            frame.push(Element::Solid(SolidColorRenderElement::from_buffer(
-                &self.cursor_fallback,
-                pointer.to_physical(scale).to_i32_round(),
-                scale,
-                1.0,
-                Kind::Cursor,
-            )));
-            return;
-        };
-        match MemoryRenderBufferRenderElement::from_buffer(
-            &mut self.renderer,
-            (pointer - image.hotspot(factor * boost)).to_physical(scale),
-            &image.buffer,
-            None,
-            Some(Rectangle::from_size(image.size(1.0).to_f64())),
-            Some(image.size(factor * boost)),
-            Kind::Cursor,
-        ) {
-            Ok(element) => frame.push(Element::Cursor(element)),
-            Err(error) => tracing::warn!(%error, "cursor image not uploaded"),
-        }
     }
 }
 

@@ -12,10 +12,13 @@ mod notifications;
 mod trackpad;
 mod wifi;
 
-pub use accessibility::{Accessibility, ColorFilter, DISPLAY_CONTRAST};
+pub use accessibility::{
+    Accessibility, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST, POINTER_SIZE,
+};
 pub use appearance::{appearance, glass_tinted};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
+pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{Displays, Offer, RefreshRate, offers, publish_offers};
 pub use dock::{Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView};
 pub use energy::{Energy, LowPowerMode};
@@ -32,6 +35,7 @@ pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::PathBuf;
 
 use ctappearance::{config_dir, replace_file};
 use serde::de::DeserializeOwned;
@@ -41,8 +45,12 @@ pub fn store(domain: &str, key: &str, value: impl Into<toml::Value>) -> io::Resu
     store_at(domain, &[key], value.into())
 }
 
+pub fn domain_path(domain: &str) -> PathBuf {
+    config_dir().join(format!("{domain}.domain"))
+}
+
 fn store_at(domain: &str, path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
-    let path = config_dir().join(format!("{domain}.domain"));
+    let path = domain_path(domain);
     let mut table: toml::Table = match std::fs::read_to_string(&path) {
         Ok(text) => text.parse().map_err(io::Error::other)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
@@ -73,23 +81,24 @@ fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
 }
 
 fn load<T: Default + DeserializeOwned>(domain: &str) -> T {
-    let path = config_dir().join(format!("{domain}.domain"));
+    tolerant(table(domain))
+}
+
+fn table(domain: &str) -> toml::Table {
+    let path = domain_path(domain);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) => {
             if error.kind() != io::ErrorKind::NotFound {
                 tracing::warn!(path = %path.display(), %error, "settings not read; using the defaults");
             }
-            return T::default();
+            return toml::Table::new();
         }
     };
-    match text.parse() {
-        Ok(table) => tolerant(table),
-        Err(error) => {
-            tracing::warn!(path = %path.display(), %error, "invalid settings; using the defaults");
-            T::default()
-        }
-    }
+    text.parse().unwrap_or_else(|error| {
+        tracing::warn!(path = %path.display(), %error, "invalid settings; using the defaults");
+        toml::Table::new()
+    })
 }
 
 fn tolerant<T: Default + DeserializeOwned>(table: toml::Table) -> T {

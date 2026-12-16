@@ -81,9 +81,11 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   There is no fade with Reduce Motion or while the screen is locked.
 - **Display filters.** Settings › Accessibility › Display's Invert colors,
   Display contrast and Color Filters (Grayscale, Red/Green, Green/Red,
-  Blue/Yellow, with an Intensity) change every display: the compositor draws
-  the frame into a texture of the display's size and then through one color
-  matrix, invert and contrast. With every filter off it draws as before.
+  Blue/Yellow and Color Tint, with an Intensity) change every display: the
+  compositor draws the frame into a texture of the display's size and then
+  through one color matrix in linear light (AOSP's daltonizer for the three
+  color-blindness filters), invert and contrast. Invert and a filter that
+  shifts hues turn each other off. With every filter off it draws as before.
   Screenshots and screen sharing get the frame without the filters.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
@@ -385,8 +387,13 @@ and follows its signals.
   imports WireGuard and OpenVPN files through `nmcli`.
 - **Energy** or **Battery** on UPower and power-profiles-daemon: Low Power
   Mode, never, always, only on battery or only on power adapter.
-- **Accessibility › Display:** Invert colors and Display contrast, then Color
-  Filters: the switch, Filter type and Intensity.
+- **Accessibility:** Vision › Display holds Invert colors, Increase
+  contrast, Reduce transparency, Differentiate without color, Show toolbar
+  button shapes and Display contrast; Text size; Pointer (Shake mouse pointer
+  to locate, Pointer size); and Color Filters (the switch, Filter type, a Tint
+  for Color Tint, and Intensity). Vision › Motion holds Reduce motion and
+  Prefer non-blinking cursor. Every control applies at once, and the pane
+  follows the files when they change.
 - **Displays:** Resolution lists the scales the display supports as the size
   it looks like, from Larger Text to More Space, with the automatic one marked
   Default; Refresh Rate lists Variable when the display has adaptive sync and
@@ -661,7 +668,9 @@ default. Every key is read live unless the table says otherwise.
 | | `wallpaper_accent` | `true`, `false` | `false` |
 | | `reduced_motion` | `true`, `false`: springs land at once | `false` |
 | | `contrast` | `true`, `false`: Increase Contrast | `false` |
-| | `reduce_transparency` | `true`, `false` | `true` |
+| | `reduce_transparency` | `true`, `false` | `false` |
+| | `differentiate_without_color`, `show_borders`, `prefer_non_blinking_cursor` | `true`, `false` | `false` |
+| | `text_size` | a value of `ctdesign::TEXT_SIZES` | `1.0` |
 | | `wallpaper_tinting` | `true`, `false` | `false` |
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` |
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
@@ -692,10 +701,13 @@ default. Every key is read live unless the table says otherwise.
 | `keyboard` | `repeat-delay`, `repeat-rate` | milliseconds; keys per second | `200`, `25` |
 | `trackpad` | `tap-to-click`, `natural-scrolling` | `true`, `false`; directly on a display | `true` |
 | | `secondary-click` | `two-fingers`, `bottom-right-corner` | `two-fingers` |
-| `accessibility` | `shake-to-locate` | `true`, `false`: the pointer grows while shaken; directly on a display | `true` |
+| `accessibility` | `shake-to-locate` | `true`, `false`: the pointer grows while shaken | `true` |
+| | `pointer-size` | 1 to 4 | `1` |
 | | `invert-colors`, `color-filters` | `true`, `false` | `false` |
-| | `color-filter` | `grayscale`, `red-green`, `green-red`, `blue-yellow` | `grayscale` |
-| | `color-filter-intensity`, `display-contrast` | 0 to 1; 1 to 4 | `1`, `1` |
+| | `color-filter` | `grayscale`, `red-green`, `green-red`, `blue-yellow`, `color-tint` | `grayscale` |
+| | `color-tint` | `[r, g, b]` | `[1, 0, 0]` |
+| | `color-filter-intensity`, `display-contrast` | 0.15 to 1; 1 to 2 | `1`, `1` |
+| | | a key missing here is read from its old snake_case name in `appearance` | |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | | `layout` | a table of setup to `main` (a monitor) and `at` (a table of monitor to `[x, y]` in logical pixels) | the main display at the top left, the others to its right |

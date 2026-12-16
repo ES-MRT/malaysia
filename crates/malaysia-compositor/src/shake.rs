@@ -12,6 +12,7 @@ const MAX_SWING: Duration = Duration::from_millis(ctdesign::CURSOR_SHAKE_MAX_SWI
 
 pub struct Shake {
     pub enabled: bool,
+    pub size: f64,
     direction: f64,
     swing: f64,
     reversals: u32,
@@ -21,9 +22,10 @@ pub struct Shake {
 }
 
 impl Shake {
-    pub fn new(enabled: bool) -> Shake {
+    pub fn new(enabled: bool, size: f64) -> Shake {
         Shake {
             enabled,
+            size,
             direction: 0.0,
             swing: 0.0,
             reversals: 0,
@@ -58,7 +60,7 @@ impl Shake {
     }
 
     pub fn scale(&self) -> f64 {
-        self.growth.value
+        self.size * self.growth.value
     }
 }
 
@@ -77,6 +79,7 @@ impl State {
             }
         }
         let stride = f64::from(ctdesign::CURSOR_FALLBACK_SIZE)
+            * shake.size
             * SCALE
             * self.output.current_scale().fractional_scale();
         let moving = shake.growth.advance(OMEGA, DAMPING, target, now, stride) == Some(true);
@@ -89,7 +92,7 @@ mod tests {
     use super::*;
 
     fn shaken(steps: &[f64], every: Duration) -> Shake {
-        let mut shake = Shake::new(true);
+        let mut shake = Shake::new(true, 1.0);
         for (index, step) in steps.iter().enumerate() {
             shake.observe(*step, every * index as u32);
         }
@@ -138,7 +141,7 @@ mod tests {
     #[test]
     fn a_disabled_shake_never_starts() {
         let every = Duration::from_millis(40);
-        let mut shake = Shake::new(false);
+        let mut shake = Shake::new(false, 1.0);
         for (index, step) in SIDE_TO_SIDE.iter().enumerate() {
             shake.observe(*step, every * index as u32);
         }

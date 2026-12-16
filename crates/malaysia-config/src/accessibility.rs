@@ -2,12 +2,26 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Deserializer};
 
-pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=4.0;
+pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=2.0;
+pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
+pub const POINTER_SIZE: RangeInclusive<f32> = 1.0..=4.0;
 
-#[derive(Debug, Deserialize, PartialEq)]
+const MOVED_FROM_APPEARANCE: [&str; 7] = [
+    "shake_to_locate",
+    "pointer_size",
+    "invert_colors",
+    "display_contrast",
+    "color_filters",
+    "color_filter",
+    "color_filter_intensity",
+];
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Accessibility {
     pub shake_to_locate: bool,
+    #[serde(deserialize_with = "pointer_size")]
+    pub pointer_size: f32,
     pub invert_colors: bool,
     #[serde(deserialize_with = "display_contrast")]
     pub display_contrast: f32,
@@ -15,6 +29,8 @@ pub struct Accessibility {
     pub color_filter: ColorFilter,
     #[serde(deserialize_with = "intensity")]
     pub color_filter_intensity: f32,
+    #[serde(deserialize_with = "color")]
+    pub color_tint: [f32; 3],
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -22,17 +38,22 @@ pub struct Accessibility {
 pub enum ColorFilter {
     #[default]
     Grayscale,
+    #[serde(alias = "red_green")]
     RedGreen,
+    #[serde(alias = "green_red")]
     GreenRed,
+    #[serde(alias = "blue_yellow")]
     BlueYellow,
+    ColorTint,
 }
 
 impl ColorFilter {
-    pub const ALL: [ColorFilter; 4] = [
+    pub const ALL: [ColorFilter; 5] = [
         ColorFilter::Grayscale,
         ColorFilter::RedGreen,
         ColorFilter::GreenRed,
         ColorFilter::BlueYellow,
+        ColorFilter::ColorTint,
     ];
 
     pub fn key(self) -> &'static str {
@@ -41,6 +62,7 @@ impl ColorFilter {
             ColorFilter::RedGreen => "red-green",
             ColorFilter::GreenRed => "green-red",
             ColorFilter::BlueYellow => "blue-yellow",
+            ColorFilter::ColorTint => "color-tint",
         }
     }
 }
@@ -49,29 +71,78 @@ impl Default for Accessibility {
     fn default() -> Accessibility {
         Accessibility {
             shake_to_locate: true,
+            pointer_size: *POINTER_SIZE.start(),
             invert_colors: false,
             display_contrast: *DISPLAY_CONTRAST.start(),
             color_filters: false,
             color_filter: ColorFilter::Grayscale,
-            color_filter_intensity: 1.0,
+            color_filter_intensity: *COLOR_FILTER_INTENSITY.end(),
+            color_tint: [1.0, 0.0, 0.0],
         }
     }
 }
 
+fn clamped<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    range: RangeInclusive<f32>,
+) -> Result<f32, D::Error> {
+    Ok(f32::deserialize(deserializer)?.clamp(*range.start(), *range.end()))
+}
+
+fn pointer_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    clamped(deserializer, POINTER_SIZE)
+}
+
 fn display_contrast<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(*DISPLAY_CONTRAST.start(), *DISPLAY_CONTRAST.end()))
+    clamped(deserializer, DISPLAY_CONTRAST)
 }
 
 fn intensity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(0.0, 1.0))
+    clamped(deserializer, COLOR_FILTER_INTENSITY)
+}
+
+fn color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Error> {
+    Ok(<[f32; 3]>::deserialize(deserializer)?.map(|channel| channel.clamp(0.0, 1.0)))
 }
 
 impl Accessibility {
     pub fn load() -> Accessibility {
-        crate::load("accessibility")
+        crate::tolerant(with_moved_keys(
+            crate::table("accessibility"),
+            crate::table("appearance"),
+        ))
+    }
+}
+
+fn with_moved_keys(mut accessibility: toml::Table, appearance: toml::Table) -> toml::Table {
+    for (key, value) in appearance {
+        if MOVED_FROM_APPEARANCE.contains(&key.as_str()) {
+            accessibility.entry(key.replace('_', "-")).or_insert(value);
+        }
+    }
+    accessibility
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(accessibility: &str, appearance: &str) -> Accessibility {
+        crate::tolerant(with_moved_keys(
+            accessibility.parse().unwrap(),
+            appearance.parse().unwrap(),
+        ))
     }
 
-    pub fn store(key: &str, value: impl Into<toml::Value>) -> std::io::Result<()> {
-        crate::store("accessibility", key, value)
+    #[test]
+    fn the_old_keys_of_the_appearance_domain_apply_until_the_accessibility_domain_sets_them() {
+        let appearance = "invert_colors = true\ncolor_filter = \"blue_yellow\"\npointer_size = 9.0\ncontrast = true";
+        let moved = parsed("", appearance);
+        assert!(moved.invert_colors);
+        assert_eq!(moved.color_filter, ColorFilter::BlueYellow);
+        assert_eq!(moved.pointer_size, *POINTER_SIZE.end());
+        let set = parsed("invert-colors = false", appearance);
+        assert!(!set.invert_colors);
+        assert_eq!(set.color_filter, ColorFilter::BlueYellow);
     }
 }

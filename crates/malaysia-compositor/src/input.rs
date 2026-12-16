@@ -342,6 +342,9 @@ impl State {
                 let output_geometry = self.output_geometry().unwrap();
                 let location =
                     event.position_transformed(output_geometry.size) + output_geometry.loc.to_f64();
+                let pointer = self.seat.get_pointer().unwrap().current_location();
+                self.shake
+                    .observe(location.x - pointer.x, self.start_time.elapsed());
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
@@ -595,11 +598,7 @@ impl State {
         if self.expansion.open {
             self.hover_expansion(location);
         }
-        if let Backend::Drm(_) = self.backend {
-            self.needs_redraw = true;
-        }
-        self.needs_redraw |=
-            self.dnd_icon.is_some() || self.pick.is_some() || self.selection.is_some();
+        self.needs_redraw = true;
         self.track_bar(location);
         self.track_dock(location);
     }

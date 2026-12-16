@@ -42,6 +42,7 @@ use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::capture::{Capture, Readback};
 use crate::clamshell::Lid;
+use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::secondary_elements;
 use crate::effects::{
@@ -665,6 +666,7 @@ pub struct State {
     pub frames: Vec<Frames>,
     pub suppressed_keys: Vec<Keycode>,
     pub cursor_status: CursorImageStatus,
+    pub cursors: Cursors,
     pub shake: Shake,
     pub dnd_icon: Option<DndIcon>,
     pub frame_elements: Vec<Element>,
@@ -735,11 +737,9 @@ impl State {
         let origin = output.current_location().to_f64();
         let pointed = self.output_at(pointer) == Some(&output);
         let chosen = self.chosen_area(pointer);
-        if let Backend::Drm(drm) = &mut self.backend
-            && !(primary && self.pick.is_some())
-            && pointed
-        {
-            drm.push_cursor(
+        if !(primary && self.pick.is_some()) && pointed {
+            self.cursors.push(
+                self.backend.renderer(),
                 &output,
                 match self.selection {
                     Some(_) => &CROSSHAIR,
@@ -891,9 +891,7 @@ impl State {
         if let Some(surface) = self.lock.surface() {
             send_frames_surface_tree(surface, &self.output, time, None, primary_output);
         }
-        if let (Backend::Drm(_), CursorImageStatus::Surface(surface)) =
-            (&self.backend, &self.cursor_status)
-        {
+        if let CursorImageStatus::Surface(surface) = &self.cursor_status {
             send_frames_surface_tree(
                 surface,
                 &self.output,

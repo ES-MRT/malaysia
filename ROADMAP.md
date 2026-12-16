@@ -94,8 +94,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A display mode with a zero total or refresh would panic the compositor.
 - If the session cannot resume, drawing is retried on every refresh with a
   warning each time.
-- Nested works only inside a Wayland host, not X11, and the host draws its own
-  cursor instead of the client's.
+- Nested works only inside a Wayland host, not X11. The compositor hides the
+  host's cursor and draws its own, as on a display.
 - Only `malaysia-session` exports `XDG_CURRENT_DESKTOP`. Under `dev.sh` or a
   bare compositor the entries shown only in `X-Malaysia`, such as
   `malaysia-expansion`, appear in no menu; `desktop-file-validate` refuses a
@@ -156,8 +156,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   display's scale, scaled to it; animated cursors show their first frame. With
   no theme found the cursor is a white square.
 - The pointer starts at the top left corner.
-- Shake to locate grows the pointer only directly on a display; nested, the
-  host draws the cursor. Its thresholds are not measured on macOS.
+- Shake to locate and Pointer size grow the drawn pointer, nested too; a
+  shake by absolute motion (a tablet or a nested pointer) counts as well. Its
+  thresholds are not measured on macOS, and the pointer's outline and fill
+  colors are not offered: a client's cursor surface could not be recolored.
 - Letters in key bindings are matched by keysym, so a non-Latin layout has no
   F, C, R, M or Q; digits are matched by key position.
 - Ctrl+Left, Ctrl+Right, Ctrl+Up, Ctrl+Down and Ctrl+Alt+F are taken from
@@ -655,10 +657,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   menu bar applies Only on Battery and Only on Power Adapter when the power
   source changes; no other energy options, no battery history and no usage
   chart.
-- Accessibility holds only Vision › Display, and Display only Invert colors,
-  Display contrast and Color Filters: no Smart invert, Increase contrast,
-  Reduce transparency, Text, Pointer or Color Tint, and the rows were named
-  from Apple's guide, not measured on macOS.
+- Accessibility holds only Vision › Display and Motion, laid out from Apple's
+  macOS 26 guide, not measured on macOS. Not offered: Smart invert, Menu bar
+  size (the shell's bar has one height), Dim flashing lights, Auto-play
+  animated images (nothing plays them), Vehicle Motion Cues and Zoom. Prefer
+  non-blinking cursor keeps the caret of BarrierKit's text editors lit, but a
+  `TextField` still blinks: Freya 0.5.3's `Input` blinks on its own. Display
+  contrast has no measured macOS curve; its maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
 ### Search
@@ -732,11 +737,13 @@ scale, on a rotated output, or in the NixOS machine check.
 - The theme's cursors and shake to locate directly on a display, at its
   scale, and on the hardware cursor plane.
 - Display filters were checked nested only, through a build whose screenshots
-  took the filtered frame: grayscale, Red/Green at full and half intensity,
-  Blue/Yellow, invert and a contrast of 2.5. While a filter is on, each frame
-  takes a second pass and no window goes straight to a plane; the cost on a
-  real GPU and on the hardware cursor was not measured. The matrices are the
-  pre-rebuild compositor's and were not compared with macOS.
+  took the filtered frame: grayscale, Red/Green, Color Tint, invert and a
+  contrast of 2, with invert and Red/Green turning each other off. While a
+  filter is on, each frame takes a second pass that redraws only the damage,
+  and no window goes straight to a plane; the cost on a real GPU, rotated
+  displays and the hardware cursor were not measured. The corrections are
+  AOSP's daltonizer, whose tritan shift AOSP itself calls arbitrary, and
+  were not compared with macOS.
 - Ctrl+Alt+Backspace and Ctrl+Alt+F1 to F12 while a panel holds the keyboard
   in Expansion.
 - Signals on the direct backend, and a second signal while stopping (by

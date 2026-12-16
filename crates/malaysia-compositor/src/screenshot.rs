@@ -15,7 +15,7 @@ use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::selection::data_device::set_data_device_selection;
 
 use crate::localize::tr;
-use crate::state::{Backend, Element, State};
+use crate::state::{Element, State};
 
 pub const PNG: &str = "image/png";
 pub const CROSSHAIR: CursorImageStatus = CursorImageStatus::Named(CursorIcon::Crosshair);
@@ -257,7 +257,6 @@ impl State {
             start: None,
             windows: false,
         });
-        self.show_cursor(&CROSSHAIR);
         self.needs_redraw = true;
     }
 
@@ -298,16 +297,9 @@ impl State {
         let Some(selection) = self.selection.take() else {
             return;
         };
-        self.show_cursor(&self.cursor_status.clone());
         self.needs_redraw = true;
         if let Some(area) = area.filter(|area| area.size.w >= 1.0 && area.size.h >= 1.0) {
             self.take_screenshot(selection.destination, Some(area));
-        }
-    }
-
-    fn show_cursor(&self, cursor: &CursorImageStatus) {
-        if let Backend::Winit(winit) = &self.backend {
-            winit.show_cursor(cursor);
         }
     }
 }

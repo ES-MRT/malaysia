@@ -202,8 +202,7 @@ const CARD: u64 = u64::MAX - 3;
 const COLUMN: u64 = u64::MAX - 4;
 
 pub(super) fn glass_shown() -> bool {
-    let resolved = resolved();
-    !(resolved.reduce_transparency || resolved.contrast)
+    !resolved().reduce_transparency
 }
 
 #[derive(Clone, Copy)]

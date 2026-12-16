@@ -10,7 +10,6 @@ use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Bind, Offscreen};
 use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
 use smithay::desktop::utils::OutputPresentationFeedback;
-use smithay::input::pointer::{CursorIcon, CursorImageStatus};
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
@@ -96,6 +95,7 @@ impl Winit {
         loop_signal: LoopSignal,
     ) -> Result<(Winit, Vec<Output>), Box<dyn Error>> {
         let (mut backend, event_loop) = winit::init::<GlesRenderer>()?;
+        backend.window().set_cursor_visible(false);
         let effects = Effects::new(backend.renderer(), loop_handle)?;
         let output = nested_output("winit", mode(backend.window_size()), display_handle);
         output.change_current_state(None, Some(Transform::Flipped180), None, None);
@@ -149,16 +149,6 @@ impl Winit {
 
     pub fn renderer_and_effects(&mut self) -> (&mut GlesRenderer, &Effects) {
         (self.backend.renderer(), &self.effects)
-    }
-
-    pub fn show_cursor(&self, cursor: &CursorImageStatus) {
-        let icon = match cursor {
-            CursorImageStatus::Named(icon) => *icon,
-            _ => CursorIcon::Default,
-        };
-        let window = self.backend.window();
-        window.set_cursor_visible(!matches!(cursor, CursorImageStatus::Hidden));
-        window.set_cursor(icon.into());
     }
 
     pub fn request_redraw(&self) {

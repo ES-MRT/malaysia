@@ -88,6 +88,7 @@ use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::Org
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
+use crate::cursor::Cursors;
 use crate::display_filter::DisplayFilter;
 use crate::displays::map_outputs;
 use crate::frames::Frames;
@@ -324,7 +325,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         frames,
         suppressed_keys: Vec::new(),
         cursor_status: CursorImageStatus::default_named(),
-        shake: Shake::new(accessibility.shake_to_locate),
+        cursors: Cursors::load(),
+        shake: Shake::new(
+            accessibility.shake_to_locate,
+            f64::from(accessibility.pointer_size),
+        ),
         dnd_icon: None,
         frame_elements: Vec::new(),
         closing: Vec::new(),

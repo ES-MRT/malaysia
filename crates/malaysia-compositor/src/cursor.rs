@@ -1,9 +1,21 @@
+use std::sync::Mutex;
+
 use smithay::backend::allocator::Fourcc;
-use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
-use smithay::input::pointer::CursorIcon;
-use smithay::utils::{Logical, Point, Size, Transform};
+use smithay::backend::renderer::element::Kind;
+use smithay::backend::renderer::element::memory::{
+    MemoryRenderBuffer, MemoryRenderBufferRenderElement,
+};
+use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
+use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
+use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
+use smithay::output::Output;
+use smithay::utils::{IsAlive, Logical, Point, Rectangle, Size, Transform};
+use smithay::wayland::compositor::with_states;
 use xcursor::CursorTheme;
 use xcursor::parser::{Image, parse_xcursor};
+
+use crate::state::Element;
 
 const DEFAULT_SIZE: u32 = 24;
 const FALLBACK_THEME: &str = "Adwaita";
@@ -12,6 +24,7 @@ pub struct Cursors {
     themes: Vec<CursorTheme>,
     size: u32,
     icons: Vec<(CursorIcon, Vec<Frame>)>,
+    fallback: SolidColorBuffer,
 }
 
 pub struct Frame {
@@ -42,10 +55,79 @@ impl Cursors {
             themes: names.iter().map(|name| CursorTheme::load(name)).collect(),
             size,
             icons: Vec::new(),
+            fallback: SolidColorBuffer::new(
+                (
+                    ctdesign::CURSOR_FALLBACK_SIZE,
+                    ctdesign::CURSOR_FALLBACK_SIZE,
+                ),
+                ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
+            ),
         }
     }
 
-    pub fn frame(&mut self, icon: CursorIcon, scale: f64) -> Option<(&Frame, f64)> {
+    pub fn push(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        output: &Output,
+        cursor: &CursorImageStatus,
+        pointer: Point<f64, Logical>,
+        boost: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let scale = output.current_scale().fractional_scale();
+        let icon = match cursor {
+            CursorImageStatus::Hidden => return,
+            CursorImageStatus::Surface(surface) if surface.alive() => {
+                let hotspot = with_states(surface, |states| {
+                    states
+                        .data_map
+                        .get::<Mutex<CursorImageAttributes>>()
+                        .unwrap()
+                        .lock()
+                        .unwrap()
+                        .hotspot
+                });
+                let location = (pointer - hotspot.to_f64().upscale(boost))
+                    .to_physical(scale)
+                    .to_i32_round();
+                frame.extend(render_elements_from_surface_tree::<_, Element>(
+                    renderer,
+                    surface,
+                    location,
+                    scale * boost,
+                    1.0,
+                    Kind::Cursor,
+                ));
+                return;
+            }
+            CursorImageStatus::Named(icon) => *icon,
+            CursorImageStatus::Surface(_) => CursorIcon::Default,
+        };
+        let Some((image, factor)) = self.frame(icon, scale * boost) else {
+            frame.push(Element::Solid(SolidColorRenderElement::from_buffer(
+                &self.fallback,
+                pointer.to_physical(scale).to_i32_round(),
+                scale,
+                1.0,
+                Kind::Cursor,
+            )));
+            return;
+        };
+        match MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            (pointer - image.hotspot(factor * boost)).to_physical(scale),
+            &image.buffer,
+            None,
+            Some(Rectangle::from_size(image.size(1.0).to_f64())),
+            Some(image.size(factor * boost)),
+            Kind::Cursor,
+        ) {
+            Ok(element) => frame.push(Element::Cursor(element)),
+            Err(error) => tracing::warn!(%error, "cursor image not uploaded"),
+        }
+    }
+
+    fn frame(&mut self, icon: CursorIcon, scale: f64) -> Option<(&Frame, f64)> {
         let target = f64::from(self.size) * scale;
         let index = match self.loaded(icon) {
             Some(index) => index,

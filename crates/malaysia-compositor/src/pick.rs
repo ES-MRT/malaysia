@@ -11,7 +11,6 @@ use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::{CommitCounter, draw_render_elements};
 use smithay::backend::renderer::{Bind, ExportMem, Frame, Offscreen, Renderer, Texture};
-use smithay::input::pointer::CursorImageStatus;
 use smithay::output::Output;
 use smithay::reexports::calloop::channel::Sender;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
@@ -19,7 +18,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
 use crate::effects::Effects;
 use crate::screenshot::Destination;
-use crate::state::{Backend, Element, State};
+use crate::state::{Element, State};
 
 const LOUPE_PIXELS: i32 = 15;
 const LOUPE_CELL: i32 = 8;
@@ -301,9 +300,6 @@ impl State {
         if let Some(earlier) = self.pick.replace(pick) {
             let _ = earlier.reply.send(None);
         }
-        if let Backend::Winit(winit) = &self.backend {
-            winit.show_cursor(&CursorImageStatus::Hidden);
-        }
         self.needs_redraw = true;
     }
 
@@ -320,9 +316,6 @@ impl State {
             false => None,
         };
         let _ = pick.reply.send(color);
-        if let Backend::Winit(winit) = &self.backend {
-            winit.show_cursor(&self.cursor_status);
-        }
         self.needs_redraw = true;
     }
 }

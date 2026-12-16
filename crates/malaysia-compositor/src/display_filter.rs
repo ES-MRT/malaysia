@@ -1,9 +1,7 @@
-use std::convert::Infallible;
-
+use ctdesign::Rgba;
 use malaysia_config::{Accessibility, ColorFilter};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::{Error as DamageError, OutputDamageTracker};
-use smithay::backend::renderer::element::texture::{TextureRenderBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::{self, Id, Kind, RenderElement, RenderElementStates};
 use smithay::backend::renderer::gles::{
     GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
@@ -11,9 +9,9 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::backend::renderer::utils::{CommitCounter, DamageSet};
 use smithay::backend::renderer::{Bind, Offscreen, Texture};
-use smithay::output::Output;
+use smithay::output::{Output, WeakOutput};
 use smithay::utils::user_data::UserDataMap;
-use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
+use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
 use crate::state::{Element, State};
 
@@ -23,24 +21,21 @@ const IDENTITY: Matrix = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 
-const PROTANOPIA: Matrix = [
-    [0.152286, 1.052583, -0.204868],
-    [0.114503, 0.786281, 0.099216],
-    [-0.003882, -0.048116, 1.051998],
+const PROTAN_CORRECTION: Matrix = [
+    [0.622774, 0.377226, 0.0],
+    [0.264275, 0.735725, 0.0],
+    [0.216821, -0.216821, 1.0],
 ];
-const DEUTERANOPIA: Matrix = [
-    [0.367322, 0.860646, -0.227968],
-    [0.280085, 0.672501, 0.047413],
-    [-0.011820, 0.042940, 0.968881],
+const DEUTAN_CORRECTION: Matrix = [
+    [0.288299, 0.711701, 0.0],
+    [0.052709, 0.947291, 0.0],
+    [-0.257912, 0.257912, 1.0],
 ];
-const TRITANOPIA: Matrix = [
-    [1.255528, -0.076749, -0.178779],
-    [-0.078411, 0.930809, 0.147602],
-    [0.004733, 0.691367, 0.303900],
+const TRITAN_CORRECTION: Matrix = [
+    [1.0, -0.805712, 0.805712],
+    [0.0, 0.378838, 0.621162],
+    [0.0, 0.104823, 0.895177],
 ];
-
-const SHIFT_RED_GREEN: Matrix = [[0.0, 0.0, 0.0], [0.7, 1.0, 0.0], [0.7, 0.0, 1.0]];
-const SHIFT_BLUE_YELLOW: Matrix = [[1.0, 0.0, 0.7], [0.0, 1.0, 0.7], [0.0, 0.0, 0.0]];
 
 const UNFILTERED: Filter = Filter {
     matrix: IDENTITY,
@@ -59,10 +54,7 @@ impl Filter {
     fn chosen(settings: &Accessibility) -> Option<Filter> {
         let filter = Filter {
             matrix: match settings.color_filters {
-                true => mix(
-                    matrix_of(settings.color_filter),
-                    settings.color_filter_intensity,
-                ),
+                true => mix(matrix_of(settings), settings.color_filter_intensity),
                 false => IDENTITY,
             },
             inverted: settings.invert_colors,
@@ -72,22 +64,18 @@ impl Filter {
     }
 }
 
-fn matrix_of(filter: ColorFilter) -> Matrix {
-    match filter {
+fn matrix_of(settings: &Accessibility) -> Matrix {
+    match settings.color_filter {
         ColorFilter::Grayscale => [LUMA; 3],
-        ColorFilter::RedGreen => daltonize(PROTANOPIA, SHIFT_RED_GREEN),
-        ColorFilter::GreenRed => daltonize(DEUTERANOPIA, SHIFT_RED_GREEN),
-        ColorFilter::BlueYellow => daltonize(TRITANOPIA, SHIFT_BLUE_YELLOW),
+        ColorFilter::RedGreen => PROTAN_CORRECTION,
+        ColorFilter::GreenRed => DEUTAN_CORRECTION,
+        ColorFilter::BlueYellow => TRITAN_CORRECTION,
+        ColorFilter::ColorTint => {
+            let [r, g, b] = settings.color_tint;
+            let tint = Rgba { r, g, b, a: 1.0 }.to_linear();
+            [[tint.r, 0.0, 0.0], [0.0, tint.g, 0.0], [0.0, 0.0, tint.b]]
+        }
     }
-}
-
-fn daltonize(simulation: Matrix, shift: Matrix) -> Matrix {
-    std::array::from_fn(|row| {
-        std::array::from_fn(|column| {
-            let lost = |k: usize| IDENTITY[k][column] - simulation[k][column];
-            IDENTITY[row][column] + (0..3).map(|k| shift[row][k] * lost(k)).sum::<f32>()
-        })
-    })
 }
 
 fn mix(matrix: Matrix, amount: f32) -> Matrix {
@@ -112,11 +100,12 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
 }
 
 struct Target {
-    output: Output,
+    output: WeakOutput,
     texture: GlesTexture,
-    buffer: TextureRenderBuffer<GlesTexture>,
     damage: OutputDamageTracker,
     scale: f64,
+    id: Id,
+    commit: CommitCounter,
 }
 
 impl Target {
@@ -126,20 +115,13 @@ impl Target {
         size: Size<i32, Physical>,
         scale: f64,
     ) -> Result<Target, GlesError> {
-        let texture: GlesTexture =
-            renderer.create_buffer(Fourcc::Abgr8888, Size::from((size.w, size.h)))?;
         Ok(Target {
-            output: output.clone(),
-            buffer: TextureRenderBuffer::from_texture(
-                renderer,
-                texture.clone(),
-                1,
-                Transform::Normal,
-                None,
-            ),
-            texture,
+            output: output.downgrade(),
+            texture: renderer.create_buffer(Fourcc::Abgr8888, Size::from((size.w, size.h)))?,
             damage: OutputDamageTracker::new(size, scale, Transform::Normal),
             scale,
+            id: Id::new(),
+            commit: CommitCounter::default(),
         })
     }
 
@@ -151,7 +133,7 @@ impl Target {
         &mut self,
         renderer: &mut GlesRenderer,
         elements: &[Element],
-    ) -> Result<RenderElementStates, DamageError<GlesError>> {
+    ) -> Result<(RenderElementStates, DamageSet<i32, Physical>), DamageError<GlesError>> {
         let mut framebuffer = renderer
             .bind(&mut self.texture)
             .map_err(DamageError::Rendering)?;
@@ -162,19 +144,11 @@ impl Target {
             elements,
             ctdesign::DESKTOP_BACKGROUND.premultiplied(),
         )?;
-        let damage: Vec<Rectangle<i32, Buffer>> = drawn
-            .damage
-            .into_iter()
-            .flatten()
-            .map(|damage| {
-                Rectangle::new(
-                    (damage.loc.x, damage.loc.y).into(),
-                    (damage.size.w, damage.size.h).into(),
-                )
-            })
-            .collect();
-        let Ok(()) = self.buffer.render().draw(|_| Ok::<_, Infallible>(damage));
-        Ok(drawn.states)
+        let damage: DamageSet<_, _> = drawn.damage.into_iter().flatten().copied().collect();
+        if !damage.is_empty() {
+            self.commit.increment();
+        }
+        Ok((drawn.states, damage))
     }
 }
 
@@ -199,10 +173,16 @@ impl DisplayFilter {
         elements: &[Element],
     ) -> Option<(Element, RenderElementStates)> {
         let filter = self.filter?;
-        let size = output.current_mode()?.size;
+        let size = output
+            .current_transform()
+            .transform_size(output.current_mode()?.size);
         let scale = output.current_scale().fractional_scale();
-        self.targets
-            .retain(|target| target.output != *output || target.fits(size, scale));
+        self.targets.retain(|target| {
+            target
+                .output
+                .upgrade()
+                .is_some_and(|kept| kept != *output || target.fits(size, scale))
+        });
         if !self.targets.iter().any(|target| target.output == *output) {
             let target = Target::new(renderer, output, size, scale)
                 .inspect_err(|error| tracing::warn!(%error, "the display filter is off"))
@@ -213,21 +193,14 @@ impl DisplayFilter {
             .targets
             .iter_mut()
             .find(|target| target.output == *output)?;
-        let states = target
+        let (states, drawn) = target
             .draw(renderer, elements)
             .inspect_err(|error| tracing::warn!(%error, "the display filter is off"))
             .ok()?;
-        let area = size.to_f64().to_logical(scale).to_i32_round();
-        let element = TextureRenderElement::from_texture_render_buffer(
-            Point::default(),
-            &target.buffer,
-            None,
-            None,
-            Some(area),
-            Kind::Unspecified,
-        );
         let filtered = Filtered {
-            element,
+            id: target.id.clone(),
+            commit: target.commit,
+            drawn,
             texture: target.texture.clone(),
             program: program.clone(),
             filter,
@@ -248,7 +221,9 @@ impl State {
 }
 
 pub struct Filtered {
-    element: TextureRenderElement<GlesTexture>,
+    id: Id,
+    commit: CommitCounter,
+    drawn: DamageSet<i32, Physical>,
     texture: GlesTexture,
     program: GlesTexProgram,
     filter: Filter,
@@ -256,19 +231,20 @@ pub struct Filtered {
 
 impl element::Element for Filtered {
     fn id(&self) -> &Id {
-        self.element.id()
+        &self.id
     }
 
     fn current_commit(&self) -> CommitCounter {
-        self.element.current_commit()
+        self.commit
     }
 
     fn src(&self) -> Rectangle<f64, Buffer> {
-        self.element.src()
+        Rectangle::from_size(self.texture.size().to_f64())
     }
 
-    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        self.element.geometry(scale)
+    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        let size = self.texture.size();
+        Rectangle::from_size(Size::from((size.w, size.h)))
     }
 
     fn damage_since(
@@ -276,11 +252,15 @@ impl element::Element for Filtered {
         scale: Scale<f64>,
         commit: Option<CommitCounter>,
     ) -> DamageSet<i32, Physical> {
-        self.element.damage_since(scale, commit)
+        match self.commit.distance(commit) {
+            Some(0) => DamageSet::default(),
+            Some(1) => DamageSet::from_slice(&self.drawn),
+            _ => DamageSet::from_slice(&[self.geometry(scale)]),
+        }
     }
 
     fn kind(&self) -> Kind {
-        self.element.kind()
+        Kind::Unspecified
     }
 }
 
@@ -319,9 +299,19 @@ impl RenderElement<GlesRenderer> for Filtered {
 mod tests {
     use super::*;
 
-    fn shown(filter: Filter, rgb: [f32; 3]) -> [f32; 3] {
-        filter.matrix.map(|row| {
-            let channel = (row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]).clamp(0.0, 1.0);
+    fn encoded([r, g, b]: [f32; 3]) -> [f32; 3] {
+        let encoded = Rgba::from_linear(Rgba { r, g, b, a: 1.0 });
+        [encoded.r, encoded.g, encoded.b]
+    }
+
+    fn shown(filter: Filter, [r, g, b]: [f32; 3]) -> [f32; 3] {
+        let linear = Rgba { r, g, b, a: 1.0 }.to_linear();
+        encoded(
+            filter.matrix.map(|row| {
+                (row[0] * linear.r + row[1] * linear.g + row[2] * linear.b).clamp(0.0, 1.0)
+            }),
+        )
+        .map(|channel| {
             let channel = if filter.inverted {
                 1.0 - channel
             } else {
@@ -351,18 +341,22 @@ mod tests {
     }
 
     #[test]
-    fn every_colour_filter_keeps_greys_and_changes_red_and_grayscale_turns_red_into_its_luma() {
-        for color_filter in ColorFilter::ALL {
+    fn every_colour_blindness_filter_keeps_greys_and_changes_orange_and_grayscale_turns_red_into_its_luma()
+     {
+        for color_filter in ColorFilter::ALL
+            .into_iter()
+            .filter(|filter| *filter != ColorFilter::ColorTint)
+        {
             let filter = filtered(color_filter, 1.0);
             assert!(close(shown(filter, [0.5; 3]), [0.5; 3]), "{color_filter:?}");
             assert!(
-                !close(shown(filter, [1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]),
+                !close(shown(filter, [1.0, 0.5, 0.0]), [1.0, 0.5, 0.0]),
                 "{color_filter:?}"
             );
         }
         assert!(close(
             shown(filtered(ColorFilter::Grayscale, 1.0), [1.0, 0.0, 0.0]),
-            [LUMA[0]; 3]
+            encoded([LUMA[0]; 3])
         ));
     }
 
@@ -370,7 +364,23 @@ mod tests {
     fn intensity_blends_the_filter_with_the_original_colour() {
         let half = filtered(ColorFilter::Grayscale, 0.5);
         let red = 0.5 * LUMA[0];
-        assert!(close(shown(half, [1.0, 0.0, 0.0]), [0.5 + red, red, red]));
+        assert!(close(
+            shown(half, [1.0, 0.0, 0.0]),
+            encoded([0.5 + red, red, red])
+        ));
+    }
+
+    #[test]
+    fn colour_tint_turns_white_into_the_tint_and_keeps_black() {
+        let filter = Filter::chosen(&Accessibility {
+            color_filters: true,
+            color_filter: ColorFilter::ColorTint,
+            color_tint: [1.0, 0.5, 0.0],
+            ..Accessibility::default()
+        })
+        .unwrap();
+        assert!(close(shown(filter, [1.0; 3]), [1.0, 0.5, 0.0]));
+        assert!(close(shown(filter, [0.0; 3]), [0.0; 3]));
     }
 
     #[test]

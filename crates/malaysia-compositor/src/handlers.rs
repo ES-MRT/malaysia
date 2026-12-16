@@ -60,7 +60,7 @@ use crate::effects::DESTROYED_POPUP_FADE;
 use crate::protocols::window_style;
 use crate::screenshot::{PNG, Picture, send_png};
 use crate::spring::REDUCED_MOTION;
-use crate::state::{Backend, ClientState, DndIcon, State};
+use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{attached, main_window, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
@@ -614,11 +614,6 @@ impl SeatHandler for State {
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
-        if let Backend::Winit(winit) = &self.backend
-            && self.pick.is_none()
-        {
-            winit.show_cursor(&image);
-        }
         self.cursor_status = image;
         self.needs_redraw = true;
     }
