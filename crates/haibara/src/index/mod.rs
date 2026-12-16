@@ -46,6 +46,7 @@ const BATCH_FILES: usize = 32;
 const BATCH_BYTES: u64 = 32 << 20;
 const EXTRACTOR_STARTS: u8 = 3;
 const HIDDEN_BYTES: u64 = 64 << 10;
+const CACHEDIR_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 const OPENED: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -288,7 +289,20 @@ fn hidden_names(dir: &Path) -> String {
     names
 }
 
+fn is_cache_dir(dir: &Path) -> bool {
+    let mut signature = [0; CACHEDIR_SIGNATURE.len()];
+    fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(dir.join("CACHEDIR.TAG"))
+        .and_then(|mut file| file.read_exact(&mut signature))
+        .is_ok_and(|()| signature == CACHEDIR_SIGNATURE)
+}
+
 fn list(dir: &Path, device: u64, excluded: &[PathBuf]) -> io::Result<Vec<Child>> {
+    if is_cache_dir(dir) {
+        return Ok(Vec::new());
+    }
     let hidden = hidden_names(dir);
     let hidden: HashSet<&str> = hidden
         .lines()
@@ -1661,6 +1675,19 @@ mod tests {
             !hits(&index, &text("readme")).1,
             "no scope: not everything is indexed"
         );
+    }
+
+    #[test]
+    fn a_folder_tagged_as_a_cache_is_named_but_its_contents_are_left_out() {
+        let scratch = Scratch::new("cachedir");
+        let root = scratch.0.join("root");
+        fs::create_dir_all(root.join("target")).unwrap();
+        fs::write(root.join("target/CACHEDIR.TAG"), CACHEDIR_SIGNATURE).unwrap();
+        fs::write(root.join("target/output.o"), "object").unwrap();
+        let index = index(&scratch.0.join("cache"));
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert_eq!(names(&index, text("")), ["target"]);
     }
 
     #[test]
