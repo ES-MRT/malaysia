@@ -68,6 +68,7 @@
               libheif
               libinput
               libva
+              pam
               seatd
               udev
               wayland
@@ -118,6 +119,7 @@
               configPackages = [ malaysia ];
             };
             security.polkit.enable = true;
+            security.pam.services.malaysia-lock = { };
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];
             fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];
@@ -539,6 +541,7 @@
                 isNormalUser = true;
                 uid = 1000;
                 linger = true;
+                password = "alice-lock-test";
               };
               services.displayManager = {
                 gdm.enable = true;
@@ -566,10 +569,29 @@
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.screenshot("session")
                   machine.fail("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-session'")
+                  session = machine.succeed("loginctl list-sessions --no-legend | awk '$3 == \"alice\" && $4 == \"seat0\" {print $1; exit}'").strip()
+                  locked_hint = f"loginctl show-session -p LockedHint --value {session} | grep -qx "
+                  machine.succeed("systemd-inhibit --list --no-legend | grep -q 'Malaysia.*sleep.*delay'")
+                  machine.succeed(f"loginctl lock-session {session}")
+                  machine.wait_until_succeeds("grep -q 'session locked' /run/user/1000/malaysia/session.log", timeout=120)
+                  machine.wait_until_succeeds(locked_hint + "yes", timeout=60)
+                  machine.sleep(5)
+                  machine.screenshot("locked")
+                  machine.send_chars("not-the-password\n")
+                  machine.sleep(10)
+                  machine.fail("grep -q 'session unlocked' /run/user/1000/malaysia/session.log")
+                  machine.send_chars("alice-lock-test\n")
+                  machine.wait_until_succeeds("grep -q 'session unlocked' /run/user/1000/malaysia/session.log", timeout=60)
+                  machine.wait_until_succeeds(locked_hint + "no", timeout=60)
+                  machine.succeed(f"loginctl lock-session {session}")
+                  machine.wait_until_succeeds("[ $(grep -c 'session locked' /run/user/1000/malaysia/session.log) -ge 2 ]", timeout=120)
+                  machine.succeed(f"loginctl unlock-session {session}")
+                  machine.wait_until_succeeds("[ $(grep -c 'session unlocked' /run/user/1000/malaysia/session.log) -ge 2 ]", timeout=60)
+                  machine.wait_until_succeeds(locked_hint + "no", timeout=60)
                   machine.succeed(user % "kill --signal=SIGABRT --kill-whom=main malaysia-shell@dock.service")
                   machine.wait_until_succeeds(user % "show -p NRestarts --value malaysia-shell@dock.service | grep -qx 1", timeout=60)
                   machine.wait_until_succeeds(user % "is-active malaysia-shell@dock.service", timeout=60)
-                  machine.succeed("loginctl terminate-session $(loginctl list-sessions --no-legend | awk '$3 == \"alice\" && $4 == \"seat0\" {print $1; exit}')")
+                  machine.succeed(f"loginctl terminate-session {session}")
                   machine.wait_until_fails("pgrep -u alice -x malaysia-composi", timeout=120)
                   machine.wait_until_fails(user % "is-active malaysia-session.target", timeout=120)
                   machine.wait_until_fails(user % "show-environment | grep -q '^WAYLAND_DISPLAY='", timeout=60)

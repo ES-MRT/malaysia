@@ -160,6 +160,7 @@ impl State {
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
         match event {
             InputEvent::Keyboard { event, .. } => {
+                self.keep_lock_focus();
                 let serial = SERIAL_COUNTER.next_serial();
                 let keycode = event.key_code();
                 let pressed = event.state() == KeyState::Pressed;
@@ -211,6 +212,13 @@ impl State {
                                                 | KeyAction::SwitchVt(_)
                                                 | KeyAction::Screenshot { .. }
                                                 | KeyAction::SelectScreenshot { .. }
+                                        )
+                                })
+                                .filter(|action| {
+                                    !state.lock.locked()
+                                        || matches!(
+                                            action,
+                                            KeyAction::Quit | KeyAction::SwitchVt(_)
                                         )
                                 })
                                 .filter(|action| {
@@ -356,7 +364,11 @@ impl State {
                 let serial = SERIAL_COUNTER.next_serial();
                 let state = event.state();
                 let expansion_open = self.expansion.open;
-                if state == ButtonState::Pressed && !expansion_open && !pointer.is_grabbed() {
+                if state == ButtonState::Pressed
+                    && !expansion_open
+                    && !pointer.is_grabbed()
+                    && !self.lock.locked()
+                {
                     self.move_pointer(pointer.current_location(), event.time());
                     match self.shell_under(pointer.current_location()) {
                         Some((layer, ..))
@@ -455,8 +467,10 @@ impl State {
             }
             InputEvent::GestureSwipeBegin { event, .. } => {
                 self.end_swipe(true, event.time());
-                self.swipe = (event.fingers() == SWIPE_FINGERS && !self.edit_space.editing)
-                    .then(Swipe::default);
+                self.swipe = (event.fingers() == SWIPE_FINGERS
+                    && !self.edit_space.editing
+                    && !self.lock.locked())
+                .then(Swipe::default);
             }
             InputEvent::GestureSwipeUpdate { event, .. } => {
                 let delta = (&event as &dyn Any)
@@ -683,6 +697,9 @@ impl State {
         &self,
         location: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        if self.lock.locked() {
+            return self.lock_surface_under();
+        }
         if let Some((_, surface, at)) = self.shell_under(location) {
             return Some((surface, at));
         }

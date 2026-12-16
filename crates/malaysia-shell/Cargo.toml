@@ -11,6 +11,7 @@ ctappearance.workspace = true
 ctdesign.workspace = true
 cursetools.workspace = true
 freya-core = "=0.5.3"
+freya-engine = "=0.5.3"
 futures-channel = "0.3"
 futures-util = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
@@ -25,6 +26,7 @@ simple = { workspace = true, features = ["thumbnailing"] }
 sctk = { package = "smithay-client-toolkit", version = "0.20", default-features = false }
 torin = "=0.5.3"
 wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 zbus.workspace = true
+zeroize = "1"

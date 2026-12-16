@@ -8,7 +8,7 @@ use malaysia_config::MenuBar;
 
 use crate::localize::tr;
 
-pub(super) fn use_clock() -> State<Option<(u32, u32)>> {
+pub(crate) fn use_clock() -> State<Option<(u32, u32)>> {
     let clock = use_state(ctappearance::local_clock);
     use_hook(|| tick(Timers::get(), clock));
     clock
@@ -55,7 +55,7 @@ pub(super) fn label(clock: Option<(u32, u32)>, shows: &MenuBar) -> String {
     )
 }
 
-fn time(hour: u32, minute: u32, full_day: bool) -> String {
+pub(crate) fn time(hour: u32, minute: u32, full_day: bool) -> String {
     let hour = if full_day { hour } else { (hour + 11) % 12 + 1 };
     format!("{hour}:{minute:02}")
 }

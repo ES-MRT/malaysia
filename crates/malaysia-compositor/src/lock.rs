@@ -1,0 +1,241 @@
+use std::ffi::OsString;
+use std::process::{Child, Command};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use smithay::backend::input::InputTime;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1;
+use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{DisplayHandle, Resource};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::wayland::compositor::with_states;
+use smithay::wayland::fractional_scale::with_fractional_scale;
+use smithay::wayland::session_lock::{
+    LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
+};
+
+use crate::logind::{Logind, Request};
+use crate::protocols::sibling::INSTALL_DIR;
+use crate::state::State;
+
+const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
+
+enum Phase {
+    Unlocked,
+    Locking(SessionLocker),
+    Locked,
+}
+
+pub struct Lock {
+    manager: SessionLockManagerState,
+    socket: OsString,
+    phase: Phase,
+    owner: Option<ExtSessionLockV1>,
+    surface: Option<LockSurface>,
+    client: Option<Child>,
+    pub logind: Option<Logind>,
+    before_sleep: Vec<mpsc::Sender<()>>,
+}
+
+impl Lock {
+    pub fn new(display: &DisplayHandle, socket: OsString) -> Lock {
+        Lock {
+            manager: SessionLockManagerState::new::<State, _>(display, |_| true),
+            socket,
+            phase: Phase::Unlocked,
+            owner: None,
+            surface: None,
+            client: None,
+            logind: None,
+            before_sleep: Vec::new(),
+        }
+    }
+
+    pub fn locked(&self) -> bool {
+        !matches!(self.phase, Phase::Unlocked)
+    }
+
+    pub fn surface(&self) -> Option<&WlSurface> {
+        self.surface
+            .as_ref()
+            .filter(|surface| surface.alive())
+            .map(LockSurface::wl_surface)
+    }
+
+    fn owned(&self) -> bool {
+        self.owner.as_ref().is_some_and(Resource::is_alive)
+    }
+
+    fn start_client(&mut self) {
+        if self
+            .client
+            .as_mut()
+            .is_some_and(|client| client.try_wait().is_ok_and(|ended| ended.is_none()))
+        {
+            return;
+        }
+        let Some(dir) = INSTALL_DIR.as_deref() else {
+            return;
+        };
+        self.client = Command::new(dir.join("malaysia-shell"))
+            .arg("lock")
+            .env("WAYLAND_DISPLAY", &self.socket)
+            .env_remove("DISPLAY")
+            .spawn()
+            .inspect_err(|error| tracing::error!(%error, "the lock screen did not start"))
+            .ok();
+    }
+}
+
+impl State {
+    pub fn lock_session(&mut self) {
+        if !self.lock.owned() {
+            self.lock.start_client();
+        }
+    }
+
+    pub fn unlock_session(&mut self) {
+        match &self.lock.phase {
+            Phase::Unlocked => {}
+            Phase::Locking(_) => self.unlock(),
+            Phase::Locked => match self.lock.owner.clone().filter(Resource::is_alive) {
+                Some(owner) => owner.finished(),
+                None => self.unlock(),
+            },
+        }
+    }
+
+    pub fn take_logind_request(&mut self, request: Request) {
+        match request {
+            Request::Lock => self.lock_session(),
+            Request::Unlock => self.unlock_session(),
+            Request::Sleep(locked) if matches!(self.lock.phase, Phase::Locked) => {
+                _ = locked.send(())
+            }
+            Request::Sleep(locked) => {
+                self.lock.before_sleep.push(locked);
+                self.lock_session();
+            }
+        }
+    }
+
+    pub fn confirm_lock(&mut self) {
+        if let Phase::Locking(_) = self.lock.phase
+            && let Phase::Locking(locker) = std::mem::replace(&mut self.lock.phase, Phase::Locked)
+        {
+            locker.lock();
+            tracing::info!("session locked");
+            for locked in self.lock.before_sleep.drain(..) {
+                _ = locked.send(());
+            }
+            if let Some(logind) = &self.lock.logind {
+                logind.set_locked_hint(true);
+            }
+        }
+    }
+
+    pub fn lock_surface_under(&self) -> Option<(WlSurface, Point<f64, Logical>)> {
+        self.lock
+            .surface()
+            .map(|surface| (surface.clone(), Point::default()))
+    }
+
+    pub fn keep_lock_focus(&mut self) {
+        let Some(surface) = self.lock.surface().cloned() else {
+            return;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.current_focus().as_ref() != Some(&surface) {
+            keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn watch_lock_client(&mut self) {
+        let watched = self.loop_handle.insert_source(
+            Timer::from_duration(LOCK_CLIENT_CHECK),
+            |_, _, state| {
+                if !state.lock.locked() {
+                    return TimeoutAction::Drop;
+                }
+                if !state.lock.owned() {
+                    state.lock.start_client();
+                }
+                TimeoutAction::ToDuration(LOCK_CLIENT_CHECK)
+            },
+        );
+        if let Err(error) = watched {
+            tracing::warn!(%error, "a lock screen that dies is not restarted");
+        }
+    }
+
+    fn fit_lock_surface(&self, surface: &LockSurface) {
+        let Some(size) = self.output_geometry().map(|geometry| geometry.size) else {
+            return;
+        };
+        surface
+            .with_pending_state(|state| state.size = Some((size.w as u32, size.h as u32).into()));
+        surface.send_configure();
+        self.output.enter(surface.wl_surface());
+        let scale = self.output.current_scale().fractional_scale();
+        with_states(surface.wl_surface(), |states| {
+            with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale))
+        });
+    }
+}
+
+impl SessionLockHandler for State {
+    fn lock_state(&mut self) -> &mut SessionLockManagerState {
+        &mut self.lock.manager
+    }
+
+    fn lock(&mut self, confirmation: SessionLocker) {
+        if self.lock.owned() {
+            tracing::warn!("a second lock is refused while the session is locked");
+            return;
+        }
+        self.lock.owner = Some(confirmation.ext_session_lock().clone());
+        self.lock.surface = None;
+        if self.lock.locked() {
+            confirmation.lock();
+            tracing::info!("session locked again by a new lock screen");
+            return;
+        }
+        self.lock.phase = Phase::Locking(confirmation);
+        self.end_swipe(true, InputTime::now());
+        let pointer = self.seat.get_pointer().unwrap();
+        self.move_pointer(pointer.current_location(), InputTime::now());
+        self.watch_lock_client();
+        self.needs_redraw = true;
+    }
+
+    fn unlock(&mut self) {
+        tracing::info!("session unlocked");
+        self.lock.phase = Phase::Unlocked;
+        if let Some(logind) = &self.lock.logind {
+            logind.set_locked_hint(false);
+        }
+        self.lock.owner = None;
+        self.lock.surface = None;
+        match self.top_window() {
+            Some(window) => self.focus_window(&window, SERIAL_COUNTER.next_serial()),
+            None => self.clear_focus(SERIAL_COUNTER.next_serial()),
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        self.move_pointer(pointer.current_location(), InputTime::now());
+        self.needs_redraw = true;
+    }
+
+    fn new_surface(&mut self, surface: LockSurface, _output: WlOutput) {
+        if self.lock.owner.as_ref() != Some(surface.ext_session_lock()) {
+            return;
+        }
+        self.fit_lock_surface(&surface);
+        self.lock.surface = Some(surface);
+        self.keep_lock_focus();
+        let pointer = self.seat.get_pointer().unwrap();
+        self.move_pointer(pointer.current_location(), InputTime::now());
+        self.needs_redraw = true;
+    }
+}

@@ -7,6 +7,8 @@ mod frames;
 mod handlers;
 mod input;
 mod layers;
+mod lock;
+mod logind;
 mod localize {
     ctappearance::localize!();
 }
@@ -69,6 +71,7 @@ use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::frames::Frames;
 use crate::layers::BarReveal;
+use crate::lock::Lock;
 use crate::protocols::appmenu::AppmenuManager;
 use crate::protocols::arrange::Arrange;
 use crate::protocols::effects::EffectsManager;
@@ -209,6 +212,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &output,
         matches!(&backend, Backend::Drm(drm) if drm.variable_refresh()),
     );
+    let lock = Lock::new(&display_handle, socket_name);
     let mut state = State {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
@@ -271,8 +275,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bar_reveal: BarReveal::default(),
         edit_space: Default::default(),
         pick: None,
+        lock,
         shell_calls: shell_call::spawn(),
     };
+    if let Backend::Drm(_) = state.backend {
+        state.lock.logind = logind::watch(&state.loop_handle)
+            .inspect_err(
+                |error| tracing::warn!(%error, "logind's lock, unlock and sleep are not followed"),
+            )
+            .ok();
+    }
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");
     }

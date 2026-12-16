@@ -12,9 +12,9 @@ const FIRST_USER_ID: u32 = 1000;
 const LAST_USER_ID: u32 = 60000;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Account {
-    pub(super) login: String,
-    pub(super) name: String,
+pub(crate) struct Account {
+    pub(crate) login: String,
+    pub(crate) name: String,
 }
 
 pub(super) fn accounts(passwd: &str) -> Vec<Account> {
@@ -37,7 +37,7 @@ pub(super) fn accounts(passwd: &str) -> Vec<Account> {
         .collect()
 }
 
-pub(super) fn own() -> Account {
+pub(crate) fn own() -> Account {
     let login = std::env::var("USER").unwrap_or_default();
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
     accounts(&passwd)

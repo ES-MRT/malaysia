@@ -1,0 +1,131 @@
+use std::sync::mpsc;
+use std::time::Duration;
+
+use smithay::reexports::calloop::LoopHandle;
+use smithay::reexports::calloop::channel::{self, Event};
+use zbus::blocking::{Connection, MessageIterator};
+use zbus::message::Type;
+use zbus::zvariant::{OwnedFd, OwnedObjectPath};
+use zbus::{MatchRule, Message};
+
+use crate::state::State;
+
+const LOGIND: &str = "org.freedesktop.login1";
+const MANAGER_PATH: &str = "/org/freedesktop/login1";
+const MANAGER: &str = "org.freedesktop.login1.Manager";
+const SESSION: &str = "org.freedesktop.login1.Session";
+const LOCK_BEFORE_SLEEP: Duration = Duration::from_secs(4);
+
+pub enum Request {
+    Lock,
+    Unlock,
+    Sleep(mpsc::Sender<()>),
+}
+
+pub struct Logind {
+    connection: Connection,
+    session: OwnedObjectPath,
+}
+
+impl Logind {
+    pub fn set_locked_hint(&self, locked: bool) {
+        let sent = Message::method_call(self.session.as_ref(), "SetLockedHint")
+            .and_then(|message| message.destination(LOGIND))
+            .and_then(|message| message.interface(SESSION))
+            .and_then(|message| {
+                message
+                    .with_flags(zbus::message::Flags::NoReplyExpected)?
+                    .build(&(locked,))
+            })
+            .and_then(|message| self.connection.send(&message));
+        if let Err(error) = sent {
+            tracing::warn!(%error, "logind did not take the locked hint");
+        }
+    }
+}
+
+pub fn watch(handle: &LoopHandle<'static, State>) -> zbus::Result<Logind> {
+    let connection = Connection::system()?;
+    let session: OwnedObjectPath = connection
+        .call_method(
+            Some(LOGIND),
+            MANAGER_PATH,
+            Some(MANAGER),
+            "GetSession",
+            &("auto",),
+        )?
+        .body()
+        .deserialize()?;
+    let signals = MessageIterator::for_match_rule(
+        MatchRule::builder()
+            .msg_type(Type::Signal)
+            .sender(LOGIND)?
+            .build(),
+        &connection,
+        None,
+    )?;
+    let (requests, received) = channel::channel();
+    handle
+        .insert_source(received, |event, _, state| {
+            if let Event::Msg(request) = event {
+                state.take_logind_request(request);
+            }
+        })
+        .map_err(|error| zbus::Error::Failure(error.to_string()))?;
+    let watched = Logind {
+        connection: connection.clone(),
+        session: session.clone(),
+    };
+    std::thread::spawn(move || {
+        if let Err(error) = forward(&connection, &session, signals, &requests) {
+            tracing::warn!(%error, "logind's lock and sleep signals are no longer followed");
+        }
+    });
+    Ok(watched)
+}
+
+fn forward(
+    connection: &Connection,
+    session: &OwnedObjectPath,
+    signals: MessageIterator,
+    requests: &channel::Sender<Request>,
+) -> zbus::Result<()> {
+    let inhibit = || -> zbus::Result<OwnedFd> {
+        connection
+            .call_method(
+                Some(LOGIND),
+                MANAGER_PATH,
+                Some(MANAGER),
+                "Inhibit",
+                &(
+                    "sleep",
+                    "Malaysia",
+                    "Lock the screen before sleeping",
+                    "delay",
+                ),
+            )?
+            .body()
+            .deserialize()
+    };
+    let mut inhibitor = Some(inhibit()?);
+    for signal in signals {
+        let signal = signal?;
+        let header = signal.header();
+        let on_session = header.path().is_some_and(|path| *path == session.as_ref());
+        match header.member().map(|member| member.as_str()) {
+            Some("Lock") if on_session => _ = requests.send(Request::Lock),
+            Some("Unlock") if on_session => _ = requests.send(Request::Unlock),
+            Some("PrepareForSleep") if signal.body().deserialize::<bool>()? => {
+                let (locked, waited) = mpsc::channel();
+                _ = requests.send(Request::Sleep(locked));
+                if waited.recv_timeout(LOCK_BEFORE_SLEEP).is_err() {
+                    tracing::warn!("sleeping before the session locked");
+                }
+                inhibitor = None;
+            }
+            Some("PrepareForSleep") if inhibitor.is_none() => inhibitor = Some(inhibit()?),
+            _ => {}
+        }
+    }
+    Ok(())
+}

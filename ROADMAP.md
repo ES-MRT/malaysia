@@ -33,7 +33,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    3. Glass containers that merge, about 9 points apart, once BarrierKit
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
-3. `bk` components: the lock screen and the screen capture portal.
+3. `bk` components: the screen capture portal.
 4. Hotplug and several displays.
 5. Laptop needs: display power, idle, and a Trackpad pane in Settings for
    `trackpad.domain`.
@@ -73,6 +73,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   daemon's activation environment keeps the session's values after it ends;
   only the systemd user manager's are put back. An app the Dock opens can fork
   before it moves into its scope, and that child stays in the Dock's unit.
+- The lock screen draws a symbol instead of the account picture, its password
+  field shows no Enter Password placeholder (BarrierKit's `SecureField` has
+  none), and a wrong password clears the field without macOS's shake. It
+  covers the displays the client saw at start and is not refit when a display
+  changes. Its wallpaper is a JPEG, PNG or WebP picture; a HEIC or video
+  wallpaper leaves the plain background. Every PAM prompt is answered with the
+  password, so a second factor is not asked. Nested, logind is not watched.
+  Locking before sleep waits at most 4 seconds; it is checked only by the
+  inhibitor, and closing a laptop's lid has not been tried.
 - The built-in panel is preferred and only one display is driven: an
   external monitor stays dark beside a laptop panel, even with the lid closed.
 - The scale follows mutter's rule (the closest scale that divides the mode to

@@ -304,3 +304,26 @@ cc-size-wide = Ancho
 cc-add-to-menu-bar = Añadir a la barra de menús
 cc-remove-from-menu-bar = Quitar de la barra de menús
 cc-remove = Eliminar
+lock-date = { $weekday ->
+        [1] lunes
+        [2] martes
+        [3] miércoles
+        [4] jueves
+        [5] viernes
+        [6] sábado
+       *[7] domingo
+    }, { $day } de { $month ->
+        [1] enero
+        [2] febrero
+        [3] marzo
+        [4] abril
+        [5] mayo
+        [6] junio
+        [7] julio
+        [8] agosto
+        [9] septiembre
+        [10] octubre
+        [11] noviembre
+       *[12] diciembre
+    }
+lock-password = Introducir contraseña

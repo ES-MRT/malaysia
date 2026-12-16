@@ -4,11 +4,13 @@ mod dock;
 mod force_quit;
 mod haibara;
 mod layer;
+mod lock;
 mod localize {
     bk::localize!();
 }
 mod menubar;
 mod notifications;
+mod pam;
 mod power;
 mod power_alert;
 mod toplevels;
@@ -36,6 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             None => Err("usage: malaysia-shell about-app <app-id>".into()),
         },
         Some("force-quit") => Ok(force_quit::run()?),
+        Some("lock") => Ok(lock::run()?),
         Some("notifications") => Ok(notifications::run()?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()

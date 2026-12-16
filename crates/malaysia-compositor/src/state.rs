@@ -102,6 +102,7 @@ pub struct Row<'a> {
     pub now: Duration,
     pub windows_shown: f32,
     pub pick: Option<&'a mut Pick>,
+    pub lock: Option<Option<&'a WlSurface>>,
 }
 
 pub fn elements(
@@ -111,6 +112,20 @@ pub fn elements(
     output: &Output,
     frame: &mut Vec<Element>,
 ) {
+    if let Some(lock) = row.lock {
+        let scale = output.current_scale().fractional_scale();
+        frame.extend(lock.into_iter().flat_map(|surface| {
+            render_elements_from_surface_tree::<_, Element>(
+                renderer,
+                surface,
+                (0, 0),
+                scale,
+                1.0,
+                Kind::Unspecified,
+            )
+        }));
+        return;
+    }
     let pick = row.pick.take();
     let Row {
         desktops,
@@ -599,6 +614,7 @@ pub struct State {
     pub bar_reveal: BarReveal,
     pub edit_space: crate::windows::edit_space::EditSpace,
     pub pick: Option<Pick>,
+    pub lock: crate::lock::Lock,
     pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,
 }
 
@@ -652,6 +668,7 @@ impl State {
             now,
             windows_shown: self.edit_space.windows_shown(),
             pick: self.pick.as_mut(),
+            lock: self.lock.locked().then(|| self.lock.surface()),
         };
         if let Backend::Drm(drm) = &mut self.backend
             && row.pick.is_none()
@@ -701,6 +718,9 @@ impl State {
         drop(layers);
         self.render_captures(cursor_elements);
         self.frame_elements.clear();
+        if rendered {
+            self.confirm_lock();
+        }
         match (&self.backend, rendered) {
             (Backend::Drm(_), true) => {
                 self.frame_in_flight();
@@ -733,6 +753,9 @@ impl State {
             );
         }
         send_wallpaper_frames(&self.output, time);
+        if let Some(surface) = self.lock.surface() {
+            send_frames_surface_tree(surface, &self.output, time, None, primary_output);
+        }
         if let (Backend::Drm(_), CursorImageStatus::Surface(surface)) =
             (&self.backend, &self.cursor_status)
         {

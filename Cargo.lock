@@ -2267,6 +2267,7 @@ dependencies = [
  "ctdesign",
  "cursetools",
  "freya-core",
+ "freya-engine",
  "futures-channel",
  "futures-util",
  "i18n-embed",
@@ -2284,6 +2285,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-wlr",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]
