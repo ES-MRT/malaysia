@@ -48,6 +48,11 @@ pub(super) const QUIT_APP: &str = "quit-app";
 
 pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
     let name = app.name.as_str();
+    let filled_on_open: Vec<Option<String>> = menus
+        .iter()
+        .filter(|menu| menu.items.is_empty() && menu.id.is_some())
+        .map(|menu| menu.id.clone())
+        .collect();
     let about = take_own(
         &mut menus,
         &[tr!("about-app", app = name).as_str(), tr!("about-word")],
@@ -71,7 +76,9 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
     if let Some(first) = menus.first_mut().filter(|first| first.title.is_empty()) {
         first.title = app.name.clone();
     }
-    menus.retain(|menu| !menu.items.is_empty() || menu.title == app.name);
+    menus.retain(|menu| {
+        !menu.items.is_empty() || filled_on_open.contains(&menu.id) || menu.title == app.name
+    });
     if menus.first().is_none_or(|first| first.title != app.name) {
         menus.insert(
             0,
@@ -142,12 +149,22 @@ fn take_from(items: &mut Vec<MenuItem>, words: &[&str]) -> Option<MenuItem> {
         .iter()
         .position(|item| matches!(item, MenuItem::Action { label, .. } if named(label, words)));
     let Some(index) = index else {
-        let own = items.iter_mut().find_map(|item| match item {
-            MenuItem::Submenu { items, .. } => take_from(items, words),
-            _ => None,
-        });
-        items.retain(|item| !matches!(item, MenuItem::Submenu { items, .. } if items.is_empty()));
-        return own;
+        return items
+            .iter_mut()
+            .enumerate()
+            .find_map(|(index, item)| {
+                let MenuItem::Submenu { items: inner, .. } = item else {
+                    return None;
+                };
+                let own = take_from(inner, words)?;
+                Some((index, inner.is_empty(), own))
+            })
+            .map(|(index, emptied, own)| {
+                if emptied {
+                    items.remove(index);
+                }
+                own
+            });
     };
     let own = items.remove(index);
     normalize_separators(items);
@@ -235,5 +252,31 @@ mod tests {
             ..app()
         };
         assert_eq!(ids(&titled(unlisted, Vec::new())[0].items)[0], "");
+    }
+
+    #[test]
+    fn a_menu_filled_only_when_it_opens_stays_and_one_emptied_by_the_app_menu_goes() {
+        let with_id = |id: &str, title: &str, items| AppMenu {
+            id: Some(id.into()),
+            ..menu(title, items)
+        };
+        let menus = titled(
+            app(),
+            vec![
+                with_id(
+                    "1",
+                    "File",
+                    vec![
+                        MenuItem::submenu("Recent", Vec::new()),
+                        MenuItem::submenu("Exit", vec![MenuItem::action("4", tr!("quit"))]),
+                    ],
+                ),
+                with_id("2", "Selection", Vec::new()),
+                with_id("3", "Tools", vec![MenuItem::action("5", tr!("about-word"))]),
+            ],
+        );
+        let titles: Vec<_> = menus.iter().map(|menu| menu.title.as_str()).collect();
+        assert_eq!(titles, ["X", "File", "Selection"]);
+        assert_eq!(ids(&menus[1].items), [">"]);
     }
 }

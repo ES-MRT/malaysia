@@ -108,8 +108,9 @@ need before they publish a menu; a window whose app gives no address shows the
 menu its process registered there, as Electron does on Wayland (VS Code with
 `window.titleBarStyle` set to `native`). Menu calls
 give up after 500 ms, and a burst of changes is read once, 50 ms after it
-starts. A title or submenu sends `AboutToShow` as it opens, and an open menu
-follows the app's changes, GTK's included. When the focus moves to another app,
+starts. A title or submenu sends `AboutToShow` as it opens, so a menu that an
+app such as Kate fills only then, marked `children-display` `submenu`, keeps
+its title while empty, and an open menu follows the app's changes, GTK's included. When the focus moves to another app,
 the bar keeps the last app's titles until the new ones arrive, for at most
 400 ms. Left and Right move between the titles, the system
 menu included, and the pointer moved along the bar with a menu open opens the

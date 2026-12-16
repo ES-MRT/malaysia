@@ -17,7 +17,8 @@ pub struct AppMenu {
 pub fn app_menu((id, properties, children): LayoutItem) -> Option<AppMenu> {
     let mut items = menu_items(children);
     normalize_separators(&mut items);
-    visible(&properties).then(|| AppMenu {
+    let fills_on_open = text(&properties, "children-display").as_deref() == Some("submenu");
+    (visible(&properties) && (fills_on_open || !items.is_empty())).then(|| AppMenu {
         id: Some(id.to_string()),
         title: label(&properties),
         items,
