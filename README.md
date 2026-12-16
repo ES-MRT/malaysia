@@ -73,9 +73,10 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 
 ### Menu bar
 
-The global menu bar shows the focused app's menus (it serves
-`com.canonical.AppMenu.Registrar`), the status items and the clock, which
-reads as macOS 27's («Mon Dec 14  4:20 PM», «Lun 14 de dic  4:20 pm»). It
+The global menu bar shows the focused app's menus, read with
+`com.canonical.dbusmenu` from the address the app gives through
+`org_kde_kwin_appmenu`, the status items and the clock, which reads as macOS
+27's («Mon Dec 14  4:20 PM», «Lun 14 de dic  4:20 pm»). It
 starts Fushi through D-Bus and restarts it when it ends. It follows each
 service's signals through `cursetools`.
 

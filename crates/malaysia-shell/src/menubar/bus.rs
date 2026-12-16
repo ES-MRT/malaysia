@@ -2,20 +2,18 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use bk::extension::{DbusMenuLayout, LayoutItem, connection, export};
+use bk::extension::{DbusMenuLayout, LayoutItem, connection};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::{FutureExt, Stream, StreamExt};
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::zvariant::OwnedValue;
 
 use super::MenuAddress;
 use super::items::{AppMenu, app_menu};
 use crate::apps::FUSHI;
 
 const DBUSMENU: &str = "com.canonical.dbusmenu";
-const REGISTRAR: &str = "com.canonical.AppMenu.Registrar";
-const REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
 
@@ -70,7 +68,6 @@ async fn run(mut incoming: UnboundedReceiver<Request>, updates: UnboundedSender<
     let Ok(connection) = connection().await else {
         return;
     };
-    serve_registrar(&connection).await;
     let _fushi = connection
         .executor()
         .spawn(keep_fushi_running(connection.clone()), "menubar-fushi");
@@ -96,23 +93,6 @@ async fn run(mut incoming: UnboundedReceiver<Request>, updates: UnboundedSender<
                     .detach();
             }
         }
-    }
-}
-
-struct Registrar;
-
-#[zbus::interface(name = "com.canonical.AppMenu.Registrar")]
-impl Registrar {
-    fn register_window(&self, _window: u32, _menu: OwnedObjectPath) {}
-
-    fn unregister_window(&self, _window: u32) {}
-}
-
-async fn serve_registrar(connection: &zbus::Connection) {
-    if export(connection, REGISTRAR_PATH, Registrar).await
-        && let Err(error) = connection.request_name(REGISTRAR).await
-    {
-        eprintln!("{REGISTRAR} is not served: {error}");
     }
 }
 

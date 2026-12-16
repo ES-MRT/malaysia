@@ -527,8 +527,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   across restarts. Widgets: only Calendar, with no events (no calendar
   service); no Edit Widgets or other widgets. Sizes come from the earlier
   measured Malaysia; macOS 27's are not measured.
-- Menu bar: menus fill only when their app comes to the front. Electron hides
-  its menu bar when the Registrar exists. Return to Previous Size is never
+- Menu bar: menus fill only when their app comes to the front. Electron and
+  X11 apps keep their own menu bar: the shell serves no
+  `com.canonical.AppMenu.Registrar`, which knows windows only by X11 id, and
+  Electron publishes its menu on Wayland only with electron/electron#54629,
+  not merged. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The open title's
   highlight is not drawn. The system symbol is a stand-in. The system menu has
   no number of recent items in Settings (always ten); Force Quit lists apps by
