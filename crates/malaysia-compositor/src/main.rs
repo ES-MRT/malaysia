@@ -3,6 +3,7 @@ mod capture;
 mod config;
 mod cursor;
 mod displays;
+mod dock;
 mod effects;
 mod frames;
 mod handlers;
@@ -328,6 +329,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimized: Vec::new(),
         hidden: Vec::new(),
         minimize_effect: malaysia_config::Dock::load().minimize_effect,
+        dock_push: None,
         bar_reveal: BarReveal::default(),
         edit_space: Default::default(),
         pick: None,

@@ -108,6 +108,45 @@ pub struct Row<'a> {
     pub primary: bool,
 }
 
+pub fn push_shell_over_minimized(
+    renderer: &mut GlesRenderer,
+    effects: &Effects,
+    row: &Row,
+    output: &Output,
+    frame: &mut Vec<Element>,
+) {
+    let scale = output.current_scale().fractional_scale();
+    let screen = row.desktops[row.current].output_geometry(output);
+    let pictures = |moving: bool| {
+        row.minimized
+            .iter()
+            .filter(move |minimized| minimized.moving(row.now) == moving)
+            .filter_map(move |minimized| {
+                minimized.element(
+                    &effects.genie,
+                    row.layers,
+                    row.shell_shown,
+                    screen?,
+                    scale,
+                    row.now,
+                )
+            })
+    };
+    frame.extend(pictures(true));
+    let under_dock = push_shell(
+        renderer,
+        effects,
+        row.layers,
+        row.expansion,
+        row.shell_shown,
+        scale,
+        frame,
+    );
+    if let Some(at) = under_dock {
+        frame.splice(at..at, pictures(false));
+    }
+}
+
 pub fn elements(
     renderer: &mut GlesRenderer,
     effects: &Effects,
@@ -136,6 +175,7 @@ pub fn elements(
     if !row.primary {
         return secondary_elements(renderer, effects, row, output, frame);
     }
+    push_shell_over_minimized(renderer, effects, &row, output, frame);
     let pick = row.pick.take();
     let Row {
         desktops,
@@ -148,7 +188,6 @@ pub fn elements(
         shell_shown,
         focused,
         closing,
-        minimized,
         now,
         windows_shown,
         ..
@@ -158,28 +197,6 @@ pub fn elements(
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
     let scale = output.current_scale().fractional_scale();
-    let screen = desktops[current].output_geometry(output);
-    let pictures = |moving: bool| {
-        minimized
-            .iter()
-            .filter(move |minimized| minimized.moving(now) == moving)
-            .filter_map(move |minimized| {
-                minimized.element(&effects.genie, layers, shell_shown, screen?, scale, now)
-            })
-    };
-    frame.extend(pictures(true));
-    let under_dock = push_shell(
-        renderer,
-        effects,
-        layers,
-        expansion,
-        shell_shown,
-        scale,
-        frame,
-    );
-    if let Some(at) = under_dock {
-        frame.splice(at..at, pictures(false));
-    }
     frame.extend(closing.iter().map(|closing| closing.element(scale, now)));
     let width = output.current_mode().map_or(0, |mode| mode.size.w);
     let height = output.current_mode().map_or(0, |mode| mode.size.h);
@@ -618,6 +635,7 @@ pub struct State {
     pub minimized: Vec<Minimized>,
     pub hidden: Vec<Hidden>,
     pub minimize_effect: MinimizeEffect,
+    pub dock_push: Option<(Output, Duration)>,
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_reading: Reading,
     pub wallpaper_changed: bool,
@@ -669,6 +687,7 @@ impl State {
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let origin = output.current_location().to_f64();
         let pointed = self.output_at(pointer) == Some(&output);
+        let docked = self.dock_output() == output;
         let layers = layer_map_for_output(&output);
         let row = Row {
             desktops: &self.desktops,
@@ -690,7 +709,10 @@ impl State {
                     .and_then(|keyboard| keyboard.current_focus())
                     .is_some_and(|focus| self.keeps_app_menu(&focus)),
             closing: &self.closing,
-            minimized: &self.minimized,
+            minimized: match docked {
+                true => &self.minimized,
+                false => &[],
+            },
             now,
             windows_shown: self.edit_space.windows_shown(),
             pick: self.pick.as_mut().filter(|_| primary),

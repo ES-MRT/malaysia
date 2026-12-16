@@ -14,8 +14,8 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 
 use crate::effects::{Effects, Placement};
 use crate::frames::Frames;
-use crate::layers::{push_desktop, push_shell};
-use crate::state::{Element, Row, State};
+use crate::layers::{Placed, push_desktop};
+use crate::state::{Element, Row, State, push_shell_over_minimized};
 use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
@@ -109,6 +109,7 @@ pub fn secondary_elements(
     output: &Output,
     frame: &mut Vec<Element>,
 ) {
+    push_shell_over_minimized(renderer, effects, &row, output, frame);
     let Row {
         desktops,
         current,
@@ -119,15 +120,6 @@ pub fn secondary_elements(
         ..
     } = row;
     let scale = output.current_scale().fractional_scale();
-    push_shell(
-        renderer,
-        effects,
-        layers,
-        expansion,
-        shell_shown,
-        scale,
-        frame,
-    );
     let desktop = &desktops[current];
     if let Some(screen) = desktop
         .output_geometry(output)
@@ -226,22 +218,33 @@ impl State {
         let gone = output_geometry(output);
         self.frames.remove(index);
         self.withdraw(output);
-        let mut layers = layer_map_for_output(output);
-        let surfaces: Vec<LayerSurface> = layers.layers().cloned().collect();
-        for layer in surfaces {
-            layers.unmap_layer(&layer);
-            layer.layer_surface().send_close();
-        }
-        drop(layers);
-        for desktop in &mut self.desktops {
-            desktop.unmap_output(output);
-        }
         if *output == self.output {
             self.output = self.frames[0].output.clone();
+        }
+        let mut layers = layer_map_for_output(output);
+        let surfaces: Vec<LayerSurface> = layers.layers().cloned().collect();
+        for layer in &surfaces {
+            layers.unmap_layer(layer);
+        }
+        drop(layers);
+        for layer in surfaces {
+            self.rehome_layer(layer);
+        }
+        for desktop in &mut self.desktops {
+            desktop.unmap_output(output);
         }
         self.arrange_outputs();
         self.rescue_windows(gone);
         self.needs_redraw = true;
+    }
+
+    fn rehome_layer(&self, layer: LayerSurface) {
+        if layer.user_data().get::<Placed>().is_none() {
+            return layer.layer_surface().send_close();
+        }
+        if let Err(error) = layer_map_for_output(&self.output).map_layer(&layer) {
+            tracing::warn!(%error, "layer map failed");
+        }
     }
 
     fn withdraw(&self, output: &Output) {

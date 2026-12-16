@@ -589,6 +589,7 @@ impl State {
         self.needs_redraw |=
             self.dnd_icon.is_some() || self.pick.is_some() || self.selection.is_some();
         self.track_bar(location);
+        self.track_dock(location);
     }
 
     fn dragging(&self) -> bool {

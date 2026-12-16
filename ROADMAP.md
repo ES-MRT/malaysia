@@ -71,7 +71,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Desktop without its slide, and show no windows while Expansion is open.
   Expansion gathers the windows of every display on the main one. Tiling,
   maximizing, popup placement within the menu bar's work area, new windows
-  and screenshots use the main display only.
+  and screenshots use the main display only. The Dock moves after the
+  full-screen menu bar's reveal delay, not a pace measured on macOS; a
+  window minimized from another display flies only
+  on the Dock's display. A shell surface that asked for no display moves to
+  the main display when its display is unplugged; one that asked for that
+  display is closed.
 - A display runs at its preferred mode; there is no mode choice (Settings ›
   Displays › Resolution sets the scale). Adaptive sync is on for the whole
   desktop, not only full screen as KWin's default, and its range comes only

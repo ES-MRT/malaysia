@@ -177,6 +177,11 @@ it has no window).
   when the folder is gone. It opens as a fan, a grid or a list, with Sort by,
   Display as and View content as in its menu. Files dropped on it move into
   it (copied across volumes, never replacing a file of the same name).
+- **Several displays.** The Dock shows on one display at a time. Holding the
+  pointer against the Dock's edge (the bottom, or the side it sits on) of
+  another display moves it there, as macOS moves it; an edge that leads into
+  another display does not. A minimized window's picture follows the Dock.
+  When its display is unplugged, the Dock returns to the main display.
 - **Keyboard.** Ctrl+F3 (`org.malaysia.Dock.Focus`) gives it the keyboard:
   the arrow keys choose an icon, Return opens it and Escape leaves.
 - **Badges.** An app's `com.canonical.Unity.LauncherEntry` count shows as a
@@ -386,7 +391,9 @@ without a saved layout. The built-in panel (eDP, LVDS or DSI), or else the
 first display by name, is the main display, at the top left. The others
 follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. The menu
-bar, the Dock, Expansion and full screen stay on the main display. The
+bar, Expansion and full screen stay on the main display; the Dock starts
+there and moves to another display when the pointer pushes against its
+edge. The
 wallpaper and Fushi's desktop show on each display. A display plugged in
 while Malaysia runs lights up at the right end, on any connector (HDMI,
 DisplayPort, USB-C, DVI, VGA or MST). One that finds no free CRTC is logged

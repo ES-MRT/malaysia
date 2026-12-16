@@ -29,6 +29,8 @@ use crate::workspaces::full_screen::{full_screen_window, split_windows};
 
 struct Shell(&'static str);
 
+pub struct Placed;
+
 type Placement = (
     Size<i32, Logical>,
     Anchor,
@@ -105,7 +107,7 @@ fn shown<'a>(
         .filter(|(_, alpha)| *alpha > 0.0)
 }
 
-fn is_dock(surface: &LayerSurface) -> bool {
+pub fn is_dock(surface: &LayerSurface) -> bool {
     surface.namespace() == "dock"
 }
 
@@ -548,7 +550,10 @@ impl WlrLayerShellHandler for State {
             .as_ref()
             .and_then(Output::from_resource)
             .filter(|output| self.outputs().any(|known| known == output))
-            .unwrap_or_else(|| self.output.clone());
+            .unwrap_or_else(|| {
+                surface.user_data().insert_if_missing(|| Placed);
+                self.output.clone()
+            });
         if let Err(error) = layer_map_for_output(&output).map_layer(&surface) {
             tracing::warn!(%error, "layer map failed");
         }
