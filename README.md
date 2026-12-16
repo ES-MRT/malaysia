@@ -51,7 +51,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
   window, a bar or a popup. With Reduce Transparency each region is an opaque
-  fill instead. A shell surface's plates fade with the surface through
+  fill instead. When a window gains or loses main, its regions fade between
+  their two looks over 250 ms (at once with Reduce Motion). A shell
+  surface's plates fade with the surface through
   `set_opacity`. A popup's material, frame lines and shadow turn with
   `set_rotation`, as the Dock's fan tilts its names. A held switch or slider
   knob, in a window, a popup or a shell surface, is a clear lens drawn over

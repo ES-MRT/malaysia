@@ -405,7 +405,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   clear 64/21), on purpose: macOS's reduced glass still follows the backdrop.
 - Glass: a glass with no corner radius, and a large glass in a window that is
   not main, are built from `TOOLGROUP_BG` and the regular `MATERIAL` tier with
-  no saturation. No glass has a shadow; there are no containers. Small glass
+  no saturation. No glass has a shadow, not even an island sidebar's; there
+  are no containers. The fade between main and not main is a crossfade over
+  the solid (or a blend of the two glass looks for small glass); its 250 ms
+  and curve are not measured against macOS; a large glass with a corner radius
+  fading was not seen, as no app draws one. Small glass
   does not blur the last point inside the edge, as the reference does. While a
   popover grows or Expansion is open, glass is a flat veil. A 64-point glass
   takes the full tone delta with no blur.

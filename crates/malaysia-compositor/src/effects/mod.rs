@@ -3,6 +3,7 @@ mod bar;
 mod blur;
 mod clip;
 mod corner;
+mod focus_fade;
 mod genie;
 mod label;
 mod lines;
@@ -61,6 +62,7 @@ use crate::windows::popover::appearing;
 use crate::windows::sheet::{Presented, panel_effect, presenting, sheet_parent};
 use bar::Bar;
 use corner::Curve;
+use focus_fade::FocusFade;
 use label::Labels;
 use lines::Lining;
 use strip::Chrome;
@@ -94,6 +96,7 @@ pub struct Effects {
     dark: bool,
     transparency_reduced: bool,
     pub windows_shown: std::cell::Cell<f32>,
+    pub regions_fading: Cell<bool>,
     sidebars_tinted: bool,
     curve: Curve,
     gap: Id,
@@ -221,8 +224,16 @@ struct PanelBlur {
 
 struct Regions {
     ids: [Id; MAX_RECTS],
+    faded: [Id; MAX_RECTS],
     scroll_edge: Id,
-    seen: Option<(CommitCounter, CommitCounter, CommitCounter, Option<u32>)>,
+    focus: FocusFade,
+    seen: Option<(
+        CommitCounter,
+        CommitCounter,
+        CommitCounter,
+        Option<u32>,
+        f32,
+    )>,
     commit: CommitCounter,
 }
 
@@ -419,6 +430,7 @@ impl Effects {
             blur,
             dark: false,
             windows_shown: std::cell::Cell::new(1.0),
+            regions_fading: Cell::new(false),
             transparency_reduced: false,
             sidebars_tinted: false,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
@@ -643,7 +655,7 @@ impl Effects {
                 arrow: Arrow::default(),
             },
         );
-        let blurred = main && expansion == 1.0 && opacity == 1.0;
+        let blurred = expansion == 1.0 && opacity == 1.0;
         let base = Cut {
             window: None,
             expansion: 1.0,
@@ -1390,18 +1402,30 @@ impl Effects {
         if effect.kind.is_none() && strip_edge.is_none() {
             return;
         }
+        let now = Instant::now();
         let mut regions = states
             .data_map
             .get_or_insert(|| {
                 RefCell::new(Regions {
                     ids: std::array::from_fn(|_| Id::new()),
+                    faded: std::array::from_fn(|_| Id::new()),
                     scroll_edge: Id::new(),
+                    focus: FocusFade::resting(cut.main, now),
                     seen: None,
                     commit: CommitCounter::default(),
                 })
             })
             .borrow_mut();
-        let seen = Some((effect.commit, scroll_edge.commit, cut.commit, cut.wallpaper));
+        let focus = regions.focus.toward(cut.main, now);
+        self.regions_fading
+            .set(self.regions_fading.get() || focus != f32::from(u8::from(cut.main)));
+        let seen = Some((
+            effect.commit,
+            scroll_edge.commit,
+            cut.commit,
+            cut.wallpaper,
+            focus,
+        ));
         if regions.seen != seen {
             regions.seen = seen;
             regions.commit.increment();
@@ -1429,6 +1453,7 @@ impl Effects {
             (
                 rect,
                 &regions.scroll_edge,
+                None,
                 Some(match scroll_edge.soft {
                     true => blur::Material {
                         fade: soft_fade(edge),
@@ -1445,57 +1470,18 @@ impl Effects {
             Some(effects::Kind::Glass(style)) => Some(style),
             _ => None,
         };
-        let rects = effect
-            .rects
-            .into_iter()
-            .zip(&regions.ids)
-            .filter(|(rect, _)| !rect.is_empty());
-        let effects =
-            rects.map(|(rect, id)| (rect, id, material, effect.radius, cut.blurred, style));
-        for (rect, id, material, radius, blurs, style) in effects.chain(strips) {
-            let shorter = rect.size.w.min(rect.size.h) as f32;
-            let glass = style
-                .filter(|_| {
-                    cut.expansion == 1.0
-                        && (blur::glass::unblurred(shorter) || (cut.main && radius > 0))
-                })
-                .zip(self.glass.as_ref())
-                .zip(self.blur.as_ref());
-            if let Some(((style, program), programs)) = glass {
-                let shape = self.shape(
-                    placed(rect, surface.loc, origin, scale, 1.0),
-                    radius as f32 * scale as f32,
-                );
-                let outset = blur::glass::outset(scale);
-                let outsets = FrameExtents::new(outset, outset, outset, outset);
-                frame.extend(clipped(shape.bounds + outsets, clip).map(|area| {
-                    Element::Glass(Glass {
-                        id: id.clone(),
-                        commit: regions.commit,
-                        area,
-                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
-                        shape,
-                        scale,
-                        look: blur::glass::look(
-                            style,
-                            self.dark,
-                            self.transparency_reduced,
-                            cut.main,
-                            shorter,
-                            effect.place,
-                        ),
-                        program: program.clone(),
-                        blur: programs.blur.clone(),
-                        opacity: 1.0,
-                    })
-                }));
-                continue;
-            }
+        let commit = regions.commit;
+        let material_element = |rect: Rectangle<i32, Logical>,
+                                radius: u32,
+                                material: Option<blur::Material>,
+                                id: &Id,
+                                blurs: bool,
+                                opacity: f32| {
             let (Some(material), Some(area)) = (
                 material,
                 material_area(rect, surface.loc, origin, clip, scale, cut.expansion),
             ) else {
-                continue;
+                return None;
             };
             let shape = match cut.window {
                 Some(window) if radius == 0 => window,
@@ -1511,17 +1497,17 @@ impl Effects {
             };
             let area = shape.turning(area).0.intersection(clip).unwrap_or(area);
             let flat = material.flat(self.transparency_reduced);
-            frame.extend(match (&self.backdrop, blurs && material.blur > 0.0) {
+            match (&self.backdrop, blurs && material.blur > 0.0) {
                 (Some(programs), true) => Some(Element::Backdrop(Backdrop {
                     id: id.clone(),
-                    commit: regions.commit,
+                    commit,
                     area,
                     capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                     shape,
                     material,
                     trim: blur::NO_TRIM,
                     scale,
-                    opacity: cut.opacity,
+                    opacity,
                     programs: programs.clone(),
                 })),
                 _ if flat.a == 0.0 => None,
@@ -1535,11 +1521,101 @@ impl Effects {
                         0.0,
                         self.badge.clone(),
                     );
-                    veil.commit = regions.commit;
-                    veil.opacity = cut.opacity;
+                    veil.commit = commit;
+                    veil.opacity = opacity;
                     CropRenderElement::from_element(veil, scale, area).map(Element::Veil)
                 }
+            }
+        };
+        let rects = effect
+            .rects
+            .into_iter()
+            .zip(regions.ids.iter().zip(&regions.faded))
+            .filter(|(rect, _)| !rect.is_empty());
+        let effects = rects.map(|(rect, (id, faded))| {
+            (
+                rect,
+                id,
+                Some(faded),
+                material,
+                effect.radius,
+                cut.blurred,
+                style,
+            )
+        });
+        for (rect, id, faded, material, radius, blurs, style) in effects.chain(strips) {
+            let focus = faded.map_or(1.0, |_| focus);
+            let shorter = rect.size.w.min(rect.size.h) as f32;
+            let unblurred = blur::glass::unblurred(shorter);
+            let glass = style
+                .filter(|_| cut.expansion == 1.0 && (unblurred || radius > 0))
+                .zip(self.glass.as_ref())
+                .zip(self.blur.as_ref());
+            let veiled = match glass {
+                Some(_) if unblurred => 0.0,
+                _ => 1.0 - focus,
+            };
+            if let Some(faded) = faded.filter(|_| veiled > 0.0) {
+                frame.extend(material_element(
+                    rect,
+                    radius,
+                    material,
+                    faded,
+                    false,
+                    cut.opacity * veiled,
+                ));
+            }
+            if veiled >= 1.0 {
+                continue;
+            }
+            let Some(((style, program), programs)) = glass else {
+                frame.extend(material_element(
+                    rect,
+                    radius,
+                    material,
+                    id,
+                    blurs,
+                    cut.opacity,
+                ));
+                continue;
+            };
+            let shape = self.shape(
+                placed(rect, surface.loc, origin, scale, 1.0),
+                radius as f32 * scale as f32,
+            );
+            let looked = |main| {
+                blur::glass::look(
+                    style,
+                    self.dark,
+                    self.transparency_reduced,
+                    main,
+                    shorter,
+                    effect.place,
+                )
+            };
+            let (inactive, active) = (looked(false), looked(true));
+            let shown = if unblurred { focus } else { 1.0 };
+            let look = std::array::from_fn(|vector| {
+                std::array::from_fn(|lane| {
+                    inactive[vector][lane] * (1.0 - shown) + active[vector][lane] * shown
+                })
             });
+            let outset = blur::glass::outset(scale);
+            let outsets = FrameExtents::new(outset, outset, outset, outset);
+            frame.extend(clipped(shape.bounds + outsets, clip).map(|area| {
+                Element::Glass(Glass {
+                    id: id.clone(),
+                    commit,
+                    area,
+                    capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                    shape,
+                    scale,
+                    look,
+                    program: program.clone(),
+                    blur: programs.blur.clone(),
+                    opacity: 1.0,
+                })
+            }));
         }
     }
 }
