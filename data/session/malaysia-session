@@ -23,7 +23,7 @@ restore_activation() {
 }
 "$out/bin/malaysia-compositor" >"$log" 2>&1 &
 compositor=$!
-trap 'set +e; kill "$compositor" 2>/dev/null; systemctl --user stop malaysia-session.target; restore_activation' EXIT
+trap 'set +e; trap "" INT TERM HUP; kill "$compositor" 2>/dev/null; systemctl --user stop malaysia-session.target; restore_activation' EXIT
 trap exit INT TERM HUP
 socket=
 while [ -z "$socket" ]; do
