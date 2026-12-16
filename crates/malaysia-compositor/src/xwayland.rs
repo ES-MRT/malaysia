@@ -25,13 +25,7 @@ impl Drop for Xwayland {
     }
 }
 
-pub fn start(wayland_display: &OsStr) -> Option<Xwayland> {
-    start_satellite(wayland_display.to_owned())
-        .inspect_err(|error| tracing::warn!(%error, "X11 apps are unavailable"))
-        .ok()
-}
-
-fn start_satellite(wayland_display: OsString) -> io::Result<Xwayland> {
+pub fn start(wayland_display: OsString) -> io::Result<Xwayland> {
     for number in DISPLAYS {
         let Some(lock) = claim(number)? else {
             continue;

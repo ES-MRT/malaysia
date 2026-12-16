@@ -172,7 +172,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.loop_signal.stop();
     })?;
 
-    let _xwayland = xwayland::start(&socket_name);
+    let _xwayland = xwayland::start(socket_name.clone())
+        .inspect_err(|error| tracing::warn!(%error, "X11 apps are unavailable"));
     tracing::info!(socket = %socket_name.to_string_lossy(), "listening");
 
     let mut seat_state = SeatState::new();
