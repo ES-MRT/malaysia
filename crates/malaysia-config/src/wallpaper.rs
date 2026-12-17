@@ -195,7 +195,13 @@ impl Wallpaper {
     pub fn remove_folder(folder: &Path) -> io::Result<()> {
         let mut stored = Wallpaper::load().folders;
         stored.retain(|kept| kept != folder);
-        store_paths("folders", stored)
+        store_paths("folders", stored)?;
+        let pool = format!("{FOLDER_POOL}{}", folder.display());
+        crate::edit(DOMAIN, |table| {
+            if table.get("shuffle").and_then(toml::Value::as_str) == Some(&pool) {
+                table.remove("shuffle");
+            }
+        })
     }
 
     pub fn dark(&self, scheme_dark: bool) -> bool {
