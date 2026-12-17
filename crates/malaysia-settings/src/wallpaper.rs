@@ -533,7 +533,7 @@ struct GalleryRow {
 
 impl Component for GalleryRow {
     fn render_key(&self) -> DiffKey {
-        DiffKey::from(&self.title)
+        DiffKey::from(&(&self.title, &self.folder))
     }
 
     fn render(&self) -> impl IntoElement {
