@@ -204,7 +204,13 @@ in-shell Timer and Stopwatch, Haibara's Apps view) and the rest are dimmed.
 A click on a module's label expands it in place: Wi‑Fi's networks,
 Bluetooth's devices, Focus, Display (brightness, Dark Mode), Sound (volume
 and output device, `pactl set-default-sink`), Now Playing, Battery or Fast
-User Switching. Escape or a click outside goes back.
+User Switching. Escape or a click outside goes back. Sizes follow macOS
+27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
+in a 1×1 module, a title over a subtitle of up to two lines (the network,
+On or Off; Off also when the backend is missing), Display and Sound as
+sliders (dimmed without a backlight or `pactl`), Sound's output button that
+opens its devices, and an idle Now Playing with an empty artwork, Not Playing
+and dimmed transport buttons.
 
 Edit Controls, or Add Controls… in Settings › Menu Bar (`EditControls` on
 `org.malaysia.SystemMenu`), enters an edit space until Done or Escape: the

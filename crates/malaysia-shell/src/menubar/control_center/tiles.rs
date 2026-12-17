@@ -2,9 +2,11 @@ use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    BODY, CAPTION, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP,
-    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK,
-    CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING, HEADLINE, TITLE_3,
+    CAPTION, CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE,
+    CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
+    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_SMALL_GLYPH,
+    CONTROL_CENTER_SUBTITLE_DARK, HEADLINE,
 };
 use cursetools::bluez;
 use cursetools::bus::{Feed, report, run};
@@ -19,8 +21,8 @@ use super::super::{battery, fast_user};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{
-    Backlight, DisplaySlider, Feeds, SUN, SoundSlider, keyboard_backlight, module_fill, scheme,
-    well,
+    Backlight, DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, keyboard_backlight,
+    module_fill, off_fill, scheme,
 };
 use crate::localize::tr;
 
@@ -58,6 +60,13 @@ impl Look {
             enabled: false,
             press: None,
             expand: None,
+        }
+    }
+
+    fn switched_off(glyph: Glyph) -> Look {
+        Look {
+            value: Some(tr!("off").to_owned()),
+            ..Look::off(glyph)
         }
     }
 
@@ -105,15 +114,21 @@ impl Component for Tile {
                     backlight,
                 }
                 .into_element(),
-                None => module(self.control, self.size, Look::off(Glyph::Svg(SUN))),
+                None => UnavailableSlider {
+                    control: self.control,
+                }
+                .into_element(),
             },
             (Control::Sound, ModuleSize::Wide) => match &*feeds.volume.feed.read() {
-                Feed::Ready(volume) => SoundSlider { volume: *volume }.into_element(),
-                _ => module(
-                    self.control,
-                    self.size,
-                    Look::off(Glyph::Symbol(Symbol::SpeakerWave)),
-                ),
+                Feed::Ready(volume) => SoundSlider {
+                    volume: *volume,
+                    output: self.expand.clone(),
+                }
+                .into_element(),
+                _ => UnavailableSlider {
+                    control: self.control,
+                }
+                .into_element(),
             },
             (Control::KeyboardBrightness, ModuleSize::Wide) => match keyboard_backlight() {
                 Some(backlight) => DisplaySlider {
@@ -121,7 +136,10 @@ impl Component for Tile {
                     backlight,
                 }
                 .into_element(),
-                None => module(self.control, self.size, Look::off(glyph(self.control))),
+                None => UnavailableSlider {
+                    control: self.control,
+                }
+                .into_element(),
             },
             (Control::Timer | Control::Stopwatch, _) => Ticking(self.clone()).into_element(),
             (control, size) => {
@@ -213,6 +231,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
             });
         }),
         Control::FastUserSwitching => shown(glyph(control), fast_user::own().name),
+        Control::AirDrop => Look::switched_off(glyph(control)),
         _ => Look::off(glyph(control)),
     }
 }
@@ -314,7 +333,7 @@ fn wifi(feeds: Feeds) -> Look {
     let glyph = Glyph::Symbol(Symbol::Wifi);
     let nm = match feeds.nm.feed.read().clone() {
         Feed::Ready(nm) if nm.wifi.is_some() => nm,
-        _ => return Look::off(glyph),
+        _ => return Look::switched_off(glyph),
     };
     let value = match (&nm.current, nm.wifi_enabled) {
         (_, false) => tr!("off").to_owned(),
@@ -339,7 +358,7 @@ fn bluetooth(feeds: Feeds) -> Look {
         _ => None,
     };
     let Some((adapter, on)) = ready else {
-        return Look::off(glyph);
+        return Look::switched_off(glyph);
     };
     let value = match on {
         true => tr!("on"),
@@ -364,13 +383,14 @@ pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
     let dark = resolved().scheme.is_dark();
     let (fill, ink) = match (lit, dark) {
         (false, _) if small => (module_fill(), menu.fg),
-        (false, _) => (
-            well().unwrap_or_else(|| scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK)),
-            menu.fg,
-        ),
+        (false, _) => (off_fill(), menu.fg),
         (true, false) => (shell.tile_active, shell.tile_text_active),
-        (true, true) if !small => (menu.fg, shell.tile_active),
-        (true, true) => (menu.fg, CONTROL_CENTER_MODULE_DARK),
+        (true, true) if !small => (CONTROL_CENTER_LIT_DARK, shell.tile_active),
+        (true, true) => (CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE_DARK),
+    };
+    let font = match small {
+        true => CONTROL_CENTER_SMALL_GLYPH,
+        false => CONTROL_CENTER_GLYPH,
     };
     rect()
         .width(Size::px(side))
@@ -378,7 +398,7 @@ pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
         .corner_radius(side / 2.0)
         .background(color(fill))
         .center()
-        .child(glyph.image(ink, TITLE_3))
+        .child(glyph.image(ink, font))
 }
 
 pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element {
@@ -392,9 +412,13 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
                 .text_overflow(TextOverflow::Ellipsis),
         )
         .maybe_child(look.value.clone().map(|value| {
-            text(value, CAPTION, menu.shortcut_color)
-                .max_lines(1)
-                .text_overflow(TextOverflow::Ellipsis)
+            text(
+                value,
+                CAPTION,
+                scheme(menu.shortcut_color, CONTROL_CENTER_SUBTITLE_DARK),
+            )
+            .max_lines(2)
+            .text_overflow(TextOverflow::Ellipsis)
         }));
     let toggle = |circle: Rect| match (&look.expand, look.press.clone()) {
         (Some(_), Some(press)) if look.enabled => {
@@ -455,27 +479,43 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
 
 fn playing(feeds: Feeds, size: ModuleSize) -> Element {
     let menu = over_glass(resolved().menu);
+    let inset = CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0;
+    let bottom = match size {
+        ModuleSize::Large => CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP,
+        _ => inset,
+    };
     let tile = tile_fill()
         .expanded()
         .corner_radius(CONTROL_CENTER_MODULE / 2.0 - CONTROL_CENTER_GAP / 2.0)
         .content(Content::flex())
-        .padding(Gaps::new_all(
-            CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0,
-        ));
+        .padding(Gaps::new(inset, inset, bottom, inset));
     match (feeds.playing.feed.read().clone(), size) {
         (Feed::Ready(playing), ModuleSize::Large) => tile
-            .child(artwork(&playing, CONTROL_CENTER_CIRCLE))
+            .child(artwork(&playing, CONTROL_CENTER_ARTWORK))
             .child(rect().height(Size::flex(1.0)))
             .child(text(playing.title.clone(), HEADLINE, menu.fg))
             .child(text(playing.subtitle.clone(), CAPTION, menu.shortcut_color))
             .child(rect().height(Size::flex(1.0)))
-            .child(transport(&playing, BODY))
+            .child(transport(Some(&playing), CONTROL_CENTER_GLYPH))
+            .into_element(),
+        (_, ModuleSize::Large) => tile
+            .child(
+                rect()
+                    .width(Size::px(CONTROL_CENTER_ARTWORK))
+                    .height(Size::px(CONTROL_CENTER_ARTWORK))
+                    .corner_radius(CONTROL_CENTER_ARTWORK_RADIUS)
+                    .background(color(resolved().shell.tile)),
+            )
+            .child(rect().height(Size::flex(1.0)))
+            .child(text(tr!("not-playing"), HEADLINE, menu.fg))
+            .child(rect().height(Size::flex(1.0)))
+            .child(transport(None, CONTROL_CENTER_GLYPH))
             .into_element(),
         (Feed::Ready(playing), _) => tile
             .direction(Direction::Horizontal)
             .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_LABEL_GAP)
-            .child(artwork(&playing, CONTROL_CENTER_CIRCLE))
+            .child(artwork(&playing, CONTROL_CENTER_ARTWORK))
             .child(
                 rect()
                     .width(Size::flex(1.0))

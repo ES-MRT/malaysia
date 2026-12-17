@@ -84,7 +84,7 @@ impl Component for Playback {
                         over_glass(resolved().menu).shortcut_color,
                     ))
                     .child(rect().height(Size::flex(1.0)))
-                    .child(transport(&playing, TITLE_2))
+                    .child(transport(Some(&playing), TITLE_2))
                     .child(rect().height(Size::flex(1.0)))
                     .child(progress(elapsed, playing.length)),
             )
@@ -135,21 +135,29 @@ pub(super) fn artwork(playing: &Playing, side: f32) -> Element {
         .into_element()
 }
 
-pub(super) fn transport(playing: &Playing, font: ctdesign::Font) -> Element {
-    let ink = over_glass(resolved().menu).fg;
+pub(super) fn transport(playing: Option<&Playing>, font: ctdesign::Font) -> Element {
+    let menu = over_glass(resolved().menu);
+    let ink = match playing {
+        Some(_) => menu.fg,
+        None => menu.disabled_fg,
+    };
     let button = |symbol: Symbol, label: &'static str, method: &'static str| {
-        let player = playing.player.clone();
+        let player = playing.map(|playing| playing.player.clone());
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(label)
-            .on_press(move |event: Event<PressEventData>| {
-                event.stop_propagation();
-                mpris::control(&player, method)
+            .maybe(player.is_some(), |button| {
+                button.on_press(move |event: Event<PressEventData>| {
+                    event.stop_propagation();
+                    if let Some(player) = &player {
+                        mpris::control(player, method)
+                    }
+                })
             })
             .child(Image::system(symbol).font(font).color(ink))
             .into_element()
     };
-    let (symbol, label) = match playing.playing {
+    let (symbol, label) = match playing.is_some_and(|playing| playing.playing) {
         true => (Symbol::Pause, tr!("pause")),
         false => (Symbol::Play, tr!("play")),
     };

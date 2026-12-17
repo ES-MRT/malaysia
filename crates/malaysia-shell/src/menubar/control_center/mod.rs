@@ -21,14 +21,16 @@ use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    ACCENT_SWATCHES, CAPTION, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
-    CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
-    CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
-    CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
-    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, DOCK_EDGE_GAP,
-    DOCK_HEIGHT, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
+    ACCENT_SWATCHES, CAPTION, CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_EDIT_BOTTOM,
+    CONTROL_CENTER_EDIT_GAP, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
+    CONTROL_CENTER_OFF_GLASS_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND,
+    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP,
+    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
+    CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_HEIGHT,
+    CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, DOCK_EDGE_GAP, DOCK_HEIGHT, HEADLINE,
+    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
@@ -56,6 +58,7 @@ const BACKLIGHT: &str = "/sys/class/backlight";
 const LEDS: &str = "/sys/class/leds";
 const KEYBOARD_LED: &str = "kbd_backlight";
 const SUN: &[u8] = include_bytes!("../symbols/sun.svg");
+const AIRPLAY_AUDIO: &[u8] = include_bytes!("../symbols/cc-airplay-audio.svg");
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Backlight {
@@ -211,6 +214,13 @@ pub(super) struct OnGlass;
 pub(super) fn well() -> Option<Rgba> {
     (glass_shown() && try_consume_context::<Glasses>().is_some())
         .then(|| scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_WELL_DARK))
+}
+
+pub(super) fn off_fill() -> Rgba {
+    match well() {
+        Some(_) => scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_OFF_GLASS_DARK),
+        None => scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK),
+    }
 }
 
 pub(super) fn module_fill() -> Rgba {
@@ -636,7 +646,13 @@ impl App for ModulePanel {
                 .into_element(),
             ),
             Module::Sound(volume) => match &*volume.feed.read() {
-                Feed::Ready(volume) => Some(SoundSlider { volume: *volume }.into_element()),
+                Feed::Ready(volume) => Some(
+                    SoundSlider {
+                        volume: *volume,
+                        output: None,
+                    }
+                    .into_element(),
+                ),
                 _ => None,
             },
         };
@@ -673,7 +689,9 @@ fn slider_module(
         .background(color(module_fill()))
         .content(Content::flex())
         .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
-        .padding(Gaps::new_symmetric(
+        .padding(Gaps::new(
+            CONTROL_CENTER_SLIDER_TOP,
+            2.0 * CONTROL_CENTER_PADDING,
             CONTROL_CENTER_PADDING,
             2.0 * CONTROL_CENTER_PADDING,
         ))
@@ -730,6 +748,7 @@ impl Component for DisplaySlider {
 #[derive(PartialEq)]
 struct SoundSlider {
     volume: Volume,
+    output: Option<Callback<(), ()>>,
 }
 
 impl Component for SoundSlider {
@@ -749,10 +768,70 @@ impl Component for SoundSlider {
                 .on_press(|_| sound::toggle_mute())
                 .child(Glyph::Symbol(speaker).image(ink, CAPTION))
                 .into_element(),
-            Glyph::Symbol(Symbol::SpeakerWave)
-                .image(ink, TITLE_3)
-                .into(),
+            rect()
+                .direction(Direction::Horizontal)
+                .cross_align(Alignment::Center)
+                .spacing(CONTROL_CENTER_GAP)
+                .child(Glyph::Symbol(Symbol::SpeakerWave).image(ink, TITLE_3))
+                .maybe_child(
+                    self.output
+                        .clone()
+                        .map(|output| output_button(ink, Some(output))),
+                )
+                .into_element(),
         )
+    }
+}
+
+fn output_button(ink: Rgba, output: Option<Callback<(), ()>>) -> Rect {
+    rect()
+        .width(Size::px(CONTROL_CENTER_OUTPUT_BUTTON))
+        .height(Size::px(CONTROL_CENTER_OUTPUT_BUTTON))
+        .corner_radius(CONTROL_CENTER_OUTPUT_BUTTON / 2.0)
+        .background(color(off_fill()))
+        .center()
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(tr!("sound-output"))
+        .map(output, |button, output| {
+            button.on_press(move |event: Event<PressEventData>| {
+                event.stop_propagation();
+                output.call(())
+            })
+        })
+        .child(Glyph::Svg(AIRPLAY_AUDIO).image(ink, CAPTION))
+}
+
+#[derive(PartialEq)]
+struct UnavailableSlider {
+    control: Control,
+}
+
+impl Component for UnavailableSlider {
+    fn render(&self) -> impl IntoElement {
+        let value = use_state(|| 0.0);
+        let ink = over_glass(resolved().menu).shortcut_color;
+        let (leading, trailing): (Element, Element) = match self.control {
+            Control::Sound => (
+                Glyph::Symbol(Symbol::SpeakerWave)
+                    .image(ink, CAPTION)
+                    .into(),
+                output_button(ink, None).into(),
+            ),
+            _ => (
+                Glyph::Svg(SUN).image(ink, CAPTION).into(),
+                Glyph::Svg(SUN).image(ink, TITLE_3).into(),
+            ),
+        };
+        rect()
+            .expanded()
+            .opacity(CONTROL_CENTER_DISABLED_OPACITY)
+            .interactive(false)
+            .child(slider_module(
+                self.control.title(),
+                value,
+                leading,
+                trailing,
+            ))
     }
 }
 

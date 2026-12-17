@@ -45,9 +45,7 @@ impl Expanded {
         let opens = match control {
             Control::Wifi | Control::Bluetooth | Control::Focus => size != ModuleSize::Small,
             Control::Display => small_or_medium,
-            Control::Sound => {
-                small_or_medium && matches!(&*self.feeds.volume.feed.read(), Feed::Ready(_))
-            }
+            Control::Sound => matches!(&*self.feeds.volume.feed.read(), Feed::Ready(_)),
             Control::Battery => matches!(
                 &*self.feeds.supply.feed.read(),
                 Feed::Ready(supply) if supply.battery.is_some()
@@ -244,7 +242,11 @@ impl Expanded {
             Control::Sound => {
                 let top = match &*feeds.volume.feed.read() {
                     Feed::Ready(volume) => Some((
-                        SoundSlider { volume: *volume }.into_element(),
+                        SoundSlider {
+                            volume: *volume,
+                            output: None,
+                        }
+                        .into_element(),
                         CONTROL_CENTER_MODULE,
                     )),
                     _ => None,

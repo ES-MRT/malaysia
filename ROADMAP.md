@@ -597,7 +597,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
-  Playing takes the menu's material and corner.
+  Playing takes the menu's material and corner. Against macOS 27.2.1 at 1x in
+  dark, Malaysia's own symbols differ in shape: Sound's ends are outlined, not
+  filled, the play symbol is 12×13 against 17×18, and AirDrop has no slash
+  when off; the artwork's own corner and the 2×2 module's corner are not
+  measured.
 - GTK reads `gtk_shell1`'s capabilities once, so a GTK app started before the
   menu bar keeps its menus in its window until it restarts.
 - The libadwaita fork mirrors the enabled state of the actions a window
