@@ -8,7 +8,7 @@ use malaysia_config::{
     POINTER_SIZE, StoredValue, domain_path, load_appearance,
 };
 
-use crate::controls::BLUE;
+use crate::controls::{BLUE, saved, use_synced};
 use crate::localize::tr;
 
 const DISPLAY_PAGE: &str = "accessibility-display";
@@ -37,33 +37,14 @@ pub fn pane() -> Pane {
     .page(motion_page(&appearance))
 }
 
-pub fn use_setting<T: Copy + PartialEq + 'static>(
-    stored: T,
-    save: impl Fn(T) + 'static,
-) -> State<T> {
-    let mut last = use_state(|| stored);
-    let mut shown = use_state(|| stored);
-    if *last.peek() != stored {
-        last.set(stored);
-        shown.set(stored);
-    }
-    use_side_effect(move || {
-        let wanted = *shown.read();
-        if wanted != *last.peek() {
-            last.set(wanted);
-            save(wanted);
-        }
-    });
-    shown
+fn keep(domain: &str, key: &str, value: impl Into<StoredValue>) -> std::io::Result<()> {
+    saved(key, malaysia_config::store(domain, key, value))
 }
 
-fn keep(domain: &str, key: &str, value: impl Into<StoredValue>) {
-    if let Err(error) = malaysia_config::store(domain, key, value) {
-        eprintln!("{key} was not saved: {error}");
-    }
-}
-
-fn kept<T: Into<StoredValue>>(domain: &'static str, key: &'static str) -> impl Fn(T) {
+fn kept<T: Into<StoredValue>>(
+    domain: &'static str,
+    key: &'static str,
+) -> impl Fn(T) -> std::io::Result<()> {
     move |value| keep(domain, key, value)
 }
 
@@ -76,60 +57,63 @@ fn toggle(title: &'static str, on: State<bool>) -> Row {
 }
 
 fn display_page(accessibility: &Accessibility, appearance: &AppearanceConfig) -> Pane {
-    let contrast = use_setting(appearance.contrast, kept("appearance", "contrast"));
-    let transparency = use_setting(
+    let contrast = use_synced(appearance.contrast, kept("appearance", "contrast"));
+    let transparency = use_synced(
         appearance.reduce_transparency,
         kept("appearance", "reduce_transparency"),
     );
-    let without_color = use_setting(
+    let without_color = use_synced(
         appearance.differentiate_without_color,
         kept("appearance", "differentiate_without_color"),
     );
-    let button_shapes = use_setting(appearance.show_borders, kept("appearance", "show_borders"));
-    let inverted = use_setting(accessibility.invert_colors, |on| {
-        keep("accessibility", "invert-colors", on);
+    let button_shapes = use_synced(appearance.show_borders, kept("appearance", "show_borders"));
+    let inverted = use_synced(accessibility.invert_colors, |on| {
+        keep("accessibility", "invert-colors", on)?;
         let accessibility = Accessibility::load();
-        if on && accessibility.color_filters && shifts_hue(accessibility.color_filter) {
-            keep("accessibility", "color-filters", false);
+        match on && accessibility.color_filters && shifts_hue(accessibility.color_filter) {
+            true => keep("accessibility", "color-filters", false),
+            false => Ok(()),
         }
     });
-    let display_contrast = use_setting(
+    let display_contrast = use_synced(
         accessibility.display_contrast,
         kept("accessibility", "display-contrast"),
     );
-    let shake = use_setting(
+    let shake = use_synced(
         accessibility.shake_to_locate,
         kept("accessibility", "shake-to-locate"),
     );
-    let pointer_size = use_setting(
+    let pointer_size = use_synced(
         accessibility.pointer_size,
         kept("accessibility", "pointer-size"),
     );
-    let filtered = use_setting(accessibility.color_filters, |on| {
-        keep("accessibility", "color-filters", on);
-        if on && shifts_hue(Accessibility::load().color_filter) {
-            keep("accessibility", "invert-colors", false);
+    let filtered = use_synced(accessibility.color_filters, |on| {
+        keep("accessibility", "color-filters", on)?;
+        match on && shifts_hue(Accessibility::load().color_filter) {
+            true => keep("accessibility", "invert-colors", false),
+            false => Ok(()),
         }
     });
     let chosen_filter = ColorFilter::ALL
         .iter()
         .position(|filter| *filter == accessibility.color_filter)
         .unwrap_or_default();
-    let filter = use_setting(chosen_filter, |index: usize| {
+    let filter = use_synced(chosen_filter, |index: usize| {
         keep(
             "accessibility",
             "color-filter",
             ColorFilter::ALL[index].key(),
-        );
-        if Accessibility::load().color_filters && shifts_hue(ColorFilter::ALL[index]) {
-            keep("accessibility", "invert-colors", false);
+        )?;
+        match Accessibility::load().color_filters && shifts_hue(ColorFilter::ALL[index]) {
+            true => keep("accessibility", "invert-colors", false),
+            false => Ok(()),
         }
     });
     let [r, g, b] = accessibility.color_tint;
-    let tint = use_setting(Rgba { r, g, b, a: 1.0 }, |tint: Rgba| {
-        keep("accessibility", "color-tint", vec![tint.r, tint.g, tint.b]);
+    let tint = use_synced(Rgba { r, g, b, a: 1.0 }, |tint: Rgba| {
+        keep("accessibility", "color-tint", vec![tint.r, tint.g, tint.b])
     });
-    let intensity = use_setting(
+    let intensity = use_synced(
         accessibility.color_filter_intensity,
         kept("accessibility", "color-filter-intensity"),
     );
@@ -199,8 +183,8 @@ fn text_size_page(appearance: &AppearanceConfig) -> Pane {
         .iter()
         .position(|size| *size == appearance.text_size)
         .unwrap_or_default();
-    let step = use_setting(chosen as f32, |step: f32| {
-        keep("appearance", "text_size", TEXT_SIZES[step as usize]);
+    let step = use_synced(chosen as f32, |step: f32| {
+        keep("appearance", "text_size", TEXT_SIZES[step as usize])
     });
     let form = Form::new().section(
         Section::new().row(
@@ -222,11 +206,11 @@ fn text_size_page(appearance: &AppearanceConfig) -> Pane {
 }
 
 fn motion_page(appearance: &AppearanceConfig) -> Pane {
-    let reduced = use_setting(
+    let reduced = use_synced(
         appearance.reduced_motion,
         kept("appearance", "reduced_motion"),
     );
-    let steady_cursor = use_setting(
+    let steady_cursor = use_synced(
         appearance.prefer_non_blinking_cursor,
         kept("appearance", "prefer_non_blinking_cursor"),
     );

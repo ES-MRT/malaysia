@@ -16,7 +16,7 @@ use malaysia_config::{
 
 use torin::prelude::{Content, Position};
 
-use crate::controls::{CYAN, use_synced, use_wallpaper_miniature};
+use crate::controls::{CYAN, saved, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const TILE: (f32, f32) = (112.0, 70.0);
@@ -121,7 +121,7 @@ impl Tile {
         }
     }
 
-    fn store(&self) {
+    fn store(&self) -> std::io::Result<()> {
         let edited = edited_desktop();
         let stored = match &self.source {
             Source::File(file) => Wallpaper::store_picture(edited, file),
@@ -130,9 +130,7 @@ impl Tile {
                 .map_or(Ok(()), Wallpaper::show_on_all_desktops)
                 .and_then(|()| Wallpaper::store_shuffle(pool)),
         };
-        if let Err(error) = stored {
-            eprintln!("the wallpaper was not saved: {error}");
-        }
+        saved("the wallpaper", stored)
     }
 
     fn picture(&self, dark: bool, (width, height): (f32, f32)) -> Rect {
@@ -366,11 +364,10 @@ impl Component for Header {
                 .position(|(appearance, _)| *appearance == self.appearance)
                 .unwrap_or_default(),
             |index: usize| {
-                if let Err(error) =
-                    Wallpaper::store_appearance(edited_desktop(), APPEARANCES[index].1)
-                {
-                    eprintln!("the wallpaper appearance was not saved: {error}");
-                }
+                saved(
+                    "the wallpaper appearance",
+                    Wallpaper::store_appearance(edited_desktop(), APPEARANCES[index].1),
+                )
             },
         );
         let scale = use_synced(
@@ -379,9 +376,10 @@ impl Component for Header {
                 .position(|(scale, _)| *scale == self.scale)
                 .unwrap_or_default(),
             |index: usize| {
-                if let Err(error) = Wallpaper::store_scale(edited_desktop(), SCALES[index].1) {
-                    eprintln!("the wallpaper scale was not saved: {error}");
-                }
+                saved(
+                    "the wallpaper scale",
+                    Wallpaper::store_scale(edited_desktop(), SCALES[index].1),
+                )
             },
         );
         let every = use_synced(
@@ -390,9 +388,10 @@ impl Component for Header {
                 .position(|(every, _)| *every == self.shuffle_every)
                 .unwrap_or_default(),
             |index: usize| {
-                if let Err(error) = Wallpaper::store_shuffle_every(SHUFFLE_EVERY[index].1) {
-                    eprintln!("how often the wallpaper changes was not saved: {error}");
-                }
+                saved(
+                    "how often the wallpaper changes",
+                    Wallpaper::store_shuffle_every(SHUFFLE_EVERY[index].1),
+                )
             },
         );
         let name = match self.shuffling {
@@ -489,9 +488,7 @@ impl Component for AllSpaces {
                 true => Wallpaper::show_on_all_desktops(desktop),
                 false => Wallpaper::make_own(desktop),
             };
-            if let Err(error) = stored {
-                eprintln!("the wallpaper's Spaces were not saved: {error}");
-            }
+            saved("the wallpaper's Spaces", stored)
         });
         Switch::new(tr!("wallpaper-all-spaces"), on).size(ControlSize::Mini)
     }
@@ -594,9 +591,7 @@ impl Component for GalleryRow {
             .position(|tile| Some(&tile.source) == self.chosen.as_ref())
             .unwrap_or(NOT_IN_ROW);
         let choice = use_synced(current, move |index: usize| {
-            if let Some(tile) = tiles.get(index) {
-                tile.store();
-            }
+            tiles.get(index).map_or(Ok(()), Tile::store)
         });
         let room = ROW_TILES - self.adder.map_or(0, Adder::tiles);
         let shown = if *expanded.read() {

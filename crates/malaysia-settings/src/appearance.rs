@@ -15,7 +15,7 @@ use malaysia_config::{StoredValue, Wallpaper, thumbnail_path};
 use std::path::PathBuf;
 use torin::prelude::{Gaps, Position};
 
-use crate::controls::{BLACK, WHITE, covering, use_synced, use_wallpaper_miniature};
+use crate::controls::{BLACK, WHITE, covering, saved, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";
@@ -64,14 +64,8 @@ const STRENGTHS: [(TintStrength, &str); 4] = [
 ];
 const PARTS: [&str; 5] = ["sidebars", "window", "groups", "controls", "menus"];
 
-fn saved(key: &str, stored: std::io::Result<()>) {
-    if let Err(error) = stored {
-        eprintln!("{key} was not saved: {error}");
-    }
-}
-
-fn save(key: &'static str, value: impl Into<StoredValue>) {
-    saved(key, malaysia_config::store(DOMAIN, key, value));
+fn save(key: &'static str, value: impl Into<StoredValue>) -> std::io::Result<()> {
+    saved(key, malaysia_config::store(DOMAIN, key, value))
 }
 
 fn position<T: PartialEq>(table: &[(T, &str)], value: T) -> usize {
@@ -96,11 +90,11 @@ fn swatch_index(color: Option<[f32; 3]>) -> Option<usize> {
         .map(|index| index + 1)
 }
 
-fn save_swatch(key: &'static str, index: Option<usize>) {
+fn save_swatch(key: &'static str, index: Option<usize>) -> std::io::Result<()> {
     match index {
         Some(0) => saved(key, malaysia_config::unset(DOMAIN, key)),
         Some(index) => save(key, channels(ACCENT_SWATCHES[index - 1].1)),
-        None => {}
+        None => Ok(()),
     }
 }
 
@@ -155,7 +149,7 @@ fn part<'a>(parts: &'a mut TintParts, name: &str) -> Option<&'a mut bool> {
     })
 }
 
-fn save_part(name: &'static str, on: bool) {
+fn save_part(name: &'static str, on: bool) -> std::io::Result<()> {
     let mut parts = load_appearance().tint_parts;
     if let Some(chosen) = part(&mut parts, name) {
         *chosen = on;
@@ -166,7 +160,7 @@ fn save_part(name: &'static str, on: bool) {
         .copied()
         .filter(|name| part(&mut parts, name).is_some_and(|on| *on))
         .collect();
-    save("tint_parts", kept);
+    save("tint_parts", kept)
 }
 
 fn radios(
@@ -221,8 +215,8 @@ pub fn pane() -> Pane {
     );
     let icon_style = use_synced(position(&ICON_STYLES, style), |index: usize| {
         let (style, key) = ICON_STYLES[index];
-        save("icon_style", key);
-        save("icon_tone", default_tone(style).1);
+        save("icon_style", key)?;
+        save("icon_tone", default_tone(style).1)
     });
     let tone = use_synced(
         tones(style)
@@ -230,9 +224,9 @@ pub fn pane() -> Pane {
             .position(|(tone, _)| *tone == config.icon_tone)
             .unwrap_or_default(),
         |index: usize| {
-            if let Some((_, key)) = tones(load_appearance().icon_style).get(index) {
-                save("icon_tone", *key);
-            }
+            tones(load_appearance().icon_style)
+                .get(index)
+                .map_or(Ok(()), |(_, key)| save("icon_tone", *key))
         },
     );
     let icon_color = use_synced(
@@ -240,9 +234,10 @@ pub fn pane() -> Pane {
         |index: usize| save_swatch("icon_color", Some(index)),
     );
     let tint = use_synced(tinted(&config), |on: bool| {
-        save("wallpaper_tinting", on);
-        if !on {
-            save("window_color", "neutral");
+        save("wallpaper_tinting", on)?;
+        match on {
+            true => Ok(()),
+            false => save("window_color", "neutral"),
         }
     });
     let scroll_bars = use_synced(position(&SCROLL_BARS, config.scroll_bars), |index| {
@@ -259,9 +254,10 @@ pub fn pane() -> Pane {
     });
     let accent_source = config.window_color == WindowColorMode::Accent;
     let source = use_synced(usize::from(accent_source), |index: usize| {
-        save("window_color", ["neutral", "accent"][index]);
-        if index == 0 {
-            save("wallpaper_tinting", true);
+        save("window_color", ["neutral", "accent"][index])?;
+        match index {
+            0 => save("wallpaper_tinting", true),
+            _ => Ok(()),
         }
     });
     let strength = use_synced(

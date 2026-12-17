@@ -2,21 +2,19 @@ use bk::prelude::*;
 use ctdesign::SETTINGS;
 use malaysia_config::{Displays, local_minute};
 
-use crate::accessibility::use_setting;
-use crate::controls::done_sheet;
-use crate::displays::report;
+use crate::controls::{done_sheet, saved, use_synced};
 use crate::localize::tr;
 
 const HALF_HOUR: u16 = 30;
 const HALF_HOURS: u16 = 48;
 
-fn store_time(key: &'static str) -> impl Fn(usize) {
+fn store_time(key: &'static str) -> impl Fn(usize) -> std::io::Result<()> {
     move |half| {
         let minutes = u16::try_from(half).unwrap_or_default() * HALF_HOUR;
-        report(
+        saved(
             "night shift's schedule",
             Displays::store_night_shift(key, i64::from(minutes)),
-        );
+        )
     }
 }
 
@@ -36,28 +34,28 @@ impl Component for NightShiftSheet {
     fn render(&self) -> impl IntoElement {
         let night = Displays::load().night_shift;
         let (minute, now) = local_minute();
-        let scheduled = use_setting(usize::from(night.scheduled), |chosen: usize| {
-            report(
+        let scheduled = use_synced(usize::from(night.scheduled), |chosen: usize| {
+            saved(
                 "night shift's schedule",
                 Displays::store_night_shift("scheduled", chosen == 1),
-            );
+            )
         });
-        let from = use_setting(usize::from(night.from / HALF_HOUR), store_time("from"));
-        let to = use_setting(usize::from(night.to / HALF_HOUR), store_time("to"));
-        let manual = use_setting(night.on(minute, now), |on: bool| {
+        let from = use_synced(usize::from(night.from / HALF_HOUR), store_time("from"));
+        let to = use_synced(usize::from(night.to / HALF_HOUR), store_time("to"));
+        let manual = use_synced(night.on(minute, now), |on: bool| {
             let (minute, now) = local_minute();
             let ends = Displays::load().night_shift.schedule_end(minute, now);
-            report(
+            saved(
                 "night shift",
                 Displays::store_night_shift("manual-on", on)
                     .and(Displays::store_night_shift("manual-until", ends)),
-            );
+            )
         });
-        let warmth = use_setting(night.warmth, |warmth: f32| {
-            report(
+        let warmth = use_synced(night.warmth, |warmth: f32| {
+            saved(
                 "night shift's warmth",
                 Displays::store_night_shift("warmth", f64::from(warmth)),
-            );
+            )
         });
         let custom = *scheduled.read() == 1;
         let section = Section::new()

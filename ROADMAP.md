@@ -43,7 +43,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
 7. Preferences: `malaysia-prefs` is the one writer and every Malaysia
-   process goes through BarrierKit's client, one key at a time. Next: a
+   process goes through BarrierKit's client, one key at a time; a Settings
+   control whose write fails goes back to the stored value. Next: a
    conditional write, so a shuffle pick is never kept over a manual one even
    inside the daemon's round trip, and the Settings sidebar flash on an icon
    style or wallpaper change checked on a real GPU (it does not show nested

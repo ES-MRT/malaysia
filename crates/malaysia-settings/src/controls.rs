@@ -128,17 +128,9 @@ pub struct StoredChoice {
 
 impl Component for StoredChoice {
     fn render(&self) -> impl IntoElement {
-        let selection = use_state(|| self.chosen);
-        let mut stored = use_state(|| self.chosen);
         let (domain, key, choices) = (self.domain, self.key, self.choices.clone());
-        use_side_effect(move || {
-            let chosen = *selection.read();
-            if chosen != *stored.peek() {
-                stored.set(chosen);
-                if let Err(error) = malaysia_config::store(domain, key, choices[chosen].0) {
-                    eprintln!("{key} was not saved: {error}");
-                }
-            }
+        let selection = use_synced(self.chosen, move |chosen| {
+            saved(key, malaysia_config::store(domain, key, choices[chosen].0))
         });
         self.choices.iter().fold(
             PopUpButton::new(self.label, selection),
@@ -157,17 +149,9 @@ pub struct StoredSwitch {
 
 impl Component for StoredSwitch {
     fn render(&self) -> impl IntoElement {
-        let shown = use_state(|| self.on);
-        let mut stored = use_state(|| self.on);
         let (domain, key) = (self.domain, self.key);
-        use_side_effect(move || {
-            let wanted = *shown.read();
-            if wanted != *stored.peek() {
-                stored.set(wanted);
-                if let Err(error) = malaysia_config::store(domain, key, wanted) {
-                    eprintln!("{key} was not saved: {error}");
-                }
-            }
+        let shown = use_synced(self.on, move |on| {
+            saved(key, malaysia_config::store(domain, key, on))
         });
         Switch::new(self.label, shown).size(ControlSize::Mini)
     }
@@ -203,7 +187,7 @@ pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {
 
 pub fn use_synced<T: PartialEq + Clone + 'static>(
     current: T,
-    store: impl Fn(T) + 'static,
+    store: impl Fn(T) -> std::io::Result<()> + 'static,
 ) -> State<T> {
     let mut shown = use_state(|| current.clone());
     let mut last = use_state(|| current.clone());
@@ -213,10 +197,18 @@ pub fn use_synced<T: PartialEq + Clone + 'static>(
     }
     use_side_effect(move || {
         let wanted = shown.read().clone();
-        if wanted != *last.peek() {
+        let stored = last.peek().clone();
+        if wanted != stored {
             last.set(wanted.clone());
-            store(wanted);
+            if store(wanted).is_err() {
+                last.set(stored.clone());
+                shown.set(stored);
+            }
         }
     });
     shown
+}
+
+pub fn saved(what: &str, stored: std::io::Result<()>) -> std::io::Result<()> {
+    stored.inspect_err(|error| eprintln!("{what} was not saved: {error}"))
 }

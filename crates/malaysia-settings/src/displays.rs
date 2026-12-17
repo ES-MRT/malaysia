@@ -6,9 +6,8 @@ use bk::prelude::*;
 use ctdesign::{SETTINGS, TABLE};
 use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
 
-use crate::accessibility::use_setting;
 use crate::arrange::{DisplayStrip, Screen, current_layout};
-use crate::controls::{BLUE, done_sheet, unavailable};
+use crate::controls::{BLUE, done_sheet, saved, unavailable, use_synced};
 use crate::localize::tr;
 use crate::night_shift::NightShiftSheet;
 
@@ -276,25 +275,6 @@ fn thumbnail_positions(count: usize, automatic: usize) -> Vec<usize> {
     positions
 }
 
-fn use_saved(chosen: usize, save: impl Fn(usize) + 'static) -> State<usize> {
-    let selection = use_state(|| chosen);
-    let mut stored = use_state(|| chosen);
-    use_side_effect(move || {
-        let chosen = *selection.read();
-        if chosen != *stored.peek() {
-            stored.set(chosen);
-            save(chosen);
-        }
-    });
-    selection
-}
-
-pub fn report(what: &str, result: std::io::Result<()>) {
-    if let Err(error) = result {
-        eprintln!("{what} was not saved: {error}");
-    }
-}
-
 fn used_as(mut layout: Layout, display: &str, main: bool, source: Option<String>) -> Layout {
     layout.mirror.remove(display);
     if main {
@@ -340,11 +320,11 @@ impl Component for UseAs {
             .iter()
             .map(|(identity, _)| identity.clone())
             .collect();
-        let selection = use_saved(self.chosen, move |chosen| {
+        let selection = use_synced(self.chosen, move |chosen| {
             let (setup, layout) = current_layout();
             let source = chosen.checked_sub(2).map(|other| others[other].clone());
             let layout = used_as(layout, &display, chosen == 0, source);
-            report("the display's use", Displays::store_layout(&setup, &layout));
+            saved("the display's use", Displays::store_layout(&setup, &layout))
         });
         self.others.iter().fold(
             PopUpButton::new(tr!("use-as"), selection)
@@ -382,11 +362,11 @@ struct Advanced {
 
 impl Component for Advanced {
     fn render(&self) -> impl IntoElement {
-        let listed = use_setting(Displays::load().resolutions_as_list, |listed: bool| {
-            report(
+        let listed = use_synced(Displays::load().resolutions_as_list, |listed: bool| {
+            saved(
                 "the resolution list",
                 Displays::store_resolutions_as_list(listed),
-            );
+            )
         });
         let form =
             Form::new().section(Section::new().row(
@@ -411,11 +391,11 @@ impl Component for RotationChoice {
 
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
-        let selection = use_saved(self.chosen, move |chosen| {
-            report(
+        let selection = use_synced(self.chosen, move |chosen| {
+            saved(
                 "the rotation",
                 Displays::store_rotation(&display, ROTATIONS[chosen]),
-            );
+            )
         });
         ROTATIONS.iter().skip(1).fold(
             PopUpButton::new(tr!("rotation"), selection).item(tr!("rotation-standard")),
@@ -439,11 +419,11 @@ impl Component for RefreshChoice {
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let rates: Vec<RefreshRate> = self.choices.iter().map(|(rate, _)| *rate).collect();
-        let selection = use_saved(self.chosen, move |chosen| {
-            report(
+        let selection = use_synced(self.chosen, move |chosen| {
+            saved(
                 "the refresh rate",
                 Displays::store_refresh(&display, rates[chosen]),
-            );
+            )
         });
         self.choices.iter().fold(
             PopUpButton::new(tr!("refresh-rate"), selection),
@@ -532,13 +512,13 @@ impl Component for ScalePicker {
             .unwrap_or_default();
         let display = self.display.clone();
         let scales = self.scales.clone();
-        let selection = use_saved(start, move |index| {
+        let selection = use_synced(start, move |index| {
             let mut current = current;
             current.set(shown[index]);
-            report(
+            saved(
                 "the scale",
                 Displays::store_scale(&display, scales[shown[index]]),
-            );
+            )
         });
         let largest = self.scales.first().copied().unwrap_or(1.0);
         match self.listed {
@@ -629,11 +609,11 @@ impl Component for ModeChoice {
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let sizes = self.sizes.clone();
-        let selection = use_saved(self.chosen, move |chosen| {
-            report(
+        let selection = use_synced(self.chosen, move |chosen| {
+            saved(
                 "the resolution",
                 Displays::store_mode(&display, sizes[chosen]),
-            );
+            )
         });
         self.sizes.iter().fold(
             PopUpButton::new(tr!("display-mode"), selection),
