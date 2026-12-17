@@ -1,12 +1,12 @@
 use std::time::Duration;
 
 use smithay::backend::allocator::Fourcc;
+use smithay::backend::renderer::damage::{self, OutputDamageTracker};
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::utils::RescaleRenderElement;
 use smithay::backend::renderer::element::{Element as _, Kind};
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
-use smithay::backend::renderer::utils::draw_render_elements;
-use smithay::backend::renderer::{Bind, Color32F, Frame, Offscreen, Renderer};
+use smithay::backend::renderer::{Bind, Color32F, Offscreen};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
@@ -112,11 +112,18 @@ pub fn snapshot(
     let mut texture: GlesTexture =
         renderer.create_buffer(Fourcc::Abgr8888, Size::from((size.w, size.h)))?;
     let mut framebuffer = renderer.bind(&mut texture)?;
-    let whole = Rectangle::from_size(size);
-    let mut frame = renderer.render(&mut framebuffer, size, Transform::Normal)?;
-    frame.clear(Color32F::TRANSPARENT, &[whole])?;
-    draw_render_elements::<GlesRenderer, _, _>(&mut frame, scale, elements, &[whole])?;
-    drop(frame.finish()?);
+    OutputDamageTracker::new(size, scale, Transform::Normal)
+        .render_output(
+            renderer,
+            &mut framebuffer,
+            0,
+            elements,
+            Color32F::TRANSPARENT,
+        )
+        .map_err(|error| match error {
+            damage::Error::Rendering(error) => error,
+            damage::Error::OutputNoMode(_) => GlesError::UnknownSize,
+        })?;
     drop(framebuffer);
     Ok(texture)
 }

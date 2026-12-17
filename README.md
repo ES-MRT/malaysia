@@ -51,7 +51,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
   window, a bar, a popup or a Bottom layer surface such as Fushi's desktop.
-  With Reduce Transparency each region is an opaque fill instead. Under a
+  With Reduce Transparency each region is an opaque fill instead, which keeps
+  the wallpaper tint while Tint window background with wallpaper color is on.
+  Under a
   menu or a glass popup the compositor reads how light its blurred glass is,
   at most four times a second and without waiting on the GPU, and tells the
   app through `limitless_focus_surface_v1.glass` whenever the ink that suits
@@ -75,7 +77,8 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   bending toward the edge the Dock sits on; `mineffect = "suck"` (not in the
   Dock's menu, as macOS hides it) pours it through a point instead.
 - **Appearance changes.** When light or dark, the accent or the wallpaper
-  changes, the compositor keeps a picture of every display as it was until
+  changes, the compositor keeps a picture of every display as it was, its
+  materials and glass included, until
   each window and shell surface on screen draws the new look (at most
   `THEME_FADE_WAIT_MS`), then fades the picture out over `DURATION_SLOW_MS`.
   There is no fade with Reduce Motion or while the screen is locked.
