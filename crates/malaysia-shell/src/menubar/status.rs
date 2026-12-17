@@ -92,10 +92,13 @@ impl Component for StatusItem {
             .read()
             .as_ref()
             .is_some_and(|(open, _)| *open == self.id);
+        let mut switched_by_hover = use_state(|| false);
         let (id, open) = (self.id.clone(), self.open.clone());
         let press = move |_| {
             let shown = opened.peek().clone();
+            let switched = std::mem::take(&mut *switched_by_hover.write());
             match shown {
+                Some((shown, _)) if shown == id && switched => {}
                 Some((shown, popup)) if shown == id => close(opened, popup),
                 _ => show(opened, id.clone(), *area.peek(), &open),
             }
@@ -123,6 +126,7 @@ impl Component for StatusItem {
                 .is_some_and(|(shown, _)| *shown != id);
             if switches && other_open {
                 show(opened, id.clone(), *area.peek(), &open);
+                switched_by_hover.set(true);
             }
         };
         let width = item_width(self.label.as_deref(), self.glyph.is_some());
