@@ -7,6 +7,7 @@ use ctappearance::xdg;
 use serde::Deserialize;
 
 const DOMAIN: &str = "wallpaper";
+pub const FOLDER_POOL: &str = "folder:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
 const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
 pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
@@ -52,6 +53,7 @@ pub struct Wallpaper {
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
     pub photos: Vec<PathBuf>,
+    pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
     pub shuffle_every: ShuffleEvery,
 }
@@ -148,7 +150,14 @@ impl Wallpaper {
                 .cloned()
                 .map(WallpaperChoice::Picture)
                 .collect(),
-            _ => Vec::new(),
+            Some(pool) => pool
+                .strip_prefix(FOLDER_POOL)
+                .map(|folder| wallpapers_in(Path::new(folder)))
+                .unwrap_or_default()
+                .into_iter()
+                .map(WallpaperChoice::Picture)
+                .collect(),
+            None => Vec::new(),
         }
     }
 
@@ -167,16 +176,20 @@ impl Wallpaper {
 
     pub fn add_photos(photos: &[PathBuf]) -> io::Result<()> {
         let mut stored = Wallpaper::load().photos;
-        for photo in photos.iter().filter(|photo| is_wallpaper(photo)) {
-            if !stored.contains(photo) {
-                stored.push(photo.clone());
-            }
-        }
-        let paths: Vec<String> = stored
-            .iter()
-            .map(|photo| photo.to_string_lossy().into_owned())
-            .collect();
-        crate::store(DOMAIN, "photos", paths)
+        stored.extend(photos.iter().filter(|photo| is_wallpaper(photo)).cloned());
+        store_paths("photos", stored)
+    }
+
+    pub fn add_folders(folders: &[PathBuf]) -> io::Result<()> {
+        let mut stored = Wallpaper::load().folders;
+        stored.extend(folders.iter().filter(|folder| folder.is_dir()).cloned());
+        store_paths("folders", stored)
+    }
+
+    pub fn remove_folder(folder: &Path) -> io::Result<()> {
+        let mut stored = Wallpaper::load().folders;
+        stored.retain(|kept| kept != folder);
+        store_paths("folders", stored)
     }
 
     pub fn dark(&self, scheme_dark: bool) -> bool {
@@ -190,8 +203,24 @@ impl Wallpaper {
     pub fn gallery(&self) -> Vec<PathBuf> {
         let mut gallery = system_wallpapers();
         gallery.extend(self.photos.iter().cloned());
+        gallery.extend(self.folders.iter().flat_map(|folder| wallpapers_in(folder)));
         gallery
     }
+}
+
+fn store_paths(key: &str, mut paths: Vec<PathBuf>) -> io::Result<()> {
+    let mut seen = Vec::new();
+    paths.retain(|path| {
+        !seen.contains(path) && {
+            seen.push(path.clone());
+            true
+        }
+    });
+    let paths: Vec<String> = paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    crate::store(DOMAIN, key, paths)
 }
 
 fn channels(color: [u8; 3]) -> toml::Value {
@@ -230,7 +259,7 @@ pub fn pick(
         .map(|&choice| choice.clone())
 }
 
-fn wallpapers_in(folder: &Path) -> Vec<PathBuf> {
+pub fn wallpapers_in(folder: &Path) -> Vec<PathBuf> {
     let mut wallpapers: Vec<PathBuf> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()

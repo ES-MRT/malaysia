@@ -412,12 +412,13 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   name, with Automatic, Light (Still) and Dark (Still) for one with light and
   dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
   Fill Screen or Center (one picture pixel per display pixel), then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
-  Photos (led by Add Photo…, through the FileChooser portal), Pictures,
+  Photos (led by Add Photo… and Add Folder…, through the FileChooser portal),
+  a row for each added folder with its Remove button, Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and
   keeps the color it picks as the first tile), each with Show All when it
   has more than fits. Your Photos and Colors start with Shuffle, which
   changes the wallpaper when logging in, every hour or every day, never to
-  the one shown. A click shows the
+  the one shown; so does each folder's row. A click shows the
   wallpaper at once; a dynamic tile has a half-circle badge and a video a
   play badge.
 - **Displays,** laid out as macOS 27's: a monitor for each display with a
@@ -897,12 +898,13 @@ first frame, is also written 320 px wide to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
 draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
 `~/.config/malaysia/wallpaper.domain`, else the file it is given, else
-`MALAYSIA_WALLPAPER`, else black. With `shuffle` (`photos` or `colors`) it
+`MALAYSIA_WALLPAPER`, else black. With `shuffle` (`photos`, `colors` or `folder:` and a path) it
 picks another from that set when it starts and every `shuffle-every`
 (`login`, `hourly` or `daily`) and writes it back as the selection, and changes when that file
 changes; a picture set through the portal is kept there. It also makes a
 320 px thumbnail of every wallpaper in the `wallpapers` folder of each
-`XDG_DATA_DIRS` entry and of every `photos` entry, in
+`XDG_DATA_DIRS` entry, of every `photos` entry and of the wallpapers in every
+`folders` entry, in
 `~/.cache/malaysia/wallpaper-thumbnails`, plus a dark one for a picture with
 light and dark pictures.
 

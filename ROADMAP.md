@@ -500,7 +500,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   five, since the pane is narrower than macOS's. Colors are named by their
   hex value, not by name. Shuffle counts from when the daemon starts, so a
   restart changes the wallpaper even with Every Hour or Every Day, and it
-  shuffles only your photos and the colors, not the system wallpapers.
+  shuffles only your photos, the colors and the added folders, not the
+  system wallpapers. A collection is one folder: it cannot gather pictures
+  from several folders or single files, as the old collection sheet did, and
+  a folder's row follows its files only when Settings reloads or
+  `wallpaper.domain` changes.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

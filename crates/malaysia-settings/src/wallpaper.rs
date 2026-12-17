@@ -7,8 +7,8 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
-    ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, domain_path,
-    is_video, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
+    domain_path, is_video, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 
 use torin::prelude::{Content, Position};
@@ -30,7 +30,6 @@ const SCALES: [(WallpaperScale, &str); 4] = [
     (WallpaperScale::Stretch, "stretch"),
     (WallpaperScale::Center, "center"),
 ];
-const SHUFFLES: [&str; 2] = ["photos", "colors"];
 const SHUFFLE_EVERY: [(ShuffleEvery, &str); 3] = [
     (ShuffleEvery::Login, "login"),
     (ShuffleEvery::Hourly, "hourly"),
@@ -53,7 +52,7 @@ enum Look {
 enum Source {
     File(PathBuf),
     Color([u8; 3]),
-    Shuffle(&'static str),
+    Shuffle(String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -87,9 +86,9 @@ impl Tile {
         }
     }
 
-    fn shuffle(pool: &'static str) -> Tile {
+    fn shuffle(pool: impl Into<String>) -> Tile {
         Tile {
-            source: Source::Shuffle(pool),
+            source: Source::Shuffle(pool.into()),
             look: Look::Still,
             thumbnail: None,
             dark_thumbnail: None,
@@ -155,6 +154,7 @@ struct Gallery {
     pictures: Vec<Tile>,
     videos: Vec<Tile>,
     photos: Vec<Tile>,
+    folders: Vec<(PathBuf, Vec<Tile>)>,
     colors: Vec<Tile>,
 }
 
@@ -181,6 +181,19 @@ impl Gallery {
                 .into_iter()
                 .chain(selection.photos.iter().map(|file| Tile::of(file)))
                 .collect(),
+            folders: selection
+                .folders
+                .iter()
+                .map(|folder| {
+                    let pool = format!("{FOLDER_POOL}{}", folder.display());
+                    let tiles = std::iter::once(Tile::shuffle(pool)).chain(
+                        wallpapers_in(folder)
+                            .into_iter()
+                            .map(|file| Tile::of(&file)),
+                    );
+                    (folder.clone(), tiles.collect())
+                })
+                .collect(),
             colors: std::iter::once(Tile::shuffle("colors"))
                 .chain(
                     selection
@@ -195,11 +208,8 @@ impl Gallery {
     }
 
     fn source(&self) -> Option<Source> {
-        let shuffle = self.selection.shuffle.as_deref();
-        match SHUFFLES.into_iter().find(|pool| Some(*pool) == shuffle) {
-            Some(pool) => Some(Source::Shuffle(pool)),
-            None => self.shown(),
-        }
+        let shuffle = self.selection.shuffle.clone().map(Source::Shuffle);
+        shuffle.or_else(|| self.shown())
     }
 
     fn shown(&self) -> Option<Source> {
@@ -209,6 +219,7 @@ impl Gallery {
 
     fn chosen(&self) -> Option<&Tile> {
         let source = self.shown()?;
+        let folders = self.folders.iter().flat_map(|(_, tiles)| tiles);
         [
             &self.dynamic,
             &self.photos,
@@ -218,6 +229,7 @@ impl Gallery {
         ]
         .into_iter()
         .flatten()
+        .chain(folders)
         .find(|tile| tile.source == source)
     }
 }
@@ -248,30 +260,61 @@ pub fn pane() -> Pane {
         .custom_color
         .or(gallery.selection.color)
         .unwrap_or_default();
-    let row = |title: &'static str, tiles: &Vec<Tile>, adder: Option<Adder>| {
+    let row = |title: String, tiles: &Vec<Tile>, adder: Option<Adder>, folder: Option<&PathBuf>| {
         (adder.is_some() || !tiles.is_empty()).then(|| {
             Section::new().header(GalleryRow {
                 title,
                 tiles: tiles.clone(),
                 chosen: source.clone(),
                 adder,
+                folder: folder.cloned(),
                 initial_color,
                 dark,
             })
         })
     };
-    let rows = [
-        row(tr!("wallpaper-dynamic"), &gallery.dynamic, None),
+    let folders = gallery.folders.iter().map(|(folder, tiles)| {
+        let name = folder.file_name().unwrap_or(folder.as_os_str());
         row(
-            tr!("wallpaper-your-photos"),
+            name.to_string_lossy().into_owned(),
+            tiles,
+            None,
+            Some(folder),
+        )
+    });
+    let titled = |key: &'static str| key.to_owned();
+    let rows = [
+        row(
+            titled(tr!("wallpaper-dynamic")),
+            &gallery.dynamic,
+            None,
+            None,
+        ),
+        row(
+            titled(tr!("wallpaper-your-photos")),
             &gallery.photos,
             Some(Adder::Photo),
+            None,
         ),
-        row(tr!("wallpaper-pictures"), &gallery.pictures, None),
-        row(tr!("wallpaper-videos"), &gallery.videos, None),
-        row(tr!("wallpaper-colors"), &gallery.colors, Some(Adder::Color)),
-    ];
-    let form = rows.into_iter().flatten().fold(
+    ]
+    .into_iter()
+    .chain(folders)
+    .chain([
+        row(
+            titled(tr!("wallpaper-pictures")),
+            &gallery.pictures,
+            None,
+            None,
+        ),
+        row(titled(tr!("wallpaper-videos")), &gallery.videos, None, None),
+        row(
+            titled(tr!("wallpaper-colors")),
+            &gallery.colors,
+            Some(Adder::Color),
+            None,
+        ),
+    ]);
+    let form = rows.flatten().fold(
         Form::new()
             .style(|style| FormStyle {
                 header_padding: [0.0; 4],
@@ -393,10 +436,11 @@ impl Component for Header {
 
 #[derive(PartialEq)]
 struct GalleryRow {
-    title: &'static str,
+    title: String,
     tiles: Vec<Tile>,
     chosen: Option<Source>,
     adder: Option<Adder>,
+    folder: Option<PathBuf>,
     initial_color: [u8; 3],
     dark: bool,
 }
@@ -418,14 +462,14 @@ impl Component for GalleryRow {
                 tile.store();
             }
         });
-        let room = ROW_TILES - usize::from(self.adder.is_some());
+        let room = ROW_TILES - self.adder.map_or(0, Adder::tiles);
         let shown = if *expanded.read() {
             self.tiles.len()
         } else {
             room
         };
         let cards = self.tiles.iter().take(shown).fold(
-            ChoiceCards::new(self.title, choice)
+            ChoiceCards::new(self.title.clone(), choice)
                 .style(|style| ChoiceCardsStyle {
                     card_size: TILE,
                     wraps: true,
@@ -448,7 +492,11 @@ impl Component for GalleryRow {
         });
         let initial = self.initial_color;
         let add = self.adder.map(|adder| match adder {
-            Adder::Photo => AddPhoto.into_element(),
+            Adder::Photo => HStack::new()
+                .spacing(SETTINGS.card_gap as f32)
+                .child(AddFiles { folders: false })
+                .child(AddFiles { folders: true })
+                .into_element(),
             Adder::Color => add_tile(tr!("wallpaper-custom-color"), Symbol::Plus)
                 .on_press(move |_| {
                     let [red, green, blue] = initial;
@@ -466,8 +514,17 @@ impl Component for GalleryRow {
             .child(
                 HStack::new()
                     .width(Size::fill())
-                    .child(Text::new(self.title).font(HEADLINE))
+                    .child(Text::new(self.title.clone()).font(HEADLINE))
                     .child(rect().width(Size::flex(1.0)))
+                    .maybe_child(self.folder.clone().map(|folder| {
+                        Button::new(tr!("wallpaper-remove-folder"))
+                            .style(ButtonStyle::borderless)
+                            .on_press(move |_| {
+                                if let Err(error) = Wallpaper::remove_folder(&folder) {
+                                    eprintln!("the folder was not removed: {error}");
+                                }
+                            })
+                    }))
                     .maybe_child(show_all),
             )
             .child(
@@ -482,17 +539,41 @@ impl Component for GalleryRow {
     }
 }
 
-#[derive(PartialEq)]
-struct AddPhoto;
+impl Adder {
+    fn tiles(self) -> usize {
+        match self {
+            Adder::Photo => 2,
+            Adder::Color => 1,
+        }
+    }
+}
 
-impl Component for AddPhoto {
+#[derive(PartialEq)]
+struct AddFiles {
+    folders: bool,
+}
+
+impl Component for AddFiles {
     fn render(&self) -> impl IntoElement {
         let mut adding = use_state(|| false);
-        add_tile(tr!("wallpaper-add-photo"), Symbol::Photo)
+        let folders = self.folders;
+        let (title, symbol, kinds) = match folders {
+            true => (
+                tr!("wallpaper-add-folder"),
+                Symbol::Folder,
+                vec![ContentType::Folder],
+            ),
+            false => (tr!("wallpaper-add-photo"), Symbol::Photo, Vec::new()),
+        };
+        add_tile(title, symbol)
             .on_press(move |_| adding.set(true))
-            .file_importer(adding, Vec::new(), true, |photos: Vec<PathBuf>| {
-                if let Err(error) = Wallpaper::add_photos(&photos) {
-                    eprintln!("the photos were not added: {error}");
+            .file_importer(adding, kinds, true, move |chosen: Vec<PathBuf>| {
+                let added = match folders {
+                    true => Wallpaper::add_folders(&chosen),
+                    false => Wallpaper::add_photos(&chosen),
+                };
+                if let Err(error) = added {
+                    eprintln!("the wallpapers were not added: {error}");
                 }
             })
     }
