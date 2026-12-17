@@ -612,8 +612,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   offset. With transparency on, the panel has no plate, only a flat untinted
   blur (sigma 2.5, fading out over an estimated 12 points at the edge) of what
   lies under its modules' column; each module, pill and expanded card is its
-  own regular Liquid Glass, each with its own corner and at most 16 of them,
-  with off glyph circles, empty cells and gallery cards as translucent wells
+  own regular Liquid Glass, each with its own corner and at most 32 of them,
+  as is each gallery preview in view, clipped to the gallery's scroll area
+  (a preview cut by that edge keeps the straight cut, where the Mac fades
+  it), with off glyph circles and empty cells as translucent wells
   whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now

@@ -20,7 +20,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 use crate::state::State;
 
 pub const VERSION: u32 = 6;
-pub const MAX_RECTS: usize = 16;
+pub const MAX_RECTS: usize = 32;
 
 pub type Rects = [Rectangle<i32, Logical>; MAX_RECTS];
 

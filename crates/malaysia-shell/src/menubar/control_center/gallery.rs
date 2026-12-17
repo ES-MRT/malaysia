@@ -22,7 +22,9 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, GALLERY, Glasses, glass_shown, scheme, span};
+use super::{
+    Backlight, Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, glass_shown, scheme, span,
+};
 use crate::localize::tr;
 
 const RED: usize = 0;
@@ -204,15 +206,19 @@ impl Component for Gallery {
             .height(Size::fill())
             .content(Content::flex())
             .child(
-                rect().width(Size::fill()).height(Size::flex(1.0)).child(
-                    ScrollView::new().child(
-                        rect()
-                            .width(Size::fill())
-                            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
-                            .spacing(CONTROL_CENTER_GAP)
-                            .children(sections),
+                rect()
+                    .width(Size::fill())
+                    .height(Size::flex(1.0))
+                    .on_sized(use_consume::<Glasses>().measure(GALLERY_VIEW))
+                    .child(
+                        ScrollView::new().child(
+                            rect()
+                                .width(Size::fill())
+                                .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
+                                .spacing(CONTROL_CENTER_GAP)
+                                .children(sections),
+                        ),
                     ),
-                ),
             )
             .child(
                 rect()
@@ -253,6 +259,10 @@ impl Component for GalleryItem {
         let mut hovered = use_state(|| false);
         let mut frame = use_state(Area::default);
         let (edit, control) = (self.edit, self.control);
+        let glasses = use_consume::<Glasses>();
+        let key = PREVIEW | control as u64;
+        use_provide_context(|| OnGlass);
+        use_drop(move || glasses.place(key, None));
         let size = control.entry().sizes[0];
         let (columns, rows) = size.cells();
         let menu = over_glass(resolved().menu);
@@ -270,7 +280,10 @@ impl Component for GalleryItem {
                 rect()
                     .width(Size::px(span(columns as f32)))
                     .height(Size::px(span(rows as f32)))
-                    .on_sized(move |event: Event<SizedEventData>| frame.set_if_modified(event.area))
+                    .on_sized(move |event: Event<SizedEventData>| {
+                        frame.set_if_modified(event.area);
+                        glasses.place(key, Some(event.area));
+                    })
                     .on_pointer_enter(move |_| hovered.set(true))
                     .on_pointer_leave(move |_| hovered.set(false))
                     .child(rect().expanded().interactive(false).child(Tile {

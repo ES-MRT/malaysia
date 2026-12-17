@@ -203,6 +203,8 @@ const PRIVACY: u64 = u64::MAX - 1;
 const GALLERY: u64 = u64::MAX - 2;
 const CARD: u64 = u64::MAX - 3;
 const COLUMN: u64 = u64::MAX - 4;
+const GALLERY_VIEW: u64 = u64::MAX - 5;
+const PREVIEW: u64 = 1 << 32;
 
 pub(super) fn glass_shown() -> bool {
     !resolved().reduce_transparency
@@ -269,12 +271,24 @@ impl Glasses {
     }
 
     fn rects(self, live: impl Fn(u64) -> bool) -> Vec<((i32, i32, i32, i32), u32)> {
-        self.0
-            .read()
+        let list = self.0.read();
+        let view = list
+            .iter()
+            .find(|(key, _)| *key == GALLERY_VIEW)
+            .map(|(_, area)| *area);
+        let mut shown: Vec<(u64, Area)> = list
             .iter()
             .filter(|(key, _)| live(*key))
+            .filter_map(|(key, area)| match *key >> 32 == PREVIEW >> 32 {
+                true => Some((*key, area.intersection(&view?)?)),
+                false => Some((*key, *area)),
+            })
+            .collect();
+        shown.sort_by_key(|(key, _)| *key == GALLERY);
+        shown
+            .into_iter()
             .map(|(key, area)| {
-                let corner = match *key {
+                let corner = match key {
                     GALLERY => CONTROLS_GALLERY_CORNER,
                     _ => CONTROL_CENTER_MODULE / 2.0,
                 };
@@ -552,7 +566,7 @@ impl App for ControlCenter {
             (false, false) => Vec::new(),
             (true, _) => glasses.rects(|key| match key {
                 GALLERY => is_editing,
-                COLUMN => false,
+                COLUMN | GALLERY_VIEW => false,
                 PILL => !is_editing && !opened,
                 PRIVACY => recorded && !opened,
                 CARD => opened,
