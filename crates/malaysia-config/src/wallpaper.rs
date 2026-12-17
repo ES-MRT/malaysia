@@ -52,7 +52,7 @@ pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
 pub struct Wallpaper {
     pub picture: Option<PathBuf>,
     pub color: Option<[u8; 3]>,
-    pub custom_color: Option<[u8; 3]>,
+    pub custom_colors: Vec<[u8; 3]>,
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
     pub crop: Option<[f32; 4]>,
@@ -153,12 +153,21 @@ impl Wallpaper {
 
     pub fn store_color(desktop: Option<u32>, color: [u8; 3], custom: bool) -> io::Result<()> {
         if custom {
-            crate::store(DOMAIN, "custom-color", channels(color))?;
+            let mut colors = Wallpaper::load().custom_colors;
+            colors.retain(|kept| *kept != color);
+            colors.insert(0, color);
+            store_custom_colors(&colors)?;
         }
         edit_on(desktop, |table| {
             table.remove("shuffle");
             choose(table, &WallpaperChoice::Color(color));
         })
+    }
+
+    pub fn remove_custom_color(color: [u8; 3]) -> io::Result<()> {
+        let mut colors = Wallpaper::load().custom_colors;
+        colors.retain(|kept| *kept != color);
+        store_custom_colors(&colors)
     }
 
     pub fn store_shuffle(pool: &str) -> io::Result<()> {
@@ -192,8 +201,9 @@ impl Wallpaper {
     pub fn shuffle_pool(&self) -> Vec<WallpaperChoice> {
         match self.shuffle.as_deref() {
             Some("colors") => self
-                .custom_color
-                .into_iter()
+                .custom_colors
+                .iter()
+                .copied()
                 .chain(WALLPAPER_COLORS)
                 .map(WallpaperChoice::Color)
                 .collect(),
@@ -369,6 +379,11 @@ fn edit_on(desktop: Option<u32>, change: impl FnOnce(&mut toml::Table)) -> io::R
             None => change(table),
         }
     })
+}
+
+fn store_custom_colors(colors: &[[u8; 3]]) -> io::Result<()> {
+    let colors: Vec<toml::Value> = colors.iter().copied().map(channels).collect();
+    crate::store(DOMAIN, "custom-colors", colors)
 }
 
 fn channels(color: [u8; 3]) -> toml::Value {

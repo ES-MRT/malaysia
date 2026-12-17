@@ -542,6 +542,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   frame rate with no cap and has no texture inputs (`iChannel`) or `iMouse`;
   it was seen moving only on llvmpipe in the box, and its cost on a real GPU is
   not measured. The repo ships no system wallpapers yet, Tide included.
+  Custom colors live in `custom-colors`; the single `custom-color` written
+  before is no longer read. The color panel's add was not driven on screen,
+  only Remove Color and a list written through `malaysia-prefs`.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.

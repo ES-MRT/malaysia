@@ -431,7 +431,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Photos (led by Add Photo… and Add Folder…, through the FileChooser portal),
   a row for each added folder with its Remove button, Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and
-  keeps the color it picks as the first tile), each with Show All when it
+  adds the color it picks before the others; a right-click on a color added
+  that way offers Remove Color), each with Show All when it
   has more than fits. Your Photos and Colors start with Shuffle, which
   changes the wallpaper when logging in, every hour or every day, never to
   the one shown; so does each folder's row. A click shows the

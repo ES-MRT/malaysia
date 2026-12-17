@@ -144,6 +144,7 @@ wallpaper-stretch = Stretch to Fill Screen
 wallpaper-center = Center
 wallpaper-colors = Colors
 wallpaper-custom-color = Custom Color…
+wallpaper-remove-color = Remove Color
 wallpaper-shuffle = Shuffle
 wallpaper-change = Change Picture
 wallpaper-at-login = When Logging In

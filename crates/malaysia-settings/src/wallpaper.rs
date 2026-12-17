@@ -76,6 +76,7 @@ struct Tile {
     look: Look,
     thumbnail: Option<PathBuf>,
     dark_thumbnail: Option<PathBuf>,
+    removable: bool,
 }
 
 impl Tile {
@@ -93,6 +94,7 @@ impl Tile {
             look,
             thumbnail: existing(false),
             dark_thumbnail,
+            removable: false,
         }
     }
 
@@ -102,15 +104,25 @@ impl Tile {
             look: Look::Still,
             thumbnail: None,
             dark_thumbnail: None,
+            removable: false,
         }
     }
 
-    fn color(color: [u8; 3]) -> Tile {
+    fn color(color: [u8; 3], removable: bool) -> Tile {
         Tile {
             source: Source::Color(color),
             look: Look::Still,
             thumbnail: None,
             dark_thumbnail: None,
+            removable,
+        }
+    }
+
+    fn remove(&self) {
+        if let Source::Color(color) = self.source
+            && let Err(error) = Wallpaper::remove_custom_color(color)
+        {
+            eprintln!("the color was not removed: {error}");
         }
     }
 
@@ -213,11 +225,11 @@ impl Gallery {
             colors: std::iter::once(Tile::shuffle("colors"))
                 .chain(
                     selection
-                        .custom_color
-                        .into_iter()
-                        .chain(WALLPAPER_COLORS)
-                        .map(Tile::color),
+                        .custom_colors
+                        .iter()
+                        .map(|&color| Tile::color(color, true)),
                 )
+                .chain(WALLPAPER_COLORS.map(|color| Tile::color(color, false)))
                 .collect(),
             desktop: current_desktop(),
             shared: edited.is_none(),
@@ -281,7 +293,9 @@ pub fn pane() -> Pane {
     let source = gallery.source();
     let initial_color = gallery
         .selection
-        .custom_color
+        .custom_colors
+        .first()
+        .copied()
         .or(gallery.selection.color)
         .unwrap_or_default();
     let filter = use_state(String::new);
@@ -662,7 +676,7 @@ impl Component for GalleryRow {
                     ..style
                 })
                 .width(Size::flex(1.0)),
-            |cards, tile| cards.option(tile.name(), badged(tile, self.dark)),
+            |cards, tile| cards.option(tile.name(), removable(tile, badged(tile, self.dark))),
         );
         let show_all = (self.tiles.len() > room).then(|| {
             let label = match *expanded.read() {
@@ -828,6 +842,19 @@ fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
                 .child(Image::system(symbol).size(ADD_SYMBOL)),
         )
         .child(Text::new(title).font(SETTINGS.card_caption_font))
+}
+
+fn removable(tile: &Tile, picture: Rect) -> Rect {
+    match tile.removable {
+        true => {
+            let tile = tile.clone();
+            picture.context_menu(
+                vec![MenuItem::action("remove", tr!("wallpaper-remove-color"))],
+                move |_: String| tile.remove(),
+            )
+        }
+        false => picture,
+    }
 }
 
 fn badged(tile: &Tile, dark: bool) -> Rect {
