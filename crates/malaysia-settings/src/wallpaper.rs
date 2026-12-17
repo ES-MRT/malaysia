@@ -1,12 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use bk::app::use_watched;
-use bk::buttons::{LabelStyle, MenuButton};
 use bk::choices::ChoiceCards;
 use bk::color_picker::ColorPanel;
 use bk::gesture::{DragGesture, DragValue};
 use bk::menu::MenuItem;
-use bk::patterns::settings::Pane;
+use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::symbol::pixel_size;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
@@ -16,15 +15,24 @@ use malaysia_config::{
     is_video, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 
-use torin::prelude::{Content, Position};
+use torin::prelude::{Content, Gaps, Position};
 
 use crate::collection::{CollectionEditor, Draft};
 use crate::controls::{CYAN, saved, symbol, use_synced};
 use crate::localize::tr;
 
-const TILE: (f32, f32) = (112.0, 70.0);
+const ROW_TILES: usize = 5;
+const GAP: f32 = 10.0;
+const ROW_WIDTH: f32 = (SETTINGS.window_width - SETTINGS.sidebar_width) as f32
+    - LIST_GROUP.padding[1]
+    - LIST_GROUP.padding[3];
+const TILE_WIDTH: f32 = (ROW_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
+const TILE: (f32, f32) = (TILE_WIDTH, TILE_WIDTH * 70.0 / 108.0);
 const PREVIEW: (f32, f32) = (160.0, 100.0);
-const ROW_TILES: usize = 4;
+const HEADER_BUTTONS_GAP: f32 = 8.0;
+const HEADER_INSETS: (f32, f32) = (5.0, 10.0);
+const HEADER_SPACING: f32 = 17.0;
+const ROW_BOTTOM: f32 = 20.0;
 const NOT_IN_ROW: usize = usize::MAX;
 const BADGE: f32 = 11.0;
 const BADGE_INSET: f32 = 5.0;
@@ -326,22 +334,14 @@ pub fn pane() -> Pane {
         .copied()
         .or(gallery.selection.color)
         .unwrap_or_default();
-    let filter = use_state(String::new);
     let editing = use_state(Draft::default);
     let presented = use_state(|| false);
-    let wanted = filter.read().to_lowercase();
     let row =
         |title: String, tiles: &Vec<Tile>, adder: Option<Adder>, action: Option<RowAction>| {
-            let tiles: Vec<Tile> = tiles
-                .iter()
-                .filter(|tile| tile.name().to_lowercase().contains(&wanted))
-                .cloned()
-                .collect();
-            let adder = adder.filter(|_| wanted.is_empty());
             (adder.is_some() || !tiles.is_empty()).then(|| {
                 Section::new().header(GalleryRow {
                     title,
-                    tiles,
+                    tiles: tiles.clone(),
                     chosen: source.clone(),
                     adder,
                     action,
@@ -416,12 +416,7 @@ pub fn pane() -> Pane {
                     header_padding: [0.0; 4],
                     ..style
                 })
-                .section(Section::new().header(header))
-                .section(Section::new().header(Toolbar {
-                    filter,
-                    editing,
-                    presented,
-                })),
+                .section(Section::new().header(header)),
             Form::section,
         )
         .section(footer(&gallery.selection));
@@ -502,10 +497,9 @@ impl Component for Header {
         let framed_file = match &self.chosen {
             Some(Tile {
                 source: Source::File(file),
+                look: Look::Still,
                 ..
-            }) if self.scale == WallpaperScale::Custom && !self.shuffling && !is_shader(file) => {
-                Some(file)
-            }
+            }) if self.scale == WallpaperScale::Custom && !self.shuffling => Some(file),
             _ => None,
         };
         let framing = framed_file.and_then(|file| {
@@ -537,10 +531,12 @@ impl Component for Header {
                     .height(Size::px(PREVIEW.1))
             });
         VStack::new()
-            .spacing(SETTINGS.card_gap as f32)
+            .spacing(HEADER_SPACING)
             .child(
                 HStack::new()
-                    .spacing(SETTINGS.card_gap as f32)
+                    .width(Size::fill())
+                    .content(Content::flex())
+                    .spacing(GAP)
                     .cross_align(Alignment::Start)
                     .child(
                         rect()
@@ -549,24 +545,55 @@ impl Component for Header {
                             .child(preview),
                     )
                     .child(
-                        Form::new()
-                            .style(|style| FormStyle {
-                                padding: [0.0; 4],
-                                ..style
-                            })
-                            .section(match self.desktop {
-                                Some(desktop) => Section::new().row(row).row(
-                                    Row::new(tr!("wallpaper-all-spaces")).control(AllSpaces {
-                                        desktop,
-                                        shared: self.shared,
+                        VStack::new()
+                            .width(Size::flex(1.0))
+                            .spacing(HEADER_BUTTONS_GAP)
+                            .child(
+                                Form::new()
+                                    .style(|style| FormStyle {
+                                        padding: [0.0; 4],
+                                        ..style
+                                    })
+                                    .section(match self.desktop {
+                                        Some(desktop) => Section::new().row(row).row(
+                                            Row::new(tr!("wallpaper-all-spaces")).control(
+                                                AllSpaces {
+                                                    desktop,
+                                                    shared: self.shared,
+                                                },
+                                            ),
+                                        ),
+                                        None => Section::new().row(row),
                                     }),
-                                ),
-                                None => Section::new().row(row),
-                            }),
+                            )
+                            .child(HeaderButtons),
                     ),
             )
             .maybe_child(framing)
             .child(Divider::new())
+            .padding(Gaps::new(HEADER_INSETS.0, 0.0, HEADER_INSETS.1, 0.0))
+    }
+}
+
+#[derive(PartialEq)]
+struct HeaderButtons;
+
+impl Component for HeaderButtons {
+    fn render(&self) -> impl IntoElement {
+        let link = PageLink::current();
+        let opening = move |pane: &'static str| {
+            move |_| {
+                if let Some(link) = link {
+                    link.open(pane);
+                }
+            }
+        };
+        HStack::new()
+            .width(Size::fill())
+            .main_align(Alignment::End)
+            .spacing(HEADER_BUTTONS_GAP)
+            .child(Button::new(tr!("wallpaper-screen-saver")).on_press(opening("energy")))
+            .child(Button::new(tr!("wallpaper-clock-appearance")).on_press(opening("menubar")))
     }
 }
 
@@ -723,7 +750,7 @@ impl Component for GalleryRow {
         let choice = use_synced(current, move |index: usize| {
             tiles.get(index).map_or(Ok(()), Tile::store)
         });
-        let room = ROW_TILES - self.adder.map_or(0, Adder::tiles);
+        let room = ROW_TILES - usize::from(self.adder.is_some());
         let shown = if *expanded.read() {
             self.tiles.len()
         } else {
@@ -733,6 +760,7 @@ impl Component for GalleryRow {
             ChoiceCards::new(self.title.clone(), choice)
                 .style(|style| ChoiceCardsStyle {
                     card_size: TILE,
+                    spacing: GAP,
                     wraps: true,
                     ..style
                 })
@@ -753,11 +781,11 @@ impl Component for GalleryRow {
         });
         let initial = self.initial_color;
         let add = self.adder.map(|adder| match adder {
-            Adder::Photo => HStack::new()
-                .spacing(SETTINGS.card_gap as f32)
-                .child(AddFiles { folders: false })
-                .child(AddFiles { folders: true })
-                .into_element(),
+            Adder::Photo => AddPhoto {
+                editing: self.editing,
+                presented: self.presented,
+            }
+            .into_element(),
             Adder::Color => add_tile(tr!("wallpaper-custom-color"), Symbol::Plus)
                 .on_press(move |_| {
                     let [red, green, blue] = initial;
@@ -773,6 +801,7 @@ impl Component for GalleryRow {
                 .into_element(),
         });
         VStack::new()
+            .padding(Gaps::new(0.0, 0.0, ROW_BOTTOM, 0.0))
             .spacing(SETTINGS.card_gap as f32)
             .child(
                 HStack::new()
@@ -805,77 +834,11 @@ impl Component for GalleryRow {
                 HStack::new()
                     .width(Size::fill())
                     .content(Content::flex())
-                    .spacing(SETTINGS.card_gap as f32)
+                    .spacing(GAP)
                     .cross_align(Alignment::Start)
                     .maybe_child(add)
                     .child(cards),
             )
-    }
-}
-
-impl Adder {
-    fn tiles(self) -> usize {
-        match self {
-            Adder::Photo => 2,
-            Adder::Color => 1,
-        }
-    }
-}
-
-#[derive(PartialEq)]
-struct Toolbar {
-    filter: State<String>,
-    editing: State<Draft>,
-    presented: State<bool>,
-}
-
-impl Component for Toolbar {
-    fn render(&self) -> impl IntoElement {
-        let mut adding_folders = use_state(|| false);
-        let mut adding_photos = use_state(|| false);
-        let (mut editing, mut presented) = (self.editing, self.presented);
-        let add = MenuButton::system_image(
-            tr!("wallpaper-add"),
-            Symbol::Plus,
-            vec![
-                MenuItem::action("folder", tr!("wallpaper-menu-folder")),
-                MenuItem::action("images", tr!("wallpaper-menu-images")),
-                MenuItem::Separator,
-                MenuItem::action("empty", tr!("wallpaper-add-empty")),
-            ],
-        )
-        .label_style(LabelStyle::TitleAndIcon)
-        .on_activate(move |action: String| match action.as_str() {
-            "folder" => adding_folders.set(true),
-            "images" => adding_photos.set(true),
-            _ => {
-                editing.set(Draft::default());
-                presented.set(true);
-            }
-        });
-        HStack::new()
-            .width(Size::fill())
-            .content(Content::flex())
-            .cross_align(Alignment::Center)
-            .child(add)
-            .child(rect().width(Size::flex(1.0)))
-            .child(ToolbarSearch::new(self.filter, tr!("wallpaper-filter")).collapsed(true))
-            .file_importer(
-                adding_folders,
-                vec![ContentType::Folder],
-                true,
-                |chosen: Vec<PathBuf>| add_wallpapers(true, &chosen),
-            )
-            .file_importer(adding_photos, Vec::new(), true, |chosen: Vec<PathBuf>| {
-                add_wallpapers(false, &chosen)
-            })
-            .sheet(presented, move || {
-                CollectionEditor {
-                    draft: editing.read().clone(),
-                    presented,
-                }
-                .into_element()
-            })
     }
 }
 
@@ -910,46 +873,69 @@ fn add_wallpapers(folders: bool, chosen: &[PathBuf]) {
 }
 
 #[derive(PartialEq)]
-struct AddFiles {
-    folders: bool,
+struct AddPhoto {
+    editing: State<Draft>,
+    presented: State<bool>,
 }
 
-impl Component for AddFiles {
+impl Component for AddPhoto {
     fn render(&self) -> impl IntoElement {
-        let mut adding = use_state(|| false);
-        let folders = self.folders;
-        let (title, symbol, kinds) = match folders {
-            true => (
-                tr!("wallpaper-add-folder"),
-                Symbol::Folder,
+        let mut adding_photos = use_state(|| false);
+        let mut adding_folders = use_state(|| false);
+        let (mut editing, presented) = (self.editing, self.presented);
+        let mut presenting = presented;
+        add_tile(tr!("wallpaper-add-photo"), Symbol::Photo)
+            .on_press(move |_| adding_photos.set(true))
+            .context_menu(
+                vec![
+                    MenuItem::action("folder", tr!("wallpaper-add-folder")),
+                    MenuItem::action("empty", tr!("wallpaper-add-empty")),
+                ],
+                move |action: String| match action.as_str() {
+                    "folder" => adding_folders.set(true),
+                    _ => {
+                        editing.set(Draft::default());
+                        presenting.set(true);
+                    }
+                },
+            )
+            .file_importer(adding_photos, Vec::new(), true, |chosen: Vec<PathBuf>| {
+                add_wallpapers(false, &chosen)
+            })
+            .file_importer(
+                adding_folders,
                 vec![ContentType::Folder],
-            ),
-            false => (tr!("wallpaper-add-photo"), Symbol::Photo, Vec::new()),
-        };
-        add_tile(title, symbol)
-            .on_press(move |_| adding.set(true))
-            .file_importer(adding, kinds, true, move |chosen: Vec<PathBuf>| {
-                add_wallpapers(folders, &chosen)
+                true,
+                |chosen: Vec<PathBuf>| add_wallpapers(true, &chosen),
+            )
+            .sheet(presented, move || {
+                CollectionEditor {
+                    draft: editing.read().clone(),
+                    presented,
+                }
+                .into_element()
             })
     }
 }
 
 fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
     VStack::new()
+        .width(Size::px(TILE.0))
+        .height(Size::px(TILE.1))
         .spacing(SETTINGS.card_caption_gap as f32)
+        .main_align(Alignment::Center)
         .cross_align(Alignment::Center)
+        .corner_radius(SETTINGS.card_radius as f32)
+        .background_style(ShapeStyle::Role(Role::SystemFill))
         .a11y_role(AccessibilityRole::Button)
         .a11y_alt(title)
+        .child(Image::system(symbol).size(ADD_SYMBOL))
         .child(
-            rect()
-                .width(Size::px(TILE.0))
-                .height(Size::px(TILE.1))
-                .corner_radius(SETTINGS.card_radius as f32)
-                .background_style(ShapeStyle::Role(Role::SystemFill))
-                .center()
-                .child(Image::system(symbol).size(ADD_SYMBOL)),
+            Text::new(title)
+                .font(SETTINGS.card_caption_font)
+                .width(Size::fill())
+                .text_align(TextAlign::Center),
         )
-        .child(Text::new(title).font(SETTINGS.card_caption_font))
 }
 
 fn removable(tile: &Tile, picture: Rect) -> Rect {

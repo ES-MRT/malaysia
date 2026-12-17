@@ -551,7 +551,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and Add Images… (as Add Photo…) open nothing there; the editor was checked
   on a collection written through `malaysia-prefsd` (edit, remove a source,
   rename, Save, Delete Collection), and a collection's Shuffle was not
-  clicked. Delete Collection is not drawn as destructive.
+  clicked. Delete Collection is not drawn as destructive. Against macOS 27's
+  pane, the header does not stay pinned while the rows scroll, its divider
+  is inset, the chosen tile's caption is bold, Your Photos' tiles keep
+  captions and no tile has the download badge.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.

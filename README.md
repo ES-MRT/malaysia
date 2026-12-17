@@ -447,14 +447,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   name, with Automatic, Light (Still) and Dark (Still) for one with light and
   dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
   Fill Screen, Center (one picture pixel per display pixel) or Custom…, which
-  shows the picture in a 16:10 frame to drag and a Zoom slider (up to 4×),
-  then Add… (Folder…, Images… or Empty Collection…, as malaysia-main's) and
-  a search button
-  that opens a field keeping only the tiles whose name holds its text, then
-  rows of 112 × 70 tiles: Dynamic Wallpapers, Animated (Shadertoy-style
+  for a still photo shows the picture in a 16:10 frame to drag and a Zoom
+  slider (up to 4×); under them Screen Saver… (opens Energy, as there is no
+  screen saver yet) and Clock Appearance… (opens Menu Bar's clock), then
+  rows of tiles, five to a row at 108:70 with 10 between them: Dynamic
+  Wallpapers, Animated (Shadertoy-style
   GLSL `.frag` files, which the daemon draws every frame with `iResolution`
   and `iTime`, as malaysia-main's Tide), Your
-  Photos (led by Add Photo… and Add Folder…, through the FileChooser portal),
+  Photos (led by Add Photo…, which opens the FileChooser portal and whose
+  right-click offers Add Folder… and Empty Collection…),
   a row for each added folder with its Remove button, Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and
   adds the color it picks before the others; a right-click on a color added
