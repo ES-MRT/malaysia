@@ -15,7 +15,18 @@ const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
 pub struct Wallpaper {
     pub picture: Option<PathBuf>,
     pub appearance: WallpaperAppearance,
+    pub scale: WallpaperScale,
     pub photos: Vec<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum WallpaperScale {
+    #[default]
+    Fill,
+    Fit,
+    Stretch,
+    Center,
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -38,6 +49,10 @@ impl Wallpaper {
 
     pub fn store_appearance(appearance: &str) -> io::Result<()> {
         crate::store(DOMAIN, "appearance", appearance)
+    }
+
+    pub fn store_scale(scale: &str) -> io::Result<()> {
+        crate::store(DOMAIN, "scale", scale)
     }
 
     pub fn add_photos(photos: &[PathBuf]) -> io::Result<()> {

@@ -6,8 +6,8 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
-    Wallpaper, WallpaperAppearance, domain_path, is_video, system_wallpapers, thumbnail_path,
-    thumbnails_made_path,
+    Wallpaper, WallpaperAppearance, WallpaperScale, domain_path, is_video, system_wallpapers,
+    thumbnail_path, thumbnails_made_path,
 };
 
 use torin::prelude::{Content, Position};
@@ -23,6 +23,12 @@ const BADGE: f32 = 11.0;
 const BADGE_INSET: f32 = 5.0;
 const BADGE_INK: Rgba = Rgba::rgba8(255, 255, 255, 1.0);
 const ADD_SYMBOL: f32 = 22.0;
+const SCALES: [(WallpaperScale, &str); 4] = [
+    (WallpaperScale::Fill, "fill"),
+    (WallpaperScale::Fit, "fit"),
+    (WallpaperScale::Stretch, "stretch"),
+    (WallpaperScale::Center, "center"),
+];
 const APPEARANCES: [(WallpaperAppearance, &str); 3] = [
     (WallpaperAppearance::Automatic, "automatic"),
     (WallpaperAppearance::Light, "light"),
@@ -137,6 +143,7 @@ pub fn pane() -> Pane {
     let header = Header {
         chosen: gallery.chosen().cloned(),
         appearance: gallery.selection.appearance,
+        scale: gallery.selection.scale,
         dark: shown_dark,
     };
     let picture = gallery.selection.picture.clone();
@@ -173,6 +180,7 @@ pub fn pane() -> Pane {
 struct Header {
     chosen: Option<Tile>,
     appearance: WallpaperAppearance,
+    scale: WallpaperScale,
     dark: bool,
 }
 
@@ -189,19 +197,35 @@ impl Component for Header {
                 }
             },
         );
+        let scale = use_synced(
+            SCALES
+                .iter()
+                .position(|(scale, _)| *scale == self.scale)
+                .unwrap_or_default(),
+            |index: usize| {
+                if let Err(error) = Wallpaper::store_scale(SCALES[index].1) {
+                    eprintln!("the wallpaper scale was not saved: {error}");
+                }
+            },
+        );
         let name = self.chosen.as_ref().map(Tile::name).unwrap_or_default();
         let dynamic = self
             .chosen
             .as_ref()
             .is_some_and(|tile| tile.look == Look::Dynamic);
-        let popup = dynamic.then(|| {
-            PopUpButton::new(tr!("wallpaper-appearance"), appearance)
+        let popup = match dynamic {
+            true => PopUpButton::new(tr!("wallpaper-appearance"), appearance)
                 .item(tr!("wallpaper-automatic"))
                 .item(tr!("wallpaper-light"))
-                .item(tr!("wallpaper-dark"))
-        });
-        let row = match popup {
-            Some(popup) => Row::new(name).control(popup),
+                .item(tr!("wallpaper-dark")),
+            false => PopUpButton::new(tr!("wallpaper-scale"), scale)
+                .item(tr!("wallpaper-fill"))
+                .item(tr!("wallpaper-fit"))
+                .item(tr!("wallpaper-stretch"))
+                .item(tr!("wallpaper-center")),
+        };
+        let row = match self.chosen {
+            Some(_) => Row::new(name).control(popup),
             None => Row::new(name),
         };
         let preview = self

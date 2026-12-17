@@ -22,14 +22,19 @@ fn vertex(@builtin(vertex_index) index: u32) -> Varyings {
     return varyings;
 }
 
+fn inside(uv: vec2<f32>) -> f32 {
+    return f32(all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0)));
+}
+
 @fragment
 fn still(varyings: Varyings) -> @location(0) vec4<f32> {
-    return textureSample(picture, filtering, varyings.uv);
+    let color = textureSample(picture, filtering, varyings.uv);
+    return vec4<f32>(color.rgb * inside(varyings.uv), 1.0);
 }
 
 @fragment
 fn video(varyings: Varyings) -> @location(0) vec4<f32> {
     let luma = textureSample(picture, filtering, varyings.uv).r;
     let yuv = vec4<f32>(luma, textureSample(chroma, filtering, varyings.uv).rg, 1.0);
-    return vec4<f32>(saturate(yuv * uniforms.yuv_to_rgb), 1.0);
+    return vec4<f32>(saturate(yuv * uniforms.yuv_to_rgb) * inside(varyings.uv), 1.0);
 }

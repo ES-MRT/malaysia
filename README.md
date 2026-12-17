@@ -410,7 +410,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   once, and the pane follows changes made elsewhere.
 - **Wallpaper,** laid out as macOS 27's: the chosen wallpaper's picture and
   name, with Automatic, Light (Still) and Dark (Still) for one with light and
-  dark pictures, then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
+  dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
+  Fill Screen or Center (one picture pixel per display pixel), then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
   Photos (led by Add Photo…, through the FileChooser portal), Pictures and
   Videos, each with Show All when it has more than fits. A click shows the
   wallpaper at once; a dynamic tile has a half-circle badge and a video a

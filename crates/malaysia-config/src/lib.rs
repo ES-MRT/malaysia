@@ -36,7 +36,7 @@ pub use notifications::{
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
 pub use wallpaper::{
-    Wallpaper, WallpaperAppearance, is_video, system_wallpapers, thumbnail_path,
+    Wallpaper, WallpaperAppearance, WallpaperScale, is_video, system_wallpapers, thumbnail_path,
     thumbnails_made_path,
 };
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};

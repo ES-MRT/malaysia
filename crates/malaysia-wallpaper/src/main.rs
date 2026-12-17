@@ -13,7 +13,7 @@ use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
-use malaysia_config::{Change, Watch};
+use malaysia_config::{Change, WallpaperScale, Watch};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
@@ -168,10 +168,7 @@ impl App {
                 self.shown = Some(path.to_owned());
                 self.shown_dark = dark;
                 self.dynamic = dynamic;
-                for wallpaper in &mut self.wallpapers {
-                    wallpaper.buffer = (0, 0);
-                    wallpaper.draw(&mut self.gpu, qh);
-                }
+                self.redraw(qh);
                 true
             }
             Err(error) => {
@@ -194,13 +191,26 @@ impl App {
         }
     }
 
+    fn redraw(&mut self, qh: &QueueHandle<App>) {
+        for wallpaper in &mut self.wallpapers {
+            wallpaper.buffer = (0, 0);
+            wallpaper.draw(&mut self.gpu, qh);
+        }
+    }
+
     fn select(&mut self, qh: &QueueHandle<App>) {
-        let (path, dark) = chosen(self.fallback.as_deref());
-        let Some(path) = path else {
-            return;
-        };
-        if self.shown.as_ref() != Some(&path) || (self.dynamic && self.shown_dark != dark) {
-            self.show(&path, dark, qh);
+        let chosen = chosen(self.fallback.as_deref());
+        let reframed = chosen.scale != self.gpu.scale;
+        self.gpu.scale = chosen.scale;
+        match chosen.path {
+            Some(path)
+                if self.shown.as_ref() != Some(&path)
+                    || (self.dynamic && self.shown_dark != chosen.dark) =>
+            {
+                self.show(&path, chosen.dark, qh);
+            }
+            _ if reframed => self.redraw(qh),
+            _ => {}
         }
     }
 
@@ -257,14 +267,22 @@ fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
         .collect()
 }
 
-fn chosen(fallback: Option<&Path>) -> (Option<PathBuf>, bool) {
+struct Chosen {
+    path: Option<PathBuf>,
+    dark: bool,
+    scale: WallpaperScale,
+}
+
+fn chosen(fallback: Option<&Path>) -> Chosen {
     let selection = malaysia_config::Wallpaper::load();
-    let dark = selection.dark(malaysia_config::appearance().scheme.is_dark());
-    let path = selection
-        .picture
-        .filter(|picture| picture.is_file())
-        .or_else(|| fallback.map(Path::to_owned));
-    (path, dark)
+    Chosen {
+        dark: selection.dark(malaysia_config::appearance().scheme.is_dark()),
+        scale: selection.scale,
+        path: selection
+            .picture
+            .filter(|picture| picture.is_file())
+            .or_else(|| fallback.map(Path::to_owned)),
+    }
 }
 
 fn make_thumbnails(files: Vec<PathBuf>) {
@@ -513,9 +531,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
         .map(PathBuf::from);
-    let (path, dark) = chosen(fallback.as_deref());
+    let Chosen { path, dark, scale } = chosen(fallback.as_deref());
     let opened = path.as_deref().map(|path| open(path, dark, Gpu::new));
-    let (gpu, video, dynamic, shown) = match opened {
+    let (mut gpu, video, dynamic, shown) = match opened {
         Some(Ok((gpu, video, dynamic))) => (gpu, video, dynamic, path),
         failed => {
             if let Some(Err(error)) = failed {
@@ -527,6 +545,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             (gpu, None, false, None)
         }
     };
+    gpu.scale = scale;
     make_thumbnails(malaysia_config::Wallpaper::load().gallery());
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
@@ -566,7 +585,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .handle()
         .insert_source(received, move |event, _, app: &mut App| {
             if let Event::Msg((path, shown)) = event {
-                let (_, dark) = chosen(None);
+                let dark = chosen(None).dark;
                 let stored = app.show(&path, dark, &portal_qh)
                     && malaysia_config::Wallpaper::store_picture(&path)
                         .inspect_err(
