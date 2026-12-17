@@ -468,8 +468,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   on macOS. Folder color is stored, but Fushi's folders follow no system
   folder color yet. Icon & widget style shows Malaysia's own weather
   icon, not Apple's; Dark draws dark icons in both schemes, and choosing a
-  style resets its tone. The sidebar's background changing with the icon
-  style was not reproduced: in the box its pixels stay the same.
+  style resets its tone. Sidebar tiles keep a plate in every style; the
+  lift that keeps Clear and Tinted visible in dark mode was judged by eye in
+  the box, not measured against macOS.
 - Liquid Glass's slider moves app glass and the Dock along macOS's clear,
   middle and tinted knots; menus, popovers, HUDs and tooltips move their veil
   toward the opaque one by the regular glass's fill, which is not measured on
