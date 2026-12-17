@@ -16,7 +16,7 @@ use malaysia_config::{
 
 use torin::prelude::{Content, Position};
 
-use crate::controls::{BLUE, use_synced, use_wallpaper_miniature};
+use crate::controls::{CYAN, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const TILE: (f32, f32) = (112.0, 70.0);
@@ -330,7 +330,7 @@ pub fn pane() -> Pane {
             .section(Section::new().header(header)),
         Form::section,
     );
-    Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, BLUE, form)
+    Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form)
 }
 
 #[derive(PartialEq)]

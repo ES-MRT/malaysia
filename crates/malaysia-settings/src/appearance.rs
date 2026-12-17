@@ -16,7 +16,7 @@ use malaysia_config::{StoredValue, Wallpaper, thumbnail_path};
 use std::path::PathBuf;
 use torin::prelude::{Gaps, Position};
 
-use crate::controls::{GRAY, WHITE, use_synced, use_wallpaper_miniature};
+use crate::controls::{BLACK, WHITE, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";
@@ -391,7 +391,7 @@ pub fn pane() -> Pane {
         "appearance",
         tr!("appearance"),
         Symbol::CircleHalf,
-        GRAY,
+        BLACK,
         form,
     )
 }

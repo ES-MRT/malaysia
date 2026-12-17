@@ -383,7 +383,10 @@ Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
 `energy`, `accessibility`, `appearance`, `wallpaper`, `displays`, `menubar`
 or `notifications`. The local
-account sits at the top. Each pane starts its service the first time it shows
+account sits at the top. Each pane's sidebar tile has malaysia-main's color
+(blue, green for Energy, black for Appearance, cyan for Wallpaper, red for
+Notifications; Menu Bar keeps macOS's grey), its symbol centred to the pixel
+in every icon style. Each pane starts its service the first time it shows
 and follows its signals. The pane's title bar has the pane's color at rest;
 once the form scrolls under it, or while the window is inactive, it is an even
 blurred band that ends sharp at its bottom, as macOS 27's.
