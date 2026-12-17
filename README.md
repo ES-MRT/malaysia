@@ -399,9 +399,10 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   for Color Tint, and Intensity). Vision › Motion holds Reduce motion and
   Prefer non-blinking cursor. Every control applies at once, and the pane
   follows the files when they change.
-- **Appearance,** in macOS 27's order: Light, Dark and Auto and the Liquid
-  Glass slider from clear to tinted; Theme with Color (Multicolor first) and
-  Text highlight color, then Icon & widget style and Folder color; Windows
+- **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured
+  by its windows over the wallpaper in use, and the Liquid Glass slider from
+  clear to tinted; Theme with Color (Multicolor first) and Text highlight
+  color, then Icon & widget style and Folder color; Windows
   with Sidebar icon size (Small, Medium, Large) and Tint window background
   with wallpaper color; Show scroll bars and Click in the scroll bar to; and
   More in Accessibility Settings…, which opens Accessibility. A Malaysia

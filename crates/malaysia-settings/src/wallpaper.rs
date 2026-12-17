@@ -11,12 +11,12 @@ use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
     FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
     crop_window, domain_path, is_video, system_wallpapers, thumbnail_path, thumbnails_made_path,
-    wallpaper_miniature_path, wallpapers_in,
+    wallpapers_in,
 };
 
 use torin::prelude::{Content, Position};
 
-use crate::controls::{BLUE, use_synced};
+use crate::controls::{BLUE, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const TILE: (f32, f32) = (112.0, 70.0);
@@ -454,11 +454,7 @@ struct Framing {
 
 impl Component for Framing {
     fn render(&self) -> impl IntoElement {
-        let miniature = use_watched(
-            || wallpaper_miniature_path().into_iter().collect(),
-            || wallpaper_miniature_path().and_then(|path| std::fs::read(path).ok()),
-        );
-        let miniature = miniature.read().clone().unwrap_or_default();
+        let miniature = use_wallpaper_miniature().unwrap_or_default();
         let image = pixel_size(&miniature).unwrap_or(FRAME);
         let [x, y, width, height] = self.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
         let filled = crop_window(image, FRAME, 1.0, (0.5, 0.5));

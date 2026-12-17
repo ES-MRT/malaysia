@@ -3,17 +3,19 @@ use bk::choices::{ChoiceCards, ColorWell, RadioGroup};
 use bk::menu::MenuIcon;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
+use bk::styles::ShadowStyle;
+use bk::symbol::pixel_size;
 use bk::theme::{resolved, use_appearance};
-use bk::traffic::TrafficLights;
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{
     AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, SidebarIconSize, TintParts,
     TintStrength, TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
 };
-use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, Rgba, SETTINGS};
+use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, KNOB_SHADOW, Rgba, SETTINGS};
 use malaysia_config::StoredValue;
+use torin::prelude::{Gaps, Position};
 
-use crate::controls::{GRAY, use_synced};
+use crate::controls::{GRAY, WHITE, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";
@@ -22,6 +24,15 @@ const SETTINGS_ICON: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../data/icons/hicolor/scalable/apps/org.malaysia.Settings.svg"
 ));
+const CARD_WIDTH: f32 = SETTINGS.card_width as f32;
+const CARD_HEIGHT: f32 = SETTINGS.card_height as f32;
+const BACK_WINDOW: (f32, f32) = (CARD_WIDTH * 0.58, CARD_HEIGHT * 0.47);
+const FRONT_WINDOW: (f32, f32) = (CARD_WIDTH * 0.3, CARD_HEIGHT * 0.6);
+const TOOLBAR: (f32, f32, f32, f32) =
+    (SPACE_1, SPACE_2 + 2.0, CARD_WIDTH * 0.55, SPACE_2 + SPACE_1);
+const WINDOW_RADIUS: f32 = SPACE_1 + 1.0;
+const LIGHT: f32 = CARD_WIDTH / 11.0;
+const MUTING: f32 = 0.35;
 const ICON_STYLES: [(IconStyle, &str); 4] = [
     (IconStyle::Default, "default"),
     (IconStyle::Dark, "dark"),
@@ -408,36 +419,54 @@ impl Component for SchemePreview {
     }
 
     fn render(&self) -> impl IntoElement {
-        match self.dark {
-            Some(dark) => rect()
-                .width(Size::fill())
-                .height(Size::fill())
-                .child(SchemeWindow { dark })
-                .into_element(),
+        let windows = match self.dark {
+            Some(dark) => SchemeWindows { dark }.into_element(),
             None => HStack::new()
-                .width(Size::fill())
-                .height(Size::fill())
-                .child(half(false))
-                .child(half(true))
+                .spacing(0.0)
+                .child(half(false, 0.0))
+                .child(half(true, CARD_WIDTH / 2.0))
                 .into_element(),
-        }
+        };
+        rect()
+            .width(Size::px(CARD_WIDTH))
+            .height(Size::px(CARD_HEIGHT))
+            .overflow(Overflow::Clip)
+            .maybe_child(use_wallpaper_miniature().map(covering))
+            .child(rect().position(Position::new_absolute()).child(windows))
     }
 }
 
-fn half(dark: bool) -> Rect {
+fn covering(miniature: Vec<u8>) -> Rect {
+    let (width, height) = pixel_size(&miniature).unwrap_or((16, 10));
+    let scale = (CARD_WIDTH / width as f32).max(CARD_HEIGHT / height as f32);
+    let (width, height) = (width as f32 * scale, height as f32 * scale);
     rect()
-        .width(Size::percent(50.0))
-        .height(Size::fill())
+        .position(
+            Position::new_absolute()
+                .left((CARD_WIDTH - width) / 2.0)
+                .top((CARD_HEIGHT - height) / 2.0),
+        )
+        .child(Image::data(miniature).frame(width, height))
+}
+
+fn half(dark: bool, shift: f32) -> Rect {
+    rect()
+        .width(Size::px(CARD_WIDTH / 2.0))
+        .height(Size::px(CARD_HEIGHT))
         .overflow(Overflow::Clip)
-        .child(SchemeWindow { dark })
+        .child(
+            rect()
+                .margin(Gaps::new(0.0, 0.0, 0.0, -shift))
+                .child(SchemeWindows { dark }),
+        )
 }
 
 #[derive(PartialEq)]
-struct SchemeWindow {
+struct SchemeWindows {
     dark: bool,
 }
 
-impl Component for SchemeWindow {
+impl Component for SchemeWindows {
     fn render_key(&self) -> DiffKey {
         DiffKey::U64(u64::from(self.dark))
     }
@@ -453,23 +482,86 @@ impl Component for SchemeWindow {
             };
         });
         let resolved = resolved();
-        let line = |width: f32, fill: Rgba| {
-            rect()
-                .width(Size::percent(width))
-                .height(Size::px(SPACE_2))
-                .corner_radius(SPACE_1)
-                .background(color(fill))
+        let accent = resolved.control_accent;
+        let pane = |opacity: f32| {
+            color(Rgba {
+                a: opacity,
+                ..resolved.surfaces.window
+            })
         };
-        VStack::new()
-            .width(Size::fill())
-            .height(Size::fill())
-            .padding(SPACE_2)
-            .spacing(SPACE_2)
+        let toolbar = rect()
+            .position(Position::new_absolute().left(TOOLBAR.0).top(TOOLBAR.1))
+            .width(Size::px(TOOLBAR.2))
+            .height(Size::px(TOOLBAR.3))
+            .padding(SPACE_1 / 2.0 + 1.0)
+            .corner_radius(SPACE_1)
+            .background(color(Rgba { a: 0.35, ..accent }))
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(SPACE_1 + 1.0))
+                    .corner_radius(SPACE_1 / 2.0)
+                    .background(color(Rgba { a: 0.9, ..accent })),
+            );
+        let back = rect()
+            .position(Position::new_absolute().left(-SPACE_2).top(-SPACE_2))
+            .width(Size::px(BACK_WINDOW.0 + SPACE_2))
+            .height(Size::px(BACK_WINDOW.1 + SPACE_2))
+            .corner_radius(WINDOW_RADIUS)
+            .background(pane(0.7))
+            .child(
+                rect()
+                    .position(
+                        Position::new_absolute()
+                            .left(SPACE_2 + SPACE_1 + 2.0)
+                            .top(SPACE_2 + SPACE_1 + 2.0),
+                    )
+                    .width(Size::px(SPACE_1 - 1.0))
+                    .height(Size::px(SPACE_1 - 1.0))
+                    .corner_radius(SPACE_1)
+                    .background(color(WHITE)),
+            );
+        let traffic = &resolved.traffic_lights;
+        let lights = [traffic.close.base, traffic.minimize.base, traffic.zoom.base].map(|fill| {
+            rect()
+                .width(Size::px(LIGHT))
+                .height(Size::px(LIGHT))
+                .corner_radius(LIGHT / 2.0)
+                .background(color(muted(fill)))
+        });
+        let front = HStack::new()
+            .position(
+                Position::new_absolute()
+                    .left(FRONT_WINDOW.0)
+                    .top(FRONT_WINDOW.1),
+            )
+            .width(Size::px(CARD_WIDTH))
+            .height(Size::px(CARD_HEIGHT))
+            .padding(Gaps::new(LIGHT * 1.4, 0.0, 0.0, LIGHT * 1.1))
+            .spacing(LIGHT * 0.8)
+            .main_align(Alignment::Start)
             .cross_align(Alignment::Start)
-            .background(color(resolved.surfaces.window))
-            .child(TrafficLights::new())
-            .child(line(60.0, resolved.control_accent))
-            .child(line(80.0, resolved.surfaces.control))
+            .corner_radius(WINDOW_RADIUS)
+            .background(pane(0.9))
+            .shadow(Shadow::from(ShadowStyle::from(KNOB_SHADOW)))
+            .children(lights);
+        rect()
+            .width(Size::px(CARD_WIDTH))
+            .height(Size::px(CARD_HEIGHT))
+            .child(back)
+            .child(toolbar)
+            .child(front)
+    }
+}
+
+fn muted(fill: Rgba) -> Rgba {
+    let level = fill.luma();
+    let toward = |channel: f32| channel + MUTING * (level - channel);
+    Rgba {
+        r: toward(fill.r),
+        g: toward(fill.g),
+        b: toward(fill.b),
+        ..fill
     }
 }
 

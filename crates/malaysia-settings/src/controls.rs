@@ -1,10 +1,12 @@
 use std::borrow::Cow;
 
+use bk::app::use_watched;
 use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
 use ctdesign::{PROGRESS, Rgba, SETTINGS};
+use malaysia_config::wallpaper_miniature_path;
 
 use crate::localize::tr;
 
@@ -172,6 +174,14 @@ pub fn done_sheet(form: Form, mut open: State<bool>) -> Element {
         .child(Spacer::new())
         .child(Button::new(tr!("done")).on_press(move |_| open.set(false)));
     embedded(form.section(Section::new().header(done))).into_element()
+}
+
+pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {
+    let miniature = use_watched(
+        || wallpaper_miniature_path().into_iter().collect(),
+        || wallpaper_miniature_path().and_then(|path| std::fs::read(path).ok()),
+    );
+    miniature.read().clone()
 }
 
 pub fn use_synced<T: PartialEq + Clone + 'static>(

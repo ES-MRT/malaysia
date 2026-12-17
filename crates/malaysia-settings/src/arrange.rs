@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
-use bk::app::use_watched;
 use bk::choices::ChoiceCards;
 use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use ctdesign::{Rgba, SETTINGS};
-use malaysia_config::{Displays, Layout, offers, setup, wallpaper_miniature_path};
+use malaysia_config::{Displays, Layout, offers, setup};
+
+use crate::controls::use_wallpaper_miniature;
 use torin::prelude::Position;
 
 use crate::localize::tr;
@@ -154,11 +155,7 @@ impl Component for DisplayStrip {
                 selected.set(Some(identity.clone()));
             }
         });
-        let miniature = use_watched(
-            || wallpaper_miniature_path().into_iter().collect(),
-            || wallpaper_miniature_path().and_then(|path| std::fs::read(path).ok()),
-        );
-        let miniature = miniature.read().clone();
+        let miniature = use_wallpaper_miniature();
         let tallest = shown.iter().map(|screen| screen.size.1).max().unwrap_or(1);
         let thumbnails = shown.iter().map(|screen| {
             let height = MONITOR_HEIGHT * screen.size.1 as f32 / tallest as f32;
