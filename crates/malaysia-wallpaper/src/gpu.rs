@@ -10,9 +10,7 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use malaysia_config::WallpaperScale;
-
-use crate::fill::uv_window;
+use malaysia_config::{WallpaperScale, uv_window};
 
 pub enum Picture<'a> {
     Still(&'a Plane<&'a [u8]>),
@@ -40,6 +38,7 @@ pub struct Gpu {
     uniforms: wgpu::Buffer,
     window: [f32; 4],
     pub scale: WallpaperScale,
+    pub crop: Option<[f32; 4]>,
     pipeline: Option<wgpu::RenderPipeline>,
     bind_group: Option<wgpu::BindGroup>,
 }
@@ -86,6 +85,7 @@ impl Gpu {
             uniforms,
             window: [0.0; 4],
             scale: WallpaperScale::default(),
+            crop: None,
             pipeline: None,
             bind_group: None,
         };
@@ -191,7 +191,12 @@ impl Gpu {
         let picture = match &self.source {
             Source::Still(picture) | Source::Video { luma: picture, .. } => picture,
         };
-        let window = uv_window(self.scale, (picture.width(), picture.height()), size);
+        let window = uv_window(
+            self.scale,
+            self.crop,
+            (picture.width(), picture.height()),
+            size,
+        );
         if window != self.window {
             self.queue.write_buffer(
                 &self.uniforms,

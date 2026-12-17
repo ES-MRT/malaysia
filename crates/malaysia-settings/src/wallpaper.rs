@@ -3,12 +3,15 @@ use std::path::{Path, PathBuf};
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
 use bk::color_picker::ColorPanel;
+use bk::gesture::{DragGesture, DragValue};
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
+use bk::symbol::pixel_size;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
     FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
-    domain_path, is_video, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
+    crop_window, domain_path, is_video, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    wallpaper_miniature_path, wallpapers_in,
 };
 
 use torin::prelude::{Content, Position};
@@ -24,12 +27,15 @@ const BADGE: f32 = 11.0;
 const BADGE_INSET: f32 = 5.0;
 const BADGE_INK: Rgba = Rgba::rgba8(255, 255, 255, 1.0);
 const ADD_SYMBOL: f32 = 22.0;
-const SCALES: [(WallpaperScale, &str); 4] = [
+const SCALES: [(WallpaperScale, &str); 5] = [
     (WallpaperScale::Fill, "fill"),
     (WallpaperScale::Fit, "fit"),
     (WallpaperScale::Stretch, "stretch"),
     (WallpaperScale::Center, "center"),
+    (WallpaperScale::Custom, "custom"),
 ];
+const FRAME: (u32, u32) = (320, 200);
+const ZOOM: std::ops::RangeInclusive<f32> = 1.0..=4.0;
 const SHUFFLE_EVERY: [(ShuffleEvery, &str); 3] = [
     (ShuffleEvery::Login, "login"),
     (ShuffleEvery::Hourly, "hourly"),
@@ -252,6 +258,7 @@ pub fn pane() -> Pane {
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
+        crop: gallery.selection.crop,
         dark: shown_dark,
     };
     let source = gallery.source();
@@ -333,6 +340,7 @@ struct Header {
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
+    crop: Option<[f32; 4]>,
     dark: bool,
 }
 
@@ -388,8 +396,12 @@ impl Component for Header {
                 .item(tr!("wallpaper-fill"))
                 .item(tr!("wallpaper-fit"))
                 .item(tr!("wallpaper-stretch"))
-                .item(tr!("wallpaper-center")),
+                .item(tr!("wallpaper-center"))
+                .item(tr!("wallpaper-custom")),
         };
+        let framed = matches!(&self.chosen, Some(tile) if matches!(tile.source, Source::File(_)));
+        let framing = (framed && self.scale == WallpaperScale::Custom && !self.shuffling)
+            .then_some(Framing { crop: self.crop });
         let row = match &self.chosen {
             _ if self.shuffling => Row::new(name).control(
                 PopUpButton::new(tr!("wallpaper-change"), every)
@@ -430,7 +442,85 @@ impl Component for Header {
                             .section(Section::new().row(row)),
                     ),
             )
+            .maybe_child(framing)
             .child(Divider::new())
+    }
+}
+
+#[derive(PartialEq)]
+struct Framing {
+    crop: Option<[f32; 4]>,
+}
+
+impl Component for Framing {
+    fn render(&self) -> impl IntoElement {
+        let miniature = use_watched(
+            || wallpaper_miniature_path().into_iter().collect(),
+            || wallpaper_miniature_path().and_then(|path| std::fs::read(path).ok()),
+        );
+        let miniature = miniature.read().clone().unwrap_or_default();
+        let image = pixel_size(&miniature).unwrap_or(FRAME);
+        let [x, y, width, height] = self.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
+        let filled = crop_window(image, FRAME, 1.0, (0.5, 0.5));
+        let zoom = use_state(|| (filled[2] / width).clamp(*ZOOM.start(), *ZOOM.end()));
+        let mut centre = use_state(|| (x + width / 2.0, y + height / 2.0));
+        let mut dragged_from = use_state(|| None::<(f32, f32)>);
+        let [left, top, shown_width, shown_height] =
+            crop_window(image, FRAME, *zoom.read(), *centre.read());
+        let (frame_width, frame_height) = (FRAME.0 as f32, FRAME.1 as f32);
+        let (picture_width, picture_height) =
+            (frame_width / shown_width, frame_height / shown_height);
+        let preview = rect()
+            .width(Size::px(frame_width))
+            .height(Size::px(frame_height))
+            .corner_radius(LIST_GROUP.radius)
+            .overflow(Overflow::Clip)
+            .child(
+                rect()
+                    .position(
+                        Position::new_absolute()
+                            .left(-left * picture_width)
+                            .top(-top * picture_height),
+                    )
+                    .child(Image::data(miniature).frame(picture_width, picture_height)),
+            )
+            .gesture(
+                DragGesture::new()
+                    .on_changed(move |value: DragValue| {
+                        let from = dragged_from.peek().unwrap_or(*centre.peek());
+                        dragged_from.set(Some(from));
+                        centre.set((
+                            from.0 - value.translation.0 / picture_width,
+                            from.1 - value.translation.1 / picture_height,
+                        ));
+                    })
+                    .on_ended(move |_| dragged_from.set(None)),
+            );
+        use_side_effect(move || {
+            let crop = crop_window(image, FRAME, *zoom.read(), *centre.read());
+            if dragged_from.read().is_none()
+                && let Err(error) = Wallpaper::store_crop(crop)
+            {
+                eprintln!("the custom framing was not saved: {error}");
+            }
+        });
+        HStack::new()
+            .spacing(SETTINGS.card_gap as f32)
+            .cross_align(Alignment::Center)
+            .child(preview)
+            .child(
+                Form::new()
+                    .style(|style| FormStyle {
+                        padding: [0.0; 4],
+                        ..style
+                    })
+                    .section(
+                        Section::new().row(
+                            Row::new(tr!("wallpaper-zoom"))
+                                .control(Slider::new(tr!("wallpaper-zoom"), zoom).range(ZOOM)),
+                        ),
+                    ),
+            )
     }
 }
 

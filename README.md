@@ -411,7 +411,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 - **Wallpaper,** laid out as macOS 27's: the chosen wallpaper's picture and
   name, with Automatic, Light (Still) and Dark (Still) for one with light and
   dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
-  Fill Screen or Center (one picture pixel per display pixel), then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
+  Fill Screen, Center (one picture pixel per display pixel) or Custom…, which
+  shows the picture in a 16:10 frame to drag and a Zoom slider (up to 4×),
+  then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
   Photos (led by Add Photo… and Add Folder…, through the FileChooser portal),
   a row for each added folder with its Remove button, Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and
@@ -898,7 +900,9 @@ first frame, is also written 320 px wide to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
 draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
 `~/.config/malaysia/wallpaper.domain`, else the file it is given, else
-`MALAYSIA_WALLPAPER`, else black. With `shuffle` (`photos`, `colors` or `folder:` and a path) it
+`MALAYSIA_WALLPAPER`, else black, framed by `scale` (`fill`, `fit`,
+`stretch`, `center` or `custom` with `crop`, the part of the picture shown as
+`[x, y, width, height]` fractions). With `shuffle` (`photos`, `colors` or `folder:` and a path) it
 picks another from that set when it starts and every `shuffle-every`
 (`login`, `hourly` or `daily`) and writes it back as the selection, and changes when that file
 changes; a picture set through the portal is kept there. It also makes a

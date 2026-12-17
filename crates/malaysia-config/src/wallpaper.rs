@@ -52,6 +52,7 @@ pub struct Wallpaper {
     pub custom_color: Option<[u8; 3]>,
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
+    pub crop: Option<[f32; 4]>,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -91,6 +92,7 @@ pub enum WallpaperScale {
     Fit,
     Stretch,
     Center,
+    Custom,
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -174,6 +176,10 @@ impl Wallpaper {
         crate::store(DOMAIN, "scale", scale)
     }
 
+    pub fn store_crop(crop: [f32; 4]) -> io::Result<()> {
+        crate::store(DOMAIN, "crop", crop.map(f64::from).to_vec())
+    }
+
     pub fn add_photos(photos: &[PathBuf]) -> io::Result<()> {
         let mut stored = Wallpaper::load().photos;
         stored.extend(photos.iter().filter(|photo| is_wallpaper(photo)).cloned());
@@ -206,6 +212,50 @@ impl Wallpaper {
         gallery.extend(self.folders.iter().flat_map(|folder| wallpapers_in(folder)));
         gallery
     }
+}
+
+pub fn uv_window(
+    scale: WallpaperScale,
+    crop: Option<[f32; 4]>,
+    image: (u32, u32),
+    surface: (u32, u32),
+) -> [f32; 4] {
+    let [x, y, width, height] = match (scale, crop) {
+        (WallpaperScale::Custom, Some(crop)) => crop,
+        _ => [0.0, 0.0, 1.0, 1.0],
+    };
+    let width_ratio = surface.0 as f32 / (image.0 as f32 * width);
+    let height_ratio = surface.1 as f32 / (image.1 as f32 * height);
+    let shown = match scale {
+        WallpaperScale::Stretch => return [0.0, 0.0, 1.0, 1.0],
+        WallpaperScale::Fill | WallpaperScale::Custom => width_ratio.max(height_ratio),
+        WallpaperScale::Fit => width_ratio.min(height_ratio),
+        WallpaperScale::Center => 1.0,
+    };
+    let shown_width = width * width_ratio / shown;
+    let shown_height = height * height_ratio / shown;
+    [
+        x + (width - shown_width) / 2.0,
+        y + (height - shown_height) / 2.0,
+        shown_width,
+        shown_height,
+    ]
+}
+
+pub fn crop_window(
+    image: (u32, u32),
+    frame: (u32, u32),
+    zoom: f32,
+    centre: (f32, f32),
+) -> [f32; 4] {
+    let [_, _, filled_width, filled_height] = uv_window(WallpaperScale::Fill, None, image, frame);
+    let (width, height) = (filled_width / zoom, filled_height / zoom);
+    [
+        (centre.0 - width / 2.0).clamp(0.0, 1.0 - width),
+        (centre.1 - height / 2.0).clamp(0.0, 1.0 - height),
+        width,
+        height,
+    ]
 }
 
 fn store_paths(key: &str, mut paths: Vec<PathBuf>) -> io::Result<()> {
@@ -346,6 +396,65 @@ mod tests {
         }
         assert_eq!(pick(&pool[..1], Some(&pool[0]), 3), Some(pool[0].clone()));
         assert_eq!(pick(&[], None, 3), None);
+    }
+
+    #[test]
+    fn a_picture_loses_the_centred_margins_the_screen_shape_leaves_out() {
+        let fill = WallpaperScale::Fill;
+        assert_eq!(
+            uv_window(fill, None, (100, 100), (200, 100)),
+            [0.0, 0.25, 1.0, 0.5]
+        );
+        assert_eq!(
+            uv_window(fill, None, (100, 100), (100, 200)),
+            [0.25, 0.0, 0.5, 1.0]
+        );
+        assert_eq!(
+            uv_window(fill, None, (3840, 2160), (1920, 1080)),
+            [0.0, 0.0, 1.0, 1.0]
+        );
+    }
+
+    #[test]
+    fn fit_leaves_bands_beside_a_square_picture_on_a_wide_screen() {
+        let window = uv_window(WallpaperScale::Fit, None, (100, 100), (200, 100));
+        assert_eq!(window, [-0.5, 0.0, 2.0, 1.0]);
+    }
+
+    #[test]
+    fn center_shows_one_picture_pixel_per_screen_pixel() {
+        let window = uv_window(WallpaperScale::Center, None, (400, 200), (200, 100));
+        assert_eq!(window, [0.25, 0.25, 0.5, 0.5]);
+    }
+
+    #[test]
+    fn stretch_shows_the_whole_picture_whatever_the_screen() {
+        let window = uv_window(WallpaperScale::Stretch, None, (100, 100), (300, 100));
+        assert_eq!(window, [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn custom_fills_the_screen_with_the_crop_and_without_one_is_fill() {
+        let custom = WallpaperScale::Custom;
+        let crop = Some([0.5, 0.25, 0.5, 0.25]);
+        assert_eq!(
+            uv_window(custom, crop, (100, 100), (200, 100)),
+            [0.5, 0.25, 0.5, 0.25]
+        );
+        assert_eq!(
+            uv_window(custom, None, (100, 100), (200, 100)),
+            [0.0, 0.25, 1.0, 0.5]
+        );
+    }
+
+    #[test]
+    fn a_zoomed_crop_stays_inside_the_picture() {
+        let crop = crop_window((100, 100), (200, 100), 2.0, (0.9, 0.5));
+        assert_eq!(crop, [0.5, 0.375, 0.5, 0.25]);
+        assert_eq!(
+            crop_window((100, 100), (200, 100), 1.0, (0.5, 0.5)),
+            [0.0, 0.25, 1.0, 0.5]
+        );
     }
 
     #[test]

@@ -1,5 +1,4 @@
 mod dynamic;
-mod fill;
 mod gpu;
 mod portal;
 
@@ -254,8 +253,9 @@ impl App {
             Some(_) => WallpaperScale::Stretch,
             None => chosen.scale,
         };
-        let reframed = scale != self.gpu.scale;
+        let reframed = (scale, chosen.crop) != (self.gpu.scale, self.gpu.crop);
         self.gpu.scale = scale;
+        self.gpu.crop = chosen.crop;
         if let Some(color) = chosen.color {
             match self.shown_color != Some(color) {
                 true => self.show_color(color, qh),
@@ -338,6 +338,7 @@ struct Chosen {
     color: Option<[u8; 3]>,
     dark: bool,
     scale: WallpaperScale,
+    crop: Option<[f32; 4]>,
 }
 
 fn chosen(fallback: Option<&Path>) -> Chosen {
@@ -352,6 +353,7 @@ fn chosen(fallback: Option<&Path>) -> Chosen {
         path,
         dark: selection.dark(malaysia_config::appearance().scheme.is_dark()),
         scale: selection.scale,
+        crop: selection.crop,
         shuffle: selection.shuffle,
     }
 }

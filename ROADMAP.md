@@ -504,7 +504,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   system wallpapers. A collection is one folder: it cannot gather pictures
   from several folders or single files, as the old collection sheet did, and
   a folder's row follows its files only when Settings reloads or
-  `wallpaper.domain` changes.
+  `wallpaper.domain` changes. Custom framing is edited in the pane, not in a
+  sheet as macOS does, since BarrierKit's sheets keep their first size; it
+  frames the shown picture for every display at once, through a 16:10
+  frame, and it reads the 320 px miniature, so a large zoom looks coarse in
+  the pane but not on the display.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

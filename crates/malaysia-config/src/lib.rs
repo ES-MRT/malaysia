@@ -37,8 +37,8 @@ pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
 pub use wallpaper::{
     FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice,
-    WallpaperScale, is_video, pick, system_wallpapers, thumbnail_path, thumbnails_made_path,
-    wallpapers_in,
+    WallpaperScale, crop_window, is_video, pick, system_wallpapers, thumbnail_path,
+    thumbnails_made_path, uv_window, wallpapers_in,
 };
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
