@@ -590,10 +590,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the motion of adding a page is not measured. A drop lands at the next
   place in reading order, not on the exact free cell; a click outside the
   editor, the Dock included, does nothing, since Apple's guide only says to
-  click Done. With transparency on the gallery is one Liquid Glass panel under
-  the popover tint (the compositor blurs glass that large only lightly, where
-  the Mac's gallery looks more blurred), and its sidebar icons are 20 points,
-  not 28. The edit fades are measured from a recording of the Mac (gallery
+  click Done. The gallery takes the Mac's sizes at 1x (738 by 899 points, a
+  246-point sidebar, 46-point rows with 26-point icons) and, with transparency
+  on, is one Liquid Glass panel under a black tint at 45 percent that keeps
+  the wallpaper's hue; its light tint, the "Done" capsule, the What's New
+  picture and the scroll bars are not matched. Now Playing shows in it at its
+  large size. The edit fades are measured from a recording of the Mac (gallery
   about 190 ms, badges about 420 ms, empty cells about 250 ms on entry, all
   faster on exit) but Malaysia keeps 350 ms for each; their curves and the
   rearrange motion are not measured. On Linux AT-SPI offers a module only its

@@ -315,7 +315,8 @@ fn context_menu(edit: Edit, control: Control, at: (f32, f32)) {
     else {
         return;
     };
-    let sizes = control.entry().sizes;
+    let mut sizes = control.entry().sizes.to_vec();
+    sizes.sort_by_key(|size| size.cells().0 * size.cells().1);
     let mut items: Vec<MenuItem> = sizes
         .iter()
         .map(|&size| {

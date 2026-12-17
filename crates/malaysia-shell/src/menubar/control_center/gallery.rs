@@ -7,12 +7,13 @@ use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, St
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
+    BODY, CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
-    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_ROW,
-    CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK, CONTROLS_GALLERY_SELECTION_LIGHT,
-    CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH, HEADLINE, MATERIAL_POPOVER_TINT_DARK,
-    MATERIAL_POPOVER_TINT_LIGHT, SYSTEM_COLORS, SYSTEM_COLORS_DARK,
+    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_ICON,
+    CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK,
+    CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_TINT_DARK,
+    CONTROLS_GALLERY_WIDTH, HEADLINE, MATERIAL_POPOVER_TINT_LIGHT, SYSTEM_COLORS,
+    SYSTEM_COLORS_DARK,
 };
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
@@ -111,6 +112,7 @@ impl Component for Gallery {
                 SearchField::new(query, tr!("cc-search-controls")).style(|style| {
                     SearchFieldStyle {
                         height: CONTROLS_GALLERY_SEARCH,
+                        background: StateValue::new(ShapeStyle::Clear),
                         ..style
                     }
                 }),
@@ -143,7 +145,11 @@ impl Component for Gallery {
                                 .height(Size::px(menu.separator_height))
                                 .background(color(menu.separator_color)),
                         )
-                        .child(text(shown.title(), HEADLINE, menu.shortcut_color))
+                        .child(text(
+                            shown.title(),
+                            HEADLINE,
+                            scheme(menu.shortcut_color, CONTROLS_GALLERY_HEADING_DARK),
+                        ))
                         .children(controls.chunks(2).map(|pair| {
                             rect()
                                 .width(Size::fill())
@@ -171,7 +177,7 @@ impl Component for Gallery {
                 .spacing(CONTROL_CENTER_LABEL_GAP)
                 .child(text(tr!("cc-whats-new"), HEADLINE, menu.fg))
                 .child(
-                    text(tr!("cc-whats-new-body"), CAPTION, menu.fg)
+                    text(tr!("cc-whats-new-body"), BODY, menu.fg)
                         .width(Size::fill())
                         .max_lines(None),
                 )
@@ -185,7 +191,7 @@ impl Component for Gallery {
             .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_GAP)
             .child(
-                text(tr!("cc-gallery-hint"), CAPTION, menu.shortcut_color)
+                text(tr!("cc-gallery-hint"), BODY, menu.fg)
                     .width(Size::flex(1.0))
                     .max_lines(2),
             )
@@ -223,7 +229,7 @@ impl Component for Gallery {
             .height(Size::px(self.height))
             .on_sized(use_consume::<Glasses>().measure(GALLERY))
             .background(color(match glass_shown() {
-                true => scheme(MATERIAL_POPOVER_TINT_LIGHT, MATERIAL_POPOVER_TINT_DARK),
+                true => scheme(MATERIAL_POPOVER_TINT_LIGHT, CONTROLS_GALLERY_TINT_DARK),
                 false => {
                     let tint = scheme(CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TINT_DARK);
                     resolved().menu.bg.mix(tint, tint.a)

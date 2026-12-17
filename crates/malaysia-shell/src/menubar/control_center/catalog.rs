@@ -121,7 +121,7 @@ pub(super) const CATALOG: [Entry; 34] = [
         Control::NowPlaying,
         "now-playing",
         Category::NowPlaying,
-        &[Medium, Large],
+        &[Large, Medium],
     ),
     entry(Control::OpenApp, "open-app", Category::Shortcuts, BUTTON),
     entry(
