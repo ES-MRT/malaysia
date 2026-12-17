@@ -1634,6 +1634,7 @@ impl Effects {
                 0,
                 cut.expansion == 1.0,
                 None,
+                Rectangle::default(),
             )
         });
         let style = match effect.kind {
@@ -1701,12 +1702,27 @@ impl Effects {
         let rects = effect
             .rects
             .into_iter()
-            .zip(regions.ids.iter().zip(&regions.faded).zip(effect.radii))
+            .zip(
+                regions
+                    .ids
+                    .iter()
+                    .zip(&regions.faded)
+                    .zip(effect.radii.into_iter().zip(effect.clips)),
+            )
             .filter(|(rect, _)| !rect.is_empty());
-        let effects = rects.map(|(rect, ((id, faded), radius))| {
-            (rect, id, Some(faded), material, radius, cut.blurred, style)
+        let effects = rects.map(|(rect, ((id, faded), (radius, visible)))| {
+            (
+                rect,
+                id,
+                Some(faded),
+                material,
+                radius,
+                cut.blurred,
+                style,
+                visible,
+            )
         });
-        for (rect, id, faded, material, radius, blurs, style) in effects.chain(strips) {
+        for (rect, id, faded, material, radius, blurs, style, visible) in effects.chain(strips) {
             let focus = faded.map_or(1.0, |_| focus);
             let shorter = rect.size.w.min(rect.size.h) as f32;
             let unblurred = blur::glass::unblurred(shorter);
@@ -1776,20 +1792,27 @@ impl Effects {
             });
             let outset = blur::glass::outset(scale);
             let outsets = FrameExtents::new(outset, outset, outset, outset);
-            frame.extend(clipped(shape.bounds + outsets, clip).map(|area| {
-                Element::Glass(Glass {
-                    id: id.clone(),
-                    commit,
-                    area,
-                    capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
-                    shape,
-                    scale,
-                    look,
-                    program: program.clone(),
-                    blur: programs.blur.clone(),
-                    opacity: 1.0,
-                })
-            }));
+            let clip = match visible.is_empty() {
+                true => Some(clip),
+                false => clip.intersection(placed(visible, surface.loc, origin, scale, 1.0)),
+            };
+            frame.extend(
+                clip.and_then(|clip| clipped(shape.bounds + outsets, clip))
+                    .map(|area| {
+                        Element::Glass(Glass {
+                            id: id.clone(),
+                            commit,
+                            area,
+                            capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
+                            shape,
+                            scale,
+                            look,
+                            program: program.clone(),
+                            blur: programs.blur.clone(),
+                            opacity: 1.0,
+                        })
+                    }),
+            );
         }
     }
 }

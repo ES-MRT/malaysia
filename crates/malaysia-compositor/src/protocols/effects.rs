@@ -37,6 +37,7 @@ pub struct EffectState {
     pub radius: u32,
     pub rects: Rects,
     pub radii: [u32; MAX_RECTS],
+    pub clips: Rects,
     pub opacity: Option<f32>,
     pub turn: f32,
     pub commit: CommitCounter,
@@ -54,6 +55,7 @@ impl Cacheable for EffectState {
             self.radius,
             self.rects,
             self.radii,
+            self.clips,
             self.opacity,
             self.turn,
         ) != (
@@ -62,6 +64,7 @@ impl Cacheable for EffectState {
             into.radius,
             into.rects,
             into.radii,
+            into.clips,
             into.opacity,
             into.turn,
         ) {
@@ -194,6 +197,7 @@ impl Dispatch2<LimitlessVisualEffectV1, State> for EffectSurface {
                 pending.radius = radius;
                 pending.rects = parsed(&rects);
                 pending.radii = [radius; MAX_RECTS];
+                pending.clips = Rects::default();
             }
             limitless_visual_effect_v1::Request::SetOpacity { opacity } => {
                 pending.opacity = Some(opacity.clamp(0.0, 1.0) as f32);
@@ -230,12 +234,16 @@ impl Dispatch2<LimitlessGlassEffectV1, State> for EffectSurface {
                 pending.radius = radius;
                 pending.rects = parsed(&rects);
                 pending.radii = [radius; MAX_RECTS];
+                pending.clips = Rects::default();
             }
             limitless_glass_effect_v1::Request::SetRadii { radii } => {
                 let (words, _) = radii.as_chunks::<4>();
                 for (radius, word) in pending.radii.iter_mut().zip(words) {
                     *radius = u32::from_ne_bytes(*word);
                 }
+            }
+            limitless_glass_effect_v1::Request::SetClips { clips } => {
+                pending.clips = parsed(&clips);
             }
             limitless_glass_effect_v1::Request::Destroy => {
                 *pending = EffectState::default();

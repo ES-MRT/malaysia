@@ -15,7 +15,7 @@ use bk::animation::{use_animated, use_animated_opacity};
 use bk::gesture::{DragGesture, DragValue};
 use bk::level::LevelSlider;
 use bk::modifiers::ViewModifiers;
-use bk::platform::PopupHandle;
+use bk::platform::{GlassShape, PopupHandle};
 use bk::style::text;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
@@ -270,47 +270,53 @@ impl Glasses {
         }
     }
 
-    fn rects(self, live: impl Fn(u64) -> bool) -> Vec<((i32, i32, i32, i32), u32)> {
+    fn rects(self, live: impl Fn(u64) -> bool) -> Vec<GlassShape> {
         let list = self.0.read();
         let view = list
             .iter()
             .find(|(key, _)| *key == GALLERY_VIEW)
             .map(|(_, area)| *area);
-        let mut shown: Vec<(u64, Area)> = list
+        let mut shown: Vec<(u64, Area, Option<Area>)> = list
             .iter()
             .filter(|(key, _)| live(*key))
             .filter_map(|(key, area)| match *key >> 32 == PREVIEW >> 32 {
-                true => Some((*key, area.intersection(&view?)?)),
-                false => Some((*key, *area)),
+                true => {
+                    let view = view?;
+                    let cut = area.intersection(&view)? != *area;
+                    Some((*key, *area, cut.then_some(view)))
+                }
+                false => Some((*key, *area, None)),
             })
             .collect();
-        shown.sort_by_key(|(key, _)| *key == GALLERY);
+        shown.sort_by_key(|(key, ..)| *key == GALLERY);
         shown
             .into_iter()
-            .map(|(key, area)| {
-                let corner = match key {
+            .map(|(key, area, clip)| GlassShape {
+                rect: pixels(area),
+                radius: match key {
                     GALLERY => CONTROLS_GALLERY_CORNER,
                     _ => CONTROL_CENTER_MODULE / 2.0,
-                };
-                (
-                    (
-                        area.min_x().round() as i32,
-                        area.min_y().round() as i32,
-                        area.width().round() as i32,
-                        area.height().round() as i32,
-                    ),
-                    corner as u32,
-                )
+                } as u32,
+                clip: clip.map(pixels),
             })
             .collect()
     }
 }
 
-fn use_content_shape(rects: Vec<((i32, i32, i32, i32), u32)>) {
+fn pixels(area: Area) -> (i32, i32, i32, i32) {
+    (
+        area.min_x().round() as i32,
+        area.min_y().round() as i32,
+        area.width().round() as i32,
+        area.height().round() as i32,
+    )
+}
+
+fn use_content_shape(shapes: Vec<GlassShape>) {
     let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
-    if *sent.borrow() != rects {
-        PopupHandle::get().content_shape(rects.iter().map(|(rect, _)| *rect).collect());
-        *sent.borrow_mut() = rects;
+    if *sent.borrow() != shapes {
+        PopupHandle::get().content_shape(shapes.iter().map(|shape| shape.rect).collect());
+        *sent.borrow_mut() = shapes;
     }
 }
 
@@ -336,11 +342,11 @@ fn gallery_kept(screen: Size2D, moved: (f32, f32)) -> (f32, f32) {
     (left - centred.0, top - centred.1)
 }
 
-fn use_glass_effect(rects: Vec<((i32, i32, i32, i32), u32)>) {
+fn use_glass_effect(shapes: Vec<GlassShape>) {
     let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
-    if *sent.borrow() != rects {
-        PopupHandle::get().glass_effect(rects.clone());
-        *sent.borrow_mut() = rects;
+    if *sent.borrow() != shapes {
+        PopupHandle::get().glass_effect(shapes.clone());
+        *sent.borrow_mut() = shapes;
     }
 }
 

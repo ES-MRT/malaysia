@@ -597,9 +597,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   search field 20 points in from the top and left. It has no What's New
   card, by choice. Its glass rounds at 12 points while the modules keep 32,
   as limitless-effects v6 gives each glass rect its own corner. "Done" is the
-  Mac's 28-point glass-prominent capsule 20 points from the edges, but its
-  fill is the plain accent, since a popup's controls draw no glass of their
-  own; the light tint and the scroll bars are not matched, and the search
+  Mac's 28-point glass-prominent capsule 20 points from the edges, filled
+  with the accent as on the Mac, whose captures show the owner's accent
+  #5c79f5 where Malaysia shows its own; the light tint and the scroll bars are not matched, and the search
   field's rim is estimated. Now Playing shows in it at its large size. The edit fades are measured from a recording of the Mac (gallery
   about 190 ms, badges about 420 ms, empty cells about 250 ms on entry, all
   faster on exit) but Malaysia keeps 350 ms for each; their curves and the
@@ -613,9 +613,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   blur (sigma 2.5, fading out over an estimated 12 points at the edge) of what
   lies under its modules' column; each module, pill and expanded card is its
   own regular Liquid Glass, each with its own corner and at most 32 of them,
-  as is each gallery preview in view, clipped to the gallery's scroll area
-  (a preview cut by that edge keeps the straight cut, where the Mac fades
-  it), with off glyph circles and empty cells as translucent wells
+  as is each gallery preview in view, which keeps its whole shape and is cut
+  flat where the gallery's scroll area ends, as on the Mac at rest (whether
+  the Mac fades that edge while scrolling is not measured), with off glyph
+  circles and empty cells as translucent wells
   whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
