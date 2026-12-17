@@ -134,8 +134,12 @@ impl Wallpaper {
         crate::store(DOMAIN, "shuffle-every", every)
     }
 
-    pub fn store_shuffled(choice: &WallpaperChoice) -> io::Result<()> {
-        crate::edit(DOMAIN, |table| choose(table, choice))
+    pub fn store_shuffled(pool: &str, choice: &WallpaperChoice) -> io::Result<()> {
+        crate::edit(DOMAIN, |table| {
+            if table.get("shuffle").and_then(toml::Value::as_str) == Some(pool) {
+                choose(table, choice);
+            }
+        })
     }
 
     pub fn shuffle_pool(&self) -> Vec<WallpaperChoice> {

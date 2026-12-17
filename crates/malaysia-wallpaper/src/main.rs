@@ -223,8 +223,9 @@ impl App {
     fn shuffle_now(&mut self) {
         let selection = malaysia_config::Wallpaper::load();
         let seed = RandomState::new().hash_one(SystemTime::now());
-        if let Some(choice) = pick(&selection.shuffle_pool(), selection.choice().as_ref(), seed)
-            && let Err(error) = malaysia_config::Wallpaper::store_shuffled(&choice)
+        if let Some(pool) = selection.shuffle.as_deref()
+            && let Some(choice) = pick(&selection.shuffle_pool(), selection.choice().as_ref(), seed)
+            && let Err(error) = malaysia_config::Wallpaper::store_shuffled(pool, &choice)
         {
             tracing::warn!(%error, "the shuffled wallpaper is not kept");
         }
