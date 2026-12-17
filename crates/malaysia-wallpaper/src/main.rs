@@ -4,21 +4,23 @@ mod gpu;
 mod portal;
 
 use std::error::Error;
+use std::hash::{BuildHasher, RandomState};
 use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
-use malaysia_config::{Change, WallpaperScale, Watch};
+use malaysia_config::{Change, WallpaperScale, Watch, pick};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
 use sctk::reexports::calloop::channel::{self, Event};
 use sctk::reexports::calloop::generic::Generic;
+use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
 use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
 use sctk::reexports::calloop_wayland_source::WaylandSource;
 use sctk::reexports::client::globals::registry_queue_init;
@@ -42,6 +44,7 @@ const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_FILE: &str = "wallpaper.domain";
+const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
 
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
 
@@ -117,6 +120,8 @@ struct App {
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
     dynamic: bool,
+    shuffle: Option<String>,
+    shuffled_at: Instant,
     wallpapers: Vec<Wallpaper>,
 }
 
@@ -216,8 +221,35 @@ impl App {
         self.redraw(qh);
     }
 
+    fn shuffle_now(&mut self) {
+        let selection = malaysia_config::Wallpaper::load();
+        let seed = RandomState::new().hash_one(SystemTime::now());
+        if let Some(choice) = pick(&selection.shuffle_pool(), selection.choice().as_ref(), seed)
+            && let Err(error) = malaysia_config::Wallpaper::store_shuffled(&choice)
+        {
+            tracing::warn!(%error, "the shuffled wallpaper is not kept");
+        }
+        self.shuffled_at = Instant::now();
+    }
+
+    fn shuffle_when_due(&mut self, qh: &QueueHandle<App>) {
+        let every = malaysia_config::Wallpaper::load().shuffle_every.seconds();
+        let due = every.is_some_and(|every| self.shuffled_at.elapsed().as_secs() >= every);
+        if self.shuffle.is_some() && due {
+            self.shuffle_now();
+            self.select(qh);
+        }
+    }
+
     fn select(&mut self, qh: &QueueHandle<App>) {
-        let chosen = chosen(self.fallback.as_deref());
+        let mut chosen = chosen(self.fallback.as_deref());
+        if chosen.shuffle != self.shuffle {
+            self.shuffle = chosen.shuffle.clone();
+            if self.shuffle.is_some() {
+                self.shuffle_now();
+                chosen = crate::chosen(self.fallback.as_deref());
+            }
+        }
         let scale = match chosen.color {
             Some(_) => WallpaperScale::Stretch,
             None => chosen.scale,
@@ -301,6 +333,7 @@ fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
 }
 
 struct Chosen {
+    shuffle: Option<String>,
     path: Option<PathBuf>,
     color: Option<[u8; 3]>,
     dark: bool,
@@ -319,6 +352,7 @@ fn chosen(fallback: Option<&Path>) -> Chosen {
         path,
         dark: selection.dark(malaysia_config::appearance().scheme.is_dark()),
         scale: selection.scale,
+        shuffle: selection.shuffle,
     }
 }
 
@@ -587,6 +621,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_dark: false,
         shown_color: None,
         dynamic: false,
+        shuffle: None,
+        shuffled_at: Instant::now(),
         wallpapers: Vec::new(),
     };
     app.select(&qh);
@@ -622,6 +658,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .map_err(|error| error.error)?;
     follow_selection(&event_loop.handle(), qh.clone())?;
+    let shuffle_qh = qh.clone();
+    event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(SHUFFLE_CHECK),
+            move |_, _, app: &mut App| {
+                app.shuffle_when_due(&shuffle_qh);
+                TimeoutAction::ToDuration(SHUFFLE_CHECK)
+            },
+        )
+        .map_err(|error| error.error)?;
     loop {
         event_loop.dispatch(app.playing().then_some(Duration::ZERO), &mut app)?;
         if app.playing() {

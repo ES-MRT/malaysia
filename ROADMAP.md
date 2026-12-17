@@ -498,7 +498,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   by writing `photos` by hand. Its tiles are 112 × 70, the thumbnails'
   16:10, not macOS's 108 × 70, and a row shows four before Show All, not
   five, since the pane is narrower than macOS's. Colors are named by their
-  hex value, not by name.
+  hex value, not by name. Shuffle counts from when the daemon starts, so a
+  restart changes the wallpaper even with Every Hour or Every Day, and it
+  shuffles only your photos and the colors, not the system wallpapers.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

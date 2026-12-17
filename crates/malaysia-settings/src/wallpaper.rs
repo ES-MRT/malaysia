@@ -7,8 +7,8 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
-    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, domain_path, is_video,
-    system_wallpapers, thumbnail_path, thumbnails_made_path,
+    ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, domain_path,
+    is_video, system_wallpapers, thumbnail_path, thumbnails_made_path,
 };
 
 use torin::prelude::{Content, Position};
@@ -30,6 +30,12 @@ const SCALES: [(WallpaperScale, &str); 4] = [
     (WallpaperScale::Stretch, "stretch"),
     (WallpaperScale::Center, "center"),
 ];
+const SHUFFLES: [&str; 2] = ["photos", "colors"];
+const SHUFFLE_EVERY: [(ShuffleEvery, &str); 3] = [
+    (ShuffleEvery::Login, "login"),
+    (ShuffleEvery::Hourly, "hourly"),
+    (ShuffleEvery::Daily, "daily"),
+];
 const APPEARANCES: [(WallpaperAppearance, &str); 3] = [
     (WallpaperAppearance::Automatic, "automatic"),
     (WallpaperAppearance::Light, "light"),
@@ -47,6 +53,7 @@ enum Look {
 enum Source {
     File(PathBuf),
     Color([u8; 3]),
+    Shuffle(&'static str),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -80,6 +87,15 @@ impl Tile {
         }
     }
 
+    fn shuffle(pool: &'static str) -> Tile {
+        Tile {
+            source: Source::Shuffle(pool),
+            look: Look::Still,
+            thumbnail: None,
+            dark_thumbnail: None,
+        }
+    }
+
     fn color(color: [u8; 3]) -> Tile {
         Tile {
             source: Source::Color(color),
@@ -96,6 +112,7 @@ impl Tile {
                 .map(|stem| stem.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             Source::Color([red, green, blue]) => format!("#{red:02X}{green:02X}{blue:02X}"),
+            Source::Shuffle(_) => tr!("wallpaper-shuffle").to_owned(),
         }
     }
 
@@ -103,6 +120,7 @@ impl Tile {
         let stored = match &self.source {
             Source::File(file) => Wallpaper::store_picture(file),
             Source::Color(color) => Wallpaper::store_color(*color, false),
+            Source::Shuffle(pool) => Wallpaper::store_shuffle(pool),
         };
         if let Err(error) = stored {
             eprintln!("the wallpaper was not saved: {error}");
@@ -119,6 +137,10 @@ impl Tile {
             Source::Color([red, green, blue]) => {
                 tile.background(color(Rgba::rgba8(red, green, blue, 1.0)))
             }
+            Source::Shuffle(_) => tile
+                .background_style(ShapeStyle::Role(Role::SystemFill))
+                .center()
+                .child(Image::system(Symbol::Shuffle).size(ADD_SYMBOL)),
             Source::File(_) => tile
                 .background_style(ShapeStyle::Role(Role::Separator))
                 .maybe_child(shown.map(|path| Image::contents_of_file(path).frame(width, height))),
@@ -154,24 +176,39 @@ impl Gallery {
             dynamic: of_look(Look::Dynamic),
             pictures: of_look(Look::Still),
             videos: of_look(Look::Video),
-            photos: selection.photos.iter().map(|file| Tile::of(file)).collect(),
-            colors: selection
-                .custom_color
+            photos: (!selection.photos.is_empty())
+                .then(|| Tile::shuffle("photos"))
                 .into_iter()
-                .chain(WALLPAPER_COLORS)
-                .map(Tile::color)
+                .chain(selection.photos.iter().map(|file| Tile::of(file)))
+                .collect(),
+            colors: std::iter::once(Tile::shuffle("colors"))
+                .chain(
+                    selection
+                        .custom_color
+                        .into_iter()
+                        .chain(WALLPAPER_COLORS)
+                        .map(Tile::color),
+                )
                 .collect(),
             selection,
         }
     }
 
     fn source(&self) -> Option<Source> {
+        let shuffle = self.selection.shuffle.as_deref();
+        match SHUFFLES.into_iter().find(|pool| Some(*pool) == shuffle) {
+            Some(pool) => Some(Source::Shuffle(pool)),
+            None => self.shown(),
+        }
+    }
+
+    fn shown(&self) -> Option<Source> {
         let picture = self.selection.picture.clone().map(Source::File);
         self.selection.color.map(Source::Color).or(picture)
     }
 
     fn chosen(&self) -> Option<&Tile> {
-        let source = self.source()?;
+        let source = self.shown()?;
         [
             &self.dynamic,
             &self.photos,
@@ -199,6 +236,8 @@ pub fn pane() -> Pane {
     let shown_dark = gallery.selection.dark(dark);
     let header = Header {
         chosen: gallery.chosen().cloned(),
+        shuffling: gallery.selection.shuffle.is_some(),
+        shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
         dark: shown_dark,
@@ -247,6 +286,8 @@ pub fn pane() -> Pane {
 #[derive(PartialEq)]
 struct Header {
     chosen: Option<Tile>,
+    shuffling: bool,
+    shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
     dark: bool,
@@ -276,7 +317,21 @@ impl Component for Header {
                 }
             },
         );
-        let name = self.chosen.as_ref().map(Tile::name).unwrap_or_default();
+        let every = use_synced(
+            SHUFFLE_EVERY
+                .iter()
+                .position(|(every, _)| *every == self.shuffle_every)
+                .unwrap_or_default(),
+            |index: usize| {
+                if let Err(error) = Wallpaper::store_shuffle_every(SHUFFLE_EVERY[index].1) {
+                    eprintln!("how often the wallpaper changes was not saved: {error}");
+                }
+            },
+        );
+        let name = match self.shuffling {
+            true => tr!("wallpaper-shuffle").to_owned(),
+            false => self.chosen.as_ref().map(Tile::name).unwrap_or_default(),
+        };
         let dynamic = self
             .chosen
             .as_ref()
@@ -293,6 +348,12 @@ impl Component for Header {
                 .item(tr!("wallpaper-center")),
         };
         let row = match &self.chosen {
+            _ if self.shuffling => Row::new(name).control(
+                PopUpButton::new(tr!("wallpaper-change"), every)
+                    .item(tr!("wallpaper-at-login"))
+                    .item(tr!("wallpaper-hourly"))
+                    .item(tr!("wallpaper-daily")),
+            ),
             Some(tile) if matches!(tile.source, Source::File(_)) => Row::new(name).control(popup),
             _ => Row::new(name),
         };

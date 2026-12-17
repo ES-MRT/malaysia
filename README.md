@@ -415,7 +415,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Photos (led by Add Photo…, through the FileChooser portal), Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and
   keeps the color it picks as the first tile), each with Show All when it
-  has more than fits. A click shows the
+  has more than fits. Your Photos and Colors start with Shuffle, which
+  changes the wallpaper when logging in, every hour or every day, never to
+  the one shown. A click shows the
   wallpaper at once; a dynamic tile has a half-circle badge and a video a
   play badge.
 - **Displays,** laid out as macOS 27's: a monitor for each display with a
@@ -895,7 +897,9 @@ first frame, is also written 320 px wide to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
 draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
 `~/.config/malaysia/wallpaper.domain`, else the file it is given, else
-`MALAYSIA_WALLPAPER`, else black, and changes when that file
+`MALAYSIA_WALLPAPER`, else black. With `shuffle` (`photos` or `colors`) it
+picks another from that set when it starts and every `shuffle-every`
+(`login`, `hourly` or `daily`) and writes it back as the selection, and changes when that file
 changes; a picture set through the portal is kept there. It also makes a
 320 px thumbnail of every wallpaper in the `wallpapers` folder of each
 `XDG_DATA_DIRS` entry and of every `photos` entry, in

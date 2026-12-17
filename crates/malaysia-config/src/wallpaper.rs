@@ -52,6 +52,33 @@ pub struct Wallpaper {
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
     pub photos: Vec<PathBuf>,
+    pub shuffle: Option<String>,
+    pub shuffle_every: ShuffleEvery,
+}
+
+#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShuffleEvery {
+    Login,
+    Hourly,
+    #[default]
+    Daily,
+}
+
+impl ShuffleEvery {
+    pub fn seconds(self) -> Option<u64> {
+        match self {
+            ShuffleEvery::Login => None,
+            ShuffleEvery::Hourly => Some(3600),
+            ShuffleEvery::Daily => Some(86400),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum WallpaperChoice {
+    Picture(PathBuf),
+    Color([u8; 3]),
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -80,20 +107,54 @@ impl Wallpaper {
 
     pub fn store_picture(picture: &Path) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
-            table.remove("color");
-            table.insert("picture".into(), picture.to_string_lossy().as_ref().into());
+            table.remove("shuffle");
+            choose(table, &WallpaperChoice::Picture(picture.to_owned()));
         })
     }
 
     pub fn store_color(color: [u8; 3], custom: bool) -> io::Result<()> {
-        let channels = || toml::Value::from(color.map(i64::from).to_vec());
         crate::edit(DOMAIN, |table| {
-            table.remove("picture");
-            table.insert("color".into(), channels());
+            table.remove("shuffle");
+            choose(table, &WallpaperChoice::Color(color));
             if custom {
-                table.insert("custom-color".into(), channels());
+                table.insert("custom-color".into(), channels(color));
             }
         })
+    }
+
+    pub fn store_shuffle(pool: &str) -> io::Result<()> {
+        crate::store(DOMAIN, "shuffle", pool)
+    }
+
+    pub fn store_shuffle_every(every: &str) -> io::Result<()> {
+        crate::store(DOMAIN, "shuffle-every", every)
+    }
+
+    pub fn store_shuffled(choice: &WallpaperChoice) -> io::Result<()> {
+        crate::edit(DOMAIN, |table| choose(table, choice))
+    }
+
+    pub fn shuffle_pool(&self) -> Vec<WallpaperChoice> {
+        match self.shuffle.as_deref() {
+            Some("colors") => self
+                .custom_color
+                .into_iter()
+                .chain(WALLPAPER_COLORS)
+                .map(WallpaperChoice::Color)
+                .collect(),
+            Some("photos") => self
+                .photos
+                .iter()
+                .cloned()
+                .map(WallpaperChoice::Picture)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn choice(&self) -> Option<WallpaperChoice> {
+        let picture = self.picture.clone().map(WallpaperChoice::Picture);
+        self.color.map(WallpaperChoice::Color).or(picture)
     }
 
     pub fn store_appearance(appearance: &str) -> io::Result<()> {
@@ -131,6 +192,42 @@ impl Wallpaper {
         gallery.extend(self.photos.iter().cloned());
         gallery
     }
+}
+
+fn channels(color: [u8; 3]) -> toml::Value {
+    color.map(i64::from).to_vec().into()
+}
+
+fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
+    match choice {
+        WallpaperChoice::Picture(picture) => {
+            table.remove("color");
+            table.insert("picture".into(), picture.to_string_lossy().as_ref().into());
+        }
+        WallpaperChoice::Color(color) => {
+            table.remove("picture");
+            table.insert("color".into(), channels(*color));
+        }
+    }
+}
+
+pub fn pick(
+    pool: &[WallpaperChoice],
+    previous: Option<&WallpaperChoice>,
+    seed: u64,
+) -> Option<WallpaperChoice> {
+    let fresh: Vec<&WallpaperChoice> = pool
+        .iter()
+        .filter(|choice| Some(*choice) != previous)
+        .collect();
+    let shown = if fresh.is_empty() {
+        pool.iter().collect()
+    } else {
+        fresh
+    };
+    shown
+        .get((seed % shown.len().max(1) as u64) as usize)
+        .map(|&choice| choice.clone())
 }
 
 fn wallpapers_in(folder: &Path) -> Vec<PathBuf> {
@@ -207,6 +304,19 @@ mod tests {
         assert_ne!(thumbnail_path(&file, false).unwrap(), light);
         assert_eq!(thumbnail_path(&dir.join("missing.png"), false), None);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_shuffle_never_repeats_the_previous_wallpaper_unless_it_is_the_only_one() {
+        let pool = [
+            WallpaperChoice::Color([1, 1, 1]),
+            WallpaperChoice::Color([2, 2, 2]),
+        ];
+        for seed in 0..8 {
+            assert_eq!(pick(&pool, Some(&pool[0]), seed), Some(pool[1].clone()));
+        }
+        assert_eq!(pick(&pool[..1], Some(&pool[0]), 3), Some(pool[0].clone()));
+        assert_eq!(pick(&[], None, 3), None);
     }
 
     #[test]
