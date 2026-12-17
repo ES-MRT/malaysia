@@ -9,11 +9,46 @@ use serde::Deserialize;
 const DOMAIN: &str = "wallpaper";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
 const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
+pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
+    [0x00, 0x00, 0x00],
+    [0x68, 0x67, 0xaf],
+    [0x14, 0xaf, 0xd0],
+    [0xe1, 0x6e, 0x79],
+    [0x41, 0x54, 0xd6],
+    [0xfd, 0xdb, 0xca],
+    [0xf2, 0xde, 0xc9],
+    [0xd4, 0xa6, 0x56],
+    [0xcd, 0x4b, 0x93],
+    [0xea, 0x3e, 0x24],
+    [0xf6, 0xd3, 0xce],
+    [0xe3, 0xe4, 0xe5],
+    [0xfc, 0xdd, 0xe5],
+    [0x41, 0x69, 0xaa],
+    [0x34, 0x54, 0x88],
+    [0x65, 0x71, 0x85],
+    [0x5f, 0x5f, 0x5f],
+    [0xd7, 0xd7, 0xd7],
+    [0x91, 0x91, 0x91],
+    [0x4b, 0x4b, 0x4b],
+    [0x2d, 0x2d, 0x2d],
+    [0x47, 0x75, 0x68],
+    [0xd7, 0xcf, 0xef],
+    [0xca, 0xda, 0xeb],
+    [0xff, 0xff, 0xff],
+    [0x7a, 0x7b, 0x80],
+    [0xbe, 0xbf, 0xc4],
+    [0x54, 0x55, 0x54],
+    [0x00, 0x79, 0x73],
+    [0x6a, 0xc4, 0xa2],
+    [0xfd, 0xb8, 0x13],
+];
 
 #[derive(Debug, Default, Clone, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Wallpaper {
     pub picture: Option<PathBuf>,
+    pub color: Option<[u8; 3]>,
+    pub custom_color: Option<[u8; 3]>,
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
     pub photos: Vec<PathBuf>,
@@ -44,7 +79,21 @@ impl Wallpaper {
     }
 
     pub fn store_picture(picture: &Path) -> io::Result<()> {
-        crate::store(DOMAIN, "picture", picture.to_string_lossy().into_owned())
+        crate::edit(DOMAIN, |table| {
+            table.remove("color");
+            table.insert("picture".into(), picture.to_string_lossy().as_ref().into());
+        })
+    }
+
+    pub fn store_color(color: [u8; 3], custom: bool) -> io::Result<()> {
+        let channels = || toml::Value::from(color.map(i64::from).to_vec());
+        crate::edit(DOMAIN, |table| {
+            table.remove("picture");
+            table.insert("color".into(), channels());
+            if custom {
+                table.insert("custom-color".into(), channels());
+            }
+        })
     }
 
     pub fn store_appearance(appearance: &str) -> io::Result<()> {

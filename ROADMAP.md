@@ -496,7 +496,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   appearance… buttons, since Malaysia has neither. Add Photo… was not tried
   in the box, which has no FileChooser portal; the photos row was checked
   by writing `photos` by hand. Its tiles are 112 × 70, the thumbnails'
-  16:10, not macOS's 108 × 70.
+  16:10, not macOS's 108 × 70, and a row shows four before Show All, not
+  five, since the pane is narrower than macOS's. Colors are named by their
+  hex value, not by name.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

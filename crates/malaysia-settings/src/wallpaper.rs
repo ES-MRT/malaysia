@@ -2,12 +2,13 @@ use std::path::{Path, PathBuf};
 
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
+use bk::color_picker::ColorPanel;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
-    Wallpaper, WallpaperAppearance, WallpaperScale, domain_path, is_video, system_wallpapers,
-    thumbnail_path, thumbnails_made_path,
+    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, domain_path, is_video,
+    system_wallpapers, thumbnail_path, thumbnails_made_path,
 };
 
 use torin::prelude::{Content, Position};
@@ -17,7 +18,7 @@ use crate::localize::tr;
 
 const TILE: (f32, f32) = (112.0, 70.0);
 const PREVIEW: (f32, f32) = (160.0, 100.0);
-const ROW_TILES: usize = 5;
+const ROW_TILES: usize = 4;
 const NOT_IN_ROW: usize = usize::MAX;
 const BADGE: f32 = 11.0;
 const BADGE_INSET: f32 = 5.0;
@@ -43,8 +44,20 @@ enum Look {
 }
 
 #[derive(Clone, PartialEq)]
+enum Source {
+    File(PathBuf),
+    Color([u8; 3]),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Adder {
+    Photo,
+    Color,
+}
+
+#[derive(Clone, PartialEq)]
 struct Tile {
-    file: PathBuf,
+    source: Source,
     look: Look,
     thumbnail: Option<PathBuf>,
     dark_thumbnail: Option<PathBuf>,
@@ -60,18 +73,40 @@ impl Tile {
             (false, false) => Look::Still,
         };
         Tile {
-            file: file.to_owned(),
+            source: Source::File(file.to_owned()),
             look,
             thumbnail: existing(false),
             dark_thumbnail,
         }
     }
 
+    fn color(color: [u8; 3]) -> Tile {
+        Tile {
+            source: Source::Color(color),
+            look: Look::Still,
+            thumbnail: None,
+            dark_thumbnail: None,
+        }
+    }
+
     fn name(&self) -> String {
-        self.file
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        match &self.source {
+            Source::File(file) => file
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            Source::Color([red, green, blue]) => format!("#{red:02X}{green:02X}{blue:02X}"),
+        }
+    }
+
+    fn store(&self) {
+        let stored = match &self.source {
+            Source::File(file) => Wallpaper::store_picture(file),
+            Source::Color(color) => Wallpaper::store_color(*color, false),
+        };
+        if let Err(error) = stored {
+            eprintln!("the wallpaper was not saved: {error}");
+        }
     }
 
     fn picture(&self, dark: bool, (width, height): (f32, f32)) -> Rect {
@@ -79,11 +114,15 @@ impl Tile {
             true => self.dark_thumbnail.as_ref().or(self.thumbnail.as_ref()),
             false => self.thumbnail.as_ref(),
         };
-        rect()
-            .width(Size::px(width))
-            .height(Size::px(height))
-            .background_style(ShapeStyle::Role(Role::Separator))
-            .maybe_child(shown.map(|path| Image::contents_of_file(path).frame(width, height)))
+        let tile = rect().width(Size::px(width)).height(Size::px(height));
+        match self.source {
+            Source::Color([red, green, blue]) => {
+                tile.background(color(Rgba::rgba8(red, green, blue, 1.0)))
+            }
+            Source::File(_) => tile
+                .background_style(ShapeStyle::Role(Role::Separator))
+                .maybe_child(shown.map(|path| Image::contents_of_file(path).frame(width, height))),
+        }
     }
 }
 
@@ -94,6 +133,7 @@ struct Gallery {
     pictures: Vec<Tile>,
     videos: Vec<Tile>,
     photos: Vec<Tile>,
+    colors: Vec<Tile>,
 }
 
 impl Gallery {
@@ -115,16 +155,33 @@ impl Gallery {
             pictures: of_look(Look::Still),
             videos: of_look(Look::Video),
             photos: selection.photos.iter().map(|file| Tile::of(file)).collect(),
+            colors: selection
+                .custom_color
+                .into_iter()
+                .chain(WALLPAPER_COLORS)
+                .map(Tile::color)
+                .collect(),
             selection,
         }
     }
 
+    fn source(&self) -> Option<Source> {
+        let picture = self.selection.picture.clone().map(Source::File);
+        self.selection.color.map(Source::Color).or(picture)
+    }
+
     fn chosen(&self) -> Option<&Tile> {
-        let picture = self.selection.picture.as_ref()?;
-        [&self.dynamic, &self.photos, &self.pictures, &self.videos]
-            .into_iter()
-            .flatten()
-            .find(|tile| tile.file == *picture)
+        let source = self.source()?;
+        [
+            &self.dynamic,
+            &self.photos,
+            &self.pictures,
+            &self.videos,
+            &self.colors,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|tile| tile.source == source)
     }
 }
 
@@ -146,23 +203,34 @@ pub fn pane() -> Pane {
         scale: gallery.selection.scale,
         dark: shown_dark,
     };
-    let picture = gallery.selection.picture.clone();
-    let row = |title: &'static str, tiles: &Vec<Tile>, adds_photos: bool| {
-        (adds_photos || !tiles.is_empty()).then(|| {
+    let source = gallery.source();
+    let initial_color = gallery
+        .selection
+        .custom_color
+        .or(gallery.selection.color)
+        .unwrap_or_default();
+    let row = |title: &'static str, tiles: &Vec<Tile>, adder: Option<Adder>| {
+        (adder.is_some() || !tiles.is_empty()).then(|| {
             Section::new().header(GalleryRow {
                 title,
                 tiles: tiles.clone(),
-                picture: picture.clone(),
-                adds_photos,
+                chosen: source.clone(),
+                adder,
+                initial_color,
                 dark,
             })
         })
     };
     let rows = [
-        row(tr!("wallpaper-dynamic"), &gallery.dynamic, false),
-        row(tr!("wallpaper-your-photos"), &gallery.photos, true),
-        row(tr!("wallpaper-pictures"), &gallery.pictures, false),
-        row(tr!("wallpaper-videos"), &gallery.videos, false),
+        row(tr!("wallpaper-dynamic"), &gallery.dynamic, None),
+        row(
+            tr!("wallpaper-your-photos"),
+            &gallery.photos,
+            Some(Adder::Photo),
+        ),
+        row(tr!("wallpaper-pictures"), &gallery.pictures, None),
+        row(tr!("wallpaper-videos"), &gallery.videos, None),
+        row(tr!("wallpaper-colors"), &gallery.colors, Some(Adder::Color)),
     ];
     let form = rows.into_iter().flatten().fold(
         Form::new()
@@ -224,9 +292,9 @@ impl Component for Header {
                 .item(tr!("wallpaper-stretch"))
                 .item(tr!("wallpaper-center")),
         };
-        let row = match self.chosen {
-            Some(_) => Row::new(name).control(popup),
-            None => Row::new(name),
+        let row = match &self.chosen {
+            Some(tile) if matches!(tile.source, Source::File(_)) => Row::new(name).control(popup),
+            _ => Row::new(name),
         };
         let preview = self
             .chosen
@@ -266,8 +334,9 @@ impl Component for Header {
 struct GalleryRow {
     title: &'static str,
     tiles: Vec<Tile>,
-    picture: Option<PathBuf>,
-    adds_photos: bool,
+    chosen: Option<Source>,
+    adder: Option<Adder>,
+    initial_color: [u8; 3],
     dark: bool,
 }
 
@@ -281,16 +350,14 @@ impl Component for GalleryRow {
         let tiles = self.tiles.clone();
         let current = tiles
             .iter()
-            .position(|tile| Some(&tile.file) == self.picture.as_ref())
+            .position(|tile| Some(&tile.source) == self.chosen.as_ref())
             .unwrap_or(NOT_IN_ROW);
         let choice = use_synced(current, move |index: usize| {
-            if let Some(tile) = tiles.get(index)
-                && let Err(error) = Wallpaper::store_picture(&tile.file)
-            {
-                eprintln!("the wallpaper was not saved: {error}");
+            if let Some(tile) = tiles.get(index) {
+                tile.store();
             }
         });
-        let room = ROW_TILES - usize::from(self.adds_photos);
+        let room = ROW_TILES - usize::from(self.adder.is_some());
         let shown = if *expanded.read() {
             self.tiles.len()
         } else {
@@ -318,7 +385,21 @@ impl Component for GalleryRow {
                     expanded.set(!shown_all);
                 })
         });
-        let add = self.adds_photos.then_some(AddPhoto);
+        let initial = self.initial_color;
+        let add = self.adder.map(|adder| match adder {
+            Adder::Photo => AddPhoto.into_element(),
+            Adder::Color => add_tile(tr!("wallpaper-custom-color"), Symbol::Plus)
+                .on_press(move |_| {
+                    let [red, green, blue] = initial;
+                    ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), |chosen: Rgba| {
+                        let [red, green, blue, _] = chosen.to_rgba8();
+                        if let Err(error) = Wallpaper::store_color([red, green, blue], true) {
+                            eprintln!("the wallpaper color was not saved: {error}");
+                        }
+                    });
+                })
+                .into_element(),
+        });
         VStack::new()
             .spacing(SETTINGS.card_gap as f32)
             .child(
@@ -346,28 +427,32 @@ struct AddPhoto;
 impl Component for AddPhoto {
     fn render(&self) -> impl IntoElement {
         let mut adding = use_state(|| false);
-        VStack::new()
-            .spacing(SETTINGS.card_caption_gap as f32)
-            .cross_align(Alignment::Center)
-            .a11y_role(AccessibilityRole::Button)
-            .a11y_alt(tr!("wallpaper-add-photo"))
+        add_tile(tr!("wallpaper-add-photo"), Symbol::Photo)
             .on_press(move |_| adding.set(true))
-            .child(
-                rect()
-                    .width(Size::px(TILE.0))
-                    .height(Size::px(TILE.1))
-                    .corner_radius(SETTINGS.card_radius as f32)
-                    .background_style(ShapeStyle::Role(Role::SystemFill))
-                    .center()
-                    .child(Image::system(Symbol::Photo).size(ADD_SYMBOL)),
-            )
-            .child(Text::new(tr!("wallpaper-add-photo")).font(SETTINGS.card_caption_font))
             .file_importer(adding, Vec::new(), true, |photos: Vec<PathBuf>| {
                 if let Err(error) = Wallpaper::add_photos(&photos) {
                     eprintln!("the photos were not added: {error}");
                 }
             })
     }
+}
+
+fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
+    VStack::new()
+        .spacing(SETTINGS.card_caption_gap as f32)
+        .cross_align(Alignment::Center)
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(title)
+        .child(
+            rect()
+                .width(Size::px(TILE.0))
+                .height(Size::px(TILE.1))
+                .corner_radius(SETTINGS.card_radius as f32)
+                .background_style(ShapeStyle::Role(Role::SystemFill))
+                .center()
+                .child(Image::system(symbol).size(ADD_SYMBOL)),
+        )
+        .child(Text::new(title).font(SETTINGS.card_caption_font))
 }
 
 fn badged(tile: &Tile, dark: bool) -> Rect {

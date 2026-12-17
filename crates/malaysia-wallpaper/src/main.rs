@@ -115,6 +115,7 @@ struct App {
     fallback: Option<PathBuf>,
     shown: Option<PathBuf>,
     shown_dark: bool,
+    shown_color: Option<[u8; 3]>,
     dynamic: bool,
     wallpapers: Vec<Wallpaper>,
 }
@@ -166,6 +167,7 @@ impl App {
             Ok(((), video, dynamic)) => {
                 self.video = video;
                 self.shown = Some(path.to_owned());
+                self.shown_color = None;
                 self.shown_dark = dark;
                 self.dynamic = dynamic;
                 self.redraw(qh);
@@ -198,16 +200,47 @@ impl App {
         }
     }
 
+    fn show_color(&mut self, color: [u8; 3], qh: &QueueHandle<App>) {
+        let [red, green, blue] = color;
+        let pixel = [red, green, blue, 255];
+        let plane = rgba_plane(&pixel, 1, 1);
+        if let Err(error) = self.gpu.set_picture(Picture::Still(&plane)) {
+            tracing::warn!(%error, "the wallpaper color is not shown");
+            return;
+        }
+        remember_wallpaper(&plane);
+        self.video = None;
+        self.shown = None;
+        self.shown_color = Some(color);
+        self.dynamic = false;
+        self.redraw(qh);
+    }
+
     fn select(&mut self, qh: &QueueHandle<App>) {
         let chosen = chosen(self.fallback.as_deref());
-        let reframed = chosen.scale != self.gpu.scale;
-        self.gpu.scale = chosen.scale;
+        let scale = match chosen.color {
+            Some(_) => WallpaperScale::Stretch,
+            None => chosen.scale,
+        };
+        let reframed = scale != self.gpu.scale;
+        self.gpu.scale = scale;
+        if let Some(color) = chosen.color {
+            match self.shown_color != Some(color) {
+                true => self.show_color(color, qh),
+                false if reframed => self.redraw(qh),
+                false => {}
+            }
+            return;
+        }
         match chosen.path {
             Some(path)
                 if self.shown.as_ref() != Some(&path)
                     || (self.dynamic && self.shown_dark != chosen.dark) =>
             {
-                self.show(&path, chosen.dark, qh);
+                let nothing_shown = self.shown.is_none() && self.shown_color.is_none();
+                if !self.show(&path, chosen.dark, qh) && nothing_shown {
+                    self.show_color([0, 0, 0], qh);
+                }
             }
             _ if reframed => self.redraw(qh),
             _ => {}
@@ -269,19 +302,23 @@ fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
 
 struct Chosen {
     path: Option<PathBuf>,
+    color: Option<[u8; 3]>,
     dark: bool,
     scale: WallpaperScale,
 }
 
 fn chosen(fallback: Option<&Path>) -> Chosen {
     let selection = malaysia_config::Wallpaper::load();
+    let path = selection
+        .picture
+        .clone()
+        .filter(|picture| picture.is_file())
+        .or_else(|| fallback.map(Path::to_owned));
     Chosen {
+        color: selection.color.or(path.is_none().then_some([0, 0, 0])),
+        path,
         dark: selection.dark(malaysia_config::appearance().scheme.is_dark()),
         scale: selection.scale,
-        path: selection
-            .picture
-            .filter(|picture| picture.is_file())
-            .or_else(|| fallback.map(Path::to_owned)),
     }
 }
 
@@ -531,21 +568,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
         .map(PathBuf::from);
-    let Chosen { path, dark, scale } = chosen(fallback.as_deref());
-    let opened = path.as_deref().map(|path| open(path, dark, Gpu::new));
-    let (mut gpu, video, dynamic, shown) = match opened {
-        Some(Ok((gpu, video, dynamic))) => (gpu, video, dynamic, path),
-        failed => {
-            if let Some(Err(error)) = failed {
-                tracing::warn!(?path, %error, "the wallpaper is not shown; a plain fill stands in");
-            }
-            let plain = rgba_plane(&[0, 0, 0, 255], 1, 1);
-            let gpu = Gpu::new(Picture::Still(&plain))?;
-            remember_wallpaper(&plain);
-            (gpu, None, false, None)
-        }
-    };
-    gpu.scale = scale;
+    let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)))?;
     make_thumbnails(malaysia_config::Wallpaper::load().gallery());
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
@@ -557,14 +580,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         layer_shell: LayerShell::bind(&globals, &qh)?,
         viewporter: globals.bind(&qh, 1..=1, NoEvents)?,
         gpu,
-        video,
+        video: None,
         motion_reduced: malaysia_config::appearance().reduced_motion,
         fallback,
-        shown,
-        shown_dark: dark,
-        dynamic,
+        shown: None,
+        shown_dark: false,
+        shown_color: None,
+        dynamic: false,
         wallpapers: Vec::new(),
     };
+    app.select(&qh);
     let mut event_loop = EventLoop::try_new()?;
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())

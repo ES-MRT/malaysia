@@ -412,8 +412,10 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   name, with Automatic, Light (Still) and Dark (Still) for one with light and
   dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
   Fill Screen or Center (one picture pixel per display pixel), then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
-  Photos (led by Add Photo…, through the FileChooser portal), Pictures and
-  Videos, each with Show All when it has more than fits. A click shows the
+  Photos (led by Add Photo…, through the FileChooser portal), Pictures,
+  Videos and Colors (led by Custom Color…, which opens the color panel and
+  keeps the color it picks as the first tile), each with Show All when it
+  has more than fits. A click shows the
   wallpaper at once; a dynamic tile has a half-circle badge and a video a
   play badge.
 - **Displays,** laid out as macOS 27's: a monitor for each display with a
@@ -891,8 +893,9 @@ the one of the current appearance and changes with it, whether it marks them in
 an appearance, time-of-day or solar entry. Each picture it shows, and a video's
 first frame, is also written 320 px wide to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
-draws. It shows the `picture` of `~/.config/malaysia/wallpaper.domain`, else
-the file it is given, else `MALAYSIA_WALLPAPER`, and changes when that file
+draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
+`~/.config/malaysia/wallpaper.domain`, else the file it is given, else
+`MALAYSIA_WALLPAPER`, else black, and changes when that file
 changes; a picture set through the portal is kept there. It also makes a
 320 px thumbnail of every wallpaper in the `wallpapers` folder of each
 `XDG_DATA_DIRS` entry and of every `photos` entry, in
