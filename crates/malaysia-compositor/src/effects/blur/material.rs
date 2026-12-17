@@ -561,6 +561,7 @@ pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
         (Kind::Material(Wire::Sidebar), Some(wallpaper)) if dark => Material {
             veil: tinted(material.veil, wallpaper),
             solid: tinted(material.solid, wallpaper),
+            reduced: tinted(material.reduced, wallpaper),
             ..material
         },
         _ => material,
@@ -597,7 +598,7 @@ mod tests {
         assert!((over_red.veil.g - plain.veil.g * (1.0 - green)).abs() < 1e-6);
         assert_eq!(over_red.veil.a, plain.veil.a);
         assert!(over_red.solid.r > plain.solid.r);
-        assert_eq!(over_red.reduced, plain.reduced);
+        assert!(over_red.reduced.r > plain.reduced.r);
         assert_eq!(
             material(sidebar, false, Some(0xFF0000)).veil,
             material(sidebar, false, None).veil
