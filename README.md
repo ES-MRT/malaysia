@@ -432,7 +432,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   changes the wallpaper when logging in, every hour or every day, never to
   the one shown; so does each folder's row. A click shows the
   wallpaper at once; a dynamic tile has a half-circle badge and a video a
-  play badge.
+  play badge. Show on all Spaces, under the name, is on while the Desktop
+  showing Settings uses the shared wallpaper; turned off, that Desktop keeps
+  its own, and every choice made there applies to it alone.
 - **Displays,** laid out as macOS 27's: a monitor for each display with a
   live miniature of its wallpaper and its name in bold, where a click picks
   the display the pane shows, then Use as, Resolution with Show
@@ -949,7 +951,14 @@ changes; a picture set through the portal is kept there. It also makes a
 `XDG_DATA_DIRS` entry, of every `photos` entry and of the wallpapers in every
 `folders` entry, in
 `~/.cache/malaysia/wallpaper-thumbnails`, plus a dark one for a picture with
-light and dark pictures.
+light and dark pictures. A table `desktop.N` holds the `picture`, `color`,
+`appearance`, `scale` and `crop` of Desktop N alone. For each such Desktop it
+runs itself again with `MALAYSIA_WALLPAPER_DESKTOP=N`; that process shows the
+Desktop's choice and ties its surfaces to the Desktop with
+`limitless_window_style_v1.set_desktop`, and the compositor draws them in
+place of the shared ones on that Desktop, its thumbnail and its slide. The
+compositor writes the number of the Desktop shown to
+`$XDG_RUNTIME_DIR/malaysia/desktop`.
 
 `data/portal` holds `malaysia.portal`, `malaysia-compositor.portal`,
 `malaysia-prefs.portal` and `malaysia-portals.conf`, which keeps gtk for every other portal. With

@@ -18,6 +18,7 @@ use crate::protocols::focus::send_wallpaper;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::workspaces::full_screen::desktop_of;
 
 const POINTS_PER_TEXEL: i32 = 32;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
@@ -92,11 +93,12 @@ fn average(rgba: &[u8], width: i32, height: i32, frame: Rectangle<i32, Logical>)
 fn read(
     renderer: &mut GlesRenderer,
     layers: &LayerMap,
+    desktop: Option<u32>,
     output: Size<i32, Logical>,
     kept: &mut Option<GlesTexture>,
 ) -> Result<Option<GlesMapping>, GlesError> {
     let scale = 1.0 / f64::from(POINTS_PER_TEXEL);
-    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = wallpapers(layers)
+    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = wallpapers(layers, desktop)
         .flat_map(|(surface, geometry)| {
             let location: Point<i32, Physical> = geometry.loc.to_physical_precise_round(scale);
             render_elements_from_surface_tree(
@@ -156,6 +158,7 @@ fn sample(renderer: &mut GlesRenderer, mapping: &GlesMapping) -> Result<Sample, 
 
 impl State {
     pub fn tint_windows(&mut self, now: Duration) {
+        self.follow_shown_desktop();
         if !self.windows_tinted {
             self.wallpaper_sample = None;
             self.wallpaper_reading.mapping = None;
@@ -185,6 +188,7 @@ impl State {
             match read(
                 self.backend.renderer(),
                 &layers,
+                self.shown_desktop,
                 output,
                 &mut reading.texture,
             ) {
@@ -261,6 +265,18 @@ impl State {
         }
         sample.tinted.truncate(kept);
         self.needs_redraw |= sample.following;
+    }
+
+    fn follow_shown_desktop(&mut self) {
+        let shown = desktop_of(&self.desktops, self.current_desktop);
+        if shown == self.shown_desktop {
+            return;
+        }
+        self.shown_desktop = shown;
+        self.wallpaper_changed = true;
+        if let Err(error) = malaysia_config::publish_current_desktop(shown) {
+            tracing::warn!(%error, "the Desktop shown is not published");
+        }
     }
 
     pub fn retint_windows(&mut self) {

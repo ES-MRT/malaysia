@@ -2318,6 +2318,7 @@ dependencies = [
  "ferricast-player",
  "image",
  "libheif-rs",
+ "limitless",
  "malaysia-config",
  "smithay-client-toolkit 0.21.1",
  "tracing",

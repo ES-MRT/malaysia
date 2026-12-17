@@ -141,6 +141,7 @@ pub fn secondary_elements(
     frame: &mut Vec<Element>,
 ) {
     push_shell_over_minimized(renderer, effects, &row, output, frame);
+    let shown_desktop = row.shown_desktop();
     let Row {
         desktops,
         current,
@@ -196,7 +197,7 @@ pub fn secondary_elements(
         scale,
         frame,
     );
-    for (surface, geometry) in wallpapers(layers) {
+    for (surface, geometry) in wallpapers(layers, shown_desktop) {
         frame.extend(render_elements_from_surface_tree::<_, Element>(
             renderer,
             surface,

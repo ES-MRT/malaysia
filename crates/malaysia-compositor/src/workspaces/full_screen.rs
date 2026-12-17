@@ -241,6 +241,15 @@ pub fn full_screen_window(entry: &Space<Window>) -> Option<&Window> {
     entry.elements().find(|window| is_full_screen(window))
 }
 
+pub fn desktop_of(entries: &[Space<Window>], index: usize) -> Option<u32> {
+    let is_desktop = |index: usize| {
+        entries
+            .get(index)
+            .is_some_and(|entry| full_screen_window(entry).is_none())
+    };
+    is_desktop(index).then(|| desktop_number(index, is_desktop) as u32)
+}
+
 pub fn reindex_origins(entries: &[Space<Window>], index_after: impl Fn(usize) -> usize) {
     for window in entries
         .iter()

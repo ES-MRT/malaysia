@@ -10,8 +10,8 @@ use bk::symbol::pixel_size;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
     FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
-    crop_window, domain_path, is_video, system_wallpapers, thumbnail_path, thumbnails_made_path,
-    wallpapers_in,
+    crop_window, current_desktop, current_desktop_path, domain_path, is_video, system_wallpapers,
+    thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 
 use torin::prelude::{Content, Position};
@@ -122,10 +122,13 @@ impl Tile {
     }
 
     fn store(&self) {
+        let edited = edited_desktop();
         let stored = match &self.source {
-            Source::File(file) => Wallpaper::store_picture(file),
-            Source::Color(color) => Wallpaper::store_color(*color, false),
-            Source::Shuffle(pool) => Wallpaper::store_shuffle(pool),
+            Source::File(file) => Wallpaper::store_picture(edited, file),
+            Source::Color(color) => Wallpaper::store_color(edited, *color, false),
+            Source::Shuffle(pool) => edited
+                .map_or(Ok(()), Wallpaper::show_on_all_desktops)
+                .and_then(|()| Wallpaper::store_shuffle(pool)),
         };
         if let Err(error) = stored {
             eprintln!("the wallpaper was not saved: {error}");
@@ -155,6 +158,8 @@ impl Tile {
 
 #[derive(Clone, PartialEq)]
 struct Gallery {
+    desktop: Option<u32>,
+    shared: bool,
     selection: Wallpaper,
     dynamic: Vec<Tile>,
     pictures: Vec<Tile>,
@@ -166,7 +171,8 @@ struct Gallery {
 
 impl Gallery {
     fn load() -> Gallery {
-        let selection = Wallpaper::load();
+        let edited = edited_desktop();
+        let selection = Wallpaper::load_on(edited);
         let system: Vec<Tile> = system_wallpapers()
             .iter()
             .map(|file| Tile::of(file))
@@ -209,6 +215,8 @@ impl Gallery {
                         .map(Tile::color),
                 )
                 .collect(),
+            desktop: current_desktop(),
+            shared: edited.is_none(),
             selection,
         }
     }
@@ -245,6 +253,7 @@ pub fn pane() -> Pane {
         || {
             std::iter::once(domain_path("wallpaper"))
                 .chain(thumbnails_made_path())
+                .chain(current_desktop_path())
                 .collect()
         },
         Gallery::load,
@@ -254,6 +263,8 @@ pub fn pane() -> Pane {
         .selection
         .dark(malaysia_config::appearance().scheme.is_dark());
     let header = Header {
+        desktop: gallery.desktop,
+        shared: gallery.shared,
         chosen: gallery.chosen().cloned(),
         shuffling: gallery.selection.shuffle.is_some(),
         shuffle_every: gallery.selection.shuffle_every,
@@ -336,6 +347,8 @@ pub fn pane() -> Pane {
 
 #[derive(PartialEq)]
 struct Header {
+    desktop: Option<u32>,
+    shared: bool,
     chosen: Option<Tile>,
     shuffling: bool,
     shuffle_every: ShuffleEvery,
@@ -353,7 +366,9 @@ impl Component for Header {
                 .position(|(appearance, _)| *appearance == self.appearance)
                 .unwrap_or_default(),
             |index: usize| {
-                if let Err(error) = Wallpaper::store_appearance(APPEARANCES[index].1) {
+                if let Err(error) =
+                    Wallpaper::store_appearance(edited_desktop(), APPEARANCES[index].1)
+                {
                     eprintln!("the wallpaper appearance was not saved: {error}");
                 }
             },
@@ -364,7 +379,7 @@ impl Component for Header {
                 .position(|(scale, _)| *scale == self.scale)
                 .unwrap_or_default(),
             |index: usize| {
-                if let Err(error) = Wallpaper::store_scale(SCALES[index].1) {
+                if let Err(error) = Wallpaper::store_scale(edited_desktop(), SCALES[index].1) {
                     eprintln!("the wallpaper scale was not saved: {error}");
                 }
             },
@@ -440,11 +455,45 @@ impl Component for Header {
                                 padding: [0.0; 4],
                                 ..style
                             })
-                            .section(Section::new().row(row)),
+                            .section(match self.desktop {
+                                Some(desktop) => Section::new().row(row).row(
+                                    Row::new(tr!("wallpaper-all-spaces")).control(AllSpaces {
+                                        desktop,
+                                        shared: self.shared,
+                                    }),
+                                ),
+                                None => Section::new().row(row),
+                            }),
                     ),
             )
             .maybe_child(framing)
             .child(Divider::new())
+    }
+}
+
+fn edited_desktop() -> Option<u32> {
+    current_desktop().filter(|desktop| Wallpaper::own_desktops().contains(desktop))
+}
+
+#[derive(PartialEq)]
+struct AllSpaces {
+    desktop: u32,
+    shared: bool,
+}
+
+impl Component for AllSpaces {
+    fn render(&self) -> impl IntoElement {
+        let desktop = self.desktop;
+        let on = use_synced(self.shared, move |shared: bool| {
+            let stored = match shared {
+                true => Wallpaper::show_on_all_desktops(desktop),
+                false => Wallpaper::make_own(desktop),
+            };
+            if let Err(error) = stored {
+                eprintln!("the wallpaper's Spaces were not saved: {error}");
+            }
+        });
+        Switch::new(tr!("wallpaper-all-spaces"), on).size(ControlSize::Mini)
     }
 }
 
@@ -496,7 +545,7 @@ impl Component for Framing {
         use_side_effect(move || {
             let crop = crop_window(image, FRAME, *zoom.read(), *centre.read());
             if dragged_from.read().is_none()
-                && let Err(error) = Wallpaper::store_crop(crop)
+                && let Err(error) = Wallpaper::store_crop(edited_desktop(), crop)
             {
                 eprintln!("the custom framing was not saved: {error}");
             }
@@ -589,7 +638,9 @@ impl Component for GalleryRow {
                     let [red, green, blue] = initial;
                     ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), |chosen: Rgba| {
                         let [red, green, blue, _] = chosen.to_rgba8();
-                        if let Err(error) = Wallpaper::store_color([red, green, blue], true) {
+                        if let Err(error) =
+                            Wallpaper::store_color(edited_desktop(), [red, green, blue], true)
+                        {
                             eprintln!("the wallpaper color was not saved: {error}");
                         }
                     });

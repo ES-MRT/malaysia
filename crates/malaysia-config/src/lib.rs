@@ -21,8 +21,8 @@ pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
-    Displays, Layout, Offer, RefreshRate, local_minute, offers, publish_offers, setup,
-    wallpaper_miniature_path,
+    Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, local_minute,
+    offers, publish_current_desktop, publish_offers, setup, wallpaper_miniature_path,
 };
 pub use dock::{Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView};
 pub use energy::{Energy, LowPowerMode};

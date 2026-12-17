@@ -11,6 +11,7 @@ ferricast-core.workspace = true
 ferricast-player.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libheif-rs.workspace = true
+limitless.workspace = true
 malaysia-config.workspace = true
 sctk.workspace = true
 tracing.workspace = true

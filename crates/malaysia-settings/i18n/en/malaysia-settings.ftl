@@ -127,6 +127,7 @@ wallpaper-videos = Videos
 wallpaper-add-photo = Add Photo…
 wallpaper-show-all = Show All ({ $count })
 wallpaper-show-less = Show Less
+wallpaper-all-spaces = Show on all Spaces
 wallpaper-appearance = Appearance
 wallpaper-automatic = Automatic
 wallpaper-light = Light (Still)

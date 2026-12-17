@@ -69,8 +69,8 @@ use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, st
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
-    Growth, Pace, cover, desktop_number, divider, full_screen_window, is_full_screen, roundness,
-    split_windows,
+    Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, is_full_screen,
+    roundness, split_windows,
 };
 use crate::workspaces::swipe::Swipe;
 
@@ -96,6 +96,12 @@ render_elements! {
     Genie=Genie,
     Loupe=Magnified,
     Filtered=Filtered,
+}
+
+impl Row<'_> {
+    pub fn shown_desktop(&self) -> Option<u32> {
+        desktop_of(self.desktops, self.current)
+    }
 }
 
 pub struct Row<'a> {
@@ -189,11 +195,27 @@ pub fn elements(
                 Kind::Unspecified,
             )
         }));
-        push_wallpapers(renderer, row.layers, 0, 1.0, scale, frame);
+        push_wallpapers(
+            renderer,
+            row.layers,
+            row.shown_desktop(),
+            0,
+            1.0,
+            scale,
+            frame,
+        );
         return;
     }
     if let Some(cover) = row.cover {
-        push_wallpapers(renderer, row.layers, 0, cover, scale, frame);
+        push_wallpapers(
+            renderer,
+            row.layers,
+            row.shown_desktop(),
+            0,
+            cover,
+            scale,
+            frame,
+        );
     }
     if !row.primary {
         return secondary_elements(renderer, effects, row, output, frame);
@@ -390,7 +412,8 @@ pub fn elements(
         {
             continue;
         }
-        push_wallpapers(renderer, layers, strip_x, 1.0, scale, frame);
+        let number = desktop_of(desktops, index);
+        push_wallpapers(renderer, layers, number, strip_x, 1.0, scale, frame);
     }
     if let Some(vacated) = vacated
         && expansion.progress.value <= 0.0
@@ -415,12 +438,13 @@ pub fn elements(
 fn push_wallpapers(
     renderer: &mut GlesRenderer,
     layers: &LayerMap,
+    desktop: Option<u32>,
     x: i32,
     alpha: f32,
     scale: f64,
     frame: &mut Vec<Element>,
 ) {
-    for (surface, geometry) in wallpapers(layers) {
+    for (surface, geometry) in wallpapers(layers, desktop) {
         frame.extend(render_elements_from_surface_tree::<_, Element>(
             renderer,
             surface,
@@ -550,7 +574,8 @@ fn push_strip(
                 effects.push_thumbnail_bar(window, &placement, clip, scale, frame);
                 effects.push_thumbnail(renderer, surface, placement, clip, scale, frame);
             }
-            let wallpapers = wallpapers(row.layers).filter(|_| is_desktop(index));
+            let wallpapers = wallpapers(row.layers, desktop_of(row.desktops, index))
+                .filter(|_| is_desktop(index));
             for (surface, geometry) in wallpapers {
                 let placement = miniature(geometry, whole.loc, factor);
                 effects.push_thumbnail(renderer, surface, placement, clip, scale, frame);
@@ -568,7 +593,7 @@ fn push_strip(
         let whole = on_screen(preview);
         if let Some(clip) = whole.intersection(bar) {
             let factor = preview.size.h / output.h;
-            for (surface, geometry) in wallpapers(row.layers) {
+            for (surface, geometry) in wallpapers(row.layers, None) {
                 let placement = miniature(geometry, whole.loc, factor);
                 effects.push_thumbnail(renderer, surface, placement, clip, scale, frame);
             }
@@ -679,6 +704,7 @@ pub struct State {
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_reading: Reading,
     pub wallpaper_changed: bool,
+    pub shown_desktop: Option<u32>,
     pub windows_tinted: bool,
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,

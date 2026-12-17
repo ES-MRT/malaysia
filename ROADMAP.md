@@ -488,10 +488,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   same-user code that forks first, and a reused pid passes. Layer shell is
   hidden from sandboxed clients; the private globals are still listed to
   every client.
-- One wallpaper serves every display and Desktop; a wallpaper per Desktop
-  needs `limitless_window_style_v1.set_desktop`, which the compositor
-  advertises but ignores. There is no wallpaper store; the picture is not kept
-  after the session. A layer surface is not told the output's integer scale on
+- A Desktop with its own wallpaper runs one more `malaysia-wallpaper`
+  process, its own GPU context included. It cannot shuffle: choosing Shuffle
+  there returns it to every Space. The miniature in Displays and the
+  Appearance cards, the menu bar ink and `wallpaper.state` follow the shared
+  wallpaper. Desktop numbers follow the order of the Spaces, so moving a
+  Space carries its number's wallpaper to another. There is no wallpaper
+  store; the picture is not kept after the session. A layer surface is not told the output's integer scale on
   its own. With the strip grown, the wallpaper in the row and in a thumbnail
   share one element id and are damaged whole each frame.
 - Layer surfaces: a material or scroll edge on a Top or Overlay surface's
@@ -499,9 +502,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   windows), and the Dock has no glass plates under its icons. A Bottom
   surface's materials were seen only with a test BarrierKit desktop, not with
   Fushi's.
-- Settings › Wallpaper has no Show on all Spaces switch: every Desktop shows
-  the one wallpaper, and one per Desktop needs the compositor to tell the
-  daemon which Desktop each display shows. It has no Screen Saver… or Clock
+- Settings › Wallpaper has no Screen Saver… or Clock
   appearance… buttons, since Malaysia has neither. Add Photo… was not tried
   in the box, which has no FileChooser portal; the photos row was checked
   by writing `photos` by hand. Its tiles are 112 × 70, the thumbnails'
@@ -549,8 +550,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   capturing session costs one more render. Nested, the pointer is the host's
   and is never in the picture.
 - `limitless_focus_surface_v1`'s `desktop` and `glass` events are not sent;
-  `limitless_window_style_v1`'s `set_cards`, `set_desktop` and `set_plates`
-  are ignored.
+  `limitless_window_style_v1`'s `set_cards` and `set_plates` are ignored.
 
 ### Shell
 

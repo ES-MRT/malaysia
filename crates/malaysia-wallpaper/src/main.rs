@@ -6,6 +6,7 @@ use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
 use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -13,6 +14,7 @@ use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
+use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
 use malaysia_config::{Change, WallpaperScale, Watch, pick};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
@@ -44,6 +46,7 @@ const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_FILE: &str = "wallpaper.domain";
 const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
+const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
 
@@ -122,6 +125,9 @@ struct App {
     shuffle: Option<String>,
     shuffled_at: Instant,
     wallpapers: Vec<Wallpaper>,
+    own_desktop: Option<u32>,
+    window_style: Option<LimitlessWindowStyleV1>,
+    own_desktops: Vec<(u32, Child)>,
 }
 
 impl App {
@@ -241,13 +247,50 @@ impl App {
         }
     }
 
+    fn follow_own_desktops(&mut self) {
+        let own = malaysia_config::Wallpaper::own_desktops();
+        self.own_desktops.retain_mut(|(desktop, child)| {
+            let kept = own.contains(desktop) && matches!(child.try_wait(), Ok(None));
+            if !kept {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            kept
+        });
+        for desktop in own {
+            if self
+                .own_desktops
+                .iter()
+                .any(|(running, _)| *running == desktop)
+            {
+                continue;
+            }
+            let spawned = std::env::current_exe().and_then(|exe| {
+                Command::new(exe)
+                    .args(std::env::args_os().skip(1))
+                    .env(OWN_DESKTOP, desktop.to_string())
+                    .stdin(Stdio::piped())
+                    .spawn()
+            });
+            match spawned {
+                Ok(child) => self.own_desktops.push((desktop, child)),
+                Err(error) => {
+                    tracing::warn!(desktop, %error, "the Desktop shows the shared wallpaper")
+                }
+            }
+        }
+    }
+
     fn select(&mut self, qh: &QueueHandle<App>) {
-        let mut chosen = chosen(self.fallback.as_deref());
+        if self.own_desktop.is_none() {
+            self.follow_own_desktops();
+        }
+        let mut chosen = chosen(self.fallback.as_deref(), self.own_desktop);
         if chosen.shuffle != self.shuffle {
             self.shuffle = chosen.shuffle.clone();
             if self.shuffle.is_some() {
                 self.shuffle_now();
-                chosen = crate::chosen(self.fallback.as_deref());
+                chosen = crate::chosen(self.fallback.as_deref(), self.own_desktop);
             }
         }
         let scale = match chosen.color {
@@ -342,8 +385,8 @@ struct Chosen {
     crop: Option<[f32; 4]>,
 }
 
-fn chosen(fallback: Option<&Path>) -> Chosen {
-    let selection = malaysia_config::Wallpaper::load();
+fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
+    let selection = malaysia_config::Wallpaper::load_on(desktop);
     let path = selection
         .picture
         .clone()
@@ -421,7 +464,14 @@ fn make_thumbnail(file: &Path) -> Result<bool, Box<dyn Error>> {
     Ok(true)
 }
 
+fn own_desktop() -> Option<u32> {
+    std::env::var(OWN_DESKTOP).ok()?.parse().ok()
+}
+
 fn remember_wallpaper(plane: &Plane<&[u8]>) {
+    if own_desktop().is_some() {
+        return;
+    }
     if let Err(error) = store_miniature(plane) {
         tracing::warn!(%error, "Settings keeps the last miniature of the wallpaper");
     }
@@ -606,7 +656,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
         .map(PathBuf::from);
     let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)))?;
-    make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+    let own_desktop = own_desktop();
+    if own_desktop.is_none() {
+        make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+    }
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
@@ -627,15 +680,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         shuffle: None,
         shuffled_at: Instant::now(),
         wallpapers: Vec::new(),
+        own_desktop,
+        window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
+        own_desktops: Vec::new(),
     };
     app.select(&qh);
     let mut event_loop = EventLoop::try_new()?;
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|error| error.error)?;
+    if own_desktop.is_some() {
+        let parent = std::io::stdin().as_fd().try_clone_to_owned()?;
+        event_loop
+            .handle()
+            .insert_source(
+                Generic::new(parent, Interest::READ, Mode::Level),
+                |_, _, _| std::process::exit(0),
+            )
+            .map_err(|error| error.error)?;
+    }
     let (requests, received) = channel::channel();
-    let _portal =
-        portal::serve(requests).inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
+    let _portal = own_desktop
+        .is_none()
+        .then(|| portal::serve(requests))
+        .transpose()
+        .inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
     let scheme_qh = qh.clone();
     if let Err(error) = portal::follow_appearance(
         &event_loop.handle(),
@@ -648,9 +717,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .handle()
         .insert_source(received, move |event, _, app: &mut App| {
             if let Event::Msg((path, shown)) = event {
-                let dark = chosen(None).dark;
+                let dark = chosen(None, None).dark;
                 let stored = app.show(&path, dark, &portal_qh)
-                    && malaysia_config::Wallpaper::store_picture(&path)
+                    && malaysia_config::Wallpaper::store_picture(None, &path)
                         .inspect_err(
                             |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
                         )
@@ -701,7 +770,9 @@ fn follow_selection(
             });
             if selection_changed {
                 app.select(&qh);
-                make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+                if app.own_desktop.is_none() {
+                    make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+                }
             }
             Ok(PostAction::Continue)
         },
@@ -724,6 +795,9 @@ impl OutputHandler for App {
         );
         layer.set_anchor(Anchor::all());
         layer.set_exclusive_zone(-1);
+        if let (Some(style), Some(desktop)) = (&self.window_style, self.own_desktop) {
+            style.set_desktop(layer.wl_surface(), desktop);
+        }
         layer.commit();
         let target = match self.gpu.surface(connection, layer.wl_surface()) {
             Ok(target) => target,

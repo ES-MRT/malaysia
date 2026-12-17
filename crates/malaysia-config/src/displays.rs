@@ -271,6 +271,27 @@ pub fn wallpaper_miniature_path() -> Option<PathBuf> {
     runtime_path("wallpaper.png")
 }
 
+pub fn current_desktop_path() -> Option<PathBuf> {
+    runtime_path("desktop")
+}
+
+pub fn current_desktop() -> Option<u32> {
+    std::fs::read_to_string(current_desktop_path()?)
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+pub fn publish_current_desktop(desktop: Option<u32>) -> io::Result<()> {
+    let path =
+        current_desktop_path().ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+    let text = desktop
+        .map(|desktop| desktop.to_string())
+        .unwrap_or_default();
+    replace_file(&path, text.as_bytes(), 0o644)
+}
+
 pub fn offers() -> BTreeMap<String, Offer> {
     offers_path()
         .and_then(|path| std::fs::read_to_string(path).ok())

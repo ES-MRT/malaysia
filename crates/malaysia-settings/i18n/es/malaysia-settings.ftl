@@ -127,6 +127,7 @@ wallpaper-videos = Vídeos
 wallpaper-add-photo = Agregar foto…
 wallpaper-show-all = Mostrar todo ({ $count })
 wallpaper-show-less = Mostrar menos
+wallpaper-all-spaces = Mostrar en todos los espacios
 wallpaper-appearance = Aspecto
 wallpaper-automatic = Automático
 wallpaper-light = Claro (estático)

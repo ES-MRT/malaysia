@@ -7,6 +7,8 @@ use ctappearance::xdg;
 use serde::Deserialize;
 
 const DOMAIN: &str = "wallpaper";
+const DESKTOPS: &str = "desktop";
+const OWN: [&str; 5] = ["picture", "color", "appearance", "scale", "crop"];
 pub const FOLDER_POOL: &str = "folder:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
 const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
@@ -109,20 +111,51 @@ impl Wallpaper {
         crate::load(DOMAIN)
     }
 
-    pub fn store_picture(picture: &Path) -> io::Result<()> {
+    pub fn load_on(desktop: Option<u32>) -> Wallpaper {
+        crate::tolerant(seen_on(crate::table(DOMAIN), desktop))
+    }
+
+    pub fn own_desktops() -> Vec<u32> {
+        crate::table(DOMAIN)
+            .get(DESKTOPS)
+            .and_then(toml::Value::as_table)
+            .map(|desktops| desktops.keys().filter_map(|key| key.parse().ok()).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn make_own(desktop: u32) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
+            let own: toml::Table = OWN
+                .iter()
+                .filter_map(|key| Some((key.to_string(), table.get(*key)?.clone())))
+                .collect();
+            crate::set(table, &[DESKTOPS, &desktop.to_string()], own.into());
+        })
+    }
+
+    pub fn show_on_all_desktops(desktop: u32) -> io::Result<()> {
+        crate::edit(DOMAIN, |table| {
+            let desktops = table.get_mut(DESKTOPS).and_then(toml::Value::as_table_mut);
+            if let Some(desktops) = desktops {
+                desktops.remove(&desktop.to_string());
+            }
+        })
+    }
+
+    pub fn store_picture(desktop: Option<u32>, picture: &Path) -> io::Result<()> {
+        edit_on(desktop, |table| {
             table.remove("shuffle");
             choose(table, &WallpaperChoice::Picture(picture.to_owned()));
         })
     }
 
-    pub fn store_color(color: [u8; 3], custom: bool) -> io::Result<()> {
-        crate::edit(DOMAIN, |table| {
+    pub fn store_color(desktop: Option<u32>, color: [u8; 3], custom: bool) -> io::Result<()> {
+        if custom {
+            crate::store(DOMAIN, "custom-color", channels(color))?;
+        }
+        edit_on(desktop, |table| {
             table.remove("shuffle");
             choose(table, &WallpaperChoice::Color(color));
-            if custom {
-                table.insert("custom-color".into(), channels(color));
-            }
         })
     }
 
@@ -172,16 +205,22 @@ impl Wallpaper {
         self.color.map(WallpaperChoice::Color).or(picture)
     }
 
-    pub fn store_appearance(appearance: &str) -> io::Result<()> {
-        crate::store(DOMAIN, "appearance", appearance)
+    pub fn store_appearance(desktop: Option<u32>, appearance: &str) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.insert("appearance".into(), appearance.into());
+        })
     }
 
-    pub fn store_scale(scale: &str) -> io::Result<()> {
-        crate::store(DOMAIN, "scale", scale)
+    pub fn store_scale(desktop: Option<u32>, scale: &str) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.insert("scale".into(), scale.into());
+        })
     }
 
-    pub fn store_crop(crop: [f32; 4]) -> io::Result<()> {
-        crate::store(DOMAIN, "crop", crop.map(f64::from).to_vec())
+    pub fn store_crop(desktop: Option<u32>, crop: [f32; 4]) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.insert("crop".into(), crop.map(f64::from).to_vec().into());
+        })
     }
 
     pub fn add_photos(photos: &[PathBuf]) -> io::Result<()> {
@@ -281,6 +320,41 @@ fn store_paths(key: &str, mut paths: Vec<PathBuf>) -> io::Result<()> {
         .map(|path| path.to_string_lossy().into_owned())
         .collect();
     crate::store(DOMAIN, key, paths)
+}
+
+fn seen_on(mut table: toml::Table, desktop: Option<u32>) -> toml::Table {
+    if let Some(own) = desktop
+        .and_then(|desktop| own_table(&table, desktop))
+        .cloned()
+    {
+        for key in OWN.iter().chain(&["shuffle"]) {
+            table.remove(*key);
+        }
+        table.extend(own);
+    }
+    table
+}
+
+fn own_table(table: &toml::Table, desktop: u32) -> Option<&toml::Table> {
+    table.get(DESKTOPS)?.get(desktop.to_string())?.as_table()
+}
+
+fn edit_on(desktop: Option<u32>, change: impl FnOnce(&mut toml::Table)) -> io::Result<()> {
+    crate::edit(DOMAIN, |table| {
+        let own = desktop.filter(|&desktop| own_table(table, desktop).is_some());
+        match own {
+            Some(desktop) => {
+                if let Some(own) = table
+                    .get_mut(DESKTOPS)
+                    .and_then(|desktops| desktops.get_mut(desktop.to_string()))
+                    .and_then(toml::Value::as_table_mut)
+                {
+                    change(own);
+                }
+            }
+            None => change(table),
+        }
+    })
 }
 
 fn channels(color: [u8; 3]) -> toml::Value {
@@ -393,6 +467,30 @@ mod tests {
         assert_ne!(thumbnail_path(&file, false).unwrap(), light);
         assert_eq!(thumbnail_path(&dir.join("missing.png"), false), None);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_desktop_with_its_own_wallpaper_sees_only_its_own_choice_and_the_others_the_shared() {
+        let table: toml::Table = r#"
+            picture = "/shared.heic"
+            scale = "fit"
+            shuffle = "photos"
+            photos = ["/a.png"]
+            [desktop.2]
+            color = [1, 2, 3]
+        "#
+        .parse()
+        .unwrap();
+        let own = seen_on(table.clone(), Some(2));
+        assert_eq!(own.get("color"), Some(&channels([1, 2, 3])));
+        assert!(
+            ["picture", "scale", "shuffle"]
+                .iter()
+                .all(|key| !own.contains_key(*key))
+        );
+        assert!(own.contains_key("photos"));
+        assert_eq!(seen_on(table.clone(), Some(3)), table);
+        assert_eq!(seen_on(table.clone(), None), table);
     }
 
     #[test]

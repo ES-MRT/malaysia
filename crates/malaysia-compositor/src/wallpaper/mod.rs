@@ -11,6 +11,7 @@ use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::shell::wlr_layer::Layer;
 
 use crate::layers::is_spotlight;
+use crate::protocols::window_style::wallpaper_desktop;
 
 pub mod tint;
 
@@ -18,11 +19,18 @@ pub const HIDDEN_FRAME_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn wallpapers(
     layers: &LayerMap,
+    desktop: Option<u32>,
 ) -> impl Iterator<Item = (&WlSurface, Rectangle<i32, Logical>)> {
-    layers
-        .layers_on(Layer::Background)
-        .rev()
-        .filter_map(|layer| Some((layer.wl_surface(), layers.layer_geometry(layer)?)))
+    let backgrounds = move || {
+        layers
+            .layers_on(Layer::Background)
+            .rev()
+            .filter_map(|layer| Some((layer.wl_surface(), layers.layer_geometry(layer)?)))
+    };
+    let shown = desktop
+        .filter(|&desktop| backgrounds().any(|(surface, _)| wallpaper_desktop(surface) == desktop))
+        .unwrap_or(0);
+    backgrounds().filter(move |(surface, _)| wallpaper_desktop(surface) == shown)
 }
 
 pub fn update_wallpaper_scanout(layers: &LayerMap, output: &Output, states: &RenderElementStates) {

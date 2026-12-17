@@ -32,6 +32,16 @@ const BAR_CORNERS: [f32; 4] = [
 ];
 
 struct BarCorner(Cell<f32>);
+struct WallpaperDesktop(Cell<u32>);
+
+pub fn wallpaper_desktop(surface: &WlSurface) -> u32 {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get::<WallpaperDesktop>()
+            .map_or(0, |desktop| desktop.0.get())
+    })
+}
 
 pub fn corner_radius(surface: &WlSurface) -> f32 {
     with_states(surface, |states| {
@@ -240,6 +250,15 @@ impl Dispatch2<LimitlessWindowStyleV1, State> for WindowStyle {
                         .get_or_insert(|| BarCorner(Cell::new(radius)))
                         .0
                         .set(radius);
+                });
+            }
+            limitless_window_style_v1::Request::SetDesktop { surface, desktop } => {
+                with_states(&surface, |states| {
+                    states
+                        .data_map
+                        .get_or_insert(|| WallpaperDesktop(Cell::new(desktop)))
+                        .0
+                        .set(desktop);
                 });
             }
             limitless_window_style_v1::Request::SetPopover { surface } => {
