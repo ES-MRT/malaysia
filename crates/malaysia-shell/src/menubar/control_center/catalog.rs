@@ -327,6 +327,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_gallery_lists_each_category_and_each_control_once() {
+        for (index, category) in Category::ALL.iter().enumerate() {
+            assert!(!Category::ALL[..index].contains(category));
+        }
+        for (index, entry) in CATALOG.iter().enumerate() {
+            assert!(
+                CATALOG[..index]
+                    .iter()
+                    .all(|seen| seen.control != entry.control && seen.id != entry.id),
+                "{}",
+                entry.id
+            );
+            assert!(Category::ALL.contains(&entry.category), "{}", entry.id);
+        }
+    }
+
+    #[test]
     fn every_stored_default_module_names_a_catalog_control_in_a_size_it_offers() {
         for module in malaysia_config::ControlCenter::default().modules {
             let control = Control::from_id(&module.control).expect(&module.control);

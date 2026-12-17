@@ -150,4 +150,22 @@ mod tests {
         assert!(read.page(3).is_empty());
         assert_eq!(read.page(0), ControlCenter::default().modules);
     }
+
+    #[test]
+    fn a_layout_with_a_broken_module_keeps_the_valid_ones_in_order() {
+        let read: ControlCenter = toml::from_str(
+            "[[modules]]\ncontrol = \"wifi\"\nsize = \"medium\"\n\n\
+             [[modules]]\ncontrol = \"sound\"\nsize = \"huge\"\n\n\
+             [[modules]]\ncell = \"x\"\n\n\
+             [[modules]]\ncontrol = \"focus\"\nsize = \"medium\"\ncell = [2, 0]\n",
+        )
+        .unwrap();
+        let kept: Vec<&str> = read
+            .modules
+            .iter()
+            .map(|module| module.control.as_str())
+            .collect();
+        assert_eq!(kept, ["wifi", "focus"]);
+        assert_eq!(read.modules[1].cell, Some((2, 0)));
+    }
 }
