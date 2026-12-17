@@ -423,7 +423,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
   Fill Screen, Center (one picture pixel per display pixel) or Custom…, which
   shows the picture in a 16:10 frame to drag and a Zoom slider (up to 4×),
-  then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
+  then Add… (Folder… or Images…, as malaysia-main's) and a search button
+  that opens a field keeping only the tiles whose name holds its text, then
+  rows of 112 × 70 tiles: Dynamic Wallpapers, Your
   Photos (led by Add Photo… and Add Folder…, through the FileChooser portal),
   a row for each added folder with its Remove button, Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and

@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use bk::app::use_watched;
+use bk::buttons::{LabelStyle, MenuButton};
 use bk::choices::ChoiceCards;
 use bk::color_picker::ColorPanel;
 use bk::gesture::{DragGesture, DragValue};
+use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::symbol::pixel_size;
@@ -277,11 +279,19 @@ pub fn pane() -> Pane {
         .custom_color
         .or(gallery.selection.color)
         .unwrap_or_default();
+    let filter = use_state(String::new);
+    let wanted = filter.read().to_lowercase();
     let row = |title: String, tiles: &Vec<Tile>, adder: Option<Adder>, folder: Option<&PathBuf>| {
+        let tiles: Vec<Tile> = tiles
+            .iter()
+            .filter(|tile| tile.name().to_lowercase().contains(&wanted))
+            .cloned()
+            .collect();
+        let adder = adder.filter(|_| wanted.is_empty());
         (adder.is_some() || !tiles.is_empty()).then(|| {
             Section::new().header(GalleryRow {
                 title,
-                tiles: tiles.clone(),
+                tiles,
                 chosen: source.clone(),
                 adder,
                 folder: folder.cloned(),
@@ -337,7 +347,8 @@ pub fn pane() -> Pane {
                 header_padding: [0.0; 4],
                 ..style
             })
-            .section(Section::new().header(header)),
+            .section(Section::new().header(header))
+            .section(Section::new().header(Toolbar { filter })),
         Form::section,
     );
     Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form)
@@ -711,6 +722,57 @@ impl Adder {
 }
 
 #[derive(PartialEq)]
+struct Toolbar {
+    filter: State<String>,
+}
+
+impl Component for Toolbar {
+    fn render(&self) -> impl IntoElement {
+        let mut adding_folders = use_state(|| false);
+        let mut adding_photos = use_state(|| false);
+        let add = MenuButton::system_image(
+            tr!("wallpaper-add"),
+            Symbol::Plus,
+            vec![
+                MenuItem::action("folder", tr!("wallpaper-menu-folder")),
+                MenuItem::action("images", tr!("wallpaper-menu-images")),
+            ],
+        )
+        .label_style(LabelStyle::TitleAndIcon)
+        .on_activate(move |action: String| match action.as_str() {
+            "folder" => adding_folders.set(true),
+            _ => adding_photos.set(true),
+        });
+        HStack::new()
+            .width(Size::fill())
+            .content(Content::flex())
+            .cross_align(Alignment::Center)
+            .child(add)
+            .child(rect().width(Size::flex(1.0)))
+            .child(ToolbarSearch::new(self.filter, tr!("wallpaper-filter")).collapsed(true))
+            .file_importer(
+                adding_folders,
+                vec![ContentType::Folder],
+                true,
+                |chosen: Vec<PathBuf>| add_wallpapers(true, &chosen),
+            )
+            .file_importer(adding_photos, Vec::new(), true, |chosen: Vec<PathBuf>| {
+                add_wallpapers(false, &chosen)
+            })
+    }
+}
+
+fn add_wallpapers(folders: bool, chosen: &[PathBuf]) {
+    let added = match folders {
+        true => Wallpaper::add_folders(chosen),
+        false => Wallpaper::add_photos(chosen),
+    };
+    if let Err(error) = added {
+        eprintln!("the wallpapers were not added: {error}");
+    }
+}
+
+#[derive(PartialEq)]
 struct AddFiles {
     folders: bool,
 }
@@ -730,13 +792,7 @@ impl Component for AddFiles {
         add_tile(title, symbol)
             .on_press(move |_| adding.set(true))
             .file_importer(adding, kinds, true, move |chosen: Vec<PathBuf>| {
-                let added = match folders {
-                    true => Wallpaper::add_folders(&chosen),
-                    false => Wallpaper::add_photos(&chosen),
-                };
-                if let Err(error) = added {
-                    eprintln!("the wallpapers were not added: {error}");
-                }
+                add_wallpapers(folders, &chosen)
             })
     }
 }
