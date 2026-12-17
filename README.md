@@ -400,14 +400,16 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Prefer non-blinking cursor. Every control applies at once, and the pane
   follows the files when they change.
 - **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured
-  by its windows over the wallpaper in use, and the Liquid Glass slider from
-  clear to tinted; Theme with Color (Multicolor first) and Text highlight
-  color, then Icon & widget style and Folder color; Windows
-  with Sidebar icon size (Small, Medium, Large) and Tint window background
-  with wallpaper color; Show scroll bars and Click in the scroll bar to; and
-  More in Accessibility Settings…, which opens Accessibility. A Malaysia
-  section at the end keeps Color from wallpaper, the icon tone, the window
-  controls, Dark Tint and how windows are tinted. Every control applies at
+  by its windows over the wallpaper in use (its light or dark picture when it
+  has both), and the Liquid Glass slider from clear to tinted; Theme with
+  Color (Multicolor first) and Text highlight color, then Icon & widget style
+  (a weather icon in each style; Dark always draws dark icons) and Folder
+  color; Windows with Sidebar icon size (Small, Medium, Large), Tint window
+  background with wallpaper color and Window controls (Standard, Accent,
+  Wallpaper, each with its lights); Show scroll bars and Click in the scroll
+  bar to; and More in Accessibility Settings…, which opens Accessibility. A
+  Malaysia section at the end keeps Color from wallpaper, the icon tone, Dark
+  Tint and how windows are tinted. Every control applies at
   once, and the pane follows changes made elsewhere.
 - **Wallpaper,** laid out as macOS 27's: the chosen wallpaper's picture and
   name, with Automatic, Light (Still) and Dark (Still) for one with light and

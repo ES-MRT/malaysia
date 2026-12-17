@@ -5,14 +5,15 @@ use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::styles::ShadowStyle;
 use bk::symbol::pixel_size;
-use bk::theme::{resolved, use_appearance};
+use bk::theme::{resolved, resolved_with, use_appearance};
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{
     AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, SidebarIconSize, TintParts,
     TintStrength, TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
 };
-use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, KNOB_SHADOW, Rgba, SETTINGS};
-use malaysia_config::StoredValue;
+use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, KNOB_SHADOW, MENU_POPOVER, Rgba, SETTINGS};
+use malaysia_config::{StoredValue, Wallpaper, thumbnail_path};
+use std::path::PathBuf;
 use torin::prelude::{Gaps, Position};
 
 use crate::controls::{GRAY, WHITE, use_synced, use_wallpaper_miniature};
@@ -20,10 +21,6 @@ use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";
 const AUTO: usize = 2;
-const SETTINGS_ICON: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../data/icons/hicolor/scalable/apps/org.malaysia.Settings.svg"
-));
 const CARD_WIDTH: f32 = SETTINGS.card_width as f32;
 const CARD_HEIGHT: f32 = SETTINGS.card_height as f32;
 const BACK_WINDOW: (f32, f32) = (CARD_WIDTH * 0.58, CARD_HEIGHT * 0.47);
@@ -33,6 +30,8 @@ const TOOLBAR: (f32, f32, f32, f32) =
 const WINDOW_RADIUS: f32 = SPACE_1 + 1.0;
 const LIGHT: f32 = CARD_WIDTH / 11.0;
 const MUTING: f32 = 0.35;
+const WEATHER_ICON: &[u8] = include_bytes!("symbols/weather.svg");
+const ICON_TILE: f32 = SETTINGS.card_height as f32 * ICON_PLATE.body;
 const ICON_STYLES: [(IconStyle, &str); 4] = [
     (IconStyle::Default, "default"),
     (IconStyle::Dark, "dark"),
@@ -122,6 +121,13 @@ fn tones(style: IconStyle) -> &'static [(IconTone, &'static str)] {
             (IconTone::Dark, "dark"),
             (IconTone::Automatic, "automatic"),
         ],
+    }
+}
+
+fn default_tone(style: IconStyle) -> (IconTone, &'static str) {
+    match style {
+        IconStyle::Dark => (IconTone::Dark, "dark"),
+        _ => (IconTone::Automatic, "automatic"),
     }
 }
 
@@ -215,7 +221,9 @@ pub fn pane() -> Pane {
         |index: usize| save_swatch("highlight_color", Some(index)),
     );
     let icon_style = use_synced(position(&ICON_STYLES, style), |index: usize| {
-        save("icon_style", ICON_STYLES[index].1)
+        let (style, key) = ICON_STYLES[index];
+        save("icon_style", key);
+        save("icon_tone", default_tone(style).1);
     });
     let tone = use_synced(
         tones(style)
@@ -296,7 +304,6 @@ pub fn pane() -> Pane {
         malaysia = malaysia.row(Row::new(tr!("icon-tone")).control(tone_radios(style, tone)));
     }
     let malaysia = malaysia
-        .row(Row::new(tr!("window-controls")).control(traffic_popup(lights)))
         .row(switch(tr!("dark-tint"), dark_tint, false))
         .row(radios(
             tr!("tint-source"),
@@ -342,10 +349,7 @@ pub fn pane() -> Pane {
         )
         .section(
             Section::new()
-                .row(
-                    Row::new(tr!("icon-widget-style"))
-                        .control(icon_cards(icon_style, config.icon_tone)),
-                )
+                .row(Row::new(tr!("icon-widget-style")).control(icon_cards(icon_style)))
                 .row(Row::new(tr!("folder-color")).control(swatch_popup(
                     tr!("folder-color"),
                     tr!("automatic"),
@@ -356,7 +360,8 @@ pub fn pane() -> Pane {
         .section(
             Section::titled(tr!("windows"))
                 .row(Row::new(tr!("sidebar-icon-size")).control(sidebar_icon_popup(sidebar_icons)))
-                .row(switch(tr!("tint-window-background"), tint, false)),
+                .row(switch(tr!("tint-window-background"), tint, false))
+                .row(Row::new(tr!("window-controls")).control(traffic_popup(lights))),
         )
         .section(
             Section::new()
@@ -419,8 +424,27 @@ impl Component for SchemePreview {
     }
 
     fn render(&self) -> impl IntoElement {
-        let windows = match self.dark {
-            Some(dark) => SchemeWindows { dark }.into_element(),
+        let miniature = use_wallpaper_miniature();
+        let scene = |dark: bool| {
+            rect()
+                .width(Size::px(CARD_WIDTH))
+                .height(Size::px(CARD_HEIGHT))
+                .maybe_child(backdrop(miniature.clone(), dark).map(covering))
+                .child(
+                    rect()
+                        .position(Position::new_absolute())
+                        .child(SchemeWindows { dark }),
+                )
+        };
+        let half = |dark: bool, shift: f32| {
+            rect()
+                .width(Size::px(CARD_WIDTH / 2.0))
+                .height(Size::px(CARD_HEIGHT))
+                .overflow(Overflow::Clip)
+                .child(scene(dark).margin(Gaps::new(0.0, 0.0, 0.0, -shift)))
+        };
+        let card = match self.dark {
+            Some(dark) => scene(dark).into_element(),
             None => HStack::new()
                 .spacing(0.0)
                 .child(half(false, 0.0))
@@ -431,9 +455,19 @@ impl Component for SchemePreview {
             .width(Size::px(CARD_WIDTH))
             .height(Size::px(CARD_HEIGHT))
             .overflow(Overflow::Clip)
-            .maybe_child(use_wallpaper_miniature().map(covering))
-            .child(rect().position(Position::new_absolute()).child(windows))
+            .child(card)
     }
+}
+
+fn backdrop(miniature: Option<Vec<u8>>, dark: bool) -> Option<Vec<u8>> {
+    let has_variants =
+        |file: &PathBuf| thumbnail_path(file, true).is_some_and(|path| path.exists());
+    Wallpaper::load()
+        .picture
+        .filter(has_variants)
+        .and_then(|file| thumbnail_path(&file, dark))
+        .and_then(|path| std::fs::read(path).ok())
+        .or(miniature)
 }
 
 fn covering(miniature: Vec<u8>) -> Rect {
@@ -447,18 +481,6 @@ fn covering(miniature: Vec<u8>) -> Rect {
                 .top((CARD_HEIGHT - height) / 2.0),
         )
         .child(Image::data(miniature).frame(width, height))
-}
-
-fn half(dark: bool, shift: f32) -> Rect {
-    rect()
-        .width(Size::px(CARD_WIDTH / 2.0))
-        .height(Size::px(CARD_HEIGHT))
-        .overflow(Overflow::Clip)
-        .child(
-            rect()
-                .margin(Gaps::new(0.0, 0.0, 0.0, -shift))
-                .child(SchemeWindows { dark }),
-        )
 }
 
 #[derive(PartialEq)]
@@ -634,13 +656,49 @@ impl Component for MoreInAccessibility {
 }
 
 fn traffic_popup(selection: State<usize>) -> PopUpButton {
-    PopUpButton::new(tr!("window-controls"), selection)
-        .item(tr!("window-controls-standard"))
-        .item(tr!("window-controls-accent"))
-        .item(tr!("window-controls-wallpaper"))
+    TRAFFIC_LIGHTS
+        .iter()
+        .zip([
+            tr!("window-controls-standard"),
+            tr!("window-controls-accent"),
+            tr!("window-controls-wallpaper"),
+        ])
+        .fold(
+            PopUpButton::new(tr!("window-controls"), selection),
+            |popup, ((style, _), label)| {
+                let looks = resolved_with(|config| config.traffic_lights = *style).traffic_lights;
+                let lights = [looks.close.base, looks.minimize.base, looks.zoom.base];
+                popup.icon_item(label, MenuIcon::Svg(lights_svg(lights).into()))
+            },
+        )
 }
 
-fn icon_cards(selection: State<usize>, tone: IconTone) -> ChoiceCards {
+fn lights_svg(lights: [Rgba; 3]) -> String {
+    let height = MENU_POPOVER.swatch_grid_size;
+    let dot = MENU_POPOVER.swatch_grid_dot;
+    let gap = MENU_POPOVER.swatch_grid_gap;
+    let width = 3.0 * dot + 2.0 * gap;
+    let top = (height - dot) / 2.0;
+    let circles: String = lights
+        .iter()
+        .enumerate()
+        .map(|(index, light)| {
+            let left = index as f32 * (dot + gap);
+            let [r, g, b, _] = light.to_rgba8();
+            format!(
+                r#"<circle cx="{}" cy="{}" r="{}" fill="rgb({r},{g},{b})"/>"#,
+                left + dot / 2.0,
+                top + dot / 2.0,
+                dot / 2.0
+            )
+        })
+        .collect();
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">{circles}</svg>"#
+    )
+}
+
+fn icon_cards(selection: State<usize>) -> ChoiceCards {
     ICON_STYLES
         .iter()
         .zip([
@@ -650,16 +708,17 @@ fn icon_cards(selection: State<usize>, tone: IconTone) -> ChoiceCards {
             tr!("icon-style-tinted"),
         ])
         .fold(
-            ChoiceCards::new(tr!("icon-widget-style"), selection),
-            |cards, ((style, _), caption)| {
-                cards.option(
-                    caption,
-                    IconCard {
-                        style: *style,
-                        tone,
-                    },
-                )
-            },
+            ChoiceCards::new(tr!("icon-widget-style"), selection).style(|style| ChoiceCardsStyle {
+                card_size: (ICON_TILE, ICON_TILE),
+                card_shape: Shape::RoundedRectangle {
+                    radius: ICON_TILE * ICON_PLATE.corner,
+                    style: CornerStyle::Continuous,
+                },
+                card_border: None,
+                selection_gap: SPACE_1 / 2.0,
+                ..style
+            }),
+            |cards, ((style, _), caption)| cards.option(caption, IconCard { style: *style }),
         )
 }
 
@@ -676,16 +735,16 @@ fn tone_radios(style: IconStyle, selection: State<usize>) -> RadioGroup {
 #[derive(PartialEq)]
 struct IconCard {
     style: IconStyle,
-    tone: IconTone,
 }
 
 impl Component for IconCard {
     fn render_key(&self) -> DiffKey {
-        DiffKey::U64(self.style as u64 * 3 + self.tone as u64)
+        DiffKey::U64(self.style as u64)
     }
 
     fn render(&self) -> impl IntoElement {
-        let (style, tone) = (self.style, self.tone);
+        let style = self.style;
+        let tone = default_tone(style).0;
         use_appearance(move |config| {
             config.icon_style = style;
             config.icon_tone = tone;
@@ -695,9 +754,9 @@ impl Component for IconCard {
             .height(Size::fill())
             .center()
             .child(
-                Image::data(SETTINGS_ICON)
+                Image::data(WEATHER_ICON)
                     .app_icon()
-                    .size(SETTINGS.card_height as f32 * ICON_PLATE.body),
+                    .size(ICON_TILE / ICON_PLATE.body),
             )
     }
 }

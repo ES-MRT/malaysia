@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8ff2"/><stop offset="1" stop-color="#1f5fd0"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84a"/><stop offset="1" stop-color="#ffb01f"/></linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe7f2"/></linearGradient>
+  </defs>
+  <g transform="matrix(0.8047 0 0 0.8047 100 100)">
+  <path d="M404.6 0L619.4 0C735.9 0 794.1 0 856.8 19.8C925.3 44.8 979.2 98.7 1004.2 167.2C1024 229.9 1024 288.1 1024 404.6L1024 619.4C1024 735.9 1024 794.1 1004.2 856.8C979.2 925.3 925.3 979.2 856.8 1004.2C794.1 1024 735.9 1024 619.4 1024L404.6 1024C288.1 1024 229.9 1024 167.2 1004.2C98.7 979.2 44.8 925.3 19.8 856.8C0 794.1 0 735.9 0 619.4L0 404.6C0 288.1 0 229.9 19.8 167.2C44.8 98.7 98.7 44.8 167.2 19.8C229.9 0 288.1 0 404.6 0Z" fill="url(#sky)"/>
+  <circle cx="610" cy="390" r="170" fill="url(#sun)"/>
+  <path d="M300 760 C220 760 170 705 170 640 C170 575 222 525 290 525 C305 440 380 380 470 380 C560 380 630 435 650 515 C735 515 800 575 800 640 C800 705 745 760 670 760 Z" fill="url(#cloud)"/>
+  </g>
+</svg>
