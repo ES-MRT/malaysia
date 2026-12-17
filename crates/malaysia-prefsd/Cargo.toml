@@ -1,5 +1,5 @@
 [package]
-name = "malaysia-prefs"
+name = "malaysia-prefsd"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

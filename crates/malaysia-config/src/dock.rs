@@ -78,6 +78,16 @@ pub enum Orientation {
 }
 
 const ICON_SIZES: std::ops::RangeInclusive<f32> = 16.0..=128.0;
+const EXPANSION_ID: &str = "org.malaysia.Expansion";
+const OLD_EXPANSION_ID: &str = "malaysia-expansion";
+
+fn rename_expansion(table: &mut toml::Table) {
+    if let Some(toml::Value::Array(apps)) = table.get_mut("persistent-apps") {
+        apps.iter_mut()
+            .filter(|app| app.as_str() == Some(OLD_EXPANSION_ID))
+            .for_each(|app| *app = EXPANSION_ID.into());
+    }
+}
 
 impl Default for Dock {
     fn default() -> Dock {
@@ -85,7 +95,7 @@ impl Default for Dock {
             persistent_apps: [
                 "org.malaysia.Fushi",
                 "org.malaysia.Apps",
-                "malaysia-expansion",
+                EXPANSION_ID,
                 "foot",
             ]
             .map(str::to_owned)
@@ -133,6 +143,10 @@ impl Dock {
 
     pub fn store(key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
         crate::store("dock", key, value)
+    }
+
+    pub fn migrate() -> io::Result<()> {
+        crate::edit("dock", rename_expansion)
     }
 }
 
@@ -186,6 +200,21 @@ mod tests {
                 ..Dock::default()
             }
         );
+    }
+
+    #[test]
+    fn the_old_expansion_id_becomes_its_desktop_id_and_nothing_else_changes() {
+        let mut table: toml::Table = "autohide = true\npersistent-apps = [\"foot\", \"malaysia-expansion\", \"org.malaysia.Fushi\"]\n[extra]\nkept = 1"
+            .parse()
+            .unwrap();
+        let mut expected = table.clone();
+        expected["persistent-apps"] =
+            toml::Value::try_from(["foot", "org.malaysia.Expansion", "org.malaysia.Fushi"])
+                .unwrap();
+        rename_expansion(&mut table);
+        assert_eq!(table, expected);
+        rename_expansion(&mut table);
+        assert_eq!(table, expected);
     }
 
     #[test]

@@ -79,10 +79,10 @@
               pkgs.rustPlatform.bindgenHook
             ];
             postInstall = ''
-              install -Dm644 crates/malaysia-compositor/malaysia-expansion.desktop -t $out/share/applications
+              install -Dm644 crates/malaysia-compositor/org.malaysia.Expansion.desktop -t $out/share/applications
               install -Dm644 crates/malaysia-shell/org.malaysia.Apps.desktop crates/malaysia-shell/org.malaysia.About.desktop crates/malaysia-shell/org.malaysia.ForceQuit.desktop crates/malaysia-settings/org.malaysia.Settings.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
-              install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefs.portal -t $out/share/xdg-desktop-portal/portals
+              install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefsd.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
               install -Dm644 data/dbus-1/services/* -t $out/share/dbus-1/services
               install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
@@ -447,7 +447,7 @@
                     time.sleep(3)
                     _, data = screen("left-full-screen")
                     assert data[:3] == bytes([25, 25, 31]), "the editor did not leave full screen"
-                    machine.succeed("${pkgs.desktop-file-utils}/bin/desktop-file-validate /run/current-system/sw/share/applications/malaysia-expansion.desktop")
+                    machine.succeed("${pkgs.desktop-file-utils}/bin/desktop-file-validate /run/current-system/sw/share/applications/org.malaysia.Expansion.desktop")
                     machine.succeed("test -f /run/current-system/sw/share/icons/hicolor/scalable/apps/org.malaysia.Expansion.svg")
                     toggle = "su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 malaysia-expansion'"
                     machine.succeed(toggle)

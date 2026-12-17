@@ -1,4 +1,4 @@
 [D-BUS Service]
 Name=org.freedesktop.impl.portal.desktop.malaysia.prefs
-Exec=@bindir@/malaysia-prefs
-SystemdService=malaysia-prefs.service
+Exec=@bindir@/malaysia-prefsd
+SystemdService=malaysia-prefsd.service

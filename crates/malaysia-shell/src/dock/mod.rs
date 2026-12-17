@@ -58,6 +58,9 @@ const DRAG_START: f32 = 4.0;
 const POOF_TIME: Duration = Duration::from_millis(400);
 
 pub fn run() -> Result<(), RunError> {
+    if let Err(error) = Settings::migrate() {
+        eprintln!("the Dock keeps its old Expansion id: {error}");
+    }
     let settings = Settings::load();
     let icon = settings.tilesize;
     let size = match settings.orientation {

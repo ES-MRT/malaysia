@@ -42,7 +42,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
-7. Preferences: `malaysia-prefs` is the one writer and every Malaysia
+7. Preferences: `malaysia-prefsd` (renamed from `malaysia-prefs` with the
+   naming rule in README.md; the Dock's old `malaysia-expansion` item becomes
+   `org.malaysia.Expansion` once) is the one writer and every Malaysia
    process goes through BarrierKit's client, one key at a time; a Settings
    control whose write fails goes back to the stored value. Next: a
    conditional write, so a shuffle pick is never kept over a manual one even
@@ -119,7 +121,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   host's cursor and draws its own, as on a display.
 - Only `malaysia-session` exports `XDG_CURRENT_DESKTOP`. Under `dev.sh` or a
   bare compositor the entries shown only in `X-Malaysia`, such as
-  `malaysia-expansion`, appear in no menu; `desktop-file-validate` refuses a
+  `org.malaysia.Expansion`, appear in no menu; `desktop-file-validate` refuses a
   bare `Malaysia`.
 - `malaysia-session` always starts the wallpaper. It takes localed's layout but not its variant or
   options, and the compositor logs to a file, not the journal. The D-Bus
@@ -544,10 +546,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   not measured. The repo ships no system wallpapers yet, Tide included.
   Custom colors live in `custom-colors`; the single `custom-color` written
   before is no longer read. The color panel's add was not driven on screen,
-  only Remove Color and a list written through `malaysia-prefs`.
+  only Remove Color and a list written through `malaysia-prefsd`.
   Collections: the box has no `xdg-desktop-portal` frontend, so Add Folder…
   and Add Images… (as Add Photo…) open nothing there; the editor was checked
-  on a collection written through `malaysia-prefs` (edit, remove a source,
+  on a collection written through `malaysia-prefsd` (edit, remove a source,
   rename, Save, Delete Collection), and a collection's Shuffle was not
   clicked. Delete Collection is not drawn as destructive.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only

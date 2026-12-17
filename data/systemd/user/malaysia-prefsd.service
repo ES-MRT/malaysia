@@ -4,5 +4,5 @@ Description=Malaysia preferences
 [Service]
 Type=dbus
 BusName=org.malaysia.Preferences1
-ExecStart=@bindir@/malaysia-prefs
+ExecStart=@bindir@/malaysia-prefsd
 Restart=on-failure

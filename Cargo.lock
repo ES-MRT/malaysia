@@ -2251,7 +2251,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "malaysia-prefs"
+name = "malaysia-prefsd"
 version = "0.1.0"
 dependencies = [
  "ctappearance",

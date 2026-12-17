@@ -6,7 +6,7 @@ use zbus::zvariant::DynamicType;
 
 use ctappearance::preferences::{BUS_NAME as NAME, OBJECT_PATH as PATH};
 
-const USAGE: &str = "usage: malaysia-prefs read [domain [key]] | write domain key value | delete domain key | domains";
+const USAGE: &str = "usage: malaysia-prefsd read [domain [key]] | write domain key value | delete domain key | domains";
 
 pub fn run(arguments: &[String]) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
@@ -46,7 +46,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
         Ok(ExitCode::SUCCESS)
     });
     result.unwrap_or_else(|error| {
-        eprintln!("malaysia-prefs: {error}");
+        eprintln!("malaysia-prefsd: {error}");
         ExitCode::FAILURE
     })
 }
