@@ -105,6 +105,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
     }))
 }
 
+#[derive(Clone)]
 pub struct Backdrop {
     pub(in crate::effects) id: Id,
     pub(in crate::effects) commit: CommitCounter,

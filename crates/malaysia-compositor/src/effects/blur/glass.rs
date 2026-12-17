@@ -108,6 +108,7 @@ const UNIFORMS: [(&str, UniformType); FRAME_UNIFORMS + LOOK_VECTORS] = [
 
 type Look = [[f32; 4]; LOOK_VECTORS];
 
+#[derive(Clone)]
 pub struct Glass {
     pub(in crate::effects) id: Id,
     pub(in crate::effects) commit: CommitCounter,

@@ -57,7 +57,7 @@ use crate::protocols::focus::{send_glass, sent_wallpaper};
 use crate::protocols::window_style::{self, corner_radius};
 use crate::state::{Element, State};
 use crate::windows::closing;
-use crate::windows::frame::{Window, shown};
+use crate::windows::frame::{self, Window, shown};
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{Presented, panel_effect, presenting, sheet_parent};
 use bar::Bar;
@@ -259,6 +259,7 @@ struct SpotlightFade(Cell<(f32, bool)>);
 
 struct DestroyedPopup {
     texture: TextureBuffer<GlesTexture>,
+    glass: Vec<Element>,
     drawn: Point<i32, Physical>,
     geometry_loc: Point<i32, Logical>,
 }
@@ -281,6 +282,32 @@ const DISMISSED_POPUP_FADE: Duration = Duration::from_millis(
 
 pub const DESTROYED_POPUP_FADE: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
 
+fn moved_glass(glass: &Element, by: Point<i32, Physical>, opacity: f32) -> Option<Element> {
+    let moved = |area: Rectangle<i32, Physical>| Rectangle::new(area.loc + by, area.size);
+    match glass {
+        Element::Backdrop(backdrop) => Some(Element::Backdrop(Backdrop {
+            area: moved(backdrop.area),
+            shape: Shape {
+                bounds: moved(backdrop.shape.bounds),
+                ..backdrop.shape
+            },
+            opacity: backdrop.opacity * opacity,
+            probe: None,
+            ..backdrop.clone()
+        })),
+        Element::Glass(glass) => Some(Element::Glass(Glass {
+            area: moved(glass.area),
+            shape: Shape {
+                bounds: moved(glass.shape.bounds),
+                ..glass.shape
+            },
+            opacity: glass.opacity * opacity,
+            ..glass.clone()
+        })),
+        _ => None,
+    }
+}
+
 fn kept_while_fading(
     shown: &mut Vec<ShownPopup>,
     live: impl Iterator<Item = (PopupKind, Point<i32, Logical>)>,
@@ -295,9 +322,12 @@ fn kept_while_fading(
             None => shown.push((popup, offset, None, None)),
         }
     }
+    let replaced = shown
+        .iter()
+        .any(|(popup, _, dismissed, _)| dismissed.is_none() && frame::shown(popup.wl_surface()));
     shown.retain(|(popup, _, dismissed, destroyed)| {
         let (kept, fade) = match destroyed {
-            Some(_) => (true, DESTROYED_POPUP_FADE),
+            Some(_) => (!replaced, DESTROYED_POPUP_FADE),
             None => (popup.alive(), DISMISSED_POPUP_FADE),
         };
         kept && dismissed.is_none_or(|dismissed| now.duration_since(dismissed) < fade)
@@ -1116,10 +1146,11 @@ impl Effects {
                         / DESTROYED_POPUP_FADE.as_secs_f32())
                     .min(1.0),
                 );
+                let opacity = base.opacity * (1.0 - faded);
                 let texture = TextureRenderElement::from_texture_buffer(
                     at.to_f64(),
                     &destroyed.texture,
-                    Some(base.opacity * (1.0 - faded)),
+                    Some(opacity),
                     None,
                     None,
                     Kind::Unspecified,
@@ -1127,6 +1158,12 @@ impl Effects {
                 frame.push(Element::Closing(RescaleRenderElement::from_element(
                     texture, at, 1.0,
                 )));
+                frame.extend(
+                    destroyed
+                        .glass
+                        .iter()
+                        .filter_map(|glass| moved_glass(glass, at, opacity)),
+                );
                 continue;
             }
             let (popup, popup_offset) = (popup.clone(), *popup_offset);
@@ -1217,7 +1254,7 @@ impl Effects {
             expansion: 1.0,
             grown_from: None,
             opacity,
-            blurred: false,
+            blurred: true,
             main: true,
             commit: self.style,
             arrow: None,
@@ -1243,6 +1280,11 @@ impl Effects {
         elements.clear();
         let at = drawn.loc.upscale(-1);
         self.push_popup(renderer, popup, at, &cut, scale, &mut elements);
+        let glass: Vec<Element> = elements
+            .extract_if(.., |element| {
+                matches!(element, Element::Backdrop(_) | Element::Glass(_))
+            })
+            .collect();
         let Ok(texture) = closing::snapshot(renderer, &elements, drawn.size, scale)
             .inspect_err(|error| tracing::warn!(%error, "popup snapshot failed"))
         else {
@@ -1251,6 +1293,7 @@ impl Effects {
         entry.2 = Some(Instant::now());
         entry.3 = Some(DestroyedPopup {
             texture: TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None),
+            glass,
             drawn: drawn.loc,
             geometry_loc: popup.geometry().loc,
         });

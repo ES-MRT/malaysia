@@ -388,10 +388,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   frames.
 - A menu its app destroys fades out (250 ms, eased) from a picture taken when
   its `xdg_popup` goes, at the parent's current place; one its app had faded
-  to nothing is not pictured. Seen nested with a GTK 4 menu (Nautilus) and a
-  BarrierKit app menu; not seen: Qt, foot, a popup unmapped before it is
-  destroyed (it just vanishes), a layer-shell popup, Reduce Motion, scale
-  above 1, the glass panel's blur in the picture.
+  to nothing is not pictured. The picture holds its content; its material
+  and glass stay live under it. It goes the frame another popup of its parent
+  shows, as macOS swaps menus when the pointer crosses the menu bar. Seen
+  nested with a GTK 4 menu (Nautilus), a BarrierKit app menu and the menu
+  bar's menus at 60 frames a second; not seen: Qt, foot, a popup unmapped
+  before it is destroyed (it just vanishes), Reduce Motion, scale above 1.
 - A drag from inside a menu is refused by Smithay (the grab has another
   serial).
 - The glass luma sent to a menu is the average of its blurred backdrop

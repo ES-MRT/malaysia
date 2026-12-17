@@ -56,8 +56,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Popups.** The compositor draws the outline and shadow of menus and
   popovers, and a popover's arrow. A popover grows from its button with
   macOS's spring. A dismissed menu stays drawn while its app fades it out,
-  and a menu its app destroys fades out from its last look over 250 ms
-  (none with Reduce Motion); a popover still closes in one frame.
+  and a menu its app destroys fades out from its last look over 250 ms, its
+  glass still live, unless another menu of its parent replaces it (none with
+  Reduce Motion); a popover still closes in one frame.
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
   window, a bar, a popup or a Bottom layer surface such as Fushi's desktop.
