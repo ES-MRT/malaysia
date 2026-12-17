@@ -7,7 +7,7 @@ use bk::views::feedback::SheetButtons;
 use ctdesign::{Rgba, SETTINGS};
 use malaysia_config::{Displays, Layout, offers, setup};
 
-use crate::controls::use_wallpaper_miniature;
+use crate::controls::{covering, use_wallpaper_miniature};
 use torin::prelude::Position;
 
 use crate::localize::tr;
@@ -222,8 +222,7 @@ fn monitor(width: f32, height: f32, miniature: Option<Vec<u8>>) -> VStack {
                         .corner_radius(RADIUS - BEZEL)
                         .overflow(Overflow::Clip)
                         .maybe_child(
-                            miniature
-                                .map(|png| Image::data(png).frame(screen_width, screen_height)),
+                            miniature.map(|png| covering(png, screen_width, screen_height)),
                         ),
                 ),
         )

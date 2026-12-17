@@ -4,7 +4,6 @@ use bk::menu::MenuIcon;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::styles::ShadowStyle;
-use bk::symbol::pixel_size;
 use bk::theme::{resolved, resolved_with, use_appearance};
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{
@@ -16,7 +15,7 @@ use malaysia_config::{StoredValue, Wallpaper, thumbnail_path};
 use std::path::PathBuf;
 use torin::prelude::{Gaps, Position};
 
-use crate::controls::{BLACK, WHITE, use_synced, use_wallpaper_miniature};
+use crate::controls::{BLACK, WHITE, covering, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";
@@ -429,7 +428,10 @@ impl Component for SchemePreview {
             rect()
                 .width(Size::px(CARD_WIDTH))
                 .height(Size::px(CARD_HEIGHT))
-                .maybe_child(backdrop(miniature.clone(), dark).map(covering))
+                .maybe_child(
+                    backdrop(miniature.clone(), dark)
+                        .map(|miniature| covering(miniature, CARD_WIDTH, CARD_HEIGHT)),
+                )
                 .child(
                     rect()
                         .position(Position::new_absolute())
@@ -468,19 +470,6 @@ fn backdrop(miniature: Option<Vec<u8>>, dark: bool) -> Option<Vec<u8>> {
         .and_then(|file| thumbnail_path(&file, dark))
         .and_then(|path| std::fs::read(path).ok())
         .or(miniature)
-}
-
-fn covering(miniature: Vec<u8>) -> Rect {
-    let (width, height) = pixel_size(&miniature).unwrap_or((16, 10));
-    let scale = (CARD_WIDTH / width as f32).max(CARD_HEIGHT / height as f32);
-    let (width, height) = (width as f32 * scale, height as f32 * scale);
-    rect()
-        .position(
-            Position::new_absolute()
-                .left((CARD_WIDTH - width) / 2.0)
-                .top((CARD_HEIGHT - height) / 2.0),
-        )
-        .child(Image::data(miniature).frame(width, height))
 }
 
 #[derive(PartialEq)]
