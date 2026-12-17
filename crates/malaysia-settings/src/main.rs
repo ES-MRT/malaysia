@@ -3,6 +3,7 @@ mod account;
 mod appearance;
 mod arrange;
 mod bluetooth;
+mod collection;
 mod controls;
 mod displays;
 mod energy;

@@ -545,6 +545,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Custom colors live in `custom-colors`; the single `custom-color` written
   before is no longer read. The color panel's add was not driven on screen,
   only Remove Color and a list written through `malaysia-prefs`.
+  Collections: the box has no `xdg-desktop-portal` frontend, so Add Folder…
+  and Add Images… (as Add Photo…) open nothing there; the editor was checked
+  on a collection written through `malaysia-prefs` (edit, remove a source,
+  rename, Save, Delete Collection), and a collection's Shuffle was not
+  clicked. Delete Collection is not drawn as destructive.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.

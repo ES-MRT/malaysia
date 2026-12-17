@@ -423,7 +423,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
   Fill Screen, Center (one picture pixel per display pixel) or Custom…, which
   shows the picture in a 16:10 frame to drag and a Zoom slider (up to 4×),
-  then Add… (Folder… or Images…, as malaysia-main's) and a search button
+  then Add… (Folder…, Images… or Empty Collection…, as malaysia-main's) and
+  a search button
   that opens a field keeping only the tiles whose name holds its text, then
   rows of 112 × 70 tiles: Dynamic Wallpapers, Animated (Shadertoy-style
   GLSL `.frag` files, which the daemon draws every frame with `iResolution`
@@ -435,7 +436,12 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   that way offers Remove Color), each with Show All when it
   has more than fits. Your Photos and Colors start with Shuffle, which
   changes the wallpaper when logging in, every hour or every day, never to
-  the one shown; so does each folder's row. A click shows the
+  the one shown; so does each folder's row and each collection's. A
+  collection is a named set of folders and single images, made and changed
+  in a sheet (Name, Contents with a remove button per source, Add Folder…,
+  Add Images…, Delete Collection), with its own row and Edit… button; a
+  right-click on a tile of Your Photos offers Remove; under the rows, the
+  number of folders and collections. A click shows the
   wallpaper at once; a dynamic tile has a half-circle badge, a video a
   play badge and an animated one a code badge. Show on all Spaces, under the name, is on while the Desktop
   showing Settings uses the shared wallpaper; turned off, that Desktop keeps

@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ctappearance::xdg;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
 const OWN: [&str; 5] = ["picture", "color", "appearance", "scale", "crop"];
 pub const FOLDER_POOL: &str = "folder:";
+pub const COLLECTION_POOL: &str = "collection:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
 const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
 const SHADERS: [&str; 1] = ["frag"];
@@ -61,6 +62,26 @@ pub struct Wallpaper {
     pub shuffle: Option<String>,
     pub shuffle_every: ShuffleEvery,
     pub shuffled_at: Option<u64>,
+    pub collections: Vec<WallpaperCollection>,
+}
+
+#[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct WallpaperCollection {
+    pub name: String,
+    pub folders: Vec<PathBuf>,
+    pub images: Vec<PathBuf>,
+}
+
+impl WallpaperCollection {
+    pub fn wallpapers(&self) -> Vec<PathBuf> {
+        let in_folders = self.folders.iter().flat_map(|folder| wallpapers_in(folder));
+        in_folders.chain(self.images.iter().cloned()).collect()
+    }
+
+    pub fn pool(&self) -> String {
+        format!("{COLLECTION_POOL}{}", self.name)
+    }
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -213,13 +234,18 @@ impl Wallpaper {
                 .cloned()
                 .map(WallpaperChoice::Picture)
                 .collect(),
-            Some(pool) => pool
-                .strip_prefix(FOLDER_POOL)
-                .map(|folder| wallpapers_in(Path::new(folder)))
-                .unwrap_or_default()
-                .into_iter()
-                .map(WallpaperChoice::Picture)
-                .collect(),
+            Some(pool) => match pool.strip_prefix(FOLDER_POOL) {
+                Some(folder) => wallpapers_in(Path::new(folder)),
+                None => self
+                    .collections
+                    .iter()
+                    .find(|collection| collection.pool() == pool)
+                    .map(WallpaperCollection::wallpapers)
+                    .unwrap_or_default(),
+            }
+            .into_iter()
+            .map(WallpaperChoice::Picture)
+            .collect(),
             None => Vec::new(),
         }
     }
@@ -259,6 +285,52 @@ impl Wallpaper {
         store_paths("folders", stored)
     }
 
+    pub fn remove_photo(photo: &Path) -> io::Result<()> {
+        let mut stored = Wallpaper::load().photos;
+        stored.retain(|kept| kept != photo);
+        store_paths("photos", stored)
+    }
+
+    pub fn store_collection(
+        index: Option<usize>,
+        mut collection: WallpaperCollection,
+    ) -> io::Result<()> {
+        let mut collections = Wallpaper::load().collections;
+        collection.name = unique_name(&collections, index, &collection.name);
+        let renamed = index
+            .and_then(|index| collections.get(index))
+            .map(WallpaperCollection::pool);
+        let new_pool = collection.pool();
+        match index.and_then(|index| collections.get_mut(index)) {
+            Some(stored) => *stored = collection,
+            None => collections.push(collection),
+        }
+        let collections = toml::Value::try_from(&collections).map_err(io::Error::other)?;
+        crate::edit(DOMAIN, |table| {
+            table.insert("collections".into(), collections);
+            if renamed.is_some()
+                && table.get("shuffle").and_then(toml::Value::as_str) == renamed.as_deref()
+            {
+                table.insert("shuffle".into(), new_pool.into());
+            }
+        })
+    }
+
+    pub fn remove_collection(index: usize) -> io::Result<()> {
+        let mut collections = Wallpaper::load().collections;
+        if index >= collections.len() {
+            return Ok(());
+        }
+        let pool = collections.remove(index).pool();
+        let collections = toml::Value::try_from(&collections).map_err(io::Error::other)?;
+        crate::edit(DOMAIN, |table| {
+            table.insert("collections".into(), collections);
+            if table.get("shuffle").and_then(toml::Value::as_str) == Some(&pool) {
+                table.remove("shuffle");
+            }
+        })
+    }
+
     pub fn remove_folder(folder: &Path) -> io::Result<()> {
         let mut stored = Wallpaper::load().folders;
         stored.retain(|kept| kept != folder);
@@ -283,6 +355,11 @@ impl Wallpaper {
         let mut gallery = system_wallpapers();
         gallery.extend(self.photos.iter().cloned());
         gallery.extend(self.folders.iter().flat_map(|folder| wallpapers_in(folder)));
+        gallery.extend(
+            self.collections
+                .iter()
+                .flat_map(WallpaperCollection::wallpapers),
+        );
         gallery
     }
 }
@@ -329,6 +406,26 @@ pub fn crop_window(
         width,
         height,
     ]
+}
+
+fn unique_name(collections: &[WallpaperCollection], index: Option<usize>, wanted: &str) -> String {
+    let base = match wanted.trim() {
+        "" => "Collection",
+        trimmed => trimmed,
+    };
+    let taken = |name: &str| {
+        collections
+            .iter()
+            .enumerate()
+            .any(|(at, collection)| Some(at) != index && collection.name == name)
+    };
+    (1..)
+        .map(|number| match number {
+            1 => base.to_owned(),
+            _ => format!("{base} {number}"),
+        })
+        .find(|name| !taken(name))
+        .expect("an unused name")
 }
 
 fn store_paths(key: &str, mut paths: Vec<PathBuf>) -> io::Result<()> {
@@ -622,6 +719,19 @@ mod tests {
             crop_window((100, 100), (200, 100), 1.0, (0.5, 0.5)),
             [0.0, 0.25, 1.0, 0.5]
         );
+    }
+
+    #[test]
+    fn a_collection_name_is_trimmed_and_numbered_past_the_names_of_the_others() {
+        let named = |name: &str| WallpaperCollection {
+            name: name.into(),
+            ..WallpaperCollection::default()
+        };
+        let collections = [named("Trips"), named("Trips 2"), named("Cats")];
+        assert_eq!(unique_name(&collections, None, " Trips "), "Trips 3");
+        assert_eq!(unique_name(&collections, Some(0), "Trips"), "Trips");
+        assert_eq!(unique_name(&collections, None, "Dogs"), "Dogs");
+        assert_eq!(unique_name(&[], None, "  "), "Collection");
     }
 
     #[test]

@@ -129,10 +129,38 @@ wallpaper-add-photo = Agregar foto…
 wallpaper-show-all = Mostrar todo ({ $count })
 wallpaper-show-less = Mostrar menos
 wallpaper-all-spaces = Mostrar en todos los espacios
-wallpaper-add = Añadir…
+wallpaper-add = Agregar…
 wallpaper-menu-folder = Carpeta…
 wallpaper-menu-images = Imágenes…
 wallpaper-filter = Filtrar
+wallpaper-add-empty = Colección vacía…
+wallpaper-remove-photo = Eliminar
+wallpaper-folders = { $count ->
+    [one] { $count } carpeta
+   *[other] { $count } carpetas
+}
+wallpaper-collections = { $count ->
+    [one] { $count } colección
+   *[other] { $count } colecciones
+}
+collection = Colección
+collection-new = Nueva colección
+collection-edit-title = Editar colección
+collection-edit = Editar…
+collection-name = Nombre
+collection-contents = Contenido
+collection-contents-help = Agrega una carpeta completa o imágenes sueltas.
+collection-add-folder = Agregar carpeta…
+collection-add-images = Agregar imágenes…
+collection-folder-detail = { $path } · { $count ->
+    [one] { $count } imagen
+   *[other] { $count } imágenes
+} · se actualiza sola
+collection-image-detail = Imagen suelta
+collection-remove = Quitar
+collection-create = Crear
+collection-save = Guardar
+collection-delete = Eliminar colección
 wallpaper-appearance = Aspecto
 wallpaper-automatic = Automático
 wallpaper-light = Claro (estático)

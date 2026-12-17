@@ -133,6 +133,34 @@ wallpaper-add = Add…
 wallpaper-menu-folder = Folder…
 wallpaper-menu-images = Images…
 wallpaper-filter = Filter
+wallpaper-add-empty = Empty Collection…
+wallpaper-remove-photo = Remove
+wallpaper-folders = { $count ->
+    [one] { $count } folder
+   *[other] { $count } folders
+}
+wallpaper-collections = { $count ->
+    [one] { $count } collection
+   *[other] { $count } collections
+}
+collection = Collection
+collection-new = New Collection
+collection-edit-title = Edit Collection
+collection-edit = Edit…
+collection-name = Name
+collection-contents = Contents
+collection-contents-help = Add a whole folder or single images.
+collection-add-folder = Add Folder…
+collection-add-images = Add Images…
+collection-folder-detail = { $path } · { $count ->
+    [one] { $count } image
+   *[other] { $count } images
+} · updates by itself
+collection-image-detail = Single image
+collection-remove = Remove
+collection-create = Create
+collection-save = Save
+collection-delete = Delete Collection
 wallpaper-appearance = Appearance
 wallpaper-automatic = Automatic
 wallpaper-light = Light (Still)

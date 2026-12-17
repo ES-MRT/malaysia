@@ -18,7 +18,8 @@ use malaysia_config::{
 
 use torin::prelude::{Content, Position};
 
-use crate::controls::{CYAN, saved, use_synced};
+use crate::collection::{CollectionEditor, Draft};
+use crate::controls::{CYAN, saved, symbol, use_synced};
 use crate::localize::tr;
 
 const TILE: (f32, f32) = (112.0, 70.0);
@@ -119,10 +120,13 @@ impl Tile {
     }
 
     fn remove(&self) {
-        if let Source::Color(color) = self.source
-            && let Err(error) = Wallpaper::remove_custom_color(color)
-        {
-            eprintln!("the color was not removed: {error}");
+        let removed = match &self.source {
+            Source::Color(color) => Wallpaper::remove_custom_color(*color),
+            Source::File(photo) => Wallpaper::remove_photo(photo),
+            Source::Shuffle(_) => Ok(()),
+        };
+        if let Err(error) = removed {
+            eprintln!("the wallpaper was not removed: {error}");
         }
     }
 
@@ -181,6 +185,7 @@ struct Gallery {
     videos: Vec<Tile>,
     photos: Vec<Tile>,
     folders: Vec<(PathBuf, Vec<Tile>)>,
+    collections: Vec<(Draft, Vec<Tile>)>,
     colors: Vec<Tile>,
 }
 
@@ -207,7 +212,10 @@ impl Gallery {
             photos: (!selection.photos.is_empty())
                 .then(|| Tile::shuffle("photos"))
                 .into_iter()
-                .chain(selection.photos.iter().map(|file| Tile::of(file)))
+                .chain(selection.photos.iter().map(|file| Tile {
+                    removable: true,
+                    ..Tile::of(file)
+                }))
                 .collect(),
             folders: selection
                 .folders
@@ -220,6 +228,24 @@ impl Gallery {
                             .map(|file| Tile::of(&file)),
                     );
                     (folder.clone(), tiles.collect())
+                })
+                .collect(),
+            collections: selection
+                .collections
+                .iter()
+                .enumerate()
+                .map(|(index, collection)| {
+                    let tiles = std::iter::once(Tile::shuffle(collection.pool())).chain(
+                        collection
+                            .wallpapers()
+                            .into_iter()
+                            .map(|file| Tile::of(&file)),
+                    );
+                    let draft = Draft {
+                        index: Some(index),
+                        collection: collection.clone(),
+                    };
+                    (draft, tiles.collect())
                 })
                 .collect(),
             colors: std::iter::once(Tile::shuffle("colors"))
@@ -250,6 +276,7 @@ impl Gallery {
     fn chosen(&self) -> Option<&Tile> {
         let source = self.shown()?;
         let folders = self.folders.iter().flat_map(|(_, tiles)| tiles);
+        let collections = self.collections.iter().flat_map(|(_, tiles)| tiles);
         [
             &self.dynamic,
             &self.animated,
@@ -261,6 +288,7 @@ impl Gallery {
         .into_iter()
         .flatten()
         .chain(folders)
+        .chain(collections)
         .find(|tile| tile.source == source)
     }
 }
@@ -299,33 +327,46 @@ pub fn pane() -> Pane {
         .or(gallery.selection.color)
         .unwrap_or_default();
     let filter = use_state(String::new);
+    let editing = use_state(Draft::default);
+    let presented = use_state(|| false);
     let wanted = filter.read().to_lowercase();
-    let row = |title: String, tiles: &Vec<Tile>, adder: Option<Adder>, folder: Option<&PathBuf>| {
-        let tiles: Vec<Tile> = tiles
-            .iter()
-            .filter(|tile| tile.name().to_lowercase().contains(&wanted))
-            .cloned()
-            .collect();
-        let adder = adder.filter(|_| wanted.is_empty());
-        (adder.is_some() || !tiles.is_empty()).then(|| {
-            Section::new().header(GalleryRow {
-                title,
-                tiles,
-                chosen: source.clone(),
-                adder,
-                folder: folder.cloned(),
-                initial_color,
-                dark,
+    let row =
+        |title: String, tiles: &Vec<Tile>, adder: Option<Adder>, action: Option<RowAction>| {
+            let tiles: Vec<Tile> = tiles
+                .iter()
+                .filter(|tile| tile.name().to_lowercase().contains(&wanted))
+                .cloned()
+                .collect();
+            let adder = adder.filter(|_| wanted.is_empty());
+            (adder.is_some() || !tiles.is_empty()).then(|| {
+                Section::new().header(GalleryRow {
+                    title,
+                    tiles,
+                    chosen: source.clone(),
+                    adder,
+                    action,
+                    editing,
+                    presented,
+                    initial_color,
+                    dark,
+                })
             })
-        })
-    };
+        };
     let folders = gallery.folders.iter().map(|(folder, tiles)| {
         let name = folder.file_name().unwrap_or(folder.as_os_str());
         row(
             name.to_string_lossy().into_owned(),
             tiles,
             None,
-            Some(folder),
+            Some(RowAction::RemoveFolder(folder.clone())),
+        )
+    });
+    let collections = gallery.collections.iter().map(|(draft, tiles)| {
+        row(
+            draft.collection.name.clone(),
+            tiles,
+            None,
+            Some(RowAction::Edit(draft.clone())),
         )
     });
     let titled = |key: &'static str| key.to_owned();
@@ -351,6 +392,7 @@ pub fn pane() -> Pane {
     ]
     .into_iter()
     .chain(folders)
+    .chain(collections)
     .chain([
         row(
             titled(tr!("wallpaper-pictures")),
@@ -366,16 +408,23 @@ pub fn pane() -> Pane {
             None,
         ),
     ]);
-    let form = rows.flatten().fold(
-        Form::new()
-            .style(|style| FormStyle {
-                header_padding: [0.0; 4],
-                ..style
-            })
-            .section(Section::new().header(header))
-            .section(Section::new().header(Toolbar { filter })),
-        Form::section,
-    );
+    let form = rows
+        .flatten()
+        .fold(
+            Form::new()
+                .style(|style| FormStyle {
+                    header_padding: [0.0; 4],
+                    ..style
+                })
+                .section(Section::new().header(header))
+                .section(Section::new().header(Toolbar {
+                    filter,
+                    editing,
+                    presented,
+                })),
+            Form::section,
+        )
+        .section(footer(&gallery.selection));
     Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form)
 }
 
@@ -636,20 +685,32 @@ impl Component for Framing {
     }
 }
 
+#[derive(Clone, PartialEq)]
+enum RowAction {
+    RemoveFolder(PathBuf),
+    Edit(Draft),
+}
+
 #[derive(PartialEq)]
 struct GalleryRow {
     title: String,
     tiles: Vec<Tile>,
     chosen: Option<Source>,
     adder: Option<Adder>,
-    folder: Option<PathBuf>,
+    action: Option<RowAction>,
+    editing: State<Draft>,
+    presented: State<bool>,
     initial_color: [u8; 3],
     dark: bool,
 }
 
 impl Component for GalleryRow {
     fn render_key(&self) -> DiffKey {
-        DiffKey::from(&(&self.title, &self.folder))
+        let folder = match &self.action {
+            Some(RowAction::RemoveFolder(folder)) => Some(folder),
+            _ => None,
+        };
+        DiffKey::from(&(&self.title, folder))
     }
 
     fn render(&self) -> impl IntoElement {
@@ -718,12 +779,23 @@ impl Component for GalleryRow {
                     .width(Size::fill())
                     .child(Text::new(self.title.clone()).font(HEADLINE))
                     .child(rect().width(Size::flex(1.0)))
-                    .maybe_child(self.folder.clone().map(|folder| {
-                        Button::new(tr!("wallpaper-remove-folder"))
+                    .maybe_child(self.action.clone().map(|action| {
+                        let (mut editing, mut presented) = (self.editing, self.presented);
+                        let label = match action {
+                            RowAction::RemoveFolder(_) => tr!("wallpaper-remove-folder"),
+                            RowAction::Edit(_) => tr!("collection-edit"),
+                        };
+                        Button::new(label)
                             .style(ButtonStyle::borderless)
-                            .on_press(move |_| {
-                                if let Err(error) = Wallpaper::remove_folder(&folder) {
-                                    eprintln!("the folder was not removed: {error}");
+                            .on_press(move |_| match &action {
+                                RowAction::RemoveFolder(folder) => {
+                                    if let Err(error) = Wallpaper::remove_folder(folder) {
+                                        eprintln!("the folder was not removed: {error}");
+                                    }
+                                }
+                                RowAction::Edit(draft) => {
+                                    editing.set(draft.clone());
+                                    presented.set(true);
                                 }
                             })
                     }))
@@ -753,24 +825,33 @@ impl Adder {
 #[derive(PartialEq)]
 struct Toolbar {
     filter: State<String>,
+    editing: State<Draft>,
+    presented: State<bool>,
 }
 
 impl Component for Toolbar {
     fn render(&self) -> impl IntoElement {
         let mut adding_folders = use_state(|| false);
         let mut adding_photos = use_state(|| false);
+        let (mut editing, mut presented) = (self.editing, self.presented);
         let add = MenuButton::system_image(
             tr!("wallpaper-add"),
             Symbol::Plus,
             vec![
                 MenuItem::action("folder", tr!("wallpaper-menu-folder")),
                 MenuItem::action("images", tr!("wallpaper-menu-images")),
+                MenuItem::Separator,
+                MenuItem::action("empty", tr!("wallpaper-add-empty")),
             ],
         )
         .label_style(LabelStyle::TitleAndIcon)
         .on_activate(move |action: String| match action.as_str() {
             "folder" => adding_folders.set(true),
-            _ => adding_photos.set(true),
+            "images" => adding_photos.set(true),
+            _ => {
+                editing.set(Draft::default());
+                presented.set(true);
+            }
         });
         HStack::new()
             .width(Size::fill())
@@ -788,7 +869,34 @@ impl Component for Toolbar {
             .file_importer(adding_photos, Vec::new(), true, |chosen: Vec<PathBuf>| {
                 add_wallpapers(false, &chosen)
             })
+            .sheet(presented, move || {
+                CollectionEditor {
+                    draft: editing.read().clone(),
+                    presented,
+                }
+                .into_element()
+            })
     }
+}
+
+fn footer(selection: &Wallpaper) -> Section {
+    let collection_folders = selection
+        .collections
+        .iter()
+        .map(|collection| collection.folders.len());
+    let folders = selection.folders.len() + collection_folders.sum::<usize>();
+    let collections = selection.collections.len();
+    Section::new().header(
+        HStack::new()
+            .width(Size::fill())
+            .content(Content::flex())
+            .cross_align(Alignment::Center)
+            .spacing(SPACE_1)
+            .child(symbol(Symbol::Folder))
+            .child(Text::new(tr!("wallpaper-folders", count = folders)).font(CALLOUT))
+            .child(rect().width(Size::flex(1.0)))
+            .child(Text::new(tr!("wallpaper-collections", count = collections)).font(CALLOUT)),
+    )
 }
 
 fn add_wallpapers(folders: bool, chosen: &[PathBuf]) {
@@ -845,13 +953,16 @@ fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
 }
 
 fn removable(tile: &Tile, picture: Rect) -> Rect {
+    let label = match tile.source {
+        Source::Color(_) => tr!("wallpaper-remove-color"),
+        _ => tr!("wallpaper-remove-photo"),
+    };
     match tile.removable {
         true => {
             let tile = tile.clone();
-            picture.context_menu(
-                vec![MenuItem::action("remove", tr!("wallpaper-remove-color"))],
-                move |_: String| tile.remove(),
-            )
+            picture.context_menu(vec![MenuItem::action("remove", label)], move |_: String| {
+                tile.remove()
+            })
         }
         false => picture,
     }
