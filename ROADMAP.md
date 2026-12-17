@@ -587,7 +587,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   click Done. With transparency on the gallery is one Liquid Glass panel under
   the popover tint (the compositor blurs glass that large only lightly, where
   the Mac's gallery looks more blurred), and its sidebar icons are 20 points,
-  not 28; the edit animations' timings are not measured on the Mac. The
+  not 28. The edit fades are measured from a recording of the Mac (gallery
+  about 190 ms, badges about 420 ms, empty cells about 250 ms on entry, all
+  faster on exit) but Malaysia keeps 350 ms for each; their curves and the
+  rearrange motion are not measured. The
   expanded view grows from the module's place without the privacy pill's
   offset. With transparency on, the panel has no plate, only a flat untinted
   blur (sigma 2.5, fading out over an estimated 12 points at the edge) of what

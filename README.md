@@ -219,9 +219,9 @@ switches, Haibara and the global gestures (`limitless_expansion_v1`
 `edit_controls`). The Controls Gallery (search, categories, What's New, each
 control at its size) shows centred above the Dock. Modules get a − badge,
 free cells show as placeholders, and a module or a gallery control is dragged
-into place while the others reflow. A module's corner drag or right-click
-menu picks its size; the menu also adds it to or removes it from the menu
-bar.
+into place while the others reflow. A module's right-click menu picks its
+size, as on macOS 27, which has no resize handle; the menu also adds it to or
+removes it from the menu bar.
 
 The **system menu** is macOS 27's Apple menu without the logo and the App
 Store: About This Computer, System Settings…, Recent Items, Force Quit…,

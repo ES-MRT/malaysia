@@ -9,8 +9,7 @@ use ctdesign::{
     CAPTION, CONTROL_CENTER_BADGE, CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_BADGE_INK,
     CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_GAP, CONTROL_CENTER_LIFT_SCALE,
     CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
-    CONTROL_CENTER_OFF_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_RESIZE_HANDLE, Rgba, SHADOW, SHADOW_DARK,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS, Rgba, SHADOW, SHADOW_DARK,
 };
 use freya_core::prelude::*;
 use malaysia_config::{ControlCenter as ControlCenterLayout, MenuBar, Module, ModuleSize, Shown};
@@ -30,13 +29,11 @@ type Item = (Control, ModuleSize, Option<Cell>);
 pub(super) enum Held {
     Module(Control),
     New(Control),
-    Resize(Control),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Drag {
     held: Held,
-    from: (f32, f32),
     at: (f32, f32),
     grab: (f32, f32),
 }
@@ -126,12 +123,7 @@ impl Edit {
         let at = *self.pointer.peek();
         let drag = match *self.drag.peek() {
             Some(drag) if drag.held == held => Drag { at, ..drag },
-            _ => Drag {
-                held,
-                from: *self.pressed.peek(),
-                at,
-                grab,
-            },
+            _ => Drag { held, at, grab },
         };
         self.drag.set(Some(drag));
     }
@@ -169,17 +161,6 @@ fn added(items: &[Item], control: Control) -> Option<Vec<Item>> {
     let mut items = items.to_vec();
     items.push((control, control.entry().sizes[0], None));
     Some(items)
-}
-
-fn nearest(sizes: &[ModuleSize], (columns, rows): (f32, f32)) -> ModuleSize {
-    let distance = |size: &&ModuleSize| {
-        let (c, r) = size.cells();
-        (c as f32 - columns).abs() + (r as f32 - rows).abs()
-    };
-    *sizes
-        .iter()
-        .min_by(|a, b| distance(a).total_cmp(&distance(b)))
-        .expect("every control offers a size")
 }
 
 fn placed_items(layout: &ControlCenterLayout) -> Vec<Item> {
@@ -223,20 +204,6 @@ fn preview(items: &[Item], drag: Drag, grid: Area) -> Option<(Vec<Item>, Option<
             items.insert(0, (control, size, Some(cell(size))));
             Some((items, Some(control)))
         }
-        Held::Resize(control) => {
-            let from = items.iter().position(|(placed, ..)| *placed == control)?;
-            let (_, size, at) = items.remove(from);
-            let (columns, rows) = size.cells();
-            let size = nearest(
-                control.entry().sizes,
-                (
-                    columns as f32 + (drag.at.0 - drag.from.0) / pitch(1),
-                    rows as f32 + (drag.at.1 - drag.from.1) / pitch(1),
-                ),
-            );
-            items.insert(0, (control, size, at));
-            Some((items, None))
-        }
     }
 }
 
@@ -251,13 +218,7 @@ fn grabbed(items: &[Item], (x, y): (f32, f32)) -> Option<(Held, (f32, f32))> {
             if !((left..right).contains(&x) && (top..bottom).contains(&y)) {
                 return None;
             }
-            let held = match x > right - CONTROL_CENTER_RESIZE_HANDLE
-                && y > bottom - CONTROL_CENTER_RESIZE_HANDLE
-            {
-                true => Held::Resize(control),
-                false => Held::Module(control),
-            };
-            Some((held, (x - left, y - top)))
+            Some((Held::Module(control), (x - left, y - top)))
         })
 }
 
@@ -526,25 +487,11 @@ impl Component for Slot {
         let key = self.tile.control as u64;
         use_provide_context(|| OnGlass);
         use_drop(move || glasses.place(key, None));
-        let mut corner_hovered = use_state(|| false);
         let (edit, control) = (self.edit, self.tile.control);
         let radius = match self.tile.size {
             ModuleSize::Large => CONTROL_CENTER_MODULE / 2.0 - CONTROL_CENTER_GAP / 2.0,
             _ => CONTROL_CENTER_MODULE / 2.0,
         };
-        let corner = rect()
-            .position(Position::new_absolute().right(0.0).bottom(0.0))
-            .width(Size::px(CONTROL_CENTER_RESIZE_HANDLE))
-            .height(Size::px(CONTROL_CENTER_RESIZE_HANDLE))
-            .corner_radius(CONTROL_CENTER_RESIZE_HANDLE / 2.0)
-            .maybe(*corner_hovered.read(), |corner| {
-                corner.background(color(scheme(
-                    CONTROL_CENTER_OFF_LIGHT,
-                    CONTROL_CENTER_OFF_DARK,
-                )))
-            })
-            .on_pointer_enter(move |_| corner_hovered.set(true))
-            .on_pointer_leave(move |_| corner_hovered.set(false));
         let overlay = rect()
             .position(Position::new_absolute().left(0.0).top(0.0))
             .width(Size::px(width))
@@ -555,8 +502,7 @@ impl Component for Slot {
                     .opacity(badges)
                     .a11y_alt(tr!("cc-remove"))
                     .on_press(move |_| edit.remove(control)),
-            )
-            .maybe_child((!self.lifted).then_some(corner));
+            );
         rect()
             .position(Position::new_absolute().left(left).top(top))
             .width(Size::px(width))
@@ -590,18 +536,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_corner_drag_snaps_to_the_offered_size_nearest_its_cell_span() {
-        let wifi = Control::Wifi.entry().sizes;
-        assert_eq!(nearest(wifi, (2.0, 1.0)), ModuleSize::Medium);
-        assert_eq!(nearest(wifi, (1.2, 1.1)), ModuleSize::Small);
-        assert_eq!(nearest(wifi, (2.1, 1.8)), ModuleSize::Large);
-        assert_eq!(
-            nearest(Control::Timer.entry().sizes, (4.0, 2.0)),
-            ModuleSize::Medium
-        );
-    }
-
-    #[test]
     fn an_added_control_goes_last_so_it_packs_into_the_first_hole_and_a_present_one_is_ignored() {
         let items = [
             (Control::DarkMode, ModuleSize::Small, Some((0, 0))),
@@ -622,7 +556,6 @@ mod tests {
         let grid = Area::new(Point2D::new(100.0, 50.0), Size2D::new(292.0, 140.0));
         let hold = |held, at: (f32, f32)| Drag {
             held,
-            from: at,
             at,
             grab: (0.0, 0.0),
         };
@@ -646,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn a_press_grabs_the_module_under_it_and_its_lower_right_corner_resizes_it() {
+    fn a_press_grabs_the_module_under_it_and_a_press_between_modules_grabs_nothing() {
         let items = [
             (Control::DarkMode, ModuleSize::Small, None),
             (Control::Wifi, ModuleSize::Medium, None),
@@ -654,10 +587,6 @@ mod tests {
         assert_eq!(
             grabbed(&items, (80.0, 10.0)),
             Some((Held::Module(Control::Wifi), (4.0, 10.0)))
-        );
-        assert_eq!(
-            grabbed(&items, (210.0, 60.0)).map(|(held, _)| held),
-            Some(Held::Resize(Control::Wifi))
         );
         assert_eq!(grabbed(&items, (70.0, 30.0)), None);
     }
