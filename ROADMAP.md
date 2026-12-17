@@ -70,15 +70,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Several displays: Settings › Displays › Arrange… places the displays and
   picks the main one, and Use as mirrors one display on another. A mirror
   shows its source at the scale that fits it, with the rest of the panel
-  blank instead of the picture stretched, and the strip of thumbnails at the
-  top of the pane shows the change only when the pane opens again. Mirroring
-  was checked nested only. Rotation was checked nested, so which way a real
+  blank instead of the picture stretched. Mirroring was checked nested only,
+  where the compositor now offers its window and the unseen display to the
+  pane at their one mode, 60 Hz and scale 1. Rotation was checked nested, so which way a real
   panel turns is not verified. Night Shift has no Sunset to Sunrise schedule
   and its tint cannot be seen in screenshots, which skip the display filter;
   it was checked through the filter the compositor chose. The pane has no
   brightness slider for the built-in display, which needs the menu bar's
-  backlight code shared with Settings and a check on real hardware, and
-  Advanced… holds only Show resolutions as list. Snapping to aligned edges in
+  backlight code shared with Settings and a check on real hardware. Next to
+  macOS 27 the pane has no Color profile, When connected to a TV, + menu
+  (AirPlay) or ? buttons, and Advanced… has no Link to Mac or iPad: Linux has
+  no counterpart for them here. BarrierKit's sheets keep their first size, so
+  Night Shift's Done button is cut off at the bottom and Advanced… leaves room
+  below its row. Snapping to aligned edges in
   the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus and watching the status items' services on its own; only the main
@@ -137,7 +141,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   than 5 seconds. X11 apps are checked only with `xeyes` nested and
   `xdpyinfo` in the session check.
 - Settings › Displays › Resolution's thumbnails draw a window that grows
-  with the scale, not macOS's pictures of the desktop. A display that reports a wrong size gets a wrong scale; one that
+  with the scale, and the strip's thumbnails a plain panel, not macOS's
+  pictures of the desktop. A display that reports a wrong size gets a wrong scale; one that
   reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).
@@ -460,10 +465,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   accent (no `kdeglobals`). The GTK and Qt bridges are gone for good; the
   portal's `button-placement`, `button-layout`, `text-scaling-factor` and
   `gtk-theme` take their place.
-- Settings › Appearance has no Sidebar icon size (BarrierKit has no sidebar
-  icon sizes) and no Folder color outside Tinted (Fushi's folders follow no
-  system folder color). The Multicolor caption under the first swatch runs
-  past the row's left edge.
+- Settings › Appearance has no picture above the Liquid Glass slider, which
+  would need the compositor's glass over an image inside the window. Sidebar
+  icon size scales the rows by AppKit's 11, 13 and 15 pt text, not measured
+  on macOS. Folder color is stored, but Fushi's folders follow no system
+  folder color yet.
 - Liquid Glass's slider moves app glass and the Dock along macOS's clear,
   middle and tinted knots; menus, popovers, HUDs and tooltips move their veil
   toward the opaque one by the regular glass's fill, which is not measured on

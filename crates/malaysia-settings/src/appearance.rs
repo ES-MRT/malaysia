@@ -1,14 +1,14 @@
 use bk::app::use_watched;
 use bk::choices::{ChoiceCards, ColorWell, RadioGroup};
 use bk::menu::MenuIcon;
-use bk::patterns::settings::Pane;
+use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::theme::{resolved, use_appearance};
 use bk::traffic::TrafficLights;
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{
-    AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, TintParts, TintStrength,
-    TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
+    AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, SidebarIconSize, TintParts,
+    TintStrength, TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
 };
 use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, Rgba, SETTINGS};
 use malaysia_config::StoredValue;
@@ -32,6 +32,11 @@ const SCROLL_BARS: [(ScrollBars, &str); 3] = [
     (ScrollBars::Automatic, "automatic"),
     (ScrollBars::WhenScrolling, "when_scrolling"),
     (ScrollBars::Always, "always"),
+];
+const SIDEBAR_ICON_SIZES: [(SidebarIconSize, &str); 3] = [
+    (SidebarIconSize::Small, "small"),
+    (SidebarIconSize::Medium, "medium"),
+    (SidebarIconSize::Large, "large"),
 ];
 const SCROLL_CLICKS: [(ScrollBarClick, &str); 2] = [
     (ScrollBarClick::NextPage, "next_page"),
@@ -229,9 +234,10 @@ pub fn pane() -> Pane {
             }
         },
     );
-    let icon_color = use_synced(swatch_index(config.icon_color), |index| {
-        save_swatch("icon_color", index)
-    });
+    let icon_color = use_synced(
+        swatch_index(config.icon_color).unwrap_or_default(),
+        |index: usize| save_swatch("icon_color", Some(index)),
+    );
     let tint = use_synced(tinted(&config), |on: bool| {
         save("wallpaper_tinting", on);
         if !on {
@@ -271,25 +277,10 @@ pub fn pane() -> Pane {
     });
     let bars = use_synced(config.tint_parts.bars, |on| save_part("bars", on));
 
-    let colour_row = (style == IconStyle::Tinted).then(|| {
-        Row::new(tr!("icon-widget-folder-color")).control(
-            ColorWell::accents(tr!("icon-widget-folder-color"), icon_color)
-                .multicolor(tr!("automatic")),
-        )
-    });
-    let mut icons = Section::titled(tr!("icon-widget-style")).row(
-        Row::new(tr!("icon-widget-style")).stacked().control(
-            VStack::new()
-                .cross_align(Alignment::End)
-                .spacing(SPACE_3)
-                .child(icon_cards(icon_style, config.icon_tone))
-                .maybe_child((!tones(style).is_empty()).then(|| tone_radios(style, tone))),
-        ),
+    let sidebar_icons = use_synced(
+        position(&SIDEBAR_ICON_SIZES, config.sidebar_icon_size),
+        |index: usize| save("sidebar_icon_size", SIDEBAR_ICON_SIZES[index].1),
     );
-    if let Some(row) = colour_row {
-        icons = icons.row(row);
-    }
-    let icons = icons.row(switch(tr!("tint-window-background"), tint, false));
 
     let untinted = !tinted(&config);
     let parts_row = Row::new(tr!("tint-parts")).stacked().control(
@@ -302,70 +293,101 @@ pub fn pane() -> Pane {
                     .into_element()
             })),
     );
+    let mut malaysia = Section::titled(tr!("malaysia")).row(switch(
+        tr!("color-from-wallpaper"),
+        wallpaper_accent,
+        false,
+    ));
+    if !tones(style).is_empty() {
+        malaysia = malaysia.row(Row::new(tr!("icon-tone")).control(tone_radios(style, tone)));
+    }
+    let malaysia = malaysia
+        .row(Row::new(tr!("window-controls")).control(traffic_popup(lights)))
+        .row(switch(tr!("dark-tint"), dark_tint, false))
+        .row(radios(
+            tr!("tint-source"),
+            source,
+            &[tr!("tint-source-wallpaper"), tr!("tint-source-accent")],
+            untinted,
+        ))
+        .row(
+            Row::new(tr!("tint-intensity")).control(
+                Slider::stepped(tr!("tint-intensity"), STRENGTHS.len(), strength)
+                    .labels(&[tr!("tint-strength-subtle"), tr!("tint-strength-intense")])
+                    .disabled(untinted),
+            ),
+        )
+        .row(switch(
+            tr!("tint-in-light"),
+            in_light,
+            untinted || accent_source,
+        ))
+        .row(parts_row)
+        .row(switch(tr!("tint-menu-bar-and-dock"), bars, untinted));
     let form = Form::new()
         .section(
             Section::new()
+                .row(Row::new(tr!("appearance")).control(scheme_cards(scheme)))
+                .row(Row::new(tr!("liquid-glass")).control(liquid_glass(glass))),
+        )
+        .section(
+            Section::titled(tr!("theme"))
                 .row(
-                    Row::new(tr!("appearance"))
-                        .stacked()
-                        .control(scheme_cards(scheme)),
-                )
-                .row(Row::new(tr!("liquid-glass")).control(liquid_glass(glass)))
-                .row(
-                    Row::new(tr!("color")).stacked().control(
+                    Row::new(tr!("color")).control(
                         ColorWell::accents(tr!("color"), accent)
                             .multicolor(tr!("multicolor"))
                             .disabled(*wallpaper_accent.read()),
                     ),
                 )
-                .row(switch(tr!("color-from-wallpaper"), wallpaper_accent, false))
-                .row(Row::new(tr!("text-highlight-color")).control(highlight_popup(highlight))),
+                .row(Row::new(tr!("text-highlight-color")).control(swatch_popup(
+                    tr!("text-highlight-color"),
+                    tr!("accent-color"),
+                    resolved().accent_colors.selected_text,
+                    highlight,
+                ))),
         )
-        .section(icons)
-        .section(Section::new().row(radios(
-            tr!("show-scroll-bars"),
-            scroll_bars,
-            &[
-                tr!("scroll-bars-automatic"),
-                tr!("scroll-bars-when-scrolling"),
-                tr!("scroll-bars-always"),
-            ],
-            false,
-        )))
-        .section(Section::new().row(radios(
-            tr!("scroll-bar-click"),
-            scroll_click,
-            &[
-                tr!("scroll-bar-click-next-page"),
-                tr!("scroll-bar-click-spot"),
-            ],
-            false,
-        )))
         .section(
-            Section::titled(tr!("malaysia"))
-                .row(Row::new(tr!("window-controls")).control(traffic_popup(lights)))
-                .row(switch(tr!("dark-tint"), dark_tint, false))
-                .row(radios(
-                    tr!("tint-source"),
-                    source,
-                    &[tr!("tint-source-wallpaper"), tr!("tint-source-accent")],
-                    untinted,
-                ))
+            Section::new()
                 .row(
-                    Row::new(tr!("tint-intensity")).control(
-                        Slider::stepped(tr!("tint-intensity"), STRENGTHS.len(), strength)
-                            .labels(&[tr!("tint-strength-subtle"), tr!("tint-strength-intense")])
-                            .disabled(untinted),
-                    ),
+                    Row::new(tr!("icon-widget-style"))
+                        .control(icon_cards(icon_style, config.icon_tone)),
                 )
-                .row(switch(
-                    tr!("tint-in-light"),
-                    in_light,
-                    untinted || accent_source,
+                .row(Row::new(tr!("folder-color")).control(swatch_popup(
+                    tr!("folder-color"),
+                    tr!("automatic"),
+                    resolved().accent,
+                    icon_color,
+                ))),
+        )
+        .section(
+            Section::titled(tr!("windows"))
+                .row(Row::new(tr!("sidebar-icon-size")).control(sidebar_icon_popup(sidebar_icons)))
+                .row(switch(tr!("tint-window-background"), tint, false)),
+        )
+        .section(
+            Section::new()
+                .row(radios(
+                    tr!("show-scroll-bars"),
+                    scroll_bars,
+                    &[
+                        tr!("scroll-bars-automatic"),
+                        tr!("scroll-bars-when-scrolling"),
+                        tr!("scroll-bars-always"),
+                    ],
+                    false,
                 ))
-                .row(parts_row)
-                .row(switch(tr!("tint-menu-bar-and-dock"), bars, untinted)),
-        );
+                .row(radios(
+                    tr!("scroll-bar-click"),
+                    scroll_click,
+                    &[
+                        tr!("scroll-bar-click-next-page"),
+                        tr!("scroll-bar-click-spot"),
+                    ],
+                    false,
+                )),
+        )
+        .section(Section::new().header(MoreInAccessibility))
+        .section(malaysia);
     Pane::new(
         "appearance",
         tr!("appearance"),
@@ -494,18 +516,46 @@ fn glass_end(glyph: Symbol, name: &'static str) -> Rect {
         .child(Image::system(glyph).font(BODY))
 }
 
-fn highlight_popup(selection: State<usize>) -> PopUpButton {
+fn swatch_popup(
+    title: &'static str,
+    first: &'static str,
+    first_swatch: Rgba,
+    selection: State<usize>,
+) -> PopUpButton {
     ACCENT_SWATCHES.iter().fold(
-        PopUpButton::new(tr!("text-highlight-color"), selection)
-            .icon_item(
-                tr!("accent-color"),
-                MenuIcon::Swatch(resolved().accent_colors.selected_text),
-            )
+        PopUpButton::new(title, selection)
+            .icon_item(first, MenuIcon::Swatch(first_swatch))
             .separator(),
         |popup, (name, swatch)| {
             popup.icon_item(bk::choices::swatch_name(name), MenuIcon::Swatch(*swatch))
         },
     )
+}
+
+fn sidebar_icon_popup(selection: State<usize>) -> PopUpButton {
+    PopUpButton::new(tr!("sidebar-icon-size"), selection)
+        .item(tr!("sidebar-icon-small"))
+        .item(tr!("sidebar-icon-medium"))
+        .item(tr!("sidebar-icon-large"))
+}
+
+#[derive(PartialEq)]
+struct MoreInAccessibility;
+
+impl Component for MoreInAccessibility {
+    fn render(&self) -> impl IntoElement {
+        let link = PageLink::current();
+        HStack::new()
+            .width(Size::fill())
+            .main_align(Alignment::End)
+            .child(
+                Button::new(tr!("more-in-accessibility")).on_press(move |_| {
+                    if let Some(link) = link {
+                        link.open("accessibility");
+                    }
+                }),
+            )
+    }
 }
 
 fn traffic_popup(selection: State<usize>) -> PopUpButton {

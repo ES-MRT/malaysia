@@ -1,4 +1,5 @@
 use bk::prelude::*;
+use ctdesign::SETTINGS;
 use malaysia_config::{Displays, local_minute};
 
 use crate::accessibility::use_setting;
@@ -58,28 +59,49 @@ impl Component for NightShiftSheet {
                 Displays::store_night_shift("warmth", f64::from(warmth)),
             );
         });
-        let form = Form::new().section(
-            Section::new()
-                .row(
-                    Row::new(tr!("night-shift-schedule")).control(
-                        PopUpButton::new(tr!("night-shift-schedule"), scheduled)
-                            .item(tr!("night-shift-off"))
-                            .item(tr!("night-shift-custom")),
+        let custom = *scheduled.read() == 1;
+        let section = Section::new()
+            .illustration(
+                rect()
+                    .width(Size::fill())
+                    .padding(SETTINGS.card_gap as f32)
+                    .child(
+                        Text::new(tr!("night-shift-description"))
+                            .font(SUBHEADLINE)
+                            .width(Size::fill()),
                     ),
-                )
+            )
+            .row(
+                Row::new(tr!("night-shift-schedule")).control(
+                    PopUpButton::new(tr!("night-shift-schedule"), scheduled)
+                        .item(tr!("night-shift-off"))
+                        .item(tr!("night-shift-custom")),
+                ),
+            );
+        let section = match custom {
+            true => section
                 .row(
                     Row::new(tr!("night-shift-from")).control(times(tr!("night-shift-from"), from)),
                 )
-                .row(Row::new(tr!("night-shift-to")).control(times(tr!("night-shift-to"), to)))
+                .row(Row::new(tr!("night-shift-to")).control(times(tr!("night-shift-to"), to))),
+            false => section,
+        };
+        let form = Form::new().section(
+            section
                 .row(Row::new(tr!("night-shift-manual")).control(
                     Switch::new(tr!("night-shift-manual"), manual).size(ControlSize::Mini),
                 ))
                 .row(
-                    Row::new(tr!("night-shift-temperature")).control(
-                        Slider::new(tr!("night-shift-temperature"), warmth)
-                            .range(0.0..=1.0)
-                            .labels(&[tr!("night-shift-less-warm"), tr!("night-shift-more-warm")]),
-                    ),
+                    Row::new(tr!("night-shift-temperature"))
+                        .detail(tr!("night-shift-temperature-note"))
+                        .control(
+                            Slider::new(tr!("night-shift-temperature"), warmth)
+                                .range(0.0..=1.0)
+                                .labels(&[
+                                    tr!("night-shift-less-warm"),
+                                    tr!("night-shift-more-warm"),
+                                ]),
+                        ),
                 ),
         );
         done_sheet(form, self.open)

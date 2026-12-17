@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bk::choices::ChoiceCards;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use ctdesign::SETTINGS;
+use ctdesign::{SETTINGS, TABLE};
 use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
 
 use crate::accessibility::use_setting;
@@ -20,97 +20,125 @@ pub fn pane() -> Pane {
     let stored = Displays::load();
     let offered = offers();
     let (_, layout) = current_layout();
-    let several = offered.len() > 1;
-    let form = match offered.is_empty() {
-        true => unavailable(tr!("displays-unavailable")),
-        false => offered
-            .iter()
-            .fold(
-                Form::new().section(Section::new().header(DisplayStrip {
-                    screens: screens(&stored, &offered, &layout.mirror),
-                })),
-                |form, (display, offer)| {
-                    let choices = choices(offer);
-                    let chosen = stored
-                        .refresh_of(&offer.identity, display)
-                        .and_then(|rate| choices.iter().position(|(known, _)| *known == rate))
-                        .unwrap_or_default();
-                    let scale = stored
-                        .scale_of(&offer.identity, display)
-                        .unwrap_or(offer.automatic_scale);
-                    let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
-                    let size = stored
-                        .mode_of(&offer.identity, display)
-                        .unwrap_or((offer.width, offer.height));
-                    let others: Vec<(String, String)> = offered
-                        .iter()
-                        .filter(|(_, other)| other.identity != offer.identity)
-                        .map(|(name, other)| (other.identity.clone(), name.clone()))
-                        .collect();
-                    let used = match layout.mirror.get(&offer.identity) {
-                        Some(source) => {
-                            2 + others
-                                .iter()
-                                .position(|(identity, _)| identity == source)
-                                .unwrap_or_default()
-                        }
-                        None if offer.main => 0,
-                        None => 1,
-                    };
-                    let section = Section::titled(display.clone());
-                    let section = match several {
-                        true => section.row(Row::new(tr!("use-as")).control(UseAs {
-                            display: offer.identity.clone(),
-                            others,
-                            chosen: used,
-                        })),
-                        false => section,
-                    };
-                    form.section(
-                        section
-                            .row(
-                                Row::new(tr!("display-scale"))
-                                    .stacked()
-                                    .control(Resolution {
-                                        listed: stored.resolutions_as_list,
-                                        display: offer.identity.clone(),
-                                        labels: scale_labels(offer, &scales),
-                                        captions: scale_captions(offer, &scales),
-                                        chosen: closest_position(&scales, scale),
-                                        automatic: closest_position(&scales, offer.automatic_scale),
-                                        aspect: offer.width as f32 / offer.height.max(1) as f32,
-                                        scales,
-                                        sizes: offer.sizes.clone(),
-                                        size: offer
-                                            .sizes
-                                            .iter()
-                                            .position(|known| *known == size)
-                                            .unwrap_or_default(),
-                                    }),
-                            )
-                            .row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
-                                display: offer.identity.clone(),
-                                choices,
-                                chosen,
-                            }))
-                            .row(
-                                Row::new(tr!("rotation")).control(RotationChoice {
-                                    display: offer.identity.clone(),
-                                    chosen: ROTATIONS
-                                        .iter()
-                                        .position(|degrees| {
-                                            Some(*degrees)
-                                                == stored.rotation_of(&offer.identity, display)
-                                        })
-                                        .unwrap_or_default(),
-                                }),
-                            ),
-                    )
-                },
-            )
-            .section(Section::new().header(MoreSettings)),
+    let selected = use_state(|| None::<String>);
+    let show_all = use_state(|| false);
+    let chosen = selected
+        .read()
+        .clone()
+        .and_then(|identity| offered.iter().find(|(_, offer)| offer.identity == identity))
+        .or_else(|| offered.iter().find(|(_, offer)| offer.main))
+        .or_else(|| offered.iter().next());
+    let form = match chosen {
+        None => unavailable(tr!("displays-unavailable")),
+        Some((display, offer)) => display_form(
+            &stored,
+            &offered,
+            &layout,
+            (display, offer),
+            selected,
+            show_all,
+        ),
     };
     Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
+}
+
+fn display_form(
+    stored: &Displays,
+    offered: &BTreeMap<String, Offer>,
+    layout: &Layout,
+    (display, offer): (&String, &Offer),
+    selected: State<Option<String>>,
+    show_all: State<bool>,
+) -> Form {
+    let choices = choices(offer);
+    let chosen = stored
+        .refresh_of(&offer.identity, display)
+        .and_then(|rate| choices.iter().position(|(known, _)| *known == rate))
+        .unwrap_or_default();
+    let scale = stored
+        .scale_of(&offer.identity, display)
+        .unwrap_or(offer.automatic_scale);
+    let scales: Vec<f64> = offer.scales.iter().rev().copied().collect();
+    let size = stored
+        .mode_of(&offer.identity, display)
+        .unwrap_or((offer.width, offer.height));
+    let others: Vec<(String, String)> = offered
+        .iter()
+        .filter(|(_, other)| other.identity != offer.identity)
+        .map(|(name, other)| (other.identity.clone(), name.clone()))
+        .collect();
+    let used = match layout.mirror.get(&offer.identity) {
+        Some(source) => {
+            2 + others
+                .iter()
+                .position(|(identity, _)| identity == source)
+                .unwrap_or_default()
+        }
+        None if offer.main => 0,
+        None => 1,
+    };
+    let strip = Form::new().section(Section::new().header(DisplayStrip {
+        screens: screens(stored, offered, &layout.mirror),
+        chosen: offer.identity.clone(),
+        selected,
+    }));
+    let form = match others.is_empty() {
+        true => strip,
+        false => strip.section(Section::new().row(Row::new(tr!("use-as")).control(UseAs {
+            display: offer.identity.clone(),
+            others,
+            chosen: used,
+        }))),
+    };
+    form.section(
+        Section::new()
+            .illustration(Resolution {
+                listed: stored.resolutions_as_list || offer.automatic_scale <= 1.0,
+                display: offer.identity.clone(),
+                labels: scale_labels(offer, &scales),
+                list_labels: list_labels(offer, &scales),
+                captions: scale_captions(offer, &scales),
+                chosen: closest_position(&scales, scale),
+                automatic: closest_position(&scales, offer.automatic_scale),
+                aspect: offer.width as f32 / offer.height.max(1) as f32,
+                scales,
+                sizes: offer.sizes.clone(),
+                size: offer
+                    .sizes
+                    .iter()
+                    .position(|known| *known == size)
+                    .unwrap_or_default(),
+                show_all,
+            })
+            .row(
+                Row::new(tr!("show-all-resolutions"))
+                    .detail(tr!("scaled-resolution-note"))
+                    .control(
+                        Switch::new(tr!("show-all-resolutions"), show_all).size(ControlSize::Mini),
+                    ),
+            ),
+    )
+    .section(
+        Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
+            display: offer.identity.clone(),
+            choices,
+            chosen,
+        })),
+    )
+    .section(
+        Section::new().row(
+            Row::new(tr!("rotation")).control(RotationChoice {
+                display: offer.identity.clone(),
+                chosen: ROTATIONS
+                    .iter()
+                    .position(|degrees| {
+                        Some(*degrees) == stored.rotation_of(&offer.identity, display)
+                    })
+                    .unwrap_or_default(),
+            }),
+        ),
+    )
+    .section(Section::new().header(MoreSettings))
 }
 
 fn screens(
@@ -198,6 +226,21 @@ fn scale_labels(offer: &Offer, scales: &[f64]) -> Vec<String> {
         .collect()
 }
 
+fn list_labels(offer: &Offer, scales: &[f64]) -> Vec<String> {
+    scales
+        .iter()
+        .map(|&scale| {
+            let width = (f64::from(offer.width) / scale).round() as i64;
+            let height = (f64::from(offer.height) / scale).round() as i64;
+            let size = tr!("display-mode-size", width = width, height = height);
+            match scale == offer.automatic_scale {
+                true => tr!("scale-default", size = size),
+                false => size,
+            }
+        })
+        .collect()
+}
+
 fn hertz(millihertz: u32) -> String {
     format!("{:.2}", f64::from(millihertz) / f64::from(MILLIHERTZ))
         .trim_end_matches('0')
@@ -258,6 +301,7 @@ fn used_as(mut layout: Layout, display: &str, main: bool, source: Option<String>
         layout.main = Some(display.to_owned());
     }
     let Some(source) = source else {
+        layout.mirror.retain(|_, mirrored| mirrored != display);
         return layout;
     };
     let source = match layout.mirror.get(&source) {
@@ -285,6 +329,10 @@ struct UseAs {
 }
 
 impl Component for UseAs {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let others: Vec<String> = self
@@ -357,6 +405,10 @@ struct RotationChoice {
 }
 
 impl Component for RotationChoice {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let selection = use_saved(self.chosen, move |chosen| {
@@ -380,6 +432,10 @@ struct RefreshChoice {
 }
 
 impl Component for RefreshChoice {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let rates: Vec<RefreshRate> = self.choices.iter().map(|(rate, _)| *rate).collect();
@@ -401,6 +457,7 @@ struct Resolution {
     listed: bool,
     display: String,
     labels: Vec<String>,
+    list_labels: Vec<String>,
     captions: Vec<String>,
     scales: Vec<f64>,
     chosen: usize,
@@ -408,46 +465,44 @@ struct Resolution {
     aspect: f32,
     sizes: Vec<(i32, i32)>,
     size: usize,
+    show_all: State<bool>,
 }
 
 impl Component for Resolution {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
     fn render(&self) -> impl IntoElement {
         let current = use_state(|| self.chosen);
-        let all = use_state(|| self.listed);
-        let picker = |cards: bool, shown: Vec<usize>| ScalePicker {
+        let all = *self.show_all.read();
+        let shown = match all {
+            true => (0..self.scales.len()).collect(),
+            false => thumbnail_positions(self.scales.len(), self.automatic),
+        };
+        let picker = ScalePicker {
             display: self.display.clone(),
             scales: self.scales.clone(),
-            labels: self.labels.clone(),
+            labels: match self.listed {
+                true => self.list_labels.clone(),
+                false => self.labels.clone(),
+            },
             captions: self.captions.clone(),
             aspect: self.aspect,
             shown,
-            cards,
+            listed: self.listed,
             current,
-        };
-        let body = match *all.read() {
-            false => {
-                picker(true, thumbnail_positions(self.scales.len(), self.automatic)).into_element()
-            }
-            true => VStack::new()
-                .spacing(SETTINGS.card_gap as f32)
-                .child(picker(false, (0..self.scales.len()).collect()))
-                .child(ModeChoice {
-                    display: self.display.clone(),
-                    sizes: self.sizes.clone(),
-                    chosen: self.size,
-                })
-                .into_element(),
         };
         VStack::new()
             .spacing(SETTINGS.card_gap as f32)
-            .child(body)
-            .child(
-                HStack::new()
-                    .spacing(SETTINGS.card_gap as f32)
-                    .cross_align(Alignment::Center)
-                    .child(Switch::new(tr!("show-all-resolutions"), all).size(ControlSize::Mini))
-                    .child(Text::new(tr!("show-all-resolutions"))),
-            )
+            .padding(SETTINGS.card_gap as f32)
+            .cross_align(Alignment::Center)
+            .child(picker)
+            .maybe_child(all.then(|| ModeChoice {
+                display: self.display.clone(),
+                sizes: self.sizes.clone(),
+                chosen: self.size,
+            }))
     }
 }
 
@@ -459,11 +514,15 @@ struct ScalePicker {
     captions: Vec<String>,
     aspect: f32,
     shown: Vec<usize>,
-    cards: bool,
+    listed: bool,
     current: State<usize>,
 }
 
 impl Component for ScalePicker {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.shown)
+    }
+
     fn render(&self) -> impl IntoElement {
         let current = self.current;
         let shown = self.shown.clone();
@@ -482,8 +541,8 @@ impl Component for ScalePicker {
             );
         });
         let largest = self.scales.first().copied().unwrap_or(1.0);
-        match self.cards {
-            true => self
+        match self.listed {
+            false => self
                 .shown
                 .iter()
                 .fold(
@@ -497,15 +556,46 @@ impl Component for ScalePicker {
                     },
                 )
                 .into_element(),
-            false => self
-                .shown
-                .iter()
-                .fold(
-                    PopUpButton::new(tr!("display-scale"), selection),
-                    |popup, &position| popup.item(self.labels[position].clone()),
-                )
-                .into_element(),
+            true => ResolutionList {
+                labels: self
+                    .shown
+                    .iter()
+                    .map(|&position| self.labels[position].clone())
+                    .collect(),
+                selection,
+            }
+            .into_element(),
         }
+    }
+}
+
+#[derive(PartialEq)]
+struct ResolutionList {
+    labels: Vec<String>,
+    selection: State<usize>,
+}
+
+impl Component for ResolutionList {
+    fn render(&self) -> impl IntoElement {
+        let mut chosen = self.selection;
+        let last = self.labels.len().saturating_sub(1);
+        let rows = use_state(|| vec![last.saturating_sub(*chosen.peek())]);
+        use_side_effect(move || {
+            if let Some(&row) = rows.read().first()
+                && last.saturating_sub(row) != *chosen.peek()
+            {
+                chosen.set(last.saturating_sub(row));
+            }
+        });
+        let height = self.labels.len() as f32 * TABLE.row_height + TABLE.row_inset;
+        rect().width(Size::fill()).height(Size::px(height)).child(
+            List::new(
+                tr!("display-scale"),
+                self.labels.iter().rev().cloned().collect(),
+            )
+            .selection(rows)
+            .scroll_bar(false),
+        )
     }
 }
 
@@ -559,7 +649,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_display_mirrors_the_display_its_source_mirrors_and_never_itself() {
+    fn a_display_mirrors_the_display_its_source_mirrors_never_itself_and_extending_it_ends_its_mirrors()
+     {
         let layout = |main: &str, mirror: &[(&str, &str)]| Layout {
             main: Some(main.to_owned()),
             mirror: mirror
@@ -584,6 +675,10 @@ mod tests {
         assert_eq!(
             used_as(layout("A", &[("B", "A")]), "B", true, None),
             layout("B", &[])
+        );
+        assert_eq!(
+            used_as(layout("A", &[("B", "A")]), "A", false, None),
+            layout("A", &[])
         );
     }
 

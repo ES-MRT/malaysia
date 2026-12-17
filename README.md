@@ -384,7 +384,9 @@ opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
 `energy`, `accessibility`, `appearance`, `displays`, `menubar` or
 `notifications`. The local
 account sits at the top. Each pane starts its service the first time it shows
-and follows its signals.
+and follows its signals. The pane's title bar has the pane's color at rest;
+once the form scrolls under it, or while the window is inactive, it is an even
+blurred band that ends sharp at its bottom, as macOS 27's.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
   imports WireGuard and OpenVPN files through `nmcli`.
@@ -397,17 +399,22 @@ and follows its signals.
   for Color Tint, and Intensity). Vision › Motion holds Reduce motion and
   Prefer non-blinking cursor. Every control applies at once, and the pane
   follows the files when they change.
-- **Appearance,** in macOS 27's order: Light, Dark and Auto, the Liquid Glass
-  slider from clear to tinted, Color with Multicolor first, Color from
-  wallpaper, Text highlight color, the icon and widget style with its tone and
-  color, Tint window background with wallpaper color, Show scroll bars and
-  Click in the scroll bar to. A Malaysia section adds the window controls,
-  Dark Tint and how windows are tinted. Every control applies at once, and
-  the pane follows changes made elsewhere.
-- **Displays:** Resolution lists the scales the display supports as the size
-  it looks like, from Larger Text to More Space, with the automatic one marked
-  Default; Refresh Rate lists Variable when the display has adaptive sync and
-  the rates of its native mode, fastest first.
+- **Appearance,** in macOS 27's order: Light, Dark and Auto and the Liquid
+  Glass slider from clear to tinted; Theme with Color (Multicolor first) and
+  Text highlight color, then Icon & widget style and Folder color; Windows
+  with Sidebar icon size (Small, Medium, Large) and Tint window background
+  with wallpaper color; Show scroll bars and Click in the scroll bar to; and
+  More in Accessibility Settings…, which opens Accessibility. A Malaysia
+  section at the end keeps Color from wallpaper, the icon tone, the window
+  controls, Dark Tint and how windows are tinted. Every control applies at
+  once, and the pane follows changes made elsewhere.
+- **Displays,** laid out as macOS 27's: the displays' thumbnails, where a
+  click picks the display the pane shows, then Use as, Resolution with Show
+  all resolutions, Refresh rate, Rotation, Advanced… and Night Shift….
+  Resolution lists the sizes the display looks like at each scale it
+  supports, the automatic one marked Default; Refresh rate lists Variable
+  when the display has adaptive sync and the rates of its native mode,
+  fastest first.
 - **Menu Bar:** Add Controls…, Clock Options… (day of the week, date, 24-hour
   time, AM/PM) and a row per status item with Show When Active or Always Show.
 - **Notifications:** Show previews, and per app Allow notifications, the
@@ -517,10 +524,13 @@ A monitor is known by its EDID's vendor, name and serial
 port; one without a serial adds its connector (`BOE 0x0a2b @eDP-1`), and one
 without an EDID is its connector (`DP-1`, nested `winit` and `unseen`).
 Settings stores the scale, the mode and the refresh rate under that name.
-Settings › Displays › Resolution is a row of up to five thumbnails from
-Larger Text to More Space with the default among them; Show all resolutions
-lists every scale and the display's modes, and the chosen mode's size sets
-the scales and refresh rates offered. A setup is its
+Settings › Displays › Resolution is a list of the sizes the display looks
+like, largest first, on a display whose automatic scale is 1 or with
+Advanced… › Show resolutions as list, and otherwise a row of up to five
+thumbnails from Larger Text to More Space; both start with up to five
+choices that include the default. Show all resolutions lists every scale and
+the display's modes, and the chosen mode's size sets the scales and refresh
+rates offered. A setup is its
 monitors' names, sorted and joined by `+`; a `[layout."<setup>"]` table in
 `displays.domain` places those monitors and picks the main one, as GNOME's
 `monitors.xml` keeps one configuration per set of monitors. The main display
@@ -549,8 +559,8 @@ display.
 Each display's Rotation pop-up (Standard, 90°, 180° or 270°) stores
 `[rotation]` in `displays.domain` and the compositor turns that display's
 output at once, its places, layers and windows following. Night Shift… opens
-a sheet with a Custom schedule (from and to, in half hours), Turn on until
-tomorrow, which holds until the schedule's next end, and Colour temperature,
+a sheet with macOS's note, a Schedule that is Off or Custom (from and to, in
+half hours, shown while Custom), Turn on until tomorrow, which holds until the schedule's next end, and Colour temperature,
 from Less Warm (6000 K) to More Warm (2700 K); it is stored in
 `[night-shift]` and the compositor multiplies that tint into the display
 filter, checking the clock once a minute. Advanced… holds Show resolutions as
@@ -564,7 +574,8 @@ the source into its panel, draws the source's menu bar, Dock, wallpaper and
 windows, and is skipped when the pointer or a new window looks for a display,
 so it never holds a window of its own: the windows it had move to its source.
 Mirroring a display that is itself a mirror mirrors that one's source, and
-mirroring the main display makes its source the main one. Mirrors are left
+mirroring the main display makes its source the main one; making a source
+an extended display ends the mirrors of it. Mirrors are left
 out of the strip, the Arrange sheet and Shift+Super+3.
 
 Closing the lid works as macOS's closed-display mode. On power and with an

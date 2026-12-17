@@ -17,7 +17,10 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Monotonic, Physical, Size, Time, Transform};
 use smithay::wayland::presentation::Refresh;
 
-use crate::displays::publish;
+use malaysia_config::Offer;
+
+use crate::backend::scale::supported_scales;
+use crate::displays::{identity, publish};
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, State};
@@ -88,6 +91,29 @@ fn unseen(renderer: &mut GlesRenderer, display_handle: &DisplayHandle) -> Option
     })
 }
 
+fn publish_offers(outputs: &[Output]) {
+    let offers = outputs
+        .iter()
+        .filter_map(|output| {
+            let mode = output.current_mode()?;
+            let offer = Offer {
+                rates: vec![u32::try_from(mode.refresh).unwrap_or_default()],
+                width: mode.size.w,
+                height: mode.size.h,
+                scales: supported_scales(mode.size),
+                automatic_scale: 1.0,
+                sizes: vec![(mode.size.w, mode.size.h)],
+                identity: identity(output),
+                ..Offer::default()
+            };
+            Some((output.name(), offer))
+        })
+        .collect();
+    if let Err(error) = malaysia_config::publish_offers(&offers) {
+        tracing::warn!(%error, "nested displays not offered");
+    }
+}
+
 impl Winit {
     pub fn init(
         display_handle: &DisplayHandle,
@@ -127,9 +153,10 @@ impl Winit {
                 _ => {}
             }
         })?;
-        let outputs = iter::once(output.clone())
+        let outputs: Vec<Output> = iter::once(output.clone())
             .chain(unseen.as_ref().map(|unseen| unseen.output.clone()))
             .collect();
+        publish_offers(&outputs);
         Ok((
             Winit {
                 unseen,

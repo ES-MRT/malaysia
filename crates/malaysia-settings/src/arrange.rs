@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use bk::choices::ChoiceCards;
 use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
@@ -114,34 +115,72 @@ pub fn main_at_origin(screens: &[Screen]) -> BTreeMap<String, Place> {
 #[derive(PartialEq)]
 pub struct DisplayStrip {
     pub screens: Vec<Screen>,
+    pub chosen: String,
+    pub selected: State<Option<String>>,
 }
 
 impl Component for DisplayStrip {
+    fn render_key(&self) -> DiffKey {
+        let identities: Vec<&str> = self
+            .screens
+            .iter()
+            .map(|screen| screen.identity.as_str())
+            .collect();
+        DiffKey::from(&(identities, &self.chosen))
+    }
+
     fn render(&self) -> impl IntoElement {
         let screens = use_state(|| self.screens.clone());
         let mut arranging = use_state(|| false);
         let shown = screens.read().clone();
+        let chosen = shown
+            .iter()
+            .position(|screen| screen.identity == self.chosen)
+            .unwrap_or(usize::MAX);
+        let choice = use_state(|| chosen);
+        let identities: Vec<String> = shown.iter().map(|screen| screen.identity.clone()).collect();
+        let mut selected = self.selected;
+        use_side_effect(move || {
+            if let Some(identity) = identities.get(*choice.read())
+                && selected.peek().as_ref() != Some(identity)
+            {
+                selected.set(Some(identity.clone()));
+            }
+        });
         let tallest = shown.iter().map(|screen| screen.size.1).max().unwrap_or(1);
-        let thumbnails = shown.iter().fold(
-            HStack::new().spacing(GAP).cross_align(Alignment::End),
-            |strip, screen| {
-                let height = THUMBNAIL_HEIGHT * screen.size.1 as f32 / tallest as f32;
-                let width =
-                    (height * screen.size.0 as f32 / screen.size.1 as f32).min(THUMBNAIL_WIDTH);
-                strip.child(
-                    VStack::new()
+        let thumbnails = shown.iter().map(|screen| {
+            let height = THUMBNAIL_HEIGHT * screen.size.1 as f32 / tallest as f32;
+            let width = (height * screen.size.0 as f32 / screen.size.1 as f32).min(THUMBNAIL_WIDTH);
+            (screen.name.clone(), thumbnail(width, height, screen.main))
+        });
+        let strip = match shown.len() > 1 {
+            true => thumbnails
+                .fold(
+                    ChoiceCards::new(tr!("displays"), choice).style(|style| ChoiceCardsStyle {
+                        card_size: (THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT),
+                        ..style
+                    }),
+                    |cards, (name, thumbnail)| cards.option(name, rect().center().child(thumbnail)),
+                )
+                .into_element(),
+            false => thumbnails
+                .fold(VStack::new(), |strip, (name, thumbnail)| {
+                    strip
                         .spacing(SETTINGS.card_caption_gap as f32)
                         .cross_align(Alignment::Center)
-                        .child(thumbnail(width, height, screen.main))
-                        .child(Text::new(screen.name.clone()).font(SETTINGS.card_caption_font)),
-                )
-            },
-        );
+                        .child(thumbnail)
+                        .child(Text::new(name).font(Font {
+                            weight: SETTINGS.card_caption_selected_weight as u16,
+                            ..SETTINGS.card_caption_font
+                        }))
+                })
+                .into_element(),
+        };
         VStack::new()
             .spacing(GAP)
             .cross_align(Alignment::Center)
             .width(Size::fill())
-            .child(thumbnails)
+            .child(strip)
             .maybe_child(
                 (shown.len() > 1)
                     .then(|| Button::new(tr!("arrange")).on_press(move |_| arranging.set(true))),
