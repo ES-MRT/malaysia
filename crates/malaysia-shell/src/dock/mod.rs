@@ -24,7 +24,6 @@ use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
 use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
 use bk::trash::{has_items, trash_directory};
-use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctappearance::xdg;
 use ctdesign::{
     BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP,
@@ -33,6 +32,7 @@ use ctdesign::{
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use futures_util::StreamExt;
 use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 use torin::prelude::{Alignment, Area, Direction, Gaps, Position, Size};
@@ -311,13 +311,7 @@ struct Dock {
 impl App for Dock {
     fn render(&self) -> impl IntoElement {
         let mut settings = use_state(Settings::load);
-        use_hook(|| {
-            spawn(async move {
-                if let Err(error) = follow_settings(settings).await {
-                    eprintln!("the Dock's settings are not followed: {error}");
-                }
-            })
-        });
+        use_hook(|| spawn(follow_settings(settings)));
         let badges = use_state(Badges::new);
         use_hook(|| {
             spawn(async move {
@@ -1164,18 +1158,10 @@ impl App for DockLabel {
     }
 }
 
-async fn follow_settings(mut settings: State<Settings>) -> io::Result<()> {
-    let mut watch = AppearanceWatch::new()?;
-    let changes = Async::new(watch.as_fd().try_clone_to_owned()?)?;
-    loop {
-        changes.readable().await?;
-        let events = watch.drain()?;
-        if events
-            .iter()
-            .any(|event| matches!(event, AppearanceEvent::Defaults(_)))
-        {
-            settings.set_if_modified(Settings::load());
-        }
+async fn follow_settings(mut settings: State<Settings>) {
+    let mut changes = crate::domain_changes("dock");
+    while changes.next().await.is_some() {
+        settings.set_if_modified(Settings::load());
     }
 }
 
@@ -1524,15 +1510,13 @@ async fn follow_folder(folder: &Path, changed: impl Fn()) -> io::Result<()> {
     }
 }
 
-async fn follow_trash(trash: PathBuf, mut full: State<bool>) -> io::Result<()> {
-    let mut watch = AppearanceWatch::new()?;
-    watch.watch_app_folder(&trash)?;
-    let changes = Async::new(watch.as_fd().try_clone_to_owned()?)?;
-    loop {
-        changes.readable().await?;
-        watch.drain()?;
+async fn follow_trash(trash: PathBuf, full: State<bool>) -> io::Result<()> {
+    ctappearance::create_private_dir(&trash)?;
+    follow_folder(&trash.clone(), move || {
+        let mut full = full;
         full.set_if_modified(has_items(&trash));
-    }
+    })
+    .await
 }
 
 #[cfg(test)]

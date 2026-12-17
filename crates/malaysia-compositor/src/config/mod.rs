@@ -1,10 +1,10 @@
-use std::os::fd::AsFd;
 use std::sync::atomic::Ordering;
 
-use malaysia_config::{Accessibility, Change, Displays, Keyboard, Watch};
+use malaysia_config::{Accessibility, Change, Displays, Keyboard};
 use smithay::desktop::{Space, layer_map_for_output};
 use smithay::output::{Output, Scale};
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
+use smithay::reexports::calloop::LoopHandle;
+use smithay::reexports::calloop::channel::Event;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::Transform;
 use smithay::wayland::compositor::SurfaceData;
@@ -16,45 +16,33 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::{Backend, State};
 
 pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std::error::Error>> {
-    let mut watch = Watch::new()?;
-    let fd = watch.as_fd().try_clone_to_owned()?;
-    loop_handle.insert_source(
-        Generic::new(fd, Interest::READ, Mode::Level),
-        move |_, _, state| match watch.drain() {
-            Ok(events) => {
-                if events.iter().any(Change::restyles) {
-                    state.restyle(events.contains(&Change::Wallpaper));
-                }
-                if events
-                    .iter()
-                    .any(|event| matches!(event, Change::Defaults(_) | Change::Appearance))
-                {
-                    state.apply_accessibility();
-                }
-                if events
-                    .iter()
-                    .any(|event| matches!(event, Change::Defaults(_)))
-                {
-                    state.set_key_repeat();
-                    state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
-                    state.idle.settings = malaysia_config::LockScreen::load();
-                    state.watch_idle();
-                    state.apply_refresh();
-                    state.apply_rotation();
-                    state.apply_scale();
-                    state.arrange_outputs();
-                    if let Backend::Drm(drm) = &mut state.backend {
-                        drm.apply_trackpad();
-                    }
-                }
-                Ok(PostAction::Continue)
+    let mut dominant = ctappearance::preferences::appearance().dominant;
+    loop_handle.insert_source(malaysia_config::changes(), move |event, _, state| {
+        let Event::Msg(change) = event else {
+            return;
+        };
+        match change {
+            Change::Appearance(appearance) => {
+                let wallpaper_replaced = appearance.dominant != dominant;
+                dominant = appearance.dominant;
+                state.restyle(wallpaper_replaced);
             }
-            Err(error) => {
-                tracing::warn!(%error, "the settings are no longer followed");
-                Ok(PostAction::Remove)
+            Change::Keys { .. } => {
+                state.set_key_repeat();
+                state.minimize_effect = malaysia_config::Dock::load().minimize_effect;
+                state.idle.settings = malaysia_config::LockScreen::load();
+                state.watch_idle();
+                state.apply_refresh();
+                state.apply_rotation();
+                state.apply_scale();
+                state.arrange_outputs();
+                if let Backend::Drm(drm) = &mut state.backend {
+                    drm.apply_trackpad();
+                }
             }
-        },
-    )?;
+        }
+        state.apply_accessibility();
+    })?;
     Ok(())
 }
 

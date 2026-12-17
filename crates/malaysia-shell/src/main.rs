@@ -19,6 +19,20 @@ mod widgets;
 
 use std::error::Error;
 
+use futures_channel::mpsc::{UnboundedReceiver, unbounded};
+use malaysia_config::Change;
+
+fn domain_changes(domain: &'static str) -> UnboundedReceiver<()> {
+    let (changed, changes) = unbounded();
+    malaysia_config::subscribe(move |change| {
+        if matches!(change, Change::Keys { domain: changed_domain, .. } if changed_domain == domain)
+        {
+            let _ = changed.unbounded_send(());
+        }
+    });
+    changes
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {

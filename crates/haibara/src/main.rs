@@ -3,12 +3,10 @@ mod rules;
 mod service;
 mod system;
 
-use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use malaysia_config::{Change, Haibara, Watch};
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use malaysia_config::{Change, Haibara};
 use nix::sys::signal::{SigSet, Signal, kill};
 use nix::unistd::Pid;
 
@@ -46,7 +44,11 @@ fn main() {
         let _ = kill(Pid::this(), Signal::SIGTERM);
     });
     let settings = Arc::clone(&index);
-    std::thread::spawn(move || watch_settings(&settings));
+    malaysia_config::subscribe(move |change| {
+        if matches!(change, Change::Keys { domain, .. } if domain == "haibara") {
+            settings.configure(Haibara::load());
+        }
+    });
     std::thread::spawn(move || service::run(connection, received));
     let _ = stopping.wait();
     index.flush();
@@ -62,24 +64,6 @@ fn migrate() {
     for (old, new) in moves.into_iter().flatten() {
         if old.exists() && !new.exists() {
             let _ = std::fs::rename(old, new);
-        }
-    }
-}
-
-fn watch_settings(index: &Index) {
-    let Ok(mut watch) = Watch::new() else { return };
-    let search = Change::Defaults(Some("haibara.domain".into()));
-    loop {
-        let mut fds = [PollFd::new(watch.as_fd(), PollFlags::POLLIN)];
-        if poll(&mut fds, PollTimeout::NONE).is_err_and(|error| error != nix::errno::Errno::EINTR) {
-            return;
-        }
-        let Ok(changes) = watch.drain() else { return };
-        if changes
-            .iter()
-            .any(|change| *change == search || *change == Change::Defaults(None))
-        {
-            index.configure(Haibara::load());
         }
     }
 }

@@ -42,9 +42,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
-7. Preferences: one writer, `malaysia-prefs`, with the Settings portal and
-   the resolved appearance; next every Malaysia process reads and writes
-   through BarrierKit's client and stops watching the `.domain` files.
+7. Preferences: `malaysia-prefs` is the one writer and every Malaysia
+   process goes through BarrierKit's client. Next: keys inside nested tables
+   (`displays`, `notifications`) written one by one instead of the whole
+   table, and the Settings sidebar flash on an icon style or wallpaper change
+   checked on a real GPU (it does not show nested on llvmpipe, before or
+   after).
 
 ## Known gaps
 

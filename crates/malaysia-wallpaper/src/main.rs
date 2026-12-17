@@ -15,14 +15,14 @@ use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
 use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
-use malaysia_config::{Change, WallpaperScale, Watch, pick};
+use malaysia_config::{Change, WallpaperScale, pick};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
 use sctk::reexports::calloop::channel::{self, Event};
 use sctk::reexports::calloop::generic::Generic;
 use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
-use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
+use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode};
 use sctk::reexports::calloop_wayland_source::WaylandSource;
 use sctk::reexports::client::globals::registry_queue_init;
 use sctk::reexports::client::protocol::wl_output::{Transform, WlOutput};
@@ -44,7 +44,7 @@ use crate::gpu::{Gpu, Picture, video_rgba};
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
-const SELECTION_FILE: &str = "wallpaper.domain";
+const SELECTION_DOMAIN: &str = "wallpaper";
 const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 
@@ -705,13 +705,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .then(|| portal::serve(requests))
         .transpose()
         .inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
-    let scheme_qh = qh.clone();
-    if let Err(error) = portal::follow_appearance(
-        &event_loop.handle(),
-        move |app: &mut App, scheme_changed| app.restyle(scheme_changed, &scheme_qh),
-    ) {
-        tracing::warn!(%error, "the appearance is not followed");
-    }
     let portal_qh = qh.clone();
     event_loop
         .handle()
@@ -728,7 +721,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         })
         .map_err(|error| error.error)?;
-    follow_selection(&event_loop.handle(), qh.clone())?;
+    follow_preferences(&event_loop.handle(), qh.clone())?;
     let shuffle_qh = qh.clone();
     event_loop
         .handle()
@@ -750,31 +743,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn follow_selection(
+fn follow_preferences(
     event_loop: &LoopHandle<'static, App>,
     qh: QueueHandle<App>,
 ) -> Result<(), Box<dyn Error>> {
-    let mut watch = Watch::new()?;
-    let fd = watch.as_fd().try_clone_to_owned()?;
+    let mut dark = malaysia_config::appearance().scheme.is_dark();
     event_loop.insert_source(
-        Generic::new(fd, Interest::READ, Mode::Level),
-        move |_, _, app: &mut App| {
-            let Ok(changes) = watch.drain() else {
-                tracing::warn!("the wallpaper no longer follows Settings");
-                return Ok(PostAction::Remove);
-            };
-            let selection_changed = changes.iter().any(|change| match change {
-                Change::Defaults(None) => true,
-                Change::Defaults(Some(name)) => name == SELECTION_FILE,
-                _ => false,
-            });
-            if selection_changed {
+        malaysia_config::changes(),
+        move |event, _, app: &mut App| match event {
+            Event::Msg(Change::Keys { domain, .. }) if domain == SELECTION_DOMAIN => {
                 app.select(&qh);
                 if app.own_desktop.is_none() {
                     make_thumbnails(malaysia_config::Wallpaper::load().gallery());
                 }
             }
-            Ok(PostAction::Continue)
+            Event::Msg(Change::Appearance(appearance)) => {
+                let now_dark = appearance.config.color_scheme.is_dark();
+                app.restyle(now_dark != dark, &qh);
+                dark = now_dark;
+            }
+            _ => {}
         },
     )?;
     Ok(())

@@ -908,17 +908,24 @@ files](#configuration-files), as `cfprefsd` is on macOS. It owns
 `/org/malaysia/Preferences1`:
 
 - `Read(domain) → s`: the domain's TOML text; `Domains() → as`.
-- `Write(domain, key, value)`: `key` is a TOML key, dotted for a nested
-  table (`'"night-shift".schedule'`), and `value` a TOML value literal.
+- `Write(domain, key, value)`: `key` is a top-level key and `value` a TOML
+  value literal; a nested table is written whole, as an inline table.
   `Delete(domain, key)` removes it. Writes are serialized and atomic
-  (a temporary file, `fsync`, `rename`).
+  (a lock, a temporary file, `fsync`, `rename`).
 - `Changed(domain, keys)`: the top-level keys whose values changed, after a
   write or a hand edit, which it reads from inotify on the folder.
-- The `Appearance` property (`a{sv}`, with `PropertiesChanged`): `scheme`
-  (`light`, `dark`, `dark_tint`, after the automatic schedule), `dark`,
-  `accent` and `dominant` (`#rrggbb`), `automatic_accent`,
-  `reduce_transparency`, `increase_contrast`, `reduce_motion` and
-  `tint_neutral`, evaluated once with `ctappearance`'s rules.
+- The `Appearance` property (`a{sv}`, with `PropertiesChanged`): `dark`,
+  `accent` (`#rrggbb`), `tint_neutral`, `reduce_transparency`,
+  `increase_contrast`, `reduce_motion`, `domain` (the text of
+  `appearance.domain`), and `dominant` and `bar_luma` from the wallpaper,
+  evaluated once with `ctappearance`'s rules; it changes when the automatic
+  scheme's hour turns.
+
+Every Malaysia process reads, writes and follows the preferences through
+`ctappearance::preferences`, BarrierKit's client, and none watches the
+folder itself. Where `org.malaysia.Preferences1` cannot be activated (another
+desktop, macOS, tests), the client reads and writes the files itself, with a
+lock and its own inotify, through the same calls.
 
 The command line follows `defaults`:
 

@@ -18,7 +18,7 @@ pub use accessibility::{
 };
 pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use control_center::{ControlCenter, Module, ModuleSize};
-pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watch};
+pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
     Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, local_minute,
@@ -46,7 +46,8 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 
-use ctappearance::{config_dir, replace_file};
+use ctappearance::config_dir;
+use ctappearance::preferences::{self, read as table};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
@@ -68,15 +69,25 @@ fn store_at(domain: &str, path_in_table: &[&str], value: toml::Value) -> io::Res
     edit(domain, |table| set(table, path_in_table, value))
 }
 
+pub fn changes() -> calloop::channel::Channel<Change> {
+    let (sender, changes) = calloop::channel::channel();
+    subscribe(move |change| {
+        let _ = sender.send(change.clone());
+    });
+    changes
+}
+
 fn edit(domain: &str, change: impl FnOnce(&mut toml::Table)) -> io::Result<()> {
-    let path = domain_path(domain);
-    let mut table: toml::Table = match std::fs::read_to_string(&path) {
-        Ok(text) => text.parse().map_err(io::Error::other)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
-        Err(error) => return Err(error),
-    };
-    change(&mut table);
-    replace_file(&path, table.to_string().as_bytes(), 0o644)
+    let before = table(domain);
+    let mut after = before.clone();
+    change(&mut after);
+    for key in preferences::changed_keys(&before, &after) {
+        match after.get(&key) {
+            Some(value) => preferences::write(domain, &key, value.clone())?,
+            None => preferences::delete(domain, &key)?,
+        }
+    }
+    Ok(())
 }
 
 fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
@@ -101,23 +112,6 @@ fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
 
 fn load<T: Default + DeserializeOwned>(domain: &str) -> T {
     tolerant(table(domain))
-}
-
-fn table(domain: &str) -> toml::Table {
-    let path = domain_path(domain);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) => {
-            if error.kind() != io::ErrorKind::NotFound {
-                tracing::warn!(path = %path.display(), %error, "settings not read; using the defaults");
-            }
-            return toml::Table::new();
-        }
-    };
-    text.parse().unwrap_or_else(|error| {
-        tracing::warn!(path = %path.display(), %error, "invalid settings; using the defaults");
-        toml::Table::new()
-    })
 }
 
 fn tolerant<T: Default + DeserializeOwned>(table: toml::Table) -> T {

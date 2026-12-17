@@ -1,9 +1,10 @@
-use ctappearance::{Resolved, load_appearance, load_dominant, resolve};
+use ctappearance::preferences;
+use ctappearance::{Resolved, load_appearance};
 
 const DOMAIN: &str = "appearance";
 
 pub fn appearance() -> Resolved {
-    resolve(&load_appearance(), load_dominant(), false)
+    preferences::appearance().resolved(false)
 }
 
 pub fn store_scheme(automatic: bool, dark: bool) -> std::io::Result<()> {

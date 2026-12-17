@@ -28,14 +28,12 @@ mod window;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::os::fd::AsFd;
 use std::rc::Rc;
 
 use bk::menu::measure_text_weight;
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
-use ctappearance::watch::{AppearanceEvent, AppearanceWatch};
 use ctdesign::{
     BODY, HEADLINE, MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_HEIGHT, MENUBAR_INSET_X,
     MENUBAR_ITEM_PADDING_X, MENUBAR_TITLE_OPEN_OVER_DARK, Rgba,
@@ -369,26 +367,16 @@ fn use_menu_bar() -> State<MenuBar> {
     let menu_bar = use_state(MenuBar::load);
     use_hook(|| {
         spawn(async move {
-            if let Err(error) = follow_menu_bar(menu_bar).await {
-                eprintln!("the menu bar stopped following its settings: {error}");
-            }
+            follow_menu_bar(menu_bar).await;
         })
     });
     menu_bar
 }
 
-async fn follow_menu_bar(mut menu_bar: State<MenuBar>) -> std::io::Result<()> {
-    let mut watch = AppearanceWatch::new()?;
-    let changes = async_io::Async::new(watch.as_fd().try_clone_to_owned()?)?;
-    loop {
-        changes.readable().await?;
-        let events = watch.drain()?;
-        if events
-            .iter()
-            .any(|event| matches!(event, AppearanceEvent::Defaults(_)))
-        {
-            menu_bar.set_if_modified(MenuBar::load());
-        }
+async fn follow_menu_bar(mut menu_bar: State<MenuBar>) {
+    let mut changes = crate::domain_changes("menubar");
+    while changes.next().await.is_some() {
+        menu_bar.set_if_modified(MenuBar::load());
     }
 }
 

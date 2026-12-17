@@ -7,7 +7,6 @@ mod grid;
 mod tiles;
 
 use std::cell::RefCell;
-use std::os::fd::AsFd;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
@@ -37,8 +36,9 @@ use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_util::StreamExt;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
-use malaysia_config::{Change, ControlCenter as ControlCenterLayout, ModuleSize, Watch};
+use malaysia_config::{ControlCenter as ControlCenterLayout, ModuleSize};
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
@@ -338,26 +338,16 @@ pub(super) fn use_layout() -> State<ControlCenterLayout> {
     let layout = use_state(ControlCenterLayout::load);
     use_hook(|| {
         spawn(async move {
-            if let Err(error) = follow_layout(layout).await {
-                eprintln!("Control Center stopped following its layout: {error}");
-            }
+            follow_layout(layout).await;
         })
     });
     layout
 }
 
-async fn follow_layout(mut layout: State<ControlCenterLayout>) -> std::io::Result<()> {
-    let mut watch = Watch::new()?;
-    let changes = async_io::Async::new(watch.as_fd().try_clone_to_owned()?)?;
-    loop {
-        changes.readable().await?;
-        if watch
-            .drain()?
-            .iter()
-            .any(|event| matches!(event, Change::Defaults(_)))
-        {
-            layout.set_if_modified(ControlCenterLayout::load());
-        }
+async fn follow_layout(mut layout: State<ControlCenterLayout>) {
+    let mut changes = crate::domain_changes("control-center");
+    while changes.next().await.is_some() {
+        layout.set_if_modified(ControlCenterLayout::load());
     }
 }
 
