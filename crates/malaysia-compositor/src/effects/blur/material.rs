@@ -536,6 +536,15 @@ fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
 }
 
 impl Material {
+    pub fn accented(self, appearance: &ctappearance::Resolved) -> Self {
+        Material {
+            veil: appearance.accent_sidebar(self.veil),
+            solid: appearance.accent_sidebar(self.solid),
+            reduced: appearance.accent_sidebar(self.reduced),
+            ..self
+        }
+    }
+
     pub fn tinted(self, kind: Kind, share: f32) -> Self {
         if !matches!(
             kind,
