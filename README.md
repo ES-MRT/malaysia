@@ -381,8 +381,8 @@ input turns it back on, and an app's idle inhibitor holds both off.
 `malaysia-settings` is Settings (`org.malaysia.Settings.desktop`, named System
 Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<pane>`
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
-`energy`, `accessibility`, `appearance`, `displays`, `menubar` or
-`notifications`. The local
+`energy`, `accessibility`, `appearance`, `wallpaper`, `displays`, `menubar`
+or `notifications`. The local
 account sits at the top. Each pane starts its service the first time it shows
 and follows its signals. The pane's title bar has the pane's color at rest;
 once the form scrolls under it, or while the window is inactive, it is an even
@@ -408,6 +408,13 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   section at the end keeps Color from wallpaper, the icon tone, the window
   controls, Dark Tint and how windows are tinted. Every control applies at
   once, and the pane follows changes made elsewhere.
+- **Wallpaper,** laid out as macOS 27's: the chosen wallpaper's picture and
+  name, with Automatic, Light (Still) and Dark (Still) for one with light and
+  dark pictures, then rows of 112 × 70 tiles: Dynamic Wallpapers, Your
+  Photos (led by Add Photo…, through the FileChooser portal), Pictures and
+  Videos, each with Show All when it has more than fits. A click shows the
+  wallpaper at once; a dynamic tile has a half-circle badge and a video a
+  play badge.
 - **Displays,** laid out as macOS 27's: a monitor for each display with a
   live miniature of its wallpaper and its name in bold, where a click picks
   the display the pane shows, then Use as, Resolution with Show

@@ -13,7 +13,7 @@ use ctappearance::{
 use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, Rgba, SETTINGS};
 use malaysia_config::StoredValue;
 
-use crate::controls::GRAY;
+use crate::controls::{GRAY, use_synced};
 use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";
@@ -63,23 +63,6 @@ fn saved(key: &str, stored: std::io::Result<()>) {
 
 fn save(key: &'static str, value: impl Into<StoredValue>) {
     saved(key, malaysia_config::store(DOMAIN, key, value));
-}
-
-fn use_synced<T: PartialEq + Clone + 'static>(current: T, store: impl Fn(T) + 'static) -> State<T> {
-    let mut shown = use_state(|| current.clone());
-    let mut last = use_state(|| current.clone());
-    if *last.peek() != current {
-        last.set(current.clone());
-        shown.set(current);
-    }
-    use_side_effect(move || {
-        let wanted = shown.read().clone();
-        if wanted != *last.peek() {
-            last.set(wanted.clone());
-            store(wanted);
-        }
-    });
-    shown
 }
 
 fn position<T: PartialEq>(table: &[(T, &str)], value: T) -> usize {

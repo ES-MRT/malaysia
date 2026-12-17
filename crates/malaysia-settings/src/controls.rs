@@ -173,3 +173,23 @@ pub fn done_sheet(form: Form, mut open: State<bool>) -> Element {
         .child(Button::new(tr!("done")).on_press(move |_| open.set(false)));
     embedded(form.section(Section::new().header(done))).into_element()
 }
+
+pub fn use_synced<T: PartialEq + Clone + 'static>(
+    current: T,
+    store: impl Fn(T) + 'static,
+) -> State<T> {
+    let mut shown = use_state(|| current.clone());
+    let mut last = use_state(|| current.clone());
+    if *last.peek() != current {
+        last.set(current.clone());
+        shown.set(current);
+    }
+    use_side_effect(move || {
+        let wanted = shown.read().clone();
+        if wanted != *last.peek() {
+            last.set(wanted.clone());
+            store(wanted);
+        }
+    });
+    shown
+}

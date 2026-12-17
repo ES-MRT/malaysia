@@ -7,15 +7,24 @@ use ctappearance::xdg;
 use serde::Deserialize;
 
 const DOMAIN: &str = "wallpaper";
-const EXTENSIONS: [&str; 9] = [
-    "heic", "heif", "png", "jpg", "jpeg", "mp4", "mov", "mkv", "webm",
-];
+const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
+const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
 
-#[derive(Debug, Default, Deserialize, PartialEq)]
+#[derive(Debug, Default, Clone, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Wallpaper {
     pub picture: Option<PathBuf>,
+    pub appearance: WallpaperAppearance,
     pub photos: Vec<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum WallpaperAppearance {
+    #[default]
+    Automatic,
+    Light,
+    Dark,
 }
 
 impl Wallpaper {
@@ -25,6 +34,32 @@ impl Wallpaper {
 
     pub fn store_picture(picture: &Path) -> io::Result<()> {
         crate::store(DOMAIN, "picture", picture.to_string_lossy().into_owned())
+    }
+
+    pub fn store_appearance(appearance: &str) -> io::Result<()> {
+        crate::store(DOMAIN, "appearance", appearance)
+    }
+
+    pub fn add_photos(photos: &[PathBuf]) -> io::Result<()> {
+        let mut stored = Wallpaper::load().photos;
+        for photo in photos.iter().filter(|photo| is_wallpaper(photo)) {
+            if !stored.contains(photo) {
+                stored.push(photo.clone());
+            }
+        }
+        let paths: Vec<String> = stored
+            .iter()
+            .map(|photo| photo.to_string_lossy().into_owned())
+            .collect();
+        crate::store(DOMAIN, "photos", paths)
+    }
+
+    pub fn dark(&self, scheme_dark: bool) -> bool {
+        match self.appearance {
+            WallpaperAppearance::Automatic => scheme_dark,
+            WallpaperAppearance::Light => false,
+            WallpaperAppearance::Dark => true,
+        }
     }
 
     pub fn gallery(&self) -> Vec<PathBuf> {
@@ -46,7 +81,7 @@ fn wallpapers_in(folder: &Path) -> Vec<PathBuf> {
     wallpapers
 }
 
-fn system_wallpapers() -> Vec<PathBuf> {
+pub fn system_wallpapers() -> Vec<PathBuf> {
     xdg::data_dirs()
         .iter()
         .flat_map(|dir| wallpapers_in(&dir.join("wallpapers")))
@@ -54,8 +89,16 @@ fn system_wallpapers() -> Vec<PathBuf> {
 }
 
 fn is_wallpaper(path: &Path) -> bool {
+    has_extension(path, &PICTURES) || is_video(path)
+}
+
+pub fn is_video(path: &Path) -> bool {
+    has_extension(path, &VIDEOS)
+}
+
+fn has_extension(path: &Path, known: &[&str]) -> bool {
     path.extension().is_some_and(|extension| {
-        EXTENSIONS
+        known
             .iter()
             .any(|known| extension.eq_ignore_ascii_case(known))
     })
@@ -70,11 +113,15 @@ pub fn thumbnail_path(file: &Path, dark: bool) -> Option<PathBuf> {
     let mut hasher = DefaultHasher::new();
     (file, modified).hash(&mut hasher);
     let look = if dark { "-dark" } else { "" };
-    Some(
-        xdg::cache_home()?
-            .join("malaysia/wallpaper-thumbnails")
-            .join(format!("{:016x}{look}.png", hasher.finish())),
-    )
+    Some(thumbnails_dir()?.join(format!("{:016x}{look}.png", hasher.finish())))
+}
+
+pub fn thumbnails_made_path() -> Option<PathBuf> {
+    Some(thumbnails_dir()?.join("made.domain"))
+}
+
+fn thumbnails_dir() -> Option<PathBuf> {
+    Some(xdg::cache_home()?.join("malaysia/wallpaper-thumbnails"))
 }
 
 #[cfg(test)]

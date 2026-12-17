@@ -490,6 +490,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   windows), and the Dock has no glass plates under its icons. A Bottom
   surface's materials were seen only with a test BarrierKit desktop, not with
   Fushi's.
+- Settings › Wallpaper has no Show on all Spaces switch: every Desktop shows
+  the one wallpaper, and one per Desktop needs the compositor to tell the
+  daemon which Desktop each display shows. It has no Screen Saver… or Clock
+  appearance… buttons, since Malaysia has neither. Add Photo… was not tried
+  in the box, which has no FileChooser portal; the photos row was checked
+  by writing `photos` by hand. Its tiles are 112 × 70, the thumbnails'
+  16:10, not macOS's 108 × 70.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

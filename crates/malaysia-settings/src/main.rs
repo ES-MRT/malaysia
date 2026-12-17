@@ -10,6 +10,7 @@ mod menu_bar;
 mod network;
 mod night_shift;
 mod notifications;
+mod wallpaper;
 mod wifi;
 mod localize {
     bk::localize!();
@@ -83,6 +84,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(accessibility::pane())
         .pane(appearance::pane())
         .pane(menu_bar::pane(battery))
+        .pane(wallpaper::pane())
         .pane(displays::pane());
     let attention = PaneGroup::new(None).pane(notifications::pane());
     SettingsWindow::new()

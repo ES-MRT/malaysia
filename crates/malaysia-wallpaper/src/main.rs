@@ -40,6 +40,7 @@ use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const MINIATURE_WIDTH: u32 = 320;
+const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_FILE: &str = "wallpaper.domain";
 
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -113,6 +114,7 @@ struct App {
     motion_reduced: bool,
     fallback: Option<PathBuf>,
     shown: Option<PathBuf>,
+    shown_dark: bool,
     dynamic: bool,
     wallpapers: Vec<Wallpaper>,
 }
@@ -158,12 +160,13 @@ impl App {
         }
     }
 
-    fn show(&mut self, path: &Path, qh: &QueueHandle<App>) -> bool {
-        let opened = open(path, |picture| self.gpu.set_picture(picture));
+    fn show(&mut self, path: &Path, dark: bool, qh: &QueueHandle<App>) -> bool {
+        let opened = open(path, dark, |picture| self.gpu.set_picture(picture));
         match opened {
             Ok(((), video, dynamic)) => {
                 self.video = video;
                 self.shown = Some(path.to_owned());
+                self.shown_dark = dark;
                 self.dynamic = dynamic;
                 for wallpaper in &mut self.wallpapers {
                     wallpaper.buffer = (0, 0);
@@ -186,20 +189,18 @@ impl App {
                 false => video.clock.resume(),
             }
         }
-        if let Some(path) = self
-            .shown
-            .clone()
-            .filter(|_| self.dynamic && scheme_changed)
-        {
-            self.show(&path, qh);
+        if scheme_changed {
+            self.select(qh);
         }
     }
 
     fn select(&mut self, qh: &QueueHandle<App>) {
-        if let Some(path) =
-            chosen(self.fallback.as_deref()).filter(|path| self.shown.as_ref() != Some(path))
-        {
-            self.show(&path, qh);
+        let (path, dark) = chosen(self.fallback.as_deref());
+        let Some(path) = path else {
+            return;
+        };
+        if self.shown.as_ref() != Some(&path) || (self.dynamic && self.shown_dark != dark) {
+            self.show(&path, dark, qh);
         }
     }
 
@@ -256,11 +257,14 @@ fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
         .collect()
 }
 
-fn chosen(fallback: Option<&Path>) -> Option<PathBuf> {
-    malaysia_config::Wallpaper::load()
+fn chosen(fallback: Option<&Path>) -> (Option<PathBuf>, bool) {
+    let selection = malaysia_config::Wallpaper::load();
+    let dark = selection.dark(malaysia_config::appearance().scheme.is_dark());
+    let path = selection
         .picture
         .filter(|picture| picture.is_file())
-        .or_else(|| fallback.map(Path::to_owned))
+        .or_else(|| fallback.map(Path::to_owned));
+    (path, dark)
 }
 
 fn make_thumbnails(files: Vec<PathBuf>) {
@@ -268,10 +272,20 @@ fn make_thumbnails(files: Vec<PathBuf>) {
         .name("wallpaper thumbnails".into())
         .spawn(move || {
             let _pass = ONE_PASS_AT_A_TIME.lock();
+            let mut made = false;
             for file in files {
-                if let Err(error) = make_thumbnail(&file) {
-                    tracing::warn!(file = %file.display(), %error, "the wallpaper has no thumbnail");
+                match make_thumbnail(&file) {
+                    Ok(made_one) => made |= made_one,
+                    Err(error) => {
+                        tracing::warn!(file = %file.display(), %error, "the wallpaper has no thumbnail")
+                    }
                 }
+            }
+            if made
+                && let Some(path) = malaysia_config::thumbnails_made_path()
+                && let Err(error) = ctappearance::replace_file(&path, b"", 0o644)
+            {
+                tracing::warn!(%error, "Settings shows the new thumbnails when it opens again");
             }
         });
     if let Err(error) = spawned {
@@ -279,18 +293,18 @@ fn make_thumbnails(files: Vec<PathBuf>) {
     }
 }
 
-fn make_thumbnail(file: &Path) -> Result<(), Box<dyn Error>> {
+fn make_thumbnail(file: &Path) -> Result<bool, Box<dyn Error>> {
     let Some(light) = malaysia_config::thumbnail_path(file, false).filter(|path| !path.exists())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let still = with_still(file, false, |plane, dynamic| {
-        Ok((miniature(plane), dynamic))
+        Ok((thumbnail(plane), dynamic))
     })?;
     let small = match still {
         Some((small, dynamic)) => {
             if let Some(dark) = malaysia_config::thumbnail_path(file, true).filter(|_| dynamic)
-                && let Some(dark_small) = with_still(file, true, |plane, _| Ok(miniature(plane)))?
+                && let Some(dark_small) = with_still(file, true, |plane, _| Ok(thumbnail(plane)))?
             {
                 store_png(&dark, &dark_small)?;
             }
@@ -308,19 +322,20 @@ fn make_thumbnail(file: &Path) -> Result<(), Box<dyn Error>> {
                 .colour
                 .map_or_else(|| YuvColour::guess(height), |colour| colour.yuv(height));
             let (rgba, width, height) = video_rgba(&frame, color);
-            miniature(&rgba_plane(&rgba, width, height))
+            thumbnail(&rgba_plane(&rgba, width, height))
         }
     };
-    store_png(&light, &small)
+    store_png(&light, &small)?;
+    Ok(true)
 }
 
 fn remember_wallpaper(plane: &Plane<&[u8]>) {
+    if let Err(error) = store_miniature(plane) {
+        tracing::warn!(%error, "Settings keeps the last miniature of the wallpaper");
+    }
     let dominant = ctappearance::backdrop::dominant_from_pixels(&sampled_rgba8(plane));
     if let Err(error) = ctappearance::store_wallpaper_state(top_luma(plane), dominant) {
         tracing::warn!(%error, "the menu bar ink and the window tint keep their last values: the wallpaper state was not written");
-    }
-    if let Err(error) = store_miniature(plane) {
-        tracing::warn!(%error, "Settings keeps the last miniature of the wallpaper");
     }
 }
 
@@ -328,9 +343,36 @@ fn miniature(plane: &Plane<&[u8]>) -> RgbaImage {
     let width = MINIATURE_WIDTH.min(plane.width.max(1));
     let height =
         (u64::from(plane.height) * u64::from(width) / u64::from(plane.width.max(1))).max(1) as u32;
-    RgbaImage::from_fn(width, height, |x, y| {
-        let source_x = (u64::from(x) * u64::from(plane.width) / u64::from(width)) as usize;
-        let source_y = (u64::from(y) * u64::from(plane.height) / u64::from(height)) as usize;
+    resampled(plane, (0, 0, plane.width, plane.height), (width, height))
+}
+
+fn thumbnail(plane: &Plane<&[u8]>) -> RgbaImage {
+    let (width, height) = (u64::from(plane.width), u64::from(plane.height));
+    let (wide, high) = (u64::from(THUMBNAIL.0), u64::from(THUMBNAIL.1));
+    let (shown_width, shown_height) = if width * high > height * wide {
+        (height * wide / high, height)
+    } else {
+        (width, width * high / wide)
+    };
+    let window = (
+        ((width - shown_width) / 2) as u32,
+        ((height - shown_height) / 2) as u32,
+        shown_width.max(1) as u32,
+        shown_height.max(1) as u32,
+    );
+    resampled(plane, window, THUMBNAIL)
+}
+
+fn resampled(
+    plane: &Plane<&[u8]>,
+    (left, top, width, height): (u32, u32, u32, u32),
+    size: (u32, u32),
+) -> RgbaImage {
+    RgbaImage::from_fn(size.0, size.1, |x, y| {
+        let source_x =
+            left as usize + (u64::from(x) * u64::from(width) / u64::from(size.0)) as usize;
+        let source_y =
+            top as usize + (u64::from(y) * u64::from(height) / u64::from(size.1)) as usize;
         let at = source_y * plane.stride + source_x * 4;
         match plane.data.get(at..at + 3) {
             Some(rgb) => Rgba([rgb[0], rgb[1], rgb[2], 255]),
@@ -420,9 +462,9 @@ fn rgba_plane(data: &[u8], width: u32, height: u32) -> Plane<&[u8]> {
 
 fn open<T>(
     path: &Path,
+    dark: bool,
     use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
 ) -> Result<(T, Option<Video>, bool), Box<dyn Error>> {
-    let dark = malaysia_config::appearance().scheme.is_dark();
     let mut use_picture = Some(use_picture);
     let still = with_still(path, dark, |plane, dynamic| {
         let use_picture = use_picture.take().ok_or("the picture was already used")?;
@@ -471,8 +513,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
         .map(PathBuf::from);
-    let path = chosen(fallback.as_deref());
-    let opened = path.as_deref().map(|path| open(path, Gpu::new));
+    let (path, dark) = chosen(fallback.as_deref());
+    let opened = path.as_deref().map(|path| open(path, dark, Gpu::new));
     let (gpu, video, dynamic, shown) = match opened {
         Some(Ok((gpu, video, dynamic))) => (gpu, video, dynamic, path),
         failed => {
@@ -500,6 +542,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         motion_reduced: malaysia_config::appearance().reduced_motion,
         fallback,
         shown,
+        shown_dark: dark,
         dynamic,
         wallpapers: Vec::new(),
     };
@@ -523,7 +566,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .handle()
         .insert_source(received, move |event, _, app: &mut App| {
             if let Event::Msg((path, shown)) = event {
-                let stored = app.show(&path, &portal_qh)
+                let (_, dark) = chosen(None);
+                let stored = app.show(&path, dark, &portal_qh)
                     && malaysia_config::Wallpaper::store_picture(&path)
                         .inspect_err(
                             |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
@@ -759,5 +803,18 @@ mod bar_luma_tests {
             miniature(&rgba_plane(&[1, 2, 3, 4], 1, 1)).dimensions(),
             (1, 1)
         );
+    }
+
+    #[test]
+    fn a_thumbnail_is_the_middle_of_the_picture_at_the_thumbnails_shape() {
+        let mut data = vec![0u8; 1600 * 900 * 4];
+        for row in data.chunks_mut(1600 * 4) {
+            row[..80 * 4].fill(255);
+        }
+        let small = thumbnail(&rgba_plane(&data, 1600, 900));
+        assert_eq!(small.dimensions(), THUMBNAIL);
+        assert!(small.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]));
+        let single = thumbnail(&rgba_plane(&[1, 2, 3, 4], 1, 1));
+        assert_eq!(single.get_pixel(0, 0).0, [1, 2, 3, 255]);
     }
 }
