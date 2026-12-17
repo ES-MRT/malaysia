@@ -10,6 +10,7 @@ mod lock_screen;
 mod menubar;
 mod notifications;
 mod trackpad;
+mod wallpaper;
 mod wifi;
 
 pub use accessibility::{
@@ -34,6 +35,7 @@ pub use notifications::{
 };
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
+pub use wallpaper::{Wallpaper, thumbnail_path};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::collections::BTreeMap;

@@ -4,18 +4,22 @@ mod gpu;
 mod portal;
 
 use std::error::Error;
+use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
+use malaysia_config::{Change, Watch};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
-use sctk::reexports::calloop::EventLoop;
 use sctk::reexports::calloop::channel::{self, Event};
+use sctk::reexports::calloop::generic::Generic;
+use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
 use sctk::reexports::calloop_wayland_source::WaylandSource;
 use sctk::reexports::client::globals::registry_queue_init;
 use sctk::reexports::client::protocol::wl_output::{Transform, WlOutput};
@@ -36,6 +40,9 @@ use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const MINIATURE_WIDTH: u32 = 320;
+const SELECTION_FILE: &str = "wallpaper.domain";
+
+static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 struct Wallpaper {
     target: wgpu::Surface<'static>,
@@ -104,7 +111,9 @@ struct App {
     gpu: Gpu,
     video: Option<Video>,
     motion_reduced: bool,
-    dynamic: Option<PathBuf>,
+    fallback: Option<PathBuf>,
+    shown: Option<PathBuf>,
+    dynamic: bool,
     wallpapers: Vec<Wallpaper>,
 }
 
@@ -154,7 +163,8 @@ impl App {
         match opened {
             Ok(((), video, dynamic)) => {
                 self.video = video;
-                self.dynamic = dynamic.then(|| path.to_owned());
+                self.shown = Some(path.to_owned());
+                self.dynamic = dynamic;
                 for wallpaper in &mut self.wallpapers {
                     wallpaper.buffer = (0, 0);
                     wallpaper.draw(&mut self.gpu, qh);
@@ -176,7 +186,19 @@ impl App {
                 false => video.clock.resume(),
             }
         }
-        if let Some(path) = self.dynamic.clone().filter(|_| scheme_changed) {
+        if let Some(path) = self
+            .shown
+            .clone()
+            .filter(|_| self.dynamic && scheme_changed)
+        {
+            self.show(&path, qh);
+        }
+    }
+
+    fn select(&mut self, qh: &QueueHandle<App>) {
+        if let Some(path) =
+            chosen(self.fallback.as_deref()).filter(|path| self.shown.as_ref() != Some(path))
+        {
             self.show(&path, qh);
         }
     }
@@ -234,6 +256,64 @@ fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
         .collect()
 }
 
+fn chosen(fallback: Option<&Path>) -> Option<PathBuf> {
+    malaysia_config::Wallpaper::load()
+        .picture
+        .filter(|picture| picture.is_file())
+        .or_else(|| fallback.map(Path::to_owned))
+}
+
+fn make_thumbnails(files: Vec<PathBuf>) {
+    let spawned = std::thread::Builder::new()
+        .name("wallpaper thumbnails".into())
+        .spawn(move || {
+            let _pass = ONE_PASS_AT_A_TIME.lock();
+            for file in files {
+                if let Err(error) = make_thumbnail(&file) {
+                    tracing::warn!(file = %file.display(), %error, "the wallpaper has no thumbnail");
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "the wallpapers get no thumbnails");
+    }
+}
+
+fn make_thumbnail(file: &Path) -> Result<(), Box<dyn Error>> {
+    let Some(light) = malaysia_config::thumbnail_path(file, false).filter(|path| !path.exists())
+    else {
+        return Ok(());
+    };
+    let still = with_still(file, false, |plane, dynamic| {
+        Ok((miniature(plane), dynamic))
+    })?;
+    let small = match still {
+        Some((small, dynamic)) => {
+            if let Some(dark) = malaysia_config::thumbnail_path(file, true).filter(|_| dynamic)
+                && let Some(dark_small) = with_still(file, true, |plane, _| Ok(miniature(plane)))?
+            {
+                store_png(&dark, &dark_small)?;
+            }
+            small
+        }
+        None => {
+            let mut player = Player::open(file)?;
+            let frame = player
+                .next_frame()?
+                .ok_or("the video has no frame")?
+                .into_cpu()?;
+            let height = player.video().height as usize;
+            let color = player
+                .video()
+                .colour
+                .map_or_else(|| YuvColour::guess(height), |colour| colour.yuv(height));
+            let (rgba, width, height) = video_rgba(&frame, color);
+            miniature(&rgba_plane(&rgba, width, height))
+        }
+    };
+    store_png(&light, &small)
+}
+
 fn remember_wallpaper(plane: &Plane<&[u8]>) {
     let dominant = ctappearance::backdrop::dominant_from_pixels(&sampled_rgba8(plane));
     if let Err(error) = ctappearance::store_wallpaper_state(top_luma(plane), dominant) {
@@ -261,20 +341,28 @@ fn miniature(plane: &Plane<&[u8]>) -> RgbaImage {
 
 fn store_miniature(plane: &Plane<&[u8]>) -> Result<(), Box<dyn Error>> {
     let path = malaysia_config::wallpaper_miniature_path().ok_or("XDG_RUNTIME_DIR is not set")?;
+    store_png(&path, &miniature(plane))
+}
+
+fn store_png(path: &Path, image: &RgbaImage) -> Result<(), Box<dyn Error>> {
+    if let Some(folder) = path.parent() {
+        ctappearance::create_private_dir(folder)?;
+    }
     let mut png = Vec::new();
-    miniature(plane).write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)?;
-    ctappearance::replace_file(&path, &png, 0o644)?;
+    image.write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)?;
+    ctappearance::replace_file(path, &png, 0o644)?;
     Ok(())
 }
 
-fn open<T>(
+fn with_still<T>(
     path: &Path,
-    use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
-) -> Result<(T, Option<Video>, bool), Box<dyn Error>> {
-    let still = path.extension().is_some_and(|extension| {
+    dark: bool,
+    use_plane: impl FnOnce(&Plane<&[u8]>, bool) -> Result<T, Box<dyn Error>>,
+) -> Result<Option<T>, Box<dyn Error>> {
+    let heif = path.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("heic") || extension.eq_ignore_ascii_case("heif")
     });
-    if still {
+    if heif {
         let context = HeifContext::read_from_file(&path.to_string_lossy())?;
         let primary = context.primary_image_handle()?;
         let mut metadata = [0; 8];
@@ -284,12 +372,8 @@ fn open<T>(
             .filter_map(|&id| primary.metadata(id).ok())
             .find_map(|xmp| dynamic::appearance_indexes(&xmp));
         let handle = match indexes {
-            Some((light, dark)) => {
-                let shown = if malaysia_config::appearance().scheme.is_dark() {
-                    dark
-                } else {
-                    light
-                };
+            Some((light, dark_index)) => {
+                let shown = if dark { dark_index } else { light };
                 let id = *context
                     .image_ids()
                     .get(shown)
@@ -301,37 +385,55 @@ fn open<T>(
         Limits::default().reserve(u64::from(handle.width()) * u64::from(handle.height()) * 4)?;
         let image = LibHeif::new().decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)?;
         let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
-        let shown = use_picture(Picture::Still(&plane))?;
-        remember_wallpaper(&plane);
-        return Ok((shown, None, indexes.is_some()));
+        return use_plane(&plane, indexes.is_some()).map(Some);
     }
     let raster = path.extension().is_some_and(|extension| {
         ["png", "jpg", "jpeg"]
             .iter()
             .any(|name| extension.eq_ignore_ascii_case(name))
     });
-    if raster {
-        let mut decoder = ImageReader::open(path)?
-            .with_guessed_format()?
-            .into_decoder()?;
-        Limits::default().reserve(decoder.total_bytes())?;
-        let orientation = decoder.orientation()?;
-        let mut image = DynamicImage::from_decoder(decoder)?;
-        image.apply_orientation(orientation);
-        let image = image.into_rgba8();
-        let (width, height) = image.dimensions();
-        let plane = Plane {
-            data: image.as_raw().as_slice(),
-            width,
-            height,
-            stride: width as usize * 4,
-            bits_per_pixel: 32,
-            storage_bits_per_pixel: 32,
-        };
-        let shown = use_picture(Picture::Still(&plane))?;
-        remember_wallpaper(&plane);
-        return Ok((shown, None, false));
+    if !raster {
+        return Ok(None);
     }
+    let mut decoder = ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_decoder()?;
+    Limits::default().reserve(decoder.total_bytes())?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    let image = image.into_rgba8();
+    let (width, height) = image.dimensions();
+    use_plane(&rgba_plane(image.as_raw(), width, height), false).map(Some)
+}
+
+fn rgba_plane(data: &[u8], width: u32, height: u32) -> Plane<&[u8]> {
+    Plane {
+        data,
+        width,
+        height,
+        stride: width as usize * 4,
+        bits_per_pixel: 32,
+        storage_bits_per_pixel: 32,
+    }
+}
+
+fn open<T>(
+    path: &Path,
+    use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
+) -> Result<(T, Option<Video>, bool), Box<dyn Error>> {
+    let dark = malaysia_config::appearance().scheme.is_dark();
+    let mut use_picture = Some(use_picture);
+    let still = with_still(path, dark, |plane, dynamic| {
+        let use_picture = use_picture.take().ok_or("the picture was already used")?;
+        let shown = use_picture(Picture::Still(plane))?;
+        remember_wallpaper(plane);
+        Ok((shown, dynamic))
+    })?;
+    if let Some((shown, dynamic)) = still {
+        return Ok((shown, None, dynamic));
+    }
+    let use_picture = use_picture.ok_or("the picture was already used")?;
     let mut player = Player::open(path)?;
     let first = player.next_frame()?.ok_or("the video has no frame")?;
     let video = player.video();
@@ -352,14 +454,7 @@ fn open<T>(
         color,
     })?;
     let (rgba, width, height) = video_rgba(&frame, color);
-    remember_wallpaper(&Plane {
-        data: rgba.as_slice(),
-        width,
-        height,
-        stride: width as usize * 4,
-        bits_per_pixel: 32,
-        storage_bits_per_pixel: 32,
-    });
+    remember_wallpaper(&rgba_plane(&rgba, width, height));
     Ok((shown, video, false))
 }
 
@@ -372,26 +467,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         CodecTarget::decode(Codec::H264),
         Some(AutoSelect::default().into()),
     );
-    let path = std::env::args_os()
+    let fallback = std::env::args_os()
         .nth(1)
-        .ok_or("usage: malaysia-wallpaper <image.heic | image.png | image.jpg | video>")?;
-    let (gpu, video, dynamic) = match open(Path::new(&path), Gpu::new) {
-        Ok(opened) => opened,
-        Err(error) => {
-            tracing::warn!(?path, %error, "the wallpaper is not shown; a plain fill stands in");
-            let plain = Plane {
-                data: &[0, 0, 0, 255][..],
-                width: 1,
-                height: 1,
-                stride: 4,
-                bits_per_pixel: 32,
-                storage_bits_per_pixel: 32,
-            };
+        .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
+        .map(PathBuf::from);
+    let path = chosen(fallback.as_deref());
+    let opened = path.as_deref().map(|path| open(path, Gpu::new));
+    let (gpu, video, dynamic, shown) = match opened {
+        Some(Ok((gpu, video, dynamic))) => (gpu, video, dynamic, path),
+        failed => {
+            if let Some(Err(error)) = failed {
+                tracing::warn!(?path, %error, "the wallpaper is not shown; a plain fill stands in");
+            }
+            let plain = rgba_plane(&[0, 0, 0, 255], 1, 1);
             let gpu = Gpu::new(Picture::Still(&plain))?;
             remember_wallpaper(&plain);
-            (gpu, None, false)
+            (gpu, None, false, None)
         }
     };
+    make_thumbnails(malaysia_config::Wallpaper::load().gallery());
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
@@ -404,7 +498,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         gpu,
         video,
         motion_reduced: malaysia_config::appearance().reduced_motion,
-        dynamic: dynamic.then(|| PathBuf::from(&path)),
+        fallback,
+        shown,
+        dynamic,
         wallpapers: Vec::new(),
     };
     let mut event_loop = EventLoop::try_new()?;
@@ -427,10 +523,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         .handle()
         .insert_source(received, move |event, _, app: &mut App| {
             if let Event::Msg((path, shown)) = event {
-                let _ = shown.send(app.show(&path, &portal_qh));
+                let stored = app.show(&path, &portal_qh)
+                    && malaysia_config::Wallpaper::store_picture(&path)
+                        .inspect_err(
+                            |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
+                        )
+                        .is_ok();
+                let _ = shown.send(stored);
             }
         })
         .map_err(|error| error.error)?;
+    follow_selection(&event_loop.handle(), qh.clone())?;
     loop {
         event_loop.dispatch(app.playing().then_some(Duration::ZERO), &mut app)?;
         if app.playing() {
@@ -439,6 +542,34 @@ fn main() -> Result<(), Box<dyn Error>> {
             app.draw_ready(&qh);
         }
     }
+}
+
+fn follow_selection(
+    event_loop: &LoopHandle<'static, App>,
+    qh: QueueHandle<App>,
+) -> Result<(), Box<dyn Error>> {
+    let mut watch = Watch::new()?;
+    let fd = watch.as_fd().try_clone_to_owned()?;
+    event_loop.insert_source(
+        Generic::new(fd, Interest::READ, Mode::Level),
+        move |_, _, app: &mut App| {
+            let Ok(changes) = watch.drain() else {
+                tracing::warn!("the wallpaper no longer follows Settings");
+                return Ok(PostAction::Remove);
+            };
+            let selection_changed = changes.iter().any(|change| match change {
+                Change::Defaults(None) => true,
+                Change::Defaults(Some(name)) => name == SELECTION_FILE,
+                _ => false,
+            });
+            if selection_changed {
+                app.select(&qh);
+                make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+            }
+            Ok(PostAction::Continue)
+        },
+    )?;
+    Ok(())
 }
 
 impl OutputHandler for App {
@@ -593,32 +724,24 @@ delegate_dispatch2!(App);
 mod bar_luma_tests {
     use super::*;
 
-    fn plane(data: &[u8], width: u32, height: u32) -> Plane<&[u8]> {
-        Plane {
-            data,
-            width,
-            height,
-            stride: width as usize * 4,
-            bits_per_pixel: 32,
-            storage_bits_per_pixel: 32,
-        }
-    }
-
     #[test]
     fn the_bar_luma_reads_only_the_top_rows() {
         let (width, height) = (8, 100);
         let mut data = vec![0u8; width * height * 4];
         data[..width * 3 * 4].fill(255);
-        assert!((top_luma(&plane(&data, width as u32, height as u32)) - 1.0).abs() < 1e-3);
+        assert!((top_luma(&rgba_plane(&data, width as u32, height as u32)) - 1.0).abs() < 1e-3);
         data[..width * 3 * 4].fill(0);
-        assert_eq!(top_luma(&plane(&data, width as u32, height as u32)), 0.0);
+        assert_eq!(
+            top_luma(&rgba_plane(&data, width as u32, height as u32)),
+            0.0
+        );
     }
 
     #[test]
     fn the_dominant_sample_is_small_and_opaque_whatever_the_picture() {
         let (width, height) = (1024, 600);
         let data = vec![9u8; width * height * 4];
-        let sample = sampled_rgba8(&plane(&data, width as u32, height as u32));
+        let sample = sampled_rgba8(&rgba_plane(&data, width as u32, height as u32));
         assert_eq!(sample.len() / 4, 256 * 300);
         assert!(sample.chunks(4).all(|pixel| pixel == [9, 9, 9, 255]));
     }
@@ -626,12 +749,15 @@ mod bar_luma_tests {
     #[test]
     fn the_miniature_keeps_the_pictures_shape_at_most_miniature_width_wide() {
         let data = vec![7u8; 1600 * 900 * 4];
-        let small = miniature(&plane(&data, 1600, 900));
+        let small = miniature(&rgba_plane(&data, 1600, 900));
         assert_eq!(
             small.dimensions(),
             (MINIATURE_WIDTH, MINIATURE_WIDTH * 9 / 16)
         );
         assert!(small.pixels().all(|pixel| pixel.0 == [7, 7, 7, 255]));
-        assert_eq!(miniature(&plane(&[1, 2, 3, 4], 1, 1)).dimensions(), (1, 1));
+        assert_eq!(
+            miniature(&rgba_plane(&[1, 2, 3, 4], 1, 1)).dimensions(),
+            (1, 1)
+        );
     }
 }

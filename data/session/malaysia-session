@@ -14,6 +14,7 @@ mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 log="$XDG_RUNTIME_DIR/malaysia/session.log"
 [ ! -e "$log" ] || mv -f "$log" "$log.old"
 activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS"
+[ -z "${MALAYSIA_WALLPAPER:-}" ] || activation="$activation MALAYSIA_WALLPAPER"
 saved=$(systemctl --user show-environment | grep -E "^($(echo $activation | tr ' ' '|'))=" || true)
 restore_activation() {
     systemctl --user unset-environment $activation
@@ -36,7 +37,5 @@ display=$(sed -n '/X11 display ready/s/.*\(:[0-9][0-9]*\).*/\1/p' "$log")
 [ -z "$display" ] || export DISPLAY="$display"
 dbus-update-activation-environment --systemd $activation
 systemctl --user start malaysia-session.target
-if [ -f "${MALAYSIA_WALLPAPER:-}" ]; then
-    systemctl --user start "malaysia-wallpaper@$(systemd-escape --path "$MALAYSIA_WALLPAPER").service" || true
-fi
+systemctl --user start malaysia-wallpaper.service || true
 wait "$compositor"

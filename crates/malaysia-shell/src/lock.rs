@@ -165,7 +165,10 @@ impl App for LockScreen {
 
 fn wallpaper() -> Element {
     let picture = use_hook(|| {
-        let bytes = Bytes::from(std::fs::read(std::env::var_os("MALAYSIA_WALLPAPER")?).ok()?);
+        let path = malaysia_config::Wallpaper::load()
+            .picture
+            .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER").map(Into::into))?;
+        let bytes = Bytes::from(std::fs::read(path).ok()?);
         let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
         Some(ImageHandle::new(decoded, bytes))
     });

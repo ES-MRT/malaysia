@@ -330,8 +330,8 @@ unit conversions.
 
 ### Lock screen
 
-The lock screen is macOS 26's: the wallpaper (`MALAYSIA_WALLPAPER`, a JPEG,
-PNG or WebP picture), the date and time at the top, and the account's symbol,
+The lock screen is macOS 26's: the wallpaper (the one chosen in Settings,
+else `MALAYSIA_WALLPAPER`, when it is a JPEG, PNG or WebP picture), the date and time at the top, and the account's symbol,
 full name and a password field at the bottom. It locks through
 `ext-session-lock-v1` and checks the password with PAM (the `malaysia-lock`
 service) for the user of its uid.
@@ -630,9 +630,9 @@ the menu bar too, and defaults `QT_QPA_PLATFORMTHEME` to Qt's own
 which follows the portal's `color-scheme`; QGnomePlatform's `gnome` theme
 publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
 after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi and
-`programs.malaysia.iconTheme.package` the Malaysia icon theme. To show a
-wallpaper, set `environment.sessionVariables.MALAYSIA_WALLPAPER` to a picture
-or video.
+`programs.malaysia.iconTheme.package` the Malaysia icon theme. Until a
+wallpaper is chosen in Settings, `environment.sessionVariables.MALAYSIA_WALLPAPER`
+names the picture or video shown.
 
 The session runs `malaysia-session`. It refuses to start while another
 graphical session of the same user is running, as `niri-session` does. It
@@ -643,8 +643,8 @@ the compositor on DRM with `WAYLAND_DISPLAY` and `DISPLAY` unset, hands the
 compositor's values to D-Bus activation and the systemd user manager, and
 starts `malaysia-session.target`, which brings up `graphical-session.target`
 and one `malaysia-shell@<component>.service` for the menu bar, the Dock,
-Haibara and the notifications. When `MALAYSIA_WALLPAPER` names a file it
-starts `malaysia-wallpaper@<path>.service`; a wallpaper that fails to start
+Haibara and the notifications. It also starts `malaysia-wallpaper.service`,
+handing it `MALAYSIA_WALLPAPER` when set; a wallpaper that fails to start
 does not end the login. systemd restarts a component that crashes. When the
 compositor ends, the script stops the target and puts back the user manager's
 values. The log is `$XDG_RUNTIME_DIR/malaysia/session.log`, and the previous
@@ -871,11 +871,11 @@ one installed beside the compositor.
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
-| `MALAYSIA_WALLPAPER` | The file `malaysia-session` passes to `malaysia-wallpaper`. Unset or missing, the session starts no wallpaper. |
+| `MALAYSIA_WALLPAPER` | The picture or video `malaysia-wallpaper` shows while no wallpaper is chosen in Settings. Unset, it fills the displays with black. |
 
 ### Wallpaper and portals
 
-`malaysia-wallpaper <file>` fills each display with a HEIC still (libheif), a
+`malaysia-wallpaper [file]` fills each display with a HEIC still (libheif), a
 PNG or JPEG, or a looping MP4, MOV, MKV or WebM video (ferricast; H.264 on the
 GPU with VA-API, other codecs on the CPU). Covered by a full-screen window, a
 video drops to one frame a second. A HEIC with light and dark pictures shows
@@ -883,9 +883,13 @@ the one of the current appearance and changes with it, whether it marks them in
 an appearance, time-of-day or solar entry. Each picture it shows, and a video's
 first frame, is also written 320 px wide to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
-draws. To change the
-picture, start a second `malaysia-wallpaper` and end the first, or use the
-portal.
+draws. It shows the `picture` of `~/.config/malaysia/wallpaper.domain`, else
+the file it is given, else `MALAYSIA_WALLPAPER`, and changes when that file
+changes; a picture set through the portal is kept there. It also makes a
+320 px thumbnail of every wallpaper in the `wallpapers` folder of each
+`XDG_DATA_DIRS` entry and of every `photos` entry, in
+`~/.cache/malaysia/wallpaper-thumbnails`, plus a dark one for a picture with
+light and dark pictures.
 
 `data/portal` holds `malaysia.portal`, `malaysia-compositor.portal` and
 `malaysia-portals.conf`, which keeps gtk for every other portal. With

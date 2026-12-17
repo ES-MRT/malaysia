@@ -114,9 +114,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   bare compositor the entries shown only in `X-Malaysia`, such as
   `malaysia-expansion`, appear in no menu; `desktop-file-validate` refuses a
   bare `Malaysia`.
-- `malaysia-session` starts the wallpaper only when `MALAYSIA_WALLPAPER`
-  names a file, since there is no wallpaper store, and a path too long for a
-  unit name is not shown. It takes localed's layout but not its variant or
+- `malaysia-session` always starts the wallpaper. It takes localed's layout but not its variant or
   options, and the compositor logs to a file, not the journal. The D-Bus
   daemon's activation environment keeps the session's values after it ends;
   only the systemd user manager's are put back. An app the Dock opens can fork
@@ -459,8 +457,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   behind it only when the window has an `AdwToolbarView`, the only windows
   its focus mode follows; others get the wallpaper's dominant color.
   `org.freedesktop.appearance` is served only while
-  `malaysia-wallpaper` runs, which the session starts only when
-  `MALAYSIA_WALLPAPER` names a file; otherwise apps get gtk's values. Qt apps
+  `malaysia-wallpaper` runs; otherwise apps get gtk's values. Qt apps
   get no accent and no text size, and KDE apps neither the scheme nor the
   accent (no `kdeglobals`). The GTK and Qt bridges are gone for good; the
   portal's `button-placement`, `button-layout`, `text-scaling-factor` and
@@ -493,6 +490,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   windows), and the Dock has no glass plates under its icons. A Bottom
   surface's materials were seen only with a test BarrierKit desktop, not with
   Fushi's.
+- Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
+  when their file changes or goes. Thumbnails are made one at a time, in the
+  order of the gallery, when the daemon starts and when `wallpaper.domain`
+  changes, so a picture dropped into a `wallpapers` folder waits for that.
 - `malaysia-wallpaper` keeps about 44 MB of video memory for a 1080p still
   (220 MB with wgpu's default blocks); only measured nested, and a 4K video,
   whose frames outgrow the smaller blocks, has not been tried.
