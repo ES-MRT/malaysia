@@ -475,7 +475,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0#9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f#dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -880,7 +880,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0#9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f#dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -889,12 +889,13 @@ dependencies = [
  "serde",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
+ "zbus",
 ]
 
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0#9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f#dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f"
 dependencies = [
  "serde",
  "serde_json",
@@ -2154,7 +2155,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0#9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f#dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -3744,7 +3745,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/HBlanqueto/barrierkit?rev=9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0#9aac94e16e4dea0c3d2a6d7990a2b89782ee9fc0"
+source = "git+https://github.com/HBlanqueto/barrierkit?rev=dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f#dcdf751f7c32e0a0fe19a09cf362cdc0c94de87f"
 dependencies = [
  "crc32fast",
  "ctappearance",

@@ -908,8 +908,8 @@ files](#configuration-files), as `cfprefsd` is on macOS. It owns
 `/org/malaysia/Preferences1`:
 
 - `Read(domain) → s`: the domain's TOML text; `Domains() → as`.
-- `Write(domain, key, value)`: `key` is a top-level key and `value` a TOML
-  value literal; a nested table is written whole, as an inline table.
+- `Write(domain, key, value)`: `key` is a TOML key, dotted for a nested
+  table (`'"night-shift".schedule'`), and `value` a TOML value literal.
   `Delete(domain, key)` removes it. Writes are serialized and atomic
   (a lock, a temporary file, `fsync`, `rename`).
 - `Changed(domain, keys)`: the top-level keys whose values changed, after a

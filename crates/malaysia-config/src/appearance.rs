@@ -1,5 +1,5 @@
+use ctappearance::Resolved;
 use ctappearance::preferences;
-use ctappearance::{Resolved, load_appearance};
 
 const DOMAIN: &str = "appearance";
 
@@ -8,8 +8,13 @@ pub fn appearance() -> Resolved {
 }
 
 pub fn store_scheme(automatic: bool, dark: bool) -> std::io::Result<()> {
-    let dark_tint = load_appearance().dark_tint;
     crate::edit(DOMAIN, |table| {
+        let dark_tint = table
+            .get("dark_tint")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(
+                table.get("color_scheme").and_then(toml::Value::as_str) == Some("dark_tint"),
+            );
         table.insert("automatic_scheme".into(), automatic.into());
         table.insert("dark_tint".into(), dark_tint.into());
         table.insert(

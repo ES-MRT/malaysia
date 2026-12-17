@@ -43,11 +43,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    Screen pane for `lock-screen.domain`.
 6. The rest of window management, the shell and the apps.
 7. Preferences: `malaysia-prefs` is the one writer and every Malaysia
-   process goes through BarrierKit's client. Next: keys inside nested tables
-   (`displays`, `notifications`) written one by one instead of the whole
-   table, and the Settings sidebar flash on an icon style or wallpaper change
-   checked on a real GPU (it does not show nested on llvmpipe, before or
-   after).
+   process goes through BarrierKit's client, one key at a time. Next: a
+   conditional write, so a shuffle pick is never kept over a manual one even
+   inside the daemon's round trip, and the Settings sidebar flash on an icon
+   style or wallpaper change checked on a real GPU (it does not show nested
+   on llvmpipe, before or after).
 
 ## Known gaps
 

@@ -81,13 +81,49 @@ fn edit(domain: &str, change: impl FnOnce(&mut toml::Table)) -> io::Result<()> {
     let before = table(domain);
     let mut after = before.clone();
     change(&mut after);
-    for key in preferences::changed_keys(&before, &after) {
-        match after.get(&key) {
-            Some(value) => preferences::write(domain, &key, value.clone())?,
-            None => preferences::delete(domain, &key)?,
+    let mut removed = Vec::new();
+    write_changes(domain, "", &before, &after, &mut removed)?;
+    removed
+        .iter()
+        .try_for_each(|key| preferences::delete(domain, key))
+}
+
+fn write_changes(
+    domain: &str,
+    prefix: &str,
+    before: &toml::Table,
+    after: &toml::Table,
+    removed: &mut Vec<String>,
+) -> io::Result<()> {
+    for (key, value) in after {
+        let path = format!("{prefix}{}", toml_key(key));
+        match (before.get(key), value) {
+            (Some(toml::Value::Table(old)), toml::Value::Table(new)) => {
+                write_changes(domain, &format!("{path}."), old, new, removed)?
+            }
+            (Some(old), _) if old == value => {}
+            _ => preferences::write(domain, &path, value.clone())?,
         }
     }
+    removed.extend(
+        before
+            .keys()
+            .filter(|key| !after.contains_key(*key))
+            .map(|key| format!("{prefix}{}", toml_key(key))),
+    );
     Ok(())
+}
+
+fn toml_key(key: &str) -> String {
+    let bare = !key.is_empty()
+        && key
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character));
+    if bare {
+        key.to_owned()
+    } else {
+        toml::Value::from(key).to_string()
+    }
 }
 
 fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
@@ -140,4 +176,16 @@ where
         .into_iter()
         .filter_map(|(key, value)| Some((key, value.try_into().ok()?)))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_written_bare_when_it_can_be_and_quoted_otherwise() {
+        assert_eq!(toml_key("night-shift"), "night-shift");
+        assert_eq!(toml_key("org.gnome.Nautilus"), "\"org.gnome.Nautilus\"");
+        assert_eq!(toml_key("HDMI-A-1 2560x1440"), "\"HDMI-A-1 2560x1440\"");
+    }
 }
