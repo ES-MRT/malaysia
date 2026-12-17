@@ -4,8 +4,7 @@ use zbus::blocking::Connection;
 use zbus::message::Message;
 use zbus::zvariant::DynamicType;
 
-use crate::domains::key_path;
-use crate::server::{NAME, PATH};
+use ctappearance::preferences::{BUS_NAME as NAME, OBJECT_PATH as PATH};
 
 const USAGE: &str = "usage: malaysia-prefs read [domain [key]] | write domain key value | delete domain key | domains";
 
@@ -61,8 +60,8 @@ where
 
 fn value_at(text: &str, key: &str) -> Option<toml::Value> {
     let mut value = toml::Value::Table(text.parse().ok()?);
-    for name in key_path(key)? {
-        value = value.as_table_mut()?.remove(&name)?;
+    for name in key.split('.') {
+        value = value.as_table_mut()?.remove(name)?;
     }
     Some(value)
 }

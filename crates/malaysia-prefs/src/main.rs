@@ -1,5 +1,4 @@
 mod cli;
-mod domains;
 mod portal;
 mod server;
 
