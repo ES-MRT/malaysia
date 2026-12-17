@@ -7,13 +7,14 @@ use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, St
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    BODY, CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_PADDING, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_TINT_DARK,
-    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_ICON,
-    CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SELECTION_DARK,
+    BODY, CAPTION, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_TINT_DARK,
+    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_GAP,
+    CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
+    CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SEARCH_FILL_DARK,
+    CONTROLS_GALLERY_SEARCH_RIM_DARK, CONTROLS_GALLERY_SELECTION_DARK,
     CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_TINT_DARK,
-    CONTROLS_GALLERY_WIDTH, HEADLINE, MATERIAL_POPOVER_TINT_LIGHT, SYSTEM_COLORS,
-    SYSTEM_COLORS_DARK,
+    CONTROLS_GALLERY_WIDTH, HAIRLINE, HEADLINE, MATERIAL_POPOVER_TINT_LIGHT, SETTINGS,
+    SYSTEM_COLORS, SYSTEM_COLORS_DARK,
 };
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
@@ -21,7 +22,7 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, GALLERY, Glasses, glass_shown, module_fill, scheme, span};
+use super::{Backlight, Feeds, GALLERY, Glasses, glass_shown, scheme, span};
 use crate::localize::tr;
 
 const RED: usize = 0;
@@ -105,14 +106,22 @@ impl Component for Gallery {
         let sidebar = rect()
             .width(Size::px(CONTROLS_GALLERY_SIDEBAR))
             .height(Size::fill())
-            .padding(Gaps::new_all(CONTROL_CENTER_GAP))
-            .spacing(CONTROL_CENTER_GAP)
+            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
+            .spacing(CONTROLS_GALLERY_GAP)
             .content(Content::flex())
             .child(
                 SearchField::new(query, tr!("cc-search-controls")).style(|style| {
                     SearchFieldStyle {
-                        height: CONTROLS_GALLERY_SEARCH,
-                        background: StateValue::new(ShapeStyle::Clear),
+                        height: CONTROLS_GALLERY_SEARCH - 2.0 * HAIRLINE,
+                        background: StateValue::new(ShapeStyle::Color(scheme(
+                            SETTINGS.search_fill[0],
+                            CONTROLS_GALLERY_SEARCH_FILL_DARK,
+                        ))),
+                        border: StateValue::new(ShapeStyle::Color(scheme(
+                            SETTINGS.search_rim[0],
+                            CONTROLS_GALLERY_SEARCH_RIM_DARK,
+                        )))
+                        .focused(ShapeStyle::Accent),
                         ..style
                     }
                 }),
@@ -135,53 +144,41 @@ impl Component for Gallery {
                     })
                     .map(|entry| entry.control)
                     .collect();
-                (!controls.is_empty()).then(|| {
-                    rect()
-                        .width(Size::fill())
-                        .spacing(CONTROL_CENTER_GAP)
-                        .child(
-                            rect()
-                                .width(Size::fill())
-                                .height(Size::px(menu.separator_height))
-                                .background(color(menu.separator_color)),
-                        )
-                        .child(text(
-                            shown.title(),
-                            HEADLINE,
-                            scheme(menu.shortcut_color, CONTROLS_GALLERY_HEADING_DARK),
-                        ))
-                        .children(controls.chunks(2).map(|pair| {
-                            rect()
-                                .width(Size::fill())
-                                .direction(Direction::Horizontal)
-                                .children(pair.iter().map(|&control| {
-                                    GalleryItem {
-                                        control,
-                                        edit: self.edit,
-                                        feeds: self.feeds,
-                                        backlight: self.backlight.clone(),
-                                    }
-                                    .into_element()
-                                }))
+                (!controls.is_empty()).then_some((shown, controls))
+            })
+            .enumerate()
+            .map(|(index, (shown, controls))| {
+                rect()
+                    .width(Size::fill())
+                    .spacing(CONTROL_CENTER_GAP)
+                    .maybe_child((index > 0).then(|| {
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::px(menu.separator_height))
+                            .background(color(menu.separator_color))
+                    }))
+                    .child(text(
+                        shown.title(),
+                        HEADLINE,
+                        scheme(menu.shortcut_color, CONTROLS_GALLERY_HEADING_DARK),
+                    ))
+                    .children(controls.chunks(2).map(|pair| {
+                        rect()
+                            .width(Size::fill())
+                            .direction(Direction::Horizontal)
+                            .children(pair.iter().map(|&control| {
+                                GalleryItem {
+                                    control,
+                                    edit: self.edit,
+                                    feeds: self.feeds,
+                                    backlight: self.backlight.clone(),
+                                }
                                 .into_element()
-                        }))
-                        .into_element()
-                })
+                            }))
+                            .into_element()
+                    }))
+                    .into_element()
             });
-        let news = (chosen.is_none() && wanted.is_empty()).then(|| {
-            rect()
-                .width(Size::fill())
-                .padding(Gaps::new_all(2.0 * CONTROL_CENTER_PADDING))
-                .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
-                .background(color(module_fill()))
-                .spacing(CONTROL_CENTER_LABEL_GAP)
-                .child(text(tr!("cc-whats-new"), HEADLINE, menu.fg))
-                .child(
-                    text(tr!("cc-whats-new-body"), BODY, menu.fg)
-                        .width(Size::fill())
-                        .max_lines(None),
-                )
-        });
         let edit = self.edit;
         let footer = rect()
             .width(Size::fill())
@@ -212,7 +209,6 @@ impl Component for Gallery {
                             .width(Size::fill())
                             .padding(Gaps::new_all(CONTROL_CENTER_GAP))
                             .spacing(CONTROL_CENTER_GAP)
-                            .maybe_child(news)
                             .children(sections),
                     ),
                 ),
@@ -235,7 +231,7 @@ impl Component for Gallery {
                     resolved().menu.bg.mix(tint, tint.a)
                 }
             }))
-            .corner_radius(CONTROL_CENTER_MODULE / 2.0)
+            .corner_radius(CONTROLS_GALLERY_CORNER)
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .child(sidebar)

@@ -593,9 +593,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   click Done. The gallery takes the Mac's sizes at 1x (738 by 899 points, a
   246-point sidebar, 46-point rows with 26-point icons) and, with transparency
   on, is one Liquid Glass panel under a black tint at 45 percent that keeps
-  the wallpaper's hue; its light tint, the "Done" capsule, the What's New
-  picture and the scroll bars are not matched. Now Playing shows in it at its
-  large size. The edit fades are measured from a recording of the Mac (gallery
+  the wallpaper's hue, with the Mac's 12-point corner and a translucent
+  search field 20 points in from the top and left. It has no What's New
+  card, by choice. Its light tint, the "Done" capsule and the scroll bars are
+  not matched, the search field's rim is estimated, and the compositor still
+  rounds the gallery's glass with the modules' 32-point corner, since one
+  glass takes one radius. Now Playing shows in it at its large size. The edit fades are measured from a recording of the Mac (gallery
   about 190 ms, badges about 420 ms, empty cells about 250 ms on entry, all
   faster on exit) but Malaysia keeps 350 ms for each; their curves and the
   rearrange motion are not measured. On Linux AT-SPI offers a module only its
