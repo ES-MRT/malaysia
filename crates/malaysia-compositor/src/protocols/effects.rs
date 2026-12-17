@@ -19,7 +19,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::state::State;
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 pub const MAX_RECTS: usize = 16;
 
 pub type Rects = [Rectangle<i32, Logical>; MAX_RECTS];
@@ -36,6 +36,7 @@ pub struct EffectState {
     pub place: Option<Place>,
     pub radius: u32,
     pub rects: Rects,
+    pub radii: [u32; MAX_RECTS],
     pub opacity: Option<f32>,
     pub turn: f32,
     pub commit: CommitCounter,
@@ -52,6 +53,7 @@ impl Cacheable for EffectState {
             self.place,
             self.radius,
             self.rects,
+            self.radii,
             self.opacity,
             self.turn,
         ) != (
@@ -59,6 +61,7 @@ impl Cacheable for EffectState {
             into.place,
             into.radius,
             into.rects,
+            into.radii,
             into.opacity,
             into.turn,
         ) {
@@ -190,6 +193,7 @@ impl Dispatch2<LimitlessVisualEffectV1, State> for EffectSurface {
             limitless_visual_effect_v1::Request::SetShape { radius, rects } => {
                 pending.radius = radius;
                 pending.rects = parsed(&rects);
+                pending.radii = [radius; MAX_RECTS];
             }
             limitless_visual_effect_v1::Request::SetOpacity { opacity } => {
                 pending.opacity = Some(opacity.clamp(0.0, 1.0) as f32);
@@ -225,6 +229,13 @@ impl Dispatch2<LimitlessGlassEffectV1, State> for EffectSurface {
             limitless_glass_effect_v1::Request::SetShape { radius, rects } => {
                 pending.radius = radius;
                 pending.rects = parsed(&rects);
+                pending.radii = [radius; MAX_RECTS];
+            }
+            limitless_glass_effect_v1::Request::SetRadii { radii } => {
+                let (words, _) = radii.as_chunks::<4>();
+                for (radius, word) in pending.radii.iter_mut().zip(words) {
+                    *radius = u32::from_ne_bytes(*word);
+                }
             }
             limitless_glass_effect_v1::Request::Destroy => {
                 *pending = EffectState::default();

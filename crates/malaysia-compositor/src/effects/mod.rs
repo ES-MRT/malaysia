@@ -915,12 +915,12 @@ impl Effects {
                 true => &effect.rects[..1],
                 false => &effect.rects[..],
             };
-            for (rect, id) in plates.iter().zip(&plate.ids) {
+            for ((rect, id), radius) in plates.iter().zip(&plate.ids).zip(effect.radii) {
                 let area = placed(*rect, location, location, scale, 1.0);
                 if area.is_empty() {
                     continue;
                 }
-                let shape = self.shape(area, effect.radius as f32 * scale as f32);
+                let shape = self.shape(area, radius as f32 * scale as f32);
                 if spotlight && !self.transparency_reduced {
                     frame.push(Element::Backdrop(Backdrop {
                         id: id.clone(),
@@ -1701,18 +1701,10 @@ impl Effects {
         let rects = effect
             .rects
             .into_iter()
-            .zip(regions.ids.iter().zip(&regions.faded))
+            .zip(regions.ids.iter().zip(&regions.faded).zip(effect.radii))
             .filter(|(rect, _)| !rect.is_empty());
-        let effects = rects.map(|(rect, (id, faded))| {
-            (
-                rect,
-                id,
-                Some(faded),
-                material,
-                effect.radius,
-                cut.blurred,
-                style,
-            )
+        let effects = rects.map(|(rect, ((id, faded), radius))| {
+            (rect, id, Some(faded), material, radius, cut.blurred, style)
         });
         for (rect, id, faded, material, radius, blurs, style) in effects.chain(strips) {
             let focus = faded.map_or(1.0, |_| focus);

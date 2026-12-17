@@ -595,10 +595,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   on, is one Liquid Glass panel under a black tint at 45 percent that keeps
   the wallpaper's hue, with the Mac's 12-point corner and a translucent
   search field 20 points in from the top and left. It has no What's New
-  card, by choice. Its light tint, the "Done" capsule and the scroll bars are
-  not matched, the search field's rim is estimated, and the compositor still
-  rounds the gallery's glass with the modules' 32-point corner, since one
-  glass takes one radius. Now Playing shows in it at its large size. The edit fades are measured from a recording of the Mac (gallery
+  card, by choice. Its glass rounds at 12 points while the modules keep 32,
+  as limitless-effects v6 gives each glass rect its own corner. "Done" is the
+  Mac's 28-point glass-prominent capsule 20 points from the edges, but its
+  fill is the plain accent, since a popup's controls draw no glass of their
+  own; the light tint and the scroll bars are not matched, and the search
+  field's rim is estimated. Now Playing shows in it at its large size. The edit fades are measured from a recording of the Mac (gallery
   about 190 ms, badges about 420 ms, empty cells about 250 ms on entry, all
   faster on exit) but Malaysia keeps 350 ms for each; their curves and the
   rearrange motion are not measured. On Linux AT-SPI offers a module only its
@@ -610,7 +612,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   offset. With transparency on, the panel has no plate, only a flat untinted
   blur (sigma 2.5, fading out over an estimated 12 points at the edge) of what
   lies under its modules' column; each module, pill and expanded card is its
-  own regular Liquid Glass, one corner of 32 for all and at most 16 of them,
+  own regular Liquid Glass, each with its own corner and at most 16 of them,
   with off glyph circles, empty cells and gallery cards as translucent wells
   whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and

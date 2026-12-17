@@ -28,9 +28,9 @@ use ctdesign::{
     CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND,
     CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP,
     CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
-    CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_HEIGHT,
-    CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, DOCK_EDGE_GAP, DOCK_HEIGHT, HEADLINE,
-    MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
+    CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_CORNER,
+    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, CORNER_CONTROL_CENTER, DOCK_EDGE_GAP,
+    DOCK_HEIGHT, HEADLINE, MENUBAR_MENU_GAP, MENUBAR_TITLE_OPEN_OUTSET_X, Rgba, SLIDER, TITLE_3,
 };
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live, system};
@@ -268,27 +268,34 @@ impl Glasses {
         }
     }
 
-    fn rects(self, live: impl Fn(u64) -> bool) -> Vec<(i32, i32, i32, i32)> {
+    fn rects(self, live: impl Fn(u64) -> bool) -> Vec<((i32, i32, i32, i32), u32)> {
         self.0
             .read()
             .iter()
             .filter(|(key, _)| live(*key))
-            .map(|(_, area)| {
+            .map(|(key, area)| {
+                let corner = match *key {
+                    GALLERY => CONTROLS_GALLERY_CORNER,
+                    _ => CONTROL_CENTER_MODULE / 2.0,
+                };
                 (
-                    area.min_x().round() as i32,
-                    area.min_y().round() as i32,
-                    area.width().round() as i32,
-                    area.height().round() as i32,
+                    (
+                        area.min_x().round() as i32,
+                        area.min_y().round() as i32,
+                        area.width().round() as i32,
+                        area.height().round() as i32,
+                    ),
+                    corner as u32,
                 )
             })
             .collect()
     }
 }
 
-fn use_content_shape(rects: Vec<(i32, i32, i32, i32)>) {
+fn use_content_shape(rects: Vec<((i32, i32, i32, i32), u32)>) {
     let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
     if *sent.borrow() != rects {
-        PopupHandle::get().content_shape(rects.clone());
+        PopupHandle::get().content_shape(rects.iter().map(|(rect, _)| *rect).collect());
         *sent.borrow_mut() = rects;
     }
 }
@@ -315,10 +322,10 @@ fn gallery_kept(screen: Size2D, moved: (f32, f32)) -> (f32, f32) {
     (left - centred.0, top - centred.1)
 }
 
-fn use_glass_effect(rects: Vec<(i32, i32, i32, i32)>) {
+fn use_glass_effect(rects: Vec<((i32, i32, i32, i32), u32)>) {
     let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
     if *sent.borrow() != rects {
-        PopupHandle::get().glass_effect((CONTROL_CENTER_MODULE / 2.0) as u32, rects.clone());
+        PopupHandle::get().glass_effect(rects.clone());
         *sent.borrow_mut() = rects;
     }
 }

@@ -1,7 +1,7 @@
 use bk::app::Shortcut;
 use bk::gesture::{DragGesture, DragValue};
 use bk::modifiers::ViewModifiers;
-use bk::prelude::{Button, ScrollView, SearchField, SidebarItem};
+use bk::prelude::{Button, ControlSize, ScrollView, SearchField, SidebarItem};
 use bk::style::text;
 use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, StateValue};
 use bk::symbol::Symbol;
@@ -182,7 +182,7 @@ impl Component for Gallery {
         let edit = self.edit;
         let footer = rect()
             .width(Size::fill())
-            .padding(Gaps::new_all(CONTROL_CENTER_GAP))
+            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
@@ -194,7 +194,8 @@ impl Component for Gallery {
             )
             .child(
                 Button::new(tr!("cc-done"))
-                    .style(ButtonStyle::bordered_prominent)
+                    .size(ControlSize::Large)
+                    .style(ButtonStyle::glass_prominent)
                     .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| edit.leave()),
             );
@@ -207,7 +208,7 @@ impl Component for Gallery {
                     ScrollView::new().child(
                         rect()
                             .width(Size::fill())
-                            .padding(Gaps::new_all(CONTROL_CENTER_GAP))
+                            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
                             .spacing(CONTROL_CENTER_GAP)
                             .children(sections),
                     ),
