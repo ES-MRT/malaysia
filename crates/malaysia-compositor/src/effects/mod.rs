@@ -102,7 +102,7 @@ pub struct Effects {
     pub probing: Rc<Cell<bool>>,
     sidebars_tinted: bool,
     wallpaper_tinted: bool,
-    sidebar: blur::Material,
+    appearance: Option<ctappearance::Resolved>,
     curve: Curve,
     gap: Id,
     capsule: Id,
@@ -442,7 +442,7 @@ impl Effects {
             transparency_reduced: false,
             sidebars_tinted: false,
             wallpaper_tinted: false,
-            sidebar: blur::material(effects::Kind::Material(Wire::Sidebar), false, None),
+            appearance: None,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
             gap: Id::new(),
             capsule: Id::new(),
@@ -474,8 +474,7 @@ impl Effects {
         self.transparency_reduced = transparency_reduced;
         self.wallpaper_tinted = appearance.wallpaper_tinting.is_some();
         self.sidebars_tinted = self.wallpaper_tinted && appearance.tint_parts.sidebars;
-        self.sidebar =
-            blur::material(effects::Kind::Material(Wire::Sidebar), dark, None).accented(appearance);
+        self.appearance = Some(*appearance);
         self.glass_tint = appearance.glass_tint;
         self.menu_tint =
             blur::glass::tint(Style::Regular, dark).fill_alpha_at(appearance.glass_tint);
@@ -676,7 +675,10 @@ impl Effects {
             main,
             commit: drawn.commit,
             arrow: None,
-            wallpaper: None,
+            wallpaper: self
+                .wallpaper_tinted
+                .then(|| sent_wallpaper(surface))
+                .flatten(),
         };
         self.push_popups(
             renderer,
@@ -733,7 +735,7 @@ impl Effects {
             commit: drawn.commit,
             arrow: None,
             wallpaper: self
-                .sidebars_tinted
+                .wallpaper_tinted
                 .then(|| sent_wallpaper(surface))
                 .flatten(),
         };
@@ -976,9 +978,17 @@ impl Effects {
                     area,
                     capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                     shape,
-                    material: match self.transparency_reduced && !self.wallpaper_tinted {
-                        true => blur::DOCK[tone].neutral(),
-                        false => blur::DOCK[tone],
+                    material: match (
+                        self.transparency_reduced,
+                        self.appearance.and_then(|appearance| appearance.bar_tint),
+                    ) {
+                        (false, _) => blur::DOCK[tone],
+                        (true, None) => blur::DOCK[tone].neutral(),
+                        (true, Some(_)) if self.wallpaper_tinted => blur::DOCK[tone],
+                        (true, Some((tint, factor))) => blur::Material {
+                            veil: ctdesign::Rgba { a: factor, ..tint },
+                            ..blur::DOCK[tone].neutral()
+                        },
                     },
                     trim: blur::Trim {
                         mark: [start.x, start.y, end.x, end.y].map(|edge| edge as f32),
@@ -1138,7 +1148,7 @@ impl Effects {
                 main: base.main,
                 commit: base.commit,
                 arrow: arrow.map(|arrow| (geometry, arrow)),
-                wallpaper: None,
+                wallpaper: base.wallpaper,
             };
             self.push_popup(renderer, &popup, location + offset, &cut, scale, frame);
         }
@@ -1521,6 +1531,10 @@ impl Effects {
         if effect.kind.is_none() && strip_edge.is_none() {
             return;
         }
+        let tinting = self.appearance.map(|appearance| match cut.wallpaper {
+            Some(wallpaper) => appearance.behind_window(blur::wallpaper_color(wallpaper)),
+            None => appearance,
+        });
         let now = Instant::now();
         let mut regions = states
             .data_map
@@ -1550,11 +1564,16 @@ impl Effects {
             regions.commit.increment();
         }
         let material = effect.kind.map(|kind| {
-            match (kind, cut.wallpaper) {
-                (effects::Kind::Material(Wire::Sidebar), None) => self.sidebar,
-                _ => blur::material(kind, self.dark, cut.wallpaper),
-            }
-            .tinted(kind, self.menu_tint)
+            let sidebar = kind == effects::Kind::Material(Wire::Sidebar);
+            let wallpaper = cut.wallpaper.filter(|_| !sidebar || self.sidebars_tinted);
+            let material = blur::material(kind, self.dark, wallpaper);
+            let tinting = match sidebar {
+                true => self.appearance,
+                false => tinting,
+            };
+            tinting
+                .map_or(material, |tinting| material.parted(kind, &tinting))
+                .tinted(kind, self.menu_tint)
         });
         let probe = match (cut.window, effect.kind, material) {
             (
@@ -1727,8 +1746,12 @@ impl Effects {
                 placed(rect, surface.loc, origin, scale, 1.0),
                 radius as f32 * scale as f32,
             );
+            let part = match cut.window {
+                Some(_) => ctappearance::TintPart::Controls,
+                None => ctappearance::TintPart::Menus,
+            };
             let looked = |main| {
-                blur::glass::look(
+                let mut look = blur::glass::look(
                     style,
                     self.dark,
                     self.transparency_reduced,
@@ -1736,7 +1759,13 @@ impl Effects {
                     shorter,
                     effect.place,
                     self.glass_tint,
-                )
+                );
+                if let Some(tinting) = tinting.filter(|_| self.transparency_reduced) {
+                    let [r, g, b, a] = look[blur::glass::FILL];
+                    let fill = tinting.tint_part(part, ctdesign::Rgba { r, g, b, a });
+                    look[blur::glass::FILL] = [fill.r, fill.g, fill.b, fill.a];
+                }
+                look
             };
             let (inactive, active) = (looked(false), looked(true));
             let shown = if unblurred { focus } else { 1.0 };

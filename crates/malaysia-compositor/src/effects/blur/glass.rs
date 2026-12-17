@@ -25,7 +25,7 @@ const FRAME_UNIFORMS: usize = 12;
 const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
 const LOOK_VECTORS: usize = BLUR + 5;
 pub const FACE: usize = 1;
-const FILL: usize = 2;
+pub const FILL: usize = 2;
 const RIM_LAYOUT: [f32; 4] = [
     RIM_ANGLE_BIN,
     1.0 / RIM_FINE_STEP,

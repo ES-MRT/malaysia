@@ -156,7 +156,8 @@ impl App for Bar {
                 .unwrap_or((palette.text, solid_pill));
             (palette.bar, ink, pill)
         } else {
-            let fill = solid_bar(&resolved());
+            let fill =
+                bk::theme::surface_background(&resolved(), bk::theme::SurfaceKind::LayerShell);
             let (ink, _) =
                 ink_over_wallpaper(Some(fill.luma())).unwrap_or((palette.text, solid_pill));
             (fill, ink, solid_pill)
@@ -378,16 +379,6 @@ async fn follow_menu_bar(mut menu_bar: State<MenuBar>) {
     let mut changes = crate::domain_changes("menubar");
     while changes.next().await.is_some() {
         menu_bar.set_if_modified(MenuBar::load());
-    }
-}
-
-fn solid_bar(resolved: &ctappearance::Resolved) -> ctdesign::Rgba {
-    let tint = ctappearance::preferences::appearance()
-        .dominant
-        .zip(resolved.wallpaper_tinting);
-    match tint {
-        Some((dominant, tinting)) => resolved.shell.bar.mix(dominant, tinting.chroma),
-        None => resolved.shell.bar,
     }
 }
 

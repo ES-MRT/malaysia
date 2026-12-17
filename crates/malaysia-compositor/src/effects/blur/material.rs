@@ -1,3 +1,4 @@
+use ctappearance::TintPart;
 use ctdesign::{MATERIAL, MaterialThickness, Rgba};
 use limitless::server::effects::limitless_effects_v1::limitless_visual_effect_v1::Material as Wire;
 
@@ -523,9 +524,13 @@ impl Material {
     }
 }
 
-fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
+pub fn wallpaper_color(wallpaper: u32) -> Rgba {
     let [_, red, green, blue] = wallpaper.to_be_bytes();
-    let wallpaper = Rgba::rgb8(red, green, blue);
+    Rgba::rgb8(red, green, blue)
+}
+
+fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
+    let wallpaper = wallpaper_color(wallpaper);
     let [red, green, blue] = ctdesign::GLASS_SIDEBAR_TINT_K_DARK;
     Rgba {
         r: color.r + (wallpaper.r - color.r) * red,
@@ -536,11 +541,19 @@ fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
 }
 
 impl Material {
-    pub fn accented(self, appearance: &ctappearance::Resolved) -> Self {
+    pub fn parted(self, kind: Kind, appearance: &ctappearance::Resolved) -> Self {
+        let part = match kind {
+            Kind::Material(Wire::Sidebar) => TintPart::Sidebars,
+            Kind::Material(Wire::Menu | Wire::Popover | Wire::HudWindow | Wire::ToolTip) => {
+                TintPart::Menus
+            }
+            _ => return self,
+        };
+        let tint = |color| appearance.tint_part(part, color);
         Material {
-            veil: appearance.accent_sidebar(self.veil),
-            solid: appearance.accent_sidebar(self.solid),
-            reduced: appearance.accent_sidebar(self.reduced),
+            veil: tint(self.veil),
+            solid: tint(self.solid),
+            reduced: tint(self.reduced),
             ..self
         }
     }
