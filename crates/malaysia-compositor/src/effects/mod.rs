@@ -103,6 +103,7 @@ pub struct Effects {
     sidebars_tinted: bool,
     wallpaper_tinted: bool,
     appearance: Option<ctappearance::Resolved>,
+    over_desktop: Option<ctappearance::Resolved>,
     curve: Curve,
     gap: Id,
     capsule: Id,
@@ -443,6 +444,7 @@ impl Effects {
             sidebars_tinted: false,
             wallpaper_tinted: false,
             appearance: None,
+            over_desktop: None,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
             gap: Id::new(),
             capsule: Id::new(),
@@ -475,6 +477,10 @@ impl Effects {
         self.wallpaper_tinted = appearance.wallpaper_tinting.is_some();
         self.sidebars_tinted = self.wallpaper_tinted && appearance.tint_parts.sidebars;
         self.appearance = Some(*appearance);
+        self.over_desktop = Some(
+            ctappearance::load_dominant()
+                .map_or(*appearance, |dominant| appearance.behind_window(dominant)),
+        );
         self.glass_tint = appearance.glass_tint;
         self.menu_tint =
             blur::glass::tint(Style::Regular, dark).fill_alpha_at(appearance.glass_tint);
@@ -1531,10 +1537,12 @@ impl Effects {
         if effect.kind.is_none() && strip_edge.is_none() {
             return;
         }
-        let tinting = self.appearance.map(|appearance| match cut.wallpaper {
-            Some(wallpaper) => appearance.behind_window(blur::wallpaper_color(wallpaper)),
-            None => appearance,
-        });
+        let tinting = match cut.wallpaper {
+            Some(wallpaper) => self
+                .appearance
+                .map(|appearance| appearance.behind_window(blur::wallpaper_color(wallpaper))),
+            None => self.over_desktop,
+        };
         let now = Instant::now();
         let mut regions = states
             .data_map

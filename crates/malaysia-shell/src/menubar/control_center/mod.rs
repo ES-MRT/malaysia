@@ -217,14 +217,21 @@ pub(super) fn module_fill() -> Rgba {
     match (well(), try_consume_context::<OnGlass>()) {
         (Some(_), Some(_)) => Rgba::TRANSPARENT,
         (Some(well), None) => well,
-        (None, _) => scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+        (None, _) => module(),
     }
+}
+
+fn module() -> Rgba {
+    resolved().tint_part(
+        ctappearance::TintPart::Controls,
+        scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+    )
 }
 
 fn pill_fill() -> Rgba {
     match glass_shown() {
         true => Rgba::TRANSPARENT,
-        false => scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
+        false => module(),
     }
 }
 
@@ -543,9 +550,9 @@ impl App for ControlCenter {
                     .on_sized(glasses.measure(COLUMN))
                     .corner_radius(CORNER_CONTROL_CENTER.fitted)
                     .maybe(!glass, |panel| {
-                        panel.background(color(scheme(
-                            CONTROL_CENTER_TINT_LIGHT,
-                            CONTROL_CENTER_TINT_DARK,
+                        panel.background(color(resolved().tint_part(
+                            ctappearance::TintPart::Menus,
+                            scheme(CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TINT_DARK),
                         )))
                     })
                     .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
