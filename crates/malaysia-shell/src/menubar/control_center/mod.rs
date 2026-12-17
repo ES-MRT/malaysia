@@ -222,10 +222,11 @@ pub(super) fn module_fill() -> Rgba {
 }
 
 fn module() -> Rgba {
-    resolved().tint_part(
-        ctappearance::TintPart::Controls,
-        scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK),
-    )
+    let fill = scheme(CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_MODULE_DARK);
+    Rgba {
+        a: fill.a,
+        ..resolved().tint_part(ctappearance::TintPart::Controls, Rgba { a: 1.0, ..fill })
+    }
 }
 
 fn pill_fill() -> Rgba {
