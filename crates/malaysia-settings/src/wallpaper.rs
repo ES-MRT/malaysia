@@ -12,8 +12,8 @@ use bk::symbol::pixel_size;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
     FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
-    crop_window, current_desktop, current_desktop_path, domain_path, frame_path, is_video,
-    system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
+    crop_window, current_desktop, current_desktop_path, domain_path, frame_path, is_shader,
+    is_video, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 
 use torin::prelude::{Content, Position};
@@ -54,6 +54,7 @@ enum Look {
     Still,
     Dynamic,
     Video,
+    Animated,
 }
 
 #[derive(Clone, PartialEq)]
@@ -82,6 +83,7 @@ impl Tile {
         let existing = |dark| thumbnail_path(file, dark).filter(|path| path.exists());
         let dark_thumbnail = existing(true);
         let look = match (is_video(file), dark_thumbnail.is_some()) {
+            _ if is_shader(file) => Look::Animated,
             (true, _) => Look::Video,
             (false, true) => Look::Dynamic,
             (false, false) => Look::Still,
@@ -162,6 +164,7 @@ struct Gallery {
     shared: bool,
     selection: Wallpaper,
     dynamic: Vec<Tile>,
+    animated: Vec<Tile>,
     pictures: Vec<Tile>,
     videos: Vec<Tile>,
     photos: Vec<Tile>,
@@ -186,6 +189,7 @@ impl Gallery {
         };
         Gallery {
             dynamic: of_look(Look::Dynamic),
+            animated: of_look(Look::Animated),
             pictures: of_look(Look::Still),
             videos: of_look(Look::Video),
             photos: (!selection.photos.is_empty())
@@ -236,6 +240,7 @@ impl Gallery {
         let folders = self.folders.iter().flat_map(|(_, tiles)| tiles);
         [
             &self.dynamic,
+            &self.animated,
             &self.photos,
             &self.pictures,
             &self.videos,
@@ -314,6 +319,12 @@ pub fn pane() -> Pane {
         row(
             titled(tr!("wallpaper-dynamic")),
             &gallery.dynamic,
+            None,
+            None,
+        ),
+        row(
+            titled(tr!("wallpaper-animated")),
+            &gallery.animated,
             None,
             None,
         ),
@@ -429,7 +440,9 @@ impl Component for Header {
             Some(Tile {
                 source: Source::File(file),
                 ..
-            }) if self.scale == WallpaperScale::Custom && !self.shuffling => Some(file),
+            }) if self.scale == WallpaperScale::Custom && !self.shuffling && !is_shader(file) => {
+                Some(file)
+            }
             _ => None,
         };
         let framing = framed_file.and_then(|file| {
@@ -446,7 +459,9 @@ impl Component for Header {
                     .item(tr!("wallpaper-hourly"))
                     .item(tr!("wallpaper-daily")),
             ),
-            Some(tile) if matches!(tile.source, Source::File(_)) => Row::new(name).control(popup),
+            Some(tile) if matches!(tile.source, Source::File(_)) && tile.look != Look::Animated => {
+                Row::new(name).control(popup)
+            }
             _ => Row::new(name),
         };
         let preview = self
@@ -820,6 +835,7 @@ fn badged(tile: &Tile, dark: bool) -> Rect {
         Look::Still => None,
         Look::Dynamic => Some(Symbol::CircleHalf),
         Look::Video => Some(Symbol::Play),
+        Look::Animated => Some(Symbol::ChevronLeftForwardSlashChevronRight),
     };
     tile.picture(dark, TILE).maybe_child(badge.map(|symbol| {
         rect()

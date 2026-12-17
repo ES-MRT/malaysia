@@ -121,6 +121,7 @@ use-24-hour-clock = Usar formato de 24 horas
 show-am-pm = Mostrar a.m./p.m.
 wallpaper = Fondo de pantalla
 wallpaper-dynamic = Fondos de pantalla dinámicos
+wallpaper-animated = Animados
 wallpaper-your-photos = Tus fotos
 wallpaper-pictures = Imágenes
 wallpaper-videos = Vídeos

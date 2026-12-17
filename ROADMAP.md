@@ -538,7 +538,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   time-of-day (`h24`) or `solar` entry, but not the time of day itself, and decodes its picture again on each change; Display P3 is shown as sRGB; a
   video with no matrix is taken as BT.709 from 720 rows and BT.601 below.
   ferricast reads each frame back to the CPU. A lost GPU device ends the client
-  and nothing restarts it.
+  and nothing restarts it. An animated `.frag` wallpaper draws at the display's
+  frame rate with no cap and has no texture inputs (`iChannel`) or `iMouse`;
+  it was seen moving only on llvmpipe in the box, and its cost on a real GPU is
+  not measured. The repo ships no system wallpapers yet, Tide included.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.

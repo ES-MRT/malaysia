@@ -26,7 +26,7 @@ ferricast-player = { git = "https://github.com/SergioRibera/ferricast", rev = "a
 libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
 sctk = { package = "smithay-client-toolkit", version = "0.21.1", default-features = false, features = ["calloop", "system"] }
 zbus = "5"
-wgpu = { version = "30.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "vulkan", "wgsl", "glsl"] }
 
 [profile.dev.package."*"]
 debug = false

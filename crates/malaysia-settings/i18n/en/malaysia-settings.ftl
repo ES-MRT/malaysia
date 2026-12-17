@@ -121,6 +121,7 @@ use-24-hour-clock = Use a 24-hour clock
 show-am-pm = Show AM/PM
 wallpaper = Wallpaper
 wallpaper-dynamic = Dynamic Wallpapers
+wallpaper-animated = Animated
 wallpaper-your-photos = Your Photos
 wallpaper-pictures = Pictures
 wallpaper-videos = Videos

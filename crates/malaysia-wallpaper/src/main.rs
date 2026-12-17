@@ -132,7 +132,7 @@ struct App {
 impl App {
     fn playing(&self) -> bool {
         !self.motion_reduced
-            && self.video.is_some()
+            && (self.video.is_some() || self.gpu.animated())
             && self
                 .wallpapers
                 .iter()
@@ -171,7 +171,10 @@ impl App {
     }
 
     fn show(&mut self, path: &Path, dark: bool, qh: &QueueHandle<App>) -> bool {
-        let opened = open(path, dark, |picture| self.gpu.set_picture(picture));
+        let opened = match malaysia_config::is_shader(path) {
+            true => open_shader(&mut self.gpu, path).map(|()| ((), None, false)),
+            false => open(path, dark, |picture| self.gpu.set_picture(picture)),
+        };
         match opened {
             Ok(((), video, dynamic)) => {
                 self.video = video;
@@ -400,6 +403,44 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         crop: selection.crop,
         shuffle: selection.shuffle,
     }
+}
+
+fn make_all_thumbnails(gpu: &Gpu) {
+    let (shaders, files): (Vec<PathBuf>, Vec<PathBuf>) = malaysia_config::Wallpaper::load()
+        .gallery()
+        .into_iter()
+        .partition(|file| malaysia_config::is_shader(file));
+    for shader in shaders {
+        if let Err(error) = make_shader_thumbnail(gpu, &shader) {
+            tracing::warn!(file = %shader.display(), %error, "the wallpaper has no thumbnail");
+        }
+    }
+    make_thumbnails(files);
+}
+
+fn make_shader_thumbnail(gpu: &Gpu, file: &Path) -> Result<(), Box<dyn Error>> {
+    let Some(paths) = malaysia_config::thumbnail_path(file, false)
+        .zip(malaysia_config::frame_path(file, false))
+        .filter(|(small, frame)| !small.exists() || !frame.exists())
+    else {
+        return Ok(());
+    };
+    let (width, height) = THUMBNAIL;
+    let pixels = gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?;
+    let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
+    store_pictures(&paths, &(still.clone(), still))
+}
+
+fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
+    let source = std::fs::read_to_string(path)?;
+    gpu.set_shader(&source)?;
+    let (width, height) = THUMBNAIL;
+    remember_wallpaper(&rgba_plane(
+        &gpu.shader_snapshot(&source, THUMBNAIL)?,
+        width,
+        height,
+    ));
+    Ok(())
 }
 
 fn make_thumbnails(files: Vec<PathBuf>) {
@@ -671,7 +712,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)))?;
     let own_desktop = own_desktop();
     if own_desktop.is_none() {
-        make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+        make_all_thumbnails(&gpu);
     }
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
@@ -766,7 +807,7 @@ fn follow_preferences(
             Event::Msg(Change::Keys { domain, .. }) if domain == SELECTION_DOMAIN => {
                 app.select(&qh);
                 if app.own_desktop.is_none() {
-                    make_thumbnails(malaysia_config::Wallpaper::load().gallery());
+                    make_all_thumbnails(&app.gpu);
                 }
             }
             Event::Msg(Change::Appearance(appearance)) => {

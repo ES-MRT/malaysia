@@ -2,6 +2,7 @@ use std::error::Error;
 use std::pin::pin;
 use std::ptr::NonNull;
 use std::task::{Context, Poll, Waker};
+use std::time::Instant;
 
 use ferricast_core::{YuvColour, YuvMatrix};
 use ferricast_player::RawFrame;
@@ -18,6 +19,32 @@ pub enum Picture<'a> {
         frame: &'a RawFrame,
         color: YuvColour,
     },
+}
+
+const SHADER_VERTEX: &str = "#version 450
+void main() {
+    vec2 corner = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
+    gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+}
+";
+const SHADER_PRELUDE: &str = "#version 450
+layout(set = 0, binding = 0) uniform Frame { vec3 iResolution; float iTime; };
+layout(location = 0) out vec4 malaysia_color;
+";
+const SHADER_MAIN: &str = "
+void main() {
+    vec4 color = vec4(0.0);
+    mainImage(color, vec2(gl_FragCoord.x, iResolution.y - gl_FragCoord.y));
+    malaysia_color = vec4(clamp(color.rgb, 0.0, 1.0), 1.0);
+}
+";
+
+struct Shader {
+    vertex: wgpu::ShaderModule,
+    fragment: wgpu::ShaderModule,
+    frame: wgpu::Buffer,
+    drawn: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    started: Instant,
 }
 
 enum Source {
@@ -41,6 +68,7 @@ pub struct Gpu {
     pub crop: Option<[f32; 4]>,
     pipeline: Option<wgpu::RenderPipeline>,
     bind_group: Option<wgpu::BindGroup>,
+    shader: Option<Shader>,
 }
 
 impl Gpu {
@@ -88,6 +116,7 @@ impl Gpu {
             crop: None,
             pipeline: None,
             bind_group: None,
+            shader: None,
         };
         if let Picture::Video { frame, .. } = picture {
             gpu.show(frame);
@@ -101,10 +130,79 @@ impl Gpu {
         write_color(&self.queue, &self.uniforms, color);
         self.pipeline = None;
         self.bind_group = None;
+        self.shader = None;
         if let Picture::Video { frame, .. } = picture {
             self.show(frame);
         }
         Ok(())
+    }
+
+    pub fn set_shader(&mut self, source: &str) -> Result<(), Box<dyn Error>> {
+        self.shader = Some(shader(&self.device, source)?);
+        Ok(())
+    }
+
+    pub fn animated(&self) -> bool {
+        self.shader.is_some()
+    }
+
+    pub fn shader_snapshot(
+        &self,
+        source: &str,
+        (width, height): (u32, u32),
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let shader = shader(&self.device, source)?;
+        let (pipeline, bind_group) = shader_pipeline(&self.device, &shader, format);
+        write_frame(&self.queue, &shader.frame, (width, height), 0.0);
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let target = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let stride = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(stride * height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let view = target.create_view(&Default::default());
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encode(&mut encoder, &view, &pipeline, &bind_group);
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: Some(height),
+                },
+            },
+            size,
+        );
+        self.queue.submit([encoder.finish()]);
+        let slice = buffer.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        self.device.poll(wgpu::PollType::wait_indefinitely())?;
+        let mapped = slice.get_mapped_range()?;
+        Ok(mapped
+            .chunks(stride as usize)
+            .flat_map(|row| &row[..width as usize * 4])
+            .copied()
+            .collect())
     }
 
     pub fn show(&mut self, frame: &RawFrame) {
@@ -169,6 +267,9 @@ impl Gpu {
         );
         self.pipeline
             .get_or_insert_with(|| pipeline(&self.device, &self.source, format));
+        if let Some(shader) = &mut self.shader {
+            shader.drawn = Some(shader_pipeline(&self.device, shader, format));
+        }
     }
 
     pub fn draw(
@@ -180,6 +281,13 @@ impl Gpu {
         let Some(pipeline) = &self.pipeline else {
             return false;
         };
+        if self
+            .shader
+            .as_ref()
+            .is_some_and(|shader| shader.drawn.is_none())
+        {
+            return false;
+        }
         let frame = match target.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -188,50 +296,48 @@ impl Gpu {
                 return false;
             }
         };
-        let picture = match &self.source {
-            Source::Still(picture) | Source::Video { luma: picture, .. } => picture,
-        };
-        let window = uv_window(
-            self.scale,
-            self.crop,
-            (picture.width(), picture.height()),
-            size,
-        );
-        if window != self.window {
-            self.queue.write_buffer(
-                &self.uniforms,
-                0,
-                window.map(f32::to_ne_bytes).as_flattened(),
-            );
-            self.window = window;
-        }
-        let bind_group = self.bind_group.get_or_insert_with(|| {
-            bind_group(
-                &self.device,
-                pipeline,
-                &self.source,
-                &self.sampler,
-                &self.uniforms,
-            )
-        });
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &*bind_group, &[]);
-        pass.draw(0..3, 0..1);
-        drop(pass);
+        match &self.shader {
+            Some(Shader {
+                frame: uniforms,
+                drawn: Some((pipeline, bind_group)),
+                started,
+                ..
+            }) => {
+                write_frame(&self.queue, uniforms, size, started.elapsed().as_secs_f32());
+                encode(&mut encoder, &view, pipeline, bind_group);
+            }
+            _ => {
+                let picture = match &self.source {
+                    Source::Still(picture) | Source::Video { luma: picture, .. } => picture,
+                };
+                let window = uv_window(
+                    self.scale,
+                    self.crop,
+                    (picture.width(), picture.height()),
+                    size,
+                );
+                if window != self.window {
+                    self.queue.write_buffer(
+                        &self.uniforms,
+                        0,
+                        window.map(f32::to_ne_bytes).as_flattened(),
+                    );
+                    self.window = window;
+                }
+                let bind_group = self.bind_group.get_or_insert_with(|| {
+                    bind_group(
+                        &self.device,
+                        pipeline,
+                        &self.source,
+                        &self.sampler,
+                        &self.uniforms,
+                    )
+                });
+                encode(&mut encoder, &view, pipeline, bind_group);
+            }
+        }
         self.queue.submit([encoder.finish()]);
         committing();
         self.queue.present(frame);
@@ -264,6 +370,109 @@ fn source(
         }
         Picture::Video { frame, color } => (planes(device, frame), Some(*color)),
     })
+}
+
+fn encode(
+    encoder: &mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    pipeline: &wgpu::RenderPipeline,
+    bind_group: &wgpu::BindGroup,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, bind_group, &[]);
+    pass.draw(0..3, 0..1);
+}
+
+fn shader(device: &wgpu::Device, source: &str) -> Result<Shader, Box<dyn Error>> {
+    let glsl = |code: String, stage| {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Glsl {
+                shader: code.into(),
+                stage,
+                defines: &[],
+            },
+        });
+        match ready(scope.pop()).flatten() {
+            Some(error) => Err(format!("the shader does not compile: {error}")),
+            None => Ok(module),
+        }
+    };
+    Ok(Shader {
+        vertex: glsl(SHADER_VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
+        fragment: glsl(
+            format!("{SHADER_PRELUDE}{source}{SHADER_MAIN}"),
+            wgpu::naga::ShaderStage::Fragment,
+        )?,
+        frame: device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: size_of::<[f32; 4]>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }),
+        drawn: None,
+        started: Instant::now(),
+    })
+}
+
+fn shader_pipeline(
+    device: &wgpu::Device,
+    shader: &Shader,
+    format: wgpu::TextureFormat,
+) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: None,
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &shader.vertex,
+            entry_point: None,
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader.fragment,
+            entry_point: None,
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: shader.frame.as_entire_binding(),
+        }],
+    });
+    (pipeline, bind_group)
+}
+
+fn write_frame(
+    queue: &wgpu::Queue,
+    frame: &wgpu::Buffer,
+    (width, height): (u32, u32),
+    seconds: f32,
+) {
+    let values = [width as f32, height as f32, 1.0, seconds];
+    queue.write_buffer(frame, 0, values.map(f32::to_ne_bytes).as_flattened());
 }
 
 fn write_color(queue: &wgpu::Queue, uniforms: &wgpu::Buffer, color: Option<YuvColour>) {

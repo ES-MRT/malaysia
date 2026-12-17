@@ -12,6 +12,7 @@ const OWN: [&str; 5] = ["picture", "color", "appearance", "scale", "crop"];
 pub const FOLDER_POOL: &str = "folder:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
 const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
+const SHADERS: [&str; 1] = ["frag"];
 pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
     [0x00, 0x00, 0x00],
     [0x68, 0x67, 0xaf],
@@ -426,7 +427,11 @@ pub fn system_wallpapers() -> Vec<PathBuf> {
 }
 
 fn is_wallpaper(path: &Path) -> bool {
-    has_extension(path, &PICTURES) || is_video(path)
+    has_extension(path, &PICTURES) || is_video(path) || is_shader(path)
+}
+
+pub fn is_shader(path: &Path) -> bool {
+    has_extension(path, &SHADERS)
 }
 
 pub fn is_video(path: &Path) -> bool {
@@ -608,6 +613,7 @@ mod tests {
     fn only_pictures_and_videos_the_daemon_opens_are_wallpapers() {
         assert!(is_wallpaper(Path::new("/a/Tahoe.HEIC")));
         assert!(is_wallpaper(Path::new("/a/beach.webm")));
+        assert!(is_wallpaper(Path::new("/a/tide.frag")));
         assert!(!is_wallpaper(Path::new("/a/notes.txt")));
         assert!(!is_wallpaper(Path::new("/a/heic")));
     }

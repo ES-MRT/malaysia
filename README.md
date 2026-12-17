@@ -425,7 +425,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   shows the picture in a 16:10 frame to drag and a Zoom slider (up to 4×),
   then Add… (Folder… or Images…, as malaysia-main's) and a search button
   that opens a field keeping only the tiles whose name holds its text, then
-  rows of 112 × 70 tiles: Dynamic Wallpapers, Your
+  rows of 112 × 70 tiles: Dynamic Wallpapers, Animated (Shadertoy-style
+  GLSL `.frag` files, which the daemon draws every frame with `iResolution`
+  and `iTime`, as malaysia-main's Tide), Your
   Photos (led by Add Photo… and Add Folder…, through the FileChooser portal),
   a row for each added folder with its Remove button, Pictures,
   Videos and Colors (led by Custom Color…, which opens the color panel and
@@ -433,8 +435,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   has more than fits. Your Photos and Colors start with Shuffle, which
   changes the wallpaper when logging in, every hour or every day, never to
   the one shown; so does each folder's row. A click shows the
-  wallpaper at once; a dynamic tile has a half-circle badge and a video a
-  play badge. Show on all Spaces, under the name, is on while the Desktop
+  wallpaper at once; a dynamic tile has a half-circle badge, a video a
+  play badge and an animated one a code badge. Show on all Spaces, under the name, is on while the Desktop
   showing Settings uses the shared wallpaper; turned off, that Desktop keeps
   its own, and every choice made there applies to it alone.
 - **Displays,** laid out as macOS 27's: a monitor for each display with a
