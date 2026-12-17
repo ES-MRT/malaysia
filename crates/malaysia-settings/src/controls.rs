@@ -132,7 +132,7 @@ impl Component for StoredChoice {
     fn render(&self) -> impl IntoElement {
         let (domain, key, choices) = (self.domain, self.key, self.choices.clone());
         let selection = use_synced(self.chosen, move |chosen| {
-            saved(key, malaysia_config::store(domain, key, choices[chosen].0))
+            keep(domain, key, choices[chosen].0)
         });
         self.choices.iter().fold(
             PopUpButton::new(self.label, selection),
@@ -152,9 +152,7 @@ pub struct StoredSwitch {
 impl Component for StoredSwitch {
     fn render(&self) -> impl IntoElement {
         let (domain, key) = (self.domain, self.key);
-        let shown = use_synced(self.on, move |on| {
-            saved(key, malaysia_config::store(domain, key, on))
-        });
+        let shown = use_synced(self.on, move |on| keep(domain, key, on));
         Switch::new(self.label, shown).size(ControlSize::Mini)
     }
 }
@@ -214,6 +212,14 @@ pub fn use_synced<T: PartialEq + Clone + 'static>(
         }
     });
     shown
+}
+
+pub fn keep(
+    domain: &str,
+    key: &str,
+    value: impl Into<malaysia_config::StoredValue>,
+) -> std::io::Result<()> {
+    saved(key, malaysia_config::store(domain, key, value))
 }
 
 pub fn saved(what: &str, stored: std::io::Result<()>) -> std::io::Result<()> {

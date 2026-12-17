@@ -6,7 +6,7 @@ use malaysia_config::{
     AlertStyle, AppNotifications, Notifications, Previews, StoredValue, store_app, store_previews,
 };
 
-use crate::controls::RED;
+use crate::controls::{RED, saved, use_synced};
 use crate::localize::tr;
 
 pub fn pane() -> Pane {
@@ -42,9 +42,7 @@ pub fn pane() -> Pane {
             .unwrap_or_default(),
         radio: false,
         on_choose: Callback::new(|chosen: usize| {
-            if let Err(error) = store_previews(Previews::ALL[chosen + 1]) {
-                eprintln!("Show previews was not saved: {error}");
-            }
+            saved("Show previews", store_previews(Previews::ALL[chosen + 1]))
         }),
     };
     let form = Form::new()
@@ -194,10 +192,8 @@ fn toggle(
     }
 }
 
-fn save(app_id: &str, key: &str, value: impl Into<StoredValue>) {
-    if let Err(error) = store_app(app_id, key, value) {
-        eprintln!("{key} of {app_id} was not saved: {error}");
-    }
+fn save(app_id: &str, key: &str, value: impl Into<StoredValue>) -> std::io::Result<()> {
+    saved(&format!("{key} of {app_id}"), store_app(app_id, key, value))
 }
 
 #[derive(PartialEq)]
@@ -255,21 +251,13 @@ struct Choice {
     choices: Vec<&'static str>,
     chosen: usize,
     radio: bool,
-    on_choose: Callback<usize, ()>,
+    on_choose: Callback<usize, std::io::Result<()>>,
 }
 
 impl Component for Choice {
     fn render(&self) -> impl IntoElement {
-        let selection = use_state(|| self.chosen);
-        let mut stored = use_state(|| self.chosen);
         let on_choose = self.on_choose.clone();
-        use_side_effect(move || {
-            let chosen = *selection.read();
-            if chosen != *stored.peek() {
-                stored.set(chosen);
-                on_choose.call(chosen);
-            }
-        });
+        let selection = use_synced(self.chosen, move |chosen| on_choose.call(chosen));
         let element: Element = match self.radio {
             true => self
                 .choices
@@ -299,21 +287,13 @@ struct Toggle {
     label: &'static str,
     on: bool,
     checkbox: bool,
-    on_change: Callback<bool, ()>,
+    on_change: Callback<bool, std::io::Result<()>>,
 }
 
 impl Component for Toggle {
     fn render(&self) -> impl IntoElement {
-        let shown = use_state(|| self.on);
-        let mut stored = use_state(|| self.on);
         let on_change = self.on_change.clone();
-        use_side_effect(move || {
-            let wanted = *shown.read();
-            if wanted != *stored.peek() {
-                stored.set(wanted);
-                on_change.call(wanted);
-            }
-        });
+        let shown = use_synced(self.on, move |on| on_change.call(on));
         let element: Element = match self.checkbox {
             true => Checkbox::new(self.label, shown)
                 .style(|style| CheckboxStyle {

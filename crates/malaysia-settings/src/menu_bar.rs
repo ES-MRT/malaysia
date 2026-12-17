@@ -1,10 +1,13 @@
+use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
 use ctdesign::{Rgba, SETTINGS};
 use malaysia_config::{MenuBar, Shown, UserShown};
 
-use crate::controls::{BLUE, GRAY, GREEN, INDIGO, ORANGE, RED, StoredSwitch, WHITE, embedded};
+use crate::controls::{
+    BLUE, GRAY, GREEN, INDIGO, ORANGE, RED, StoredSwitch, WHITE, embedded, keep, use_synced,
+};
 use crate::localize::tr;
 
 const DOMAIN: &str = "menubar";
@@ -122,43 +125,32 @@ impl Item {
         }
     }
 
-    fn show(self, bar: &mut MenuBar, on: bool) {
-        let stored = match self.setting(bar) {
-            Setting::Switch(shown) => {
-                *shown = on;
-                malaysia_config::store(DOMAIN, self.key(), on)
+    fn store(self, on: bool) -> std::io::Result<()> {
+        match self.setting(&mut MenuBar::default()) {
+            Setting::Switch(_) => keep(DOMAIN, self.key(), on),
+            Setting::When(_) => {
+                let shown = if on { Shown::WhenActive } else { Shown::Never };
+                keep(DOMAIN, self.key(), shown.key())
             }
-            Setting::When(shown) => {
-                *shown = if on { Shown::WhenActive } else { Shown::Never };
-                malaysia_config::store(DOMAIN, self.key(), shown.key())
-            }
-        };
-        if let Err(error) = stored {
-            eprintln!("{} was not saved: {error}", self.key());
         }
     }
 }
 
 pub fn pane(battery: bool) -> Pane {
-    let bar = use_state(MenuBar::load);
-    let checks = ITEMS.map(|item| use_state(|| item.shown(&bar.peek())));
-    use_side_effect(move || {
-        let mut bar = bar;
-        for (item, check) in ITEMS.into_iter().zip(checks) {
-            let on = *check.read();
-            if on != item.shown(&bar.peek()) {
-                item.show(&mut bar.write(), on);
-            }
-        }
-    });
+    let bar = use_watched(|| vec![malaysia_config::domain_path(DOMAIN)], MenuBar::load);
+    let bar = bar.read().clone();
+    let checks = ITEMS.map(|item| use_synced(item.shown(&bar), move |on| item.store(on)));
     let row = |index: usize| {
         let item = ITEMS[index];
         let (glyph, tint) = item.tile();
         let row = Row::new(item.title())
             .check(Some(checks[index]))
             .icon(tile(glyph, tint));
-        match item.setting(&mut bar.peek().clone()) {
-            Setting::When(_) => row.control(When { bar, item }),
+        match item.setting(&mut bar.clone()) {
+            Setting::When(shown) => row.control(When {
+                item,
+                current: *shown,
+            }),
             Setting::Switch(_) => row,
         }
     };
@@ -166,13 +158,19 @@ pub fn pane(battery: bool) -> Pane {
         Row::new(tr!("clock"))
             .check(None)
             .icon(tile(Symbol::Clock, GRAY))
-            .control(ClockOptions { bar }),
+            .control(ClockOptions { bar: bar.clone() }),
     );
     for (index, item) in ITEMS.into_iter().enumerate() {
         items = match item {
             Item::Battery if !battery => items,
-            Item::Battery => items.row(row(index).control(Percentage { bar })),
-            Item::FastUserSwitching => items.row(row(index).control(UserShows { bar })),
+            Item::Battery => items.row(row(index).control(Percentage {
+                on: bar.battery_percentage,
+                enabled: bar.battery,
+            })),
+            Item::FastUserSwitching => items.row(row(index).control(UserShows {
+                shown: bar.fast_user_switching_shows,
+                enabled: bar.fast_user_switching,
+            })),
             _ => items.row(row(index)),
         };
     }
@@ -210,44 +208,16 @@ fn tile(glyph: Symbol, tint: Rgba) -> SymbolTile {
 
 #[derive(PartialEq)]
 struct When {
-    bar: State<MenuBar>,
     item: Item,
+    current: Shown,
 }
 
 impl Component for When {
     fn render(&self) -> impl IntoElement {
-        let (bar, item) = (self.bar, self.item);
-        let current = match item.setting(&mut bar.read().clone()) {
-            Setting::When(shown) => *shown,
-            Setting::Switch(_) => Shown::WhenActive,
-        };
-        let chosen = usize::from(current == Shown::Always);
-        let selection = use_state(|| chosen);
-        let mut last = use_state(|| current);
-        if *last.peek() != current {
-            last.set(current);
-            if current != Shown::Never {
-                let mut selection = selection;
-                selection.set(chosen);
-            }
-        }
-        use_side_effect(move || {
-            let wanted = match *selection.read() {
-                1 => Shown::Always,
-                _ => Shown::WhenActive,
-            };
-            let mut bar = bar;
-            let mut stored = bar.peek().clone();
-            if let Setting::When(shown) = item.setting(&mut stored)
-                && *shown != Shown::Never
-                && *shown != wanted
-            {
-                *shown = wanted;
-                bar.set(stored);
-                if let Err(error) = malaysia_config::store(DOMAIN, item.key(), wanted.key()) {
-                    eprintln!("{} was not saved: {error}", item.key());
-                }
-            }
+        let (item, current) = (self.item, self.current);
+        let selection = use_synced(usize::from(current == Shown::Always), move |index| {
+            let wanted = [Shown::WhenActive, Shown::Always][index];
+            keep(DOMAIN, item.key(), wanted.key())
         });
         PopUpButton::new(item.title(), selection)
             .item(tr!("show-when-active"))
@@ -258,70 +228,53 @@ impl Component for When {
 
 #[derive(PartialEq)]
 struct UserShows {
-    bar: State<MenuBar>,
+    shown: UserShown,
+    enabled: bool,
 }
 
 impl Component for UserShows {
     fn render(&self) -> impl IntoElement {
-        let bar = self.bar;
-        let selection = use_state(|| {
-            UserShown::ALL
-                .iter()
-                .position(|shown| *shown == bar.peek().fast_user_switching_shows)
-                .unwrap_or_default()
-        });
-        use_side_effect(move || {
-            let wanted = UserShown::ALL[*selection.read()];
-            let mut bar = bar;
-            if bar.peek().fast_user_switching_shows != wanted {
-                bar.write().fast_user_switching_shows = wanted;
-                if let Err(error) =
-                    malaysia_config::store(DOMAIN, "fast-user-switching-shows", wanted.key())
-                {
-                    eprintln!("fast-user-switching-shows was not saved: {error}");
-                }
-            }
+        let chosen = UserShown::ALL
+            .iter()
+            .position(|shown| *shown == self.shown)
+            .unwrap_or_default();
+        let selection = use_synced(chosen, |index| {
+            keep(
+                DOMAIN,
+                "fast-user-switching-shows",
+                UserShown::ALL[index].key(),
+            )
         });
         PopUpButton::new(tr!("show-fast-user-switching-as"), selection)
             .item(tr!("full-name"))
             .item(tr!("account-name"))
             .item(tr!("icon"))
-            .disabled(!bar.read().fast_user_switching)
+            .disabled(!self.enabled)
     }
 }
 
 #[derive(PartialEq)]
 struct Percentage {
-    bar: State<MenuBar>,
+    on: bool,
+    enabled: bool,
 }
 
 impl Component for Percentage {
     fn render(&self) -> impl IntoElement {
-        let bar = self.bar;
-        let shown = use_state(|| bar.peek().battery_percentage);
-        use_side_effect(move || {
-            let wanted = *shown.read();
-            let mut bar = bar;
-            if bar.peek().battery_percentage != wanted {
-                bar.write().battery_percentage = wanted;
-                if let Err(error) = malaysia_config::store(DOMAIN, "battery-percentage", wanted) {
-                    eprintln!("battery-percentage was not saved: {error}");
-                }
-            }
-        });
-        rect().child(Checkbox::new(tr!("show-percentage"), shown).disabled(!bar.read().battery))
+        let shown = use_synced(self.on, |on| keep(DOMAIN, "battery-percentage", on));
+        rect().child(Checkbox::new(tr!("show-percentage"), shown).disabled(!self.enabled))
     }
 }
 
 #[derive(PartialEq)]
 struct ClockOptions {
-    bar: State<MenuBar>,
+    bar: MenuBar,
 }
 
 impl Component for ClockOptions {
     fn render(&self) -> impl IntoElement {
         let mut open = use_state(|| false);
-        let clock = self.bar.peek().clone();
+        let clock = self.bar.clone();
         rect()
             .child(Button::new(tr!("clock-options-button")).on_press(move |_| open.set(true)))
             .sheet(open, move || {

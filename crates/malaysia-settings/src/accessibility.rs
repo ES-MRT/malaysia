@@ -8,7 +8,7 @@ use malaysia_config::{
     POINTER_SIZE, StoredValue, domain_path, load_appearance,
 };
 
-use crate::controls::{BLUE, saved, use_synced};
+use crate::controls::{BLUE, keep, use_synced};
 use crate::localize::tr;
 
 const DISPLAY_PAGE: &str = "accessibility-display";
@@ -35,10 +35,6 @@ pub fn pane() -> Pane {
     )
     .page(display_page(&accessibility, &appearance).page(text_size_page(&appearance)))
     .page(motion_page(&appearance))
-}
-
-fn keep(domain: &str, key: &str, value: impl Into<StoredValue>) -> std::io::Result<()> {
-    saved(key, malaysia_config::store(domain, key, value))
 }
 
 fn kept<T: Into<StoredValue>>(
