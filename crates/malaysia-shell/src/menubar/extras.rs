@@ -36,6 +36,7 @@ const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
 const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
 const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
+const ADD_PAGE: &[u8] = include_bytes!("symbols/bar-add-page.svg");
 const TICK: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -75,14 +76,16 @@ impl Component for Extras {
         let do_not_disturb = use_live::<DoNotDisturb>();
         let others_shown = use_state(|| false);
         let low_power_seen = use_state(|| None::<bool>);
-        let editing_wanted = use_state(|| false);
+        let summoned = use_state(|| None::<String>);
+        let edited = use_state(|| None::<usize>);
+        let layout = control_center::use_layout();
         let timer_left = use_state(control_center::timer_left);
         use_hook(move || {
             spawn(async move {
                 let mut requests = control_center::edit_requests();
                 while requests.next().await.is_some() {
-                    let mut editing_wanted = editing_wanted;
-                    editing_wanted.set(true);
+                    let mut summoned = summoned;
+                    summoned.set(Some(page_id(0)));
                 }
             })
         });
@@ -353,35 +356,54 @@ impl Component for Extras {
             profiles,
             recording,
         };
-        items.push(
+        let page_item = |page: usize| {
+            let id = page_id(page);
+            let summoned_here = id.clone();
+            let backlight = display.clone();
             StatusItem {
-                id: "control-center".to_owned(),
+                id,
                 glyph: bar(CONTROL_CENTER),
                 label: None,
-                alt: tr!("control-center").to_owned(),
+                alt: match page {
+                    0 => tr!("control-center").to_owned(),
+                    page => tr!("cc-page", page = (page + 1).to_string()),
+                },
                 ink,
                 pill,
                 opened,
                 switches_on_hover: true,
-                summoned: Some(editing_wanted),
+                summoned: Some(summoned),
                 open: Callback::new(move |(item, dismissed): (Area, Dismissed)| {
                     let area = control_center::anchored(item, bar_width);
                     let size = control_center::panel_size(
-                        &malaysia_config::ControlCenter::load(),
+                        malaysia_config::ControlCenter::load().page(page),
                         control_center::recording(feeds).is_some(),
                     );
                     let content = AppComponent::new(ControlCenter {
                         area,
                         bar_width,
                         feeds,
-                        backlight: display.clone(),
-                        editing: *editing_wanted.peek(),
+                        backlight: backlight.clone(),
+                        editing: summoned.peek().as_ref() == Some(&summoned_here),
+                        page,
+                        edited,
                     });
                     Some(panel(area, size, dismissed, content, true))
                 }),
             }
-            .into_element(),
-        );
+            .into_element()
+        };
+        let pages = layout.read().pages.len();
+        items.extend((1..=pages).filter_map(|page| {
+            let shown = !layout.read().page(page).is_empty()
+                || *edited.read() == Some(page)
+                || summoned.read().as_ref() == Some(&page_id(page));
+            shown.then(|| page_item(page))
+        }));
+        if edited.read().is_some() {
+            items.push(add_page(opened, ink, pill, layout, summoned).into_element());
+        }
+        items.push(page_item(0));
         items.drain(..hidden_items(room - widened, items.len()));
         rect()
             .height(Size::fill())
@@ -398,6 +420,44 @@ fn module(module: Module) -> Opener {
         });
         Some(panel(area, module_panel_size(), dismissed, content, true))
     })
+}
+
+fn page_id(page: usize) -> String {
+    match page {
+        0 => "control-center".to_owned(),
+        page => format!("control-center-{page}"),
+    }
+}
+
+fn add_page(
+    opened: Opened,
+    ink: Rgba,
+    pill: Rgba,
+    mut layout: State<malaysia_config::ControlCenter>,
+    mut summoned: State<Option<String>>,
+) -> StatusItem {
+    StatusItem {
+        id: "cc-add-page".to_owned(),
+        glyph: Some(Glyph::Wide(ADD_PAGE)),
+        label: None,
+        alt: tr!("cc-add-page").to_owned(),
+        ink,
+        pill,
+        opened,
+        switches_on_hover: false,
+        summoned: None,
+        open: Callback::new(move |_| {
+            let mut added = malaysia_config::ControlCenter::load();
+            match added.add_page() {
+                Ok(page) => {
+                    summoned.set(Some(page_id(page)));
+                    layout.set(added);
+                }
+                Err(error) => eprintln!("the Control Center page was not added: {error}"),
+            }
+            None
+        }),
+    }
 }
 
 fn hidden_items(room: f32, items: usize) -> usize {

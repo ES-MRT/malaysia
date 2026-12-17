@@ -2,6 +2,7 @@ use bk::animation::{use_animated, use_animated_opacity};
 use bk::gesture::{DragGesture, DragValue};
 use bk::menu::{CheckState, MenuItem, pop_up};
 use bk::modifiers::ViewModifiers;
+use bk::platform::PopupHandle;
 use bk::styles::{Animation, ShadowStyle};
 use bk::symbol::Symbol;
 use bk::theme::{color, resolved};
@@ -42,16 +43,22 @@ pub(super) struct Drag {
 pub(super) struct Edit {
     pub(super) layout: State<ControlCenterLayout>,
     pub(super) editing: State<bool>,
+    page: usize,
     drag: State<Option<Drag>>,
     grid: State<Area>,
     pointer: State<(f32, f32)>,
     pressed: State<(f32, f32)>,
 }
 
-pub(super) fn use_edit(layout: State<ControlCenterLayout>, editing: State<bool>) -> Edit {
+pub(super) fn use_edit(
+    layout: State<ControlCenterLayout>,
+    editing: State<bool>,
+    page: usize,
+) -> Edit {
     Edit {
         layout,
         editing,
+        page,
         drag: use_state(|| None),
         grid: use_state(Area::default),
         pointer: use_state(|| (0.0, 0.0)),
@@ -78,7 +85,7 @@ fn fade() -> Animation {
 
 impl Edit {
     fn items(&self) -> Vec<Item> {
-        placed_items(&self.layout.peek())
+        placed_items(self.layout.peek().page(self.page))
     }
 
     fn store(mut self, items: Vec<Item>) {
@@ -92,10 +99,11 @@ impl Edit {
                 cell: Some(cell),
             })
             .collect();
-        if let Err(error) = ControlCenterLayout::store(&modules) {
+        let mut layout = self.layout.peek().clone();
+        if let Err(error) = layout.store_page(self.page, modules) {
             eprintln!("the Control Center layout was not saved: {error}");
         }
-        self.layout.set(ControlCenterLayout { modules });
+        self.layout.set(layout);
     }
 
     pub(super) fn add(self, control: Control) {
@@ -151,6 +159,9 @@ impl Edit {
     pub(super) fn leave(mut self) {
         self.drag.set(None);
         self.editing.set(false);
+        if self.page > 0 && self.items().is_empty() {
+            PopupHandle::get().close();
+        }
     }
 }
 
@@ -163,8 +174,8 @@ fn added(items: &[Item], control: Control) -> Option<Vec<Item>> {
     Some(items)
 }
 
-fn placed_items(layout: &ControlCenterLayout) -> Vec<Item> {
-    let placed = Placed::of(layout);
+fn placed_items(page: &[Module]) -> Vec<Item> {
+    let placed = Placed::of(page);
     placed
         .modules
         .into_iter()
@@ -353,7 +364,7 @@ impl Component for Grid {
     fn render(&self) -> impl IntoElement {
         let edit = self.edit;
         let editing = *edit.editing.read();
-        let items = placed_items(&edit.layout.read());
+        let items = placed_items(edit.layout.read().page(edit.page));
         let drag = *edit.drag.read();
         let area = *edit.grid.read();
         let floating = match drag {

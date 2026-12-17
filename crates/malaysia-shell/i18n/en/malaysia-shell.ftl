@@ -320,6 +320,8 @@ cc-size-wide = Wide
 cc-add-to-menu-bar = Add to Menu Bar
 cc-remove-from-menu-bar = Remove from Menu Bar
 cc-remove = Remove
+cc-page = Control Center { $page }
+cc-add-page = Add Page
 lock-date = { $weekday ->
         [1] Monday
         [2] Tuesday

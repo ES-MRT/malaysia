@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-16.
+Last update: 2026-12-17.
 
 ## Status
 
@@ -582,8 +582,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Screen Recording (not tied to Shift+Super+3 yet), Alarm (no time picker),
   Text Size, Accessibility Shortcuts, Calculator, Camera, Night Shift (no
   gamma in the compositor) and Lock Screen. The 1×1 glyph beside Dark Mode is
-  taken as Automatically Hide and Show the Dock, not checked on the Mac. Edit
-  mode has no "+" for extra Control Center pages; a drop lands at the next
+  taken as Automatically Hide and Show the Dock, not checked on the Mac. Extra
+  pages all use Control Center's own glyph (the icons macOS offers for a page
+  were not captured), open at Control Center's place at the right of the
+  screen rather than under their item, and may hold a control that another
+  page also holds; the "+" button is 30 points wide where the Mac's is 32, and
+  the motion of adding a page is not measured. A drop lands at the next
   place in reading order, not on the exact free cell; a click outside the
   editor, the Dock included, does nothing, since Apple's guide only says to
   click Done. With transparency on the gallery is one Liquid Glass panel under

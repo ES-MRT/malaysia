@@ -25,6 +25,7 @@ pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
 pub(super) enum Glyph {
     Symbol(Symbol),
     Svg(&'static [u8]),
+    Wide(&'static [u8]),
     Bar(Bytes),
     Owned(Bytes, TemplateRenderingMode),
     Pixels(u32, u32, Bytes),
@@ -35,7 +36,9 @@ impl Glyph {
     pub(super) fn image(&self, ink: Rgba, font: Font) -> Image {
         let image = match self {
             Glyph::Symbol(symbol) => Image::system(*symbol),
-            Glyph::Svg(svg) => Image::data(*svg).rendering_mode(TemplateRenderingMode::Template),
+            Glyph::Svg(svg) | Glyph::Wide(svg) => {
+                Image::data(*svg).rendering_mode(TemplateRenderingMode::Template)
+            }
             Glyph::Bar(svg) => {
                 Image::data(svg.clone()).rendering_mode(TemplateRenderingMode::Template)
             }
@@ -47,6 +50,9 @@ impl Glyph {
         match self {
             Glyph::Bar(_) => image.size(MENUBAR_STATUS_GLYPH),
             Glyph::Battery(_) => image.frame(MENUBAR_BATTERY_ICON[0], MENUBAR_BATTERY_ICON[1]),
+            Glyph::Wide(_) => {
+                image.size(MENUBAR_STATUS_ITEM_WIDTH - 2.0 * MENUBAR_STATUS_ITEM_OPEN_OUTSET_X)
+            }
             _ => image,
         }
     }
@@ -70,11 +76,15 @@ pub(super) struct StatusItem {
     pub(super) pill: Rgba,
     pub(super) opened: Opened,
     pub(super) switches_on_hover: bool,
-    pub(super) summoned: Option<State<bool>>,
+    pub(super) summoned: Option<State<Option<String>>>,
     pub(super) open: Opener,
 }
 
 impl Component for StatusItem {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.id)
+    }
+
     fn render(&self) -> impl IntoElement {
         let mut area = use_state(Area::default);
         let opened = self.opened;
@@ -94,12 +104,14 @@ impl Component for StatusItem {
         latest.set(Some(self.open.clone()));
         let (id, summoned) = (self.id.clone(), self.summoned);
         use_side_effect(move || {
+            let placed = *area.read();
             if let Some(mut summoned) = summoned
-                && *summoned.read()
+                && summoned.read().as_ref() == Some(&id)
+                && placed.height() > 0.0
                 && let Some(open) = latest.take()
             {
-                show(opened, id.clone(), *area.peek(), &open);
-                summoned.set(false);
+                show(opened, id.clone(), placed, &open);
+                summoned.set(None);
             }
         });
         let (id, open) = (self.id.clone(), self.open.clone());

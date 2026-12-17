@@ -7,6 +7,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub struct ControlCenter {
     #[serde(deserialize_with = "valid_modules")]
     pub modules: Vec<Module>,
+    #[serde(deserialize_with = "valid_pages")]
+    pub pages: Vec<Vec<Module>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -62,16 +64,25 @@ impl Default for ControlCenter {
                     cell: None,
                 })
                 .collect(),
+            pages: Vec::new(),
         }
     }
 }
 
 fn valid_modules<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Module>, D::Error> {
-    let modules = Vec::<toml::Value>::deserialize(deserializer)?;
-    Ok(modules
+    Ok(modules_of(Vec::<toml::Value>::deserialize(deserializer)?))
+}
+
+fn valid_pages<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec<Module>>, D::Error> {
+    let pages = Vec::<Vec<toml::Value>>::deserialize(deserializer)?;
+    Ok(pages.into_iter().map(modules_of).collect())
+}
+
+fn modules_of(modules: Vec<toml::Value>) -> Vec<Module> {
+    modules
         .into_iter()
         .filter_map(|module| module.try_into().ok())
-        .collect())
+        .collect()
 }
 
 impl ControlCenter {
@@ -79,9 +90,34 @@ impl ControlCenter {
         crate::load("control-center")
     }
 
-    pub fn store(modules: &[Module]) -> io::Result<()> {
-        let modules = toml::Value::try_from(modules).map_err(io::Error::other)?;
-        crate::store("control-center", "modules", modules)
+    pub fn page(&self, page: usize) -> &[Module] {
+        match page {
+            0 => &self.modules,
+            page => self.pages.get(page - 1).map_or(&[], Vec::as_slice),
+        }
+    }
+
+    pub fn store_page(&mut self, page: usize, modules: Vec<Module>) -> io::Result<()> {
+        let kept = match page {
+            0 => Some(&mut self.modules),
+            page => self.pages.get_mut(page - 1),
+        };
+        if let Some(kept) = kept {
+            *kept = modules;
+        }
+        let (key, value) = match page {
+            0 => ("modules", toml::Value::try_from(&self.modules)),
+            _ => ("pages", toml::Value::try_from(&self.pages)),
+        };
+        crate::store("control-center", key, value.map_err(io::Error::other)?)
+    }
+
+    pub fn add_page(&mut self) -> io::Result<usize> {
+        self.pages.retain(|page| !page.is_empty());
+        self.pages.push(Vec::new());
+        let pages = toml::Value::try_from(&self.pages).map_err(io::Error::other)?;
+        crate::store("control-center", "pages", pages)?;
+        Ok(self.pages.len())
     }
 }
 
@@ -99,5 +135,19 @@ mod tests {
         table.insert("modules".to_owned(), stored);
         let read: ControlCenter = toml::from_str(&table.to_string()).unwrap();
         assert_eq!(read.modules, fresh.modules[..2]);
+        assert!(read.pages.is_empty());
+    }
+
+    #[test]
+    fn a_page_keeps_its_valid_modules_and_a_missing_page_reads_empty() {
+        let read: ControlCenter = toml::from_str(
+            r#"pages = [[{ control = "wifi", size = "medium" }, { control = "x" }], []]"#,
+        )
+        .unwrap();
+        assert_eq!(read.page(1)[0].control, "wifi");
+        assert_eq!(read.page(1).len(), 1);
+        assert!(read.page(2).is_empty());
+        assert!(read.page(3).is_empty());
+        assert_eq!(read.page(0), ControlCenter::default().modules);
     }
 }

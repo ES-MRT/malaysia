@@ -232,6 +232,12 @@ into place while the others reflow. A module's right-click menu picks its
 size, as on macOS 27, which has no resize handle; the menu also adds it to or
 removes it from the menu bar.
 
+While editing, a "+" button left of the Control Center item adds a page: its
+own menu bar item and its own four-column grid, opened in edit mode for the
+gallery to fill. Pages are kept as `pages` in `control-center.domain`; a page
+left empty loses its item when editing ends and is dropped when the next one
+is added.
+
 The **system menu** is macOS 27's Apple menu without the logo and the App
 Store: About This Computer, System Settings…, Recent Items, Force Quit…,
 Sleep, Restart…, Shut Down…, Lock Screen and Log Out «name»…. Their

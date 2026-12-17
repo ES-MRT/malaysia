@@ -40,7 +40,7 @@ use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
-use malaysia_config::{ControlCenter as ControlCenterLayout, ModuleSize};
+use malaysia_config::{ControlCenter as ControlCenterLayout, Module as Placement, ModuleSize};
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
@@ -169,8 +169,8 @@ fn grid_height(rows: usize) -> f32 {
     span(rows.max(1) as f32)
 }
 
-pub(super) fn panel_size(layout: &ControlCenterLayout, recording: bool) -> (f32, f32) {
-    let placed = Placed::of(layout);
+pub(super) fn panel_size(page: &[Placement], recording: bool) -> (f32, f32) {
+    let placed = Placed::of(page);
     let privacy_band = match recording {
         true => CONTROL_CENTER_PRIVACY_BAND,
         false => 0.0,
@@ -330,9 +330,8 @@ struct Placed {
 }
 
 impl Placed {
-    fn of(layout: &ControlCenterLayout) -> Placed {
-        let (modules, wanted): (Vec<(Control, ModuleSize)>, Vec<Option<Cell>>) = layout
-            .modules
+    fn of(page: &[Placement]) -> Placed {
+        let (modules, wanted): (Vec<(Control, ModuleSize)>, Vec<Option<Cell>>) = page
             .iter()
             .filter_map(|module| {
                 Some((
@@ -414,6 +413,8 @@ pub(super) struct ControlCenter {
     pub(super) feeds: Feeds,
     pub(super) backlight: Option<Backlight>,
     pub(super) editing: bool,
+    pub(super) page: usize,
+    pub(super) edited: State<Option<usize>>,
 }
 
 impl App for ControlCenter {
@@ -431,9 +432,17 @@ impl App for ControlCenter {
                 spawn(async move { editing.set(true) });
             }
         });
-        let edit = edit::use_edit(layout, editing);
+        let page = self.page;
+        let edit = edit::use_edit(layout, editing, page);
         let is_editing = *editing.read();
-        let placed = Placed::of(&layout.read());
+        let mut edited = self.edited;
+        use_side_effect(move || edited.set_if_modified(editing.read().then_some(page)));
+        use_drop(move || {
+            if *edited.peek() == Some(page) {
+                edited.set(None);
+            }
+        });
+        let placed = Placed::of(layout.read().page(page));
         let menu = over_glass(resolved().menu);
         let edit_controls = (!is_editing).then(|| {
             rect()
@@ -468,7 +477,7 @@ impl App for ControlCenter {
             .into_element();
         let (shown, content) = expanded.around(
             column,
-            panel_size(&layout.read(), recorded),
+            panel_size(layout.read().page(page), recorded),
             &placed,
             &self.backlight,
             glasses.measure(CARD),
