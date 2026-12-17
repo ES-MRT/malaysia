@@ -250,8 +250,9 @@ pub fn pane() -> Pane {
         Gallery::load,
     );
     let gallery = gallery.read().clone();
-    let dark = malaysia_config::appearance().scheme.is_dark();
-    let shown_dark = gallery.selection.dark(dark);
+    let dark = gallery
+        .selection
+        .dark(malaysia_config::appearance().scheme.is_dark());
     let header = Header {
         chosen: gallery.chosen().cloned(),
         shuffling: gallery.selection.shuffle.is_some(),
@@ -259,7 +260,7 @@ pub fn pane() -> Pane {
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
         crop: gallery.selection.crop,
-        dark: shown_dark,
+        dark,
     };
     let source = gallery.source();
     let initial_color = gallery
