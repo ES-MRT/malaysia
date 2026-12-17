@@ -408,8 +408,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   section at the end keeps Color from wallpaper, the icon tone, the window
   controls, Dark Tint and how windows are tinted. Every control applies at
   once, and the pane follows changes made elsewhere.
-- **Displays,** laid out as macOS 27's: the displays' thumbnails, where a
-  click picks the display the pane shows, then Use as, Resolution with Show
+- **Displays,** laid out as macOS 27's: a monitor for each display with a
+  live miniature of its wallpaper and its name in bold, where a click picks
+  the display the pane shows, then Use as, Resolution with Show
   all resolutions, Refresh rate, Rotation, Advanced… and Night Shift….
   Resolution lists the sizes the display looks like at each scale it
   supports, the automatic one marked Default; Refresh rate lists Variable
@@ -879,7 +880,10 @@ PNG or JPEG, or a looping MP4, MOV, MKV or WebM video (ferricast; H.264 on the
 GPU with VA-API, other codecs on the CPU). Covered by a full-screen window, a
 video drops to one frame a second. A HEIC with light and dark pictures shows
 the one of the current appearance and changes with it, whether it marks them in
-an appearance, time-of-day or solar entry. To change the
+an appearance, time-of-day or solar entry. Each picture it shows, and a video's
+first frame, is also written 320 px wide to
+`$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
+draws. To change the
 picture, start a second `malaysia-wallpaper` and end the first, or use the
 portal.
 

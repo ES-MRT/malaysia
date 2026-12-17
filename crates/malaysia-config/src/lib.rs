@@ -21,6 +21,7 @@ pub use ctappearance::watch::{AppearanceEvent as Change, AppearanceWatch as Watc
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
     Displays, Layout, Offer, RefreshRate, local_minute, offers, publish_offers, setup,
+    wallpaper_miniature_path,
 };
 pub use dock::{Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView};
 pub use energy::{Energy, LowPowerMode};

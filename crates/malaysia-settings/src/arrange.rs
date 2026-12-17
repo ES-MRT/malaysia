@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
+use bk::app::use_watched;
 use bk::choices::ChoiceCards;
 use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
-use ctdesign::SETTINGS;
-use malaysia_config::{Displays, Layout, offers, setup};
+use ctdesign::{Rgba, SETTINGS};
+use malaysia_config::{Displays, Layout, offers, setup, wallpaper_miniature_path};
 use torin::prelude::Position;
 
 use crate::localize::tr;
@@ -19,6 +20,12 @@ const RADIUS: f32 = SETTINGS.card_radius as f32;
 const CANVAS_WIDTH: f32 = 4.0 * THUMBNAIL_WIDTH + 3.0 * GAP;
 const CANVAS_HEIGHT: f32 = 2.0 * THUMBNAIL_HEIGHT + GAP;
 const MENU_BAR_HEIGHT: f32 = GAP;
+const MONITOR_WIDTH: f32 = 2.0 * THUMBNAIL_WIDTH;
+const MONITOR_HEIGHT: f32 = 2.0 * THUMBNAIL_HEIGHT;
+const BEZEL: f32 = 3.0;
+const BEZEL_COLOR: Rgba = Rgba::rgba8(0, 0, 0, 1.0);
+const STAND_HEIGHT: f32 = 5.0;
+const STAND_SHARE: f32 = 0.35;
 
 #[derive(Clone, PartialEq)]
 pub struct Screen {
@@ -147,17 +154,25 @@ impl Component for DisplayStrip {
                 selected.set(Some(identity.clone()));
             }
         });
+        let miniature = use_watched(
+            || wallpaper_miniature_path().into_iter().collect(),
+            || wallpaper_miniature_path().and_then(|path| std::fs::read(path).ok()),
+        );
+        let miniature = miniature.read().clone();
         let tallest = shown.iter().map(|screen| screen.size.1).max().unwrap_or(1);
         let thumbnails = shown.iter().map(|screen| {
-            let height = THUMBNAIL_HEIGHT * screen.size.1 as f32 / tallest as f32;
-            let width = (height * screen.size.0 as f32 / screen.size.1 as f32).min(THUMBNAIL_WIDTH);
-            (screen.name.clone(), thumbnail(width, height, screen.main))
+            let height = MONITOR_HEIGHT * screen.size.1 as f32 / tallest as f32;
+            let width = (height * screen.size.0 as f32 / screen.size.1 as f32).min(MONITOR_WIDTH);
+            (
+                screen.name.clone(),
+                monitor(width, height, miniature.clone()),
+            )
         });
         let strip = match shown.len() > 1 {
             true => thumbnails
                 .fold(
                     ChoiceCards::new(tr!("displays"), choice).style(|style| ChoiceCardsStyle {
-                        card_size: (THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT),
+                        card_size: (MONITOR_WIDTH, MONITOR_HEIGHT + STAND_HEIGHT),
                         ..style
                     }),
                     |cards, (name, thumbnail)| cards.option(name, rect().center().child(thumbnail)),
@@ -191,14 +206,37 @@ impl Component for DisplayStrip {
     }
 }
 
-fn thumbnail(width: f32, height: f32, main: bool) -> Rect {
-    rect()
-        .width(Size::px(width))
-        .height(Size::px(height))
-        .corner_radius(RADIUS)
-        .overflow(Overflow::Clip)
-        .background_style(ShapeStyle::Role(Role::SelectedContent))
-        .maybe_child(main.then(menu_bar))
+fn monitor(width: f32, height: f32, miniature: Option<Vec<u8>>) -> VStack {
+    let (screen_width, screen_height) = (width - 2.0 * BEZEL, height - 2.0 * BEZEL);
+    VStack::new()
+        .spacing(0.0)
+        .cross_align(Alignment::Center)
+        .child(
+            rect()
+                .width(Size::px(width))
+                .height(Size::px(height))
+                .padding(BEZEL)
+                .corner_radius(RADIUS)
+                .background(color(BEZEL_COLOR))
+                .child(
+                    rect()
+                        .width(Size::px(screen_width))
+                        .height(Size::px(screen_height))
+                        .corner_radius(RADIUS - BEZEL)
+                        .overflow(Overflow::Clip)
+                        .maybe_child(
+                            miniature
+                                .map(|png| Image::data(png).frame(screen_width, screen_height)),
+                        ),
+                ),
+        )
+        .child(
+            rect()
+                .width(Size::px(width * STAND_SHARE))
+                .height(Size::px(STAND_HEIGHT))
+                .corner_radius(STAND_HEIGHT / 2.0)
+                .background(color(BEZEL_COLOR)),
+        )
 }
 
 fn menu_bar() -> Rect {

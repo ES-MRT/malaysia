@@ -259,9 +259,16 @@ pub fn setup(identities: &[String]) -> String {
     sorted.join("+")
 }
 
+fn runtime_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("malaysia").join(name))
+}
+
 fn offers_path() -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(|dir| PathBuf::from(dir).join("malaysia").join("displays.toml"))
+    runtime_path("displays.toml")
+}
+
+pub fn wallpaper_miniature_path() -> Option<PathBuf> {
+    runtime_path("wallpaper.png")
 }
 
 pub fn offers() -> BTreeMap<String, Offer> {

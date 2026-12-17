@@ -141,8 +141,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   than 5 seconds. X11 apps are checked only with `xeyes` nested and
   `xdpyinfo` in the session check.
 - Settings › Displays › Resolution's thumbnails draw a window that grows
-  with the scale, and the strip's thumbnails a plain panel, not macOS's
-  pictures of the desktop. A display that reports a wrong size gets a wrong scale; one that
+  with the scale, not macOS's pictures of the desktop. The monitors at the
+  top all show the one wallpaper `malaysia-wallpaper` draws on every display. A display that reports a wrong size gets a wrong scale; one that
   reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).

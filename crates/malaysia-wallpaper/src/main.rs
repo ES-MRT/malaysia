@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
-use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
@@ -35,6 +35,7 @@ use tracing_subscriber::prelude::*;
 use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
+const MINIATURE_WIDTH: u32 = 320;
 
 struct Wallpaper {
     target: wgpu::Surface<'static>,
@@ -238,6 +239,32 @@ fn remember_wallpaper(plane: &Plane<&[u8]>) {
     if let Err(error) = ctappearance::store_wallpaper_state(top_luma(plane), dominant) {
         tracing::warn!(%error, "the menu bar ink and the window tint keep their last values: the wallpaper state was not written");
     }
+    if let Err(error) = store_miniature(plane) {
+        tracing::warn!(%error, "Settings keeps the last miniature of the wallpaper");
+    }
+}
+
+fn miniature(plane: &Plane<&[u8]>) -> RgbaImage {
+    let width = MINIATURE_WIDTH.min(plane.width.max(1));
+    let height =
+        (u64::from(plane.height) * u64::from(width) / u64::from(plane.width.max(1))).max(1) as u32;
+    RgbaImage::from_fn(width, height, |x, y| {
+        let source_x = (u64::from(x) * u64::from(plane.width) / u64::from(width)) as usize;
+        let source_y = (u64::from(y) * u64::from(plane.height) / u64::from(height)) as usize;
+        let at = source_y * plane.stride + source_x * 4;
+        match plane.data.get(at..at + 3) {
+            Some(rgb) => Rgba([rgb[0], rgb[1], rgb[2], 255]),
+            None => Rgba([0, 0, 0, 255]),
+        }
+    })
+}
+
+fn store_miniature(plane: &Plane<&[u8]>) -> Result<(), Box<dyn Error>> {
+    let path = malaysia_config::wallpaper_miniature_path().ok_or("XDG_RUNTIME_DIR is not set")?;
+    let mut png = Vec::new();
+    miniature(plane).write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)?;
+    ctappearance::replace_file(&path, &png, 0o644)?;
+    Ok(())
 }
 
 fn open<T>(
@@ -594,5 +621,17 @@ mod bar_luma_tests {
         let sample = sampled_rgba8(&plane(&data, width as u32, height as u32));
         assert_eq!(sample.len() / 4, 256 * 300);
         assert!(sample.chunks(4).all(|pixel| pixel == [9, 9, 9, 255]));
+    }
+
+    #[test]
+    fn the_miniature_keeps_the_pictures_shape_at_most_miniature_width_wide() {
+        let data = vec![7u8; 1600 * 900 * 4];
+        let small = miniature(&plane(&data, 1600, 900));
+        assert_eq!(
+            small.dimensions(),
+            (MINIATURE_WIDTH, MINIATURE_WIDTH * 9 / 16)
+        );
+        assert!(small.pixels().all(|pixel| pixel.0 == [7, 7, 7, 255]));
+        assert_eq!(miniature(&plane(&[1, 2, 3, 4], 1, 1)).dimensions(), (1, 1));
     }
 }
