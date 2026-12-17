@@ -558,6 +558,18 @@ impl Material {
         }
     }
 
+    pub fn in_window(self, appearance: &ctappearance::Resolved) -> Self {
+        let tint = |color: Rgba| Rgba {
+            a: color.a,
+            ..appearance.tint_part(TintPart::Window, Rgba { a: 1.0, ..color })
+        };
+        Material {
+            veil: tint(self.veil),
+            reduced: tint(self.reduced),
+            ..self
+        }
+    }
+
     pub fn tinted(self, kind: Kind, share: f32) -> Self {
         if !matches!(
             kind,

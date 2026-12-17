@@ -1615,6 +1615,13 @@ impl Effects {
         );
         let size = surface.size.to_f64().to_logical(scale).to_i32_round();
         let strips = strip_edge.map(|edge| {
+            let pocket = match scroll_edge.soft {
+                true => blur::Material {
+                    fade: soft_fade(edge),
+                    ..blur::SOFT_POCKET[usize::from(self.dark)]
+                },
+                false => blur::POCKET[usize::from(self.dark)],
+            };
             let overrun = match scroll_edge.soft && !self.transparency_reduced {
                 true => ctdesign::SCROLL_EDGE.pocket_overrun as i32,
                 false => 0,
@@ -1624,13 +1631,7 @@ impl Effects {
                 rect,
                 &regions.scroll_edge,
                 None,
-                Some(match scroll_edge.soft {
-                    true => blur::Material {
-                        fade: soft_fade(edge),
-                        ..blur::SOFT_POCKET[usize::from(self.dark)]
-                    },
-                    false => blur::POCKET[usize::from(self.dark)],
-                }),
+                Some(tinting.map_or(pocket, |tinting| pocket.in_window(&tinting))),
                 0,
                 cut.expansion == 1.0,
                 None,
