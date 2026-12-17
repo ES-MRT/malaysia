@@ -458,6 +458,10 @@ pub fn thumbnail_path(file: &Path, dark: bool) -> Option<PathBuf> {
     Some(thumbnails_dir()?.join(format!("{:016x}{look}.png", hasher.finish())))
 }
 
+pub fn frame_path(file: &Path, dark: bool) -> Option<PathBuf> {
+    Some(thumbnail_path(file, dark)?.with_extension("frame.png"))
+}
+
 pub fn thumbnails_made_path() -> Option<PathBuf> {
     Some(thumbnails_dir()?.join("made.domain"))
 }

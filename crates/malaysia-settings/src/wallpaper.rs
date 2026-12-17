@@ -10,13 +10,13 @@ use bk::symbol::pixel_size;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
     FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
-    crop_window, current_desktop, current_desktop_path, domain_path, is_video, system_wallpapers,
-    thumbnail_path, thumbnails_made_path, wallpapers_in,
+    crop_window, current_desktop, current_desktop_path, domain_path, frame_path, is_video,
+    system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 
 use torin::prelude::{Content, Position};
 
-use crate::controls::{CYAN, saved, use_synced, use_wallpaper_miniature};
+use crate::controls::{CYAN, saved, use_synced};
 use crate::localize::tr;
 
 const TILE: (f32, f32) = (112.0, 70.0);
@@ -414,9 +414,20 @@ impl Component for Header {
                 .item(tr!("wallpaper-center"))
                 .item(tr!("wallpaper-custom")),
         };
-        let framed = matches!(&self.chosen, Some(tile) if matches!(tile.source, Source::File(_)));
-        let framing = (framed && self.scale == WallpaperScale::Custom && !self.shuffling)
-            .then_some(Framing { crop: self.crop });
+        let framed_file = match &self.chosen {
+            Some(Tile {
+                source: Source::File(file),
+                ..
+            }) if self.scale == WallpaperScale::Custom && !self.shuffling => Some(file),
+            _ => None,
+        };
+        let framing = framed_file.and_then(|file| {
+            let existing = |dark| frame_path(file, dark).filter(|path| path.exists());
+            Some(Framing {
+                crop: self.crop,
+                frame: existing(self.dark).or_else(|| existing(false))?,
+            })
+        });
         let row = match &self.chosen {
             _ if self.shuffling => Row::new(name).control(
                 PopUpButton::new(tr!("wallpaper-change"), every)
@@ -497,16 +508,30 @@ impl Component for AllSpaces {
 #[derive(PartialEq)]
 struct Framing {
     crop: Option<[f32; 4]>,
+    frame: PathBuf,
 }
 
 impl Component for Framing {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.frame)
+    }
+
     fn render(&self) -> impl IntoElement {
-        let miniature = use_wallpaper_miniature().unwrap_or_default();
-        let image = pixel_size(&miniature).unwrap_or(FRAME);
+        let frame = self.frame.clone();
+        let image = use_hook(move || {
+            std::fs::read(&frame)
+                .ok()
+                .and_then(|picture| pixel_size(&picture))
+                .unwrap_or(FRAME)
+        });
         let [x, y, width, height] = self.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
         let filled = crop_window(image, FRAME, 1.0, (0.5, 0.5));
-        let zoom = use_state(|| (filled[2] / width).clamp(*ZOOM.start(), *ZOOM.end()));
-        let mut centre = use_state(|| (x + width / 2.0, y + height / 2.0));
+        let initial = use_hook(|| {
+            let zoom = (filled[2] / width).clamp(*ZOOM.start(), *ZOOM.end());
+            (zoom, (x + width / 2.0, y + height / 2.0))
+        });
+        let zoom = use_state(|| initial.0);
+        let mut centre = use_state(|| initial.1);
         let mut dragged_from = use_state(|| None::<(f32, f32)>);
         let [left, top, shown_width, shown_height] =
             crop_window(image, FRAME, *zoom.read(), *centre.read());
@@ -525,7 +550,9 @@ impl Component for Framing {
                             .left(-left * picture_width)
                             .top(-top * picture_height),
                     )
-                    .child(Image::data(miniature).frame(picture_width, picture_height)),
+                    .child(
+                        Image::contents_of_file(&self.frame).frame(picture_width, picture_height),
+                    ),
             )
             .gesture(
                 DragGesture::new()
@@ -540,8 +567,10 @@ impl Component for Framing {
                     .on_ended(move |_| dragged_from.set(None)),
             );
         use_side_effect(move || {
-            let crop = crop_window(image, FRAME, *zoom.read(), *centre.read());
+            let framed = (*zoom.read(), *centre.read());
+            let crop = crop_window(image, FRAME, framed.0, framed.1);
             if dragged_from.read().is_none()
+                && framed != initial
                 && let Err(error) = Wallpaper::store_crop(edited_desktop(), crop)
             {
                 eprintln!("the custom framing was not saved: {error}");

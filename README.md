@@ -959,7 +959,8 @@ it, and changes when that file changes; a picture set through the portal is kept
 `XDG_DATA_DIRS` entry, of every `photos` entry and of the wallpapers in every
 `folders` entry, in
 `~/.cache/malaysia/wallpaper-thumbnails`, plus a dark one for a picture with
-light and dark pictures. A table `desktop.N` holds the `picture`, `color`,
+light and dark pictures, and beside each a 320 px frame of the whole picture,
+which Settings' Custom framing drags. A table `desktop.N` holds the `picture`, `color`,
 `appearance`, `scale` and `crop` of Desktop N alone. For each such Desktop it
 runs itself again with `MALAYSIA_WALLPAPER_DESKTOP=N`; that process shows the
 Desktop's choice and ties its surfaces to the Desktop with

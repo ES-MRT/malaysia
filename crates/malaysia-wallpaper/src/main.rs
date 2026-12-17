@@ -429,21 +429,22 @@ fn make_thumbnails(files: Vec<PathBuf>) {
 }
 
 fn make_thumbnail(file: &Path) -> Result<bool, Box<dyn Error>> {
-    let Some(light) = malaysia_config::thumbnail_path(file, false).filter(|path| !path.exists())
+    let paths = |dark| {
+        malaysia_config::thumbnail_path(file, dark).zip(malaysia_config::frame_path(file, dark))
+    };
+    let Some(light) = paths(false).filter(|(small, frame)| !small.exists() || !frame.exists())
     else {
         return Ok(false);
     };
-    let still = with_still(file, false, |plane, dynamic| {
-        Ok((thumbnail(plane), dynamic))
-    })?;
-    let small = match still {
-        Some((small, dynamic)) => {
-            if let Some(dark) = malaysia_config::thumbnail_path(file, true).filter(|_| dynamic)
-                && let Some(dark_small) = with_still(file, true, |plane, _| Ok(thumbnail(plane)))?
+    let still = with_still(file, false, |plane, dynamic| Ok((pictures(plane), dynamic)))?;
+    let shown = match still {
+        Some((shown, dynamic)) => {
+            if let Some(dark) = paths(true).filter(|_| dynamic)
+                && let Some(dark_shown) = with_still(file, true, |plane, _| Ok(pictures(plane)))?
             {
-                store_png(&dark, &dark_small)?;
+                store_pictures(&dark, &dark_shown)?;
             }
-            small
+            shown
         }
         None => {
             let mut player = Player::open(file)?;
@@ -457,11 +458,23 @@ fn make_thumbnail(file: &Path) -> Result<bool, Box<dyn Error>> {
                 .colour
                 .map_or_else(|| YuvColour::guess(height), |colour| colour.yuv(height));
             let (rgba, width, height) = video_rgba(&frame, color);
-            thumbnail(&rgba_plane(&rgba, width, height))
+            pictures(&rgba_plane(&rgba, width, height))
         }
     };
-    store_png(&light, &small)?;
+    store_pictures(&light, &shown)?;
     Ok(true)
+}
+
+fn pictures(plane: &Plane<&[u8]>) -> (RgbaImage, RgbaImage) {
+    (thumbnail(plane), miniature(plane))
+}
+
+fn store_pictures(
+    (small_path, frame_path): &(PathBuf, PathBuf),
+    (small, frame): &(RgbaImage, RgbaImage),
+) -> Result<(), Box<dyn Error>> {
+    store_png(small_path, small)?;
+    store_png(frame_path, frame)
 }
 
 fn own_desktop() -> Option<u32> {
