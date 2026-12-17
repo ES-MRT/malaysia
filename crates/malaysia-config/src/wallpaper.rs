@@ -1,7 +1,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use ctappearance::xdg;
 use serde::Deserialize;
@@ -59,6 +59,7 @@ pub struct Wallpaper {
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
     pub shuffle_every: ShuffleEvery,
+    pub shuffled_at: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -160,7 +161,10 @@ impl Wallpaper {
     }
 
     pub fn store_shuffle(pool: &str) -> io::Result<()> {
-        crate::store(DOMAIN, "shuffle", pool)
+        crate::edit(DOMAIN, |table| {
+            table.insert("shuffle".into(), pool.into());
+            table.remove("shuffled-at");
+        })
     }
 
     pub fn store_shuffle_every(every: &str) -> io::Result<()> {
@@ -171,8 +175,17 @@ impl Wallpaper {
         crate::edit(DOMAIN, |table| {
             if table.get("shuffle").and_then(toml::Value::as_str) == Some(pool) {
                 choose(table, choice);
+                let now = unix_seconds(SystemTime::now());
+                table.insert("shuffled-at".into(), (now as i64).into());
             }
         })
+    }
+
+    pub fn shuffle_due(&self, now: SystemTime) -> bool {
+        match (self.shuffled_at, self.shuffle_every.seconds()) {
+            (Some(at), Some(every)) => unix_seconds(now).saturating_sub(at) >= every,
+            _ => true,
+        }
     }
 
     pub fn shuffle_pool(&self) -> Vec<WallpaperChoice> {
@@ -428,6 +441,11 @@ fn has_extension(path: &Path, known: &[&str]) -> bool {
     })
 }
 
+fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
 pub fn thumbnail_path(file: &Path, dark: bool) -> Option<PathBuf> {
     let modified = std::fs::metadata(file)
         .and_then(|metadata| metadata.modified())
@@ -491,6 +509,23 @@ mod tests {
         assert!(own.contains_key("photos"));
         assert_eq!(seen_on(table.clone(), Some(3)), table);
         assert_eq!(seen_on(table.clone(), None), table);
+    }
+
+    #[test]
+    fn a_shuffle_is_due_once_its_interval_has_passed_and_at_once_with_no_pick_kept() {
+        let at = |seconds| UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        let daily = Wallpaper {
+            shuffled_at: Some(1000),
+            ..Wallpaper::default()
+        };
+        assert!(!daily.shuffle_due(at(1000 + 86399)));
+        assert!(daily.shuffle_due(at(1000 + 86400)));
+        assert!(Wallpaper::default().shuffle_due(at(1000)));
+        let at_login = Wallpaper {
+            shuffle_every: ShuffleEvery::Login,
+            ..daily
+        };
+        assert!(at_login.shuffle_due(at(1001)));
     }
 
     #[test]

@@ -8,14 +8,14 @@ use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
 use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
-use malaysia_config::{Change, WallpaperScale, pick};
+use malaysia_config::{Change, ShuffleEvery, WallpaperScale, pick};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
@@ -123,7 +123,6 @@ struct App {
     shown_color: Option<[u8; 3]>,
     dynamic: bool,
     shuffle: Option<String>,
-    shuffled_at: Instant,
     wallpapers: Vec<Wallpaper>,
     own_desktop: Option<u32>,
     window_style: Option<LimitlessWindowStyleV1>,
@@ -235,13 +234,12 @@ impl App {
         {
             tracing::warn!(%error, "the shuffled wallpaper is not kept");
         }
-        self.shuffled_at = Instant::now();
     }
 
     fn shuffle_when_due(&mut self, qh: &QueueHandle<App>) {
-        let every = malaysia_config::Wallpaper::load().shuffle_every.seconds();
-        let due = every.is_some_and(|every| self.shuffled_at.elapsed().as_secs() >= every);
-        if self.shuffle.is_some() && due {
+        let selection = malaysia_config::Wallpaper::load();
+        let periodic = selection.shuffle_every != ShuffleEvery::Login;
+        if self.shuffle.is_some() && periodic && selection.shuffle_due(SystemTime::now()) {
             self.shuffle_now();
             self.select(qh);
         }
@@ -288,7 +286,9 @@ impl App {
         let mut chosen = chosen(self.fallback.as_deref(), self.own_desktop);
         if chosen.shuffle != self.shuffle {
             self.shuffle = chosen.shuffle.clone();
-            if self.shuffle.is_some() {
+            if self.shuffle.is_some()
+                && malaysia_config::Wallpaper::load().shuffle_due(SystemTime::now())
+            {
                 self.shuffle_now();
                 chosen = crate::chosen(self.fallback.as_deref(), self.own_desktop);
             }
@@ -678,7 +678,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_color: None,
         dynamic: false,
         shuffle: None,
-        shuffled_at: Instant::now(),
         wallpapers: Vec::new(),
         own_desktop,
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),

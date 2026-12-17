@@ -951,9 +951,10 @@ draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
 `MALAYSIA_WALLPAPER`, else black, framed by `scale` (`fill`, `fit`,
 `stretch`, `center` or `custom` with `crop`, the part of the picture shown as
 `[x, y, width, height]` fractions). With `shuffle` (`photos`, `colors` or `folder:` and a path) it
-picks another from that set when it starts and every `shuffle-every`
-(`login`, `hourly` or `daily`) and writes it back as the selection, and changes when that file
-changes; a picture set through the portal is kept there. It also makes a
+picks another from that set when the set is chosen and every `shuffle-every`
+(`login`, `hourly` or `daily`) and writes it back as the selection with
+`shuffled-at`, the time of that pick, so a restart inside the interval keeps
+it, and changes when that file changes; a picture set through the portal is kept there. It also makes a
 320 px thumbnail of every wallpaper in the `wallpapers` folder of each
 `XDG_DATA_DIRS` entry, of every `photos` entry and of the wallpapers in every
 `folders` entry, in
