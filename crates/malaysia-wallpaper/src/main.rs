@@ -117,6 +117,7 @@ struct App {
     gpu: Gpu,
     video: Option<Video>,
     motion_reduced: bool,
+    paused: bool,
     fallback: Option<PathBuf>,
     shown: Option<PathBuf>,
     shown_dark: bool,
@@ -132,6 +133,7 @@ struct App {
 impl App {
     fn playing(&self) -> bool {
         !self.motion_reduced
+            && !self.paused
             && (self.video.is_some() || self.gpu.animated())
             && self
                 .wallpapers
@@ -178,6 +180,7 @@ impl App {
         match opened {
             Ok(((), video, dynamic)) => {
                 self.video = video;
+                self.hold_still();
                 self.shown = Some(path.to_owned());
                 self.shown_color = None;
                 self.shown_dark = dark;
@@ -194,14 +197,18 @@ impl App {
 
     fn restyle(&mut self, scheme_changed: bool, qh: &QueueHandle<App>) {
         self.motion_reduced = malaysia_config::appearance().reduced_motion;
+        self.hold_still();
+        if scheme_changed {
+            self.select(qh);
+        }
+    }
+
+    fn hold_still(&self) {
         if let Some(video) = &self.video {
-            match self.motion_reduced {
+            match self.motion_reduced || self.paused {
                 true => video.clock.pause(),
                 false => video.clock.resume(),
             }
-        }
-        if scheme_changed {
-            self.select(qh);
         }
     }
 
@@ -300,6 +307,8 @@ impl App {
             Some(_) => WallpaperScale::Stretch,
             None => chosen.scale,
         };
+        self.paused = chosen.paused;
+        self.hold_still();
         let reframed = (scale, chosen.crop) != (self.gpu.scale, self.gpu.crop);
         self.gpu.scale = scale;
         self.gpu.crop = chosen.crop;
@@ -386,6 +395,7 @@ struct Chosen {
     dark: bool,
     scale: WallpaperScale,
     crop: Option<[f32; 4]>,
+    paused: bool,
 }
 
 fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
@@ -401,6 +411,7 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         dark: selection.dark(malaysia_config::appearance().scheme.is_dark()),
         scale: selection.scale,
         crop: selection.crop,
+        paused: selection.paused,
         shuffle: selection.shuffle,
     }
 }
@@ -726,6 +737,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         gpu,
         video: None,
         motion_reduced: malaysia_config::appearance().reduced_motion,
+        paused: false,
         fallback,
         shown: None,
         shown_dark: false,

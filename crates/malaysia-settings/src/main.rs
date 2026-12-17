@@ -5,6 +5,7 @@ mod arrange;
 mod bluetooth;
 mod collection;
 mod controls;
+mod crop;
 mod displays;
 mod energy;
 mod menu_bar;

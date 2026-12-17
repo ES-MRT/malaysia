@@ -555,6 +555,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   pane, the header does not stay pinned while the rows scroll, its divider
   is inset, the chosen tile's caption is bold, Your Photos' tiles keep
   captions and no tile has the download badge.
+  The Colors row is malaysia-main's round swatches; macOS 27's own Colors
+  section was not captured to compare. The Custom Framing window was opened
+  and drawn, but a drag, a corner pull and Apply were not driven, and its
+  corner pull is not measured against main's. Play was not clicked: the
+  daemon's pause on a video or animated wallpaper is unchecked. With the
+  scroll bar shown, a row of five tiles wraps its fifth.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.

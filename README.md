@@ -444,11 +444,17 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Tint and how windows are tinted. Every control applies at
   once, and the pane follows changes made elsewhere.
 - **Wallpaper,** laid out as macOS 27's: the chosen wallpaper's picture and
-  name, with Automatic, Light (Still) and Dark (Still) for one with light and
-  dark pictures, or else Fill Screen, Fit to Screen (black bands), Stretch to
-  Fill Screen, Center (one picture pixel per display pixel) or Custom…, which
-  for a still photo shows the picture in a 16:10 frame to drag and a Zoom
-  slider (up to 4×); under them Screen Saver… (opens Energy, as there is no
+  name (Only on Desktop N under it when that Desktop has its own), with
+  Automatic, Light (Still) and Dark (Still) for one with light and dark
+  pictures, and Scale to Screen for every picture: Fill Screen, Fit to Screen
+  (black bands), Stretch to Fill Screen, Center (one picture pixel per
+  display pixel) or Custom…, which opens the Custom Framing window
+  (Edit… opens it again): the picture with a 16:10 frame to drag, its
+  corners to pull, thirds guides, Zoom up to 4×, Review in Now, Light and
+  Dark for a dynamic one, a desktop preview with menu bar and Dock, Reset,
+  Cancel and Apply. A video or animated wallpaper has Play, which holds it
+  still on that Desktop as Reduce Motion does; a shuffle shows its pool's
+  name "at Random". Under them Screen Saver… (opens Energy, as there is no
   screen saver yet) and Clock Appearance… (opens Menu Bar's clock), then
   rows of tiles, five to a row at 108:70 with 10 between them: Dynamic
   Wallpapers, Animated (Shadertoy-style
@@ -457,9 +463,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Photos (led by Add Photo…, which opens the FileChooser portal and whose
   right-click offers Add Folder… and Empty Collection…),
   a row for each added folder with its Remove button, Pictures,
-  Videos and Colors (led by Custom Color…, which opens the color panel and
-  adds the color it picks before the others; a right-click on a color added
-  that way offers Remove Color), each with Show All when it
+  Videos and Colors, round swatches led by Shuffle and a + that opens the
+  color panel and adds the color it picks before the others (a right-click
+  on a color added that way offers Remove Color), each with Show All when it
   has more than fits. Your Photos and Colors start with Shuffle, which
   changes the wallpaper when logging in, every hour or every day, never to
   the one shown; so does each folder's row and each collection's. A

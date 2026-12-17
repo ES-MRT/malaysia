@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 5] = ["picture", "color", "appearance", "scale", "crop"];
+const OWN: [&str; 6] = ["picture", "color", "appearance", "scale", "crop", "paused"];
 pub const FOLDER_POOL: &str = "folder:";
 pub const COLLECTION_POOL: &str = "collection:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
@@ -57,6 +57,7 @@ pub struct Wallpaper {
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
     pub crop: Option<[f32; 4]>,
+    pub paused: bool,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -264,6 +265,12 @@ impl Wallpaper {
     pub fn store_scale(desktop: Option<u32>, scale: &str) -> io::Result<()> {
         edit_on(desktop, |table| {
             table.insert("scale".into(), scale.into());
+        })
+    }
+
+    pub fn store_paused(desktop: Option<u32>, paused: bool) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.insert("paused".into(), paused.into());
         })
     }
 

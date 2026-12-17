@@ -3,15 +3,13 @@ use std::path::{Path, PathBuf};
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
 use bk::color_picker::ColorPanel;
-use bk::gesture::{DragGesture, DragValue};
 use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
-use bk::symbol::pixel_size;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use malaysia_config::{
-    FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale,
-    crop_window, current_desktop, current_desktop_path, domain_path, frame_path, is_shader,
+    COLLECTION_POOL, FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance,
+    WallpaperScale, current_desktop, current_desktop_path, domain_path, frame_path, is_shader,
     is_video, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 
@@ -19,6 +17,7 @@ use torin::prelude::{Content, Gaps, Position};
 
 use crate::collection::{CollectionEditor, Draft};
 use crate::controls::{CYAN, saved, symbol, use_synced};
+use crate::crop::CropSheet;
 use crate::localize::tr;
 
 const ROW_TILES: usize = 5;
@@ -32,6 +31,10 @@ const PREVIEW: (f32, f32) = (160.0, 100.0);
 const HEADER_BUTTONS_GAP: f32 = 8.0;
 const HEADER_INSETS: (f32, f32) = (5.0, 10.0);
 const HEADER_SPACING: f32 = 17.0;
+const SWATCH: f32 = 38.0;
+const SWATCH_GAP: f32 = 12.0;
+const SWATCH_RING: f32 = 2.0;
+const SWATCHES_PER_LINE: usize = ((ROW_WIDTH + SWATCH_GAP) / (SWATCH + SWATCH_GAP)) as usize;
 const ROW_BOTTOM: f32 = 20.0;
 const NOT_IN_ROW: usize = usize::MAX;
 const BADGE: f32 = 11.0;
@@ -45,8 +48,6 @@ const SCALES: [(WallpaperScale, &str); 5] = [
     (WallpaperScale::Center, "center"),
     (WallpaperScale::Custom, "custom"),
 ];
-const FRAME: (u32, u32) = (320, 200);
-const ZOOM: std::ops::RangeInclusive<f32> = 1.0..=4.0;
 const SHUFFLE_EVERY: [(ShuffleEvery, &str); 3] = [
     (ShuffleEvery::Login, "login"),
     (ShuffleEvery::Hourly, "hourly"),
@@ -71,12 +72,6 @@ enum Source {
     File(PathBuf),
     Color([u8; 3]),
     Shuffle(String),
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Adder {
-    Photo,
-    Color,
 }
 
 #[derive(Clone, PartialEq)]
@@ -319,7 +314,8 @@ pub fn pane() -> Pane {
         desktop: gallery.desktop,
         shared: gallery.shared,
         chosen: gallery.chosen().cloned(),
-        shuffling: gallery.selection.shuffle.is_some(),
+        shuffle: gallery.selection.shuffle.clone(),
+        paused: gallery.selection.paused,
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
@@ -336,28 +332,26 @@ pub fn pane() -> Pane {
         .unwrap_or_default();
     let editing = use_state(Draft::default);
     let presented = use_state(|| false);
-    let row =
-        |title: String, tiles: &Vec<Tile>, adder: Option<Adder>, action: Option<RowAction>| {
-            (adder.is_some() || !tiles.is_empty()).then(|| {
-                Section::new().header(GalleryRow {
-                    title,
-                    tiles: tiles.clone(),
-                    chosen: source.clone(),
-                    adder,
-                    action,
-                    editing,
-                    presented,
-                    initial_color,
-                    dark,
-                })
+    let row = |title: String, tiles: &Vec<Tile>, adds_photos: bool, action: Option<RowAction>| {
+        (adds_photos || !tiles.is_empty()).then(|| {
+            Section::new().header(GalleryRow {
+                title,
+                tiles: tiles.clone(),
+                chosen: source.clone(),
+                adds_photos,
+                action,
+                editing,
+                presented,
+                dark,
             })
-        };
+        })
+    };
     let folders = gallery.folders.iter().map(|(folder, tiles)| {
         let name = folder.file_name().unwrap_or(folder.as_os_str());
         row(
             name.to_string_lossy().into_owned(),
             tiles,
-            None,
+            false,
             Some(RowAction::RemoveFolder(folder.clone())),
         )
     });
@@ -365,7 +359,7 @@ pub fn pane() -> Pane {
         row(
             draft.collection.name.clone(),
             tiles,
-            None,
+            false,
             Some(RowAction::Edit(draft.clone())),
         )
     });
@@ -374,19 +368,19 @@ pub fn pane() -> Pane {
         row(
             titled(tr!("wallpaper-dynamic")),
             &gallery.dynamic,
-            None,
+            false,
             None,
         ),
         row(
             titled(tr!("wallpaper-animated")),
             &gallery.animated,
-            None,
+            false,
             None,
         ),
         row(
             titled(tr!("wallpaper-your-photos")),
             &gallery.photos,
-            Some(Adder::Photo),
+            true,
             None,
         ),
     ]
@@ -397,16 +391,20 @@ pub fn pane() -> Pane {
         row(
             titled(tr!("wallpaper-pictures")),
             &gallery.pictures,
-            None,
+            false,
             None,
         ),
-        row(titled(tr!("wallpaper-videos")), &gallery.videos, None, None),
         row(
-            titled(tr!("wallpaper-colors")),
-            &gallery.colors,
-            Some(Adder::Color),
+            titled(tr!("wallpaper-videos")),
+            &gallery.videos,
+            false,
             None,
         ),
+        Some(Section::new().header(ColorRow {
+            swatches: gallery.colors.clone(),
+            chosen: source.clone(),
+            initial_color,
+        })),
     ]);
     let form = rows
         .flatten()
@@ -428,7 +426,8 @@ struct Header {
     desktop: Option<u32>,
     shared: bool,
     chosen: Option<Tile>,
-    shuffling: bool,
+    shuffle: Option<String>,
+    paused: bool,
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
@@ -450,18 +449,29 @@ impl Component for Header {
                 )
             },
         );
+        let mut framing_shown = use_state(|| false);
         let scale = use_synced(
             SCALES
                 .iter()
                 .position(|(scale, _)| *scale == self.scale)
                 .unwrap_or_default(),
-            |index: usize| {
+            move |index: usize| {
+                if SCALES[index].0 == WallpaperScale::Custom {
+                    let mut presented = framing_shown;
+                    presented.set(true);
+                }
                 saved(
                     "the wallpaper scale",
                     Wallpaper::store_scale(edited_desktop(), SCALES[index].1),
                 )
             },
         );
+        let playing = use_synced(!self.paused, |playing: bool| {
+            saved(
+                "whether the wallpaper plays",
+                Wallpaper::store_paused(edited_desktop(), !playing),
+            )
+        });
         let every = use_synced(
             SHUFFLE_EVERY
                 .iter()
@@ -474,53 +484,98 @@ impl Component for Header {
                 )
             },
         );
-        let name = match self.shuffling {
-            true => tr!("wallpaper-shuffle").to_owned(),
-            false => self.chosen.as_ref().map(Tile::name).unwrap_or_default(),
+        let name = match &self.shuffle {
+            Some(pool) => shuffle_name(pool),
+            None => self.chosen.as_ref().map(Tile::name).unwrap_or_default(),
         };
-        let dynamic = self
-            .chosen
-            .as_ref()
-            .is_some_and(|tile| tile.look == Look::Dynamic);
-        let popup = match dynamic {
-            true => PopUpButton::new(tr!("wallpaper-appearance"), appearance)
-                .item(tr!("wallpaper-automatic"))
-                .item(tr!("wallpaper-light"))
-                .item(tr!("wallpaper-dark")),
-            false => PopUpButton::new(tr!("wallpaper-scale"), scale)
+        let name_row = match self.shared {
+            true => Row::new(name),
+            false => Row::new(name).detail(
+                tr!(
+                    "wallpaper-only-on",
+                    desktop = self.desktop.unwrap_or_default()
+                )
+                .to_owned(),
+            ),
+        };
+        let file = match &self.chosen {
+            Some(
+                tile @ Tile {
+                    source: Source::File(file),
+                    ..
+                },
+            ) if self.shuffle.is_none() => Some((tile.look, file)),
+            _ => None,
+        };
+        let framed = file.filter(|(look, _)| *look != Look::Animated);
+        let scale_popup = || {
+            let popup = PopUpButton::new(tr!("wallpaper-scale"), scale)
                 .item(tr!("wallpaper-fill"))
                 .item(tr!("wallpaper-fit"))
                 .item(tr!("wallpaper-stretch"))
                 .item(tr!("wallpaper-center"))
-                .item(tr!("wallpaper-custom")),
+                .item(tr!("wallpaper-custom"));
+            HStack::new()
+                .spacing(HEADER_BUTTONS_GAP)
+                .cross_align(Alignment::Center)
+                .maybe_child((self.scale == WallpaperScale::Custom).then(|| {
+                    Button::new(tr!("collection-edit"))
+                        .style(ButtonStyle::borderless)
+                        .on_press(move |_| framing_shown.set(true))
+                }))
+                .child(popup)
         };
-        let framed_file = match &self.chosen {
-            Some(Tile {
-                source: Source::File(file),
-                look: Look::Still,
-                ..
-            }) if self.scale == WallpaperScale::Custom && !self.shuffling => Some(file),
-            _ => None,
+        let rows = match framed {
+            _ if self.shuffle.is_some() => vec![
+                name_row.control(
+                    PopUpButton::new(tr!("wallpaper-change"), every)
+                        .item(tr!("wallpaper-at-login"))
+                        .item(tr!("wallpaper-hourly"))
+                        .item(tr!("wallpaper-daily")),
+                ),
+            ],
+            Some((Look::Dynamic, _)) => vec![
+                name_row.control(
+                    PopUpButton::new(tr!("wallpaper-appearance"), appearance)
+                        .item(tr!("wallpaper-automatic"))
+                        .item(tr!("wallpaper-light"))
+                        .item(tr!("wallpaper-dark")),
+                ),
+                Row::new(tr!("wallpaper-scale")).control(scale_popup()),
+            ],
+            Some(_) => vec![name_row.control(scale_popup())],
+            None => vec![name_row],
         };
-        let framing = framed_file.and_then(|file| {
-            let existing = |dark| frame_path(file, dark).filter(|path| path.exists());
-            Some(Framing {
-                crop: self.crop,
-                frame: existing(self.dark).or_else(|| existing(false))?,
-            })
-        });
-        let row = match &self.chosen {
-            _ if self.shuffling => Row::new(name).control(
-                PopUpButton::new(tr!("wallpaper-change"), every)
-                    .item(tr!("wallpaper-at-login"))
-                    .item(tr!("wallpaper-hourly"))
-                    .item(tr!("wallpaper-daily")),
-            ),
-            Some(tile) if matches!(tile.source, Source::File(_)) && tile.look != Look::Animated => {
-                Row::new(name).control(popup)
-            }
-            _ => Row::new(name),
+        let rows =
+            match file {
+                Some((Look::Video | Look::Animated, _)) => {
+                    let mut rows = rows;
+                    rows.push(Row::new(tr!("wallpaper-play")).control(
+                        Switch::new(tr!("wallpaper-play"), playing).size(ControlSize::Mini),
+                    ));
+                    rows
+                }
+                _ => rows,
+            };
+        let existing = |file: &Path, dark| frame_path(file, dark).filter(|path| path.exists());
+        let stills: Vec<(&'static str, PathBuf)> = match framed {
+            Some((Look::Dynamic, file)) => [
+                (tr!("crop-now"), self.dark),
+                (tr!("crop-light"), false),
+                (tr!("crop-dark"), true),
+            ]
+            .into_iter()
+            .filter_map(|(label, dark)| Some((label, existing(file, dark)?)))
+            .collect(),
+            Some((_, file)) => existing(file, self.dark)
+                .or_else(|| existing(file, false))
+                .map(|frame| (tr!("crop-now"), frame))
+                .into_iter()
+                .collect(),
+            None => Vec::new(),
         };
+        let crop = self.crop;
+        let framed_name = self.chosen.as_ref().map(Tile::name).unwrap_or_default();
         let preview = self
             .chosen
             .as_ref()
@@ -554,24 +609,34 @@ impl Component for Header {
                                         padding: [0.0; 4],
                                         ..style
                                     })
-                                    .section(match self.desktop {
-                                        Some(desktop) => Section::new().row(row).row(
-                                            Row::new(tr!("wallpaper-all-spaces")).control(
-                                                AllSpaces {
-                                                    desktop,
-                                                    shared: self.shared,
-                                                },
-                                            ),
-                                        ),
-                                        None => Section::new().row(row),
-                                    }),
+                                    .section(
+                                        rows.into_iter()
+                                            .chain(self.desktop.map(|desktop| {
+                                                Row::new(tr!("wallpaper-all-spaces")).control(
+                                                    AllSpaces {
+                                                        desktop,
+                                                        shared: self.shared,
+                                                    },
+                                                )
+                                            }))
+                                            .fold(Section::new(), Section::row),
+                                    ),
                             )
                             .child(HeaderButtons),
                     ),
             )
-            .maybe_child(framing)
             .child(Divider::new())
             .padding(Gaps::new(HEADER_INSETS.0, 0.0, HEADER_INSETS.1, 0.0))
+            .sheet(framing_shown, move || match stills.is_empty() {
+                true => rect().into_element(),
+                false => CropSheet {
+                    name: framed_name.clone(),
+                    stills: stills.clone(),
+                    crop,
+                    presented: framing_shown,
+                }
+                .into_element(),
+            })
     }
 }
 
@@ -597,7 +662,142 @@ impl Component for HeaderButtons {
     }
 }
 
-fn edited_desktop() -> Option<u32> {
+#[derive(PartialEq)]
+struct ColorRow {
+    swatches: Vec<Tile>,
+    chosen: Option<Source>,
+    initial_color: [u8; 3],
+}
+
+impl Component for ColorRow {
+    fn render(&self) -> impl IntoElement {
+        let mut expanded = use_state(|| false);
+        let initial = self.initial_color;
+        let add = swatch(
+            ShapeStyle::Role(Role::SystemFill),
+            Some(Symbol::Plus),
+            false,
+        )
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(tr!("wallpaper-custom-color"))
+        .on_press(move |_| {
+            let [red, green, blue] = initial;
+            ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), |chosen: Rgba| {
+                let [red, green, blue, _] = chosen.to_rgba8();
+                let _ = saved(
+                    "the wallpaper color",
+                    Wallpaper::store_color(edited_desktop(), [red, green, blue], true),
+                );
+            });
+        });
+        let swatches = self.swatches.iter().map(|tile| {
+            let chosen = Some(&tile.source) == self.chosen.as_ref();
+            let picked = tile.clone();
+            let circle = match tile.source {
+                Source::Color([red, green, blue]) => swatch(
+                    ShapeStyle::Color(Rgba::rgba8(red, green, blue, 1.0)),
+                    None,
+                    chosen,
+                ),
+                _ => swatch(
+                    ShapeStyle::Role(Role::SystemFill),
+                    Some(Symbol::Shuffle),
+                    chosen,
+                ),
+            };
+            removable(tile, circle)
+                .a11y_role(AccessibilityRole::RadioButton)
+                .a11y_alt(tile.name())
+                .on_press(move |_| {
+                    let _ = picked.store();
+                })
+                .into_element()
+        });
+        let mut items: Vec<Element> = swatches.collect();
+        items.insert(1, add.into_element());
+        let colors = self.swatches.len() - 1;
+        let shown = match *expanded.read() {
+            true => items.len(),
+            false => SWATCHES_PER_LINE,
+        };
+        let show_all = (items.len() > SWATCHES_PER_LINE).then(|| {
+            let label = match *expanded.read() {
+                true => tr!("wallpaper-show-less").to_owned(),
+                false => tr!("wallpaper-show-all", count = colors).to_owned(),
+            };
+            Button::new(label)
+                .style(ButtonStyle::borderless)
+                .on_press(move |_| {
+                    let shown_all = *expanded.peek();
+                    expanded.set(!shown_all);
+                })
+        });
+        let lines = items
+            .into_iter()
+            .take(shown)
+            .collect::<Vec<_>>()
+            .chunks(SWATCHES_PER_LINE)
+            .map(|line| {
+                HStack::new()
+                    .spacing(SWATCH_GAP)
+                    .children(line.to_vec())
+                    .into_element()
+            })
+            .collect::<Vec<_>>();
+        VStack::new()
+            .padding(Gaps::new(0.0, 0.0, ROW_BOTTOM, 0.0))
+            .spacing(SETTINGS.card_gap as f32)
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .child(Text::new(tr!("wallpaper-colors")).font(HEADLINE))
+                    .child(rect().width(Size::flex(1.0)))
+                    .maybe_child(show_all),
+            )
+            .children(lines)
+    }
+}
+
+fn swatch(fill: ShapeStyle, symbol: Option<Symbol>, chosen: bool) -> Rect {
+    let circle = rect()
+        .width(Size::px(SWATCH))
+        .height(Size::px(SWATCH))
+        .corner_radius(SWATCH / 2.0)
+        .background_style(fill)
+        .center()
+        .maybe_child(symbol.map(|symbol| Image::system(symbol).size(BADGE * 1.5)));
+    match chosen {
+        true => circle.border(
+            Border::new()
+                .width(SWATCH_RING)
+                .alignment(BorderAlignment::Outer)
+                .fill(color(Palette::current().accent)),
+        ),
+        false => circle,
+    }
+}
+
+fn shuffle_name(pool: &str) -> String {
+    let collection = match pool {
+        "colors" => return tr!("wallpaper-random-colors").to_owned(),
+        "photos" => tr!("wallpaper-your-photos").to_owned(),
+        _ => pool
+            .strip_prefix(FOLDER_POOL)
+            .map(|folder| {
+                let folder = Path::new(folder);
+                folder
+                    .file_name()
+                    .unwrap_or(folder.as_os_str())
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .or_else(|| pool.strip_prefix(COLLECTION_POOL).map(str::to_owned))
+            .unwrap_or_default(),
+    };
+    tr!("wallpaper-random", collection = collection).to_owned()
+}
+
+pub fn edited_desktop() -> Option<u32> {
     current_desktop().filter(|desktop| Wallpaper::own_desktops().contains(desktop))
 }
 
@@ -621,97 +821,6 @@ impl Component for AllSpaces {
     }
 }
 
-#[derive(PartialEq)]
-struct Framing {
-    crop: Option<[f32; 4]>,
-    frame: PathBuf,
-}
-
-impl Component for Framing {
-    fn render_key(&self) -> DiffKey {
-        DiffKey::from(&self.frame)
-    }
-
-    fn render(&self) -> impl IntoElement {
-        let frame = self.frame.clone();
-        let image = use_hook(move || {
-            std::fs::read(&frame)
-                .ok()
-                .and_then(|picture| pixel_size(&picture))
-                .unwrap_or(FRAME)
-        });
-        let [x, y, width, height] = self.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
-        let filled = crop_window(image, FRAME, 1.0, (0.5, 0.5));
-        let initial = use_hook(|| {
-            let zoom = (filled[2] / width).clamp(*ZOOM.start(), *ZOOM.end());
-            (zoom, (x + width / 2.0, y + height / 2.0))
-        });
-        let zoom = use_state(|| initial.0);
-        let mut centre = use_state(|| initial.1);
-        let mut dragged_from = use_state(|| None::<(f32, f32)>);
-        let [left, top, shown_width, shown_height] =
-            crop_window(image, FRAME, *zoom.read(), *centre.read());
-        let (frame_width, frame_height) = (FRAME.0 as f32, FRAME.1 as f32);
-        let (picture_width, picture_height) =
-            (frame_width / shown_width, frame_height / shown_height);
-        let preview = rect()
-            .width(Size::px(frame_width))
-            .height(Size::px(frame_height))
-            .corner_radius(LIST_GROUP.radius)
-            .overflow(Overflow::Clip)
-            .child(
-                rect()
-                    .position(
-                        Position::new_absolute()
-                            .left(-left * picture_width)
-                            .top(-top * picture_height),
-                    )
-                    .child(
-                        Image::contents_of_file(&self.frame).frame(picture_width, picture_height),
-                    ),
-            )
-            .gesture(
-                DragGesture::new()
-                    .on_changed(move |value: DragValue| {
-                        let from = dragged_from.peek().unwrap_or(*centre.peek());
-                        dragged_from.set(Some(from));
-                        centre.set((
-                            from.0 - value.translation.0 / picture_width,
-                            from.1 - value.translation.1 / picture_height,
-                        ));
-                    })
-                    .on_ended(move |_| dragged_from.set(None)),
-            );
-        use_side_effect(move || {
-            let framed = (*zoom.read(), *centre.read());
-            let crop = crop_window(image, FRAME, framed.0, framed.1);
-            if dragged_from.read().is_none()
-                && framed != initial
-                && let Err(error) = Wallpaper::store_crop(edited_desktop(), crop)
-            {
-                eprintln!("the custom framing was not saved: {error}");
-            }
-        });
-        HStack::new()
-            .spacing(SETTINGS.card_gap as f32)
-            .cross_align(Alignment::Center)
-            .child(preview)
-            .child(
-                Form::new()
-                    .style(|style| FormStyle {
-                        padding: [0.0; 4],
-                        ..style
-                    })
-                    .section(
-                        Section::new().row(
-                            Row::new(tr!("wallpaper-zoom"))
-                                .control(Slider::new(tr!("wallpaper-zoom"), zoom).range(ZOOM)),
-                        ),
-                    ),
-            )
-    }
-}
-
 #[derive(Clone, PartialEq)]
 enum RowAction {
     RemoveFolder(PathBuf),
@@ -723,11 +832,10 @@ struct GalleryRow {
     title: String,
     tiles: Vec<Tile>,
     chosen: Option<Source>,
-    adder: Option<Adder>,
+    adds_photos: bool,
     action: Option<RowAction>,
     editing: State<Draft>,
     presented: State<bool>,
-    initial_color: [u8; 3],
     dark: bool,
 }
 
@@ -750,7 +858,7 @@ impl Component for GalleryRow {
         let choice = use_synced(current, move |index: usize| {
             tiles.get(index).map_or(Ok(()), Tile::store)
         });
-        let room = ROW_TILES - usize::from(self.adder.is_some());
+        let room = ROW_TILES - usize::from(self.adds_photos);
         let shown = if *expanded.read() {
             self.tiles.len()
         } else {
@@ -779,26 +887,9 @@ impl Component for GalleryRow {
                     expanded.set(!shown_all);
                 })
         });
-        let initial = self.initial_color;
-        let add = self.adder.map(|adder| match adder {
-            Adder::Photo => AddPhoto {
-                editing: self.editing,
-                presented: self.presented,
-            }
-            .into_element(),
-            Adder::Color => add_tile(tr!("wallpaper-custom-color"), Symbol::Plus)
-                .on_press(move |_| {
-                    let [red, green, blue] = initial;
-                    ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), |chosen: Rgba| {
-                        let [red, green, blue, _] = chosen.to_rgba8();
-                        if let Err(error) =
-                            Wallpaper::store_color(edited_desktop(), [red, green, blue], true)
-                        {
-                            eprintln!("the wallpaper color was not saved: {error}");
-                        }
-                    });
-                })
-                .into_element(),
+        let add = self.adds_photos.then_some(AddPhoto {
+            editing: self.editing,
+            presented: self.presented,
         });
         VStack::new()
             .padding(Gaps::new(0.0, 0.0, ROW_BOTTOM, 0.0))
