@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use bk::app::use_watched;
 use bk::buttons::MenuButton;
@@ -195,10 +197,15 @@ pub fn use_synced<T: PartialEq + Clone + 'static>(
         last.set(current.clone());
         shown.set(current);
     }
+    let latest = use_hook(|| Rc::new(RefCell::new(None::<Rc<dyn Fn(T) -> std::io::Result<()>>>)));
+    latest.replace(Some(Rc::new(store)));
     use_side_effect(move || {
         let wanted = shown.read().clone();
         let stored = last.peek().clone();
-        if wanted != stored {
+        let store = latest.borrow().clone();
+        if wanted != stored
+            && let Some(store) = store
+        {
             last.set(wanted.clone());
             if store(wanted).is_err() {
                 last.set(stored.clone());
