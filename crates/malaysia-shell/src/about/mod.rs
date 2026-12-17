@@ -171,7 +171,7 @@ fn about_view() -> impl IntoElement {
                 .child(
                     TrafficLights::new()
                         .close_only(true)
-                        .focused(true)
+                        .focused(WindowControls::get().status.read().activated)
                         .on_action(|(kind, _): (ButtonKind, bool)| {
                             if kind == ButtonKind::Close {
                                 close();

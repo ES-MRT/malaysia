@@ -138,7 +138,7 @@ fn panel_view(info: AppInfo, instance: Option<Instance>) -> impl IntoElement {
                 .child(
                     TrafficLights::new()
                         .zoom_supported(false)
-                        .focused(true)
+                        .focused(WindowControls::get().status.read().activated)
                         .on_action(|(kind, _): (ButtonKind, bool)| match kind {
                             ButtonKind::Close => WindowControls::get().close(),
                             ButtonKind::Minimize => WindowControls::get().minimize(),

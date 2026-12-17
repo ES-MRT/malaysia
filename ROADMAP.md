@@ -408,6 +408,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sheet and gives it the keyboard. Tiling and full-screen keys act on the
   sheet, and Expansion shows it as a window. A GTK or Qt modal dialog with a
   parent gets the sheet's shadow.
+- A panel that takes the keyboard is drawn active while its app's main window
+  keeps its active lights, as AppKit's key and main windows; the color panel
+  becomes key when shown. Not checked on screen with Fushi's panels.
 - A light alert uses the sheet's material, as its tint is not measured.
 - The alert's settle curve is not measured. Fushi dims a sheet's parent
   itself; the compositor adds none.

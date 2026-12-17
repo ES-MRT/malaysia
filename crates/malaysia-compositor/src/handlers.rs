@@ -64,6 +64,7 @@ use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{attached, main_window, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
+use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
 
 const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
@@ -803,6 +804,8 @@ impl XdgActivationHandler for State {
             self.activate_toplevel(&window);
         } else if !self.expansion.open && self.entry_holding(&window) == Some(self.current_desktop)
         {
+            window.set_activated(true);
+            send_changed_state(&window);
             let keyboard = self.seat.get_keyboard().unwrap();
             keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
             self.needs_redraw = true;
