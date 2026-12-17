@@ -101,6 +101,7 @@ pub struct Effects {
     pub regions_fading: Cell<bool>,
     pub probing: Rc<Cell<bool>>,
     sidebars_tinted: bool,
+    wallpaper_tinted: bool,
     curve: Curve,
     gap: Id,
     capsule: Id,
@@ -439,6 +440,7 @@ impl Effects {
             probing: Rc::default(),
             transparency_reduced: false,
             sidebars_tinted: false,
+            wallpaper_tinted: false,
             curve: Curve::new(ctdesign::CORNER_WINDOW.smoothing),
             gap: Id::new(),
             capsule: Id::new(),
@@ -468,8 +470,8 @@ impl Effects {
         self.bar.look = bar::Look::new(appearance);
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;
-        self.sidebars_tinted =
-            appearance.wallpaper_tinting.is_some() && appearance.tint_parts.sidebars;
+        self.wallpaper_tinted = appearance.wallpaper_tinting.is_some();
+        self.sidebars_tinted = self.wallpaper_tinted && appearance.tint_parts.sidebars;
         self.glass_tint = appearance.glass_tint;
         self.menu_tint =
             blur::glass::tint(Style::Regular, dark).fill_alpha_at(appearance.glass_tint);
@@ -970,7 +972,10 @@ impl Effects {
                     area,
                     capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                     shape,
-                    material: blur::DOCK[tone],
+                    material: match self.transparency_reduced && !self.wallpaper_tinted {
+                        true => blur::DOCK[tone].neutral(),
+                        false => blur::DOCK[tone],
+                    },
                     trim: blur::Trim {
                         mark: [start.x, start.y, end.x, end.y].map(|edge| edge as f32),
                         ..blur::DOCK_TRIM[tone]

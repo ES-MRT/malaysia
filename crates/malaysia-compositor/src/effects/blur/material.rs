@@ -486,6 +486,14 @@ pub const POCKET: [Material; 2] = [
 ];
 
 impl Material {
+    pub const fn neutral(self) -> Self {
+        let [own, luma, lift, gamma] = self.mix;
+        Material {
+            mix: [0.0, own + luma, lift, gamma],
+            ..self
+        }
+    }
+
     pub const fn flat(&self, transparency_reduced: bool) -> Rgba {
         if transparency_reduced {
             self.reduced
