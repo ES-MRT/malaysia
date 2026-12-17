@@ -322,6 +322,7 @@ cc-remove-from-menu-bar = Quitar de la barra de menús
 cc-remove = Eliminar
 cc-page = Centro de control { $page }
 cc-add-page = Añadir página
+cc-module-place = { $control }, { $size }, fila { $row }, columna { $column }
 lock-date = { $weekday ->
         [1] lunes
         [2] martes

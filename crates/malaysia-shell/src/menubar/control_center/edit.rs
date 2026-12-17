@@ -1,5 +1,6 @@
 use bk::animation::{use_animated, use_animated_opacity};
 use bk::gesture::{DragGesture, DragValue};
+use bk::interaction::use_interaction;
 use bk::menu::{CheckState, MenuItem, pop_up};
 use bk::modifiers::ViewModifiers;
 use bk::platform::PopupHandle;
@@ -106,6 +107,12 @@ impl Edit {
         self.layout.set(layout);
     }
 
+    fn nudge(self, control: Control, by: (isize, isize)) {
+        if let Some(items) = nudged(&self.items(), control, by) {
+            self.store(items);
+        }
+    }
+
     pub(super) fn add(self, control: Control) {
         if let Some(items) = added(&self.items(), control) {
             self.store(items);
@@ -171,6 +178,19 @@ fn added(items: &[Item], control: Control) -> Option<Vec<Item>> {
     }
     let mut items = items.to_vec();
     items.push((control, control.entry().sizes[0], None));
+    Some(items)
+}
+
+fn nudged(items: &[Item], control: Control, (columns, rows): (isize, isize)) -> Option<Vec<Item>> {
+    let from = items.iter().position(|(placed, ..)| *placed == control)?;
+    let (column, row) = packed(items)[from];
+    let mut items = items.to_vec();
+    let (_, size, _) = items.remove(from);
+    let column = column
+        .saturating_add_signed(columns)
+        .min(COLUMNS - size.cells().0);
+    let row = row.saturating_add_signed(rows);
+    items.insert(0, (control, size, Some((column, row))));
     Some(items)
 }
 
@@ -498,7 +518,34 @@ impl Component for Slot {
         let key = self.tile.control as u64;
         use_provide_context(|| OnGlass);
         use_drop(move || glasses.place(key, None));
-        let (edit, control) = (self.edit, self.tile.control);
+        let interaction = use_interaction();
+        let (edit, control, size) = (self.edit, self.tile.control, self.tile.size);
+        let row = (self.top / pitch(1)).round() as u64 + 1;
+        let column = (self.left / pitch(1)).round() as u64 + 1;
+        let place = tr!(
+            "cc-module-place",
+            control = control.title(),
+            size = size_title(size),
+            row = row,
+            column = column
+        );
+        let menu_at = move || {
+            let grid = *edit.grid.peek();
+            (
+                grid.min_x() + left + width / 2.0,
+                grid.min_y() + top + height / 2.0,
+            )
+        };
+        let keys = move |event: Event<KeyboardEventData>| match &event.key {
+            Key::Named(NamedKey::ArrowLeft) => edit.nudge(control, (-1, 0)),
+            Key::Named(NamedKey::ArrowRight) => edit.nudge(control, (1, 0)),
+            Key::Named(NamedKey::ArrowUp) => edit.nudge(control, (0, -1)),
+            Key::Named(NamedKey::ArrowDown) => edit.nudge(control, (0, 1)),
+            Key::Named(NamedKey::Delete | NamedKey::Backspace) => edit.remove(control),
+            Key::Named(NamedKey::ContextMenu) => context_menu(edit, control, menu_at()),
+            Key::Character(typed) if typed == " " => context_menu(edit, control, menu_at()),
+            _ => {}
+        };
         let radius = match self.tile.size {
             ModuleSize::Large => CONTROL_CENTER_MODULE / 2.0 - CONTROL_CENTER_GAP / 2.0,
             _ => CONTROL_CENTER_MODULE / 2.0,
@@ -514,7 +561,7 @@ impl Component for Slot {
                     .a11y_alt(tr!("cc-remove"))
                     .on_press(move |_| edit.remove(control)),
             );
-        rect()
+        let slot = rect()
             .position(Position::new_absolute().left(left).top(top))
             .width(Size::px(width))
             .height(Size::px(height))
@@ -525,6 +572,19 @@ impl Component for Slot {
                     let at = mouse.global_location;
                     context_menu(edit, control, (at.x as f32, at.y as f32));
                 }
+            })
+            .maybe(self.editing, |slot| {
+                interaction
+                    .attach(slot, true)
+                    .a11y_role(AccessibilityRole::Button)
+                    .a11y_alt(place)
+                    .a11y_builder(|node| node.add_action(AccessibilityAction::Click))
+                    .on_accessibility_action(move |event: Event<AccessibilityActionEventData>| {
+                        if event.action == AccessibilityAction::Click {
+                            context_menu(edit, control, menu_at())
+                        }
+                    })
+                    .on_key_down(keys)
             })
             .maybe(self.lifted, |slot| {
                 slot.layer(Layer::Overlay)
@@ -538,7 +598,8 @@ impl Component for Slot {
                     .interactive(!self.editing)
                     .child(self.tile.clone()),
             )
-            .maybe_child((badges > 0.0).then_some(overlay))
+            .maybe_child((badges > 0.0).then_some(overlay));
+        interaction.focus_ring(slot, radius)
     }
 }
 
@@ -587,6 +648,23 @@ mod tests {
             preview(&items, hold(Held::New(Control::Home), (176.0, 50.0)), grid).unwrap();
         assert_eq!(inserted[0].0, Control::Home);
         assert_eq!(packed(&inserted), [(1, 0), (0, 0), (2, 0), (0, 1)]);
+    }
+
+    #[test]
+    fn an_arrow_moves_a_module_one_cell_within_the_grid_and_the_modules_it_displaces_move_on() {
+        let items = [
+            (Control::DarkMode, ModuleSize::Small, Some((0, 0))),
+            (Control::Camera, ModuleSize::Small, Some((1, 0))),
+            (Control::Wifi, ModuleSize::Medium, Some((2, 0))),
+        ];
+        let moved = nudged(&items, Control::DarkMode, (1, 0)).unwrap();
+        assert_eq!(moved[0].0, Control::DarkMode);
+        assert_eq!(packed(&moved), [(1, 0), (2, 0), (0, 1)]);
+        let kept = nudged(&items, Control::Wifi, (1, -1)).unwrap();
+        assert_eq!(packed(&kept), [(2, 0), (0, 0), (1, 0)]);
+        let lowered = nudged(&items, Control::Camera, (0, 1)).unwrap();
+        assert_eq!(packed(&lowered), [(1, 1), (0, 0), (2, 0)]);
+        assert_eq!(nudged(&items, Control::Home, (1, 0)), None);
     }
 
     #[test]

@@ -596,7 +596,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   not 28. The edit fades are measured from a recording of the Mac (gallery
   about 190 ms, badges about 420 ms, empty cells about 250 ms on entry, all
   faster on exit) but Malaysia keeps 350 ms for each; their curves and the
-  rearrange motion are not measured. The
+  rearrange motion are not measured. On Linux AT-SPI offers a module only its
+  press action, so a screen reader moves a module from the keyboard, not by an
+  action of its own; nobody has tried it with Orca. Right-click menus in edit
+  mode draw under the modules' glass in the nested session. The gallery has no
+  third-party controls: nothing lets an app publish one yet. The
   expanded view grows from the module's place without the privacy pill's
   offset. With transparency on, the panel has no plate, only a flat untinted
   blur (sigma 2.5, fading out over an estimated 12 points at the edge) of what
