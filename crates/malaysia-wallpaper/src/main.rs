@@ -634,11 +634,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .insert(event_loop.handle())
         .map_err(|error| error.error)?;
     let (requests, received) = channel::channel();
-    let portal =
+    let _portal =
         portal::serve(requests).inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
     let scheme_qh = qh.clone();
-    if let Err(error) = portal::publish_appearance(
-        portal.as_ref().ok().cloned(),
+    if let Err(error) = portal::follow_appearance(
         &event_loop.handle(),
         move |app: &mut App, scheme_changed| app.restyle(scheme_changed, &scheme_qh),
     ) {

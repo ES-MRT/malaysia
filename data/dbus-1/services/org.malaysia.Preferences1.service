@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.malaysia.Preferences1
+Exec=@bindir@/malaysia-prefs
+SystemdService=malaysia-prefs.service

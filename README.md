@@ -24,7 +24,8 @@ client.
 | `malaysia-shell about`, `about-app <app-id>`, `force-quit`, `power` | [About, Force Quit and the power alerts](#about-force-quit-and-power). |
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
-| `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper and Settings portal backend. |
+| `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
+| `malaysia-prefs` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
@@ -457,7 +458,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 | Part | Decision |
 |---|---|
 | System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, logind, localed and accountsservice, in the crate `cursetools`. |
-| Start | systemd user units for the shell components and the wallpaper; `haibarad` is D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
+| Start | systemd user units for the shell components and the wallpaper; `haibarad` and `malaysia-prefs` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
 | Agents | An `auth` component: polkit agent, NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
 | Secrets | `oo7-daemon` with `pam_oo7`; `gnome-keyring` as fallback. |
@@ -494,7 +495,7 @@ The compositor needs Linux. To build the package, run `nix build`.
 `dev.sh` builds and starts, on a session bus of its own, the compositor, the
 menu bar, the Dock, Haibara, the notifications, `foot` and, when given a
 picture, the wallpaper, with the built binaries on `PATH`. It serves
-`haibarad` by D-Bus activation, the desktop entries and the Malaysia icons,
+`haibarad` and `malaysia-prefs` by D-Bus activation, the desktop entries and the Malaysia icons,
 and Fushi when its D-Bus service file is installed. The log is
 `$XDG_RUNTIME_DIR/malaysia/demo.log`.
 
@@ -640,7 +641,7 @@ the lid through libinput and the power source through UPower.
 
 The module adds the Malaysia session, `xwayland-satellite`,
 `NIXOS_OZONE_WL=1` so that Chromium and Electron apps run on Wayland, `foot`,
-`haibarad`'s D-Bus service and user unit, Malaysia's and GTK's portals,
+the D-Bus services and user units of `haibarad` and `malaysia-prefs`, Malaysia's and GTK's portals,
 polkit, the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as
 the default sans font. Through `system.replaceDependencies` it swaps the
 system's libadwaita for the fork at
@@ -742,7 +743,7 @@ ends the process. `--id`, `--title` and `--category` override them.
 
 The settings are TOML files named `<domain>.domain` in `~/.config/malaysia/`,
 BarrierKit's store; `MALAYSIA_CONFIG_DIR` moves the folder. Settings and the
-shell write them, and they can be edited by hand. A missing file or key takes
+shell write them through `malaysia-prefs`, and they can be edited by hand. A missing file or key takes
 its default, and a value that does not parse falls back alone to its key's
 default. Every key is read live unless the table says otherwise.
 
@@ -897,6 +898,35 @@ one installed beside the compositor.
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The picture or video `malaysia-wallpaper` shows while no wallpaper is chosen in Settings. Unset, it fills the displays with black. |
 
+### Preferences
+
+`malaysia-prefs` is the one writer of the [configuration
+files](#configuration-files), as `cfprefsd` is on macOS. It owns
+`org.malaysia.Preferences1` on the session bus, at
+`/org/malaysia/Preferences1`:
+
+- `Read(domain) → s`: the domain's TOML text; `Domains() → as`.
+- `Write(domain, key, value)`: `key` is a TOML key, dotted for a nested
+  table (`'"night-shift".schedule'`), and `value` a TOML value literal.
+  `Delete(domain, key)` removes it. Writes are serialized and atomic
+  (a temporary file, `fsync`, `rename`).
+- `Changed(domain, keys)`: the top-level keys whose values changed, after a
+  write or a hand edit, which it reads from inotify on the folder.
+- The `Appearance` property (`a{sv}`, with `PropertiesChanged`): `scheme`
+  (`light`, `dark`, `dark_tint`, after the automatic schedule), `dark`,
+  `accent` and `dominant` (`#rrggbb`), `automatic_accent`,
+  `reduce_transparency`, `increase_contrast`, `reduce_motion` and
+  `tint_neutral`, evaluated once with `ctappearance`'s rules.
+
+The command line follows `defaults`:
+
+```sh
+malaysia-prefs domains
+malaysia-prefs read [domain [key]]
+malaysia-prefs write dock autohide true
+malaysia-prefs delete dock autohide
+```
+
 ### Wallpaper and portals
 
 `malaysia-wallpaper [file]` fills each display with a HEIC still (libheif), a
@@ -921,15 +951,16 @@ changes; a picture set through the portal is kept there. It also makes a
 `~/.cache/malaysia/wallpaper-thumbnails`, plus a dark one for a picture with
 light and dark pictures.
 
-`data/portal` holds `malaysia.portal`, `malaysia-compositor.portal` and
-`malaysia-portals.conf`, which keeps gtk for every other portal. With
+`data/portal` holds `malaysia.portal`, `malaysia-compositor.portal`,
+`malaysia-prefs.portal` and `malaysia-portals.conf`, which keeps gtk for every other portal. With
 `XDG_DESKTOP_PORTAL_DIR` set, xdg-desktop-portal reads
 `malaysia-portals.conf` from that folder.
 
 - **Wallpaper** (`org.freedesktop.impl.portal.desktop.malaysia`, served by
   `malaysia-wallpaper`). The first request shows the portal's access dialog,
   which needs `xdg-permission-store` and the gtk Access backend.
-- **Settings** (same name and process) serves `org.freedesktop.appearance`
+- **Settings** (`org.freedesktop.impl.portal.desktop.malaysia.prefs`, served
+  by `malaysia-prefs`) serves `org.freedesktop.appearance`
   from `appearance.domain`: `color-scheme` (1 for `dark` and `dark_tint`, 2
   for `light`), `accent-color` (the accent's control color, or out of range
   when no accent is chosen), `contrast` and `reduced-motion`, with
@@ -937,7 +968,7 @@ light and dark pictures.
   minimize and maximize leading), and for GTK `org.gnome.desktop.interface`
   `text-scaling-factor` (`text_size`) and `gtk-theme` (`Adwaita` or
   `Adwaita-dark`) and `org.gnome.desktop.wm.preferences` `button-layout`.
-  `malaysia-portals.conf` lists `malaysia;gtk` for Settings, so gtk keeps
+  `malaysia-portals.conf` lists `malaysia-prefs;gtk` for Settings, so gtk keeps
   serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:
   `accent-color`, the exact accent, and `gtk4-css`, one `prefers-color-scheme`

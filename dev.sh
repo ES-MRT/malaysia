@@ -11,7 +11,7 @@ fushi=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "${XDG_DATA_HOME:-$HOME/.local/share}/
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 share="$XDG_RUNTIME_DIR/malaysia/share"
 mkdir -p "$share/applications" "$share/dbus-1/services"
-sed "s|@bindir@|$bin|" data/dbus-1/services/org.malaysia.Haibara1.service >"$share/dbus-1/services/org.malaysia.Haibara1.service"
+for service in data/dbus-1/services/*; do sed "s|@bindir@|$bin|" "$service" >"$share/dbus-1/services/${service##*/}"; done
 ln -sf "$PWD"/crates/*/*.desktop "$share/applications/"
 ln -sfn "$PWD/data/icons" "$share/icons"
 fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}

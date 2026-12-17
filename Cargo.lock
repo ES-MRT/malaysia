@@ -2247,6 +2247,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-prefs"
+version = "0.1.0"
+dependencies = [
+ "ctappearance",
+ "ctdesign",
+ "nix",
+ "serde",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
+ "zbus",
+]
+
+[[package]]
 name = "malaysia-settings"
 version = "0.1.0"
 dependencies = [

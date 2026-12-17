@@ -1,0 +1,8 @@
+[Unit]
+Description=Malaysia preferences
+
+[Service]
+Type=dbus
+BusName=org.malaysia.Preferences1
+ExecStart=@bindir@/malaysia-prefs
+Restart=on-failure
