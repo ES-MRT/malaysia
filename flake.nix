@@ -1,11 +1,11 @@
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.barrierkit = {
-    url = "github:HBlanqueto/barrierkit/fbe4459b2bc27502e85d35725936f077686430ce";
+    url = "github:Experust/barrierkit/fbe4459b2bc27502e85d35725936f077686430ce";
     inputs.nixpkgs.follows = "nixpkgs";
   };
   inputs.libadwaita = {
-    url = "github:HBlanqueto/libadwaita/ffcc0fcc4652f3209086a5c780ab67e058d82e0b";
+    url = "github:Experust/libadwaita/ffcc0fcc4652f3209086a5c780ab67e058d82e0b";
     flake = false;
   };
 

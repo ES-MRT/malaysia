@@ -10,13 +10,13 @@
       "locked": {
         "lastModified": 1797211349,
         "narHash": "sha256-J+jO+DxirvkyO0VxrDpo0pa582lp53jDVyWix7IIkDI=",
-        "owner": "HBlanqueto",
+        "owner": "Experust",
         "repo": "barrierkit",
         "rev": "fbe4459b2bc27502e85d35725936f077686430ce",
         "type": "github"
       },
       "original": {
-        "owner": "HBlanqueto",
+        "owner": "Experust",
         "repo": "barrierkit",
         "rev": "fbe4459b2bc27502e85d35725936f077686430ce",
         "type": "github"
@@ -42,13 +42,13 @@
       "locked": {
         "lastModified": 1797444937,
         "narHash": "sha256-9F7i+Ps43ZzXQVlxZKJ2wY7H3ds3hj/jVnFKFdMtoJs=",
-        "owner": "HBlanqueto",
+        "owner": "Experust",
         "repo": "libadwaita",
         "rev": "ffcc0fcc4652f3209086a5c780ab67e058d82e0b",
         "type": "github"
       },
       "original": {
-        "owner": "HBlanqueto",
+        "owner": "Experust",
         "repo": "libadwaita",
         "rev": "ffcc0fcc4652f3209086a5c780ab67e058d82e0b",
         "type": "github"

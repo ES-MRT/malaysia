@@ -27,7 +27,7 @@ was solved; never copy a file whole.
   `config/`, i18n) apply when that part returns.
 
 > **Repository:** `bk`, `ctdesign`, `ctappearance` and `limitless`
-> live in [`github.com/HBlanqueto/barrierkit`](https://github.com/HBlanqueto/barrierkit).
+> live in [`github.com/Experust/barrierkit`](https://github.com/Experust/barrierkit).
 > Edit barrierkit on its `main` and bump the `rev` in `Cargo.toml`.
 
 ## Role

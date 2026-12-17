@@ -39,7 +39,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower and power-profiles-daemon, each following its service's signals on a thread of its own; Settings and the menu bar use it. |
-| [BarrierKit](https://github.com/HBlanqueto/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
+| [BarrierKit](https://github.com/Experust/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
 
 The code lives in `crates/`, one crate per program. Inside the compositor each
@@ -667,7 +667,7 @@ the lid through libinput and the power source through UPower.
 
    ```nix
    {
-     inputs.malaysia.url = "github:HBlanqueto/malaysia/the-culling-branch";
+     inputs.malaysia.url = "github:Experust/malaysia/the-culling-branch";
      outputs = { nixpkgs, malaysia, ... }: {
        nixosConfigurations.host = nixpkgs.lib.nixosSystem {
          modules = [
@@ -691,7 +691,7 @@ the D-Bus services and user units of `haibarad` and `malaysia-prefsd`, Malaysia'
 polkit, the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as
 the default sans font. Through `system.replaceDependencies` it swaps the
 system's libadwaita for the fork at
-[`github.com/HBlanqueto/libadwaita`](https://github.com/HBlanqueto/libadwaita),
+[`github.com/Experust/libadwaita`](https://github.com/Experust/libadwaita),
 built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
 bar without rebuilding the apps. It also loads `appmenu-gtk-module`
 (`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
