@@ -23,7 +23,7 @@ fn invalid(what: &str) -> fdo::Error {
 
 fn failed(error: io::Error) -> fdo::Error {
     match error.kind() {
-        io::ErrorKind::InvalidInput => invalid("domain"),
+        io::ErrorKind::InvalidInput => invalid("domain or key"),
         _ => fdo::Error::IOError(error.to_string()),
     }
 }
