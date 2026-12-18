@@ -141,9 +141,9 @@ impl App {
                 .any(|wallpaper| wallpaper.configured() && !wallpaper.awaiting_frame)
     }
 
-    fn next_frame(&mut self) -> Result<(), Box<dyn Error>> {
-        let Some(video) = &mut self.video else {
-            return Ok(());
+    fn next_frame(&mut self) {
+        let Some(video) = self.video.as_mut() else {
+            return;
         };
         let mut rewound = false;
         loop {
@@ -155,21 +155,25 @@ impl App {
                 Ok(Some(frame)) => {
                     if video.clock.wait_for(frame.timestamp_us) != Due::Late {
                         self.gpu.show(&frame);
-                        return Ok(());
+                        return;
                     }
                     continue;
                 }
                 Err(error) if !rewound => tracing::warn!(%error, "the video starts again"),
                 Ok(None) if !rewound => {}
-                result => {
-                    result?;
-                    return Err("the video has no frame after a rewind".into());
+                _ => break,
+            }
+            match video.player.rewind() {
+                Ok(()) => video.clock = Clock::new(LATE_FRAME_LIMIT),
+                Err(error) => {
+                    tracing::warn!(%error, "the video stops");
+                    break;
                 }
             }
-            video.player.rewind()?;
-            video.clock = Clock::new(LATE_FRAME_LIMIT);
             rewound = true;
         }
+        tracing::warn!("the video stops; the last frame stays");
+        self.video = None;
     }
 
     fn show(&mut self, path: &Path, dark: bool, qh: &QueueHandle<App>) -> bool {
@@ -237,10 +241,12 @@ impl App {
 
     fn shuffle_now(&mut self) {
         let selection = malaysia_config::Wallpaper::load();
+        let previous = selection.choice();
         let seed = RandomState::new().hash_one(SystemTime::now());
         if let Some(pool) = selection.shuffle.as_deref()
-            && let Some(choice) = pick(&selection.shuffle_pool(), selection.choice().as_ref(), seed)
-            && let Err(error) = malaysia_config::Wallpaper::store_shuffled(pool, &choice)
+            && let Some(choice) = pick(&selection.shuffle_pool(), previous.as_ref(), seed)
+            && let Err(error) =
+                malaysia_config::Wallpaper::store_shuffled(pool, previous.as_ref(), &choice)
         {
             tracing::warn!(%error, "the shuffled wallpaper is not kept");
         }
@@ -801,7 +807,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     loop {
         event_loop.dispatch(app.playing().then_some(Duration::ZERO), &mut app)?;
         if app.playing() {
-            app.next_frame()?;
+            app.next_frame();
             event_loop.dispatch(Duration::ZERO, &mut app)?;
             app.draw_ready(&qh);
         }

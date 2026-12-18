@@ -203,9 +203,13 @@ impl Wallpaper {
         crate::store(DOMAIN, "shuffle-every", every)
     }
 
-    pub fn store_shuffled(pool: &str, choice: &WallpaperChoice) -> io::Result<()> {
+    pub fn store_shuffled(
+        pool: &str,
+        previous: Option<&WallpaperChoice>,
+        choice: &WallpaperChoice,
+    ) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
-            if table.get("shuffle").and_then(toml::Value::as_str) == Some(pool) {
+            if keep_shuffle(table, pool, previous) {
                 choose(table, choice);
                 let now = unix_seconds(SystemTime::now());
                 table.insert("shuffled-at".into(), (now as i64).into());
@@ -494,6 +498,15 @@ fn channels(color: [u8; 3]) -> toml::Value {
     color.map(i64::from).to_vec().into()
 }
 
+fn table_choice(table: &toml::Table) -> Option<WallpaperChoice> {
+    crate::tolerant::<Wallpaper>(table.clone()).choice()
+}
+
+fn keep_shuffle(table: &toml::Table, pool: &str, previous: Option<&WallpaperChoice>) -> bool {
+    table.get("shuffle").and_then(toml::Value::as_str) == Some(pool)
+        && table_choice(table).as_ref() == previous
+}
+
 fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
     match choice {
         WallpaperChoice::Picture(picture) => {
@@ -598,6 +611,34 @@ fn thumbnails_dir() -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_shuffle_pick_is_kept_only_while_the_users_choice_is_the_one_loaded() {
+        let table = |picture: &str| {
+            let mut table = toml::Table::new();
+            table.insert("shuffle".into(), "photos".into());
+            table.insert("picture".into(), picture.into());
+            table
+        };
+        let wave = WallpaperChoice::Picture("/home/user/wave.jpg".into());
+        let dune = WallpaperChoice::Picture("/home/user/dune.jpg".into());
+        let kept = table("/home/user/wave.jpg");
+        assert!(keep_shuffle(&kept, "photos", Some(&wave)));
+        assert!(!keep_shuffle(&kept, "photos", Some(&dune)));
+        let manual = table("/home/user/dune.jpg");
+        assert!(!keep_shuffle(&manual, "photos", Some(&wave)));
+        let switched = {
+            let mut switched = kept.clone();
+            switched.remove("shuffle");
+            switched
+        };
+        assert!(!keep_shuffle(&switched, "photos", Some(&wave)));
+        let plain = {
+            let mut plain = kept.clone();
+            plain.remove("picture");
+            plain
+        };
+        assert!(keep_shuffle(&plain, "photos", None));
+    }
     #[test]
     fn a_thumbnail_changes_name_when_its_file_changes_and_dark_has_its_own() {
         let dir = std::env::temp_dir().join(format!("malaysia-thumbnail-{}", std::process::id()));
