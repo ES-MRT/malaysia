@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::fs::metadata;
+use std::path::{Component, Path};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -26,6 +27,8 @@ const ITEM_PATH: &str = "/StatusNotifierItem";
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const TEMPLATE_SUFFIXES: [&str; 2] = ["-symbolic", "-panel"];
+const MAX_ICON_BYTES: u64 = 1 << 20;
+const MAX_PIXMAP_PIXELS: u64 = 256 * 256;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Twin {
@@ -302,11 +305,26 @@ pub(super) fn twin(id: &str, category: &str) -> Option<Twin> {
 fn glyph(properties: &Properties) -> Option<Glyph> {
     let name: String = get(properties, "IconName").unwrap_or_default();
     let theme_path: String = get(properties, "IconThemePath").unwrap_or_default();
+    let rooted = |text: &str| {
+        !Path::new(text)
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+    };
     let own = |file: &str| {
         ["svg", "png"]
             .iter()
-            .map(|extension| Path::new(&theme_path).join(format!("{file}.{extension}")))
-            .find(|path| !theme_path.is_empty() && path.exists())
+            .filter_map(|extension| {
+                let named = format!("{file}.{extension}");
+                let icon = Path::new(&named);
+                (rooted(&theme_path)
+                    && !theme_path.is_empty()
+                    && icon.is_relative()
+                    && rooted(&named))
+                .then(|| Path::new(&theme_path).join(named))
+            })
+            .find(|path| {
+                metadata(path).is_ok_and(|icon| icon.is_file() && icon.len() <= MAX_ICON_BYTES)
+            })
     };
     let named = (!name.is_empty())
         .then(|| {
@@ -344,7 +362,16 @@ fn is_template(path: &Path) -> bool {
 
 fn pixmap(properties: &Properties) -> Option<Glyph> {
     let pixmaps: Vec<(i32, i32, Vec<u8>)> = get(properties, "IconPixmap")?;
-    let (width, height, argb) = pixmaps.into_iter().max_by_key(|(width, ..)| *width)?;
+    let fits = |(width, height, _): &(i32, i32, Vec<u8>)| {
+        let (Ok(width), Ok(height)) = (u32::try_from(*width), u32::try_from(*height)) else {
+            return false;
+        };
+        u64::from(width) * u64::from(height) <= MAX_PIXMAP_PIXELS
+    };
+    let (width, height, argb) = pixmaps
+        .into_iter()
+        .filter(fits)
+        .max_by_key(|(width, ..)| *width)?;
     let rgba: Vec<u8> = argb
         .as_chunks::<4>()
         .0
