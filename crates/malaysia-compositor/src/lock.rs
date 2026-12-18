@@ -7,7 +7,10 @@ use std::time::Duration;
 use smithay::backend::input::InputTime;
 use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
 use smithay::output::Output;
-use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::calloop::{
+    RegistrationToken,
+    timer::{TimeoutAction, Timer},
+};
 use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -22,8 +25,7 @@ use smithay::wayland::session_lock::{
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::output_geometry;
 use crate::logind::{Logind, Request};
-use crate::protocols::sibling::INSTALL_DIR;
-use crate::security::unsandboxed;
+use crate::protocols::sibling::{INSTALL_DIR, runs_sibling};
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 
@@ -67,6 +69,7 @@ pub struct Lock {
     owner: Option<ExtSessionLockV1>,
     surfaces: Vec<(Output, LockSurface)>,
     client: Option<Child>,
+    watch: Option<RegistrationToken>,
     pub logind: Option<Logind>,
     before_sleep: Vec<mpsc::Sender<()>>,
     cover: Fade,
@@ -76,13 +79,17 @@ pub struct Lock {
 
 impl Lock {
     pub fn new(display: &DisplayHandle, socket: OsString) -> Lock {
+        let lock_display = display.clone();
         Lock {
-            manager: SessionLockManagerState::new::<State, _>(display, unsandboxed),
+            manager: SessionLockManagerState::new::<State, _>(display, move |client| {
+                runs_sibling(client, &lock_display, "malaysia-shell")
+            }),
             socket,
             phase: Phase::Unlocked,
             owner: None,
             surfaces: Vec::new(),
             client: None,
+            watch: None,
             logind: None,
             before_sleep: Vec::new(),
             cover: Fade::default(),
@@ -262,6 +269,9 @@ impl State {
     }
 
     fn watch_lock_client(&mut self) {
+        if let Some(watch) = self.lock.watch.take() {
+            self.loop_handle.remove(watch);
+        }
         let watched = self.loop_handle.insert_source(
             Timer::from_duration(LOCK_CLIENT_CHECK),
             |_, _, state| {
@@ -274,9 +284,13 @@ impl State {
                 TimeoutAction::ToDuration(LOCK_CLIENT_CHECK)
             },
         );
-        if let Err(error) = watched {
-            tracing::warn!(%error, "a lock screen that dies is not restarted");
-        }
+        self.lock.watch = match watched {
+            Ok(watch) => Some(watch),
+            Err(error) => {
+                tracing::warn!(%error, "a lock screen that dies is not restarted");
+                None
+            }
+        };
     }
 
     fn fit_lock_surface(&self, surface: &LockSurface, output: &Output) {
