@@ -5,12 +5,12 @@ use bk::progress::ProgressView;
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, over_glass, resolved};
-use ctdesign::{
-    CAPTION_2, CONTROL_CENTER_GAP, HEADLINE, NOW_PLAYING_ARTWORK, NOW_PLAYING_PADDING,
-    NOW_PLAYING_WIDTH, SPACE_1, SUBHEADLINE, TITLE_2,
-};
+use ctdesign::{CAPTION_2, HEADLINE, SPACE_1, SUBHEADLINE, TITLE_2};
 use cursetools::bus::{Feed, Live};
 use freya_core::prelude::*;
+use malaysia_design::{
+    CONTROL_CENTER_GAP, NOW_PLAYING_ARTWORK, NOW_PLAYING_PADDING, NOW_PLAYING_WIDTH,
+};
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
 use super::mpris::{self, Playing};

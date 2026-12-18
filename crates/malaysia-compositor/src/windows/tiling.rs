@@ -10,7 +10,7 @@ use crate::windows::placement::location;
 use crate::windows::window_grab::{WindowGrab, acked};
 use crate::workspaces::full_screen::{Pace, is_full_screen, zoom_length};
 
-const MARGIN: i32 = ctdesign::WINDOW_TILE_MARGIN;
+const MARGIN: i32 = malaysia_design::WINDOW_TILE_MARGIN;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tile {

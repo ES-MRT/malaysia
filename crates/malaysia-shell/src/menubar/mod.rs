@@ -34,13 +34,14 @@ use bk::menu::measure_text_weight;
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
-use ctdesign::{
-    BODY, HEADLINE, MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_HEIGHT, MENUBAR_INSET_X,
-    MENUBAR_ITEM_PADDING_X, MENUBAR_TITLE_OPEN_OVER_DARK, Rgba,
-};
+use ctdesign::{BODY, HEADLINE, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::MenuBar;
+use malaysia_design::{
+    MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_HEIGHT, MENUBAR_INSET_X,
+    MENUBAR_ITEM_PADDING_X, MENUBAR_TITLE_OPEN_OVER_DARK,
+};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{

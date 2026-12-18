@@ -1,12 +1,13 @@
 use bk::prelude::{Palette, ScrollView};
 use bk::symbol::Image;
 use bk::theme::color;
-use ctdesign::{
-    CALLOUT, SPOTLIGHT_APPS_CELL_HEIGHT as CELL_HEIGHT, SPOTLIGHT_APPS_CELL_WIDTH as CELL_WIDTH,
-    SPOTLIGHT_APPS_COLUMNS as COLUMNS, SPOTLIGHT_APPS_ICON as ICON, SPOTLIGHT_CHIP_HEIGHT as CHIP,
-    SPOTLIGHT_DIVIDER_INSET as INSET, SPOTLIGHT_ROW_RADIUS as RADIUS, SUBHEADLINE,
-};
+use ctdesign::{CALLOUT, SUBHEADLINE};
 use freya_core::prelude::*;
+use malaysia_design::{
+    SPOTLIGHT_APPS_CELL_HEIGHT as CELL_HEIGHT, SPOTLIGHT_APPS_CELL_WIDTH as CELL_WIDTH,
+    SPOTLIGHT_APPS_COLUMNS as COLUMNS, SPOTLIGHT_APPS_ICON as ICON, SPOTLIGHT_CHIP_HEIGHT as CHIP,
+    SPOTLIGHT_DIVIDER_INSET as INSET, SPOTLIGHT_ROW_RADIUS as RADIUS,
+};
 use torin::prelude::{Alignment, Direction, Gaps, Size};
 
 use super::rank::History;

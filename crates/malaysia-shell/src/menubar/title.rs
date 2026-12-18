@@ -5,11 +5,11 @@ use bk::menu::{MenuDelegate, MenuItem, pop_up_delegated};
 use bk::style::text;
 use bk::symbol::Image;
 use bk::theme::{color, resolved};
-use ctdesign::{
-    BODY, Font, MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_ITEM_WIDTH,
-    MENUBAR_TITLE_OPEN_OUTSET_X, Rgba,
-};
+use ctdesign::{BODY, Font, Rgba};
 use freya_core::prelude::*;
+use malaysia_design::{
+    MENUBAR_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TITLE_OPEN_OUTSET_X,
+};
 use torin::prelude::{Area, Position, Size};
 
 use super::ITEM_PADDING;

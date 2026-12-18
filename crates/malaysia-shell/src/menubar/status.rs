@@ -8,13 +8,14 @@ use bk::platform::{
 use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
-use ctdesign::{
-    BODY, Font, MENUBAR_BATTERY_ICON, MENUBAR_HEIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP,
-    MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
-    MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TRAY_ICON, Rgba,
-};
+use ctdesign::{BODY, Font, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use malaysia_design::{
+    MENUBAR_BATTERY_ICON, MENUBAR_HEIGHT, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP,
+    MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
+    MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_TRAY_ICON,
+};
 use torin::prelude::{Alignment, Area, Direction, Position, Size};
 
 pub(super) type Opened = State<Option<(String, PopupId)>>;

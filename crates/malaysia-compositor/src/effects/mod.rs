@@ -410,10 +410,10 @@ fn stepped(length: i32) -> i32 {
 }
 
 fn control_center_width() -> i32 {
-    let columns = ctdesign::CONTROL_CENTER_COLUMNS;
-    (columns * ctdesign::CONTROL_CENTER_MODULE
-        + (columns - 1.0) * ctdesign::CONTROL_CENTER_GAP
-        + 2.0 * ctdesign::CONTROL_CENTER_PADDING) as i32
+    let columns = malaysia_design::CONTROL_CENTER_COLUMNS;
+    (columns * malaysia_design::CONTROL_CENTER_MODULE
+        + (columns - 1.0) * malaysia_design::CONTROL_CENTER_GAP
+        + 2.0 * malaysia_design::CONTROL_CENTER_PADDING) as i32
 }
 
 fn soft_fade(edge: Edge) -> [f32; 4] {
@@ -498,7 +498,7 @@ impl Effects {
         };
         let blue_ring = appearance.ring_accent == ctdesign::ACCENTS[0].dark.ring;
         self.strip.ring_color = match dark && blue_ring {
-            true => ctdesign::SPACES_RING_COLOR_DARK,
+            true => malaysia_design::SPACES_RING_COLOR_DARK,
             false => appearance.ring_accent,
         };
         self.bar.look = bar::Look::new(appearance);
@@ -582,7 +582,11 @@ impl Effects {
     }
 
     pub fn push_gap(&self, geometry: Rectangle<i32, Physical>, frame: &mut Vec<Element>) {
-        frame.push(solid(&self.gap, geometry, ctdesign::DESKTOP_GAP_COLOR));
+        frame.push(solid(
+            &self.gap,
+            geometry,
+            malaysia_design::DESKTOP_GAP_COLOR,
+        ));
     }
 
     pub fn push_split_handle(
@@ -593,14 +597,14 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         let size = Size::from((
-            pixels(f64::from(ctdesign::SPLIT_HANDLE_WIDTH), scale),
-            pixels(f64::from(ctdesign::SPLIT_HANDLE_HEIGHT), scale),
+            pixels(f64::from(malaysia_design::SPLIT_HANDLE_WIDTH), scale),
+            pixels(f64::from(malaysia_design::SPLIT_HANDLE_HEIGHT), scale),
         ));
         let corner = divider.loc + (divider.size - size.to_f64()).downscale(2.0).to_point();
         let color = if active {
-            ctdesign::SPLIT_HANDLE_ACTIVE
+            malaysia_design::SPLIT_HANDLE_ACTIVE
         } else {
-            ctdesign::SPLIT_HANDLE_INACTIVE
+            malaysia_design::SPLIT_HANDLE_INACTIVE
         };
         let mut handle = Badge::new(
             self.split_handle.clone(),
@@ -738,13 +742,19 @@ impl Effects {
             None => {}
         }
         if ringed {
-            let offset = pixels(f64::from(ctdesign::EXPANSION_HOVER_RING_OFFSET), scale);
+            let offset = pixels(
+                f64::from(malaysia_design::EXPANSION_HOVER_RING_OFFSET),
+                scale,
+            );
             let ring = shape.bounds + FrameExtents::new(offset, offset, offset, offset);
             frame.push(Element::Lines(Lines::new(
                 self.strip.hover_ring.clone(),
                 self.style,
                 self.shape(ring, shape.radius + offset as f32),
-                pixels(f64::from(ctdesign::EXPANSION_HOVER_RING_WIDTH), scale),
+                pixels(
+                    f64::from(malaysia_design::EXPANSION_HOVER_RING_WIDTH),
+                    scale,
+                ),
                 Lining::plain(self.strip.ring_color, ctdesign::Rgba::TRANSPARENT),
                 self.lines.clone(),
             )));
@@ -876,8 +886,8 @@ impl Effects {
             (opacity, opening)
         });
         let sigma = match opening {
-            true => ctdesign::SPOTLIGHT_OPEN_BLUR * (1.0 - opacity).powf(1.5),
-            false => ctdesign::SPOTLIGHT_CLOSE_BLUR * (1.0 - opacity).powi(2),
+            true => malaysia_design::SPOTLIGHT_OPEN_BLUR * (1.0 - opacity).powf(1.5),
+            false => malaysia_design::SPOTLIGHT_CLOSE_BLUR * (1.0 - opacity).powi(2),
         };
         let sigma = (sigma * scale as f32).min(blur::WIDEST_SIGMA);
         let extent = drawn
@@ -984,8 +994,8 @@ impl Effects {
                     );
                     if dock {
                         look[blur::glass::FACE] = [
-                            ctdesign::DOCK_GLASS_FACE_LIGHT,
-                            ctdesign::DOCK_GLASS_FACE_DARK,
+                            malaysia_design::DOCK_GLASS_FACE_LIGHT,
+                            malaysia_design::DOCK_GLASS_FACE_DARK,
                         ][tone];
                     }
                     frame.push(Element::Glass(Glass {
@@ -1071,7 +1081,7 @@ impl Effects {
             let Some(cards) = cards.filter(|_| open) else {
                 return;
             };
-            let margin = ctdesign::NOTIFICATION_MARGIN as i32;
+            let margin = malaysia_design::NOTIFICATION_MARGIN as i32;
             let column = Rectangle::new(
                 (cards.loc.x - margin, 0).into(),
                 (

@@ -5,21 +5,21 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::spring::{Motion, Spring};
 use crate::workspaces::desktops::moved_index;
 
-const OMEGA: f64 = ctdesign::SPACES_STRIP_EXPAND_OMEGA as f64;
-const DAMPING: f64 = ctdesign::SPACES_STRIP_EXPAND_DAMPING as f64;
-const HEIGHT: f64 = ctdesign::SPACES_STRIP_HEIGHT as f64;
-pub(super) const EXPANDED_HEIGHT: f64 = ctdesign::SPACES_STRIP_EXPANDED_HEIGHT as f64;
-const THUMBNAIL_HEIGHT: f64 = ctdesign::SPACES_THUMBNAIL_HEIGHT as f64;
-const THUMBNAIL_TOP: f64 = ctdesign::SPACES_THUMBNAIL_TOP as f64;
-const THUMBNAIL_GAP: f64 = ctdesign::SPACES_THUMBNAIL_GAP as f64;
-const LABEL_CELL: f64 = ctdesign::SPACES_LABEL_CELL as f64;
-const PILL_HEIGHT: f64 = ctdesign::SPACES_LABEL_PILL_HEIGHT as f64;
-const PILL_TOP: f64 = ctdesign::SPACES_LABEL_PILL_TOP as f64;
-const ADD_SIZE: f64 = ctdesign::SPACES_ADD_SIZE as f64;
-const ADD_INSET: f64 = ctdesign::SPACES_ADD_INSET as f64;
-const ADD_EXPANDED_CENTRE: f64 = ctdesign::SPACES_ADD_EXPANDED_CENTER as f64;
-const CLOSE_RADIUS: f64 = ctdesign::SPACES_CLOSE_SIZE as f64 / 2.0;
-const ADD_PREVIEW_REACH: f64 = ctdesign::SPACES_ADD_PREVIEW_REACH as f64;
+const OMEGA: f64 = malaysia_design::SPACES_STRIP_EXPAND_OMEGA as f64;
+const DAMPING: f64 = malaysia_design::SPACES_STRIP_EXPAND_DAMPING as f64;
+const HEIGHT: f64 = malaysia_design::SPACES_STRIP_HEIGHT as f64;
+pub(super) const EXPANDED_HEIGHT: f64 = malaysia_design::SPACES_STRIP_EXPANDED_HEIGHT as f64;
+const THUMBNAIL_HEIGHT: f64 = malaysia_design::SPACES_THUMBNAIL_HEIGHT as f64;
+const THUMBNAIL_TOP: f64 = malaysia_design::SPACES_THUMBNAIL_TOP as f64;
+const THUMBNAIL_GAP: f64 = malaysia_design::SPACES_THUMBNAIL_GAP as f64;
+const LABEL_CELL: f64 = malaysia_design::SPACES_LABEL_CELL as f64;
+const PILL_HEIGHT: f64 = malaysia_design::SPACES_LABEL_PILL_HEIGHT as f64;
+const PILL_TOP: f64 = malaysia_design::SPACES_LABEL_PILL_TOP as f64;
+const ADD_SIZE: f64 = malaysia_design::SPACES_ADD_SIZE as f64;
+const ADD_INSET: f64 = malaysia_design::SPACES_ADD_INSET as f64;
+const ADD_EXPANDED_CENTRE: f64 = malaysia_design::SPACES_ADD_EXPANDED_CENTER as f64;
+const CLOSE_RADIUS: f64 = malaysia_design::SPACES_CLOSE_SIZE as f64 / 2.0;
+const ADD_PREVIEW_REACH: f64 = malaysia_design::SPACES_ADD_PREVIEW_REACH as f64;
 
 #[derive(Default)]
 pub struct Strip {
@@ -110,9 +110,9 @@ impl Strip {
 
     pub fn target_height(&self) -> i32 {
         if self.grown {
-            ctdesign::SPACES_STRIP_EXPANDED_HEIGHT
+            malaysia_design::SPACES_STRIP_EXPANDED_HEIGHT
         } else {
-            ctdesign::SPACES_STRIP_HEIGHT
+            malaysia_design::SPACES_STRIP_HEIGHT
         }
     }
 

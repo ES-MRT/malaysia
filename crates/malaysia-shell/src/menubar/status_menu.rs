@@ -6,11 +6,11 @@ use bk::prelude::ControlSize;
 use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use ctdesign::{
-    BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER, MENUBAR_STATUS_MENU_ICON,
-    MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_WIDTH,
-};
+use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use freya_core::prelude::*;
+use malaysia_design::{
+    MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_WIDTH,
+};
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
 use super::status::{Glyph, closes_on_escape, use_fitted};

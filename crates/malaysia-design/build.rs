@@ -1,0 +1,469 @@
+use std::path::PathBuf;
+use std::{env, fs};
+
+use serde_json::Value;
+
+// NAME TYPE path.in.tokens.json
+const CONSTANTS: &str = r"
+ABOUT_NAME Font shell.about.name-font
+THEME_FADE_WAIT_MS u64 duration.wait-max
+LOCK_FADE_MS u64 duration.lock-fade
+LOCK_SETTLE_MS u64 duration.lock-settle
+DESKTOP_SWITCH_OMEGA f32 spring.desktop-switch-omega
+DESKTOP_SWITCH_DAMPING f32 spring.desktop-switch-damping
+DESKTOP_GAP f32 spring.desktop-gap
+DESKTOP_GAP_COLOR Rgba spring.desktop-gap-color
+DESKTOP_BACKGROUND Rgba spring.desktop-background
+CURSOR_FALLBACK_SIZE i32 cursor.fallback-size
+CURSOR_FALLBACK_COLOR Rgba cursor.fallback-color
+CURSOR_SHAKE_SCALE f32 cursor.shake-scale
+CURSOR_SHAKE_OMEGA f32 cursor.shake-omega
+CURSOR_SHAKE_DAMPING f32 cursor.shake-damping
+CURSOR_SHAKE_MIN_STEP f32 cursor.shake-min-step
+CURSOR_SHAKE_MIN_SWING f32 cursor.shake-min-swing
+CURSOR_SHAKE_MAX_SWING_MS u64 cursor.shake-max-swing-ms
+CURSOR_SHAKE_REVERSALS u32 cursor.shake-reversals
+SCREENSHOT_DIM Rgba screenshot.dim
+SCREENSHOT_IDLE_DIM Rgba screenshot.idle-dim
+SCREENSHOT_BORDER Rgba screenshot.border
+SCREENSHOT_BORDER_WIDTH i32 screenshot.border-width
+EXPANSION_OMEGA f32 spring.expansion-omega
+EXPANSION_DAMPING f32 spring.expansion-damping
+FULL_SCREEN_OMEGA f32 spring.full-screen-omega
+FULL_SCREEN_DAMPING f32 spring.full-screen-damping
+TILE_OMEGA f32 spring.tile-omega
+TILE_DAMPING f32 spring.tile-damping
+WINDOW_CLOSE_OMEGA f32 spring.window-close-omega
+WINDOW_CLOSE_DAMPING f32 spring.window-close-damping
+SPACES_STRIP_EXPAND_OMEGA f32 spring.spaces-strip-expand-omega
+SPACES_STRIP_EXPAND_DAMPING f32 spring.spaces-strip-expand-damping
+SPACES_STRIP_ENTRY_OMEGA f32 spring.spaces-strip-entry-omega
+SPACES_STRIP_ENTRY_DAMPING f32 spring.spaces-strip-entry-damping
+SPACES_STRIP_EXIT_OMEGA f32 spring.spaces-strip-exit-omega
+SPACES_STRIP_EXIT_DAMPING f32 spring.spaces-strip-exit-damping
+EXPANSION_DROP_OMEGA f32 spring.expansion-drop-omega
+EXPANSION_DROP_DAMPING f32 spring.expansion-drop-damping
+SPACES_STRIP_SHADOW BoxShadow shadow.spaces-strip
+EXPANSION_MARGIN_SIDE i32 expansion.margin-side
+EXPANSION_MARGIN_TOP i32 expansion.margin-top
+EXPANSION_MARGIN_BOTTOM i32 expansion.margin-bottom
+EXPANSION_HOVER_RING_WIDTH i32 expansion.hover-ring-width
+EXPANSION_HOVER_RING_OFFSET i32 expansion.hover-ring-offset
+EXPANSION_DRAG_FLOOR_SCALE f32 expansion.drag-floor-scale
+EXPANSION_WINDOW_GAP f32 expansion.window-gap
+EXPANSION_WINDOW_GAP_MIN f32 expansion.window-gap-min
+EXPANSION_LONE_INSET f32 expansion.lone-inset
+EXPANSION_LONE_HEIGHT_INSET f32 expansion.lone-height-inset
+EXPANSION_REVEAL_EDGE i32 expansion.reveal-edge
+EXPANSION_TITLE_FONT Font expansion.title-font
+EXPANSION_TITLE_HEIGHT i32 expansion.title-height
+EXPANSION_TITLE_PADDING i32 expansion.title-padding
+EXPANSION_TITLE_COLOR Rgba expansion.title-color
+EXPANSION_TITLE_FILL Rgba expansion.title-fill
+EXPANSION_CAPTION_COLOR Rgba expansion.caption-color
+EXPANSION_GRID_GAP i32 expansion.grid-gap
+FULL_SCREEN_BACKGROUND Rgba full-screen.background
+SWIPE_DISTANCE_VERTICAL f64 swipe.distance-vertical
+SWIPE_DISTANCE_HORIZONTAL f64 swipe.distance-horizontal
+SWIPE_LOCK_DISTANCE f64 swipe.lock-distance
+SWIPE_HISTORY_MS u64 swipe.history-ms
+SWIPE_FLING_VELOCITY f64 swipe.fling-velocity
+SWIPE_DECELERATION f64 swipe.deceleration
+SPLIT_DIVIDER_WIDTH i32 full-screen-split.divider-width
+SPLIT_HANDLE_WIDTH i32 full-screen-split.handle-width
+SPLIT_HANDLE_HEIGHT i32 full-screen-split.handle-height
+SPLIT_MIN_TILE i32 full-screen-split.min-tile
+SPLIT_HANDLE_ACTIVE Rgba full-screen-split.handle-active
+SPLIT_HANDLE_INACTIVE Rgba full-screen-split.handle-inactive
+SPACES_STRIP_HEIGHT i32 spaces-strip.height
+SPACES_STRIP_EXPANDED_HEIGHT i32 spaces-strip.expanded-height
+SPACES_STRIP_TINT Rgba spaces-strip.tint
+SPACES_STRIP_BLUR f32 spaces-strip.blur
+SPACES_STRIP_SATURATION f32 spaces-strip.saturation
+SPACES_STRIP_CAP f32 spaces-strip.cap
+SPACES_STRIP_LINE Rgba spaces-strip.line
+SPACES_THUMBNAIL_HEIGHT i32 spaces-strip.thumbnail-height
+SPACES_THUMBNAIL_TOP i32 spaces-strip.thumbnail-top
+SPACES_THUMBNAIL_GAP i32 spaces-strip.thumbnail-gap
+SPACES_LABEL_CELL i32 spaces-strip.label-cell
+SPACES_LABEL_PILL_HEIGHT i32 spaces-strip.label-pill-height
+SPACES_LABEL_PILL_TOP i32 spaces-strip.label-pill-top
+SPACES_LABEL_PILL_RADIUS f32 spaces-strip.label-pill-radius
+SPACES_LABEL_PILL_LIFT f32 spaces-strip.label-pill-lift
+SPACES_LABEL_FONT Font spaces-strip.label-font
+SPACES_EXPANDED_LABEL_FONT Font spaces-strip.expanded-label-font
+SPACES_LABEL_GAP i32 spaces-strip.label-gap
+SPACES_LABEL_COLOR Rgba spaces-strip.label-color
+SPACES_RING_WIDTH i32 spaces-strip.ring-width
+SPACES_RING_GAP i32 spaces-strip.ring-gap
+SPACES_RING_COLOR_DARK Rgba spaces-strip.ring-color-dark
+SPACES_ADD_SIZE i32 spaces-strip.add-size
+SPACES_ADD_STROKE i32 spaces-strip.add-stroke
+SPACES_ADD_INSET f32 spaces-strip.add-inset
+SPACES_ADD_EXPANDED_CENTER f32 spaces-strip.add-expanded-center
+SPACES_ADD_COLOR Rgba spaces-strip.add-color
+SPACES_ADD_PREVIEW_REACH i32 spaces-strip.add-preview-reach
+SPACES_CLOSE_SIZE i32 spaces-strip.close-size
+SPACES_CLOSE_COLOR Rgba spaces-strip.close-color
+SPACES_CLOSE_CROSS_COLOR Rgba spaces-strip.close-cross-color
+SPACES_CLOSE_CROSS_SIZE i32 spaces-strip.close-cross-size
+SPACES_CLOSE_CROSS_STROKE f32 spaces-strip.close-cross-stroke
+SPACES_CLOSE_DELAY_MS u64 spaces-strip.close-delay-ms
+SPACES_CLOSE_PRESSED_COLOR Rgba spaces-strip.close-pressed-color
+SPACES_STRIP_ENTRY_DELAY_MS u64 spaces-strip.entry-delay-ms
+SPACES_SPLIT_PLACEHOLDER_LEFT Rgba spaces-strip.split-placeholder-left
+SPACES_SPLIT_PLACEHOLDER_RIGHT Rgba spaces-strip.split-placeholder-right
+SPACES_SPLIT_PLACEHOLDER_PLUS Rgba spaces-strip.split-placeholder-plus
+SPACES_SPLIT_LABEL_FADE_MS u64 spaces-strip.split-label-fade-ms
+WINDOW_CASCADE_STEP i32 window.cascade-step
+WINDOW_CENTER_TOP f32 window.center-top
+WINDOW_TILE_MARGIN i32 window.tile-margin
+WINDOW_ZOOM_LONGEST_S f32 window.zoom.longest-s
+WINDOW_ZOOM_SECONDS_PER_LOG f32 window.zoom.seconds-per-log
+WINDOW_ZOOM_LOG_STEP f32 window.zoom.log-step
+WINDOW_CLOSE_SCALE f32 window.close-scale
+MENUBAR_HEIGHT i32 shell.menubar.height
+MENUBAR_INSET_X f32 shell.menubar.inset-x
+MENUBAR_ITEM_PADDING_X f32 shell.menubar.item-padding-x
+MENUBAR_MENU_GAP f32 shell.menubar.menu-gap
+MENUBAR_DARK_INK_ABOVE f32 shell.menubar.dark-ink-above
+MENUBAR_INK_OVER_LIGHT Rgba shell.menubar.ink-over-light
+MENUBAR_INK_OVER_DARK Rgba shell.menubar.ink-over-dark
+MENUBAR_TITLE_OPEN_OUTSET_X f32 shell.menubar.title-open.outset-x
+MENUBAR_TITLE_OPEN_OVER_LIGHT Rgba shell.menubar.title-open.over-light
+MENUBAR_TITLE_OPEN_OVER_DARK Rgba shell.menubar.title-open.over-dark
+MENUBAR_STATUS_ITEM_WIDTH f32 shell.menubar.status-item.width
+MENUBAR_STATUS_ITEM_OPEN_HEIGHT f32 shell.menubar.status-item.open-height
+MENUBAR_STATUS_ITEM_OPEN_OUTSET_X f32 shell.menubar.status-item.open-outset-x
+MENUBAR_STATUS_GLYPH f32 shell.menubar.status-item.glyph
+MENUBAR_TRAY_ICON f32 shell.menubar.status-item.tray-icon
+MENUBAR_BATTERY_ICON [f32;2] shell.menubar.battery.icon
+MENUBAR_BATTERY_LOW f64 shell.menubar.battery.low
+MENUBAR_BATTERY_TRACK f32 shell.menubar.battery.track
+MENUBAR_BATTERY_BODY_WIDTH f32 shell.menubar.battery.body-width
+MENUBAR_BATTERY_BODY_HEIGHT f32 shell.menubar.battery.body-height
+MENUBAR_BATTERY_DIGIT_PITCH f32 shell.menubar.battery.digit-pitch
+MENUBAR_BATTERY_DIGIT_HEIGHT f32 shell.menubar.battery.digit-height
+MENUBAR_BATTERY_HUNDRED_HEIGHT f32 shell.menubar.battery.hundred-height
+MENUBAR_BATTERY_HUNDRED_GAP f32 shell.menubar.battery.hundred-gap
+MENUBAR_BATTERY_BOLT_GAP f32 shell.menubar.battery.bolt-gap
+MENUBAR_BATTERY_LEVEL_MIN f32 shell.menubar.battery.level-min
+MENUBAR_CLOCK_TRACKING f32 shell.menubar.clock.tracking
+MENUBAR_CLOCK_LIFT f32 shell.menubar.clock.lift
+MENUBAR_STATUS_MENU_WIDTH f32 shell.menubar.status-menu.width
+MENUBAR_STATUS_MENU_ROW f32 shell.menubar.status-menu.row
+MENUBAR_STATUS_MENU_ICON f32 shell.menubar.status-menu.icon
+CONTROL_CENTER_COLUMNS f32 shell.menubar.control-center.columns
+CONTROL_CENTER_MODULE f32 shell.menubar.control-center.module
+CONTROL_CENTER_GAP f32 shell.menubar.control-center.gap
+CONTROL_CENTER_PADDING f32 shell.menubar.control-center.padding
+CONTROL_CENTER_CIRCLE f32 shell.menubar.control-center.circle
+CONTROL_CENTER_LABEL_GAP f32 shell.menubar.control-center.label-gap
+CONTROL_CENTER_TOP_GAP f32 shell.menubar.control-center.top-gap
+CONTROL_CENTER_SCREEN_MARGIN f32 shell.menubar.control-center.screen-margin
+CONTROL_CENTER_SLIDER_RADIUS f32 shell.menubar.control-center.slider-radius
+CONTROL_CENTER_PILL_HEIGHT f32 shell.menubar.control-center.pill-height
+CONTROL_CENTER_PRIVACY_BAND f32 shell.menubar.control-center.privacy-band
+CONTROL_CENTER_EDIT_GAP f32 shell.menubar.control-center.edit-gap
+CONTROL_CENTER_EDIT_BOTTOM f32 shell.menubar.control-center.edit-bottom
+CONTROL_CENTER_BADGE f32 shell.menubar.control-center.badge
+CONTROL_CENTER_BADGE_OFFSET [f32;2] shell.menubar.control-center.badge-offset
+CONTROLS_GALLERY_WIDTH f32 shell.menubar.control-center.gallery-width
+CONTROLS_GALLERY_HEIGHT f32 shell.menubar.control-center.gallery-height
+CONTROLS_GALLERY_SIDEBAR f32 shell.menubar.control-center.gallery-sidebar
+CONTROLS_GALLERY_SEARCH f32 shell.menubar.control-center.gallery-search
+CONTROLS_GALLERY_ROW f32 shell.menubar.control-center.gallery-row
+CONTROLS_GALLERY_ICON f32 shell.menubar.control-center.gallery-icon
+CONTROLS_GALLERY_GAP f32 shell.menubar.control-center.gallery-gap
+CONTROLS_GALLERY_INSET f32 shell.menubar.control-center.gallery-inset
+CONTROLS_GALLERY_CORNER f32 shell.menubar.control-center.gallery-corner
+CONTROL_CENTER_REFLOW_MS u64 shell.menubar.control-center.reflow-ms
+CONTROL_CENTER_GLYPH Font shell.menubar.control-center.glyph
+CONTROL_CENTER_SMALL_GLYPH Font shell.menubar.control-center.small-glyph
+CONTROL_CENTER_SLIDER_TOP f32 shell.menubar.control-center.slider-top
+CONTROL_CENTER_OUTPUT_BUTTON f32 shell.menubar.control-center.output-button
+CONTROL_CENTER_ARTWORK f32 shell.menubar.control-center.artwork
+CONTROL_CENTER_ARTWORK_RADIUS f32 shell.menubar.control-center.artwork-radius
+CONTROL_CENTER_DISABLED_OPACITY f32 shell.menubar.control-center.disabled-opacity
+CONTROL_CENTER_LIFT_SCALE f32 shell.menubar.control-center.lift-scale
+CONTROL_CENTER_BADGE_FILL Rgba shell.menubar.control-center.badge-fill
+CONTROL_CENTER_BADGE_INK Rgba shell.menubar.control-center.badge-ink
+CONTROLS_GALLERY_SELECTION_LIGHT Rgba shell.menubar.control-center.gallery-selection-light
+CONTROLS_GALLERY_SELECTION_DARK Rgba shell.menubar.control-center.gallery-selection-dark
+CONTROLS_GALLERY_TINT_DARK Rgba shell.menubar.control-center.gallery-tint-dark
+CONTROLS_GALLERY_HEADING_DARK Rgba shell.menubar.control-center.gallery-heading-dark
+CONTROLS_GALLERY_SEARCH_FILL_DARK Rgba shell.menubar.control-center.gallery-search-fill-dark
+CONTROLS_GALLERY_SEARCH_RIM_DARK Rgba shell.menubar.control-center.gallery-search-rim-dark
+CONTROL_CENTER_TINT_LIGHT Rgba shell.menubar.control-center.tint-light
+CONTROL_CENTER_TINT_DARK Rgba shell.menubar.control-center.tint-dark
+CONTROL_CENTER_MODULE_LIGHT Rgba shell.menubar.control-center.module-light
+CONTROL_CENTER_MODULE_DARK Rgba shell.menubar.control-center.module-dark
+CONTROL_CENTER_LIT_DARK Rgba shell.menubar.control-center.lit-dark
+CONTROL_CENTER_SUBTITLE_DARK Rgba shell.menubar.control-center.subtitle-dark
+CONTROL_CENTER_OFF_LIGHT Rgba shell.menubar.control-center.off-light
+CONTROL_CENTER_OFF_DARK Rgba shell.menubar.control-center.off-dark
+CONTROL_CENTER_OFF_GLASS_DARK Rgba shell.menubar.control-center.off-glass-dark
+CONTROL_CENTER_WELL_LIGHT Rgba shell.menubar.control-center.well-light
+CONTROL_CENTER_WELL_DARK Rgba shell.menubar.control-center.well-dark
+CONTROL_CENTER_PANEL_BLUR f32 shell.menubar.control-center.panel-blur
+CONTROL_CENTER_PANEL_FEATHER f32 shell.menubar.control-center.panel-feather
+NOW_PLAYING_WIDTH f32 shell.menubar.now-playing.width
+NOW_PLAYING_ARTWORK f32 shell.menubar.now-playing.artwork
+NOW_PLAYING_PADDING f32 shell.menubar.now-playing.padding
+NOTIFICATION_WIDTH f32 shell.notifications.width
+NOTIFICATION_RADIUS f32 shell.notifications.radius
+NOTIFICATION_PADDING f32 shell.notifications.padding
+NOTIFICATION_GAP f32 shell.notifications.gap
+NOTIFICATION_MARGIN f32 shell.notifications.margin
+NOTIFICATION_ICON f32 shell.notifications.icon
+NOTIFICATION_TEXT_GAP f32 shell.notifications.text-gap
+NOTIFICATION_CLOSE f32 shell.notifications.close
+NOTIFICATION_BODY_LINES usize shell.notifications.body-lines
+NOTIFICATION_STACK_PEEK f32 shell.notifications.stack-peek
+NOTIFICATION_STACK_INSET f32 shell.notifications.stack-inset
+NOTIFICATION_STACK_LAYERS usize shell.notifications.stack-layers
+NOTIFICATION_MAX_BANNERS usize shell.notifications.max-banners
+NOTIFICATION_KEPT usize shell.notifications.kept
+NOTIFICATION_KEPT_PER_APP usize shell.notifications.kept-per-app
+NOTIFICATION_BANNER_MS u64 shell.notifications.banner-ms
+NOTIFICATION_SLIDE_IN_MS u64 shell.notifications.slide-in-ms
+NOTIFICATION_SLIDE_OUT_MS u64 shell.notifications.slide-out-ms
+NOTIFICATION_VEIL_LIGHT Rgba shell.notifications.veil-light
+NOTIFICATION_VEIL_DARK Rgba shell.notifications.veil-dark
+WIDGET_SMALL f32 shell.widget.small
+WIDGET_RADIUS f32 shell.widget.radius
+WIDGET_PADDING f32 shell.widget.padding
+DOCK_MINIMIZE_MS u64 shell.dock.minimize-ms
+DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch
+DOCK_BOUNCE_MS u64 shell.dock.bounce-ms
+DOCK_BOUNCE_HEIGHT f32 shell.dock.bounce-height
+DOCK_LAUNCH_TIMEOUT_MS u64 shell.dock.launch-timeout-ms
+DOCK_ICON f32 shell.dock.icon
+DOCK_TILE_SIZE f32 shell.dock.tile-size
+DOCK_HEIGHT f32 shell.dock.height
+DOCK_EDGE_GAP f32 shell.dock.edge-gap
+DOCK_END_PADDING f32 shell.dock.end-padding
+DOCK_RADIUS f32 shell.dock.radius
+DOCK_SEPARATOR_SLOT f32 shell.dock.separator-slot
+DOCK_SEPARATOR_LENGTH f32 shell.dock.separator-length
+DOCK_DOT f32 shell.dock.dot
+DOCK_DOT_CENTER_INSET f32 shell.dock.dot-center-inset
+DOCK_LABEL_RADIUS f32 shell.dock.label-radius
+DOCK_LABEL_ARROW_WIDTH f32 shell.dock.label-arrow-width
+DOCK_LABEL_ARROW_HEIGHT f32 shell.dock.label-arrow-height
+DOCK_LABEL_ARROW_TIP_RADIUS f32 shell.dock.label-arrow-tip-radius
+DOCK_LABEL_ARROW_FILLET f32 shell.dock.label-arrow-fillet
+DOCK_LABEL_PADDING_X f32 shell.dock.label-padding-x
+DOCK_LABEL_PADDING_Y f32 shell.dock.label-padding-y
+DOCK_LABEL_SUBTITLE_PADDING_Y f32 shell.dock.label-subtitle-padding-y
+DOCK_MENU_ARROW_TIP_RADIUS f32 shell.dock.menu-arrow-tip-radius
+DOCK_MENU_ARROW_FILLET f32 shell.dock.menu-arrow-fillet
+DOCK_MENU_GAP f32 shell.dock.menu-gap
+DOCK_MENU_RADIUS f32 shell.dock.menu-radius
+DOCK_REDUCED_MIX_DARK [f32;4] shell.dock.reduced-mix-dark
+DOCK_REDUCED_MIX_LIGHT [f32;4] shell.dock.reduced-mix-light
+DOCK_REDUCED_OUTLINE_DARK Rgba shell.dock.reduced-outline-dark
+DOCK_REDUCED_OUTLINE_LIGHT Rgba shell.dock.reduced-outline-light
+DOCK_REDUCED_RIM_DARK [f32;3] shell.dock.reduced-rim-dark
+DOCK_REDUCED_RIM_LIGHT [f32;3] shell.dock.reduced-rim-light
+DOCK_REDUCED_RIM_GLOW_DEPTH f32 shell.dock.reduced-rim-glow-depth
+DOCK_REDUCED_SEPARATOR_DARK f32 shell.dock.reduced-separator-dark
+DOCK_REDUCED_SEPARATOR_LIGHT f32 shell.dock.reduced-separator-light
+DOCK_GLASS_FACE_LIGHT [f32;4] shell.dock.glass-face-light
+DOCK_GLASS_FACE_DARK [f32;4] shell.dock.glass-face-dark
+SPOTLIGHT_WIDTH f32 shell.spotlight.width
+SPOTLIGHT_BAR_HEIGHT f32 shell.spotlight.bar-height
+SPOTLIGHT_TOP_FRACTION f32 shell.spotlight.top-fraction
+SPOTLIGHT_GLYPH f32 shell.spotlight.glyph
+SPOTLIGHT_GLYPH_INSET f32 shell.spotlight.glyph-inset
+SPOTLIGHT_TEXT_INSET f32 shell.spotlight.text-inset
+SPOTLIGHT_RADIUS f32 shell.spotlight.radius
+SPOTLIGHT_RESULTS_HEIGHT f32 shell.spotlight.results-height
+SPOTLIGHT_LIST_PADDING f32 shell.spotlight.list-padding
+SPOTLIGHT_DIVIDER_INSET f32 shell.spotlight.divider-inset
+SPOTLIGHT_ROW_HEIGHT f32 shell.spotlight.row-height
+SPOTLIGHT_ROW_INSET f32 shell.spotlight.row-inset
+SPOTLIGHT_ROW_RADIUS f32 shell.spotlight.row-radius
+SPOTLIGHT_APP_ICON f32 shell.spotlight.app-icon
+SPOTLIGHT_FILE_ICON f32 shell.spotlight.file-icon
+SPOTLIGHT_FIELD_ICON f32 shell.spotlight.field-icon
+SPOTLIGHT_TITLE_INSET f32 shell.spotlight.title-inset
+SPOTLIGHT_CHIP_HEIGHT f32 shell.spotlight.chip-height
+SPOTLIGHT_BUTTON f32 shell.spotlight.button
+SPOTLIGHT_BUTTON_PITCH f32 shell.spotlight.button-pitch
+SPOTLIGHT_HOVER_FIELD f32 shell.spotlight.hover-field
+SPOTLIGHT_APPS_WIDTH f32 shell.spotlight.apps-width
+SPOTLIGHT_APPS_HEIGHT f32 shell.spotlight.apps-height
+SPOTLIGHT_APPS_COLUMNS usize shell.spotlight.apps-columns
+SPOTLIGHT_APPS_CELL_WIDTH f32 shell.spotlight.apps-cell-width
+SPOTLIGHT_APPS_CELL_HEIGHT f32 shell.spotlight.apps-cell-height
+SPOTLIGHT_APPS_ICON f32 shell.spotlight.apps-icon
+SPOTLIGHT_FILES_HEIGHT f32 shell.spotlight.files-height
+SPOTLIGHT_FILES_COLUMNS usize shell.spotlight.files-columns
+SPOTLIGHT_CLIPBOARD_HEIGHT f32 shell.spotlight.clipboard-height
+SPOTLIGHT_QUICK_LOOK_WIDTH f32 shell.spotlight.quick-look-width
+SPOTLIGHT_QUICK_LOOK_HEIGHT f32 shell.spotlight.quick-look-height
+SPOTLIGHT_OPEN_MS u64 shell.spotlight.open-ms
+SPOTLIGHT_OPEN_CURVE [f32;4] shell.spotlight.open-curve
+SPOTLIGHT_OPEN_STRETCH f32 shell.spotlight.open-stretch
+SPOTLIGHT_OPEN_STRETCH_MS u64 shell.spotlight.open-stretch-ms
+SPOTLIGHT_OPEN_STRETCH_CURVE [f32;4] shell.spotlight.open-stretch-curve
+SPOTLIGHT_GROW_MS u64 shell.spotlight.grow-ms
+SPOTLIGHT_GROW_CURVE [f32;4] shell.spotlight.grow-curve
+SPOTLIGHT_COLLAPSE_MS u64 shell.spotlight.collapse-ms
+SPOTLIGHT_COLLAPSE_CURVE [f32;4] shell.spotlight.collapse-curve
+SPOTLIGHT_CLOSE_MS u64 shell.spotlight.close-ms
+SPOTLIGHT_CLICK_CLOSE_MS u64 shell.spotlight.click-close-ms
+SPOTLIGHT_CLOSE_CURVE [f32;4] shell.spotlight.close-curve
+SPOTLIGHT_CLOSE_BLUR f32 shell.spotlight.close-blur
+SPOTLIGHT_OPEN_BLUR f32 shell.spotlight.open-blur
+SPOTLIGHT_IDLE_MS u64 shell.spotlight.idle-ms
+SPOTLIGHT_APPS_OPEN_MS u64 shell.spotlight.apps-open-ms
+SPOTLIGHT_APPS_CLOSE_MS u64 shell.spotlight.apps-close-ms
+SPOTLIGHT_APPS_ZOOM f32 shell.spotlight.apps-zoom
+SPOTLIGHT_GLASS_BLUR_LIGHT f32 shell.spotlight.glass-blur-light
+SPOTLIGHT_GLASS_BLUR_DARK f32 shell.spotlight.glass-blur-dark
+SPOTLIGHT_GLASS_SATURATION_LIGHT f32 shell.spotlight.glass-saturation-light
+SPOTLIGHT_GLASS_SATURATION_DARK f32 shell.spotlight.glass-saturation-dark
+SPOTLIGHT_GLASS_TINT_LIGHT Rgba shell.spotlight.glass-tint-light
+SPOTLIGHT_GLASS_TINT_DARK Rgba shell.spotlight.glass-tint-dark
+SPOTLIGHT_GLASS_LIFT_LIGHT f32 shell.spotlight.glass-lift-light
+SPOTLIGHT_GLASS_LIFT_DARK f32 shell.spotlight.glass-lift-dark
+SPOTLIGHT_GLASS_LUMA_CAP_LIGHT f32 shell.spotlight.glass-luma-cap-light
+SPOTLIGHT_GLASS_LUMA_CAP_DARK f32 shell.spotlight.glass-luma-cap-dark
+SPOTLIGHT_SELECTION Rgba shell.spotlight.selection
+SPOTLIGHT_TOP_HIT_LIGHT Rgba shell.spotlight.top-hit-light
+SPOTLIGHT_TOP_HIT_DARK Rgba shell.spotlight.top-hit-dark
+SPOTLIGHT_RIM_LIGHT Rgba shell.spotlight.rim-light
+SPOTLIGHT_RIM_DARK Rgba shell.spotlight.rim-dark
+SPOTLIGHT_OUTLINE_LIGHT Rgba shell.spotlight.outline-light
+SPOTLIGHT_OUTLINE_DARK Rgba shell.spotlight.outline-dark
+SPOTLIGHT_SHADOW_LIGHT Rgba shell.spotlight.shadow-light
+SPOTLIGHT_SHADOW_DARK Rgba shell.spotlight.shadow-dark
+SPOTLIGHT_SHADOW_Y f32 shell.spotlight.shadow-y
+SPOTLIGHT_SHADOW_BLUR_LIGHT f32 shell.spotlight.shadow-blur-light
+SPOTLIGHT_SHADOW_BLUR_DARK f32 shell.spotlight.shadow-blur-dark
+ABOUT_WIDTH u32 shell.about.width
+ABOUT_HEIGHT u32 shell.about.height
+ABOUT_DRAWING_TOP f32 shell.about.drawing-top
+ABOUT_DRAWING_WIDTH f32 shell.about.drawing-width
+ABOUT_DRAWING_HEIGHT f32 shell.about.drawing-height
+ABOUT_TITLE_GAP f32 shell.about.title-gap
+ABOUT_SPECS_GAP f32 shell.about.specs-gap
+ABOUT_COLUMN_GAP f32 shell.about.column-gap
+ABOUT_LABEL_WIDTH f32 shell.about.label-width
+ABOUT_VALUE_WIDTH f32 shell.about.value-width
+ABOUT_ROW_GAP f32 shell.about.row-gap
+ABOUT_FOOTER_BOTTOM f32 shell.about.footer-bottom
+ABOUT_PANEL_WIDTH u32 shell.about-panel.width
+ABOUT_PANEL_HEIGHT u32 shell.about-panel.height
+ABOUT_PANEL_ICON f32 shell.about-panel.icon
+ABOUT_PANEL_ICON_TOP f32 shell.about-panel.icon-top
+ABOUT_PANEL_NAME_GAP f32 shell.about-panel.name-gap
+ABOUT_PANEL_DESCRIPTION_GAP f32 shell.about-panel.description-gap
+ABOUT_PANEL_VERSION_GAP f32 shell.about-panel.version-gap
+ABOUT_PANEL_COPYRIGHT_GAP f32 shell.about-panel.copyright-gap
+ABOUT_PANEL_COPYRIGHT_LINE_GAP f32 shell.about-panel.copyright-line-gap
+FORCE_QUIT_WIDTH u32 shell.force-quit.width
+FORCE_QUIT_HEIGHT u32 shell.force-quit.height
+FORCE_QUIT_PADDING f32 shell.force-quit.padding
+FORCE_QUIT_GAP f32 shell.force-quit.gap
+FORCE_QUIT_ROW_HEIGHT f32 shell.force-quit.row-height
+FORCE_QUIT_ICON f32 shell.force-quit.icon
+SHELL_BG_LIGHT Rgba shell.background.light
+SHELL_BG_DARK Rgba shell.background.dark
+";
+
+fn main() {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let source = manifest.join("tokens.json");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let text = fs::read_to_string(&source).expect("malaysia-design: cannot read tokens.json");
+    let root: Value =
+        serde_json::from_str(&text).expect("malaysia-design: tokens.json is not JSON");
+    let mut out = String::from("// @generated by build.rs from tokens.json. Do not edit.\n\n");
+    for line in CONSTANTS.lines().filter(|line| !line.is_empty()) {
+        let [name, ty, path] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("malaysia-design: bad table line `{line}`");
+        };
+        let value = path
+            .split('.')
+            .try_fold(&root, |value, part| value.get(part))
+            .unwrap_or_else(|| panic!("malaysia-design: missing `{path}` in tokens.json"));
+        out.push_str(&format!(
+            "pub const {name}: {ty} = {};\n\n",
+            literal(ty, value)
+        ));
+    }
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    fs::write(out_dir.join("tokens.rs"), out).expect("write tokens.rs");
+}
+
+fn literal(ty: &str, value: &Value) -> String {
+    let number = |key: &str| {
+        value[key]
+            .as_f64()
+            .unwrap_or_else(|| panic!("malaysia-design: `{key}` of {value}"))
+    };
+    match ty {
+        "f32" | "f64" => float(value.as_f64().expect("malaysia-design: a number")),
+        "u32" | "u64" | "i32" | "usize" => {
+            (value.as_f64().expect("malaysia-design: a number") as i64).to_string()
+        }
+        "Rgba" => rgba(value.as_str().expect("malaysia-design: colors are strings")),
+        "Font" => format!(
+            "Font {{ family: {:?}, size: {}, line_height: {}, line_pitch: {}, glyph_lift: {}, weight: {} }}",
+            value["family"]
+                .as_str()
+                .expect("malaysia-design: font family"),
+            number("size") as i64,
+            number("line-height") as i64,
+            number("line-pitch") as i64,
+            number("glyph-lift") as i64,
+            number("weight") as i64,
+        ),
+        "BoxShadow" => format!(
+            "BoxShadow {{ sigma: {}, y_offset: {}, opacity: {} }}",
+            float(number("sigma")),
+            float(number("y-offset")),
+            float(number("opacity")),
+        ),
+        _ if ty.starts_with("[f32;") => {
+            let items: Vec<String> = value
+                .as_array()
+                .expect("malaysia-design: a list of numbers")
+                .iter()
+                .map(|item| float(item.as_f64().expect("malaysia-design: a number")))
+                .collect();
+            format!("[{}]", items.join(", "))
+        }
+        _ => panic!("malaysia-design: no literal for type `{ty}`"),
+    }
+}
+
+fn float(value: f64) -> String {
+    let text = value.to_string();
+    if text.contains(['.', 'e', 'E']) {
+        text
+    } else {
+        format!("{text}.0")
+    }
+}
+
+// `#rrggbb` or `#rrggbbaa`, written as ctdesign writes its own colors.
+fn rgba(text: &str) -> String {
+    let channel = |index: usize| {
+        text.get(index + 1..index + 3)
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+            .unwrap_or_else(|| panic!("malaysia-design: invalid color `{text}`"))
+    };
+    let (r, g, b) = (channel(0), channel(2), channel(4));
+    match text.len() {
+        7 => format!("Rgba::rgb8(0x{r:02x}, 0x{g:02x}, 0x{b:02x})"),
+        9 => format!(
+            "Rgba::rgba8(0x{r:02x}, 0x{g:02x}, 0x{b:02x}, {:.6})",
+            f64::from(channel(6)) / 255.0
+        ),
+        _ => panic!("malaysia-design: invalid color `{text}`"),
+    }
+}

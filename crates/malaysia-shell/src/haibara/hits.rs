@@ -7,13 +7,13 @@ use bk::search::{Kind, MetadataItem, Query, escape};
 use bk::style::{Palette, text};
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
-use ctdesign::{
-    BODY, SPOTLIGHT_APP_ICON as APP_ICON, SPOTLIGHT_FILE_ICON as FILE_ICON,
-    SPOTLIGHT_ROW_HEIGHT as ROW, SPOTLIGHT_ROW_INSET as ROW_INSET,
-    SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_SELECTION, SPOTLIGHT_TITLE_INSET as TITLE_INSET,
-    SPOTLIGHT_TOP_HIT_DARK, SPOTLIGHT_TOP_HIT_LIGHT, TITLE_2,
-};
+use ctdesign::{BODY, TITLE_2};
 use freya_core::prelude::*;
+use malaysia_design::{
+    SPOTLIGHT_APP_ICON as APP_ICON, SPOTLIGHT_FILE_ICON as FILE_ICON, SPOTLIGHT_ROW_HEIGHT as ROW,
+    SPOTLIGHT_ROW_INSET as ROW_INSET, SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_SELECTION,
+    SPOTLIGHT_TITLE_INSET as TITLE_INSET, SPOTLIGHT_TOP_HIT_DARK, SPOTLIGHT_TOP_HIT_LIGHT,
+};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::calc;

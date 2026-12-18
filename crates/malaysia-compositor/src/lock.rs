@@ -28,8 +28,8 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 
 const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
-const FADE: Duration = Duration::from_millis(ctdesign::LOCK_FADE_MS);
-const SETTLE: Duration = Duration::from_millis(ctdesign::LOCK_SETTLE_MS);
+const FADE: Duration = Duration::from_millis(malaysia_design::LOCK_FADE_MS);
+const SETTLE: Duration = Duration::from_millis(malaysia_design::LOCK_SETTLE_MS);
 const BASE_FADE: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
 
 #[derive(Clone, Copy, Default)]

@@ -377,9 +377,9 @@ impl Labels {
         scale: f64,
     ) -> Option<&Text> {
         let font = if grown {
-            ctdesign::SPACES_EXPANDED_LABEL_FONT
+            malaysia_design::SPACES_EXPANDED_LABEL_FONT
         } else {
-            ctdesign::SPACES_LABEL_FONT
+            malaysia_design::SPACES_LABEL_FONT
         };
         let label = &mut self.names[usize::from(grown)][index];
         match name {
@@ -409,7 +409,7 @@ impl Labels {
             label,
             renderer,
             font,
-            ctdesign::SPACES_LABEL_COLOR,
+            malaysia_design::SPACES_LABEL_COLOR,
             limit,
             scale,
         )
@@ -460,8 +460,8 @@ impl Effects {
                 renderer,
                 surface,
                 (
-                    ctdesign::EXPANSION_TITLE_FONT,
-                    ctdesign::EXPANSION_TITLE_COLOR,
+                    malaysia_design::EXPANSION_TITLE_FONT,
+                    malaysia_design::EXPANSION_TITLE_COLOR,
                 ),
                 limit,
                 scale,
@@ -487,15 +487,15 @@ impl Effects {
             renderer,
             window.toplevel().unwrap().wl_surface(),
             (
-                ctdesign::EXPANSION_TITLE_FONT,
-                ctdesign::EXPANSION_CAPTION_COLOR,
+                malaysia_design::EXPANSION_TITLE_FONT,
+                malaysia_design::EXPANSION_CAPTION_COLOR,
             ),
             bounds.size.w,
             scale,
         ) else {
             return;
         };
-        let gap = pixels(f64::from(ctdesign::SPACES_LABEL_GAP), scale);
+        let gap = pixels(f64::from(malaysia_design::SPACES_LABEL_GAP), scale);
         let location = Point::from((
             bounds.loc.x + (bounds.size.w - text.pixels.w) / 2,
             bounds.loc.y + bounds.size.h + gap,
@@ -561,8 +561,8 @@ impl Effects {
                 labels.fonts.refresh(
                     &mut labels.empty,
                     renderer,
-                    ctdesign::EXPANSION_TITLE_FONT,
-                    ctdesign::EXPANSION_TITLE_COLOR,
+                    malaysia_design::EXPANSION_TITLE_FONT,
+                    malaysia_design::EXPANSION_TITLE_COLOR,
                     limit,
                     scale,
                 )
@@ -579,7 +579,7 @@ impl Effects {
         frame: &mut Vec<Element>,
         text: impl FnOnce(&mut Labels, i32) -> Option<&Text>,
     ) {
-        let padding = pixels(f64::from(ctdesign::EXPANSION_TITLE_PADDING), scale);
+        let padding = pixels(f64::from(malaysia_design::EXPANSION_TITLE_PADDING), scale);
         let limit = area.size.w - 2 * padding;
         if limit <= 0 {
             return;
@@ -588,14 +588,14 @@ impl Effects {
         let Some(text) = text(&mut labels, limit) else {
             return;
         };
-        let height = pixels(f64::from(ctdesign::EXPANSION_TITLE_HEIGHT), scale);
+        let height = pixels(f64::from(malaysia_design::EXPANSION_TITLE_HEIGHT), scale);
         let size = Size::from(((text.pixels.w + 2 * padding).min(area.size.w), height));
         let capsule = Rectangle::new(centred(size, area), size);
         frame.extend(text.element(centred(text.pixels, capsule), area, opacity, scale));
         let mut badge = Badge::new(
             id.clone(),
             self.shape(capsule, height as f32 / 2.0),
-            ctdesign::EXPANSION_TITLE_FILL.premultiplied(),
+            malaysia_design::EXPANSION_TITLE_FILL.premultiplied(),
             Rgba::TRANSPARENT.premultiplied(),
             0.0,
             0.0,

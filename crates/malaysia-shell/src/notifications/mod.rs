@@ -11,14 +11,14 @@ use bk::animation::use_reduced_motion;
 use bk::extension::connection;
 use bk::platform::RunError;
 use bk::prelude::{Animation, ScrollView, use_animated};
-use ctdesign::{
-    NOTIFICATION_CLOSE, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
-    NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH,
-};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use malaysia_design::{
+    NOTIFICATION_CLOSE, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
+    NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH,
+};
 use torin::prelude::{Area, Gaps, Point2D, Position, Size, Size2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{

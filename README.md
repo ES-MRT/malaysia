@@ -38,6 +38,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
+| `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Spotlight, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
 | `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower and power-profiles-daemon, each following its service's signals on a thread of its own; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/Experust/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |

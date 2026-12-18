@@ -3,12 +3,12 @@ use std::time::Duration;
 use crate::spring::Spring;
 use crate::state::State;
 
-const SCALE: f64 = ctdesign::CURSOR_SHAKE_SCALE as f64;
-const OMEGA: f64 = ctdesign::CURSOR_SHAKE_OMEGA as f64;
-const DAMPING: f64 = ctdesign::CURSOR_SHAKE_DAMPING as f64;
-const MIN_STEP: f64 = ctdesign::CURSOR_SHAKE_MIN_STEP as f64;
-const MIN_SWING: f64 = ctdesign::CURSOR_SHAKE_MIN_SWING as f64;
-const MAX_SWING: Duration = Duration::from_millis(ctdesign::CURSOR_SHAKE_MAX_SWING_MS);
+const SCALE: f64 = malaysia_design::CURSOR_SHAKE_SCALE as f64;
+const OMEGA: f64 = malaysia_design::CURSOR_SHAKE_OMEGA as f64;
+const DAMPING: f64 = malaysia_design::CURSOR_SHAKE_DAMPING as f64;
+const MIN_STEP: f64 = malaysia_design::CURSOR_SHAKE_MIN_STEP as f64;
+const MIN_SWING: f64 = malaysia_design::CURSOR_SHAKE_MIN_SWING as f64;
+const MAX_SWING: Duration = Duration::from_millis(malaysia_design::CURSOR_SHAKE_MAX_SWING_MS);
 
 pub struct Shake {
     pub enabled: bool,
@@ -55,7 +55,7 @@ impl Shake {
     }
 
     fn shaking(&self, now: Duration) -> bool {
-        self.reversals >= ctdesign::CURSOR_SHAKE_REVERSALS
+        self.reversals >= malaysia_design::CURSOR_SHAKE_REVERSALS
             && now.saturating_sub(self.last_reversal) <= MAX_SWING
     }
 
@@ -78,7 +78,7 @@ impl State {
                 tracing::info!("pointer enlarged: shake to locate");
             }
         }
-        let stride = f64::from(ctdesign::CURSOR_FALLBACK_SIZE)
+        let stride = f64::from(malaysia_design::CURSOR_FALLBACK_SIZE)
             * shake.size
             * SCALE
             * self.output.current_scale().fractional_scale();

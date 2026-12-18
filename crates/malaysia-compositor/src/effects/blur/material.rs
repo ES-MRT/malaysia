@@ -69,36 +69,36 @@ const fn dock(mix: [f32; 4]) -> Material {
 }
 
 pub const PANEL: Material = Material {
-    blur: ctdesign::CONTROL_CENTER_PANEL_BLUR,
+    blur: malaysia_design::CONTROL_CENTER_PANEL_BLUR,
     halvings: 1,
     ..dock(UNMIXED)
 };
 
 pub const PANEL_TRIM: Trim = Trim {
-    feather: ctdesign::CONTROL_CENTER_PANEL_FEATHER,
+    feather: malaysia_design::CONTROL_CENTER_PANEL_FEATHER,
     ..NO_TRIM
 };
 
 pub const DOCK: [Material; 2] = [
-    dock(ctdesign::DOCK_REDUCED_MIX_LIGHT),
-    dock(ctdesign::DOCK_REDUCED_MIX_DARK),
+    dock(malaysia_design::DOCK_REDUCED_MIX_LIGHT),
+    dock(malaysia_design::DOCK_REDUCED_MIX_DARK),
 ];
 
 pub const DOCK_TRIM: [Trim; 2] = [
     Trim {
-        rim: ctdesign::DOCK_REDUCED_RIM_LIGHT,
-        glow_depth: ctdesign::DOCK_REDUCED_RIM_GLOW_DEPTH,
-        outline: ctdesign::DOCK_REDUCED_OUTLINE_LIGHT,
+        rim: malaysia_design::DOCK_REDUCED_RIM_LIGHT,
+        glow_depth: malaysia_design::DOCK_REDUCED_RIM_GLOW_DEPTH,
+        outline: malaysia_design::DOCK_REDUCED_OUTLINE_LIGHT,
         mark: [0.0; 4],
-        mark_lift: ctdesign::DOCK_REDUCED_SEPARATOR_LIGHT,
+        mark_lift: malaysia_design::DOCK_REDUCED_SEPARATOR_LIGHT,
         feather: 0.0,
     },
     Trim {
-        rim: ctdesign::DOCK_REDUCED_RIM_DARK,
-        glow_depth: ctdesign::DOCK_REDUCED_RIM_GLOW_DEPTH,
-        outline: ctdesign::DOCK_REDUCED_OUTLINE_DARK,
+        rim: malaysia_design::DOCK_REDUCED_RIM_DARK,
+        glow_depth: malaysia_design::DOCK_REDUCED_RIM_GLOW_DEPTH,
+        outline: malaysia_design::DOCK_REDUCED_OUTLINE_DARK,
         mark: [0.0; 4],
-        mark_lift: ctdesign::DOCK_REDUCED_SEPARATOR_DARK,
+        mark_lift: malaysia_design::DOCK_REDUCED_SEPARATOR_DARK,
         feather: 0.0,
     },
 ];
@@ -129,31 +129,31 @@ const fn spotlight(
 
 pub const SPOTLIGHT: [Material; 2] = [
     spotlight(
-        ctdesign::SPOTLIGHT_GLASS_BLUR_LIGHT,
-        ctdesign::SPOTLIGHT_GLASS_SATURATION_LIGHT,
-        ctdesign::SPOTLIGHT_GLASS_TINT_LIGHT,
-        ctdesign::SPOTLIGHT_GLASS_LIFT_LIGHT,
-        ctdesign::SPOTLIGHT_GLASS_LUMA_CAP_LIGHT,
-        ctdesign::BG_WINDOW_LIGHT,
+        malaysia_design::SPOTLIGHT_GLASS_BLUR_LIGHT,
+        malaysia_design::SPOTLIGHT_GLASS_SATURATION_LIGHT,
+        malaysia_design::SPOTLIGHT_GLASS_TINT_LIGHT,
+        malaysia_design::SPOTLIGHT_GLASS_LIFT_LIGHT,
+        malaysia_design::SPOTLIGHT_GLASS_LUMA_CAP_LIGHT,
+        malaysia_design::SHELL_BG_LIGHT,
     ),
     spotlight(
-        ctdesign::SPOTLIGHT_GLASS_BLUR_DARK,
-        ctdesign::SPOTLIGHT_GLASS_SATURATION_DARK,
-        ctdesign::SPOTLIGHT_GLASS_TINT_DARK,
-        ctdesign::SPOTLIGHT_GLASS_LIFT_DARK,
-        ctdesign::SPOTLIGHT_GLASS_LUMA_CAP_DARK,
-        ctdesign::BG_WINDOW_DARK,
+        malaysia_design::SPOTLIGHT_GLASS_BLUR_DARK,
+        malaysia_design::SPOTLIGHT_GLASS_SATURATION_DARK,
+        malaysia_design::SPOTLIGHT_GLASS_TINT_DARK,
+        malaysia_design::SPOTLIGHT_GLASS_LIFT_DARK,
+        malaysia_design::SPOTLIGHT_GLASS_LUMA_CAP_DARK,
+        malaysia_design::SHELL_BG_DARK,
     ),
 ];
 
 pub const STRIP: Material = Material {
-    blur: ctdesign::SPACES_STRIP_BLUR,
-    saturation: ctdesign::SPACES_STRIP_SATURATION,
-    veil: ctdesign::SPACES_STRIP_TINT,
-    cap: ctdesign::SPACES_STRIP_CAP,
+    blur: malaysia_design::SPACES_STRIP_BLUR,
+    saturation: malaysia_design::SPACES_STRIP_SATURATION,
+    veil: malaysia_design::SPACES_STRIP_TINT,
+    cap: malaysia_design::SPACES_STRIP_CAP,
     floor: 0.0,
-    solid: ctdesign::SPACES_STRIP_TINT,
-    reduced: ctdesign::SPACES_STRIP_TINT,
+    solid: malaysia_design::SPACES_STRIP_TINT,
+    reduced: malaysia_design::SPACES_STRIP_TINT,
     edge: None,
     halvings: HALVINGS,
     mix: UNMIXED,

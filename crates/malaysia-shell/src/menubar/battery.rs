@@ -1,16 +1,17 @@
 use std::fmt::Write;
 
 use bk::style::Palette;
-use ctdesign::{
-    ACCENT_SWATCHES, MENUBAR_BATTERY_BODY_HEIGHT, MENUBAR_BATTERY_BODY_WIDTH,
-    MENUBAR_BATTERY_BOLT_GAP, MENUBAR_BATTERY_DIGIT_HEIGHT, MENUBAR_BATTERY_DIGIT_PITCH,
-    MENUBAR_BATTERY_HUNDRED_GAP, MENUBAR_BATTERY_HUNDRED_HEIGHT, MENUBAR_BATTERY_LEVEL_MIN,
-    MENUBAR_BATTERY_LOW, MENUBAR_BATTERY_TRACK, Rgba,
-};
+use ctdesign::{ACCENT_SWATCHES, Rgba};
 use cursetools::bus::{Feed, Live, report, run};
 use cursetools::power::{self, POWER_SAVER, Profiles, Supply};
 use freya_core::prelude::{State, WritableUtils};
 use malaysia_config::{Energy, LowPowerMode};
+use malaysia_design::{
+    MENUBAR_BATTERY_BODY_HEIGHT, MENUBAR_BATTERY_BODY_WIDTH, MENUBAR_BATTERY_BOLT_GAP,
+    MENUBAR_BATTERY_DIGIT_HEIGHT, MENUBAR_BATTERY_DIGIT_PITCH, MENUBAR_BATTERY_HUNDRED_GAP,
+    MENUBAR_BATTERY_HUNDRED_HEIGHT, MENUBAR_BATTERY_LEVEL_MIN, MENUBAR_BATTERY_LOW,
+    MENUBAR_BATTERY_TRACK,
+};
 
 use super::settings_pane;
 use super::status_menu::Row;

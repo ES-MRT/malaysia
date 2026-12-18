@@ -1,13 +1,14 @@
 use std::cell::Cell;
 
-use ctdesign::{
-    CORNER_WINDOW, DOCK_LABEL_ARROW_FILLET, DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS,
-    DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_RADIUS, DOCK_MENU_ARROW_FILLET, DOCK_MENU_ARROW_TIP_RADIUS,
-    DOCK_MENU_RADIUS, POPOVER, PopoverMetrics, WINDOW_CORNER,
-};
+use ctdesign::{CORNER_WINDOW, POPOVER, PopoverMetrics, WINDOW_CORNER};
 pub use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::Panel;
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::{
     self, Knob, LimitlessWindowStyleV1, PopoverShape,
+};
+use malaysia_design::{
+    DOCK_LABEL_ARROW_FILLET, DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS,
+    DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_RADIUS, DOCK_MENU_ARROW_FILLET, DOCK_MENU_ARROW_TIP_RADIUS,
+    DOCK_MENU_RADIUS,
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;

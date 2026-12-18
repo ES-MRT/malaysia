@@ -24,21 +24,21 @@ use crate::workspaces::full_screen::{full_screen_window, is_full_screen, waiting
 use layout::{arrange, grid, preview};
 use strip::{EXPANDED_HEIGHT, Hit, Strip, fitted, miniature, split_shares};
 
-const OMEGA: f64 = ctdesign::EXPANSION_OMEGA as f64;
-const DAMPING: f64 = ctdesign::EXPANSION_DAMPING as f64;
-const DROP_OMEGA: f64 = ctdesign::EXPANSION_DROP_OMEGA as f64;
-const DROP_DAMPING: f64 = ctdesign::EXPANSION_DROP_DAMPING as f64;
-const LABEL_FADE_MS: f64 = ctdesign::SPACES_SPLIT_LABEL_FADE_MS as f64;
+const OMEGA: f64 = malaysia_design::EXPANSION_OMEGA as f64;
+const DAMPING: f64 = malaysia_design::EXPANSION_DAMPING as f64;
+const DROP_OMEGA: f64 = malaysia_design::EXPANSION_DROP_OMEGA as f64;
+const DROP_DAMPING: f64 = malaysia_design::EXPANSION_DROP_DAMPING as f64;
+const LABEL_FADE_MS: f64 = malaysia_design::SPACES_SPLIT_LABEL_FADE_MS as f64;
 const DRAG_THRESHOLD: f64 = ctdesign::DRAG.threshold as f64;
-const DRAG_FLOOR_SCALE: f64 = ctdesign::EXPANSION_DRAG_FLOOR_SCALE as f64;
-const REVEAL_EDGE: i32 = ctdesign::EXPANSION_REVEAL_EDGE;
+const DRAG_FLOOR_SCALE: f64 = malaysia_design::EXPANSION_DRAG_FLOOR_SCALE as f64;
+const REVEAL_EDGE: i32 = malaysia_design::EXPANSION_REVEAL_EDGE;
 const STRIP_ENTRY: (f64, f64) = (
-    ctdesign::SPACES_STRIP_ENTRY_OMEGA as f64,
-    ctdesign::SPACES_STRIP_ENTRY_DAMPING as f64,
+    malaysia_design::SPACES_STRIP_ENTRY_OMEGA as f64,
+    malaysia_design::SPACES_STRIP_ENTRY_DAMPING as f64,
 );
 const STRIP_EXIT: (f64, f64) = (
-    ctdesign::SPACES_STRIP_EXIT_OMEGA as f64,
-    ctdesign::SPACES_STRIP_EXIT_DAMPING as f64,
+    malaysia_design::SPACES_STRIP_EXIT_OMEGA as f64,
+    malaysia_design::SPACES_STRIP_EXIT_DAMPING as f64,
 );
 
 #[derive(Default)]
@@ -226,8 +226,8 @@ fn area_within(
     work: Rectangle<i32, Logical>,
     strip_height: i32,
 ) -> Rectangle<f64, Logical> {
-    let side = ctdesign::EXPANSION_MARGIN_SIDE;
-    let top = strip_height + ctdesign::EXPANSION_MARGIN_TOP;
+    let side = malaysia_design::EXPANSION_MARGIN_SIDE;
+    let top = strip_height + malaysia_design::EXPANSION_MARGIN_TOP;
     let work = work.intersection(output).unwrap_or(output);
     let left = work.loc.x - output.loc.x;
     let right = output.loc.x + output.size.w - work.loc.x - work.size.w;
@@ -237,7 +237,7 @@ fn area_within(
             left + side,
             right + side,
             top,
-            bottom + ctdesign::EXPANSION_MARGIN_BOTTOM,
+            bottom + malaysia_design::EXPANSION_MARGIN_BOTTOM,
         ))
     .to_f64();
     Rectangle::new(
@@ -715,7 +715,7 @@ impl State {
             && !self.expansion.progress.moving()
             && self.expansion.progress.value == 0.0;
         let strip_start = if entering {
-            now + Duration::from_millis(ctdesign::SPACES_STRIP_ENTRY_DELAY_MS)
+            now + Duration::from_millis(malaysia_design::SPACES_STRIP_ENTRY_DELAY_MS)
         } else {
             now
         };
@@ -1016,7 +1016,7 @@ impl State {
         if strip.hovered.is_none() {
             return;
         }
-        let delay = Duration::from_millis(ctdesign::SPACES_CLOSE_DELAY_MS);
+        let delay = Duration::from_millis(malaysia_design::SPACES_CLOSE_DELAY_MS);
         if let Err(error) =
             self.loop_handle
                 .insert_source(Timer::from_duration(delay), move |_, _, state| {

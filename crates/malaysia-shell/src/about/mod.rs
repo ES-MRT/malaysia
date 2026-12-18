@@ -9,10 +9,11 @@ use bk::prelude::*;
 use bk::style::text;
 use bk::titlebar::use_window_drag;
 use bk::traffic::TrafficLights;
-use ctdesign::{
+use ctdesign::{ButtonKind, TITLEBAR};
+use malaysia_design::{
     ABOUT_COLUMN_GAP, ABOUT_DRAWING_HEIGHT, ABOUT_DRAWING_TOP, ABOUT_DRAWING_WIDTH,
     ABOUT_FOOTER_BOTTOM, ABOUT_HEIGHT, ABOUT_LABEL_WIDTH, ABOUT_NAME, ABOUT_ROW_GAP,
-    ABOUT_SPECS_GAP, ABOUT_TITLE_GAP, ABOUT_VALUE_WIDTH, ABOUT_WIDTH, ButtonKind, TITLEBAR,
+    ABOUT_SPECS_GAP, ABOUT_TITLE_GAP, ABOUT_VALUE_WIDTH, ABOUT_WIDTH,
 };
 use torin::prelude::{Content, Gaps, Position};
 

@@ -21,8 +21,8 @@ use crate::workspaces::desktops::{
 };
 use crate::workspaces::expansion::of_app;
 
-const OMEGA: f64 = ctdesign::FULL_SCREEN_OMEGA as f64;
-const DAMPING: f64 = ctdesign::FULL_SCREEN_DAMPING as f64;
+const OMEGA: f64 = malaysia_design::FULL_SCREEN_OMEGA as f64;
+const DAMPING: f64 = malaysia_design::FULL_SCREEN_DAMPING as f64;
 const TILED: [ToplevelState; 4] = [
     ToplevelState::TiledLeft,
     ToplevelState::TiledRight,
@@ -59,9 +59,9 @@ pub fn zoom_length(from: Rectangle<i32, Logical>, to: Rectangle<i32, Logical>) -
     .map(i32::unsigned_abs)
     .max()
     .unwrap_or(0) as f32;
-    let seconds =
-        ctdesign::WINDOW_ZOOM_SECONDS_PER_LOG * (travel / ctdesign::WINDOW_ZOOM_LOG_STEP).ln_1p();
-    Duration::from_secs_f32(seconds.min(ctdesign::WINDOW_ZOOM_LONGEST_S))
+    let seconds = malaysia_design::WINDOW_ZOOM_SECONDS_PER_LOG
+        * (travel / malaysia_design::WINDOW_ZOOM_LOG_STEP).ln_1p();
+    Duration::from_secs_f32(seconds.min(malaysia_design::WINDOW_ZOOM_LONGEST_S))
 }
 
 impl Growth {
@@ -169,9 +169,9 @@ fn split_widths(
     left: (i32, i32),
     right: (i32, i32),
 ) -> Option<(i32, i32)> {
-    let room = width - ctdesign::SPLIT_DIVIDER_WIDTH;
+    let room = width - malaysia_design::SPLIT_DIVIDER_WIDTH;
     let widest = |max: i32| if max == 0 { i32::MAX } else { max };
-    let narrowest = |min: i32| min.max(ctdesign::SPLIT_MIN_TILE);
+    let narrowest = |min: i32| min.max(malaysia_design::SPLIT_MIN_TILE);
     let lowest = narrowest(left.0).max(room - widest(right.1));
     let highest = widest(left.1).min(room - narrowest(right.0));
     (lowest <= highest).then(|| {
@@ -416,7 +416,7 @@ impl State {
             return;
         };
         let (left_window, right_window) = side.left_right(front, other);
-        let halves = (output.size.w - ctdesign::SPLIT_DIVIDER_WIDTH) / 2;
+        let halves = (output.size.w - malaysia_design::SPLIT_DIVIDER_WIDTH) / 2;
         let Some(tiles) =
             split_tiles(&left_window, &right_window, halves, output.size).filter(|_| {
                 self.is_desktop(self.current_desktop) && self.desktops.len() < MAX_DESKTOPS
@@ -443,8 +443,10 @@ impl State {
         })?;
         let width = window.geometry().size.w;
         let (left_window, right_window) = side.left_right(window, full);
-        let (wanted, _) =
-            side.left_right(width, output.size.w - ctdesign::SPLIT_DIVIDER_WIDTH - width);
+        let (wanted, _) = side.left_right(
+            width,
+            output.size.w - malaysia_design::SPLIT_DIVIDER_WIDTH - width,
+        );
         split_tiles(left_window, right_window, wanted, output.size)
     }
 
@@ -478,7 +480,7 @@ impl State {
         if double_click(self.last_press.take(), time, location) {
             self.resize_split(
                 &left,
-                (output.size.w - ctdesign::SPLIT_DIVIDER_WIDTH) / 2,
+                (output.size.w - malaysia_design::SPLIT_DIVIDER_WIDTH) / 2,
                 false,
             );
             return;
@@ -626,7 +628,8 @@ impl State {
                     !done
                 }
                 Pace::Tile => {
-                    let (omega, damping) = (ctdesign::TILE_OMEGA, ctdesign::TILE_DAMPING);
+                    let (omega, damping) =
+                        (malaysia_design::TILE_OMEGA, malaysia_design::TILE_DAMPING);
                     growth
                         .progress
                         .advance(omega.into(), damping.into(), 1.0, now, longest_side)
@@ -941,8 +944,8 @@ mod tests {
     #[test]
     fn the_tiles_share_what_the_divider_leaves_and_neither_is_narrower_than_the_minimum_or_its_window_allows_nor_wider_than_its_maximum()
      {
-        let divider = ctdesign::SPLIT_DIVIDER_WIDTH;
-        let minimum = ctdesign::SPLIT_MIN_TILE;
+        let divider = malaysia_design::SPLIT_DIVIDER_WIDTH;
+        let minimum = malaysia_design::SPLIT_MIN_TILE;
         let free = (0, 0);
         assert_eq!(split_widths(2560, 1474, free, free), Some((1474, 1074)));
         assert_eq!(

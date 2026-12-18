@@ -1,6 +1,7 @@
-use ctdesign::{
+use ctdesign::Rgba;
+use malaysia_design::{
     MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK, MENUBAR_INK_OVER_LIGHT,
-    MENUBAR_TITLE_OPEN_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_LIGHT, Rgba,
+    MENUBAR_TITLE_OPEN_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_LIGHT,
 };
 
 pub(super) fn ink_over_wallpaper(luma: Option<f32>) -> Option<(Rgba, Rgba)> {

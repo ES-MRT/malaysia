@@ -19,7 +19,7 @@ use crate::windows::sheet::{modal_child, sheet_parent};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
 
-const DURATION: Duration = Duration::from_millis(ctdesign::DOCK_MINIMIZE_MS);
+const DURATION: Duration = Duration::from_millis(malaysia_design::DOCK_MINIMIZE_MS);
 
 pub struct Minimized {
     pub window: Window,
@@ -128,7 +128,7 @@ impl Minimized {
 }
 
 fn genie(travelled: f32) -> (f32, f32, f32) {
-    let share = ctdesign::DOCK_MINIMIZE_PINCH;
+    let share = malaysia_design::DOCK_MINIMIZE_PINCH;
     let pinch = ctdesign::smoothstep((travelled / share).min(1.0));
     let slide = ctdesign::ease_in_out(((travelled - share) / (1.0 - share)).clamp(0.0, 1.0));
     (pinch, slide, 0.0)
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn the_genie_pinches_first_and_slides_after() {
-        let share = ctdesign::DOCK_MINIMIZE_PINCH;
+        let share = malaysia_design::DOCK_MINIMIZE_PINCH;
         assert_eq!(genie(share / 2.0).1, 0.0);
         assert_eq!(genie(share).0, 1.0);
         assert_eq!(genie(1.0), (1.0, 1.0, 0.0));

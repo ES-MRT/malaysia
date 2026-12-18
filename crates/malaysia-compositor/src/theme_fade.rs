@@ -13,7 +13,7 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::{Element, State};
 use crate::windows::closing::snapshot;
 
-const WAIT_MAX: Duration = Duration::from_millis(ctdesign::THEME_FADE_WAIT_MS);
+const WAIT_MAX: Duration = Duration::from_millis(malaysia_design::THEME_FADE_WAIT_MS);
 const DURATION: Duration = Duration::from_millis(ctdesign::DURATION_SLOW_MS);
 
 pub struct ThemeFade {

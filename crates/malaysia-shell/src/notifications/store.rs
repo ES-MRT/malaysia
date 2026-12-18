@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use ctdesign::{
+use malaysia_config::AlertStyle;
+use malaysia_design::{
     NOTIFICATION_BANNER_MS, NOTIFICATION_KEPT, NOTIFICATION_KEPT_PER_APP, NOTIFICATION_MAX_BANNERS,
 };
-use malaysia_config::AlertStyle;
 
 pub const DEFAULT_ACTION: &str = "default";
 pub const INLINE_REPLY: &str = "inline-reply";

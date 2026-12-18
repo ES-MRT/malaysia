@@ -246,7 +246,10 @@ impl Pick {
         };
         let mut framebuffer = renderer.bind(&mut screen)?;
         let mut drawn = renderer.render(&mut framebuffer, size, Transform::Normal)?;
-        drawn.clear(ctdesign::DESKTOP_BACKGROUND.premultiplied().into(), &[area])?;
+        drawn.clear(
+            malaysia_design::DESKTOP_BACKGROUND.premultiplied().into(),
+            &[area],
+        )?;
         draw_render_elements::<GlesRenderer, _, _>(&mut drawn, scale, frame, &[area])?;
         drop(drawn.finish()?);
         drop(framebuffer);

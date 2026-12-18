@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd"]
+members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,15 +10,16 @@ license = "MIT"
 [workspace.dependencies]
 smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false }
-ctdesign = { git = "https://github.com/Experust/barrierkit", rev = "2062bd8d71c1f156323fc7a325d92421e1116451", default-features = false }
-ctappearance = { git = "https://github.com/Experust/barrierkit", rev = "2062bd8d71c1f156323fc7a325d92421e1116451", default-features = false }
-bk = { git = "https://github.com/Experust/barrierkit", rev = "2062bd8d71c1f156323fc7a325d92421e1116451", default-features = false, features = ["a11y", "shell"] }
-simple = { git = "https://github.com/Experust/barrierkit", rev = "2062bd8d71c1f156323fc7a325d92421e1116451", default-features = false, features = ["pdf"] }
-limitless = { git = "https://github.com/Experust/barrierkit", rev = "2062bd8d71c1f156323fc7a325d92421e1116451", default-features = false, features = ["client", "server"] }
+ctdesign = { git = "https://github.com/Experust/barrierkit", rev = "1f57dc3175bb56d55a042a6a5e6e57762c1f7484", default-features = false }
+ctappearance = { git = "https://github.com/Experust/barrierkit", rev = "1f57dc3175bb56d55a042a6a5e6e57762c1f7484", default-features = false }
+bk = { git = "https://github.com/Experust/barrierkit", rev = "1f57dc3175bb56d55a042a6a5e6e57762c1f7484", default-features = false, features = ["a11y", "shell"] }
+simple = { git = "https://github.com/Experust/barrierkit", rev = "1f57dc3175bb56d55a042a6a5e6e57762c1f7484", default-features = false, features = ["pdf"] }
+limitless = { git = "https://github.com/Experust/barrierkit", rev = "1f57dc3175bb56d55a042a6a5e6e57762c1f7484", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }
 cursetools = { path = "crates/cursetools" }
 malaysia-config = { path = "crates/malaysia-config" }
+malaysia-design = { path = "crates/malaysia-design" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
 ferricast-core = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false }

@@ -170,7 +170,7 @@ impl Target {
             &mut framebuffer,
             1,
             elements,
-            ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+            malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
         )?;
         let damage: DamageSet<_, _> = drawn.damage.into_iter().flatten().copied().collect();
         if !damage.is_empty() {

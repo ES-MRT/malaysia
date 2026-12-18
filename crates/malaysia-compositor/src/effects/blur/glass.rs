@@ -166,7 +166,10 @@ fn halvings_for(sigma: f32) -> usize {
 
 fn reduced_fill(set: &GlassSet, dark: bool) -> Rgba {
     let look = set.reduced;
-    let background = [ctdesign::BG_WINDOW_LIGHT, ctdesign::BG_WINDOW_DARK][usize::from(dark)];
+    let background = [
+        malaysia_design::SHELL_BG_LIGHT,
+        malaysia_design::SHELL_BG_DARK,
+    ][usize::from(dark)];
     let luma = background.luma();
     let faced = |channel: f32| {
         let saturated = (luma + look.saturation * (channel - luma)).clamp(0.0, 1.0);

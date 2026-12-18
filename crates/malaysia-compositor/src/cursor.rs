@@ -57,10 +57,10 @@ impl Cursors {
             icons: Vec::new(),
             fallback: SolidColorBuffer::new(
                 (
-                    ctdesign::CURSOR_FALLBACK_SIZE,
-                    ctdesign::CURSOR_FALLBACK_SIZE,
+                    malaysia_design::CURSOR_FALLBACK_SIZE,
+                    malaysia_design::CURSOR_FALLBACK_SIZE,
                 ),
-                ctdesign::CURSOR_FALLBACK_COLOR.premultiplied(),
+                malaysia_design::CURSOR_FALLBACK_COLOR.premultiplied(),
             ),
         }
     }

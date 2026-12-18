@@ -6,8 +6,8 @@ use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
 use crate::workspaces::full_screen::is_full_screen;
 
-const STEP: i32 = ctdesign::WINDOW_CASCADE_STEP;
-const CENTER_TOP: f64 = ctdesign::WINDOW_CENTER_TOP as f64;
+const STEP: i32 = malaysia_design::WINDOW_CASCADE_STEP;
+const CENTER_TOP: f64 = malaysia_design::WINDOW_CENTER_TOP as f64;
 
 struct Placed;
 

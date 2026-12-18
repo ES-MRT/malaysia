@@ -21,24 +21,24 @@ use bk::prelude::{
 use bk::style::continuous_corner;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
-use ctdesign::{
-    LARGE_TITLE, Rgba, SPOTLIGHT_APPS_CLOSE_MS, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_OPEN_MS,
-    SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_BAR_HEIGHT as BAR,
-    SPOTLIGHT_BUTTON as BUTTON, SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS,
-    SPOTLIGHT_CLIPBOARD_HEIGHT, SPOTLIGHT_CLOSE_CURVE, SPOTLIGHT_CLOSE_MS,
-    SPOTLIGHT_COLLAPSE_CURVE, SPOTLIGHT_COLLAPSE_MS, SPOTLIGHT_DIVIDER_INSET,
-    SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT, SPOTLIGHT_GLYPH as GLYPH,
-    SPOTLIGHT_GLYPH_INSET as GLYPH_INSET, SPOTLIGHT_GROW_CURVE, SPOTLIGHT_GROW_MS,
-    SPOTLIGHT_IDLE_MS, SPOTLIGHT_LIST_PADDING, SPOTLIGHT_OPEN_CURVE, SPOTLIGHT_OPEN_MS,
-    SPOTLIGHT_OPEN_STRETCH, SPOTLIGHT_OPEN_STRETCH_CURVE, SPOTLIGHT_OPEN_STRETCH_MS,
-    SPOTLIGHT_QUICK_LOOK_HEIGHT, SPOTLIGHT_QUICK_LOOK_WIDTH, SPOTLIGHT_RADIUS,
-    SPOTLIGHT_RESULTS_HEIGHT, SPOTLIGHT_ROW_HEIGHT as ROW, SPOTLIGHT_TEXT_INSET as TEXT_INSET,
-    SPOTLIGHT_WIDTH as WIDTH,
-};
+use ctdesign::{LARGE_TITLE, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use malaysia_design::{
+    SPOTLIGHT_APPS_CLOSE_MS, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_OPEN_MS, SPOTLIGHT_APPS_WIDTH,
+    SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_BAR_HEIGHT as BAR, SPOTLIGHT_BUTTON as BUTTON,
+    SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS, SPOTLIGHT_CLIPBOARD_HEIGHT,
+    SPOTLIGHT_CLOSE_CURVE, SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_CURVE, SPOTLIGHT_COLLAPSE_MS,
+    SPOTLIGHT_DIVIDER_INSET, SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT,
+    SPOTLIGHT_GLYPH as GLYPH, SPOTLIGHT_GLYPH_INSET as GLYPH_INSET, SPOTLIGHT_GROW_CURVE,
+    SPOTLIGHT_GROW_MS, SPOTLIGHT_IDLE_MS, SPOTLIGHT_LIST_PADDING, SPOTLIGHT_OPEN_CURVE,
+    SPOTLIGHT_OPEN_MS, SPOTLIGHT_OPEN_STRETCH, SPOTLIGHT_OPEN_STRETCH_CURVE,
+    SPOTLIGHT_OPEN_STRETCH_MS, SPOTLIGHT_QUICK_LOOK_HEIGHT, SPOTLIGHT_QUICK_LOOK_WIDTH,
+    SPOTLIGHT_RADIUS, SPOTLIGHT_RESULTS_HEIGHT, SPOTLIGHT_ROW_HEIGHT as ROW,
+    SPOTLIGHT_TEXT_INSET as TEXT_INSET, SPOTLIGHT_WIDTH as WIDTH,
+};
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -49,8 +49,8 @@ use crate::apps::{App as DesktopApp, FUSHI};
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use apps_view::AppsView;
-use ctdesign::SPOTLIGHT_APPS_COLUMNS as COLUMNS;
 use hits::{Highlight, Hit, Row, Target};
+use malaysia_design::SPOTLIGHT_APPS_COLUMNS as COLUMNS;
 use rank::History;
 use scope::{FileKind, Scope};
 
@@ -284,24 +284,27 @@ fn edge(view: Rect, dark: bool) -> Rect {
     view.border(line(
         BorderAlignment::Outer,
         pick(
-            ctdesign::SPOTLIGHT_OUTLINE_LIGHT,
-            ctdesign::SPOTLIGHT_OUTLINE_DARK,
+            malaysia_design::SPOTLIGHT_OUTLINE_LIGHT,
+            malaysia_design::SPOTLIGHT_OUTLINE_DARK,
         ),
     ))
     .border(line(
         BorderAlignment::Inner,
-        pick(ctdesign::SPOTLIGHT_RIM_LIGHT, ctdesign::SPOTLIGHT_RIM_DARK),
+        pick(
+            malaysia_design::SPOTLIGHT_RIM_LIGHT,
+            malaysia_design::SPOTLIGHT_RIM_DARK,
+        ),
     ))
     .shadow(
         Shadow::new()
-            .y(ctdesign::SPOTLIGHT_SHADOW_Y)
+            .y(malaysia_design::SPOTLIGHT_SHADOW_Y)
             .blur(match dark {
-                true => ctdesign::SPOTLIGHT_SHADOW_BLUR_DARK,
-                false => ctdesign::SPOTLIGHT_SHADOW_BLUR_LIGHT,
+                true => malaysia_design::SPOTLIGHT_SHADOW_BLUR_DARK,
+                false => malaysia_design::SPOTLIGHT_SHADOW_BLUR_LIGHT,
             })
             .color(color(pick(
-                ctdesign::SPOTLIGHT_SHADOW_LIGHT,
-                ctdesign::SPOTLIGHT_SHADOW_DARK,
+                malaysia_design::SPOTLIGHT_SHADOW_LIGHT,
+                malaysia_design::SPOTLIGHT_SHADOW_DARK,
             ))),
     )
 }
@@ -584,10 +587,10 @@ impl App for Haibara {
         }
         let chip_row = match chip_kinds.is_empty() {
             true => 0.0,
-            false => ctdesign::SPOTLIGHT_CHIP_HEIGHT + SPOTLIGHT_DIVIDER_INSET,
+            false => malaysia_design::SPOTLIGHT_CHIP_HEIGHT + SPOTLIGHT_DIVIDER_INSET,
         };
         let (width, height) = match view {
-            View::Search if browsing => (ctdesign::SPOTLIGHT_HOVER_FIELD, BAR),
+            View::Search if browsing => (malaysia_design::SPOTLIGHT_HOVER_FIELD, BAR),
             View::Search => (WIDTH, results_height(found.len(), chip_row)),
             View::Apps => (SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_HEIGHT),
             View::Files | View::Actions => (WIDTH, SPOTLIGHT_FILES_HEIGHT),
@@ -929,7 +932,7 @@ impl App for Haibara {
                     ))
                     .child(
                         rect()
-                            .corner_radius(ctdesign::SPOTLIGHT_ROW_RADIUS / 2.0)
+                            .corner_radius(malaysia_design::SPOTLIGHT_ROW_RADIUS / 2.0)
                             .background(color(palette.system_fill))
                             .child(bk::style::text(
                                 hits::completion(hit, &typed),
@@ -944,12 +947,12 @@ impl App for Haibara {
                 .position(
                     Position::new_absolute()
                         .right(GLYPH_INSET)
-                        .top((BAR - ctdesign::SPOTLIGHT_FIELD_ICON) / 2.0),
+                        .top((BAR - malaysia_design::SPOTLIGHT_FIELD_ICON) / 2.0),
                 )
                 .child(hits::icon(
                     &hit.target,
                     path.as_ref(),
-                    ctdesign::SPOTLIGHT_FIELD_ICON,
+                    malaysia_design::SPOTLIGHT_FIELD_ICON,
                 ))
         });
         let grab_from = (x + (group_width - WIDTH) / 2.0, y);

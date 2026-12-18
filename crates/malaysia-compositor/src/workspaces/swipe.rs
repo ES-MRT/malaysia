@@ -1,9 +1,9 @@
 use smithay::utils::{Logical, Point};
 
-const LOCK_DISTANCE: f64 = ctdesign::SWIPE_LOCK_DISTANCE;
-const HISTORY_MICROS: u64 = ctdesign::SWIPE_HISTORY_MS * 1000;
-const FLING_VELOCITY: f64 = ctdesign::SWIPE_FLING_VELOCITY;
-const DECELERATION: f64 = ctdesign::SWIPE_DECELERATION;
+const LOCK_DISTANCE: f64 = malaysia_design::SWIPE_LOCK_DISTANCE;
+const HISTORY_MICROS: u64 = malaysia_design::SWIPE_HISTORY_MS * 1000;
+const FLING_VELOCITY: f64 = malaysia_design::SWIPE_FLING_VELOCITY;
+const DECELERATION: f64 = malaysia_design::SWIPE_DECELERATION;
 const SAMPLES: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,8 +15,8 @@ pub enum Axis {
 impl Axis {
     fn distance(self) -> f64 {
         match self {
-            Axis::Horizontal => ctdesign::SWIPE_DISTANCE_HORIZONTAL,
-            Axis::Vertical => ctdesign::SWIPE_DISTANCE_VERTICAL,
+            Axis::Horizontal => malaysia_design::SWIPE_DISTANCE_HORIZONTAL,
+            Axis::Vertical => malaysia_design::SWIPE_DISTANCE_VERTICAL,
         }
     }
 

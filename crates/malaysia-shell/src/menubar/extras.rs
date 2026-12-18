@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use bk::menu::pop_up_tracking;
 use bk::platform::Timers;
-use ctdesign::{MENUBAR_STATUS_ITEM_WIDTH, Rgba};
+use ctdesign::Rgba;
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
 use cursetools::nm::{self, Nm};
@@ -12,6 +12,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
 use malaysia_config::MenuBar;
+use malaysia_design::MENUBAR_STATUS_ITEM_WIDTH;
 use torin::prelude::{Area, Direction, Size};
 
 use super::battery;
@@ -490,7 +491,7 @@ fn haibara(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
 #[cfg(test)]
 mod tests {
     use super::hidden_items;
-    use ctdesign::MENUBAR_STATUS_ITEM_WIDTH;
+    use malaysia_design::MENUBAR_STATUS_ITEM_WIDTH;
 
     #[test]
     fn items_hide_from_the_left_and_control_center_never_hides() {

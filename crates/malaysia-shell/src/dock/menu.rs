@@ -7,11 +7,11 @@ use bk::symbol::{Image, Symbol};
 use bk::trash::{empty_trash, trash_directory, trash_item};
 use bk::views::feedback::Alert;
 use ctappearance::desktop_entry::DesktopAction;
-use ctdesign::DOCK_MENU_GAP;
 use freya_core::prelude::*;
 use malaysia_config::{
     Dock as Settings, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
 };
+use malaysia_design::DOCK_MENU_GAP;
 use torin::prelude::{Area, Position, Size};
 use wayland_client::protocol::wl_seat::WlSeat;
 

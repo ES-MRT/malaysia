@@ -486,7 +486,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2062bd8d71c1f156323fc7a325d92421e1116451#2062bd8d71c1f156323fc7a325d92421e1116451"
+source = "git+https://github.com/Experust/barrierkit?rev=1f57dc3175bb56d55a042a6a5e6e57762c1f7484#1f57dc3175bb56d55a042a6a5e6e57762c1f7484"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -909,7 +909,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2062bd8d71c1f156323fc7a325d92421e1116451#2062bd8d71c1f156323fc7a325d92421e1116451"
+source = "git+https://github.com/Experust/barrierkit?rev=1f57dc3175bb56d55a042a6a5e6e57762c1f7484#1f57dc3175bb56d55a042a6a5e6e57762c1f7484"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -924,7 +924,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2062bd8d71c1f156323fc7a325d92421e1116451#2062bd8d71c1f156323fc7a325d92421e1116451"
+source = "git+https://github.com/Experust/barrierkit?rev=1f57dc3175bb56d55a042a6a5e6e57762c1f7484#1f57dc3175bb56d55a042a6a5e6e57762c1f7484"
 dependencies = [
  "serde",
  "serde_json",
@@ -2214,7 +2214,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2062bd8d71c1f156323fc7a325d92421e1116451#2062bd8d71c1f156323fc7a325d92421e1116451"
+source = "git+https://github.com/Experust/barrierkit?rev=1f57dc3175bb56d55a042a6a5e6e57762c1f7484#1f57dc3175bb56d55a042a6a5e6e57762c1f7484"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -2282,6 +2282,7 @@ dependencies = [
  "libc",
  "limitless",
  "malaysia-config",
+ "malaysia-design",
  "png",
  "rust-embed",
  "smithay",
@@ -2305,6 +2306,14 @@ dependencies = [
  "serde",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
+]
+
+[[package]]
+name = "malaysia-design"
+version = "0.1.0"
+dependencies = [
+ "ctdesign",
+ "serde_json",
 ]
 
 [[package]]
@@ -2354,6 +2363,7 @@ dependencies = [
  "i18n-embed-fl",
  "limitless",
  "malaysia-config",
+ "malaysia-design",
  "nix",
  "quick-xml",
  "rust-embed",
@@ -3824,7 +3834,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2062bd8d71c1f156323fc7a325d92421e1116451#2062bd8d71c1f156323fc7a325d92421e1116451"
+source = "git+https://github.com/Experust/barrierkit?rev=1f57dc3175bb56d55a042a6a5e6e57762c1f7484#1f57dc3175bb56d55a042a6a5e6e57762c1f7484"
 dependencies = [
  "aes",
  "crc32fast",

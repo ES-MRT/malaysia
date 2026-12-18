@@ -59,8 +59,8 @@ impl Chrome {
 }
 
 fn plus_bars(centre: Point<f64, Physical>, scale: f64) -> [Rectangle<i32, Physical>; 2] {
-    let arm = pixels(f64::from(ctdesign::SPACES_ADD_SIZE), scale);
-    let stroke = f64::from(ctdesign::SPACES_ADD_STROKE) * scale;
+    let arm = pixels(f64::from(malaysia_design::SPACES_ADD_SIZE), scale);
+    let stroke = f64::from(malaysia_design::SPACES_ADD_STROKE) * scale;
     let inset = ((f64::from(arm) - stroke) / 2.0).round() as i32;
     let stroke = arm - 2 * inset;
     let half = f64::from(arm) / 2.0;
@@ -81,11 +81,11 @@ impl Effects {
     ) {
         if let Some((centre, pressed)) = close {
             let color = if pressed {
-                ctdesign::SPACES_CLOSE_PRESSED_COLOR
+                malaysia_design::SPACES_CLOSE_PRESSED_COLOR
             } else {
-                ctdesign::SPACES_CLOSE_COLOR
+                malaysia_design::SPACES_CLOSE_COLOR
             };
-            let size = pixels(f64::from(ctdesign::SPACES_CLOSE_SIZE), scale);
+            let size = pixels(f64::from(malaysia_design::SPACES_CLOSE_SIZE), scale);
             let half = f64::from(size) / 2.0;
             let bounds = Rectangle::new(
                 (centre - Point::from((half, half))).to_i32_round(),
@@ -95,22 +95,22 @@ impl Effects {
                 self.strip.close.clone(),
                 self.shape(bounds, half as f32),
                 color.premultiplied(),
-                ctdesign::SPACES_CLOSE_CROSS_COLOR.premultiplied(),
-                ctdesign::SPACES_CLOSE_CROSS_SIZE as f32 * scale as f32 * FRAC_1_SQRT_2,
-                ctdesign::SPACES_CLOSE_CROSS_STROKE * scale as f32,
+                malaysia_design::SPACES_CLOSE_CROSS_COLOR.premultiplied(),
+                malaysia_design::SPACES_CLOSE_CROSS_SIZE as f32 * scale as f32 * FRAC_1_SQRT_2,
+                malaysia_design::SPACES_CLOSE_CROSS_STROKE * scale as f32,
                 self.badge.clone(),
             );
             badge.commit = usize::from(pressed).into();
             frame.push(Element::Badge(badge));
         }
         if let Some(thumbnail) = ring {
-            let gap = pixels(f64::from(ctdesign::SPACES_RING_GAP), scale);
+            let gap = pixels(f64::from(malaysia_design::SPACES_RING_GAP), scale);
             let bounds = thumbnail + FrameExtents::new(gap, gap, gap, gap);
             frame.push(Element::Lines(Lines::new(
                 self.strip.ring.clone(),
                 self.style,
                 self.shape(bounds, 0.0),
-                pixels(f64::from(ctdesign::SPACES_RING_WIDTH), scale),
+                pixels(f64::from(malaysia_design::SPACES_RING_WIDTH), scale),
                 Lining::plain(self.strip.ring_color, Rgba::TRANSPARENT),
                 self.lines.clone(),
             )));
@@ -189,8 +189,8 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let gap = pixels(f64::from(ctdesign::SPACES_LABEL_GAP), scale);
-        let inset = pixels(f64::from(ctdesign::SPACES_LABEL_PILL_RADIUS), scale);
+        let gap = pixels(f64::from(malaysia_design::SPACES_LABEL_GAP), scale);
+        let inset = pixels(f64::from(malaysia_design::SPACES_LABEL_PILL_RADIUS), scale);
         let mut labels = self.labels.borrow_mut();
         for (slot, cell, name, opacity) in cells {
             let limit = cell.size.w - 2 * inset;
@@ -213,9 +213,9 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         let color = if full_screen {
-            ctdesign::FULL_SCREEN_BACKGROUND
+            malaysia_design::FULL_SCREEN_BACKGROUND
         } else {
-            ctdesign::DESKTOP_BACKGROUND
+            malaysia_design::DESKTOP_BACKGROUND
         };
         frame.push(Element::Solid(SolidColorRenderElement::new(
             self.strip.backdrops[index].clone(),
@@ -240,7 +240,11 @@ impl Effects {
             .zip(plus_bars(centre, scale))
         {
             if let Some(bar) = bar.intersection(clip) {
-                frame.push(solid(id, bar, ctdesign::SPACES_SPLIT_PLACEHOLDER_PLUS));
+                frame.push(solid(
+                    id,
+                    bar,
+                    malaysia_design::SPACES_SPLIT_PLACEHOLDER_PLUS,
+                ));
             }
         }
         let Some(share) = share.intersection(clip) else {
@@ -249,13 +253,13 @@ impl Effects {
         let mut placeholder = Badge::new(
             self.strip.placeholders[which].clone(),
             self.shape(share, 0.0),
-            ctdesign::SPACES_SPLIT_PLACEHOLDER_LEFT.premultiplied(),
+            malaysia_design::SPACES_SPLIT_PLACEHOLDER_LEFT.premultiplied(),
             Rgba::TRANSPARENT.premultiplied(),
             0.0,
             0.0,
             self.badge.clone(),
         );
-        placeholder.fade_to(ctdesign::SPACES_SPLIT_PLACEHOLDER_RIGHT.premultiplied());
+        placeholder.fade_to(malaysia_design::SPACES_SPLIT_PLACEHOLDER_RIGHT.premultiplied());
         frame.push(Element::Badge(placeholder));
     }
 
@@ -267,13 +271,16 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         for (id, bar) in self.strip.add.iter().zip(plus_bars(add, scale)) {
-            frame.push(solid(id, bar, ctdesign::SPACES_ADD_COLOR));
+            frame.push(solid(id, bar, malaysia_design::SPACES_ADD_COLOR));
         }
         if let Some(pill) = pill {
-            let lift = ctdesign::SPACES_LABEL_PILL_LIFT;
+            let lift = malaysia_design::SPACES_LABEL_PILL_LIFT;
             frame.push(Element::Badge(Badge::new(
                 self.strip.pill.clone(),
-                self.shape(pill, ctdesign::SPACES_LABEL_PILL_RADIUS * scale as f32),
+                self.shape(
+                    pill,
+                    malaysia_design::SPACES_LABEL_PILL_RADIUS * scale as f32,
+                ),
                 [lift, lift, lift, 0.0],
                 Rgba::TRANSPARENT.premultiplied(),
                 0.0,
@@ -298,7 +305,7 @@ impl Effects {
                     strip.loc + Point::from((0, strip.size.h)),
                     (strip.size.w, line).into(),
                 ),
-                ctdesign::SPACES_STRIP_LINE,
+                malaysia_design::SPACES_STRIP_LINE,
             ));
         }
         frame.push(match &self.backdrop {
@@ -308,7 +315,10 @@ impl Effects {
                 area: strip,
                 capacity: Size::from((
                     strip.size.w,
-                    pixels(f64::from(ctdesign::SPACES_STRIP_EXPANDED_HEIGHT), scale) + 1,
+                    pixels(
+                        f64::from(malaysia_design::SPACES_STRIP_EXPANDED_HEIGHT),
+                        scale,
+                    ) + 1,
                 )),
                 shape: self.shape(strip, 0.0),
                 material: blur::STRIP,
@@ -333,7 +343,7 @@ impl Effects {
             CommitCounter::default(),
             self.shape(wider, 0.0),
             0,
-            shadow::scaled(ctdesign::SPACES_STRIP_SHADOW, scale),
+            shadow::scaled(malaysia_design::SPACES_STRIP_SHADOW, scale),
             0.0,
             self.shadow.clone(),
         )));
@@ -356,7 +366,7 @@ mod tests {
                 2 * across.loc.y + across.size.h,
                 2 * down.loc.y + down.size.h
             );
-            let stroke = f64::from(ctdesign::SPACES_ADD_STROKE) * scale;
+            let stroke = f64::from(malaysia_design::SPACES_ADD_STROKE) * scale;
             assert!((f64::from(across.size.h) - stroke).abs() <= 1.0, "{scale}");
         }
     }

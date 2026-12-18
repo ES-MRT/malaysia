@@ -10,6 +10,7 @@ calloop.workspace = true
 cosmic-text.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true
+malaysia-design.workspace = true
 futures-channel = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"

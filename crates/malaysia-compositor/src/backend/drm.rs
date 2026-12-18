@@ -495,7 +495,7 @@ impl Drm {
         let result = compositor.render_frame(
             &mut self.renderer,
             frame,
-            ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+            malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
             FrameFlags::DEFAULT,
         )?;
         let mut feedback = scanout(&result.states);

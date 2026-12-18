@@ -1,7 +1,8 @@
 mod calendar;
 
-use ctdesign::{Rgba, WIDGET_SMALL};
+use ctdesign::Rgba;
 use freya_core::prelude::*;
+use malaysia_design::WIDGET_SMALL;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum WidgetKind {

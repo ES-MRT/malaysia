@@ -34,8 +34,8 @@ pub struct Closing {
 
 fn window_left(elapsed: Duration) -> f32 {
     let (left, _) = spring(
-        f64::from(ctdesign::WINDOW_CLOSE_OMEGA),
-        f64::from(ctdesign::WINDOW_CLOSE_DAMPING),
+        f64::from(malaysia_design::WINDOW_CLOSE_OMEGA),
+        f64::from(malaysia_design::WINDOW_CLOSE_DAMPING),
         1.0,
         0.0,
         elapsed.as_secs_f64(),
@@ -61,7 +61,7 @@ impl Closing {
         let (opacity, lift, factor) = match self.dismissal {
             Dismissal::Window => {
                 let left = window_left(elapsed);
-                let shrunk = ctdesign::WINDOW_CLOSE_SCALE;
+                let shrunk = malaysia_design::WINDOW_CLOSE_SCALE;
                 (left, 0.0, shrunk + (1.0 - shrunk) * left)
             }
             Dismissal::Alert => {

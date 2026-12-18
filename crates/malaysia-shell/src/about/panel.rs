@@ -5,11 +5,11 @@ use bk::prelude::*;
 use bk::style::text;
 use bk::titlebar::use_window_drag;
 use bk::traffic::TrafficLights;
-use ctdesign::{
+use ctdesign::{BODY, ButtonKind, HEADLINE, SPACE_4, SUBHEADLINE, TITLEBAR};
+use malaysia_design::{
     ABOUT_PANEL_COPYRIGHT_GAP, ABOUT_PANEL_COPYRIGHT_LINE_GAP, ABOUT_PANEL_DESCRIPTION_GAP,
     ABOUT_PANEL_HEIGHT, ABOUT_PANEL_ICON, ABOUT_PANEL_ICON_TOP, ABOUT_PANEL_NAME_GAP,
-    ABOUT_PANEL_VERSION_GAP, ABOUT_PANEL_WIDTH, BODY, ButtonKind, HEADLINE, SPACE_4, SUBHEADLINE,
-    TITLEBAR,
+    ABOUT_PANEL_VERSION_GAP, ABOUT_PANEL_WIDTH,
 };
 use torin::prelude::{Gaps, Position};
 

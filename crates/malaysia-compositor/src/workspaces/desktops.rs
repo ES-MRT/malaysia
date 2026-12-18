@@ -51,12 +51,12 @@ impl Slide {
     }
 }
 
-const OMEGA: f64 = ctdesign::DESKTOP_SWITCH_OMEGA as f64;
-const DAMPING: f64 = ctdesign::DESKTOP_SWITCH_DAMPING as f64;
+const OMEGA: f64 = malaysia_design::DESKTOP_SWITCH_OMEGA as f64;
+const DAMPING: f64 = malaysia_design::DESKTOP_SWITCH_DAMPING as f64;
 pub const MAX_DESKTOPS: usize = 16;
 
 pub fn gap(scale: f64) -> i32 {
-    (f64::from(ctdesign::DESKTOP_GAP) * scale).round() as i32
+    (f64::from(malaysia_design::DESKTOP_GAP) * scale).round() as i32
 }
 
 pub fn stride(width: i32, scale: f64) -> i32 {

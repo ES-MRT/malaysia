@@ -87,7 +87,7 @@ impl Selection {
         };
         let screen = Rectangle::from_size(output.current_transform().transform_size(mode.size));
         let scale = output.current_scale().fractional_scale();
-        let border = (f64::from(ctdesign::SCREENSHOT_BORDER_WIDTH) * scale).round() as i32;
+        let border = (f64::from(malaysia_design::SCREENSHOT_BORDER_WIDTH) * scale).round() as i32;
         let solid = |rect, color: ctdesign::Rgba| {
             Element::Solid(SolidColorRenderElement::new(
                 Id::new(),
@@ -102,14 +102,17 @@ impl Selection {
                 let area = area.to_physical_precise_round(scale);
                 frame.extend(
                     outlined(area, border.max(1))
-                        .map(|edge| solid(edge, ctdesign::SCREENSHOT_BORDER))
+                        .map(|edge| solid(edge, malaysia_design::SCREENSHOT_BORDER))
                         .into_iter()
                         .chain(
-                            around(area, screen).map(|rest| solid(rest, ctdesign::SCREENSHOT_DIM)),
+                            around(area, screen)
+                                .map(|rest| solid(rest, malaysia_design::SCREENSHOT_DIM)),
                         ),
                 );
             }
-            None if !self.windows => frame.push(solid(screen, ctdesign::SCREENSHOT_IDLE_DIM)),
+            None if !self.windows => {
+                frame.push(solid(screen, malaysia_design::SCREENSHOT_IDLE_DIM))
+            }
             None => {}
         }
     }

@@ -1,13 +1,13 @@
 use bk::animation::use_animated;
 use bk::styles::Animation;
 use bk::symbol::Symbol;
-use ctdesign::{
-    CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
-};
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm;
 use freya_core::prelude::*;
 use malaysia_config::ModuleSize;
+use malaysia_design::{
+    CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
+};
 use torin::prelude::{Gaps, Position, Size};
 
 use super::super::now_playing::{self, Playback};

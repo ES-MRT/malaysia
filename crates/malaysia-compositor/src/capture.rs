@@ -81,7 +81,7 @@ fn draw_picture(
         &mut framebuffer,
         0,
         elements,
-        ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+        malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
     )?;
     let area = Rectangle::new(
         (area.loc.x, area.loc.y).into(),
@@ -131,7 +131,7 @@ impl Capture {
             &mut framebuffer,
             age,
             elements,
-            ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+            malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
         )?;
         let readback = match (result.damage, self.frame.take()) {
             (Some(damage), Some(frame)) => Some(Readback {

@@ -1,19 +1,20 @@
 use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use ctdesign::{
-    CAPTION, CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE,
-    CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
-    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_SMALL_GLYPH,
-    CONTROL_CENTER_SUBTITLE_DARK, HEADLINE,
-};
+use ctdesign::{CAPTION, HEADLINE};
 use cursetools::bluez;
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm::{self, Link};
 use cursetools::power::POWER_SAVER;
 use freya_core::prelude::*;
 use malaysia_config::{Dock, ModuleSize};
+use malaysia_design::{
+    CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE,
+    CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
+    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_SMALL_GLYPH,
+    CONTROL_CENTER_SUBTITLE_DARK,
+};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::super::now_playing::{artwork, transport};

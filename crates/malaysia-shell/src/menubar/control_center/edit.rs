@@ -7,14 +7,15 @@ use bk::platform::PopupHandle;
 use bk::styles::{Animation, ShadowStyle};
 use bk::symbol::Symbol;
 use bk::theme::{color, resolved};
-use ctdesign::{
-    CAPTION, CONTROL_CENTER_BADGE, CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_BADGE_INK,
-    CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_GAP, CONTROL_CENTER_LIFT_SCALE,
-    CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
-    CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS, Rgba, SHADOW, SHADOW_DARK,
-};
+use ctdesign::{CAPTION, Rgba, SHADOW, SHADOW_DARK};
 use freya_core::prelude::*;
 use malaysia_config::{ControlCenter as ControlCenterLayout, MenuBar, Module, ModuleSize, Shown};
+use malaysia_design::{
+    CONTROL_CENTER_BADGE, CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_BADGE_INK,
+    CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_GAP, CONTROL_CENTER_LIFT_SCALE,
+    CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
+};
 use torin::prelude::{Area, Point2D, Position, Size, Size2D};
 
 use super::super::status::Glyph;

@@ -200,7 +200,7 @@ impl Winit {
                 &mut framebuffer,
                 0,
                 frame,
-                ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+                malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
             )?;
             scanout(&result.states).presented(
                 Time::<Monotonic>::from(monotonic_now()),
@@ -216,7 +216,7 @@ impl Winit {
             &mut framebuffer,
             self.age,
             frame,
-            ctdesign::DESKTOP_BACKGROUND.premultiplied(),
+            malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
         )?;
         drop(framebuffer);
         let mut feedback = scanout(&result.states);

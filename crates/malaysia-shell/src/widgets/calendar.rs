@@ -2,8 +2,9 @@ use bk::date::CivilDate;
 use bk::prelude::Palette;
 use bk::style::{continuous_corner, text};
 use bk::theme::color;
-use ctdesign::{CAPTION, CAPTION_2, Rgba, WIDGET_PADDING, WIDGET_RADIUS};
+use ctdesign::{CAPTION, CAPTION_2, Rgba};
 use freya_core::prelude::*;
+use malaysia_design::{WIDGET_PADDING, WIDGET_RADIUS};
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use crate::localize::tr;

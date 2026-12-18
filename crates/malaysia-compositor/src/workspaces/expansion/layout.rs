@@ -1,7 +1,7 @@
 use smithay::utils::{Logical, Point, Rectangle};
 
-const OVERLAP_MARGIN: f64 = ctdesign::EXPANSION_WINDOW_GAP_MIN as f64;
-const TARGET_GAP: f64 = ctdesign::EXPANSION_WINDOW_GAP as f64;
+const OVERLAP_MARGIN: f64 = malaysia_design::EXPANSION_WINDOW_GAP_MIN as f64;
+const TARGET_GAP: f64 = malaysia_design::EXPANSION_WINDOW_GAP as f64;
 const STEP: f64 = 0.75;
 const TIE_PER_STACKING_PLACE: f64 = 0.25;
 const WALL_SIDEWAYS: f64 = 2.0;
@@ -10,12 +10,12 @@ const SHRINK_PER_CORNERED_SWEEP: f64 = 0.995;
 const SWEEPS: usize = 400;
 const BISECTIONS: usize = 18;
 const LOWEST_SCALE: f64 = 0.05;
-const LONE_INSET: f64 = ctdesign::EXPANSION_LONE_INSET as f64;
-const LONE_HEIGHT_CAP_INSET: f64 = ctdesign::EXPANSION_LONE_HEIGHT_INSET as f64;
+const LONE_INSET: f64 = malaysia_design::EXPANSION_LONE_INSET as f64;
+const LONE_HEIGHT_CAP_INSET: f64 = malaysia_design::EXPANSION_LONE_HEIGHT_INSET as f64;
 const SAME_CENTRE: f64 = 1e-9;
-const GRID_GAP: f64 = ctdesign::EXPANSION_GRID_GAP as f64;
-const CAPTION_HEIGHT: f64 =
-    ctdesign::EXPANSION_TITLE_FONT.line_height as f64 + ctdesign::SPACES_LABEL_GAP as f64;
+const GRID_GAP: f64 = malaysia_design::EXPANSION_GRID_GAP as f64;
+const CAPTION_HEIGHT: f64 = malaysia_design::EXPANSION_TITLE_FONT.line_height as f64
+    + malaysia_design::SPACES_LABEL_GAP as f64;
 
 pub fn arrange(
     area: Rectangle<f64, Logical>,

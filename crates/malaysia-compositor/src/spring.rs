@@ -120,7 +120,11 @@ mod tests {
 
     #[test]
     fn a_spring_restarted_from_its_own_state_follows_the_same_curve() {
-        for damping in [DAMPING, 1.0, ctdesign::SPACES_STRIP_EXIT_DAMPING as f64] {
+        for damping in [
+            DAMPING,
+            1.0,
+            malaysia_design::SPACES_STRIP_EXIT_DAMPING as f64,
+        ] {
             let (offset, velocity) = spring(OMEGA, damping, 1.0, 0.0, 0.1);
             let (restarted, restarted_velocity) = spring(OMEGA, damping, offset, velocity, 0.2);
             let (continued, continued_velocity) = spring(OMEGA, damping, 1.0, 0.0, 0.3);

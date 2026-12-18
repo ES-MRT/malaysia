@@ -14,10 +14,11 @@ use bk::prelude::{Bytes, ScrollView};
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
-use ctdesign::{BODY, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, POPOVER};
+use ctdesign::{BODY, POPOVER};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackSort, StackView};
+use malaysia_design::{DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y};
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
 use crate::apps::App as DesktopApp;

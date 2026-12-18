@@ -25,15 +25,15 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
 use bk::trash::{has_items, trash_directory};
 use ctappearance::xdg;
-use ctdesign::{
-    BODY, CAPTION, DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP,
-    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y,
-    DOCK_LABEL_SUBTITLE_PADDING_Y,
-};
+use ctdesign::{BODY, CAPTION};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
 use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
+use malaysia_design::{
+    DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_HEIGHT,
+    DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_SUBTITLE_PADDING_Y,
+};
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 use torin::prelude::{Alignment, Area, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;

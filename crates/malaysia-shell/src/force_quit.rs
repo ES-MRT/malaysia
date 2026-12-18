@@ -6,12 +6,13 @@ use bk::prelude::*;
 use bk::style::text;
 use bk::styles::{ButtonStyle, TableStyle};
 use bk::theme::color;
-use ctdesign::{
-    FOOTNOTE, FORCE_QUIT_GAP, FORCE_QUIT_HEIGHT, FORCE_QUIT_ICON, FORCE_QUIT_PADDING,
-    FORCE_QUIT_ROW_HEIGHT, FORCE_QUIT_WIDTH,
-};
+use ctdesign::FOOTNOTE;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use malaysia_design::{
+    FORCE_QUIT_GAP, FORCE_QUIT_HEIGHT, FORCE_QUIT_ICON, FORCE_QUIT_PADDING, FORCE_QUIT_ROW_HEIGHT,
+    FORCE_QUIT_WIDTH,
+};
 use torin::prelude::Content;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, event_created_child};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::{

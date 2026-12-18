@@ -105,7 +105,7 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
    component (`menubar`, `dock`, `lock`, `launcher`, `force-quit`), each a
    Wayland client built with `bk`. The background is another binary,
    `malaysia-wallpaper`. No external shell (Quickshell removed). It reads
-   `.domain`, `~/.local/share/malaysia/` and the `ctdesign` tokens.
+   `.domain`, `~/.local/share/malaysia/` and the `malaysia-design` tokens.
 1. **GTK/Libadwaita:** they keep their headerbar and look; they get no
    titlebar or controls from the compositor.
 2. **Qt and other apps:** they get the compositor's unified chrome
@@ -116,8 +116,13 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
 4. **Effects are compositor-side**, not per app (a mechanism like
    `otto-surface-style`). The inside of the app is its own; what surrounds it
    belongs to the compositor.
-5. **Design values in `ctdesign`:** radii, shadows, blur, colors and margins.
-   No design literals in `crates/malaysia-compositor/src`.
+5. **Design values:** radii, shadows, blur, colors and margins. The desktop's
+   own surfaces (menu bar, Dock, Spotlight, notifications, Spaces, Control
+   Center, Force Quit, About, widgets, cursor, window-manager motion) read
+   `malaysia-design` (`crates/malaysia-design/tokens.json`), as libadwaita
+   stands apart from GTK; what Malaysia draws on or for an app (materials,
+   glass, shadows, title bar, scroll pocket) reads `ctdesign`. No design
+   literals in `crates/malaysia-compositor/src`.
 6. **Appearance:** dark/light and accent are published through
    `org.freedesktop.appearance` (xdg-desktop-portal). The compositor reads
    them from its store.

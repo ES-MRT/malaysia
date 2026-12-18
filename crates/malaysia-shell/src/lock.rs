@@ -7,12 +7,13 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use ctdesign::{BODY, DESKTOP_BACKGROUND, HEADLINE, LARGE_TITLE, TITLE_2};
+use ctdesign::{BODY, HEADLINE, LARGE_TITLE, TITLE_2};
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use freya_engine::prelude::{SkData, SkImage};
 use futures_channel::oneshot;
 use malaysia_config::MenuBar;
+use malaysia_design::DESKTOP_BACKGROUND;
 use torin::prelude::{Content, Gaps, Position};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::{

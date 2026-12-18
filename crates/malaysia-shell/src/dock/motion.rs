@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bk::theme::color;
-use ctdesign::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS, ease_in_out};
+use ctdesign::ease_in_out;
 use freya_core::prelude::*;
+use malaysia_design::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS};
 use torin::prelude::{Position, Size};
 
 use crate::toplevels::Toplevel;
