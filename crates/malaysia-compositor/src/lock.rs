@@ -79,11 +79,8 @@ pub struct Lock {
 
 impl Lock {
     pub fn new(display: &DisplayHandle, socket: OsString) -> Lock {
-        let lock_display = display.clone();
         Lock {
-            manager: SessionLockManagerState::new::<State, _>(display, move |client| {
-                runs_sibling(client, &lock_display, "malaysia-shell")
-            }),
+            manager: SessionLockManagerState::new::<State, _>(display, |_| true),
             socket,
             phase: Phase::Unlocked,
             owner: None,
@@ -312,6 +309,13 @@ impl SessionLockHandler for State {
     }
 
     fn lock(&mut self, confirmation: SessionLocker) {
+        let granted = confirmation
+            .ext_session_lock()
+            .client()
+            .is_some_and(|client| runs_sibling(&client, &self.display_handle, "malaysia-shell"));
+        if !granted {
+            return;
+        }
         if self.lock.owned() {
             tracing::warn!("a second lock is refused while the session is locked");
             return;
