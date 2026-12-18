@@ -594,7 +594,7 @@ fn preview(aspect: f32, fraction: f32) -> Rect {
                 .width(Size::px(width * fraction))
                 .height(Size::px(height * fraction))
                 .corner_radius(SETTINGS.card_radius as f32 * fraction)
-                .background_style(ShapeStyle::Role(Role::WindowBackground)),
+                .background_style(ShapeStyle::Role(Role::ContentBackground)),
         )
 }
 

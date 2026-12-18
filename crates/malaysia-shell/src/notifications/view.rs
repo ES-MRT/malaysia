@@ -26,7 +26,7 @@ pub enum Shown {
 
 pub fn veil() -> Rgba {
     match (resolved().reduce_transparency, resolved().scheme.is_dark()) {
-        (true, _) => Palette::current().window_background,
+        (true, _) => Palette::current().content_background,
         (false, true) => NOTIFICATION_VEIL_DARK,
         (false, false) => NOTIFICATION_VEIL_LIGHT,
     }

@@ -693,7 +693,7 @@ impl App for Haibara {
         let palette = Palette::current();
         let dark = resolved().scheme.is_dark();
         let floating = match resolved().reduce_transparency {
-            true => palette.window_background,
+            true => palette.content_background,
             false => Rgba::TRANSPARENT,
         };
         let top_hit = found.get(selected).cloned();
