@@ -9,6 +9,7 @@ const PAM_BUF_ERR: c_int = 5;
 const PAM_CONV_ERR: c_int = 19;
 const PAM_PROMPT_ECHO_OFF: c_int = 1;
 const PAM_PROMPT_ECHO_ON: c_int = 2;
+const PAM_AUTHTOK: c_int = 6;
 
 #[repr(C)]
 struct Message {
@@ -36,6 +37,7 @@ unsafe extern "C" {
         conversation: *const Conversation,
         handle: *mut *mut c_void,
     ) -> c_int;
+    fn pam_set_item(handle: *mut c_void, item: c_int, value: *const c_void) -> c_int;
     fn pam_authenticate(handle: *mut c_void, flags: c_int) -> c_int;
     fn pam_acct_mgmt(handle: *mut c_void, flags: c_int) -> c_int;
     fn pam_end(handle: *mut c_void, status: c_int) -> c_int;
@@ -87,6 +89,7 @@ pub fn authenticate(user: &str, password: Zeroizing<String>) -> bool {
     {
         return false;
     }
+    unsafe { pam_set_item(handle, PAM_AUTHTOK, terminated.as_ptr().cast()) };
     let mut status = unsafe { pam_authenticate(handle, 0) };
     if status == PAM_SUCCESS {
         status = unsafe { pam_acct_mgmt(handle, 0) };
