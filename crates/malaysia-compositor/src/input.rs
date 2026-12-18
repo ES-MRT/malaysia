@@ -640,11 +640,10 @@ impl State {
             self.needs_redraw = true;
             return;
         }
-        if let Some(main) = main_window(desktop) {
-            main.set_activated(true);
-        }
-        for window in desktop.elements() {
-            send_changed_state(window);
+        if let Some(main) = main_window(desktop)
+            && main.set_activated(true)
+        {
+            send_changed_state(main);
         }
         let surface = self
             .exclusive_layer()
@@ -658,8 +657,9 @@ impl State {
 
     pub fn clear_focus(&mut self, serial: Serial) {
         for window in self.desktops[self.current_desktop].elements() {
-            window.set_activated(false);
-            send_changed_state(window);
+            if window.set_activated(false) {
+                send_changed_state(window);
+            }
         }
         let layer = self.exclusive_layer().or_else(|| self.desktop_layer());
         self.sync_hidden_panels(layer.as_ref().and_then(Resource::client));
@@ -682,7 +682,9 @@ impl State {
             .extract_if(.., |(window, _, _)| window.alive() && !away(window))
         {
             window.on_commit();
-            self.desktops[desktop].map_element(window, location, false);
+            self.desktops[desktop].map_element(window.clone(), location, false);
+            self.by_surface
+                .insert(window.toplevel().unwrap().wl_surface().clone(), window);
         }
         self.hidden_panels.retain(|(window, _, _)| window.alive());
         for (index, desktop) in self.desktops.iter_mut().enumerate() {
@@ -701,6 +703,8 @@ impl State {
                 };
                 let location = desktop.element_location(&window).unwrap_or_default();
                 desktop.unmap_elem(&window);
+                self.by_surface
+                    .remove(window.toplevel().unwrap().wl_surface());
                 self.hidden_panels.push((window, index, location));
             }
         }

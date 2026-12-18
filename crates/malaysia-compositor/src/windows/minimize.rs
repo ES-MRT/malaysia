@@ -190,6 +190,8 @@ impl State {
             return;
         };
         self.desktops[entry].unmap_elem(window);
+        self.by_surface
+            .remove(window.toplevel().unwrap().wl_surface());
         window.set_activated(false);
         send_changed_state(window);
         self.release_popups(window);
@@ -280,6 +282,10 @@ impl State {
             let location = (minimized.location.x, minimized.location.y.max(top));
             minimized.window.on_commit();
             self.desktops[entry].map_element(minimized.window.clone(), location, false);
+            self.by_surface.insert(
+                minimized.window.toplevel().unwrap().wl_surface().clone(),
+                minimized.window.clone(),
+            );
             self.toplevels_changed = true;
             if entry == self.current_desktop && !self.expansion.open {
                 self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());

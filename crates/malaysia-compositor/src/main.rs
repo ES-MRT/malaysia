@@ -34,6 +34,7 @@ mod windows;
 mod workspaces;
 mod xwayland;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -311,6 +312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         desktops: vec![Space::default()],
         current_desktop: 0,
         hidden_panels: Vec::new(),
+        by_surface: HashMap::new(),
         slide: None,
         swipe: None,
         growth: Vec::new(),

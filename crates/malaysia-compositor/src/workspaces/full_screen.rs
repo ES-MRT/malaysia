@@ -894,6 +894,8 @@ impl State {
             return;
         }
         self.desktops[index].unmap_elem(&window);
+        self.by_surface
+            .remove(window.toplevel().unwrap().wl_surface());
         match full_screen_window(&self.desktops[index]).cloned() {
             Some(partner) => self.promote(&partner),
             None => {

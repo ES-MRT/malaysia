@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::iter;
 use std::time::{Duration, Instant};
 
@@ -714,6 +715,7 @@ pub struct State {
     pub edit_space: crate::windows::edit_space::EditSpace,
     pub pick: Option<Pick>,
     pub mirrors: Vec<(Output, Output)>,
+    pub by_surface: HashMap<WlSurface, Window>,
     pub lock: crate::lock::Lock,
     pub idle: crate::idle::Idle,
     pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,

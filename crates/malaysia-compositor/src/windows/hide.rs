@@ -48,6 +48,8 @@ impl State {
             };
             self.release_popups(&window);
             self.desktops[entry].unmap_elem(&window);
+            self.by_surface
+                .remove(window.toplevel().unwrap().wl_surface());
             window.set_activated(false);
             send_changed_state(&window);
             self.hidden.push(Hidden {
@@ -74,7 +76,10 @@ impl State {
             .collect();
         for hidden in shown {
             let entry = self.restored_entry(hidden.entry);
-            self.desktops[entry].map_element(hidden.window, hidden.location, false);
+            let surface = hidden.window.toplevel().unwrap().wl_surface().clone();
+            let window = hidden.window;
+            self.desktops[entry].map_element(window.clone(), hidden.location, false);
+            self.by_surface.insert(surface, window);
         }
         self.needs_redraw = true;
     }

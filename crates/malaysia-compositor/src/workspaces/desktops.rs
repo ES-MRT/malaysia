@@ -378,7 +378,11 @@ impl State {
         ));
         self.growth.clear();
         match &carried {
-            Some((window, _)) => self.desktops[self.current_desktop].unmap_elem(window),
+            Some((window, _)) => {
+                self.desktops[self.current_desktop].unmap_elem(window);
+                self.by_surface
+                    .remove(window.toplevel().unwrap().wl_surface());
+            }
             None => pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time),
         }
         let serial = SERIAL_COUNTER.next_serial();
@@ -389,7 +393,9 @@ impl State {
         }
         map_outputs(&mut self.desktops[target], &self.frames);
         if let Some((window, location)) = carried {
-            self.desktops[target].map_element(window, location, true);
+            self.desktops[target].map_element(window.clone(), location, true);
+            self.by_surface
+                .insert(window.toplevel().unwrap().wl_surface().clone(), window);
         }
         for window in self.desktops[target].elements() {
             window.toplevel().unwrap().with_pending_state(|state| {

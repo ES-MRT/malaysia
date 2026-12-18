@@ -11,7 +11,7 @@ use smithay::backend::renderer::ImportDma;
 use smithay::backend::renderer::utils::on_commit_buffer_handler;
 use smithay::desktop::space::SpaceElement;
 use smithay::desktop::{
-    PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Space,
+    PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy,
     find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output,
 };
 use smithay::input::dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source};
@@ -250,7 +250,9 @@ impl XdgShellHandler for State {
             .map(|area| area.size);
         surface.with_pending_state(|state| state.bounds = bounds);
         let window = Window::new(surface);
-        self.desktops[self.current_desktop].map_element(window, (0, 0), false);
+        self.desktops[self.current_desktop].map_element(window.clone(), (0, 0), false);
+        self.by_surface
+            .insert(window.toplevel().unwrap().wl_surface().clone(), window);
     }
 
     fn parent_changed(&mut self, _surface: ToplevelSurface) {
@@ -268,6 +270,7 @@ impl XdgShellHandler for State {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.toplevels_changed = true;
+        self.by_surface.remove(surface.wl_surface());
         self.hidden.retain(|hidden| {
             hidden.window.toplevel().unwrap().wl_surface() != surface.wl_surface()
         });
@@ -543,10 +546,7 @@ impl State {
     }
 
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<&Window> {
-        self.desktops
-            .iter()
-            .flat_map(Space::elements)
-            .find(|window| window.toplevel().unwrap().wl_surface() == surface)
+        self.by_surface.get(surface)
     }
 
     pub fn unconstrain_popup(&self, popup: &PopupSurface) {
