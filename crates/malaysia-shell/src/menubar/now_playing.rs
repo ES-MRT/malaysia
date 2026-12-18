@@ -9,7 +9,7 @@ use ctdesign::{CAPTION_2, HEADLINE, SPACE_1, SUBHEADLINE, TITLE_2};
 use cursetools::bus::{Feed, Live};
 use freya_core::prelude::*;
 use malaysia_design::{
-    CONTROL_CENTER_GAP, NOW_PLAYING_ARTWORK, NOW_PLAYING_PADDING, NOW_PLAYING_WIDTH,
+    CONTROL_CENTER_GAP, NOW_PLAYING_ARTWORK, NOW_PLAYING_PADDING, NOW_PLAYING_WIDTH, shell_palette,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
@@ -109,7 +109,7 @@ fn tick(timers: Timers, mut now: State<Instant>) {
 }
 
 pub(super) fn artwork(playing: &Playing, side: f32) -> Element {
-    let shell = resolved().shell;
+    let shell = shell_palette(&resolved());
     let picture = playing.artwork.as_ref().filter(|path| path.exists());
     rect()
         .width(Size::px(side))

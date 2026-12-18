@@ -4,8 +4,29 @@ use std::{env, fs};
 use serde_json::Value;
 
 // NAME TYPE path.in.tokens.json
+const SHELL_PALETTES: [(&str, &str); 6] = [
+    ("SHELL_LIGHT", "light"),
+    ("SHELL_LIGHT_OPAQUE", "light-reduced"),
+    ("SHELL_DARK", "dark"),
+    ("SHELL_DARK_OPAQUE", "dark-reduced"),
+    ("SHELL_DARK_TINT", "dark-tint"),
+    ("SHELL_DARK_TINT_OPAQUE", "dark-tint-reduced"),
+];
+
+const SHELL_FIELDS: [&str; 10] = [
+    "bar",
+    "full_screen_bar",
+    "dock",
+    "text",
+    "full_screen_text",
+    "tile",
+    "tile_active",
+    "tile_text_active",
+    "separator",
+    "indicator",
+];
+
 const CONSTANTS: &str = r"
-ABOUT_NAME Font shell.about.name-font
 THEME_FADE_WAIT_MS u64 duration.wait-max
 LOCK_FADE_MS u64 duration.lock-fade
 LOCK_SETTLE_MS u64 duration.lock-settle
@@ -122,7 +143,6 @@ WINDOW_ZOOM_LONGEST_S f32 window.zoom.longest-s
 WINDOW_ZOOM_SECONDS_PER_LOG f32 window.zoom.seconds-per-log
 WINDOW_ZOOM_LOG_STEP f32 window.zoom.log-step
 WINDOW_CLOSE_SCALE f32 window.close-scale
-MENUBAR_HEIGHT i32 shell.menubar.height
 MENUBAR_INSET_X f32 shell.menubar.inset-x
 MENUBAR_ITEM_PADDING_X f32 shell.menubar.item-padding-x
 MENUBAR_MENU_GAP f32 shell.menubar.menu-gap
@@ -260,6 +280,8 @@ DOCK_MENU_ARROW_TIP_RADIUS f32 shell.dock.menu-arrow-tip-radius
 DOCK_MENU_ARROW_FILLET f32 shell.dock.menu-arrow-fillet
 DOCK_MENU_GAP f32 shell.dock.menu-gap
 DOCK_MENU_RADIUS f32 shell.dock.menu-radius
+DOCK_MENU_MIN_WIDTH f32 shell.dock.menu-min-width
+DOCK_MENU_LEADING_COLUMN f32 shell.dock.menu-leading-column
 DOCK_REDUCED_MIX_DARK [f32;4] shell.dock.reduced-mix-dark
 DOCK_REDUCED_MIX_LIGHT [f32;4] shell.dock.reduced-mix-light
 DOCK_REDUCED_OUTLINE_DARK Rgba shell.dock.reduced-outline-dark
@@ -393,6 +415,27 @@ fn main() {
         out.push_str(&format!(
             "pub const {name}: {ty} = {};\n\n",
             literal(ty, value)
+        ));
+    }
+    for (name, key) in SHELL_PALETTES {
+        let palette = root
+            .pointer(&format!("/shell/palette/{key}"))
+            .unwrap_or_else(|| {
+                panic!("malaysia-design: missing `shell.palette.{key}` in tokens.json")
+            });
+        let fields: Vec<String> = SHELL_FIELDS
+            .iter()
+            .map(|field| {
+                let color = palette
+                    .get(*field)
+                    .and_then(Value::as_str)
+                    .unwrap_or_else(|| panic!("malaysia-design: missing `{field}` of `{key}`"));
+                format!("{field}: {}", rgba(color))
+            })
+            .collect();
+        out.push_str(&format!(
+            "pub const {name}: ShellPalette = ShellPalette {{ {} }};\n\n",
+            fields.join(", ")
         ));
     }
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));

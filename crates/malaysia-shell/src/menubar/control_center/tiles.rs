@@ -13,7 +13,7 @@ use malaysia_design::{
     CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
     CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_SMALL_GLYPH,
-    CONTROL_CENTER_SUBTITLE_DARK,
+    CONTROL_CENTER_SUBTITLE_DARK, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
@@ -379,7 +379,7 @@ fn tile_fill() -> Rect {
 }
 
 pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
-    let shell = resolved().shell;
+    let shell = shell_palette(&resolved());
     let menu = over_glass(resolved().menu);
     let dark = resolved().scheme.is_dark();
     let (fill, ink) = match (lit, dark) {
@@ -505,7 +505,7 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
                     .width(Size::px(CONTROL_CENTER_ARTWORK))
                     .height(Size::px(CONTROL_CENTER_ARTWORK))
                     .corner_radius(CONTROL_CENTER_ARTWORK_RADIUS)
-                    .background(color(resolved().shell.tile)),
+                    .background(color(shell_palette(&resolved()).tile)),
             )
             .child(rect().height(Size::flex(1.0)))
             .child(text(tr!("not-playing"), HEADLINE, menu.fg))

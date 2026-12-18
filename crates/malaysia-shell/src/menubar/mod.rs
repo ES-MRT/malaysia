@@ -34,13 +34,13 @@ use bk::menu::measure_text_weight;
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
-use ctdesign::{BODY, HEADLINE, Rgba};
+use ctdesign::{BODY, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::MenuBar;
 use malaysia_design::{
-    MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_HEIGHT, MENUBAR_INSET_X,
-    MENUBAR_ITEM_PADDING_X, MENUBAR_TITLE_OPEN_OVER_DARK,
+    MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X,
+    MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -147,7 +147,7 @@ impl App for Bar {
         use_hook(take_shortcuts);
         use_recent_apps(toplevels);
         let clock = use_clock();
-        let palette = resolved().shell;
+        let palette = shell_palette(&resolved());
         let solid_pill = resolved().menu.bar_title_open_bg;
         let (fill, ink, pill) = if *self.followed.over_full_screen.read() {
             let ink = palette.full_screen_text;
@@ -157,8 +157,7 @@ impl App for Bar {
                 .unwrap_or((palette.text, solid_pill));
             (palette.bar, ink, pill)
         } else {
-            let fill =
-                bk::theme::surface_background(&resolved(), bk::theme::SurfaceKind::LayerShell);
+            let fill = palette.bar_fill(&resolved());
             let (ink, _) =
                 ink_over_wallpaper(Some(fill.luma())).unwrap_or((palette.text, solid_pill));
             (fill, ink, solid_pill)

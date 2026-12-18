@@ -13,12 +13,12 @@ use bk::platform::{
 use bk::prelude::{Bytes, ScrollView};
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
-use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
+use bk::theme::{color, over_glass, popover_palette, resolved};
 use ctdesign::{BODY, POPOVER};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Dock as Settings, Orientation, StackSort, StackView};
-use malaysia_design::{DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y};
+use malaysia_design::{DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, shell_palette};
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
 use crate::apps::App as DesktopApp;
@@ -347,7 +347,12 @@ pub fn show(shown: &Shown, wanted: Option<Placement>, choose: Choose) {
                 turn: piece.spec.turn,
             });
             match grid {
-                true => popups.open_popover(piece.spec, content, PopoverShape::Menu),
+                true => popups.open_popover(
+                    piece.spec,
+                    content,
+                    PopoverShape::Menu,
+                    super::popover_metrics(PopoverShape::Menu),
+                ),
                 false => popups.open_capsule(piece.spec, content),
             }
         })
@@ -455,7 +460,7 @@ pub fn icons(placement: &Placement, choose: Choose) -> Vec<Element> {
     if placement.opened.view != StackView::Fan {
         return Vec::new();
     }
-    let ink = resolved().shell.text;
+    let ink = shell_palette(&resolved()).text;
     fan_rows(placement)
         .take(fan_count(placement))
         .map(|(path, _, top, right, tilt)| {
@@ -513,7 +518,7 @@ struct Content {
 
 impl App for Content {
     fn render(&self) -> impl IntoElement {
-        let palette = over_glass(popover_palette(&resolved(), SurfaceKind::Toplevel));
+        let palette = over_glass(popover_palette(&resolved()));
         let ink = palette.fg;
         let hovered = use_state(|| None::<usize>);
         let inside = use_state(Vec::<Opened>::new);

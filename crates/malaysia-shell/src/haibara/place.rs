@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
+use ctdesign::MENUBAR_HEIGHT;
 use malaysia_config::{Dock, Orientation};
-use malaysia_design::{
-    DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, MENUBAR_HEIGHT, SPOTLIGHT_TOP_FRACTION,
-};
+use malaysia_design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, SPOTLIGHT_TOP_FRACTION};
 
 fn file() -> Option<PathBuf> {
     Some(ctappearance::xdg::config_home()?.join("malaysia/haibara-position"))

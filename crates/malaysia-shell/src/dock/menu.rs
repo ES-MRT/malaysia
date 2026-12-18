@@ -1,18 +1,27 @@
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Instant;
 
-use bk::menu::{CheckState, MenuIcon, MenuItem, pop_up_pointing};
-use bk::platform::PopupAnchor;
+use bk::menu::{CheckState, MenuIcon, MenuItem, MenuView};
+use bk::platform::{
+    PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
+};
 use bk::symbol::{Image, Symbol};
+use bk::theme::{color, over_glass, popover_palette, resolved};
 use bk::trash::{empty_trash, trash_directory, trash_item};
 use bk::views::feedback::Alert;
 use ctappearance::desktop_entry::DesktopAction;
+use ctdesign::{MenuPalette, POPOVER};
+use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{
     Dock as Settings, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
 };
-use malaysia_design::DOCK_MENU_GAP;
-use torin::prelude::{Area, Position, Size};
+use malaysia_design::{
+    DOCK_MENU_GAP, DOCK_MENU_LEADING_COLUMN, DOCK_MENU_MIN_WIDTH, DOCK_MENU_RADIUS,
+};
+use torin::prelude::{Area, Gaps, Position, Size};
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::motion::{Bounces, remembered};
@@ -408,6 +417,118 @@ fn pop_up_beside(
         }
     };
     pop_up_pointing(items, area, side, on_activate, did_close);
+}
+
+fn pop_up_pointing(
+    items: Vec<MenuItem>,
+    control: Area,
+    side: PopupAnchor,
+    on_activate: impl Into<Callback<String, ()>>,
+    did_close: impl Fn() + 'static,
+) -> PopupId {
+    let on_activate = on_activate.into();
+    let palette = dock_metrics(popover_palette(&resolved()));
+    let tail = POPOVER.arrow_height;
+    let inset = -(DOCK_MENU_RADIUS + POPOVER.arrow_width / 2.0).round() as i32;
+    let (band, gravity, offset) = match side {
+        PopupAnchor::Top => (
+            Gaps::new(0.0, 0.0, tail, 0.0),
+            PopupGravity::TopRight,
+            (inset, 0),
+        ),
+        PopupAnchor::Left => (
+            Gaps::new(0.0, tail, 0.0, 0.0),
+            PopupGravity::BottomLeft,
+            (0, inset),
+        ),
+        PopupAnchor::Right => (
+            Gaps::new(0.0, 0.0, 0.0, tail),
+            PopupGravity::BottomRight,
+            (0, inset),
+        ),
+        _ => (
+            Gaps::new(tail, 0.0, 0.0, 0.0),
+            PopupGravity::BottomRight,
+            (inset, 0),
+        ),
+    };
+    let size = MenuView::preferred_size(&items, palette);
+    let popups = Popups::get();
+    let root = Rc::new(Cell::new(None));
+    let close_root = {
+        let (popups, root) = (popups.clone(), root.clone());
+        move || {
+            if let Some(id) = root.get() {
+                popups.close(id);
+            }
+        }
+    };
+    let menu = MenuView::new(items, move |id| on_activate.call(id), close_root)
+        .with_popover_metrics()
+        .style(dock_metrics);
+    let spec = PopupSpec {
+        anchor_rect: (
+            control.origin.x.round() as i32,
+            control.origin.y.round() as i32,
+            control.size.width.round() as u32,
+            control.size.height.round() as u32,
+        ),
+        anchor: side,
+        gravity,
+        offset,
+        size: (
+            (size.0 + band.horizontal()).ceil() as u32,
+            (size.1 + band.vertical()).ceil() as u32,
+        ),
+        constraint_adjustment: PopupConstraintAdjustment {
+            slide_x: true,
+            slide_y: true,
+            ..PopupConstraintAdjustment::default()
+        },
+        grab: true,
+        sheet: false,
+        control_center: false,
+        search_suggestions: false,
+        on_dismissed: Some(Rc::new(did_close)),
+        turn: 0.0,
+    };
+    let tailed = Tailed {
+        band,
+        fill: palette.bg,
+        menu: AppComponent::new(menu),
+    };
+    let id = popups.open_popover(
+        spec,
+        AppComponent::new(tailed),
+        PopoverShape::Menu,
+        super::popover_metrics(PopoverShape::Menu),
+    );
+    root.set(Some(id));
+    id
+}
+
+fn dock_metrics(palette: MenuPalette) -> MenuPalette {
+    MenuPalette {
+        min_width: DOCK_MENU_MIN_WIDTH,
+        leading_width: DOCK_MENU_LEADING_COLUMN,
+        ..over_glass(palette)
+    }
+}
+
+struct Tailed {
+    band: Gaps,
+    fill: ctdesign::Rgba,
+    menu: AppComponent,
+}
+
+impl App for Tailed {
+    fn render(&self) -> impl IntoElement {
+        rect()
+            .expanded()
+            .background(color(self.fill))
+            .padding(self.band)
+            .child(self.menu.clone())
+    }
 }
 
 fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {

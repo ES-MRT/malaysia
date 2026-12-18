@@ -5,6 +5,26 @@ mod menu;
 mod motion;
 mod stack;
 
+pub(super) fn popover_metrics(shape: PopoverShape) -> PopoverMetrics {
+    match shape {
+        PopoverShape::Menu => PopoverMetrics {
+            radius: DOCK_MENU_RADIUS,
+            arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
+            arrow_fillet: DOCK_MENU_ARROW_FILLET,
+            ..POPOVER
+        },
+        PopoverShape::Label => PopoverMetrics {
+            radius: DOCK_LABEL_RADIUS,
+            arrow_width: DOCK_LABEL_ARROW_WIDTH,
+            arrow_height: DOCK_LABEL_ARROW_HEIGHT,
+            arrow_tip_radius: DOCK_LABEL_ARROW_TIP_RADIUS,
+            arrow_fillet: DOCK_LABEL_ARROW_FILLET,
+            ..POPOVER
+        },
+        PopoverShape::Popover => POPOVER,
+    }
+}
+
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::os::fd::AsFd;
@@ -22,17 +42,19 @@ use bk::platform::{
 use bk::prelude::Bytes;
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
-use bk::theme::{SurfaceKind, color, over_glass, popover_palette, resolved};
+use bk::theme::{color, over_glass, popover_palette, resolved};
 use bk::trash::{has_items, trash_directory};
 use ctappearance::xdg;
-use ctdesign::{BODY, CAPTION};
+use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
 use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
 use malaysia_design::{
-    DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_HEIGHT,
-    DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_SUBTITLE_PADDING_Y,
+    DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
+    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH,
+    DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_RADIUS, DOCK_LABEL_SUBTITLE_PADDING_Y,
+    DOCK_MENU_ARROW_FILLET, DOCK_MENU_ARROW_TIP_RADIUS, DOCK_MENU_RADIUS, shell_palette,
 };
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 use torin::prelude::{Alignment, Area, Direction, Gaps, Position, Size};
@@ -497,7 +519,7 @@ impl App for Dock {
         };
 
         let resolved = resolved();
-        let palette = resolved.shell;
+        let palette = shell_palette(&resolved);
         let separator_fill = match resolved.reduce_transparency {
             true => ctdesign::Rgba::TRANSPARENT,
             false => palette.separator,
@@ -1085,6 +1107,7 @@ fn show_label(
         label_spec(&wanted, orientation),
         content,
         PopoverShape::Label,
+        popover_metrics(PopoverShape::Label),
     );
     *shown = Some((wanted, id));
 }
@@ -1145,7 +1168,7 @@ struct DockLabel {
 
 impl App for DockLabel {
     fn render(&self) -> impl IntoElement {
-        let palette = over_glass(popover_palette(&resolved(), SurfaceKind::Toplevel));
+        let palette = over_glass(popover_palette(&resolved()));
         let (name, subtitle) = self.text.read().clone();
         let faint = ctdesign::Rgba {
             a: palette.fg.a * SUBTITLE_SHARE_OF_INK,
@@ -1259,7 +1282,7 @@ impl Component for Picture {
             }
             (Item::Folder(folder), _) if !folder.is_dir() => Image::system(Symbol::QuestionMark)
                 .size(self.size / 2.0)
-                .color(resolved().shell.text)
+                .color(shell_palette(&resolved()).text)
                 .into(),
             (Item::Folder(_), _)
                 if self.settings.read().stack_display_as == StackDisplay::Stack
@@ -1461,7 +1484,7 @@ fn trash_icon(image: &Option<Image>, size: f32) -> Element {
         Some(image) => image.clone().size(size).into(),
         None => Image::system(Symbol::Trash)
             .size(size / 2.0)
-            .color(resolved().shell.text)
+            .color(shell_palette(&resolved()).text)
             .into(),
     }
 }

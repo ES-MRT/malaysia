@@ -291,7 +291,7 @@ impl Component for DesktopPreview {
         let height = width * FRAME.1 as f32 / FRAME.0 as f32;
         let [x, y, w, h] = self.crop;
         let (image_w, image_h) = (width / w, height / h);
-        let shell = bk::theme::resolved().shell;
+        let shell = malaysia_design::shell_palette(&bk::theme::resolved());
         let dock_width = width * DOCK_WIDTH;
         let tile = (dock_width - DOCK_GAP * (DOCK_TILES as f32 + 1.0)) / DOCK_TILES as f32;
         let dock = over(
