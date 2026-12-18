@@ -184,9 +184,7 @@ fn desktop_folder() -> Option<PathBuf> {
 }
 
 fn local_now() -> libc::tm {
-    let mut now = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&libc::time(std::ptr::null_mut()), &mut now) };
-    now
+    malaysia_config::local_time(unsafe { libc::time(std::ptr::null_mut()) })
 }
 
 fn picture_name(now: &libc::tm, full_day: bool) -> String {

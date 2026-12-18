@@ -14,10 +14,10 @@ use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1
     self, LimitlessExpansionV1,
 };
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
-use sctk::compositor::Region;
 use wayland_client::globals::GlobalList;
+use wayland_client::protocol::wl_compositor::{self, WlCompositor};
 use wayland_client::protocol::wl_output::WlOutput;
-use wayland_client::protocol::wl_region::WlRegion;
+use wayland_client::protocol::wl_region::{self, WlRegion};
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
@@ -198,6 +198,7 @@ fn open_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
 struct Opener {
     strip: Strip,
     globals: GlobalList,
+    compositor: WlCompositor,
     layer_shell: ZwlrLayerShellV1,
     seat: WlSeat,
     followed: Followed,
@@ -217,6 +218,9 @@ fn connect(
     let layer_shell: ZwlrLayerShellV1 = globals
         .bind(&qh, 1..=5, Shell)
         .map_err(|_| RunError::MissingGlobal("zwlr_layer_shell_v1"))?;
+    let compositor: WlCompositor = globals
+        .bind(&qh, 1..=5, Shell)
+        .map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
     let seat = rt
         .seat_handle
         .clone()
@@ -238,6 +242,7 @@ fn connect(
     let opener = Opener {
         strip,
         globals,
+        compositor,
         layer_shell,
         seat,
         followed,
@@ -278,10 +283,8 @@ impl Opener {
                 height,
             ))
         });
-        let no_input =
-            Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
-        let input =
-            Region::new(&rt.compositor).map_err(|_| RunError::MissingGlobal("wl_compositor"))?;
+        let no_input = self.compositor.create_region(qh, Shell);
+        let input = self.compositor.create_region(qh, Shell);
         let handle = StripHandle {
             seat: self.seat.clone(),
             arrange: globals.bind(qh, 1..=1, Shell).ok(),
@@ -289,8 +292,8 @@ impl Opener {
             layer: layer.clone(),
             surface: surface.clone(),
             plate,
-            no_input: no_input.wl_region().clone(),
-            input: input.wl_region().clone(),
+            no_input: no_input.clone(),
+            input: input.clone(),
         };
         handle.resize(strip.size);
         let app = AppInstance::new(
@@ -305,8 +308,8 @@ impl Opener {
         let role = LayerRole {
             layer,
             surface: surface.clone(),
-            _no_input: no_input,
-            _input: input,
+            no_input,
+            input,
         };
         let mut window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
         window.output = output.map(Proxy::id);
@@ -319,13 +322,15 @@ impl Opener {
 struct LayerRole {
     layer: ZwlrLayerSurfaceV1,
     surface: WlSurface,
-    _no_input: Region,
-    _input: Region,
+    no_input: WlRegion,
+    input: WlRegion,
 }
 
 impl Drop for LayerRole {
     fn drop(&mut self) {
         self.layer.destroy();
+        self.no_input.destroy();
+        self.input.destroy();
         self.surface.destroy();
     }
 }
@@ -346,6 +351,30 @@ impl Dispatch<LimitlessExpansionV1, Shell> for Runtime {
         _: &mut Self,
         _: &LimitlessExpansionV1,
         _: limitless_expansion_v1::Event,
+        _: &Shell,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<WlCompositor, Shell> for Runtime {
+    fn event(
+        _: &mut Self,
+        _: &WlCompositor,
+        _: wl_compositor::Event,
+        _: &Shell,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<WlRegion, Shell> for Runtime {
+    fn event(
+        _: &mut Self,
+        _: &WlRegion,
+        _: wl_region::Event,
         _: &Shell,
         _: &Connection,
         _: &QueueHandle<Self>,

@@ -24,8 +24,8 @@ nix = { version = "0.31", default-features = false, features = ["inotify", "user
 rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
 simple = { workspace = true, features = ["thumbnailing"] }
-sctk = { package = "smithay-client-toolkit", version = "0.20", default-features = false }
 torin = "=0.5.4"
+
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

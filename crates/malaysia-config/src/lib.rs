@@ -22,7 +22,7 @@ pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
     Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, local_minute,
-    offers, publish_current_desktop, publish_offers, setup, wallpaper_miniature_path,
+    local_time, offers, publish_current_desktop, publish_offers, setup, wallpaper_miniature_path,
 };
 pub use dock::{Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView};
 pub use energy::{Energy, LowPowerMode};

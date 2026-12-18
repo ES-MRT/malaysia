@@ -52,10 +52,15 @@ impl Default for NightShift {
     }
 }
 
-pub fn local_minute() -> (u16, i64) {
+pub fn local_time(seconds: libc::time_t) -> libc::tm {
     let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&seconds, &mut local) };
+    local
+}
+
+pub fn local_minute() -> (u16, i64) {
     let now = unsafe { libc::time(std::ptr::null_mut()) };
-    unsafe { libc::localtime_r(&now, &mut local) };
+    let local = local_time(now);
     let minute = u16::try_from(local.tm_hour * 60 + local.tm_min).unwrap_or_default();
     (minute, now)
 }
