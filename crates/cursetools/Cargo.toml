@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 async-io = "2"
-freya-core = "=0.5.3"
+freya-core = "=0.5.4"
 futures-channel = "0.3"
 futures-util = "0.3"
 malaysia-config.workspace = true

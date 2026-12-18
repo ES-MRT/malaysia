@@ -774,7 +774,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   size (the shell's bar has one height), Dim flashing lights, Auto-play
   animated images (nothing plays them), Vehicle Motion Cues and Zoom. Prefer
   non-blinking cursor keeps the caret of BarrierKit's text editors lit, but a
-  `TextField` still blinks: Freya 0.5.3's `Input` blinks on its own. Display
+  `TextField` still blinks: Freya 0.5.4's `Input` blinks on its own. Display
   contrast has no measured macOS curve; its maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 

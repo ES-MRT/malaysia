@@ -125,7 +125,7 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
 8. **Skia only in clients.** The shell and the own apps (`bk`) may use it. The
    compositor **never** uses Skia or links `freya-*`: it stays on GLES,
    `grade-graphics` and `cosmic-text`. `bk` is built on the Freya core crates
-   `=0.5.3` (`freya-core`, `freya-components` without default features,
+   `=0.5.4` (`freya-core`, `freya-components` without default features,
    `freya-edit`, `freya-animation`, `freya-engine`, `freya-clipboard`, `torin`
    and `ragnarok`), **never** `freya` or `freya-winit`, and uses `ctdesign`.
    Grade Animation is a module of the kit on `freya-animation`, with its own
