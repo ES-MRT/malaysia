@@ -2,13 +2,26 @@ use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use crate::formats::Format;
+use simple::text::Format;
+pub use simple::text::MAX_TEXT;
 
 pub const MAX_FILES: usize = 64;
 pub const MAX_PATH: usize = 4096;
-pub const MAX_TEXT: usize = 1 << 20;
 const MAX_FRAME: usize = MAX_TEXT + 16;
 const HEADER: usize = 5;
+// A batch names each file's format by its place here, which `batch` writes as `format as u8`.
+const FORMATS: [Format; 10] = [
+    Format::Text,
+    Format::Markdown,
+    Format::Html,
+    Format::Rtf,
+    Format::Pdf,
+    Format::Docx,
+    Format::Xlsx,
+    Format::Pptx,
+    Format::OpenDocument,
+    Format::Epub,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Confinement {
@@ -77,7 +90,10 @@ pub fn read_batch(input: &mut impl Read) -> Result<Vec<(Format, PathBuf)>, Fault
             return Err(Fault::Malformed);
         };
         let size = usize::from(u16::from_le_bytes([*low, *high]));
-        let format = Format::from_byte(*format).ok_or(Fault::Malformed)?;
+        let format = FORMATS
+            .get(usize::from(*format))
+            .copied()
+            .ok_or(Fault::Malformed)?;
         if size > MAX_PATH || size > tail.len() || tail[..size].contains(&0) {
             return Err(Fault::Malformed);
         }

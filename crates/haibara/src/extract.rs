@@ -3,9 +3,9 @@ use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 
-use haibara::formats::{self, MAX_FILE};
 use haibara::frame::{self, Reply};
 use haibara::sandbox;
+use simple::text::{self, MAX_FILE};
 
 fn open(path: &std::path::Path) -> Option<File> {
     let file = File::options()
@@ -36,7 +36,7 @@ fn main() {
         if let Some(file) = file {
             let _ = file.take(MAX_FILE).read_to_end(&mut bytes);
         }
-        let text = formats::extract(*format, &bytes);
+        let text = text::extract(*format, &bytes);
         if frame::reply(&mut out, &Reply::Text(index, text)).is_err() {
             std::process::exit(1);
         }

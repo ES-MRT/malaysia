@@ -486,7 +486,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2a0e3e62fab64f60eb4dfb7226463a0075865016#2a0e3e62fab64f60eb4dfb7226463a0075865016"
+source = "git+https://github.com/Experust/barrierkit?rev=fea66e808546ef63c11002256355a509a0cbbbab#fea66e808546ef63c11002256355a509a0cbbbab"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -909,7 +909,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2a0e3e62fab64f60eb4dfb7226463a0075865016#2a0e3e62fab64f60eb4dfb7226463a0075865016"
+source = "git+https://github.com/Experust/barrierkit?rev=fea66e808546ef63c11002256355a509a0cbbbab#fea66e808546ef63c11002256355a509a0cbbbab"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -924,7 +924,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2a0e3e62fab64f60eb4dfb7226463a0075865016#2a0e3e62fab64f60eb4dfb7226463a0075865016"
+source = "git+https://github.com/Experust/barrierkit?rev=fea66e808546ef63c11002256355a509a0cbbbab#fea66e808546ef63c11002256355a509a0cbbbab"
 dependencies = [
  "serde",
  "serde_json",
@@ -1719,11 +1719,9 @@ dependencies = [
  "async-io",
  "crc32fast",
  "ctappearance",
- "flate2",
  "libc",
  "malaysia-config",
  "nix",
- "quick-xml",
  "simple",
  "zbus",
 ]
@@ -2214,7 +2212,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2a0e3e62fab64f60eb4dfb7226463a0075865016#2a0e3e62fab64f60eb4dfb7226463a0075865016"
+source = "git+https://github.com/Experust/barrierkit?rev=fea66e808546ef63c11002256355a509a0cbbbab#fea66e808546ef63c11002256355a509a0cbbbab"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -3835,7 +3833,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/Experust/barrierkit?rev=2a0e3e62fab64f60eb4dfb7226463a0075865016#2a0e3e62fab64f60eb4dfb7226463a0075865016"
+source = "git+https://github.com/Experust/barrierkit?rev=fea66e808546ef63c11002256355a509a0cbbbab#fea66e808546ef63c11002256355a509a0cbbbab"
 dependencies = [
  "aes",
  "crc32fast",
@@ -3846,6 +3844,7 @@ dependencies = [
  "hayro-jpeg2000",
  "libc",
  "md-5",
+ "quick-xml",
  "sha2",
  "thiserror 2.0.21",
 ]

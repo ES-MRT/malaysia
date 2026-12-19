@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use haibara::formats::Format;
 use haibara::frame::{self, Confinement, Replies, Reply};
 use haibara::sandbox;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use simple::text::Format;
 
 use crate::system;
 
