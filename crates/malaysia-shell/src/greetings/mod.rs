@@ -273,6 +273,10 @@ impl Glassed {
     }
 }
 
+fn glass_tint(amount: f32) -> f32 {
+    (amount * 100.0).round() / 100.0
+}
+
 fn photo_pixels() -> Option<(Vec<u8>, (u32, u32))> {
     use freya_engine::prelude::{FontMgr, ImageInfo, raster_n32_premul, svg};
     let scale = GREETINGS_GLASS_PHOTO_SCALE;
@@ -583,7 +587,7 @@ impl App for Greetings {
                 Step::Welcome => GREETINGS_WELCOME_LINE_WIDTH,
                 Step::Glass => {
                     let radius = (GREETINGS_GLASS_BAR / 2.0).round() as u32;
-                    strip.tinted_glass(*tint.read(), radius, &shown(&CAPSULES));
+                    strip.tinted_glass(glass_tint(*tint.read()), radius, &shown(&CAPSULES));
                     return;
                 }
                 _ => 0.0,
@@ -1380,6 +1384,7 @@ impl Component for GlassStep {
                     .child(
                         Slider::new(tr!("greetings-glass"), amount)
                             .range(0.0..=1.0)
+                            .continuous(false)
                             .style(|style| SliderStyle {
                                 width: GREETINGS_GLASS_SLIDER_WIDTH,
                                 ..style
