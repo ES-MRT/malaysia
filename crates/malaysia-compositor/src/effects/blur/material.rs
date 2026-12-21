@@ -372,6 +372,25 @@ const HUD_WINDOW: [Material; 2] = measured(
     ],
 );
 
+const FULL_SCREEN_UI: [Material; 2] = measured(
+    malaysia_design::FULL_SCREEN_UI_BLUR,
+    [1.0, 1.0],
+    [
+        malaysia_design::FULL_SCREEN_UI_VEIL_LIGHT,
+        malaysia_design::FULL_SCREEN_UI_VEIL_DARK,
+    ],
+    [1.0, 1.0],
+    [0.0, 0.0],
+    [
+        malaysia_design::FULL_SCREEN_UI_REDUCED_LIGHT,
+        malaysia_design::FULL_SCREEN_UI_REDUCED_DARK,
+    ],
+    [
+        malaysia_design::FULL_SCREEN_UI_REDUCED_LIGHT,
+        malaysia_design::FULL_SCREEN_UI_REDUCED_DARK,
+    ],
+);
+
 const TOOL_TIP: [Material; 2] = measured(
     ctdesign::MATERIAL_TOOL_TIP_BLUR,
     [
@@ -596,6 +615,7 @@ pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
         Kind::Material(Wire::ToolTip) => TOOL_TIP,
         Kind::Material(Wire::Inspector) => INSPECTOR,
         Kind::Material(Wire::Alert) => ALERT,
+        Kind::Material(Wire::FullScreenUi) => FULL_SCREEN_UI,
         Kind::Material(_) => SIDEBAR,
         Kind::Glass(_) => GLASS,
     })[usize::from(dark)];

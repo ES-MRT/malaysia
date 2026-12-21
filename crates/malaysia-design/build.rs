@@ -92,6 +92,11 @@ SWIPE_FLING_VELOCITY f64 swipe.fling-velocity
 SWIPE_DECELERATION f64 swipe.deceleration
 SPLIT_DIVIDER_WIDTH i32 full-screen-split.divider-width
 SPLIT_HANDLE_WIDTH i32 full-screen-split.handle-width
+FULL_SCREEN_UI_BLUR f32 full-screen-ui.blur
+FULL_SCREEN_UI_VEIL_LIGHT Rgba full-screen-ui.veil-light
+FULL_SCREEN_UI_VEIL_DARK Rgba full-screen-ui.veil-dark
+FULL_SCREEN_UI_REDUCED_LIGHT Rgba full-screen-ui.reduced-light
+FULL_SCREEN_UI_REDUCED_DARK Rgba full-screen-ui.reduced-dark
 SPLIT_HANDLE_HEIGHT i32 full-screen-split.handle-height
 SPLIT_MIN_TILE i32 full-screen-split.min-tile
 SPLIT_HANDLE_ACTIVE Rgba full-screen-split.handle-active

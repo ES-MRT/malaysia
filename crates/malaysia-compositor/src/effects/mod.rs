@@ -1596,6 +1596,7 @@ impl Effects {
         if effect.kind.is_none() && strip_edge.is_none() {
             return;
         }
+        let opacity = cut.opacity * effect.opacity.unwrap_or(1.0);
         let tinting = match cut.wallpaper {
             Some(wallpaper) => self
                 .appearance
@@ -1817,21 +1818,14 @@ impl Effects {
                     material,
                     faded,
                     false,
-                    cut.opacity * veiled,
+                    opacity * veiled,
                 ));
             }
             if veiled >= 1.0 {
                 continue;
             }
             let Some(((style, program), programs)) = glass else {
-                frame.extend(material_element(
-                    rect,
-                    radius,
-                    material,
-                    id,
-                    blurs,
-                    cut.opacity,
-                ));
+                frame.extend(material_element(rect, radius, material, id, blurs, opacity));
                 continue;
             };
             let shape = self.shape(
@@ -1850,7 +1844,7 @@ impl Effects {
                     main,
                     shorter,
                     effect.place,
-                    self.glass_tint,
+                    effect.tint.unwrap_or(self.glass_tint),
                 );
                 if let Some(tinting) = tinting.filter(|_| self.transparency_reduced) {
                     let [r, g, b, a] = look[blur::glass::FILL];
