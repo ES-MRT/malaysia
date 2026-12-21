@@ -74,7 +74,7 @@ use crate::layer::{self, Strip};
 use crate::localize::tr;
 use crate::lock::{wallpaper, wallpaper_picture};
 
-const HELLOS: [(&str, &str); 10] = [
+const HELLOS: [(&str, &str); 15] = [
     ("hello", "en"),
     ("hola", "es"),
     ("bonjour", "fr"),
@@ -85,6 +85,11 @@ const HELLOS: [(&str, &str); 10] = [
     ("привет", "ru"),
     ("γεια σου", "el"),
     ("merhaba", "tr"),
+    ("こんにちは", "ja"),
+    ("안녕하세요", "ko"),
+    ("你好", "zh"),
+    ("مرحبا", "ar"),
+    ("नमस्ते", "hi"),
 ];
 const LANGUAGES: [(&str, &str); 2] = [("es", "Español"), ("en", "English")];
 const PREVIEW: &str = "--preview";
