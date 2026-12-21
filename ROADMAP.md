@@ -35,14 +35,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    3. Glass containers that merge, about 9 points apart, once BarrierKit
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
-3. `bk` components: the screen capture portal.
-4. On the real second monitor: the menu bar on every display, Expansion on
+3. Settings › Desktop & Dock, Mission Control: Switch to a Space with open
+   windows for the application, Automatically rearrange Spaces based on most
+   recent use, dragging a window to the top of the screen to open Expansion,
+   then Group windows by application. Displays have separate Spaces waits for
+   Desktops of their own per display.
+4. `bk` components: the screen capture portal.
+5. On the real second monitor: the menu bar on every display, Expansion on
    every display, the Dock and menu bar sliding in, the active display and
    the Dock's frame rate after a move, seen so far only nested.
-5. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
+6. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
-6. The rest of window management, the shell and the apps.
-7. Preferences: `malaysia-prefsd` (renamed from `malaysia-prefs` with the
+7. The rest of window management, the shell and the apps.
+8. Preferences: `malaysia-prefsd` (renamed from `malaysia-prefs` with the
    naming rule in README.md; the Dock's old `malaysia-expansion` item becomes
    `org.malaysia.Expansion` once) is the one writer and every Malaysia
    process goes through BarrierKit's client, one key at a time; a Settings

@@ -6,6 +6,7 @@ mod bluetooth;
 mod collection;
 mod controls;
 mod crop;
+mod desktop_dock;
 mod displays;
 mod energy;
 mod menu_bar;
@@ -86,6 +87,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(accessibility::pane())
         .pane(appearance::pane())
         .pane(menu_bar::pane(battery))
+        .pane(desktop_dock::pane())
         .pane(wallpaper::pane())
         .pane(displays::pane());
     let attention = PaneGroup::new(None).pane(notifications::pane());

@@ -77,7 +77,7 @@ pub enum Orientation {
     Right,
 }
 
-const ICON_SIZES: std::ops::RangeInclusive<f32> = 16.0..=128.0;
+pub const DOCK_ICON_SIZES: std::ops::RangeInclusive<f32> = 16.0..=128.0;
 const EXPANSION_ID: &str = "org.malaysia.Expansion";
 const OLD_EXPANSION_ID: &str = "malaysia-expansion";
 
@@ -122,7 +122,7 @@ impl Default for Dock {
 }
 
 fn icon_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(*ICON_SIZES.start(), *ICON_SIZES.end()))
+    Ok(f32::deserialize(deserializer)?.clamp(*DOCK_ICON_SIZES.start(), *DOCK_ICON_SIZES.end()))
 }
 
 fn seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {

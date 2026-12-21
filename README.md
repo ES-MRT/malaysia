@@ -545,6 +545,11 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   fastest first.
 - **Menu Bar:** Add Controls…, Clock Options… (day of the week, date, 24-hour
   time, AM/PM) and a row per status item with Show When Active or Always Show.
+- **Desktop & Dock:** the Dock's Size and Magnification sliders, Position on
+  screen, Minimize windows using (Genie or Scale), Minimize windows into
+  application icon, Automatically hide and show the Dock, Animate opening
+  applications, Show indicators for open applications and Show suggested and
+  recent apps in Dock, all in `dock.domain`.
 - **Notifications:** Show previews, and per app Allow notifications, the
   Desktop, Notification Center and Lock Screen places, the Temporary or
   Persistent style, badges, sound and previews.
