@@ -1,0 +1,759 @@
+use bk::prelude::*;
+use malaysia_design::{
+    GREETINGS_HELLO_CORE, GREETINGS_HELLO_RIM, GREETINGS_HELLO_SHADOW, GREETINGS_HELLO_SHADOW_DROP,
+    GREETINGS_HELLO_SHINE, GREETINGS_HELLO_SHINE_WIDTH,
+};
+use torin::prelude::Position;
+
+type Point = (f32, f32);
+
+struct Glyph {
+    advance: f32,
+    initial: usize,
+    stroke: &'static [Point],
+    marks: &'static [&'static [Point]],
+}
+
+const SLANT: f32 = 0.18;
+const SPACE: f32 = 0.55;
+const TRACK: f32 = 0.22;
+const ASCENT: f32 = 2.1;
+const DESCENT: f32 = 1.0;
+const ACUTE: [Point; 2] = [(0.45, 1.25), (0.7, 1.6)];
+
+const A: Glyph = Glyph {
+    advance: 1.15,
+    initial: 2,
+    stroke: &[
+        (0.0, 0.12),
+        (0.45, 0.5),
+        (0.86, 0.86),
+        (0.55, 1.0),
+        (0.2, 0.82),
+        (0.1, 0.38),
+        (0.32, 0.02),
+        (0.66, 0.22),
+        (0.86, 0.78),
+        (0.88, 1.0),
+        (0.84, 0.45),
+        (0.86, 0.08),
+        (1.0, 0.0),
+        (1.15, 0.1),
+    ],
+    marks: &[],
+};
+const B: Glyph = Glyph {
+    advance: 1.0,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.35, 0.9),
+        (0.55, 1.65),
+        (0.45, 2.0),
+        (0.25, 1.7),
+        (0.22, 0.9),
+        (0.22, 0.25),
+        (0.35, 0.0),
+        (0.68, 0.12),
+        (0.8, 0.55),
+        (0.6, 0.95),
+        (0.35, 0.75),
+        (0.6, 0.72),
+        (0.85, 0.8),
+        (1.0, 0.82),
+    ],
+    marks: &[],
+};
+const C: Glyph = Glyph {
+    advance: 0.92,
+    initial: 2,
+    stroke: &[
+        (0.0, 0.12),
+        (0.42, 0.55),
+        (0.7, 0.92),
+        (0.8, 0.94),
+        (0.76, 0.84),
+        (0.64, 0.9),
+        (0.42, 1.0),
+        (0.16, 0.82),
+        (0.08, 0.4),
+        (0.3, 0.02),
+        (0.66, 0.08),
+        (0.92, 0.25),
+    ],
+    marks: &[],
+};
+const D: Glyph = Glyph {
+    advance: 1.15,
+    initial: 2,
+    stroke: &[
+        (0.0, 0.12),
+        (0.45, 0.5),
+        (0.86, 0.86),
+        (0.55, 1.0),
+        (0.2, 0.82),
+        (0.1, 0.38),
+        (0.32, 0.02),
+        (0.66, 0.22),
+        (0.82, 0.9),
+        (0.9, 1.6),
+        (0.92, 2.0),
+        (0.9, 1.5),
+        (0.84, 0.45),
+        (0.86, 0.08),
+        (1.0, 0.0),
+        (1.15, 0.1),
+    ],
+    marks: &[],
+};
+const E: Glyph = Glyph {
+    advance: 0.9,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.35, 0.4),
+        (0.62, 0.72),
+        (0.5, 0.98),
+        (0.22, 0.82),
+        (0.13, 0.38),
+        (0.35, 0.02),
+        (0.68, 0.1),
+        (0.9, 0.25),
+    ],
+    marks: &[],
+};
+const H: Glyph = Glyph {
+    advance: 1.2,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.3, 0.8),
+        (0.55, 1.6),
+        (0.48, 2.0),
+        (0.28, 1.75),
+        (0.26, 1.0),
+        (0.24, 0.0),
+        (0.3, 0.55),
+        (0.55, 0.95),
+        (0.82, 0.82),
+        (0.84, 0.35),
+        (0.88, 0.05),
+        (1.05, 0.0),
+        (1.2, 0.12),
+    ],
+    marks: &[],
+};
+const I: Glyph = Glyph {
+    advance: 0.62,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.12),
+        (0.2, 0.6),
+        (0.3, 1.0),
+        (0.27, 0.45),
+        (0.32, 0.05),
+        (0.48, 0.0),
+        (0.62, 0.12),
+    ],
+    marks: &[&[(0.33, 1.42), (0.35, 1.48)]],
+};
+const J: Glyph = Glyph {
+    advance: 0.75,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.12),
+        (0.22, 0.6),
+        (0.34, 1.0),
+        (0.33, 0.2),
+        (0.3, -0.55),
+        (0.15, -0.85),
+        (0.05, -0.65),
+        (0.25, -0.25),
+        (0.55, 0.0),
+        (0.75, 0.15),
+    ],
+    marks: &[&[(0.37, 1.42), (0.39, 1.48)]],
+};
+const L: Glyph = Glyph {
+    advance: 0.7,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.3, 0.8),
+        (0.5, 1.6),
+        (0.42, 2.0),
+        (0.24, 1.7),
+        (0.24, 0.5),
+        (0.32, 0.05),
+        (0.5, 0.0),
+        (0.7, 0.12),
+    ],
+    marks: &[],
+};
+const M: Glyph = Glyph {
+    advance: 1.6,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.2, 0.95),
+        (0.22, 0.0),
+        (0.28, 0.6),
+        (0.5, 0.98),
+        (0.68, 0.75),
+        (0.68, 0.0),
+        (0.74, 0.6),
+        (0.98, 0.98),
+        (1.18, 0.8),
+        (1.18, 0.3),
+        (1.24, 0.03),
+        (1.42, 0.0),
+        (1.6, 0.12),
+    ],
+    marks: &[],
+};
+const N: Glyph = Glyph {
+    advance: 1.15,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.2, 0.95),
+        (0.22, 0.0),
+        (0.28, 0.6),
+        (0.52, 0.98),
+        (0.72, 0.8),
+        (0.72, 0.3),
+        (0.78, 0.03),
+        (0.96, 0.0),
+        (1.15, 0.12),
+    ],
+    marks: &[],
+};
+const O: Glyph = Glyph {
+    advance: 1.05,
+    initial: 3,
+    stroke: &[
+        (0.0, 0.12),
+        (0.38, 0.22),
+        (0.66, 0.5),
+        (0.72, 0.85),
+        (0.5, 1.0),
+        (0.2, 0.88),
+        (0.1, 0.45),
+        (0.3, 0.02),
+        (0.62, 0.12),
+        (0.74, 0.55),
+        (0.66, 0.92),
+        (0.8, 0.88),
+        (1.05, 0.88),
+    ],
+    marks: &[],
+};
+const R: Glyph = Glyph {
+    advance: 0.95,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.18, 0.7),
+        (0.28, 1.0),
+        (0.33, 0.8),
+        (0.5, 0.9),
+        (0.6, 0.85),
+        (0.56, 0.45),
+        (0.58, 0.05),
+        (0.75, 0.0),
+        (0.95, 0.12),
+    ],
+    marks: &[],
+};
+const S: Glyph = Glyph {
+    advance: 0.85,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.25, 0.55),
+        (0.42, 1.0),
+        (0.62, 0.55),
+        (0.62, 0.18),
+        (0.4, 0.0),
+        (0.15, 0.1),
+        (0.3, 0.05),
+        (0.55, 0.0),
+        (0.85, 0.12),
+    ],
+    marks: &[],
+};
+const T: Glyph = Glyph {
+    advance: 0.75,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.25, 0.7),
+        (0.38, 1.45),
+        (0.32, 0.9),
+        (0.28, 0.25),
+        (0.38, 0.0),
+        (0.55, 0.0),
+        (0.75, 0.12),
+    ],
+    marks: &[&[(0.05, 0.98), (0.68, 1.0)]],
+};
+const U: Glyph = Glyph {
+    advance: 1.15,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.2, 0.95),
+        (0.18, 0.35),
+        (0.3, 0.02),
+        (0.55, 0.1),
+        (0.72, 0.55),
+        (0.74, 0.98),
+        (0.72, 0.4),
+        (0.78, 0.05),
+        (0.96, 0.0),
+        (1.15, 0.12),
+    ],
+    marks: &[],
+};
+const V: Glyph = Glyph {
+    advance: 0.95,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.18, 0.95),
+        (0.28, 0.45),
+        (0.45, 0.02),
+        (0.62, 0.4),
+        (0.7, 0.95),
+        (0.62, 0.84),
+        (0.8, 0.86),
+        (0.95, 0.88),
+    ],
+    marks: &[],
+};
+const W: Glyph = Glyph {
+    advance: 1.35,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.18, 0.95),
+        (0.25, 0.4),
+        (0.38, 0.02),
+        (0.55, 0.45),
+        (0.62, 0.8),
+        (0.68, 0.45),
+        (0.82, 0.02),
+        (0.98, 0.45),
+        (1.05, 0.95),
+        (0.98, 0.84),
+        (1.18, 0.86),
+        (1.35, 0.88),
+    ],
+    marks: &[],
+};
+const Y: Glyph = Glyph {
+    advance: 1.0,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.18, 0.95),
+        (0.2, 0.35),
+        (0.32, 0.02),
+        (0.55, 0.12),
+        (0.72, 0.6),
+        (0.74, 0.98),
+        (0.72, 0.2),
+        (0.68, -0.5),
+        (0.5, -0.85),
+        (0.32, -0.6),
+        (0.55, -0.1),
+        (0.8, 0.05),
+        (1.0, 0.15),
+    ],
+    marks: &[],
+};
+const CAPITAL_M: Glyph = Glyph {
+    advance: 2.1,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.05),
+        (0.25, 0.6),
+        (0.45, 1.6),
+        (0.6, 2.0),
+        (0.65, 1.4),
+        (0.6, 0.0),
+        (0.75, 1.2),
+        (0.95, 1.9),
+        (1.15, 1.7),
+        (1.12, 0.0),
+        (1.28, 1.2),
+        (1.5, 1.9),
+        (1.68, 1.6),
+        (1.66, 0.3),
+        (1.75, 0.03),
+        (1.92, 0.0),
+        (2.1, 0.12),
+    ],
+    marks: &[],
+};
+const CYRILLIC_ER: Glyph = Glyph {
+    advance: 1.1,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.15, 0.55),
+        (0.22, 0.98),
+        (0.24, 0.3),
+        (0.22, -0.9),
+        (0.24, -0.2),
+        (0.3, 0.6),
+        (0.58, 0.98),
+        (0.82, 0.68),
+        (0.68, 0.12),
+        (0.35, 0.05),
+        (0.6, 0.0),
+        (0.85, 0.05),
+        (1.1, 0.15),
+    ],
+    marks: &[],
+};
+const CYRILLIC_VE: Glyph = Glyph {
+    advance: 1.0,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.1),
+        (0.3, 0.6),
+        (0.6, 1.5),
+        (0.62, 1.9),
+        (0.42, 1.8),
+        (0.28, 1.1),
+        (0.22, 0.3),
+        (0.35, 0.0),
+        (0.68, 0.12),
+        (0.8, 0.55),
+        (0.6, 0.95),
+        (0.35, 0.75),
+        (0.6, 0.72),
+        (0.85, 0.8),
+        (1.0, 0.82),
+    ],
+    marks: &[],
+};
+const GAMMA: Glyph = Glyph {
+    advance: 1.0,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.6),
+        (0.15, 0.95),
+        (0.3, 0.7),
+        (0.45, 0.1),
+        (0.42, -0.55),
+        (0.32, -0.85),
+        (0.25, -0.55),
+        (0.45, -0.05),
+        (0.6, 0.5),
+        (0.75, 0.98),
+        (0.85, 0.6),
+        (1.0, 0.4),
+    ],
+    marks: &[],
+};
+const EPSILON: Glyph = Glyph {
+    advance: 0.85,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.15),
+        (0.55, 0.95),
+        (0.3, 1.0),
+        (0.15, 0.8),
+        (0.32, 0.55),
+        (0.5, 0.52),
+        (0.25, 0.5),
+        (0.1, 0.25),
+        (0.3, 0.0),
+        (0.6, 0.05),
+        (0.85, 0.2),
+    ],
+    marks: &[],
+};
+const IOTA: Glyph = Glyph {
+    advance: 0.6,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.12),
+        (0.2, 0.6),
+        (0.28, 1.0),
+        (0.26, 0.45),
+        (0.32, 0.05),
+        (0.45, 0.0),
+        (0.6, 0.12),
+    ],
+    marks: &[],
+};
+const SIGMA: Glyph = Glyph {
+    advance: 1.1,
+    initial: 3,
+    stroke: &[
+        (0.0, 0.12),
+        (0.38, 0.22),
+        (0.66, 0.5),
+        (0.72, 0.85),
+        (0.5, 1.0),
+        (0.2, 0.88),
+        (0.1, 0.45),
+        (0.3, 0.02),
+        (0.62, 0.12),
+        (0.74, 0.55),
+        (0.7, 0.95),
+        (0.9, 0.98),
+        (1.1, 1.0),
+    ],
+    marks: &[],
+};
+const UPSILON: Glyph = Glyph {
+    advance: 1.1,
+    initial: 0,
+    stroke: &[
+        (0.0, 0.6),
+        (0.12, 0.95),
+        (0.2, 0.7),
+        (0.18, 0.3),
+        (0.38, 0.0),
+        (0.68, 0.15),
+        (0.85, 0.6),
+        (0.82, 0.98),
+        (0.95, 0.7),
+        (1.1, 0.6),
+    ],
+    marks: &[],
+};
+
+fn glyph(letter: char) -> Option<&'static Glyph> {
+    Some(match letter {
+        'a' => &A,
+        'b' => &B,
+        'c' => &C,
+        'd' => &D,
+        'e' => &E,
+        'h' => &H,
+        'i' => &I,
+        'j' => &J,
+        'l' => &L,
+        'm' => &M,
+        'n' => &N,
+        'o' => &O,
+        'r' => &R,
+        's' => &S,
+        't' => &T,
+        'u' => &U,
+        'v' => &V,
+        'w' => &W,
+        'y' => &Y,
+        'M' => &CAPITAL_M,
+        'п' => &N,
+        'р' => &CYRILLIC_ER,
+        'и' => &U,
+        'в' => &CYRILLIC_VE,
+        'е' => &E,
+        'т' => &M,
+        'γ' => &GAMMA,
+        'ε' => &EPSILON,
+        'ι' => &IOTA,
+        'α' => &A,
+        'σ' => &SIGMA,
+        'ο' => &O,
+        'υ' => &UPSILON,
+        'á' => &A,
+        _ => return None,
+    })
+}
+
+fn strokes(text: &str) -> (Vec<Vec<Point>>, f32) {
+    let mut strokes = Vec::new();
+    let mut pen = 0.0;
+    let mut width: f32 = 0.0;
+    for word in text.split(' ') {
+        let mut stroke: Vec<Point> = Vec::new();
+        let mut marks: Vec<Vec<Point>> = Vec::new();
+        for letter in word.chars() {
+            let Some(glyph) = glyph(letter) else {
+                continue;
+            };
+            let points = match stroke.is_empty() {
+                true => &glyph.stroke[glyph.initial..],
+                false => &glyph.stroke[1..],
+            };
+            let at = |&(x, y): &Point| (pen + x, y);
+            stroke.extend(points.iter().map(at));
+            marks.extend(glyph.marks.iter().map(|mark| mark.iter().map(at).collect()));
+            if letter == 'á' {
+                marks.push(ACUTE.iter().map(at).collect());
+            }
+            width = pen + glyph.advance;
+            pen += glyph.advance + TRACK;
+        }
+        if !stroke.is_empty() {
+            strokes.push(stroke);
+        }
+        strokes.extend(marks);
+        pen += SPACE;
+    }
+    (strokes, width)
+}
+
+fn curves(points: &[Point]) -> impl Iterator<Item = (Point, Point, Point)> + '_ {
+    let last = points.len() - 1;
+    (0..last).map(move |index| {
+        let (before, from) = (points[index.saturating_sub(1)], points[index]);
+        let (to, after) = (points[index + 1], points[(index + 2).min(last)]);
+        let first = (
+            from.0 + (to.0 - before.0) / 6.0,
+            from.1 + (to.1 - before.1) / 6.0,
+        );
+        let second = (
+            to.0 - (after.0 - from.0) / 6.0,
+            to.1 - (after.1 - from.1) / 6.0,
+        );
+        (first, second, to)
+    })
+}
+
+pub(super) fn height(x_height: f32, line_width: f32) -> f32 {
+    (ASCENT + DESCENT) * x_height + 2.0 * line_width
+}
+
+#[derive(Clone)]
+struct Writing {
+    path: Path,
+    width: f32,
+    height: f32,
+}
+
+fn writing(text: &str, x_height: f32, inset: f32) -> Writing {
+    let (strokes, width) = strokes(text);
+    let at = |(x, y): Point| {
+        (
+            inset + (x + SLANT * (y + DESCENT)) * x_height,
+            inset + (ASCENT - y) * x_height,
+        )
+    };
+    let path =
+        strokes
+            .iter()
+            .filter(|stroke| stroke.len() > 1)
+            .fold(Path::new(), |path, stroke| {
+                curves(stroke).fold(path.move_to(at(stroke[0])), |path, (first, second, to)| {
+                    path.add_curve(at(to), at(first), at(second))
+                })
+            });
+    Writing {
+        path,
+        width: (width + SLANT * (ASCENT + DESCENT)) * x_height + 2.0 * inset,
+        height: height(x_height, inset),
+    }
+}
+
+#[derive(PartialEq)]
+pub(super) struct Handwriting {
+    pub(super) text: &'static str,
+    pub(super) x_height: f32,
+    pub(super) line_width: f32,
+    pub(super) from: f32,
+    pub(super) to: f32,
+}
+
+impl Component for Handwriting {
+    fn render(&self) -> impl IntoElement {
+        let (text, x_height, line_width) = (self.text, self.x_height, self.line_width);
+        let writing = use_hook(move || writing(text, x_height, line_width));
+        let (from, to) = (self.from, self.to);
+        let shine = line_width * GREETINGS_HELLO_SHINE_WIDTH;
+        let layer = |style: Rgba, width: f32, (left, top): Point| {
+            writing
+                .path
+                .clone()
+                .stroke_style(
+                    ShapeStyle::Color(style),
+                    StrokeStyle {
+                        line_width: width,
+                        line_cap: LineCap::Round,
+                        line_join: LineJoin::Round,
+                    },
+                )
+                .trim(from, to)
+                .width(Size::px(writing.width))
+                .height(Size::px(writing.height))
+                .position(Position::new_absolute().left(left).top(top))
+        };
+        rect()
+            .width(Size::px(writing.width))
+            .height(Size::px(writing.height))
+            .child(layer(
+                GREETINGS_HELLO_SHADOW,
+                line_width,
+                (0.0, line_width * GREETINGS_HELLO_SHADOW_DROP),
+            ))
+            .child(layer(GREETINGS_HELLO_RIM, line_width, (0.0, 0.0)))
+            .child(layer(
+                GREETINGS_HELLO_CORE,
+                line_width - 2.0 * shine,
+                (0.0, 0.0),
+            ))
+            .child(layer(
+                GREETINGS_HELLO_SHINE,
+                shine,
+                (-shine / 2.0, -line_width / 2.0 + shine),
+            ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_is_one_joined_stroke_and_its_dots_and_bars_follow_it() {
+        let (strokes, width) = strokes("hit");
+        assert_eq!(strokes.len(), 3);
+        assert_eq!(strokes[0][0], H.stroke[0]);
+        assert_eq!(
+            strokes[0].len(),
+            H.stroke.len() + I.stroke.len() - 1 + T.stroke.len() - 1
+        );
+        assert!((width - (H.advance + TRACK + I.advance + TRACK + T.advance)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_word_that_starts_with_a_bowl_starts_at_the_top_of_it() {
+        assert_eq!(strokes("o").0[0][0], O.stroke[O.initial]);
+        assert_eq!(
+            strokes("ho").0[0].len(),
+            H.stroke.len() + O.stroke.len() - 1
+        );
+    }
+
+    #[test]
+    fn the_curve_passes_through_every_point_of_the_stroke() {
+        let points = [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0), (3.0, 1.0)];
+        let ends: Vec<Point> = curves(&points).map(|(_, _, to)| to).collect();
+        assert_eq!(ends, points[1..]);
+    }
+
+    #[test]
+    fn every_greeting_is_drawn_with_glyphs_of_its_own() {
+        let welcome = ["te damos", "la bienvenida", "welcome", "to Malaysia"];
+        for word in super::super::HELLOS.iter().chain(&welcome) {
+            assert!(
+                word.chars()
+                    .all(|letter| letter == ' ' || glyph(letter).is_some()),
+                "{word}"
+            );
+        }
+    }
+}

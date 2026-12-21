@@ -587,8 +587,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Shell
 
-- Greetings: the Hello is drawn in the system font with a left-to-right
-  reveal, not handwritten; the steps after Language keep a menu bar or Dock
+- Greetings: the Hello and Welcome are written in Malaysia's own cursive with
+  drawn glass (rim, core, shine and shadow strokes), not the compositor's Liquid
+  Glass, which only shapes rounded frames; the steps after Language keep a menu bar or Dock
   already running in the old language until they restart; the time zone step
   has no map and no city menu, and its automatic switch is only kept; the
   Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;

@@ -422,7 +422,8 @@ at every login; it shows only while
 writes that empty file when the user presses Get Started. It covers one
 display above the menu bar and the Dock:
 
-1. Hello, written word by word in several languages over the wallpaper;
+1. Hello, handwritten in glass in several languages over the wallpaper, one
+   joined stroke per word, as macOS writes it;
    Continue or Return goes on.
 2. Language: Español or English in a bordered list, kept as `language` in
    `language.domain`; the arrow at the bottom right (or Return) goes on, as on

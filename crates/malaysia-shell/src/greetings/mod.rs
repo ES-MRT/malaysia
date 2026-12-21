@@ -32,8 +32,10 @@ use malaysia_design::{
     GREETINGS_GLASS_GROUPS, GREETINGS_GLASS_ICON, GREETINGS_GLASS_INSET,
     GREETINGS_GLASS_PHOTO_HEIGHT, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
     GREETINGS_GLASS_SLIDER_GAP, GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TINTED,
-    GREETINGS_GLASS_TRACK, GREETINGS_GLASS_TRACK_OPACITY, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE,
-    GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH,
+    GREETINGS_GLASS_TRACK, GREETINGS_GLASS_TRACK_OPACITY, GREETINGS_HEIGHT,
+    GREETINGS_HELLO_CHANGE_MS, GREETINGS_HELLO_LINE_WIDTH, GREETINGS_HELLO_LOWER,
+    GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS, GREETINGS_HELLO_X_HEIGHT,
+    GREETINGS_HELLO_ZOOM, GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH,
     GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR,
     GREETINGS_START_BOTTOM, GREETINGS_START_HEIGHT, GREETINGS_START_WIDTH, GREETINGS_SYMBOL,
     GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT,
@@ -50,7 +52,9 @@ use malaysia_design::{
     GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP,
     GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS,
     GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT,
-    GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
+    GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR,
+    GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH, GREETINGS_WELCOME_X_HEIGHT,
+    GREETINGS_WIDTH,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -60,7 +64,10 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
+mod handwriting;
 mod time_zone;
+
+use handwriting::Handwriting;
 
 use crate::layer::{self, Strip};
 use crate::localize::tr;
@@ -430,24 +437,40 @@ impl App for Greetings {
 }
 
 fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
-    let word = use_state(|| 0usize);
+    let count = use_state(|| 0usize);
     use_hook(move || {
         Timers::get().every(Duration::from_millis(GREETINGS_HELLO_WORD_MS), move || {
-            let mut word = word;
-            let next = (*word.peek() + 1) % HELLOS.len();
-            word.set(next);
+            let mut count = count;
+            let next = *count.peek() + 1;
+            count.set(next);
         });
     });
-    let index = *word.read();
+    let count = *count.read();
+    let first = count == 0;
     VStack::new()
         .width(Size::fill())
         .height(Size::fill())
         .cross_align(Alignment::Center)
         .child(Spacer::new())
-        .child(rect().key(index).child(Written {
-            word: HELLOS[index],
-            delay_ms: 0,
-        }))
+        .child(
+            rect()
+                .key(count)
+                .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
+                .child(Written {
+                    text: HELLOS[count % HELLOS.len()],
+                    previous: count
+                        .checked_sub(1)
+                        .map(|before| HELLOS[before % HELLOS.len()]),
+                    x_height: GREETINGS_HELLO_X_HEIGHT,
+                    line_width: GREETINGS_HELLO_LINE_WIDTH,
+                    delay_ms: 0,
+                    duration_ms: match first {
+                        true => GREETINGS_HELLO_WRITE_MS,
+                        false => GREETINGS_HELLO_CHANGE_MS,
+                    },
+                    zoom: first,
+                }),
+        )
         .child(Spacer::new())
         .child(
             Button::new(tr!("greetings-continue"))
@@ -462,19 +485,30 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
 }
 
 fn welcome(advance: impl Fn() + 'static) -> impl IntoElement {
+    let line = |text, delay_ms| Written {
+        text,
+        previous: None,
+        x_height: GREETINGS_WELCOME_X_HEIGHT,
+        line_width: GREETINGS_WELCOME_LINE_WIDTH,
+        delay_ms,
+        duration_ms: GREETINGS_HELLO_WRITE_MS,
+        zoom: false,
+    };
     VStack::new()
         .width(Size::fill())
         .height(Size::fill())
         .cross_align(Alignment::Center)
         .child(Spacer::new())
-        .child(Written {
-            word: tr!("greetings-welcome-first"),
-            delay_ms: 0,
-        })
-        .child(Written {
-            word: tr!("greetings-welcome-second"),
-            delay_ms: GREETINGS_HELLO_WRITE_MS,
-        })
+        .child(
+            VStack::new()
+                .width(Size::fill())
+                .spacing(GREETINGS_WELCOME_LINE_GAP)
+                .child(line(tr!("greetings-welcome-first"), 0))
+                .child(line(
+                    tr!("greetings-welcome-second"),
+                    GREETINGS_HELLO_WRITE_MS,
+                )),
+        )
         .child(Spacer::new())
         .child(
             Button::new(tr!("greetings-start"))
@@ -491,8 +525,17 @@ fn welcome(advance: impl Fn() + 'static) -> impl IntoElement {
 
 #[derive(PartialEq)]
 struct Written {
-    word: &'static str,
+    text: &'static str,
+    previous: Option<&'static str>,
+    x_height: f32,
+    line_width: f32,
     delay_ms: u64,
+    duration_ms: u64,
+    zoom: bool,
+}
+
+fn slowing(time: f32) -> f32 {
+    1.0 - (1.0 - time).powi(3)
 }
 
 impl Component for Written {
@@ -505,28 +548,46 @@ impl Component for Written {
                 started.set(true)
             });
         });
-        let width = use_state(|| 0.0f32);
-        let revealed = bk::animation::use_animated(
-            f32::from(u8::from(*started.read())),
-            Animation::Ease {
-                duration_ms: GREETINGS_HELLO_WRITE_MS,
+        let started = *started.read();
+        let progress = bk::animation::use_animated_opacity(
+            f32::from(u8::from(started)),
+            Animation::Custom {
+                duration_ms: self.duration_ms,
+                curve: slowing,
             },
         );
+        let zoom = bk::animation::use_animated_opacity(
+            match self.zoom && !started {
+                true => GREETINGS_HELLO_ZOOM,
+                false => 1.0,
+            },
+            Animation::Ease {
+                duration_ms: GREETINGS_HELLO_ZOOM_MS,
+            },
+        );
+        let height = handwriting::height(self.x_height, self.line_width);
+        let (x_height, line_width) = (self.x_height, self.line_width);
+        let line = move |text, from, to| {
+            rect()
+                .position(Position::new_absolute())
+                .width(Size::fill())
+                .height(Size::px(height))
+                .direction(Direction::Horizontal)
+                .main_align(Alignment::Center)
+                .child(Handwriting {
+                    text,
+                    x_height,
+                    line_width,
+                    from,
+                    to,
+                })
+        };
         rect()
-            .width(Size::px(*width.read() * revealed))
-            .overflow(Overflow::Clip)
-            .child(
-                rect()
-                    .on_sized(move |event: Event<SizedEventData>| {
-                        let mut width = width;
-                        width.set_if_modified(event.area.width());
-                    })
-                    .child(text(
-                        self.word,
-                        ctdesign::LARGE_TITLE.scaled(GREETINGS_HELLO_SCALE),
-                        WHITE,
-                    )),
-            )
+            .width(Size::fill())
+            .height(Size::px(height))
+            .scale(zoom)
+            .maybe_child(self.previous.map(|previous| line(previous, progress, 1.0)))
+            .child(line(self.text, 0.0, progress))
     }
 }
 
