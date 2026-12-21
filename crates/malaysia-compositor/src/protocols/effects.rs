@@ -19,7 +19,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::state::State;
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 pub const MAX_RECTS: usize = 32;
 
 pub type Rects = [Rectangle<i32, Logical>; MAX_RECTS];
@@ -40,6 +40,7 @@ pub struct EffectState {
     pub clips: Rects,
     pub opacity: Option<f32>,
     pub turn: f32,
+    pub masked: bool,
     pub commit: CommitCounter,
 }
 
@@ -58,6 +59,7 @@ impl Cacheable for EffectState {
             self.clips,
             self.opacity,
             self.turn,
+            self.masked,
         ) != (
             into.kind,
             into.place,
@@ -67,6 +69,7 @@ impl Cacheable for EffectState {
             into.clips,
             into.opacity,
             into.turn,
+            into.masked,
         ) {
             *into = EffectState {
                 commit: into.commit,
@@ -244,6 +247,9 @@ impl Dispatch2<LimitlessGlassEffectV1, State> for EffectSurface {
             }
             limitless_glass_effect_v1::Request::SetClips { clips } => {
                 pending.clips = parsed(&clips);
+            }
+            limitless_glass_effect_v1::Request::SetMask { masked } => {
+                pending.masked = masked != 0;
             }
             limitless_glass_effect_v1::Request::Destroy => {
                 *pending = EffectState::default();
