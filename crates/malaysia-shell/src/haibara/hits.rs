@@ -16,6 +16,7 @@ use malaysia_design::{
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
+use super::actions::{self, Action};
 use super::calc;
 use super::rank::{self, Fit, History};
 use super::scope::FileKind;
@@ -30,6 +31,7 @@ pub enum Target {
     File { path: PathBuf, folder: bool },
     Answer(String),
     Fushi(String),
+    Action(Action),
 }
 
 #[derive(Clone, PartialEq)]
@@ -117,7 +119,10 @@ pub fn gather(
             folder: item.kind == Kind::Folder,
         },
     });
-    let mut ranked: Vec<Hit> = shown_apps.chain(found).collect();
+    let shown_actions = actions::all(apps).into_iter().filter(|hit| {
+        apps_wanted && !text.is_empty() && rank::fit(&hit.title, text) != Fit::Content
+    });
+    let mut ranked: Vec<Hit> = shown_apps.chain(shown_actions).chain(found).collect();
     rank::order(&mut ranked, |hit| {
         let boost = hit.key().map_or(0, |key| history.boost(&key, at));
         (rank::fit(&hit.title, text), boost, &hit.title)
@@ -223,6 +228,11 @@ pub fn icon_path(target: &Target) -> Option<PathBuf> {
         Target::File { path, folder } => file_icon(path, *folder),
         Target::Answer(_) => themed_icon("accessories-calculator"),
         Target::Fushi(_) => DesktopApp::find(FUSHI).and_then(|app| app.icon()),
+        Target::Action(Action::Desktop(app, _)) => app.icon(),
+        Target::Action(Action::Pane(_)) => {
+            DesktopApp::find(actions::SETTINGS).and_then(|app| app.icon())
+        }
+        Target::Action(_) => None,
     }
 }
 
@@ -230,8 +240,27 @@ pub fn icon(target: &Target, path: Option<&PathBuf>, size: f32) -> Element {
     match (target, path) {
         (Target::App(_), Some(path)) => Image::contents_of_file(path).size(size).app_icon().into(),
         (_, Some(path)) => Image::contents_of_file(path).size(size).into(),
+        (Target::Action(action), None) => match actions::symbol(action) {
+            Some(symbol) => shortcut_tile(symbol, size),
+            None => Image::system(Symbol::Bolt).size(size / 2.0).into(),
+        },
         (_, None) => Image::system(Symbol::Document).size(size / 2.0).into(),
     }
+}
+
+fn shortcut_tile(symbol: Symbol, size: f32) -> Element {
+    rect()
+        .width(Size::px(size))
+        .height(Size::px(size))
+        .corner_radius(size / 4.0)
+        .background(color(ctdesign::SETTINGS.tile_blue))
+        .center()
+        .child(
+            Image::system(symbol)
+                .size(size * 0.6)
+                .color(Palette::current().on_accent),
+        )
+        .into()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -359,6 +388,7 @@ pub fn completion(hit: &Hit, typed: &str) -> String {
     let verb = match &hit.target {
         Target::Answer(answer) => return format!("= {answer}"),
         Target::Fushi(_) => return format!("— {}", hit.title),
+        Target::Action(_) => tr!("run"),
         _ => tr!("open"),
     };
     let typed_chars = typed.chars().count();

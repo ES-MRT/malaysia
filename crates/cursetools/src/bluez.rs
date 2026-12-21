@@ -79,6 +79,14 @@ pub fn power(bus: &Connection, adapter: &str, on: bool) -> zbus::Result<()> {
     set(bus, BLUEZ, adapter, ADAPTER, "Powered", on)
 }
 
+pub fn toggle_power(bus: &Connection) -> zbus::Result<()> {
+    let bluetooth = read(bus)?;
+    match bluetooth.adapter {
+        Some(adapter) => power(bus, &adapter, !bluetooth.powered),
+        None => Ok(()),
+    }
+}
+
 pub fn discover(bus: &Connection, adapter: &str, on: bool) -> zbus::Result<()> {
     set(bus, BLUEZ, adapter, ADAPTER, "Discoverable", on)?;
     call(

@@ -1,3 +1,4 @@
+mod actions;
 mod apps_view;
 mod calc;
 pub mod hits;
@@ -266,6 +267,7 @@ fn launch(hit: &Hit, history: &mut State<History>, typed: &str) {
             copy(answer);
         }
         Target::Fushi(text) => search_in_fushi(text),
+        Target::Action(action) => actions::perform(action),
     }
 }
 
@@ -534,6 +536,10 @@ impl App for Haibara {
         );
         let found = match view {
             View::Search => hits::gather(apps, &files.read(), &searched, !scoped, &history.read()),
+            View::Actions => actions::all(apps)
+                .into_iter()
+                .filter(|hit| rank::fit(&hit.title, &typed) != rank::Fit::Content)
+                .collect(),
             _ => Vec::new(),
         };
         let file_grid: Vec<PathBuf> = match view {
@@ -794,7 +800,7 @@ impl App for Haibara {
                     chosen_state.set(true);
                     return;
                 }
-                if view != View::Apps && view != View::Search {
+                if view == View::Files || view == View::Clipboard {
                     return;
                 }
                 if view == View::Apps {
@@ -823,7 +829,9 @@ impl App for Haibara {
                     return;
                 }
                 match key {
-                    NamedKey::ArrowUp if typed.is_empty() || recalled_shown => {
+                    NamedKey::ArrowUp
+                        if view == View::Search && (typed.is_empty() || recalled_shown) =>
+                    {
                         let back = *session.recalled.peek();
                         if let Some(query) = history.peek().query(back).map(str::to_owned) {
                             let mut recalled = session.recalled;
@@ -840,9 +848,17 @@ impl App for Haibara {
                         };
                         selected_state.set(next);
                         chosen_state.set(true);
-                        let visible =
-                            SPOTLIGHT_RESULTS_HEIGHT - BAR - SPOTLIGHT_LIST_PADDING - chip_row;
-                        let bottom = (next + 1) as f32 * ROW;
+                        let (visible, headings) = match view {
+                            View::Actions => (
+                                SPOTLIGHT_FILES_HEIGHT - BAR,
+                                views::headings_through(&found, next) as f32 * views::HEADING,
+                            ),
+                            _ => (
+                                SPOTLIGHT_RESULTS_HEIGHT - BAR - SPOTLIGHT_LIST_PADDING - chip_row,
+                                0.0,
+                            ),
+                        };
+                        let bottom = (next + 1) as f32 * ROW + headings;
                         scroll.set(ScrollPosition::at(0.0, (bottom - visible).max(0.0)));
                     }
                     NamedKey::Tab => {
@@ -922,7 +938,14 @@ impl App for Haibara {
             .map(|hit| {
                 rect()
                     .position(Position::new_absolute().left(TEXT_INSET).top(0.0))
+                    .width(Size::px(
+                        WIDTH
+                            - TEXT_INSET
+                            - 2.0 * GLYPH_INSET
+                            - malaysia_design::SPOTLIGHT_FIELD_ICON,
+                    ))
                     .height(Size::px(BAR))
+                    .overflow(Overflow::Clip)
                     .direction(Direction::Horizontal)
                     .cross_align(Alignment::Center)
                     .child(bk::style::text(
@@ -1009,6 +1032,24 @@ impl App for Haibara {
                     .height(Size::px(1.0))
                     .background(color(palette.separator)),
             );
+        let row = |index: usize, hit: &Hit| {
+            let highlight = match (index == selected, chosen) {
+                (false, _) => Highlight::None,
+                (true, false) => Highlight::TopHit,
+                (true, true) => Highlight::Chosen,
+            };
+            let (hit_now, typed, strip) = (hit.clone(), typed.clone(), strip.clone());
+            Row {
+                hit: hit.clone(),
+                highlight,
+                command_held,
+                on_press: Callback::new(move |_| {
+                    launch(&hit_now, &mut history, &typed);
+                    session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                }),
+            }
+            .into_element()
+        };
         let body: Element = match view {
             View::Apps => AppsView {
                 apps: grid.clone(),
@@ -1050,27 +1091,13 @@ impl App for Haibara {
                 }
                 .into()
             }
-            View::Actions => views::actions().into(),
+            View::Actions => views::actions(&found, row, scroll).into(),
             View::Clipboard => views::clipboard(move |_| session.browse(View::Search)).into(),
             View::Search => {
-                let rows = listed.iter().enumerate().map(|(index, hit)| {
-                    let highlight = match (index == selected, chosen) {
-                        (false, _) => Highlight::None,
-                        (true, false) => Highlight::TopHit,
-                        (true, true) => Highlight::Chosen,
-                    };
-                    let (hit_now, typed, strip) = (hit.clone(), typed.clone(), strip.clone());
-                    Row {
-                        hit: hit.clone(),
-                        highlight,
-                        command_held,
-                        on_press: Callback::new(move |_| {
-                            launch(&hit_now, &mut history, &typed);
-                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
-                        }),
-                    }
-                    .into_element()
-                });
+                let rows = listed
+                    .iter()
+                    .enumerate()
+                    .map(|(index, hit)| row(index, hit));
                 rect()
                     .a11y_role(AccessibilityRole::List)
                     .width(Size::fill())

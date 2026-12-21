@@ -810,11 +810,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with the blue accent only, so other accents keep their own color; typing
   right after Escape leaves a view can be lost while the field takes the
   focus back; no drag of a result out of the list; no filter chips in the
-  results list; Actions has no source and Clipboard no history, by design
-  until opted in; the file icons come from a short extension table, not the
-  MIME database; the last row hands Fushi a `.savedSearch` that Fushi only
-  selects; no Settings panes, GNOME `SearchProvider2` or KDE `krunner1`
-  results, quick keys or network results.
+  results list; Actions lists only the toggles, logind's actions, the Settings
+  panes and the apps' `[Desktop Action]`s, with no suggestions, quick keys,
+  parameters or app intents, and its English titles were not read on a Mac;
+  Clipboard has no history, by design until opted in; the file icons come
+  from a short extension table, not the MIME database; the last row hands
+  Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
+  or KDE `krunner1` results or network results.
 - A query holds at most 10 000 rows, the first in index order, not the most
   relevant.
 - Contents are matched word by word: a pattern with a space, such as a

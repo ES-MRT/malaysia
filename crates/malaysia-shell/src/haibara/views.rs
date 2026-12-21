@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use bk::prelude::{Palette, ScrollView};
+use bk::prelude::{Palette, ScrollPosition, ScrollView};
 use bk::symbol::Image;
 use bk::theme::color;
 use ctdesign::{BODY, CALLOUT, HEADLINE, SUBHEADLINE, TITLE_2, TITLE_3};
@@ -13,7 +13,7 @@ use malaysia_design::{
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
-use super::hits::{self, name};
+use super::hits::{self, Hit, name};
 use super::rank::History;
 use super::scope::FileKind;
 use crate::localize::tr;
@@ -287,24 +287,44 @@ pub fn picture(path: &Path, size: f32) -> Element {
     }
 }
 
-pub fn actions() -> Rect {
+pub const HEADING: f32 = INSET * 0.75 + HEADLINE.line_height as f32 + 1.0;
+
+pub fn headings_through(listed: &[Hit], index: usize) -> usize {
+    listed
+        .iter()
+        .take(index + 1)
+        .enumerate()
+        .filter(|(at, hit)| *at == 0 || listed[at - 1].subtitle != hit.subtitle)
+        .count()
+}
+
+pub fn actions(
+    listed: &[Hit],
+    row: impl Fn(usize, &Hit) -> Element,
+    scroll: State<ScrollPosition>,
+) -> Rect {
     let palette = Palette::current();
+    if listed.is_empty() {
+        return rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .center()
+            .child(bk::style::text(
+                tr!("no-actions"),
+                BODY,
+                palette.secondary_label,
+            ));
+    }
+    let rows = listed.iter().enumerate().flat_map(|(index, hit)| {
+        let starts_group = index == 0 || listed[index - 1].subtitle != hit.subtitle;
+        let heading = starts_group.then(|| heading(&hit.subtitle).into_element());
+        heading.into_iter().chain([row(index, hit)])
+    });
     rect()
+        .a11y_role(AccessibilityRole::List)
         .width(Size::fill())
         .height(Size::fill())
-        .child(heading(tr!("suggestions")))
-        .child(heading(tr!("shortcuts")))
-        .child(
-            rect()
-                .width(Size::fill())
-                .height(Size::flex(1.0))
-                .center()
-                .child(bk::style::text(
-                    tr!("no-actions"),
-                    BODY,
-                    palette.secondary_label,
-                )),
-        )
+        .child(ScrollView::new().scroll_position(scroll).children(rows))
 }
 
 pub fn clipboard(on_answer: impl FnMut(Event<PressEventData>) + Clone + 'static) -> Rect {

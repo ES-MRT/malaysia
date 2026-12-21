@@ -19,7 +19,7 @@ mod registrar;
 mod sound;
 mod status;
 mod status_menu;
-mod system_menu;
+pub(crate) mod system_menu;
 mod title;
 mod tray;
 mod vpn;
@@ -388,7 +388,7 @@ fn toggle_notification_center() {
     }
 }
 
-fn settings_pane(pane: &'static str) {
+pub(crate) fn settings_pane(pane: &'static str) {
     let opened = std::process::Command::new("malaysia-settings")
         .arg(format!("x-malaysia-settings:{pane}"))
         .spawn();

@@ -7,7 +7,7 @@ use zbus::message::Type;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zeroize::Zeroizing;
 
-use crate::bus::{Feed, Properties, follow, get, managed_objects, set};
+use crate::bus::{Feed, Properties, follow, get, managed_objects, properties, set};
 
 pub(crate) const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
@@ -385,6 +385,14 @@ fn call(
 
 pub fn set_wifi_enabled(bus: &Connection, enabled: bool) -> zbus::Result<()> {
     set(bus, NM, NM_PATH, NM, "WirelessEnabled", enabled)
+}
+
+pub fn toggle_wifi(bus: &Connection) -> zbus::Result<()> {
+    let manager = properties(bus, NM, NM_PATH, NM)?;
+    set_wifi_enabled(
+        bus,
+        !get::<bool>(&manager, "WirelessEnabled").unwrap_or_default(),
+    )
 }
 
 pub fn scan(bus: &Connection, device: &str) -> zbus::Result<()> {

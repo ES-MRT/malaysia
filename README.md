@@ -328,6 +328,11 @@ unit conversions.
 - Super+1 to Super+4, or the four buttons that show beside the empty field,
   open Apps (the grid that replaces Launchpad), Files (kind filters over
   Suggestions and Recents), Actions and Clipboard.
+- Actions lists, grouped by app, what Haibara can run: Shortcuts (Dark Mode,
+  Wi‑Fi and Bluetooth on or off, Lock Screen, Sleep, Restart, Shut Down, Log
+  Out, the last three with their alert), each Settings pane and every app's
+  `[Desktop Action]`. Typing filters it; a search lists the same actions with
+  «— Run».
 - The bar drags from its magnifier and rim and keeps its place in
   `~/.config/malaysia/haibara-position`; the last 64 opened items and 16
   searches live in `~/.local/share/malaysia/haibara-history`.
