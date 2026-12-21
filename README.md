@@ -370,11 +370,24 @@ unit conversions.
 
 ### Lock screen
 
-The lock screen is macOS 26's: the wallpaper (the one chosen in Settings,
-else `MALAYSIA_WALLPAPER`, when it is a JPEG, PNG or WebP picture), the date and time at the top, and the account's symbol,
-full name and a password field at the bottom. It locks through
-`ext-session-lock-v1` and checks the password with PAM (the `malaysia-lock`
-service) for the user of its uid.
+The lock screen is macOS 26's: the desktop's own wallpaper, which the
+compositor keeps drawing under the lock surface (pictures, HEIC and video
+alike), the short date and the large time at the top, and the account's
+symbol, full name and a Liquid Glass password field at the bottom. The field
+shows Password until a key is typed, then a dot per character and a round
+arrow button that unlocks. The field, banners and Now Playing are the
+compositor's limitless glass, shaped by the lock client with per-shape radii.
+It locks through `ext-session-lock-v1` and checks the password with PAM (the
+`malaysia-lock` service) for the user of its uid.
+
+While locked, notifications the daemon lets reach the lock screen (Show on
+lock screen, Do Not Disturb unless critical) arrive through its `Alerted`
+signal and show as 344-point banners at the top right, one card per app:
+with previews off, the app's name and «Notification», and later ones stack
+on that card as «N notifications» with an edge peeking under it and move it
+to the top. A playing MPRIS player shows a Now Playing pill at the top right
+(artwork and a waveform, an ellipsis when paused); a click opens the menu
+bar's Now Playing panel under it.
 
 Locking fails closed: the compositor holds input at once, before the lock
 client draws, and starts `malaysia-shell lock` again every second until a

@@ -130,11 +130,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   daemon's activation environment keeps the session's values after it ends;
   only the systemd user manager's are put back. An app the Dock opens can fork
   before it moves into its scope, and that child stays in the Dock's unit.
-- The lock screen draws a symbol instead of the account picture, its password
-  field shows no Enter Password placeholder (BarrierKit's `SecureField` has
-  none), and a wrong password clears the field without macOS's shake. Its
-  wallpaper is a JPEG, PNG or WebP picture; a HEIC or video wallpaper leaves
-  the plain background. Every PAM prompt is answered with the password, so a
+- The lock screen was matched against a default macOS 26 VM (light mode
+  only) in the box at 1280×800: date, time, field, name, banners, the stack
+  and the Now Playing pill measure within a few points. It still draws a
+  symbol instead of the account picture, has no help button, Wi‑Fi or input
+  source items and no timer pills, its waveform is white rather than tinted
+  by the artwork, its clock is flat white rather than glass, and a wrong
+  password clears the field without macOS's shake. The Now Playing panel is
+  the menu bar's light one, not macOS's darker lock panel; a banner's bell
+  (an app with no icon) sits low in its slot, as on the desktop banners.
+  Dark mode and the expanded stack were not compared. Every PAM prompt is answered with the password, so a
   second factor is not asked. Nested, logind is not watched. Locking before
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
   closing a laptop's lid has not been tried. The lock and unlock fades were

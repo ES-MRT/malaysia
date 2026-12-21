@@ -1,6 +1,6 @@
 mod server;
 mod store;
-mod view;
+pub(crate) mod view;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
@@ -212,6 +212,11 @@ impl Session {
                     expire_timeout,
                 );
                 notification.kept &= settings.center;
+                if settings.lock_screen && (notification.critical || !store.peek().do_not_disturb) {
+                    let _ = self
+                        .replies
+                        .unbounded_send(Reply::Alerted(notification.clone()));
+                }
                 let (id, millis) = (notification.id, notification.alert.millis());
                 let post = store.write().post(*notification);
                 if let Some(millis) = millis

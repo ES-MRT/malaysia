@@ -1,3 +1,10 @@
+mod alerts;
+mod field;
+mod status;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bk::date::CivilDate;
@@ -7,14 +14,23 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use ctdesign::{BODY, HEADLINE, LARGE_TITLE, TITLE_2};
+use cursetools::bus::use_live;
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use freya_engine::prelude::{SkData, SkImage};
 use futures_channel::oneshot;
+use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
+use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::{
+    LimitlessGlassEffectV1, Style,
+};
 use malaysia_config::MenuBar;
-use malaysia_design::DESKTOP_BACKGROUND;
-use torin::prelude::{Content, Gaps, Position};
+use malaysia_design::{
+    LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_DATE_FONT, LOCK_DATE_INK,
+    LOCK_DATE_TOP, LOCK_FIELD_BOTTOM, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE,
+    LOCK_PICTURE_GAP, LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_FONT, LOCK_TIME_INK,
+    NOTIFICATION_GAP,
+};
+use torin::prelude::{Area, Content, Gaps, Position};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::{
     self, ExtSessionLockManagerV1,
@@ -29,16 +45,11 @@ use zeroize::Zeroizing;
 
 use crate::layer::NO_HOOKS;
 use crate::localize::tr;
-use crate::menubar::clock;
 use crate::menubar::fast_user::{self, Account};
+use crate::menubar::{clock, mpris};
 use crate::pam;
 
 const INK: Rgba = Rgba::rgb8(255, 255, 255);
-const TIME_SCALE: f32 = 3.0;
-const TOP_MARGIN: f32 = 64.0;
-const BOTTOM_MARGIN: f32 = 96.0;
-const PICTURE: f32 = 64.0;
-const FIELD_WIDTH: f32 = 180.0;
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
 
@@ -56,6 +67,7 @@ pub fn run() -> Result<(), RunError> {
         .bind(&qh, 1..=1, Locker)
         .map_err(|_| RunError::MissingGlobal("ext_session_lock_manager_v1"))?;
     let lock = manager.lock(&qh, Locker);
+    let effects: Option<LimitlessEffectsV1> = globals.bind(&qh, 7..=8, ()).ok();
     rt.extension = Some(Extension {
         state: Box::new(()),
         hooks: NO_HOOKS,
@@ -64,10 +76,16 @@ pub fn run() -> Result<(), RunError> {
     for output in rt.output.outputs().collect::<Vec<_>>() {
         let surface = rt.compositor.create_surface(&qh);
         let lock_surface = lock.get_lock_surface(&surface, &output, &qh, Locker);
+        let glass = effects.as_ref().map(|effects| {
+            let glass = effects.create_glass_effect(&surface, &qh, ());
+            glass.set_style(Style::Regular);
+            glass
+        });
         let screen = LockScreen {
             lock: lock.clone(),
             connection: conn.clone(),
             account: account.clone(),
+            glass,
         };
         let app = AppInstance::new(
             &rt.host(),
@@ -98,6 +116,7 @@ struct LockScreen {
     lock: ExtSessionLockV1,
     connection: Connection,
     account: Account,
+    glass: Option<LimitlessGlassEffectV1>,
 }
 
 impl PartialEq for LockScreen {
@@ -108,8 +127,19 @@ impl PartialEq for LockScreen {
 
 impl App for LockScreen {
     fn render(&self) -> impl IntoElement {
+        let glass = self.glass.clone();
+        use_provide_context(move || Shapes {
+            glass,
+            placed: Rc::new(RefCell::new(BTreeMap::new())),
+        });
         let clock = clock::use_clock();
         let field = use_state(PasswordField::default);
+        let playing = use_live();
+        let alerted = use_live();
+        use_hook(move || {
+            playing.start(mpris::watch);
+            alerted.start(alerts::watch);
+        });
         let (lock, connection, login) = (
             self.lock.clone(),
             self.connection.clone(),
@@ -130,37 +160,80 @@ impl App for LockScreen {
         };
         rect()
             .expanded()
-            .content(Content::flex())
-            .padding(Gaps::new(TOP_MARGIN, 0.0, BOTTOM_MARGIN, 0.0))
-            .cross_align(Alignment::Center)
-            .child(wallpaper(0.0, 1.0))
-            .child(text(date(), TITLE_2, INK))
-            .child(text(
-                time_of(*clock.read()),
-                Font {
-                    weight: HEADLINE.weight,
-                    ..LARGE_TITLE.scaled(TIME_SCALE)
-                },
-                INK,
-            ))
-            .child(rect().height(Size::flex(1.0)))
             .child(
                 rect()
+                    .expanded()
+                    .content(Content::flex())
+                    .padding(Gaps::new(LOCK_DATE_TOP, 0.0, LOCK_FIELD_BOTTOM, 0.0))
                     .cross_align(Alignment::Center)
-                    .spacing(BODY.line_height as f32 / 2.0)
+                    .child(text(date(), LOCK_DATE_FONT, LOCK_DATE_INK))
+                    .child(text(time_of(*clock.read()), LOCK_TIME_FONT, LOCK_TIME_INK))
+                    .child(rect().height(Size::flex(1.0)))
                     .child(
                         Image::system(Symbol::PersonCropCircle)
-                            .size(PICTURE)
+                            .size(LOCK_PICTURE)
                             .color(INK),
                     )
-                    .child(text(self.account.name.clone(), HEADLINE, INK))
-                    .child(
-                        SecureField::new(field, tr!("lock-password"))
-                            .width(Size::px(FIELD_WIDTH))
-                            .auto_focus(true)
-                            .on_submit(submit),
-                    ),
+                    .child(rect().height(Size::px(LOCK_PICTURE_GAP)))
+                    .child(text(self.account.name.clone(), LOCK_NAME_FONT, INK))
+                    .child(rect().height(Size::px(LOCK_NAME_GAP)))
+                    .child(field::Field {
+                        field,
+                        on_submit: Callback::new(submit),
+                    }),
             )
+            .child(
+                rect()
+                    .position(
+                        Position::new_absolute()
+                            .right(LOCK_STATUS_MARGIN)
+                            .top(LOCK_STATUS_TOP),
+                    )
+                    .cross_align(Alignment::End)
+                    .child(status::NowPlaying { live: playing }),
+            )
+            .child(
+                rect()
+                    .position(
+                        Position::new_absolute()
+                            .right(LOCK_BANNER_MARGIN)
+                            .top(LOCK_BANNER_TOP),
+                    )
+                    .width(Size::px(LOCK_BANNER_WIDTH))
+                    .spacing(NOTIFICATION_GAP)
+                    .child(alerts::Banners { live: alerted }),
+            )
+    }
+}
+
+#[derive(Clone)]
+struct Shapes {
+    glass: Option<LimitlessGlassEffectV1>,
+    placed: Rc<RefCell<BTreeMap<String, (Area, f32)>>>,
+}
+
+impl Shapes {
+    fn measure(&self, key: &str, radius: f32) -> impl Fn(Event<SizedEventData>) + use<> {
+        let (shapes, key) = (self.clone(), key.to_owned());
+        move |event| shapes.place(&key, Some((event.area, radius)))
+    }
+
+    fn place(&self, key: &str, shape: Option<(Area, f32)>) {
+        let mut placed = self.placed.borrow_mut();
+        let changed = match shape {
+            Some(shape) => placed.insert(key.to_owned(), shape) != Some(shape),
+            None => placed.remove(key).is_some(),
+        };
+        let Some(glass) = self.glass.as_ref().filter(|_| changed) else {
+            return;
+        };
+        let rects = placed.values().flat_map(|(area, _)| {
+            [area.min_x(), area.min_y(), area.width(), area.height()]
+                .map(|edge| edge.round() as i32)
+        });
+        let radii = placed.values().map(|(_, radius)| radius.round() as u32);
+        glass.set_shape(0, rects.flat_map(i32::to_ne_bytes).collect());
+        glass.set_radii(radii.flat_map(u32::to_ne_bytes).collect());
     }
 }
 
@@ -171,25 +244,6 @@ pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
     let bytes = Bytes::from(std::fs::read(path).ok()?);
     let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
     Some(ImageHandle::new(decoded, bytes))
-}
-
-pub(crate) fn wallpaper(blur: f32, opacity: f32) -> Element {
-    let picture = use_hook(wallpaper_picture);
-    rect()
-        .position(Position::new_global())
-        .layer(-2)
-        .opacity(opacity)
-        .width(Size::window_percent(100.0))
-        .height(Size::window_percent(100.0))
-        .background(color(DESKTOP_BACKGROUND))
-        .maybe_child(picture.map(|picture| {
-            image(picture)
-                .expanded()
-                .aspect_ratio(AspectRatio::Max)
-                .image_cover(ImageCover::Center)
-                .blur(blur)
-        }))
-        .into_element()
 }
 
 fn time_of(clock: Option<(u32, u32)>) -> String {

@@ -17,12 +17,12 @@ const ROOT: &str = "org.mpris.MediaPlayer2";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Playing {
+pub(crate) struct Playing {
     pub(super) player: String,
     pub(super) title: String,
     pub(super) subtitle: String,
     pub(super) artwork: Option<PathBuf>,
-    pub(super) playing: bool,
+    pub(crate) playing: bool,
     pub(super) position: Duration,
     pub(super) length: Duration,
     pub(super) read_at: Instant,
@@ -38,7 +38,7 @@ impl Playing {
     }
 }
 
-pub(super) fn watch(sender: UnboundedSender<Feed<Playing>>) {
+pub(crate) fn watch(sender: UnboundedSender<Feed<Playing>>) {
     async_io::block_on(async {
         if let Err(error) = follow(&sender).await {
             eprintln!("Now Playing does not follow MPRIS: {error}");

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -40,6 +40,7 @@ pub enum Reply {
     Closed(u32, u32),
     Invoked(u32, String),
     Replied(u32, String),
+    Alerted(Box<Notification>),
 }
 
 struct Freedesktop {
@@ -147,6 +148,16 @@ impl Center {
         self.do_not_disturb.store(on, Ordering::Relaxed);
         let _ = self.incoming.unbounded_send(Incoming::DoNotDisturb(on));
     }
+
+    #[zbus(signal)]
+    async fn alerted(
+        emitter: &SignalEmitter<'_>,
+        app_id: &str,
+        app_name: &str,
+        icon: &str,
+        summary: &str,
+        body: &str,
+    ) -> zbus::Result<()>;
 }
 
 pub async fn serve(
@@ -171,6 +182,7 @@ pub async fn serve(
         .request_name_with_flags(FDO_NAME, RequestNameFlags::DoNotQueue.into())
         .await?;
     let emitter = SignalEmitter::new(&connection, FDO_PATH)?;
+    let center = SignalEmitter::new(&connection, PATH)?;
     while let Some(reply) = replies.next().await {
         let told = match reply {
             Reply::Closed(id, reason) => {
@@ -179,6 +191,18 @@ pub async fn serve(
             Reply::Invoked(id, key) => Freedesktop::action_invoked(&emitter, id, &key).await,
             Reply::Replied(id, text) => {
                 Freedesktop::notification_replied(&emitter, id, &text).await
+            }
+            Reply::Alerted(shown) => {
+                let icon = shown.icon.as_deref().map(Path::to_string_lossy);
+                Center::alerted(
+                    &center,
+                    &shown.app_id,
+                    &shown.app_name,
+                    icon.as_deref().unwrap_or_default(),
+                    &shown.summary,
+                    &shown.body,
+                )
+                .await
             }
         };
         if let Err(error) = told {

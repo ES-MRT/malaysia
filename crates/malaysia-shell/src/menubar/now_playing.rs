@@ -19,7 +19,7 @@ use crate::localize::tr;
 
 const TICK: Duration = Duration::from_secs(1);
 
-pub(super) fn panel_size() -> (f32, f32) {
+pub(crate) fn panel_size() -> (f32, f32) {
     (
         NOW_PLAYING_WIDTH,
         NOW_PLAYING_ARTWORK + 2.0 * NOW_PLAYING_PADDING,
@@ -42,8 +42,8 @@ impl App for NowPlaying {
 }
 
 #[derive(PartialEq)]
-pub(super) struct Playback {
-    pub(super) live: Live<Playing>,
+pub(crate) struct Playback {
+    pub(crate) live: Live<Playing>,
 }
 
 impl Component for Playback {
@@ -67,7 +67,7 @@ impl Component for Playback {
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .spacing(NOW_PLAYING_PADDING)
-            .child(artwork(&playing, NOW_PLAYING_ARTWORK))
+            .child(artwork(&playing, NOW_PLAYING_ARTWORK, CONTROL_CENTER_GAP))
             .child(
                 rect()
                     .width(Size::flex(1.0))
@@ -108,13 +108,13 @@ fn tick(timers: Timers, mut now: State<Instant>) {
     next.after(TICK, move || tick(timers.clone(), now));
 }
 
-pub(super) fn artwork(playing: &Playing, side: f32) -> Element {
+pub(crate) fn artwork(playing: &Playing, side: f32, radius: f32) -> Element {
     let shell = shell_palette(&resolved());
     let picture = playing.artwork.as_ref().filter(|path| path.exists());
     rect()
         .width(Size::px(side))
         .height(Size::px(side))
-        .corner_radius(CONTROL_CENTER_GAP)
+        .corner_radius(radius)
         .overflow(Overflow::Clip)
         .background(color(shell.tile))
         .center()

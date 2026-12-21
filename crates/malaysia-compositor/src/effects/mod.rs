@@ -836,6 +836,17 @@ impl Effects {
         self.push_tree(renderer, layer.wl_surface(), location, &cut, scale, frame);
     }
 
+    pub fn push_lock(
+        &self,
+        renderer: &mut GlesRenderer,
+        surface: &WlSurface,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let cut = self.layer_cut(1.0);
+        self.push_tree(renderer, surface, Point::default(), &cut, scale, frame);
+    }
+
     pub fn push_layer_popups(
         &self,
         renderer: &mut GlesRenderer,

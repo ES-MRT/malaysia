@@ -345,28 +345,31 @@ cc-page = Control Center { $page }
 cc-add-page = Add Page
 cc-module-place = { $control }, { $size }, row { $row }, column { $column }
 lock-date = { $weekday ->
-        [1] Monday
-        [2] Tuesday
-        [3] Wednesday
-        [4] Thursday
-        [5] Friday
-        [6] Saturday
-       *[7] Sunday
-    }, { $month ->
-        [1] January
-        [2] February
-        [3] March
-        [4] April
+        [1] Mon
+        [2] Tue
+        [3] Wed
+        [4] Thu
+        [5] Fri
+        [6] Sat
+       *[7] Sun
+    } { $month ->
+        [1] Jan
+        [2] Feb
+        [3] Mar
+        [4] Apr
         [5] May
-        [6] June
-        [7] July
-        [8] August
-        [9] September
-        [10] October
-        [11] November
-       *[12] December
+        [6] Jun
+        [7] Jul
+        [8] Aug
+        [9] Sep
+        [10] Oct
+        [11] Nov
+       *[12] Dec
     } { $day }
-lock-password = Enter Password
+lock-password = Password
+lock-submit = Unlock
+lock-notification = Notification
+lock-notifications = { $count } notifications
 greetings-language-code = en
 greetings-continue = Continue
 greetings-back = Back

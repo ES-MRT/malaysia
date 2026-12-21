@@ -492,7 +492,11 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
         .padding(Gaps::new(inset, inset, bottom, inset));
     match (feeds.playing.feed.read().clone(), size) {
         (Feed::Ready(playing), ModuleSize::Large) => tile
-            .child(artwork(&playing, CONTROL_CENTER_ARTWORK))
+            .child(artwork(
+                &playing,
+                CONTROL_CENTER_ARTWORK,
+                CONTROL_CENTER_GAP,
+            ))
             .child(rect().height(Size::flex(1.0)))
             .child(text(playing.title.clone(), HEADLINE, menu.fg))
             .child(text(playing.subtitle.clone(), CAPTION, menu.shortcut_color))
@@ -516,7 +520,11 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
             .direction(Direction::Horizontal)
             .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_LABEL_GAP)
-            .child(artwork(&playing, CONTROL_CENTER_ARTWORK))
+            .child(artwork(
+                &playing,
+                CONTROL_CENTER_ARTWORK,
+                CONTROL_CENTER_GAP,
+            ))
             .child(
                 rect()
                     .width(Size::flex(1.0))

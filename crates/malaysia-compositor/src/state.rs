@@ -186,16 +186,9 @@ pub fn elements(
 ) {
     let scale = output.current_scale().fractional_scale();
     if let Some(lock) = row.lock {
-        frame.extend(lock.into_iter().flat_map(|surface| {
-            render_elements_from_surface_tree::<_, Element>(
-                renderer,
-                surface,
-                (0, 0),
-                scale,
-                1.0,
-                Kind::Unspecified,
-            )
-        }));
+        if let Some(surface) = lock {
+            effects.push_lock(renderer, surface, scale, frame);
+        }
         push_wallpapers(
             renderer,
             row.layers,
