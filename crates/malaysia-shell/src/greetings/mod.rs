@@ -241,11 +241,40 @@ const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
 #[derive(Clone, Copy)]
 struct Glassed(State<[[i32; 4]; SLOTS]>);
 
-const SLOTS: usize = 8;
+const SLOTS: usize = 11;
 const BUTTON: usize = 2;
 const CAPSULES: [usize; 3] = [3, 4, 5];
 const PHOTO: usize = 6;
 const CARD: usize = 7;
+const FOOTER: [usize; 2] = [8, 9];
+const BACK: usize = 10;
+
+#[derive(PartialEq)]
+struct OnGlass {
+    slot: usize,
+    child: Element,
+}
+
+impl Component for OnGlass {
+    fn render(&self) -> impl IntoElement {
+        let glassed = use_consume::<Glassed>();
+        let slot = self.slot;
+        use_drop(move || {
+            let Glassed(mut glassed) = glassed;
+            glassed.write()[slot] = [0; 4];
+        });
+        rect()
+            .on_sized(glassed.measure(slot, 1.0, 0.0))
+            .child(self.child.clone())
+    }
+}
+
+fn on_glass(slot: usize, child: impl IntoElement) -> OnGlass {
+    OnGlass {
+        slot,
+        child: child.into_element(),
+    }
+}
 
 impl Glassed {
     fn measure(
@@ -277,6 +306,28 @@ fn glass_tint(amount: f32) -> f32 {
     (amount * 100.0).round() / 100.0
 }
 
+fn card_pixels([.., width, height]: [i32; 4], fill: Rgba) -> Option<(Vec<u8>, (u32, u32))> {
+    use freya_engine::prelude::{Color4f, ImageInfo, Paint, RRect, Rect, raster_n32_premul};
+    let scale = GREETINGS_GLASS_PHOTO_SCALE;
+    let size = (
+        (width as f32 * scale) as i32,
+        (height as f32 * scale) as i32,
+    );
+    let mut surface = raster_n32_premul(size)?;
+    let canvas = surface.canvas();
+    canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
+    let mut paint = Paint::new(Color4f::new(fill.r, fill.g, fill.b, 1.0), None);
+    paint.set_anti_alias(true);
+    let corner = GREETINGS_RADIUS * scale;
+    let bounds = Rect::from_wh(size.0 as f32, size.1 as f32);
+    canvas.draw_rrect(RRect::new_rect_xy(bounds, corner, corner), &paint);
+    let info = ImageInfo::new_n32_premul(size, None);
+    let mut pixels = vec![0; size.0 as usize * size.1 as usize * 4];
+    surface
+        .read_pixels(&info, &mut pixels, size.0 as usize * 4, (0, 0))
+        .then_some((pixels, (size.0 as u32, size.1 as u32)))
+}
+
 fn photo_pixels() -> Option<(Vec<u8>, (u32, u32))> {
     use freya_engine::prelude::{FontMgr, ImageInfo, raster_n32_premul, svg};
     let scale = GREETINGS_GLASS_PHOTO_SCALE;
@@ -293,82 +344,6 @@ fn photo_pixels() -> Option<(Vec<u8>, (u32, u32))> {
     surface
         .read_pixels(&info, &mut pixels, size.0 as usize * 4, (0, 0))
         .then_some((pixels, (size.0 as u32, size.1 as u32)))
-}
-
-const KAPPA: f32 = 0.552_284_8;
-
-fn rounded(path: Path, [x, y, width, height]: [f32; 4], radius: f32, turn: bool) -> Path {
-    let k = radius * (1.0 - KAPPA);
-    let (right, bottom) = (x + width, y + height);
-    let corners = [
-        (
-            [x + radius, y],
-            [right - radius, y],
-            [right - k, y],
-            [right, y + k],
-            [right, y + radius],
-        ),
-        (
-            [right, y + radius],
-            [right, bottom - radius],
-            [right, bottom - k],
-            [right - k, bottom],
-            [right - radius, bottom],
-        ),
-        (
-            [right - radius, bottom],
-            [x + radius, bottom],
-            [x + k, bottom],
-            [x, bottom - k],
-            [x, bottom - radius],
-        ),
-        (
-            [x, bottom - radius],
-            [x, y + radius],
-            [x, y + k],
-            [x + k, y],
-            [x + radius, y],
-        ),
-    ];
-    let point = |[x, y]: [f32; 2]| (x, y);
-    match turn {
-        false => corners
-            .iter()
-            .fold(path.move_to(point(corners[0].0)), |path, corner| {
-                path.add_line(point(corner.1)).add_curve(
-                    point(corner.4),
-                    point(corner.2),
-                    point(corner.3),
-                )
-            }),
-        true => corners
-            .iter()
-            .rev()
-            .fold(path.move_to(point(corners[0].0)), |path, corner| {
-                path.add_line(point(corner.4)).add_curve(
-                    point(corner.1),
-                    point(corner.3),
-                    point(corner.2),
-                )
-            }),
-    }
-    .close_subpath()
-}
-
-fn holed_card(card: [i32; 4], photo: [i32; 4]) -> impl IntoElement {
-    let area = |[x, y, width, height]: [i32; 4]| [x as f32, y as f32, width as f32, height as f32];
-    let outline = rounded(Path::new(), area(card), GREETINGS_RADIUS, false);
-    rect()
-        .position(Position::new_absolute().top(0.0).left(0.0))
-        .layer(-1)
-        .width(Size::fill())
-        .height(Size::fill())
-        .child(
-            rounded(outline, area(photo), GREETINGS_GLASS_RADIUS, true)
-                .fill(ShapeStyle::Role(Role::ContentBackground))
-                .width(Size::fill())
-                .height(Size::fill()),
-        )
 }
 
 fn start(button: Button, glassed: Glassed) -> impl IntoElement {
@@ -585,24 +560,29 @@ impl App for Greetings {
             let line_width = match *step.read() {
                 Step::Hello => GREETINGS_HELLO_LINE_WIDTH,
                 Step::Welcome => GREETINGS_WELCOME_LINE_WIDTH,
-                Step::Glass => {
-                    let radius = (GREETINGS_GLASS_BAR / 2.0).round() as u32;
-                    strip.tinted_glass(glass_tint(*tint.read()), radius, &shown(&CAPSULES));
+                step => {
+                    let bar = (GREETINGS_GLASS_BAR / 2.0).round() as u32;
+                    let button = (GREETINGS_BUTTON_HEIGHT / 2.0).round() as u32;
+                    let (tint, capsules) = match step {
+                        Step::Glass => (glass_tint(*tint.read()), shown(&CAPSULES)),
+                        _ => (-1.0, Vec::new()),
+                    };
+                    let buttons = shown(&[FOOTER[0], FOOTER[1], BACK]);
+                    let shapes: Vec<([i32; 4], u32)> = capsules
+                        .into_iter()
+                        .map(|rect| (rect, bar))
+                        .chain(buttons.into_iter().map(|rect| (rect, button)))
+                        .collect();
+                    strip.tinted_glass(tint, &shapes);
+                    if step != Step::Glass {
+                        strip.glass_under(0, &[]);
+                    }
                     return;
                 }
-                _ => 0.0,
             };
-            match line_width > 0.0 {
-                true => {
-                    strip.glass((line_width / 2.0).round() as u32, &shown(&[0, 1]));
-                    let radius = (GREETINGS_START_HEIGHT / 2.0).round() as u32;
-                    strip.glass_under(radius, &shown(&[BUTTON]));
-                }
-                false => {
-                    strip.glass(0, &[]);
-                    strip.glass_under(0, &[]);
-                }
-            }
+            strip.glass((line_width / 2.0).round() as u32, &shown(&[0, 1]));
+            let radius = (GREETINGS_START_HEIGHT / 2.0).round() as u32;
+            strip.glass_under(radius, &shown(&[BUTTON]));
         });
         let photo = use_hook(|| std::rc::Rc::new(photo_pixels()));
         let sent = use_hook(|| std::rc::Rc::new(std::cell::Cell::new([0; 4])));
@@ -635,6 +615,16 @@ impl App for Greetings {
         if shown.0.0 > 0 && backdrop.replace(shown) != shown {
             self.strip.backdrop(shown.0, shown.1);
         }
+        let paper = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None)));
+        let laid_card = glassed.read()[CARD];
+        let laid = (!matches!(current, Step::Hello | Step::Welcome) && laid_card[2] > 0)
+            .then(|| (laid_card, Palette::current().content_background));
+        if paper.replace(laid) != laid {
+            match laid.and_then(|(card, fill)| card_pixels(card, fill)) {
+                Some((pixels, size)) => self.strip.paper(laid_card, &pixels, size),
+                None => self.strip.no_paper(),
+            }
+        }
         rect()
             .expanded()
             .center()
@@ -647,10 +637,6 @@ impl App for Greetings {
                     advance();
                 }
             })
-            .maybe_child((current == Step::Glass).then(|| {
-                let rects = *glassed.read();
-                holed_card(rects[CARD], rects[PHOTO])
-            }))
             .child(match current {
                 Step::Hello => hello(advance, Glassed(glassed)).into_element(),
                 Step::Welcome => welcome(advance, Glassed(glassed)).into_element(),
@@ -979,35 +965,46 @@ fn card(
     };
     let leading = match step {
         Step::Glass => Some(
-            capsule(tr!("greetings-accessibility"))
-                .on_press(move |_| {
+            on_glass(
+                FOOTER[0],
+                capsule(tr!("greetings-accessibility")).on_press(move |_| {
                     let mut steps = steps;
                     steps.set(Step::Accessibility)
-                })
-                .into_element(),
+                }),
+            )
+            .into_element(),
         ),
         _ => None,
     };
     let previous = back.clone();
     let main = match step {
         Step::Accessibility => Some(
-            match category {
-                Some(_) => capsule(tr!("greetings-continue")).on_press(move |_| close_category()),
-                None => capsule(tr!("greetings-not-now")).on_press({
-                    let advance = advance.clone();
-                    move |_| advance()
-                }),
-            }
-            .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
+            on_glass(
+                FOOTER[1],
+                match category {
+                    Some(_) => {
+                        capsule(tr!("greetings-continue")).on_press(move |_| close_category())
+                    }
+                    None => capsule(tr!("greetings-not-now")).on_press({
+                        let advance = advance.clone();
+                        move |_| advance()
+                    }),
+                }
+                .keyboard_shortcut(Shortcut::DEFAULT_ACTION),
+            )
             .into_element(),
         ),
         Step::Terms => Some(
             HStack::new()
                 .spacing(GREETINGS_BUTTON_GAP)
                 .maybe_child(previous.map(|previous| {
-                    capsule(tr!("greetings-disagree")).on_press(move |_| previous())
+                    on_glass(
+                        FOOTER[0],
+                        capsule(tr!("greetings-disagree")).on_press(move |_| previous()),
+                    )
                 }))
-                .child(
+                .child(on_glass(
+                    FOOTER[1],
                     capsule(tr!("greetings-agree"))
                         .disabled(*asking.read())
                         .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
@@ -1015,7 +1012,7 @@ fn card(
                             let mut asking = asking;
                             asking.set(true)
                         }),
-                )
+                ))
                 .into_element(),
         ),
         Step::Language => Some(
@@ -1034,20 +1031,23 @@ fn card(
                 .into_element(),
         ),
         _ => Some(
-            capsule(tr!("greetings-continue"))
-                .disabled(*asking.read())
-                .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
-                .on_press({
-                    let advance = advance.clone();
-                    move |_| match step {
-                        Step::Location if !*choices.location.peek() => {
-                            let mut asking = asking;
-                            asking.set(true)
+            on_glass(
+                FOOTER[1],
+                capsule(tr!("greetings-continue"))
+                    .disabled(*asking.read())
+                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
+                    .on_press({
+                        let advance = advance.clone();
+                        move |_| match step {
+                            Step::Location if !*choices.location.peek() => {
+                                let mut asking = asking;
+                                asking.set(true)
+                            }
+                            _ => advance(),
                         }
-                        _ => advance(),
-                    }
-                })
-                .into_element(),
+                    }),
+            )
+            .into_element(),
         ),
     };
     let language = step == Step::Language;
@@ -1110,7 +1110,7 @@ fn card(
         .corner_radius(GREETINGS_RADIUS)
         .overflow(Overflow::Clip)
         .background(color(Rgba {
-            a: f32::from(u8::from(step != Step::Glass)),
+            a: 0.0,
             ..palette.content_background
         }))
         .shadow(
@@ -1153,7 +1153,8 @@ fn card(
                             .top(GREETINGS_NEXT_INSET)
                             .left(GREETINGS_NEXT_INSET),
                     )
-                    .child(
+                    .child(on_glass(
+                        BACK,
                         Button::new(tr!("greetings-back"))
                             .style(|style| glass_button(style.glass().circular()))
                             .label(move || {
@@ -1166,7 +1167,7 @@ fn card(
                                 (None, Some(back)) => back(),
                                 (None, None) => {}
                             }),
-                    )
+                    ))
             }),
         )
         .child(
@@ -1222,7 +1223,8 @@ fn card(
 fn glass_button(style: ButtonStyle) -> ButtonStyle {
     ButtonStyle {
         height: GREETINGS_BUTTON_HEIGHT,
-        border: Some((ShapeStyle::Role(Role::ControlBorder), ctdesign::HAIRLINE)),
+        background: StateValue::new(ShapeStyle::Clear),
+        border: None,
         ..style
     }
 }

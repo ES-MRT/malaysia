@@ -78,6 +78,7 @@ pub struct StripHandle {
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
     glass: Option<LimitlessGlassEffectV1>,
     under: Option<Under>,
+    paper: Option<Under>,
     back: Option<Back>,
     no_input: WlRegion,
     input: WlRegion,
@@ -194,8 +195,13 @@ impl StripHandle {
         self.main_glass(true, -1.0, radius, rects);
     }
 
-    pub fn tinted_glass(&self, tint: f32, radius: u32, rects: &[[i32; 4]]) {
-        self.main_glass(false, tint, radius, rects);
+    pub fn tinted_glass(&self, tint: f32, shapes: &[([i32; 4], u32)]) {
+        let rects: Vec<[i32; 4]> = shapes.iter().map(|(rect, _)| *rect).collect();
+        self.main_glass(false, tint, 0, &rects);
+        if let Some(glass) = &self.glass {
+            let radii = shapes.iter().flat_map(|(_, radius)| radius.to_ne_bytes());
+            glass.set_radii(radii.collect());
+        }
     }
 
     fn main_glass(&self, masked: bool, tint: f32, radius: u32, rects: &[[i32; 4]]) {
@@ -233,10 +239,32 @@ impl StripHandle {
         self.show_under(under, None);
     }
 
-    pub fn image_under(&self, [x, y, width, height]: [i32; 4], pixels: &[u8], size: (u32, u32)) {
-        let Some(under) = &self.under else {
-            return;
-        };
+    pub fn image_under(&self, at: [i32; 4], pixels: &[u8], size: (u32, u32)) {
+        if let Some(under) = &self.under {
+            self.image_on(under, at, pixels, size);
+        }
+    }
+
+    pub fn paper(&self, at: [i32; 4], pixels: &[u8], size: (u32, u32)) {
+        if let Some(paper) = &self.paper {
+            self.image_on(paper, at, pixels, size);
+        }
+    }
+
+    pub fn no_paper(&self) {
+        if let Some(paper) = &self.paper {
+            paper.surface.attach(None, 0, 0);
+            self.show_under(paper, None);
+        }
+    }
+
+    fn image_on(
+        &self,
+        under: &Under,
+        [x, y, width, height]: [i32; 4],
+        pixels: &[u8],
+        size: (u32, u32),
+    ) {
         let Some(buffer) = shm_buffer(&under.shm, &under.queue, pixels, size) else {
             return;
         };
@@ -444,13 +472,14 @@ impl Opener {
             glass.set_mask(1);
             Some((glass, effects))
         });
-        let (glass, under, back) = match glass.flatten() {
+        let (glass, under, paper, back) = match glass.flatten() {
             Some((glass, effects)) => {
                 let back = open_back(globals, &self.compositor, &effects, &surface, qh);
+                let paper = open_under(globals, &self.compositor, &effects, &surface, qh);
                 let under = open_under(globals, &self.compositor, &effects, &surface, qh);
-                (Some(glass), under, back)
+                (Some(glass), under, paper, back)
             }
-            None => (None, None, None),
+            None => (None, None, None, None),
         };
         let no_input = self.compositor.create_region(qh, Shell);
         let input = self.compositor.create_region(qh, Shell);
@@ -463,6 +492,7 @@ impl Opener {
             plate,
             glass,
             under,
+            paper,
             back,
             no_input: no_input.clone(),
             input: input.clone(),
