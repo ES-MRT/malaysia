@@ -138,7 +138,7 @@ void main() {
     vec3 body = faced(blur.y > 0.0 ? blurred(position, target, depth) : halved(position, target));
     vec3 backdrop = texture2D(tex, clamp(v_coords, 0.5 * texel, (valid - 0.5) * texel)).rgb;
     vec2 outlined = mix(outline.zw, outline.xy, folded / 90.0);
-    float steep = min(2.0 * length(gradient), 1.0);
+    float steep = tube.x > 0.0 ? 0.0 : min(2.0 * length(gradient), 1.0);
     backdrop += steep * clamp(edge_distance + points + 0.5, 0.0, 1.0) * (outlined.x * backdrop + outlined.y);
     if (tube.x > 0.0) {
         vec3 light = normalize(tube_light.xyz);
@@ -157,5 +157,6 @@ void main() {
         + angled(angle_bin, rim_angle_2_0, rim_angle_2_1, rim_angle_2_2)
             * distanced(distance_bin, rim_distance_2_0, rim_distance_2_1, rim_distance_2_2,
                 rim_distance_2_3, rim_distance_2_4);
+    rim = tube.x > 0.0 ? max(rim, 0.0) : rim;
     gl_FragColor = vec4(clamp(shown + rim * step(rim_layout.w, outward) / 255.0, 0.0, 1.0), 1.0) * alpha;
 }

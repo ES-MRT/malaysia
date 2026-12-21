@@ -851,7 +851,7 @@ impl Component for Written {
             .scale(zoom)
             .maybe_child(
                 self.previous
-                    .map(|previous| line(previous, 0.0, 1.0, 1 - self.slot).opacity(fade)),
+                    .map(|previous| line(previous, 1.0 - fade, 1.0, 1 - self.slot)),
             )
             .child(line(self.text, 0.0, progress, self.slot))
     }

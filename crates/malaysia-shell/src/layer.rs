@@ -200,6 +200,10 @@ impl StripHandle {
 
     fn main_glass(&self, masked: bool, tint: f32, radius: u32, rects: &[[i32; 4]]) {
         if let Some(glass) = &self.glass {
+            glass.set_style(match masked {
+                true => Style::Clear,
+                false => Style::Regular,
+            });
             glass.set_mask(u32::from(masked));
             if glass.version() >= 8 {
                 glass.set_tint(f64::from(tint));
