@@ -3,13 +3,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bk::app::Shortcut;
-use bk::choices::{ChoiceCards, ColorWell};
+use bk::choices::ChoiceCards;
 use bk::patterns::language::write_language;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
-use bk::progress::Spinner;
 use bk::style::text;
-use bk::styles::{Animation, CornerStyle, Shape, StateValue, TableStyle};
+use bk::styles::{Animation, StateValue, TableStyle};
 use bk::styles::{ChoiceCardsStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
@@ -17,12 +16,12 @@ use ctappearance::{ColorScheme, load_appearance, xdg};
 use ctdesign::{ACCENT_SWATCHES, Rgba, TEXT_SIZES};
 use cursetools::bus::{self, Feed, Live, use_live};
 use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
+use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
-use malaysia_config::{Accessibility, POINTER_SIZE};
+use malaysia_config::{Accessibility, POINTER_SIZE, Privacy};
 use malaysia_design::{
-    GREETINGS_ACCOUNT_MS, GREETINGS_AGE_RADIUS, GREETINGS_AGE_ROW, GREETINGS_ARROW,
-    GREETINGS_ARROW_BOTTOM, GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP,
-    GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH, GREETINGS_CHECK_INDENT,
+    DESKTOP_BACKGROUND, GREETINGS_ARROW, GREETINGS_ARROW_BOTTOM, GREETINGS_ARROW_INSET,
+    GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP, GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH,
     GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP, GREETINGS_COLUMN_TITLE_GAP,
     GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH, GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR,
     GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR, GREETINGS_GLASS_ICON,
@@ -30,12 +29,21 @@ use malaysia_design::{
     GREETINGS_GLASS_TINTED, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS,
     GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
     GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM,
-    GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_THUMBNAIL_DESKTOP,
-    GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_HALF_INSET,
-    GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW,
-    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TITLE_GAP,
-    GREETINGS_VOICE_TOP, GREETINGS_VOICE_WIDTH, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
-    SHELL_BG_DARK, SHELL_BG_LIGHT,
+    GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
+    GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
+    GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
+    GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
+    GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP,
+    GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON,
+    GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT,
+    GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
+    GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
+    GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
+    GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
+    GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP,
+    GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS,
+    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT,
+    GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -49,7 +57,7 @@ mod time_zone;
 
 use crate::layer::{self, Strip};
 use crate::localize::tr;
-use crate::lock::wallpaper;
+use crate::lock::{wallpaper, wallpaper_picture};
 
 const HELLOS: [&str; 10] = [
     "hello",
@@ -69,7 +77,6 @@ const AFTER_LANGUAGE: &str = "--after-language";
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
 const LICENSE: &str = include_str!("../../../../LICENSE");
-const AGES: [&str; 3] = ["child", "teen", "adult"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Step {
@@ -77,17 +84,10 @@ enum Step {
     Language,
     Accessibility,
     Wifi,
-    Account,
     Terms,
-    Age,
     Look,
     Location,
     TimeZone,
-    Analytics,
-    ScreenTime,
-    Voice,
-    Encryption,
-    Updates,
     Glass,
     Welcome,
 }
@@ -189,16 +189,9 @@ struct Choices {
     reduced_motion: State<bool>,
     pointer_size: State<f32>,
     scheme: State<usize>,
-    accent: State<Option<usize>>,
     network: State<Vec<usize>>,
-    age: State<usize>,
     location: State<bool>,
-    analytics: State<bool>,
-    crash_data: State<bool>,
-    screen_time: State<bool>,
-    voice: State<bool>,
-    encryption: State<bool>,
-    updates_installed: State<bool>,
+    location_available: bool,
     zones: State<Vec<String>>,
     current_zone: State<Option<String>>,
     zone: State<Vec<usize>>,
@@ -212,13 +205,6 @@ fn use_choices() -> Choices {
         .iter()
         .position(|(code, _)| tr!("greetings-language-code") == *code)
         .unwrap_or_default();
-    let accent = appearance.accent_color.map_or(Some(0), |[r, g, b]| {
-        let chosen = Rgba { r, g, b, a: 1.0 }.to_rgba8();
-        ACCENT_SWATCHES
-            .iter()
-            .position(|(_, swatch)| swatch.to_rgba8() == chosen)
-            .map(|index| index + 1)
-    });
     Choices {
         language: use_state(|| vec![language]),
         text_size: use_state(|| {
@@ -234,27 +220,15 @@ fn use_choices() -> Choices {
             true => 2,
             false => usize::from(appearance.color_scheme.is_dark()),
         }),
-        accent: use_state(|| accent),
         network: use_state(Vec::new),
-        age: use_state(|| AGES.len() - 1),
-        location: use_state(|| false),
-        analytics: use_state(|| false),
-        crash_data: use_state(|| false),
-        screen_time: use_state(|| false),
-        voice: use_state(|| false),
-        encryption: use_state(|| false),
-        updates_installed: use_state(|| true),
+        location: use_state(|| Privacy::load().location_services),
+        location_available: use_hook(cursetools::geoclue::available),
         zones: use_state(Vec::new),
         current_zone: use_state(|| None),
         zone: use_state(Vec::new),
         automatic_zone: use_state(|| false),
         glass: use_state(|| appearance.glass_tint),
     }
-}
-
-fn accent_color(index: Option<usize>) -> Option<[f32; 3]> {
-    let swatch = ACCENT_SWATCHES.get(index?.checked_sub(1)?)?.1;
-    Some([swatch.r, swatch.g, swatch.b])
 }
 
 impl Choices {
@@ -272,9 +246,6 @@ impl Choices {
             config.automatic_scheme = scheme == 2;
             if scheme < 2 {
                 config.color_scheme = [ColorScheme::Light, ColorScheme::Dark][scheme];
-            }
-            if let Some(accent) = *self.accent.read() {
-                config.accent_color = accent_color(Some(accent));
             }
         });
     }
@@ -301,19 +272,9 @@ impl Choices {
                 if let Err(error) = malaysia_config::store_scheme(scheme == 2, scheme == 1) {
                     eprintln!("greetings did not save the appearance: {error}");
                 }
-                match accent_color(*self.accent.peek()) {
-                    Some(color) => store("appearance", "accent_color", color.to_vec()),
-                    None if *self.accent.peek() == Some(0) => {
-                        if let Err(error) = malaysia_config::unset("appearance", "accent_color") {
-                            eprintln!("greetings did not save the accent color: {error}");
-                        }
-                    }
-                    None => {}
-                }
             }
             Step::Terms => store("greetings", "license_accepted", true),
-            Step::Age => store("greetings", "age_range", AGES[*self.age.peek()]),
-            Step::Location => store("greetings", "location", *self.location.peek()),
+            Step::Location => store("privacy", "location-services", *self.location.peek()),
             Step::Glass => store(
                 "appearance",
                 "NSGlassTintAmount",
@@ -336,19 +297,7 @@ impl Choices {
                     time_zone::set(zone);
                 }
             }
-            Step::Analytics => {
-                store("greetings", "analytics", *self.analytics.peek());
-                store("greetings", "crash_data", *self.crash_data.peek());
-            }
-            Step::ScreenTime => store("greetings", "screen_time", *self.screen_time.peek()),
-            Step::Voice => store("greetings", "voice_assistant", *self.voice.peek()),
-            Step::Encryption => store("greetings", "disk_encryption", *self.encryption.peek()),
-            Step::Updates => store(
-                "greetings",
-                "automatic_updates",
-                ["download", "install"][usize::from(*self.updates_installed.peek())],
-            ),
-            Step::Hello | Step::Wifi | Step::Account | Step::Welcome => {}
+            Step::Hello | Step::Wifi | Step::Welcome => {}
         }
     }
 }
@@ -369,17 +318,10 @@ impl App for Greetings {
             Step::Language,
             Step::Accessibility,
             Step::Wifi,
-            Step::Account,
             Step::Terms,
-            Step::Age,
             Step::Look,
             Step::Location,
             Step::TimeZone,
-            Step::Analytics,
-            Step::ScreenTime,
-            Step::Voice,
-            Step::Encryption,
-            Step::Updates,
             Step::Glass,
             Step::Welcome,
         ]
@@ -423,15 +365,7 @@ impl App for Greetings {
                     advance();
                 }
             })
-            .child(wallpaper())
-            .child(
-                rect()
-                    .position(Position::new_global())
-                    .layer(-1)
-                    .width(Size::window_percent(100.0))
-                    .height(Size::window_percent(100.0))
-                    .backdrop_blur(blur),
-            )
+            .child(wallpaper(blur))
             .child(match current {
                 Step::Hello => hello(advance).into_element(),
                 Step::Welcome => welcome(advance).into_element(),
@@ -560,20 +494,10 @@ fn card(
     let palette = Palette::current();
     let (symbol, title, detail) = match step {
         Step::Language => (None, tr!("greetings-language"), None),
-        Step::Account => (
-            Some(Symbol::PersonCropCircle),
-            tr!("greetings-account"),
-            Some(tr!("greetings-account-detail")),
-        ),
         Step::Terms => (
             None,
             tr!("greetings-terms"),
             Some(tr!("greetings-terms-detail")),
-        ),
-        Step::Age => (
-            Some(Symbol::Person2),
-            tr!("greetings-age"),
-            Some(tr!("greetings-age-detail")),
         ),
         Step::Location => (
             Some(Symbol::PaperPlane),
@@ -585,31 +509,6 @@ fn card(
             None,
             tr!("greetings-glass"),
             Some(tr!("greetings-glass-detail")),
-        ),
-        Step::Analytics => (
-            Some(Symbol::SlidersVertical),
-            tr!("greetings-analytics"),
-            Some(tr!("greetings-analytics-detail")),
-        ),
-        Step::ScreenTime => (
-            Some(Symbol::Timer),
-            tr!("greetings-screen-time"),
-            Some(tr!("greetings-screen-time-detail")),
-        ),
-        Step::Voice => (
-            Some(Symbol::Waveform),
-            tr!("greetings-voice"),
-            Some(tr!("greetings-voice-detail")),
-        ),
-        Step::Encryption => (
-            Some(Symbol::LockFill),
-            tr!("greetings-encryption"),
-            Some(tr!("greetings-encryption-detail")),
-        ),
-        Step::Updates => (
-            Some(Symbol::GearShape),
-            tr!("greetings-updates"),
-            Some(tr!("greetings-updates-detail")),
         ),
         Step::Accessibility => (
             Some(Symbol::Accessibility),
@@ -662,70 +561,32 @@ fn card(
             }),
         }
         .into_element(),
-        Step::Look => look(choices).into_element(),
+        Step::Look => Look { choices }.into_element(),
         Step::Terms => terms().into_element(),
         Step::TimeZone => TimeZones { choices }.into_element(),
         Step::Glass => glass(choices.glass).into_element(),
-        Step::Age => ages(choices.age, advance.clone()).into_element(),
-        Step::Location => {
-            Checkbox::new(tr!("greetings-location-enable"), choices.location).into_element()
-        }
-        Step::Analytics => VStack::new()
+        Step::Location => VStack::new()
             .cross_align(Alignment::Start)
-            .spacing(ctdesign::SPACE_4)
-            .child(choice(
-                tr!("greetings-analytics-share"),
-                tr!("greetings-analytics-share-detail"),
-                choices.analytics,
+            .spacing(ctdesign::SPACE_2)
+            .child(Checkbox::new(
+                tr!("greetings-location-enable"),
+                choices.location,
             ))
-            .child(choice(
-                tr!("greetings-analytics-crash"),
-                tr!("greetings-analytics-crash-detail"),
-                choices.crash_data,
-            ))
+            .maybe_child((!choices.location_available).then(|| {
+                Text::new(tr!("greetings-location-unavailable"))
+                    .font(ctdesign::FOOTNOTE)
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+            }))
             .into_element(),
-        Step::Account => Preparing {
-            advance: Callback::new({
-                let advance = advance.clone();
-                move |()| advance()
-            }),
-        }
-        .into_element(),
-        Step::ScreenTime
-        | Step::Voice
-        | Step::Encryption
-        | Step::Updates
-        | Step::Welcome
-        | Step::Hello => rect().into_element(),
+        Step::Welcome | Step::Hello => rect().into_element(),
     };
     let leading = match step {
-        Step::Voice => Some(decline(
-            tr!("greetings-later"),
-            choices.voice,
-            advance.clone(),
-        )),
         Step::Glass => Some(
             capsule(tr!("greetings-accessibility"))
                 .on_press(move |_| {
                     let mut steps = steps;
                     steps.set(Step::Accessibility)
                 })
-                .into_element(),
-        ),
-        Step::Updates => Some(decline(
-            tr!("greetings-updates-download"),
-            choices.updates_installed,
-            advance.clone(),
-        )),
-        Step::Account => Some(
-            HStack::new()
-                .spacing(ctdesign::SPACE_2)
-                .cross_align(Alignment::Center)
-                .child(Spinner::new(tr!("greetings-account-preparing")))
-                .child(
-                    Text::new(tr!("greetings-account-preparing"))
-                        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
-                )
                 .into_element(),
         ),
         _ => None,
@@ -740,6 +601,7 @@ fn card(
                 }))
                 .child(
                     capsule(tr!("greetings-agree"))
+                        .disabled(*asking.read())
                         .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                         .on_press(move |_| {
                             let mut asking = asking;
@@ -748,50 +610,6 @@ fn card(
                 )
                 .into_element(),
         ),
-        Step::ScreenTime => Some(
-            HStack::new()
-                .spacing(GREETINGS_BUTTON_GAP)
-                .child(decline(
-                    tr!("greetings-later"),
-                    choices.screen_time,
-                    advance.clone(),
-                ))
-                .child(
-                    capsule(tr!("greetings-continue"))
-                        .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
-                        .on_press({
-                            let advance = advance.clone();
-                            move |_| {
-                                let mut screen_time = choices.screen_time;
-                                screen_time.set(true);
-                                advance()
-                            }
-                        }),
-                )
-                .into_element(),
-        ),
-        Step::Encryption => Some(
-            HStack::new()
-                .spacing(GREETINGS_BUTTON_GAP)
-                .child(capsule(tr!("greetings-not-now")).on_press(move |_| {
-                    let mut asking = asking;
-                    asking.set(true)
-                }))
-                .child(
-                    capsule(tr!("greetings-turn-on"))
-                        .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
-                        .on_press({
-                            let advance = advance.clone();
-                            move |_| {
-                                let mut encryption = choices.encryption;
-                                encryption.set(true);
-                                advance()
-                            }
-                        }),
-                )
-                .into_element(),
-        ),
-        Step::Age => None,
         Step::Language => Some(
             Button::new(tr!("greetings-continue"))
                 .style(ButtonStyle::plain)
@@ -809,7 +627,7 @@ fn card(
         ),
         _ => Some(
             capsule(tr!("greetings-continue"))
-                .disabled(step == Step::Account)
+                .disabled(*asking.read())
                 .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                 .on_press({
                     let advance = advance.clone();
@@ -817,11 +635,6 @@ fn card(
                         Step::Location if !*choices.location.peek() => {
                             let mut asking = asking;
                             asking.set(true)
-                        }
-                        Step::Voice => {
-                            let mut voice = choices.voice;
-                            voice.set(true);
-                            advance()
                         }
                         _ => advance(),
                     }
@@ -836,10 +649,7 @@ fn card(
     }
     .map(|symbol| symbol.color(palette.accent));
     let has_symbol = symbol.is_some();
-    let column = match step {
-        Step::Voice => GREETINGS_VOICE_WIDTH,
-        _ => GREETINGS_COLUMN_WIDTH,
-    };
+    let column = GREETINGS_COLUMN_WIDTH;
     let header = if language {
         rect()
             .cross_align(Alignment::Center)
@@ -885,7 +695,7 @@ fn card(
         .width(Size::px(GREETINGS_WIDTH))
         .height(Size::px(GREETINGS_HEIGHT))
         .corner_radius(GREETINGS_RADIUS)
-        .background(color(palette.window_background))
+        .background(color(palette.content_background))
         .shadow(
             Shadow::new()
                 .blur(GREETINGS_SHADOW_BLUR)
@@ -895,7 +705,6 @@ fn card(
         .child(header.margin(Gaps::new(
             match (language, has_symbol) {
                 (true, _) => GREETINGS_SYMBOL_TOP,
-                (false, true) if step == Step::Voice => GREETINGS_VOICE_TOP,
                 (false, true) => GREETINGS_COLUMN_SYMBOL_TOP,
                 (false, false) => GREETINGS_COLUMN_TITLE_TOP,
             },
@@ -913,30 +722,24 @@ fn card(
                 .margin(Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0))
                 .child(content),
         )
-        .maybe_child(
-            back.filter(|_| !matches!(step, Step::Terms | Step::Voice))
-                .map(|back| {
-                    rect()
-                        .position(
-                            Position::new_absolute()
-                                .top(GREETINGS_NEXT_INSET)
-                                .left(GREETINGS_NEXT_INSET),
-                        )
-                        .child(
-                            Button::new(tr!("greetings-back"))
-                                .style(|style| ButtonStyle {
-                                    height: GREETINGS_BUTTON_HEIGHT,
-                                    ..style.glass().circular()
-                                })
-                                .label(move || {
-                                    Image::system(Symbol::ChevronLeft)
-                                        .size(GREETINGS_BACK_CHEVRON)
-                                        .color(palette.label)
-                                })
-                                .on_press(move |_| back()),
-                        )
-                }),
-        )
+        .maybe_child(back.filter(|_| step != Step::Terms).map(|back| {
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .top(GREETINGS_NEXT_INSET)
+                        .left(GREETINGS_NEXT_INSET),
+                )
+                .child(
+                    Button::new(tr!("greetings-back"))
+                        .style(|style| glass_button(style.glass().circular()))
+                        .label(move || {
+                            Image::system(Symbol::ChevronLeft)
+                                .size(GREETINGS_BACK_CHEVRON)
+                                .color(palette.label)
+                        })
+                        .on_press(move |_| back()),
+                )
+        }))
         .child(
             HStack::new()
                 .position(Position::new_absolute().bottom(if language {
@@ -963,15 +766,10 @@ fn card(
         .alert(asking, move || {
             let (title, detail, confirm) = match step {
                 Step::Terms => (tr!("greetings-terms-confirm"), "", tr!("greetings-agree")),
-                Step::Location => (
+                _ => (
                     tr!("greetings-location-ask"),
                     tr!("greetings-location-ask-detail"),
                     tr!("greetings-location-skip"),
-                ),
-                _ => (
-                    tr!("greetings-encryption-ask"),
-                    tr!("greetings-encryption-ask-detail"),
-                    tr!("greetings-continue"),
                 ),
             };
             let alert = Alert::new(title, detail).confirm(confirm, {
@@ -980,7 +778,7 @@ fn card(
             });
             match step {
                 Step::Terms => alert.cancel(tr!("greetings-disagree"), |_| {}),
-                Step::Location => alert.cancel(tr!("greetings-location-use"), {
+                _ => alert.cancel(tr!("greetings-location-use"), {
                     let advance = advance.clone();
                     move |_| {
                         let mut location = choices.location;
@@ -988,42 +786,22 @@ fn card(
                         advance()
                     }
                 }),
-                _ => alert.cancel(tr!("greetings-cancel"), |_| {}),
             }
         })
 }
 
+fn glass_button(style: ButtonStyle) -> ButtonStyle {
+    ButtonStyle {
+        height: GREETINGS_BUTTON_HEIGHT,
+        border: Some((ShapeStyle::Role(Role::ControlBorder), ctdesign::HAIRLINE)),
+        ..style
+    }
+}
+
 fn capsule(label: &'static str) -> Button {
     Button::new(label)
-        .style(|style| ButtonStyle {
-            height: GREETINGS_BUTTON_HEIGHT,
-            ..style.glass()
-        })
+        .style(|style| glass_button(style.glass()))
         .width(Size::px(GREETINGS_BUTTON_WIDTH))
-}
-
-fn decline(label: &'static str, agreed: State<bool>, advance: impl Fn() + 'static) -> Element {
-    capsule(label)
-        .width(Size::auto())
-        .on_press(move |_| {
-            let mut agreed = agreed;
-            agreed.set(false);
-            advance()
-        })
-        .into_element()
-}
-
-fn choice(title: &'static str, detail: &'static str, checked: State<bool>) -> impl IntoElement {
-    VStack::new()
-        .cross_align(Alignment::Start)
-        .child(Checkbox::new(title, checked))
-        .child(
-            Text::new(detail)
-                .font(ctdesign::FOOTNOTE)
-                .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-                .width(Size::fill())
-                .margin(Gaps::new(0.0, 0.0, 0.0, GREETINGS_CHECK_INDENT)),
-        )
 }
 
 fn terms() -> impl IntoElement {
@@ -1067,7 +845,7 @@ fn glass(amount: State<f32>) -> impl IntoElement {
                 .height(Size::px(GREETINGS_GLASS_PREVIEW_HEIGHT))
                 .corner_radius(GREETINGS_GLASS_RADIUS)
                 .overflow(Overflow::Clip)
-                .background(color(GREETINGS_THUMBNAIL_DESKTOP))
+                .background(color(DESKTOP_BACKGROUND))
                 .child(
                     HStack::new()
                         .width(Size::fill())
@@ -1119,84 +897,6 @@ fn glass(amount: State<f32>) -> impl IntoElement {
         )
 }
 
-fn ages(age: State<usize>, advance: impl Fn() + Clone + 'static) -> impl IntoElement {
-    let palette = Palette::current();
-    VStack::new().spacing(ctdesign::SPACE_3).children(
-        [
-            (
-                tr!("greetings-age-child"),
-                tr!("greetings-age-child-detail"),
-            ),
-            (tr!("greetings-age-teen"), tr!("greetings-age-teen-detail")),
-            (
-                tr!("greetings-age-adult"),
-                tr!("greetings-age-adult-detail"),
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, (title, detail))| {
-            let advance = advance.clone();
-            Button::new(title)
-                .style(|style| ButtonStyle {
-                    height: GREETINGS_AGE_ROW,
-                    shape: Shape::RoundedRectangle {
-                        radius: GREETINGS_AGE_RADIUS,
-                        style: CornerStyle::Continuous,
-                    },
-                    ..style.glass()
-                })
-                .width(Size::fill())
-                .label(move || {
-                    HStack::new()
-                        .width(Size::fill())
-                        .spacing(ctdesign::SPACE_3)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            Image::system(Symbol::Person)
-                                .size(ctdesign::SPACE_4)
-                                .color(palette.accent),
-                        )
-                        .child(
-                            VStack::new()
-                                .cross_align(Alignment::Start)
-                                .child(Text::new(title))
-                                .child(
-                                    Text::new(detail)
-                                        .font(ctdesign::FOOTNOTE)
-                                        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
-                                ),
-                        )
-                        .child(Spacer::new())
-                        .child(Image::system(Symbol::ChevronRight).color(palette.secondary_label))
-                })
-                .on_press(move |_| {
-                    let mut age = age;
-                    age.set(index);
-                    advance()
-                })
-                .into_element()
-        }),
-    )
-}
-
-#[derive(PartialEq)]
-struct Preparing {
-    advance: Callback<(), ()>,
-}
-
-impl Component for Preparing {
-    fn render(&self) -> impl IntoElement {
-        let advance = self.advance.clone();
-        use_hook(move || {
-            Timers::get().after(Duration::from_millis(GREETINGS_ACCOUNT_MS), move || {
-                advance.call(())
-            });
-        });
-        rect()
-    }
-}
-
 fn accessibility(choices: Choices) -> impl IntoElement {
     Form::new().section(
         Section::new()
@@ -1233,77 +933,200 @@ fn accessibility(choices: Choices) -> impl IntoElement {
     )
 }
 
-fn look(choices: Choices) -> impl IntoElement {
-    VStack::new()
-        .cross_align(Alignment::Center)
-        .spacing(ctdesign::SPACE_4)
-        .child(
-            ChoiceCards::new(tr!("greetings-look"), choices.scheme)
-                .style(|style| ChoiceCardsStyle {
-                    card_size: (GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_HEIGHT),
-                    spacing: GREETINGS_BUTTON_GAP,
-                    ..style
-                })
-                .option(tr!("greetings-light"), thumbnail(&[SHELL_BG_LIGHT]))
-                .option(tr!("greetings-dark"), thumbnail(&[SHELL_BG_DARK]))
-                .option(
-                    tr!("greetings-auto"),
-                    thumbnail(&[SHELL_BG_LIGHT, SHELL_BG_DARK]),
-                ),
-        )
-        .child(
-            HStack::new()
-                .spacing(ctdesign::SPACE_2)
-                .cross_align(Alignment::Center)
-                .child(Text::new(tr!("greetings-accent")))
-                .child(
-                    ColorWell::accents(tr!("greetings-accent"), choices.accent)
-                        .multicolor(tr!("greetings-multicolor")),
-                ),
-        )
+#[derive(PartialEq)]
+struct Look {
+    choices: Choices,
 }
 
-fn thumbnail(halves: &[Rgba]) -> impl IntoElement {
+impl Component for Look {
+    fn render(&self) -> impl IntoElement {
+        let desktop = use_hook(wallpaper_picture);
+        let thumbnail = |halves: &[Miniature]| thumbnail(desktop.clone(), halves);
+        rect()
+            .margin(Gaps::new(GREETINGS_THUMBNAIL_TOP, 0.0, 0.0, 0.0))
+            .child(
+                ChoiceCards::new(tr!("greetings-look"), self.choices.scheme)
+                    .style(|style| ChoiceCardsStyle {
+                        card_size: (GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_HEIGHT),
+                        spacing: GREETINGS_THUMBNAIL_GAP,
+                        caption_gap: GREETINGS_THUMBNAIL_CAPTION_GAP,
+                        card_border: None,
+                        selected_caption_font: style.caption_font,
+                        ..style
+                    })
+                    .option(tr!("greetings-light"), thumbnail(&[LIGHT_MINIATURE]))
+                    .option(tr!("greetings-dark"), thumbnail(&[DARK_MINIATURE]))
+                    .option(
+                        tr!("greetings-auto"),
+                        thumbnail(&[LIGHT_MINIATURE, DARK_MINIATURE]),
+                    ),
+            )
+    }
+}
+
+struct Miniature {
+    content: Rgba,
+    sidebar: Rgba,
+    row: Rgba,
+    dock: Rgba,
+    icon: Rgba,
+}
+
+const LIGHT_MINIATURE: Miniature = Miniature {
+    content: GREETINGS_THUMBNAIL_LIGHT_CONTENT,
+    sidebar: GREETINGS_THUMBNAIL_LIGHT_SIDEBAR,
+    row: GREETINGS_THUMBNAIL_LIGHT_ROW,
+    dock: GREETINGS_THUMBNAIL_LIGHT_DOCK,
+    icon: GREETINGS_THUMBNAIL_LIGHT_ICON,
+};
+
+const DARK_MINIATURE: Miniature = Miniature {
+    content: GREETINGS_THUMBNAIL_DARK_CONTENT,
+    sidebar: GREETINGS_THUMBNAIL_DARK_SIDEBAR,
+    row: GREETINGS_THUMBNAIL_DARK_ROW,
+    dock: GREETINGS_THUMBNAIL_DARK_DOCK,
+    icon: GREETINGS_THUMBNAIL_DARK_ICON,
+};
+
+const DOCK_ICONS: [bool; 10] = [true, true, true, true, true, true, true, false, true, true];
+
+fn thumbnail(desktop: Option<ImageHandle>, halves: &[Miniature]) -> Element {
+    let inset = |width: f32| match halves.len() {
+        1 => (GREETINGS_THUMBNAIL_WIDTH - width) / 2.0,
+        _ => GREETINGS_THUMBNAIL_HALF_INSET,
+    };
     HStack::new()
         .width(Size::fill())
         .height(Size::fill())
+        .spacing(halves.len().saturating_sub(1) as f32)
+        .background(color(WHITE))
         .children(halves.iter().map(|half| {
             rect()
-                .width(Size::percent(100.0 / halves.len() as f32))
+                .width(Size::flex(1.0))
                 .height(Size::fill())
                 .overflow(Overflow::Clip)
-                .background(color(GREETINGS_THUMBNAIL_DESKTOP))
-                .cross_align(match halves.len() {
-                    1 => Alignment::Center,
-                    _ => Alignment::Start,
-                })
-                .padding(Gaps::new(
-                    0.0,
-                    0.0,
-                    0.0,
-                    match halves.len() {
-                        1 => 0.0,
-                        _ => GREETINGS_THUMBNAIL_HALF_INSET,
-                    },
-                ))
+                .background(color(DESKTOP_BACKGROUND))
+                .maybe_child(desktop.clone().map(|desktop| {
+                    image(desktop)
+                        .width(Size::px(GREETINGS_THUMBNAIL_WIDTH))
+                        .height(Size::px(GREETINGS_THUMBNAIL_HEIGHT))
+                        .aspect_ratio(AspectRatio::Max)
+                        .image_cover(ImageCover::Center)
+                }))
                 .child(
-                    rect()
-                        .width(Size::px(GREETINGS_THUMBNAIL_WINDOW[0]))
-                        .height(Size::px(GREETINGS_THUMBNAIL_WINDOW[1]))
-                        .margin(Gaps::new(GREETINGS_THUMBNAIL_WINDOW_TOP, 0.0, 0.0, 0.0))
-                        .corner_radius(ctdesign::SPACE_2)
-                        .background(color(*half)),
+                    miniature_window(half).position(
+                        Position::new_absolute()
+                            .left(inset(GREETINGS_THUMBNAIL_WINDOW[0]))
+                            .top(GREETINGS_THUMBNAIL_WINDOW_TOP),
+                    ),
                 )
                 .child(
-                    rect()
-                        .width(Size::px(GREETINGS_THUMBNAIL_DOCK[0]))
-                        .height(Size::px(GREETINGS_THUMBNAIL_DOCK[1]))
-                        .margin(Gaps::new(GREETINGS_THUMBNAIL_DOCK_GAP, 0.0, 0.0, 0.0))
-                        .corner_radius(ctdesign::SPACE_2)
-                        .background(color(Rgba { a: 0.5, ..*half })),
+                    miniature_dock(half).position(
+                        Position::new_absolute()
+                            .left(inset(GREETINGS_THUMBNAIL_DOCK[0]))
+                            .top(
+                                GREETINGS_THUMBNAIL_WINDOW_TOP
+                                    + GREETINGS_THUMBNAIL_WINDOW[1]
+                                    + GREETINGS_THUMBNAIL_DOCK_GAP,
+                            ),
+                    ),
                 )
                 .into_element()
         }))
+        .into_element()
+}
+
+fn miniature_window(look: &Miniature) -> Rect {
+    let [light_left, light_top] = GREETINGS_THUMBNAIL_LIGHT_INSET;
+    let [row_left, row_top] = GREETINGS_THUMBNAIL_ROW_INSET;
+    rect()
+        .width(Size::px(GREETINGS_THUMBNAIL_WINDOW[0]))
+        .height(Size::px(GREETINGS_THUMBNAIL_WINDOW[1]))
+        .direction(Direction::Horizontal)
+        .child(
+            rect()
+                .width(Size::px(GREETINGS_THUMBNAIL_SIDEBAR))
+                .height(Size::fill())
+                .corner_radius(CornerRadius::new(
+                    GREETINGS_THUMBNAIL_WINDOW_RADIUS,
+                    0.0,
+                    0.0,
+                    GREETINGS_THUMBNAIL_WINDOW_RADIUS,
+                ))
+                .background(color(look.sidebar))
+                .children(
+                    [
+                        GREETINGS_THUMBNAIL_CLOSE,
+                        GREETINGS_THUMBNAIL_MINIMIZE,
+                        GREETINGS_THUMBNAIL_ZOOM,
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, light)| {
+                        rect()
+                            .position(
+                                Position::new_absolute()
+                                    .left(
+                                        light_left + index as f32 * GREETINGS_THUMBNAIL_LIGHT_PITCH,
+                                    )
+                                    .top(light_top),
+                            )
+                            .width(Size::px(GREETINGS_THUMBNAIL_LIGHT))
+                            .height(Size::px(GREETINGS_THUMBNAIL_LIGHT))
+                            .corner_radius(GREETINGS_THUMBNAIL_LIGHT / 2.0)
+                            .background(color(light))
+                            .into_element()
+                    }),
+                )
+                .child(
+                    rect()
+                        .position(Position::new_absolute().left(row_left).top(row_top))
+                        .width(Size::px(GREETINGS_THUMBNAIL_ROW[0]))
+                        .height(Size::px(GREETINGS_THUMBNAIL_ROW[1]))
+                        .corner_radius(GREETINGS_THUMBNAIL_ROW[1] / 2.0)
+                        .background(color(look.row)),
+                ),
+        )
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .corner_radius(CornerRadius::new(
+                    0.0,
+                    GREETINGS_THUMBNAIL_WINDOW_RADIUS,
+                    GREETINGS_THUMBNAIL_WINDOW_RADIUS,
+                    0.0,
+                ))
+                .background(color(look.content)),
+        )
+}
+
+fn miniature_dock(look: &Miniature) -> Rect {
+    rect().child(
+        rect()
+            .width(Size::px(GREETINGS_THUMBNAIL_DOCK[0]))
+            .height(Size::px(GREETINGS_THUMBNAIL_DOCK[1]))
+            .padding(Gaps::new(0.0, 0.0, 0.0, GREETINGS_THUMBNAIL_DOCK_INSET))
+            .corner_radius(GREETINGS_THUMBNAIL_DOCK_RADIUS)
+            .direction(Direction::Horizontal)
+            .cross_align(Alignment::Center)
+            .background(color(look.dock))
+            .children(DOCK_ICONS.iter().map(|icon| {
+                rect()
+                    .width(Size::px(GREETINGS_THUMBNAIL_ICON_PITCH))
+                    .child(
+                        rect()
+                            .width(Size::px(match icon {
+                                true => GREETINGS_THUMBNAIL_ICON,
+                                false => 1.0,
+                            }))
+                            .height(Size::px(GREETINGS_THUMBNAIL_ICON))
+                            .corner_radius(GREETINGS_THUMBNAIL_ICON_RADIUS)
+                            .background(color(look.icon)),
+                    )
+                    .into_element()
+            })),
+    )
 }
 
 #[derive(PartialEq)]

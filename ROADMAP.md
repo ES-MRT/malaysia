@@ -592,13 +592,20 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Greetings: the Hello is drawn in the system font with a left-to-right
   reveal, not handwritten; the steps after Language keep a menu bar or Dock
-  already running in the old language until they restart; the time zone step has no map, and its automatic switch is only kept;
-  Accessibility is one form, not macOS's four tiles (Vision, Motor, Hearing,
-  Cognitive) that each open a screen.
-  Age Range, Location Services, Analytics, Screen Time, Voice Assistant,
-  Disk Encryption and Updates only keep the choice in `greetings.domain`:
-  nothing in Malaysia acts on it yet. Your Account only waits; the account
-  exists before Greetings starts.
+  already running in the old language until they restart; the time zone step
+  has no map, and its automatic switch is only kept; Accessibility is one
+  form, not macOS's four tiles (Vision, Motor, Hearing, Cognitive) that each
+  open a screen. Location Services only keeps `privacy.location-services`:
+  GeoClue2 has no switch of its own, the desktop's agent (`AddAgent`, named in
+  `geoclue.conf`'s agent list) grants or denies each app, and Malaysia is not
+  that agent yet; NixOS starts GeoClue only with `services.geoclue2.enable`.
+  The capsules and the back button draw their glass in the client, a fill and
+  a hairline rim: the compositor's glass shows what lies under the surface,
+  and under them lies Greetings' own opaque card.
+- A first-boot mode, as a project of its own: create the account
+  (AccountsService `CreateUser`, or systemd-homed with LUKS for FileVault's
+  part), Age Range and Screen Time on malcontent, and the «Creating account»
+  wait. Greetings runs after login, so it has none of them.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; an Other Networks row

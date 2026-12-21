@@ -133,7 +133,7 @@ impl App for LockScreen {
             .content(Content::flex())
             .padding(Gaps::new(TOP_MARGIN, 0.0, BOTTOM_MARGIN, 0.0))
             .cross_align(Alignment::Center)
-            .child(wallpaper())
+            .child(wallpaper(0.0))
             .child(text(date(), TITLE_2, INK))
             .child(text(
                 time_of(*clock.read()),
@@ -164,30 +164,31 @@ impl App for LockScreen {
     }
 }
 
-pub(crate) fn wallpaper() -> Element {
-    let picture = use_hook(|| {
-        let path = malaysia_config::Wallpaper::load()
-            .picture
-            .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER").map(Into::into))?;
-        let bytes = Bytes::from(std::fs::read(path).ok()?);
-        let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
-        Some(ImageHandle::new(decoded, bytes))
-    });
-    let screen = rect()
+pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
+    let path = malaysia_config::Wallpaper::load()
+        .picture
+        .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER").map(Into::into))?;
+    let bytes = Bytes::from(std::fs::read(path).ok()?);
+    let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
+    Some(ImageHandle::new(decoded, bytes))
+}
+
+pub(crate) fn wallpaper(blur: f32) -> Element {
+    let picture = use_hook(wallpaper_picture);
+    rect()
         .position(Position::new_global())
         .layer(-2)
         .width(Size::window_percent(100.0))
-        .height(Size::window_percent(100.0));
-    match picture {
-        Some(picture) => screen.child(
+        .height(Size::window_percent(100.0))
+        .background(color(DESKTOP_BACKGROUND))
+        .maybe_child(picture.map(|picture| {
             image(picture)
                 .expanded()
                 .aspect_ratio(AspectRatio::Max)
-                .image_cover(ImageCover::Center),
-        ),
-        None => screen.background(color(DESKTOP_BACKGROUND)),
-    }
-    .into_element()
+                .image_cover(ImageCover::Center)
+                .blur(blur)
+        }))
+        .into_element()
 }
 
 fn time_of(clock: Option<(u32, u32)>) -> String {

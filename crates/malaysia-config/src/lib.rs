@@ -9,6 +9,7 @@ mod keyboard;
 mod lock_screen;
 mod menubar;
 mod notifications;
+mod privacy;
 mod trackpad;
 mod wallpaper;
 mod wifi;
@@ -35,6 +36,7 @@ pub use menubar::{MenuBar, Shown, UserShown};
 pub use notifications::{
     AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
 };
+pub use privacy::Privacy;
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
 pub use wallpaper::{

@@ -426,41 +426,38 @@ display above the menu bar and the Dock:
    (`appearance.domain`) and pointer size (`accessibility.domain`).
 4. Wi‑Fi, only when NetworkManager has a Wi‑Fi device and no connection: a
    network is joined on a click, or with its password.
-5. Your Account: a short wait with a spinner, as macOS's «Creating
-   account…».
-6. Terms and Conditions: Malaysia's `LICENSE` (MIT) in a scrolling box;
+5. Terms and Conditions: Malaysia's `LICENSE` (MIT) in a scrolling box;
    Agree asks again in an alert, Disagree goes back.
-7. Age Range: three rows; a row goes on.
-8. Personalize Your Look: Light, Dark or Auto thumbnails and the accent
-   color.
-9. Location Services, then Select Your Time Zone: systemd-timedated's zones
-   in a list and an automatic switch; a new zone is set through
-   `SetTimezone`, which asks polkit for an administrator.
-10. Analytics, Screen Time, Voice Assistant, Disk Encryption and Updates, as
-    on macOS, with its alerts.
-11. Liquid Glass: a slider from clear to tinted over a live preview, kept as
-    `NSGlassTintAmount` in `appearance.domain` as Settings keeps it;
-    Accessibility goes back to step 3.
-12. Welcome, written over the wallpaper; Get Started closes it.
+6. Personalize Your Look: Light, Dark or Auto, each a small desktop with the
+   wallpaper, a window with its sidebar and a Dock; Auto is both halves.
+7. Location Services: one checkbox, kept as `location-services` in
+   `privacy.domain`; Continue without it asks again in an alert. Under it,
+   a note says when GeoClue is not running.
+8. Select Your Time Zone: systemd-timedated's zones in a list and an
+   automatic switch; a new zone is set through `SetTimezone`, which asks
+   polkit for an administrator.
+9. Liquid Glass: a slider from clear to tinted over a live preview, kept as
+   `NSGlassTintAmount` in `appearance.domain` as Settings keeps it;
+   Accessibility goes back to step 3.
+10. Welcome, written over the wallpaper; Get Started closes it.
 
-From step 3 on, as on macOS, the step is a left-aligned column on the card,
-a round back button sits at its top left (not on Terms or Voice
-Assistant), and capsules at its bottom go on.
+From step 3 on, as on macOS, the step is a left-aligned column on a white
+card over the blurred wallpaper, a round back button sits at its top left
+(not on Terms), and capsules with a hairline rim at its bottom go on.
 
-The choices of steps 7, 9 and 10 (location, the automatic time zone) and the
-accepted license are kept in `greetings.domain`
-(`age_range`, `location`, `automatic_time_zone`, `analytics`, `crash_data`, `screen_time`,
-`voice_assistant`, `disk_encryption`, `automatic_updates`,
-`license_accepted`); nothing reads them yet.
+The accepted license and the automatic time zone are kept in
+`greetings.domain` (`license_accepted`, `automatic_time_zone`); nothing
+reads them yet.
 
 Each step is written through `malaysia-prefsd` when Continue is pressed, as
 Settings writes it, and Greetings itself is drawn with the choices as they are
-made. Apple Account and iCloud have no counterpart, and the system locale is
-left to the system.
+made. Apple Account, iCloud, Siri, Analytics, Updates, Screen Time, Age
+Range, FileVault and the account creation have no step: Greetings runs
+after login, when the account exists.
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and
 can be run again and again: it writes no setting, joins no network and leaves
-no mark.
+no mark. In tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 
 ### Settings
 
