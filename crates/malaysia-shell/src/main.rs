@@ -8,6 +8,14 @@ mod layer;
 mod lock;
 mod localize {
     bk::localize!();
+
+    pub fn in_language(language: &str) -> i18n_embed::fluent::FluentLanguageLoader {
+        ctappearance::language::select(
+            i18n_embed::fluent::fluent_language_loader!(),
+            &Localizations,
+            &[language.to_owned()],
+        )
+    }
 }
 mod menubar;
 mod notifications;

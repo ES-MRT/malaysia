@@ -748,7 +748,11 @@ mod tests {
     #[test]
     fn every_greeting_is_drawn_with_glyphs_of_its_own() {
         let welcome = ["te damos", "la bienvenida", "welcome", "to Malaysia"];
-        for word in super::super::HELLOS.iter().chain(&welcome) {
+        for word in super::super::HELLOS
+            .map(|(word, _)| word)
+            .iter()
+            .chain(&welcome)
+        {
             assert!(
                 word.chars()
                     .all(|letter| letter == ' ' || glyph(letter).is_some()),

@@ -33,11 +33,12 @@ use malaysia_design::{
     GREETINGS_GLASS_PHOTO_HEIGHT, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
     GREETINGS_GLASS_SLIDER_GAP, GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TINTED,
     GREETINGS_GLASS_TRACK, GREETINGS_GLASS_TRACK_OPACITY, GREETINGS_HEIGHT,
-    GREETINGS_HELLO_CHANGE_MS, GREETINGS_HELLO_LINE_WIDTH, GREETINGS_HELLO_LOWER,
-    GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS, GREETINGS_HELLO_X_HEIGHT,
-    GREETINGS_HELLO_ZOOM, GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH,
-    GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR,
-    GREETINGS_START_BOTTOM, GREETINGS_START_HEIGHT, GREETINGS_START_WIDTH, GREETINGS_SYMBOL,
+    GREETINGS_HELLO_CHANGE_MS, GREETINGS_HELLO_FADE_MS, GREETINGS_HELLO_LABEL_LEAD_MS,
+    GREETINGS_HELLO_LINE_WIDTH, GREETINGS_HELLO_LOWER, GREETINGS_HELLO_WORD_MS,
+    GREETINGS_HELLO_WRITE_MS, GREETINGS_HELLO_X_HEIGHT, GREETINGS_HELLO_ZOOM,
+    GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
+    GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM,
+    GREETINGS_START_GLASS, GREETINGS_START_HEIGHT, GREETINGS_START_WIDTH, GREETINGS_SYMBOL,
     GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT,
     GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
     GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
@@ -73,17 +74,17 @@ use crate::layer::{self, Strip};
 use crate::localize::tr;
 use crate::lock::{wallpaper, wallpaper_picture};
 
-const HELLOS: [&str; 10] = [
-    "hello",
-    "hola",
-    "bonjour",
-    "hallo",
-    "ciao",
-    "olá",
-    "hej",
-    "привет",
-    "γεια σου",
-    "merhaba",
+const HELLOS: [(&str, &str); 10] = [
+    ("hello", "en"),
+    ("hola", "es"),
+    ("bonjour", "fr"),
+    ("hallo", "de"),
+    ("ciao", "it"),
+    ("olá", "pt"),
+    ("hej", "sv"),
+    ("привет", "ru"),
+    ("γεια σου", "el"),
+    ("merhaba", "tr"),
 ];
 const LANGUAGES: [(&str, &str); 2] = [("es", "Español"), ("en", "English")];
 const PREVIEW: &str = "--preview";
@@ -445,6 +446,26 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
             count.set(next);
         });
     });
+    let labels = use_hook(|| {
+        HELLOS.map(|(_, language)| {
+            i18n_embed_fl::fl!(crate::localize::in_language(language), "greetings-continue")
+        })
+    });
+    let label = use_state(|| 0usize);
+    use_hook(move || {
+        let lead = Duration::from_millis(GREETINGS_HELLO_WORD_MS - GREETINGS_HELLO_LABEL_LEAD_MS);
+        let timers = Timers::get();
+        timers.clone().after(lead, move || {
+            let step = move || {
+                let mut label = label;
+                let next = *label.peek() + 1;
+                label.set(next);
+            };
+            step();
+            timers.every(Duration::from_millis(GREETINGS_HELLO_WORD_MS), step);
+        });
+    });
+    let label = labels[*label.read() % HELLOS.len()].clone();
     let count = *count.read();
     let first = count == 0;
     VStack::new()
@@ -457,10 +478,10 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
                 .key(count)
                 .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
                 .child(Written {
-                    text: HELLOS[count % HELLOS.len()],
+                    text: HELLOS[count % HELLOS.len()].0,
                     previous: count
                         .checked_sub(1)
-                        .map(|before| HELLOS[before % HELLOS.len()]),
+                        .map(|before| HELLOS[before % HELLOS.len()].0),
                     x_height: GREETINGS_HELLO_X_HEIGHT,
                     line_width: GREETINGS_HELLO_LINE_WIDTH,
                     delay_ms: 0,
@@ -473,13 +494,19 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
         )
         .child(Spacer::new())
         .child(
-            Button::new(tr!("greetings-continue"))
-                .style(|style| ButtonStyle {
-                    height: GREETINGS_START_HEIGHT,
-                    ..glass_button(style.glass())
-                })
-                .width(Size::px(GREETINGS_START_WIDTH))
-                .on_press(move |_| advance()),
+            rect()
+                .corner_radius(GREETINGS_START_HEIGHT / 2.0)
+                .backdrop_blur(GREETINGS_GLASS_BLUR)
+                .child(
+                    Button::new(label)
+                        .style(|style| ButtonStyle {
+                            height: GREETINGS_START_HEIGHT,
+                            background: StateValue::new(ShapeStyle::Color(GREETINGS_START_GLASS)),
+                            ..glass_button(style.glass())
+                        })
+                        .width(Size::px(GREETINGS_START_WIDTH))
+                        .on_press(move |_| advance()),
+                ),
         )
         .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
 }
@@ -566,6 +593,12 @@ impl Component for Written {
                 duration_ms: GREETINGS_HELLO_ZOOM_MS,
             },
         );
+        let fade = bk::animation::use_animated_opacity(
+            f32::from(u8::from(!started)),
+            Animation::Ease {
+                duration_ms: GREETINGS_HELLO_FADE_MS,
+            },
+        );
         let height = handwriting::height(self.x_height, self.line_width);
         let (x_height, line_width) = (self.x_height, self.line_width);
         let line = move |text, from, to| {
@@ -587,7 +620,10 @@ impl Component for Written {
             .width(Size::fill())
             .height(Size::px(height))
             .scale(zoom)
-            .maybe_child(self.previous.map(|previous| line(previous, progress, 1.0)))
+            .maybe_child(
+                self.previous
+                    .map(|previous| line(previous, 0.0, 1.0).opacity(fade)),
+            )
             .child(line(self.text, 0.0, progress))
     }
 }
