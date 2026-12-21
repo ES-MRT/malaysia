@@ -503,6 +503,7 @@ fn welcome(advance: impl Fn() + 'static) -> impl IntoElement {
             VStack::new()
                 .width(Size::fill())
                 .spacing(GREETINGS_WELCOME_LINE_GAP)
+                .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
                 .child(line(tr!("greetings-welcome-first"), 0))
                 .child(line(
                     tr!("greetings-welcome-second"),
