@@ -590,7 +590,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Greetings: the Hello is drawn in the system font with a left-to-right
   reveal, not handwritten; the steps after Language keep a menu bar or Dock
   already running in the old language until they restart; the time zone step
-  has no map, and its automatic switch is only kept; Accessibility's
+  has no map and no city menu, and its automatic switch is only kept; the
+  Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;
+  Liquid Glass previews the user's wallpaper, not a photo of its own;
+  Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
   laid out as a form, not yet as macOS's own screens. Location Services only keeps `privacy.location-services`:
   GeoClue2 has no switch of its own, the desktop's agent (`AddAgent`, named in
@@ -1013,7 +1016,9 @@ scale, on a rotated output, or in the NixOS machine check.
 
 - Greetings: seen in the box on Malaysia's compositor nested in a headless
   sway, at the demo's first start and with `--preview`, in light and dark, in
-  Spanish and English and with a larger text size. Joining a Wi‑Fi network
+  Spanish and English and with a larger text size. Every screen was set next
+  to its macOS 27 capture at 1920×1200: card, titles, columns, buttons and the
+  Terms, Liquid Glass and Welcome layouts match to a few points. Joining a Wi‑Fi network
   and the start from `malaysia-session.target` are not checked: the box has no
   NetworkManager and no systemd session. The time zone list and `SetTimezone`
   are not seen either: the box has no systemd-timedated, so the step shows

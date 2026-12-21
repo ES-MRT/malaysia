@@ -407,7 +407,10 @@ GREETINGS_BUTTON_WIDTH f32 shell.greetings.button-width
 GREETINGS_BUTTON_GAP f32 shell.greetings.button-gap
 GREETINGS_COLUMN_TITLE_TOP f32 shell.greetings.column-title-top
 GREETINGS_TERMS_HEIGHT f32 shell.greetings.terms-height
+GREETINGS_TERMS_INDENT f32 shell.greetings.terms-indent
 GREETINGS_START_BOTTOM f32 shell.greetings.start-bottom
+GREETINGS_START_HEIGHT f32 shell.greetings.start-height
+GREETINGS_START_WIDTH f32 shell.greetings.start-width
 GREETINGS_THUMBNAIL_WIDTH f32 shell.greetings.thumbnail-width
 GREETINGS_THUMBNAIL_HEIGHT f32 shell.greetings.thumbnail-height
 GREETINGS_THUMBNAIL_WINDOW [f32;2] shell.greetings.thumbnail-window
@@ -423,6 +426,7 @@ GREETINGS_ACCESS_TILE_SHADOW_BLUR f32 shell.greetings.access-tile-shadow-blur
 GREETINGS_ACCESS_TILE_SYMBOL f32 shell.greetings.access-tile-symbol
 GREETINGS_ACCESS_TILE_SYMBOL_TOP f32 shell.greetings.access-tile-symbol-top
 GREETINGS_ACCESS_TILE_LABEL_GAP f32 shell.greetings.access-tile-label-gap
+GREETINGS_ACCESS_TILE_FONT Font shell.greetings.access-tile-font
 GREETINGS_THUMBNAIL_GAP f32 shell.greetings.thumbnail-gap
 GREETINGS_THUMBNAIL_TOP f32 shell.greetings.thumbnail-top
 GREETINGS_THUMBNAIL_CAPTION_GAP f32 shell.greetings.thumbnail-caption-gap
@@ -452,9 +456,14 @@ GREETINGS_THUMBNAIL_DARK_ROW Rgba shell.greetings.thumbnail-dark-row
 GREETINGS_THUMBNAIL_DARK_DOCK Rgba shell.greetings.thumbnail-dark-dock
 GREETINGS_THUMBNAIL_DARK_ICON Rgba shell.greetings.thumbnail-dark-icon
 GREETINGS_TIME_ZONE_LIST_HEIGHT f32 shell.greetings.time-zone-list-height
+GREETINGS_TIME_ZONE_WIDTH f32 shell.greetings.time-zone-width
 GREETINGS_GLASS_PREVIEW_HEIGHT f32 shell.greetings.glass-preview-height
 GREETINGS_GLASS_RADIUS f32 shell.greetings.glass-radius
-GREETINGS_GLASS_SWATCH f32 shell.greetings.glass-swatch
+GREETINGS_GLASS_GROUPS [f32;3] shell.greetings.glass-groups
+GREETINGS_GLASS_INSET f32 shell.greetings.glass-inset
+GREETINGS_GLASS_SLIDER_GAP f32 shell.greetings.glass-slider-gap
+GREETINGS_GLASS_SLIDER_WIDTH f32 shell.greetings.glass-slider-width
+GREETINGS_GLASS_TRACK f32 shell.greetings.glass-track
 GREETINGS_GLASS_BAR f32 shell.greetings.glass-bar
 GREETINGS_GLASS_BLUR f32 shell.greetings.glass-blur
 GREETINGS_GLASS_CLEAR f32 shell.greetings.glass-clear

@@ -13,40 +13,42 @@ use bk::styles::{ChoiceCardsStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
 use ctappearance::{ColorScheme, load_appearance, xdg};
-use ctdesign::{ACCENT_SWATCHES, Rgba, TEXT_SIZES};
+use ctdesign::{Rgba, TEXT_SIZES};
 use cursetools::bus::{self, Feed, Live, use_live};
 use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use malaysia_config::{Accessibility, POINTER_SIZE, Privacy};
 use malaysia_design::{
-    DESKTOP_BACKGROUND, GREETINGS_ACCESS_TILE, GREETINGS_ACCESS_TILE_GAP,
-    GREETINGS_ACCESS_TILE_LABEL_GAP, GREETINGS_ACCESS_TILE_RADIUS, GREETINGS_ACCESS_TILE_SHADOW,
-    GREETINGS_ACCESS_TILE_SHADOW_BLUR, GREETINGS_ACCESS_TILE_SYMBOL,
+    DESKTOP_BACKGROUND, GREETINGS_ACCESS_TILE, GREETINGS_ACCESS_TILE_FONT,
+    GREETINGS_ACCESS_TILE_GAP, GREETINGS_ACCESS_TILE_LABEL_GAP, GREETINGS_ACCESS_TILE_RADIUS,
+    GREETINGS_ACCESS_TILE_SHADOW, GREETINGS_ACCESS_TILE_SHADOW_BLUR, GREETINGS_ACCESS_TILE_SYMBOL,
     GREETINGS_ACCESS_TILE_SYMBOL_TOP, GREETINGS_ARROW, GREETINGS_ARROW_BOTTOM,
     GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP, GREETINGS_BUTTON_HEIGHT,
     GREETINGS_BUTTON_WIDTH, GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP,
     GREETINGS_COLUMN_TITLE_GAP, GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH,
     GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR, GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR,
-    GREETINGS_GLASS_ICON, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
-    GREETINGS_GLASS_SWATCH, GREETINGS_GLASS_TINTED, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE,
-    GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH,
-    GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR,
-    GREETINGS_START_BOTTOM, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
-    GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
-    GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
-    GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
-    GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP,
-    GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON,
-    GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT,
-    GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
+    GREETINGS_GLASS_GROUPS, GREETINGS_GLASS_ICON, GREETINGS_GLASS_INSET,
+    GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS, GREETINGS_GLASS_SLIDER_GAP,
+    GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TINTED, GREETINGS_GLASS_TRACK, GREETINGS_HEIGHT,
+    GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
+    GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS,
+    GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM, GREETINGS_START_HEIGHT,
+    GREETINGS_START_WIDTH, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
+    GREETINGS_TERMS_INDENT, GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE,
+    GREETINGS_THUMBNAIL_DARK_CONTENT, GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON,
+    GREETINGS_THUMBNAIL_DARK_ROW, GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK,
+    GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS,
+    GREETINGS_THUMBNAIL_GAP, GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT,
+    GREETINGS_THUMBNAIL_ICON, GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS,
+    GREETINGS_THUMBNAIL_LIGHT, GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
     GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
     GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
     GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
     GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP,
     GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS,
     GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT,
-    GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
+    GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -79,6 +81,7 @@ const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
+const LOCATION: &[u8] = include_bytes!("location.svg");
 
 const CATEGORY_SYMBOLS: [Option<&[u8]>; 4] = [
     None,
@@ -445,7 +448,11 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
         .child(Spacer::new())
         .child(
             Button::new(tr!("greetings-continue"))
-                .style(ButtonStyle::glass)
+                .style(|style| ButtonStyle {
+                    height: GREETINGS_START_HEIGHT,
+                    ..glass_button(style.glass())
+                })
+                .width(Size::px(GREETINGS_START_WIDTH))
                 .on_press(move |_| advance()),
         )
         .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
@@ -468,7 +475,11 @@ fn welcome(advance: impl Fn() + 'static) -> impl IntoElement {
         .child(Spacer::new())
         .child(
             Button::new(tr!("greetings-start"))
-                .style(ButtonStyle::glass)
+                .style(|style| ButtonStyle {
+                    height: GREETINGS_START_HEIGHT,
+                    ..glass_button(style.glass())
+                })
+                .width(Size::px(GREETINGS_START_WIDTH))
                 .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                 .on_press(move |_| advance()),
         )
@@ -545,7 +556,7 @@ fn card(
                 Some(tr!("greetings-terms-detail")),
             ),
             Step::Location => (
-                Some(Symbol::PaperPlane),
+                None,
                 tr!("greetings-location"),
                 Some(tr!("greetings-location-detail")),
             ),
@@ -613,7 +624,10 @@ fn card(
         Step::Look => Look { choices }.into_element(),
         Step::Terms => terms().into_element(),
         Step::TimeZone => TimeZones { choices }.into_element(),
-        Step::Glass => glass(choices.glass).into_element(),
+        Step::Glass => GlassStep {
+            amount: choices.glass,
+        }
+        .into_element(),
         Step::Location => VStack::new()
             .cross_align(Alignment::Start)
             .spacing(ctdesign::SPACE_2)
@@ -703,9 +717,14 @@ fn card(
         ),
     };
     let language = step == Step::Language;
-    let symbol = match (language, symbol) {
-        (true, _) => Some(Image::data(GLOBE).rendering_mode(TemplateRenderingMode::Template)),
-        (false, symbol) => symbol.map(Image::system),
+    let symbol = match (step, symbol) {
+        (Step::Language, _) => {
+            Some(Image::data(GLOBE).rendering_mode(TemplateRenderingMode::Template))
+        }
+        (Step::Location, _) => {
+            Some(Image::data(LOCATION).rendering_mode(TemplateRenderingMode::Template))
+        }
+        (_, symbol) => symbol.map(Image::system),
     }
     .map(|symbol| symbol.color(palette.accent));
     let has_symbol = symbol.is_some();
@@ -755,6 +774,7 @@ fn card(
         .width(Size::px(GREETINGS_WIDTH))
         .height(Size::px(GREETINGS_HEIGHT))
         .corner_radius(GREETINGS_RADIUS)
+        .overflow(Overflow::Clip)
         .background(color(palette.content_background))
         .shadow(
             Shadow::new()
@@ -777,6 +797,7 @@ fn card(
                 .width(
                     if language
                         || step == Step::Look
+                        || step == Step::TimeZone
                         || (step == Step::Accessibility && category.is_none())
                     {
                         Size::auto()
@@ -876,24 +897,40 @@ fn capsule(label: &'static str) -> Button {
 }
 
 fn terms() -> impl IntoElement {
+    let license = LICENSE
+        .split("\n\n")
+        .map(|paragraph| paragraph.replace('\n', " "))
+        .collect::<Vec<_>>()
+        .join("\n\n");
     VStack::new()
+        .spacing(ctdesign::SPACE_3)
         .child(
             ScrollView::new()
                 .height(Size::px(GREETINGS_TERMS_HEIGHT))
                 .child(
-                    VStack::new()
-                        .spacing(ctdesign::SPACE_2)
+                    HStack::new()
+                        .width(Size::fill())
+                        .cross_align(Alignment::Start)
                         .child(
-                            Text::new(tr!("greetings-terms-license"))
-                                .font(ctdesign::FOOTNOTE)
+                            Text::new(tr!("greetings-terms-letter"))
                                 .bold(true)
-                                .width(Size::fill()),
+                                .width(Size::px(GREETINGS_TERMS_INDENT)),
                         )
                         .child(
-                            Text::new(LICENSE)
-                                .font(ctdesign::FOOTNOTE)
-                                .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-                                .width(Size::fill()),
+                            VStack::new()
+                                .width(Size::flex(1.0))
+                                .spacing(ctdesign::SPACE_2)
+                                .child(
+                                    Text::new(tr!("greetings-terms-license"))
+                                        .bold(true)
+                                        .width(Size::fill()),
+                                )
+                                .child(
+                                    Text::new(license)
+                                        .font(ctdesign::FOOTNOTE)
+                                        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                                        .width(Size::fill()),
+                                ),
                         ),
                 ),
         )
@@ -904,68 +941,98 @@ fn terms() -> impl IntoElement {
         )
 }
 
-fn glass(amount: State<f32>) -> impl IntoElement {
-    let palette = Palette::current();
-    let tint = *amount.read();
-    VStack::new()
-        .width(Size::fill())
-        .spacing(ctdesign::SPACE_4)
-        .child(
+#[derive(PartialEq)]
+struct GlassStep {
+    amount: State<f32>,
+}
+
+impl Component for GlassStep {
+    fn render(&self) -> impl IntoElement {
+        let desktop = use_hook(wallpaper_picture);
+        let amount = self.amount;
+        let tint = *amount.read();
+        let glass = |width: f32| {
             rect()
-                .width(Size::fill())
-                .height(Size::px(GREETINGS_GLASS_PREVIEW_HEIGHT))
-                .corner_radius(GREETINGS_GLASS_RADIUS)
-                .overflow(Overflow::Clip)
-                .background(color(DESKTOP_BACKGROUND))
-                .child(
-                    HStack::new()
-                        .width(Size::fill())
-                        .height(Size::fill())
-                        .main_align(Alignment::SpaceEvenly)
-                        .cross_align(Alignment::Center)
-                        .children(ACCENT_SWATCHES.iter().map(|(_, swatch)| {
-                            rect()
-                                .width(Size::px(GREETINGS_GLASS_SWATCH))
-                                .height(Size::px(GREETINGS_GLASS_SWATCH))
-                                .corner_radius(GREETINGS_GLASS_SWATCH / 2.0)
-                                .background(color(*swatch))
-                                .into_element()
-                        })),
-                )
-                .child(
-                    rect()
-                        .position(
-                            Position::new_absolute()
-                                .top(ctdesign::SPACE_2)
-                                .left(ctdesign::SPACE_2),
-                        )
-                        .width(Size::px(GREETINGS_COLUMN_WIDTH - 2.0 * ctdesign::SPACE_2))
-                        .height(Size::px(GREETINGS_GLASS_BAR))
-                        .corner_radius(GREETINGS_GLASS_BAR / 2.0)
-                        .backdrop_blur(GREETINGS_GLASS_BLUR)
-                        .background(color(Rgba {
-                            a: GREETINGS_GLASS_CLEAR
-                                + (GREETINGS_GLASS_TINTED - GREETINGS_GLASS_CLEAR) * tint,
-                            ..palette.window_background
-                        })),
-                ),
-        )
-        .child(
-            HStack::new()
+                .width(Size::px(width))
+                .height(Size::px(GREETINGS_GLASS_BAR))
+                .corner_radius(GREETINGS_GLASS_BAR / 2.0)
+                .backdrop_blur(GREETINGS_GLASS_BLUR)
+                .background(color(Rgba {
+                    a: GREETINGS_GLASS_CLEAR
+                        + (GREETINGS_GLASS_TINTED - GREETINGS_GLASS_CLEAR) * tint,
+                    ..Palette::current().window_background
+                }))
+                .direction(Direction::Horizontal)
+                .main_align(Alignment::SpaceEvenly)
                 .cross_align(Alignment::Center)
-                .spacing(ctdesign::SPACE_2)
-                .child(Image::system(Symbol::CapsuleOnRectangle).size(GREETINGS_GLASS_ICON))
-                .child(
-                    Slider::new(tr!("greetings-glass"), amount)
-                        .range(0.0..=1.0)
-                        .style(|style| SliderStyle {
-                            width: GREETINGS_COLUMN_WIDTH
-                                - 2.0 * (GREETINGS_GLASS_ICON + ctdesign::SPACE_2),
-                            ..style
-                        }),
-                )
-                .child(Image::system(Symbol::CapsuleOnRectangleFill).size(GREETINGS_GLASS_ICON)),
-        )
+        };
+        let icon = |symbol| Image::system(symbol).size(GREETINGS_GLASS_ICON);
+        let [first, second, search] = GREETINGS_GLASS_GROUPS;
+        VStack::new()
+            .width(Size::fill())
+            .spacing(GREETINGS_GLASS_SLIDER_GAP)
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(GREETINGS_GLASS_PREVIEW_HEIGHT))
+                    .corner_radius(GREETINGS_GLASS_RADIUS)
+                    .overflow(Overflow::Clip)
+                    .background(color(DESKTOP_BACKGROUND))
+                    .maybe_child(desktop.map(|desktop| {
+                        image(desktop)
+                            .expanded()
+                            .aspect_ratio(AspectRatio::Max)
+                            .image_cover(ImageCover::Center)
+                    }))
+                    .child(
+                        HStack::new()
+                            .position(
+                                Position::new_absolute()
+                                    .top(GREETINGS_GLASS_INSET)
+                                    .left(GREETINGS_GLASS_INSET),
+                            )
+                            .spacing(GREETINGS_GLASS_INSET)
+                            .child(
+                                glass(first)
+                                    .child(icon(Symbol::SquareAndArrowUp))
+                                    .child(icon(Symbol::Ellipsis)),
+                            )
+                            .child(glass(second).child(icon(Symbol::SquareOnSquare)))
+                            .child(
+                                glass(search)
+                                    .main_align(Alignment::Start)
+                                    .padding(Gaps::new(0.0, 0.0, 0.0, GREETINGS_GLASS_INSET))
+                                    .spacing(ctdesign::SPACE_2)
+                                    .child(icon(Symbol::MagnifyingGlass))
+                                    .child(
+                                        Text::new(tr!("greetings-glass-search")).foreground_style(
+                                            ShapeStyle::Role(Role::SecondaryLabel),
+                                        ),
+                                    ),
+                            ),
+                    ),
+            )
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .height(Size::px(GREETINGS_GLASS_TRACK))
+                    .corner_radius(GREETINGS_GLASS_TRACK / 2.0)
+                    .background(color(Palette::current().system_fill))
+                    .main_align(Alignment::Center)
+                    .cross_align(Alignment::Center)
+                    .spacing(ctdesign::SPACE_2)
+                    .child(icon(Symbol::CapsuleOnRectangle))
+                    .child(
+                        Slider::new(tr!("greetings-glass"), amount)
+                            .range(0.0..=1.0)
+                            .style(|style| SliderStyle {
+                                width: GREETINGS_GLASS_SLIDER_WIDTH,
+                                ..style
+                            }),
+                    )
+                    .child(icon(Symbol::CapsuleOnRectangleFill)),
+            )
+    }
 }
 
 fn categories(choices: Choices) -> impl IntoElement {
@@ -1021,7 +1088,7 @@ fn categories(choices: Choices) -> impl IntoElement {
                                             .color(palette.secondary_label),
                                     ),
                             )
-                            .child(Text::new(title).bold(true))
+                            .child(Text::new(title).font(GREETINGS_ACCESS_TILE_FONT))
                     })
                     .width(Size::px(GREETINGS_ACCESS_TILE))
                     .on_press(move |_| {
@@ -1297,7 +1364,9 @@ impl Component for TimeZones {
             }
         });
         let zones = choices.zones.read().clone();
+        let current = choices.current_zone.read().clone();
         VStack::new()
+            .width(Size::px(GREETINGS_TIME_ZONE_WIDTH))
             .cross_align(Alignment::Start)
             .spacing(ctdesign::SPACE_3)
             .child(match zones.is_empty() {
@@ -1317,12 +1386,28 @@ impl Component for TimeZones {
                     .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
                     .width(Size::fill()),
             )
-            .child(Form::new().section(Section::new().row(
-                Row::new(tr!("greetings-time-zone-automatic")).control(Switch::new(
-                    tr!("greetings-time-zone-automatic"),
-                    choices.automatic_zone,
-                )),
-            )))
+            .child(
+                Form::new().section(
+                    Section::new()
+                        .row(
+                            Row::new(tr!("greetings-time-zone-automatic")).control(Switch::new(
+                                tr!("greetings-time-zone-automatic"),
+                                choices.automatic_zone,
+                            )),
+                        )
+                        .row(
+                            Row::new(tr!("greetings-time-zone-row")).control(
+                                Text::new(
+                                    current.map_or_else(
+                                        || "—".to_owned(),
+                                        |zone| zone.replace('_', " "),
+                                    ),
+                                )
+                                .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
+                            ),
+                        ),
+                ),
+            )
     }
 }
 

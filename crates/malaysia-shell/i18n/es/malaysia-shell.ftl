@@ -423,3 +423,6 @@ greetings-time-zone-unavailable = La zona horaria no se puede cambiar en este or
 greetings-glass = Liquid Glass
 greetings-glass-detail = Desliza para elegir entre un aspecto transparente que deja ver más lo que hay debajo y uno teñido que es más opaco.
 greetings-location-unavailable = Localización necesita GeoClue, que no está activo en este ordenador.
+greetings-glass-search = Buscar
+greetings-terms-letter = A.
+greetings-time-zone-row = Zona horaria

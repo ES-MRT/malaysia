@@ -423,3 +423,6 @@ greetings-time-zone-unavailable = The time zone cannot be changed on this comput
 greetings-glass = Liquid Glass
 greetings-glass-detail = Slide to choose between a clear look that shows more of what is below and a tinted one that is more opaque.
 greetings-location-unavailable = Location Services need GeoClue, which is not running on this computer.
+greetings-glass-search = Search
+greetings-terms-letter = A.
+greetings-time-zone-row = Time Zone
