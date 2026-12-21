@@ -26,7 +26,7 @@ use crate::effects::Shape;
 
 const PACKED_BINS: usize = ((RIM_SHADOW_FROM - RIM_START) / RIM_FINE_STEP - 0.5) as usize;
 const SENT_BINS: usize = PACKED_BINS.next_multiple_of(4);
-const FRAME_UNIFORMS: usize = 15;
+const FRAME_UNIFORMS: usize = 18;
 const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
 const LOOK_VECTORS: usize = BLUR + 5;
 pub const FACE: usize = 1;
@@ -88,6 +88,9 @@ const UNIFORMS: [(&str, UniformType); FRAME_UNIFORMS + LOOK_VECTORS] = [
     ("field", UniformType::_1i),
     ("field_sigma", UniformType::_1f),
     ("field_texel", UniformType::_2f),
+    ("tube", UniformType::_4f),
+    ("tube_light", UniformType::_4f),
+    ("tube_body", UniformType::_2f),
     ("lens", UniformType::_4f),
     ("face", UniformType::_4f),
     ("fill", UniformType::_4f),
@@ -598,6 +601,25 @@ impl RenderElement<GlesRenderer> for Glass {
             UniformValue::_1i(1),
             field.map_or(0.0, |_| self.field_sigma()).into(),
             field.map_or([0.0; 2], |(_, texel)| texel).into(),
+            field
+                .map_or([0.0; 4], |_| {
+                    [
+                        self.shape.radius,
+                        malaysia_design::GREETINGS_TUBE_SHINE,
+                        malaysia_design::GREETINGS_TUBE_POWER,
+                        malaysia_design::GREETINGS_TUBE_SHADE,
+                    ]
+                })
+                .into(),
+            {
+                let [x, y, z] = malaysia_design::GREETINGS_TUBE_LIGHT;
+                [x, y, z, malaysia_design::GREETINGS_TUBE_BEND].into()
+            },
+            [
+                malaysia_design::GREETINGS_TUBE_TONE,
+                malaysia_design::GREETINGS_TUBE_MILK,
+            ]
+            .into(),
         ];
         let uniforms: [Uniform<'_>; FRAME_UNIFORMS + LOOK_VECTORS] = std::array::from_fn(|index| {
             let value = match frame_values.get(index) {

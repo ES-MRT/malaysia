@@ -410,7 +410,16 @@ GREETINGS_TERMS_HEIGHT f32 shell.greetings.terms-height
 GREETINGS_TERMS_INDENT f32 shell.greetings.terms-indent
 GREETINGS_START_BOTTOM f32 shell.greetings.start-bottom
 GREETINGS_START_HEIGHT f32 shell.greetings.start-height
-GREETINGS_START_WIDTH f32 shell.greetings.start-width
+GREETINGS_START_PADDING_X f32 shell.greetings.start-padding-x
+GREETINGS_TUBE_SHINE f32 shell.greetings.tube-shine
+GREETINGS_TUBE_POWER f32 shell.greetings.tube-power
+GREETINGS_TUBE_SHADE f32 shell.greetings.tube-shade
+GREETINGS_TUBE_LIGHT [f32;3] shell.greetings.tube-light
+GREETINGS_TUBE_BEND f32 shell.greetings.tube-bend
+GREETINGS_TUBE_TONE f32 shell.greetings.tube-tone
+GREETINGS_TUBE_MILK f32 shell.greetings.tube-milk
+GREETINGS_START_WEIGHT u16 shell.greetings.start-weight
+GREETINGS_START_INK Rgba shell.greetings.start-ink
 GREETINGS_THUMBNAIL_WIDTH f32 shell.greetings.thumbnail-width
 GREETINGS_THUMBNAIL_HEIGHT f32 shell.greetings.thumbnail-height
 GREETINGS_THUMBNAIL_WINDOW [f32;2] shell.greetings.thumbnail-window
@@ -556,7 +565,7 @@ fn literal(ty: &str, value: &Value) -> String {
     };
     match ty {
         "f32" | "f64" => float(value.as_f64().expect("malaysia-design: a number")),
-        "u32" | "u64" | "i32" | "usize" => {
+        "u16" | "u32" | "u64" | "i32" | "usize" => {
             (value.as_f64().expect("malaysia-design: a number") as i64).to_string()
         }
         "Rgba" => rgba(value.as_str().expect("malaysia-design: colors are strings")),

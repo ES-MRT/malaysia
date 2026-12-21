@@ -1845,7 +1845,7 @@ impl Effects {
             let looked = |main| {
                 let mut look = blur::glass::look(
                     style,
-                    self.dark,
+                    self.dark && masking.is_none(),
                     self.transparency_reduced,
                     main,
                     shorter,

@@ -18,6 +18,9 @@ uniform vec4 rim_layout;
 uniform sampler2D field;
 uniform float field_sigma;
 uniform vec2 field_texel;
+uniform vec4 tube;
+uniform vec4 tube_light;
+uniform vec2 tube_body;
 uniform vec4 lens;
 uniform vec4 face;
 uniform vec4 fill;
@@ -126,14 +129,25 @@ void main() {
     float folded = degrees(atan(facing.y, facing.x));
     float angle_bin = clamp(folded / rim_layout.x - 0.5, 0.0, 11.0);
     float lens_depth = depth / lens.y;
-    float shift = lens_depth >= 0.0 && lens_depth < 1.0
+    float shift = tube.x <= 0.0 && lens_depth >= 0.0 && lens_depth < 1.0
         ? lens.x * (exp(-lens.z * lens_depth) - lens.w)
         : 0.0;
-    vec2 target = position - normal * shift * points;
+    float across_tube = tube.x > 0.0 ? 1.0 - clamp(edge_distance / tube.x, 0.0, 1.0) : 0.0;
+    vec3 surface = vec3(normal * across_tube, sqrt(max(1.0 - across_tube * across_tube, 0.0)));
+    vec2 target = position - normal * shift * points + normal * across_tube * tube_light.w * tube.x;
     vec3 body = faced(blur.y > 0.0 ? blurred(position, target, depth) : halved(position, target));
     vec3 backdrop = texture2D(tex, clamp(v_coords, 0.5 * texel, (valid - 0.5) * texel)).rgb;
     vec2 outlined = mix(outline.zw, outline.xy, folded / 90.0);
-    backdrop += clamp(edge_distance + points + 0.5, 0.0, 1.0) * (outlined.x * backdrop + outlined.y);
+    float steep = min(2.0 * length(gradient), 1.0);
+    backdrop += steep * clamp(edge_distance + points + 0.5, 0.0, 1.0) * (outlined.x * backdrop + outlined.y);
+    if (tube.x > 0.0) {
+        vec3 light = normalize(tube_light.xyz);
+        vec3 halfway = normalize(light + vec3(0.0, 0.0, 1.0));
+        float shine = tube.y * pow(max(dot(surface, halfway), 0.0), tube.z);
+        float lit = clamp(dot(surface, light) / light.z, 0.0, 1.0);
+        body = mix(body, vec3(1.0), tube_body.y);
+        body = tube_body.x * mix(body * (1.0 - tube.w), body, lit) + shine;
+    }
     vec3 shown = mix(backdrop, body, clamp(edge_distance + 0.5, 0.0, 1.0));
     float outward = -depth;
     float distance_bin = max(rim_layout.y * outward + rim_layout.z, 0.0);

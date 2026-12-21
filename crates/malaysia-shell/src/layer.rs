@@ -298,7 +298,7 @@ impl Opener {
         let glass = strip.glass.then(|| {
             let effects: LimitlessEffectsV1 = globals.bind(qh, 7..=7, ()).ok()?;
             let glass = effects.create_glass_effect(&surface, qh, ());
-            glass.set_style(Style::Clear);
+            glass.set_style(Style::Regular);
             glass.set_mask(1);
             Some(glass)
         });
