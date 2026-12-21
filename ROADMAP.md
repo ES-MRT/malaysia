@@ -820,6 +820,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   from a short extension table, not the MIME database; the last row hands
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
+- Agents: `malaysia-mcp` serves only Haibara's Actions; `agent-control` has
+  no switch in Settings yet, no «Ask Every Time» and no activity log, and no
+  agent can read windows, the screen or the accessibility tree.
 - A query holds at most 10 000 rows, the first in index order, not the most
   relevant.
 - Contents are matched word by word: a pattern with a space, such as a

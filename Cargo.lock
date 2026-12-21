@@ -2316,6 +2316,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "malaysia-prefsd"
 version = "0.1.0"
 dependencies = [

@@ -36,6 +36,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
+| `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI agent starts: its `list_actions` and `run_action` tools read and run [Haibara's Actions](#haibara) through Haibara's D-Bus `Actions` and `Perform`, only while `agent-control` is on in `privacy.domain` (off by default). |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
@@ -332,7 +333,9 @@ unit conversions.
   Wi‑Fi and Bluetooth on or off, Lock Screen, Sleep, Restart, Shut Down, Log
   Out, the last three with their alert), each Settings pane and every app's
   `[Desktop Action]`. Typing filters it; a search lists the same actions with
-  «— Run».
+  «— Run». Each action has an id (`wifi`, `lock`,
+  `org.malaysia.Settings/displays`, `<app-id>/<action-id>`) that AI agents
+  reach through `malaysia-mcp`.
 - The bar drags from its magnifier and rim and keeps its place in
   `~/.config/malaysia/haibara-position`; the last 64 opened items and 16
   searches live in `~/.local/share/malaysia/haibara-history`.

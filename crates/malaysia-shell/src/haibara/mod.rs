@@ -103,7 +103,7 @@ pub fn run() -> Result<(), RunError> {
     })
 }
 
-struct Window(UnboundedSender<bool>);
+struct Window(UnboundedSender<bool>, UnboundedSender<actions::Action>);
 
 #[zbus::interface(name = "org.malaysia.Haibara")]
 impl Window {
@@ -114,6 +114,26 @@ impl Window {
     fn show_apps(&self) {
         let _ = self.0.unbounded_send(true);
     }
+
+    fn actions(&self) -> zbus::fdo::Result<Vec<(String, String, String)>> {
+        agents_allowed()?;
+        Ok(actions::catalog())
+    }
+
+    fn perform(&self, id: &str) -> zbus::fdo::Result<()> {
+        agents_allowed()?;
+        let action = actions::find(id)
+            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no action {id}")))?;
+        let _ = self.1.unbounded_send(action);
+        Ok(())
+    }
+}
+
+fn agents_allowed() -> zbus::fdo::Result<()> {
+    malaysia_config::Privacy::load()
+        .agent_control
+        .then_some(())
+        .ok_or_else(|| zbus::fdo::Error::AccessDenied("agent control is off".to_owned()))
 }
 
 pub fn call(member: &str) -> zbus::Result<()> {
@@ -126,9 +146,15 @@ pub fn call(member: &str) -> zbus::Result<()> {
     })
 }
 
-async fn serve(toggles: UnboundedSender<bool>) -> zbus::Result<()> {
+async fn serve(
+    toggles: UnboundedSender<bool>,
+    performs: UnboundedSender<actions::Action>,
+) -> zbus::Result<()> {
     let connection = connection().await?;
-    connection.object_server().at(PATH, Window(toggles)).await?;
+    connection
+        .object_server()
+        .at(PATH, Window(toggles, performs))
+        .await?;
     connection.request_name(NAME).await?;
     std::future::pending().await
 }
@@ -461,9 +487,15 @@ impl App for Haibara {
             let strip = strip.clone();
             move || {
                 let (toggles, mut toggled) = unbounded();
+                let (performs, mut performed) = unbounded();
                 std::thread::spawn(move || {
-                    if let Err(error) = async_io::block_on(serve(toggles)) {
+                    if let Err(error) = async_io::block_on(serve(toggles, performs)) {
                         eprintln!("⌘Space does not reach Haibara: {error}");
+                    }
+                });
+                spawn(async move {
+                    while let Some(action) = performed.next().await {
+                        actions::perform(&action);
                     }
                 });
                 spawn(async move {

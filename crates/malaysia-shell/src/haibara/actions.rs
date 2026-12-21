@@ -122,3 +122,35 @@ pub fn perform(action: &Action) {
         Action::Desktop(app, action) => app.open_action(action),
     }
 }
+
+pub fn id(action: &Action) -> String {
+    match action {
+        Action::DarkMode => "dark-mode".to_owned(),
+        Action::Wifi => "wifi".to_owned(),
+        Action::Bluetooth => "bluetooth".to_owned(),
+        Action::Power(power) => power.arg().to_owned(),
+        Action::Pane(pane) => format!("{SETTINGS}/{pane}"),
+        Action::Desktop(app, action) => format!("{}/{}", app.id, action.id),
+    }
+}
+
+fn listed() -> impl Iterator<Item = (Action, String, String)> {
+    all(&DesktopApp::installed())
+        .into_iter()
+        .filter_map(|hit| match hit.target {
+            Target::Action(action) => Some((action, hit.title, hit.subtitle)),
+            _ => None,
+        })
+}
+
+pub fn catalog() -> Vec<(String, String, String)> {
+    listed()
+        .map(|(action, title, group)| (id(&action), title, group))
+        .collect()
+}
+
+pub fn find(wanted: &str) -> Option<Action> {
+    listed()
+        .map(|(action, _, _)| action)
+        .find(|action| id(action) == wanted)
+}

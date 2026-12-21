@@ -4,6 +4,7 @@ use serde::Deserialize;
 #[serde(default, rename_all = "kebab-case")]
 pub struct Privacy {
     pub location_services: bool,
+    pub agent_control: bool,
 }
 
 impl Privacy {
