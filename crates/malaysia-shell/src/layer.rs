@@ -9,6 +9,9 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::State;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
+use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::{
+    LimitlessGlassEffectV1, Style,
+};
 use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::LimitlessVisualEffectV1;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::{
     self, LimitlessExpansionV1,
@@ -50,6 +53,7 @@ pub struct Strip {
     pub exclusive_zone: i32,
     pub keyboard: KeyboardInteractivity,
     pub plate: Option<(u32, u32)>,
+    pub glass: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -60,6 +64,7 @@ pub struct StripHandle {
     layer: ZwlrLayerSurfaceV1,
     pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
+    glass: Option<LimitlessGlassEffectV1>,
     no_input: WlRegion,
     input: WlRegion,
 }
@@ -112,6 +117,13 @@ impl StripHandle {
             let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
             plate.set_shape(radius, edges.collect());
             plate.set_opacity(f64::from(opacity));
+        }
+    }
+
+    pub fn glass(&self, radius: u32, rects: &[[i32; 4]]) {
+        if let Some(glass) = &self.glass {
+            let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
+            glass.set_shape(radius, edges.collect());
         }
     }
 
@@ -283,6 +295,13 @@ impl Opener {
                 height,
             ))
         });
+        let glass = strip.glass.then(|| {
+            let effects: LimitlessEffectsV1 = globals.bind(qh, 7..=7, ()).ok()?;
+            let glass = effects.create_glass_effect(&surface, qh, ());
+            glass.set_style(Style::Clear);
+            glass.set_mask(1);
+            Some(glass)
+        });
         let no_input = self.compositor.create_region(qh, Shell);
         let input = self.compositor.create_region(qh, Shell);
         let handle = StripHandle {
@@ -292,6 +311,7 @@ impl Opener {
             layer: layer.clone(),
             surface: surface.clone(),
             plate,
+            glass: glass.flatten(),
             no_input: no_input.clone(),
             input: input.clone(),
         };

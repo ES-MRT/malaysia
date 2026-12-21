@@ -80,6 +80,7 @@ pub fn run() -> Result<(), RunError> {
         exclusive_zone: MENUBAR_HEIGHT,
         keyboard: KeyboardInteractivity::OnDemand,
         plate: None,
+        glass: false,
     };
     layer::run_on_every_output(strip, |followed, strip| {
         let _ = control_center::EXPANSION.set(strip.expansion.clone());

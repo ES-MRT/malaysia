@@ -113,6 +113,7 @@ pub fn run() -> Result<(), RunError> {
         exclusive_zone: 0,
         keyboard: KeyboardInteractivity::None,
         plate: Some((0, 0)),
+        glass: false,
     };
     layer::run(strip, |Followed { toplevels, .. }, strip| {
         AppComponent::new(Dock { toplevels, strip })

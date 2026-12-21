@@ -25,6 +25,7 @@ pub fn run(power: Power) -> Result<(), RunError> {
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::Exclusive,
         plate: None,
+        glass: false,
     };
     layer::run(strip, move |_, _| AppComponent::new(Confirm(power)))
 }

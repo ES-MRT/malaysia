@@ -96,6 +96,7 @@ pub fn run() -> Result<(), RunError> {
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::None,
         plate: Some((SPOTLIGHT_RADIUS as u32, 0)),
+        glass: false,
     };
     layer::run(strip, |_, strip| {
         strip.show(false);

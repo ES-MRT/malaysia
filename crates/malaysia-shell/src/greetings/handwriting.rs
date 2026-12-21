@@ -1,10 +1,6 @@
 use bk::prelude::*;
-use malaysia_design::{
-    GREETINGS_HELLO_CORE, GREETINGS_HELLO_EDGE, GREETINGS_HELLO_RIM, GREETINGS_HELLO_SHADOW,
-    GREETINGS_HELLO_SHADOW_DROP, GREETINGS_HELLO_SHINE, GREETINGS_HELLO_SHINE_LIFT,
-    GREETINGS_HELLO_SHINE_WIDTH,
-};
-use torin::prelude::Position;
+
+use super::{Glassed, MASK};
 
 type Point = (f32, f32);
 
@@ -1170,50 +1166,36 @@ pub(super) struct Handwriting {
     pub(super) line_width: f32,
     pub(super) from: f32,
     pub(super) to: f32,
+    pub(super) slot: usize,
+    pub(super) grow: f32,
 }
 
 impl Component for Handwriting {
     fn render(&self) -> impl IntoElement {
         let (text, x_height, line_width) = (self.text, self.x_height, self.line_width);
         let writing = use_hook(move || writing(text, x_height, line_width));
-        let (from, to) = (self.from, self.to);
-        let shine = line_width * GREETINGS_HELLO_SHINE_WIDTH;
-        let layer = |style: Rgba, width: f32, (left, top): Point| {
-            writing
-                .path
-                .clone()
-                .stroke_style(
-                    ShapeStyle::Color(style),
-                    StrokeStyle {
-                        line_width: width,
-                        line_cap: LineCap::Round,
-                        line_join: LineJoin::Round,
-                    },
-                )
-                .trim(from, to)
-                .width(Size::px(writing.width))
-                .height(Size::px(writing.height))
-                .position(Position::new_absolute().left(left).top(top))
-        };
+        let (from, to, slot, grow) = (self.from, self.to, self.slot, self.grow);
+        let glassed = use_consume::<Glassed>();
         rect()
             .width(Size::px(writing.width))
             .height(Size::px(writing.height))
-            .child(layer(
-                GREETINGS_HELLO_SHADOW,
-                line_width,
-                (0.0, line_width * GREETINGS_HELLO_SHADOW_DROP),
-            ))
-            .child(layer(GREETINGS_HELLO_RIM, line_width, (0.0, 0.0)))
-            .child(layer(
-                GREETINGS_HELLO_CORE,
-                line_width * (1.0 - 2.0 * GREETINGS_HELLO_EDGE),
-                (0.0, 0.0),
-            ))
-            .child(layer(
-                GREETINGS_HELLO_SHINE,
-                shine,
-                (0.0, -line_width * GREETINGS_HELLO_SHINE_LIFT),
-            ))
+            .on_sized(glassed.measure(slot, grow))
+            .child(
+                writing
+                    .path
+                    .clone()
+                    .stroke_style(
+                        ShapeStyle::Color(MASK),
+                        StrokeStyle {
+                            line_width,
+                            line_cap: LineCap::Round,
+                            line_join: LineJoin::Round,
+                        },
+                    )
+                    .trim(from, to)
+                    .width(Size::px(writing.width))
+                    .height(Size::px(writing.height)),
+            )
     }
 }
 

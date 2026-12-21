@@ -51,6 +51,7 @@ pub fn run() -> Result<(), RunError> {
         exclusive_zone: 0,
         keyboard: KeyboardInteractivity::None,
         plate: Some((NOTIFICATION_RADIUS as u32, 0)),
+        glass: false,
     };
     layer::run(strip, |_, strip| {
         strip.show(false);

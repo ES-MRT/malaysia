@@ -38,24 +38,23 @@ use malaysia_design::{
     GREETINGS_HELLO_WRITE_MS, GREETINGS_HELLO_X_HEIGHT, GREETINGS_HELLO_ZOOM,
     GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
     GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM,
-    GREETINGS_START_GLASS, GREETINGS_START_HEIGHT, GREETINGS_START_WIDTH, GREETINGS_SYMBOL,
-    GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT,
-    GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
-    GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
-    GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
-    GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP,
-    GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON,
-    GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT,
-    GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
-    GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
-    GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
-    GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
-    GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP,
-    GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS,
-    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT,
-    GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR,
-    GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH, GREETINGS_WELCOME_X_HEIGHT,
-    GREETINGS_WIDTH,
+    GREETINGS_START_HEIGHT, GREETINGS_START_WIDTH, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP,
+    GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT, GREETINGS_THUMBNAIL_CAPTION_GAP,
+    GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT, GREETINGS_THUMBNAIL_DARK_DOCK,
+    GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW, GREETINGS_THUMBNAIL_DARK_SIDEBAR,
+    GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_DOCK_INSET,
+    GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP, GREETINGS_THUMBNAIL_HALF_INSET,
+    GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON, GREETINGS_THUMBNAIL_ICON_PITCH,
+    GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT, GREETINGS_THUMBNAIL_LIGHT_CONTENT,
+    GREETINGS_THUMBNAIL_LIGHT_DOCK, GREETINGS_THUMBNAIL_LIGHT_ICON,
+    GREETINGS_THUMBNAIL_LIGHT_INSET, GREETINGS_THUMBNAIL_LIGHT_PITCH,
+    GREETINGS_THUMBNAIL_LIGHT_ROW, GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE,
+    GREETINGS_THUMBNAIL_ROW, GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR,
+    GREETINGS_THUMBNAIL_TOP, GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW,
+    GREETINGS_THUMBNAIL_WINDOW_RADIUS, GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM,
+    GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP,
+    GREETINGS_WALLPAPER_BLUR, GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH,
+    GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -70,7 +69,7 @@ mod time_zone;
 
 use handwriting::Handwriting;
 
-use crate::layer::{self, Strip};
+use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::lock::{wallpaper, wallpaper_picture};
 
@@ -153,9 +152,14 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::Exclusive,
         plate: None,
+        glass: true,
     };
-    layer::run(strip, move |_, _| {
-        AppComponent::new(Greetings { preview, first })
+    layer::run(strip, move |_, strip| {
+        AppComponent::new(Greetings {
+            preview,
+            first,
+            strip,
+        })
     })
 }
 
@@ -223,6 +227,45 @@ fn wifi_needed(nm: &Feed<Nm>, preview: bool) -> bool {
 struct Greetings {
     preview: bool,
     first: Step,
+    strip: StripHandle,
+}
+
+const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
+
+#[derive(Clone, Copy)]
+struct Glassed(State<[[i32; 4]; 3]>);
+
+impl Glassed {
+    fn measure(self, slot: usize, grow: f32) -> impl Fn(Event<SizedEventData>) + 'static {
+        move |event| {
+            let area = event.area;
+            let (width, height) = (area.width() * grow, area.height() * grow);
+            let center = area.center();
+            let rect = [
+                (center.x - width / 2.0).floor() as i32,
+                (center.y - height / 2.0).floor() as i32,
+                width.ceil() as i32,
+                height.ceil() as i32,
+            ];
+            let Glassed(mut glassed) = self;
+            if glassed.peek()[slot] != rect {
+                glassed.write()[slot] = rect;
+            }
+        }
+    }
+}
+
+fn start(button: Button, glassed: Glassed) -> impl IntoElement {
+    rect().on_sized(glassed.measure(2, 1.0)).child(
+        button
+            .style(|style| ButtonStyle {
+                height: GREETINGS_START_HEIGHT,
+                background: StateValue::new(ShapeStyle::Color(MASK)),
+                border: None,
+                ..style.glass()
+            })
+            .width(Size::px(GREETINGS_START_WIDTH)),
+    )
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -402,6 +445,22 @@ impl App for Greetings {
                 (_, None) => finish(preview),
             }
         };
+        let glassed = use_state(|| [[0; 4]; 3]);
+        use_provide_context(|| Glassed(glassed));
+        let strip = self.strip.clone();
+        use_side_effect(move || {
+            let line_width = match *step.read() {
+                Step::Hello => GREETINGS_HELLO_LINE_WIDTH,
+                Step::Welcome => GREETINGS_WELCOME_LINE_WIDTH,
+                _ => 0.0,
+            };
+            let rects: Vec<[i32; 4]> = glassed
+                .read()
+                .into_iter()
+                .filter(|rect| line_width > 0.0 && rect[2] > 0)
+                .collect();
+            strip.glass((line_width / 2.0).round() as u32, &rects);
+        });
         let painted = bk::animation::use_animated_opacity(
             match current {
                 Step::Hello | Step::Welcome => 0.0,
@@ -430,8 +489,8 @@ impl App for Greetings {
             })
             .child(rect().opacity(painted).child(wallpaper(blur)))
             .child(match current {
-                Step::Hello => hello(advance).into_element(),
-                Step::Welcome => welcome(advance).into_element(),
+                Step::Hello => hello(advance, Glassed(glassed)).into_element(),
+                Step::Welcome => welcome(advance, Glassed(glassed)).into_element(),
                 _ => card(
                     step,
                     choices,
@@ -451,7 +510,7 @@ impl App for Greetings {
     }
 }
 
-fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
+fn hello(advance: impl Fn() + 'static, glassed: Glassed) -> impl IntoElement {
     let count = use_state(|| 0usize);
     use_hook(move || {
         Timers::get().every(Duration::from_millis(GREETINGS_HELLO_WORD_MS), move || {
@@ -499,6 +558,7 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
                     x_height: GREETINGS_HELLO_X_HEIGHT,
                     line_width: GREETINGS_HELLO_LINE_WIDTH,
                     delay_ms: 0,
+                    slot: 0,
                     duration_ms: match first {
                         true => GREETINGS_HELLO_WRITE_MS,
                         false => GREETINGS_HELLO_CHANGE_MS,
@@ -507,28 +567,18 @@ fn hello(advance: impl Fn() + 'static) -> impl IntoElement {
                 }),
         )
         .child(Spacer::new())
-        .child(
-            rect()
-                .corner_radius(GREETINGS_START_HEIGHT / 2.0)
-                .backdrop_blur(GREETINGS_GLASS_BLUR)
-                .child(
-                    Button::new(label)
-                        .style(|style| ButtonStyle {
-                            height: GREETINGS_START_HEIGHT,
-                            background: StateValue::new(ShapeStyle::Color(GREETINGS_START_GLASS)),
-                            ..glass_button(style.glass())
-                        })
-                        .width(Size::px(GREETINGS_START_WIDTH))
-                        .on_press(move |_| advance()),
-                ),
-        )
+        .child(start(
+            Button::new(label).on_press(move |_| advance()),
+            glassed,
+        ))
         .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
 }
 
-fn welcome(advance: impl Fn() + 'static) -> impl IntoElement {
-    let line = |text, delay_ms| Written {
+fn welcome(advance: impl Fn() + 'static, glassed: Glassed) -> impl IntoElement {
+    let line = |text, delay_ms, slot| Written {
         text,
         previous: None,
+        slot,
         x_height: GREETINGS_WELCOME_X_HEIGHT,
         line_width: GREETINGS_WELCOME_LINE_WIDTH,
         delay_ms,
@@ -545,23 +595,20 @@ fn welcome(advance: impl Fn() + 'static) -> impl IntoElement {
                 .width(Size::fill())
                 .spacing(GREETINGS_WELCOME_LINE_GAP)
                 .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
-                .child(line(tr!("greetings-welcome-first"), 0))
+                .child(line(tr!("greetings-welcome-first"), 0, 0))
                 .child(line(
                     tr!("greetings-welcome-second"),
                     GREETINGS_HELLO_WRITE_MS,
+                    1,
                 )),
         )
         .child(Spacer::new())
-        .child(
+        .child(start(
             Button::new(tr!("greetings-start"))
-                .style(|style| ButtonStyle {
-                    height: GREETINGS_START_HEIGHT,
-                    ..glass_button(style.glass())
-                })
-                .width(Size::px(GREETINGS_START_WIDTH))
                 .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                 .on_press(move |_| advance()),
-        )
+            glassed,
+        ))
         .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
 }
 
@@ -572,6 +619,7 @@ struct Written {
     x_height: f32,
     line_width: f32,
     delay_ms: u64,
+    slot: usize,
     duration_ms: u64,
     zoom: bool,
 }
@@ -615,7 +663,11 @@ impl Component for Written {
         );
         let height = handwriting::height(self.x_height, self.line_width);
         let (x_height, line_width) = (self.x_height, self.line_width);
-        let line = move |text, from, to| {
+        let grow = match self.zoom {
+            true => GREETINGS_HELLO_ZOOM,
+            false => 1.0,
+        };
+        let line = move |text, from, to, slot| {
             rect()
                 .position(Position::new_absolute())
                 .width(Size::fill())
@@ -628,6 +680,8 @@ impl Component for Written {
                     line_width,
                     from,
                     to,
+                    slot,
+                    grow,
                 })
         };
         rect()
@@ -636,9 +690,9 @@ impl Component for Written {
             .scale(zoom)
             .maybe_child(
                 self.previous
-                    .map(|previous| line(previous, 0.0, 1.0).opacity(fade)),
+                    .map(|previous| line(previous, 0.0, 1.0, 1 - self.slot).opacity(fade)),
             )
-            .child(line(self.text, 0.0, progress))
+            .child(line(self.text, 0.0, progress, self.slot))
     }
 }
 

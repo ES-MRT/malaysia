@@ -492,15 +492,6 @@ GREETINGS_HELLO_FADE_MS u64 shell.greetings.hello-fade-ms
 GREETINGS_HELLO_LABEL_LEAD_MS u64 shell.greetings.hello-label-lead-ms
 GREETINGS_HELLO_ZOOM f32 shell.greetings.hello-zoom
 GREETINGS_HELLO_ZOOM_MS u64 shell.greetings.hello-zoom-ms
-GREETINGS_HELLO_RIM Rgba shell.greetings.hello-rim
-GREETINGS_START_GLASS Rgba shell.greetings.start-glass
-GREETINGS_HELLO_CORE Rgba shell.greetings.hello-core
-GREETINGS_HELLO_SHINE Rgba shell.greetings.hello-shine
-GREETINGS_HELLO_SHINE_WIDTH f32 shell.greetings.hello-shine-width
-GREETINGS_HELLO_SHINE_LIFT f32 shell.greetings.hello-shine-lift
-GREETINGS_HELLO_EDGE f32 shell.greetings.hello-edge
-GREETINGS_HELLO_SHADOW Rgba shell.greetings.hello-shadow
-GREETINGS_HELLO_SHADOW_DROP f32 shell.greetings.hello-shadow-drop
 GREETINGS_WELCOME_X_HEIGHT f32 shell.greetings.welcome-x-height
 GREETINGS_WELCOME_LINE_WIDTH f32 shell.greetings.welcome-line-width
 GREETINGS_WELCOME_LINE_GAP f32 shell.greetings.welcome-line-gap
