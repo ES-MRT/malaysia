@@ -27,33 +27,32 @@ use malaysia_design::{
     GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP, GREETINGS_BUTTON_HEIGHT,
     GREETINGS_BUTTON_WIDTH, GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP,
     GREETINGS_COLUMN_TITLE_GAP, GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH,
-    GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR, GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR,
-    GREETINGS_GLASS_FOOTER, GREETINGS_GLASS_FOOTER_INSET, GREETINGS_GLASS_FOOTER_TOP,
-    GREETINGS_GLASS_GROUPS, GREETINGS_GLASS_ICON, GREETINGS_GLASS_INSET,
-    GREETINGS_GLASS_PHOTO_HEIGHT, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
-    GREETINGS_GLASS_SLIDER_GAP, GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TINTED,
-    GREETINGS_GLASS_TRACK, GREETINGS_GLASS_TRACK_OPACITY, GREETINGS_HEIGHT,
-    GREETINGS_HELLO_CHANGE_MS, GREETINGS_HELLO_FADE_MS, GREETINGS_HELLO_LABEL_LEAD_MS,
-    GREETINGS_HELLO_LINE_WIDTH, GREETINGS_HELLO_LOWER, GREETINGS_HELLO_WORD_MS,
-    GREETINGS_HELLO_WRITE_MS, GREETINGS_HELLO_X_HEIGHT, GREETINGS_HELLO_ZOOM,
-    GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
-    GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM,
-    GREETINGS_START_HEIGHT, GREETINGS_START_INK, GREETINGS_START_PADDING_X, GREETINGS_START_WEIGHT,
-    GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT,
-    GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
-    GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
-    GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
-    GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP,
-    GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON,
-    GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT,
-    GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
-    GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
-    GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
-    GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
-    GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP,
-    GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS,
-    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT,
-    GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR,
+    GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR, GREETINGS_GLASS_FOOTER,
+    GREETINGS_GLASS_FOOTER_INSET, GREETINGS_GLASS_FOOTER_TOP, GREETINGS_GLASS_GROUPS,
+    GREETINGS_GLASS_ICON, GREETINGS_GLASS_INSET, GREETINGS_GLASS_PHOTO_HEIGHT,
+    GREETINGS_GLASS_PHOTO_SCALE, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
+    GREETINGS_GLASS_SLIDER_GAP, GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TRACK,
+    GREETINGS_GLASS_TRACK_OPACITY, GREETINGS_HEIGHT, GREETINGS_HELLO_CHANGE_MS,
+    GREETINGS_HELLO_FADE_MS, GREETINGS_HELLO_LABEL_LEAD_MS, GREETINGS_HELLO_LINE_WIDTH,
+    GREETINGS_HELLO_LOWER, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
+    GREETINGS_HELLO_X_HEIGHT, GREETINGS_HELLO_ZOOM, GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT,
+    GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_SHADOW,
+    GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM, GREETINGS_START_HEIGHT, GREETINGS_START_INK,
+    GREETINGS_START_PADDING_X, GREETINGS_START_WEIGHT, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP,
+    GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT, GREETINGS_THUMBNAIL_CAPTION_GAP,
+    GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT, GREETINGS_THUMBNAIL_DARK_DOCK,
+    GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW, GREETINGS_THUMBNAIL_DARK_SIDEBAR,
+    GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_DOCK_INSET,
+    GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP, GREETINGS_THUMBNAIL_HALF_INSET,
+    GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON, GREETINGS_THUMBNAIL_ICON_PITCH,
+    GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT, GREETINGS_THUMBNAIL_LIGHT_CONTENT,
+    GREETINGS_THUMBNAIL_LIGHT_DOCK, GREETINGS_THUMBNAIL_LIGHT_ICON,
+    GREETINGS_THUMBNAIL_LIGHT_INSET, GREETINGS_THUMBNAIL_LIGHT_PITCH,
+    GREETINGS_THUMBNAIL_LIGHT_ROW, GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE,
+    GREETINGS_THUMBNAIL_ROW, GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR,
+    GREETINGS_THUMBNAIL_TOP, GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW,
+    GREETINGS_THUMBNAIL_WINDOW_RADIUS, GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM,
+    GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP,
     GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH, GREETINGS_WELCOME_X_HEIGHT,
     GREETINGS_WIDTH, MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK, MENUBAR_INK_OVER_LIGHT,
 };
@@ -72,7 +71,7 @@ use handwriting::Handwriting;
 
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
-use crate::lock::{wallpaper, wallpaper_picture};
+use crate::lock::wallpaper_picture;
 
 const HELLOS: [(&str, &str); 15] = [
     ("hello", "en"),
@@ -240,7 +239,13 @@ struct Greetings {
 const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
 
 #[derive(Clone, Copy)]
-struct Glassed(State<[[i32; 4]; 3]>);
+struct Glassed(State<[[i32; 4]; SLOTS]>);
+
+const SLOTS: usize = 8;
+const BUTTON: usize = 2;
+const CAPSULES: [usize; 3] = [3, 4, 5];
+const PHOTO: usize = 6;
+const CARD: usize = 7;
 
 impl Glassed {
     fn measure(
@@ -268,13 +273,107 @@ impl Glassed {
     }
 }
 
+fn photo_pixels() -> Option<(Vec<u8>, (u32, u32))> {
+    use freya_engine::prelude::{FontMgr, ImageInfo, raster_n32_premul, svg};
+    let scale = GREETINGS_GLASS_PHOTO_SCALE;
+    let size = (
+        (GREETINGS_COLUMN_WIDTH * scale) as i32,
+        (GREETINGS_GLASS_PHOTO_HEIGHT * scale) as i32,
+    );
+    let mut dom = svg::Dom::from_bytes(GLASS_SCENE, FontMgr::empty()).ok()?;
+    dom.set_container_size(size);
+    let mut surface = raster_n32_premul(size)?;
+    dom.render(surface.canvas());
+    let info = ImageInfo::new_n32_premul(size, None);
+    let mut pixels = vec![0; size.0 as usize * size.1 as usize * 4];
+    surface
+        .read_pixels(&info, &mut pixels, size.0 as usize * 4, (0, 0))
+        .then_some((pixels, (size.0 as u32, size.1 as u32)))
+}
+
+const KAPPA: f32 = 0.552_284_8;
+
+fn rounded(path: Path, [x, y, width, height]: [f32; 4], radius: f32, turn: bool) -> Path {
+    let k = radius * (1.0 - KAPPA);
+    let (right, bottom) = (x + width, y + height);
+    let corners = [
+        (
+            [x + radius, y],
+            [right - radius, y],
+            [right - k, y],
+            [right, y + k],
+            [right, y + radius],
+        ),
+        (
+            [right, y + radius],
+            [right, bottom - radius],
+            [right, bottom - k],
+            [right - k, bottom],
+            [right - radius, bottom],
+        ),
+        (
+            [right - radius, bottom],
+            [x + radius, bottom],
+            [x + k, bottom],
+            [x, bottom - k],
+            [x, bottom - radius],
+        ),
+        (
+            [x, bottom - radius],
+            [x, y + radius],
+            [x, y + k],
+            [x + k, y],
+            [x + radius, y],
+        ),
+    ];
+    let point = |[x, y]: [f32; 2]| (x, y);
+    match turn {
+        false => corners
+            .iter()
+            .fold(path.move_to(point(corners[0].0)), |path, corner| {
+                path.add_line(point(corner.1)).add_curve(
+                    point(corner.4),
+                    point(corner.2),
+                    point(corner.3),
+                )
+            }),
+        true => corners
+            .iter()
+            .rev()
+            .fold(path.move_to(point(corners[0].0)), |path, corner| {
+                path.add_line(point(corner.4)).add_curve(
+                    point(corner.1),
+                    point(corner.3),
+                    point(corner.2),
+                )
+            }),
+    }
+    .close_subpath()
+}
+
+fn holed_card(card: [i32; 4], photo: [i32; 4]) -> impl IntoElement {
+    let area = |[x, y, width, height]: [i32; 4]| [x as f32, y as f32, width as f32, height as f32];
+    let outline = rounded(Path::new(), area(card), GREETINGS_RADIUS, false);
+    rect()
+        .position(Position::new_absolute().top(0.0).left(0.0))
+        .layer(-1)
+        .width(Size::fill())
+        .height(Size::fill())
+        .child(
+            rounded(outline, area(photo), GREETINGS_GLASS_RADIUS, true)
+                .fill(ShapeStyle::Role(Role::ContentBackground))
+                .width(Size::fill())
+                .height(Size::fill()),
+        )
+}
+
 fn start(button: Button, glassed: Glassed) -> impl IntoElement {
     rect()
-        .on_sized(glassed.measure(2, 1.0, GREETINGS_HELLO_LINE_WIDTH))
+        .on_sized(glassed.measure(BUTTON, 1.0, 0.0))
         .child(button.style(|style| ButtonStyle {
             height: GREETINGS_START_HEIGHT,
             padding_x: GREETINGS_START_PADDING_X,
-            background: StateValue::new(ShapeStyle::Color(MASK)),
+            background: StateValue::new(ShapeStyle::Clear),
             label: StateValue::new(ShapeStyle::Color(GREETINGS_START_INK)),
             border: None,
             font: Font {
@@ -462,21 +561,61 @@ impl App for Greetings {
                 (_, None) => finish(preview),
             }
         };
-        let glassed = use_state(|| [[0; 4]; 3]);
+        let mut screen = use_state(|| (0, 0));
+        let glassed = use_state(|| [[0; 4]; SLOTS]);
         use_provide_context(|| Glassed(glassed));
         let strip = self.strip.clone();
+        let tint = choices.glass;
         use_side_effect(move || {
+            if screen.read().0 == 0 {
+                return;
+            }
+            let rects = *glassed.read();
+            let shown = |slots: &[usize]| -> Vec<[i32; 4]> {
+                slots
+                    .iter()
+                    .map(|slot| rects[*slot])
+                    .filter(|rect| rect[2] > 0)
+                    .collect()
+            };
             let line_width = match *step.read() {
                 Step::Hello => GREETINGS_HELLO_LINE_WIDTH,
                 Step::Welcome => GREETINGS_WELCOME_LINE_WIDTH,
+                Step::Glass => {
+                    let radius = (GREETINGS_GLASS_BAR / 2.0).round() as u32;
+                    strip.tinted_glass(*tint.read(), radius, &shown(&CAPSULES));
+                    return;
+                }
                 _ => 0.0,
             };
-            let rects: Vec<[i32; 4]> = glassed
-                .read()
-                .into_iter()
-                .filter(|rect| line_width > 0.0 && rect[2] > 0)
-                .collect();
-            strip.glass((line_width / 2.0).round() as u32, &rects);
+            match line_width > 0.0 {
+                true => {
+                    strip.glass((line_width / 2.0).round() as u32, &shown(&[0, 1]));
+                    let radius = (GREETINGS_START_HEIGHT / 2.0).round() as u32;
+                    strip.glass_under(radius, &shown(&[BUTTON]));
+                }
+                false => {
+                    strip.glass(0, &[]);
+                    strip.glass_under(0, &[]);
+                }
+            }
+        });
+        let photo = use_hook(|| std::rc::Rc::new(photo_pixels()));
+        let sent = use_hook(|| std::rc::Rc::new(std::cell::Cell::new([0; 4])));
+        let strip = self.strip.clone();
+        use_side_effect(move || {
+            let [x, y, width, ..] = glassed.read()[PHOTO];
+            let at = match *step.read() == Step::Glass && width > 0 {
+                true => [x, y, width, GREETINGS_GLASS_PHOTO_HEIGHT as i32],
+                false => [0; 4],
+            };
+            if at == sent.get() {
+                return;
+            }
+            sent.set(at);
+            if let (true, Some((pixels, size))) = (at[2] > 0, photo.as_ref()) {
+                strip.image_under(at, pixels, *size);
+            }
         });
         let painted = bk::animation::use_animated_opacity(
             match current {
@@ -487,42 +626,47 @@ impl App for Greetings {
                 duration_ms: ctdesign::DURATION_SLOW_MS,
             },
         );
-        let blur = bk::animation::use_animated(
-            match current {
-                Step::Hello | Step::Welcome => 0.0,
-                _ => GREETINGS_WALLPAPER_BLUR,
-            },
-            Animation::Ease {
-                duration_ms: ctdesign::DURATION_SLOW_MS,
-            },
-        );
+        let backdrop = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(((0, 0), -1.0))));
+        let shown = (*screen.read(), painted);
+        if shown.0.0 > 0 && backdrop.replace(shown) != shown {
+            self.strip.backdrop(shown.0, shown.1);
+        }
         rect()
             .expanded()
             .center()
+            .on_sized(move |event: Event<SizedEventData>| {
+                let size = (event.area.width() as i32, event.area.height() as i32);
+                screen.set_if_modified(size);
+            })
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 if event.key == Key::Named(NamedKey::Enter) && current == Step::Hello {
                     advance();
                 }
             })
-            .child(wallpaper(blur, painted))
+            .maybe_child((current == Step::Glass).then(|| {
+                let rects = *glassed.read();
+                holed_card(rects[CARD], rects[PHOTO])
+            }))
             .child(match current {
                 Step::Hello => hello(advance, Glassed(glassed)).into_element(),
                 Step::Welcome => welcome(advance, Glassed(glassed)).into_element(),
-                _ => card(
-                    step,
-                    choices,
-                    nm,
-                    preview,
-                    asking,
-                    back.map(|back| {
-                        move || {
-                            let mut step = step;
-                            step.set(back)
-                        }
-                    }),
-                    advance,
-                )
-                .into_element(),
+                _ => rect()
+                    .on_sized(Glassed(glassed).measure(CARD, 1.0, 0.0))
+                    .child(card(
+                        step,
+                        choices,
+                        nm,
+                        preview,
+                        asking,
+                        back.map(|back| {
+                            move || {
+                                let mut step = step;
+                                step.set(back)
+                            }
+                        }),
+                        advance,
+                    ))
+                    .into_element(),
             })
     }
 }
@@ -961,7 +1105,10 @@ fn card(
         .height(Size::px(GREETINGS_HEIGHT))
         .corner_radius(GREETINGS_RADIUS)
         .overflow(Overflow::Clip)
-        .background(color(palette.content_background))
+        .background(color(Rgba {
+            a: f32::from(u8::from(step != Step::Glass)),
+            ..palette.content_background
+        }))
         .shadow(
             Shadow::new()
                 .blur(GREETINGS_SHADOW_BLUR)
@@ -1135,28 +1282,20 @@ struct GlassStep {
 impl Component for GlassStep {
     fn render(&self) -> impl IntoElement {
         let amount = self.amount;
-        let tint = *amount.read();
-        let fill = Rgba {
-            a: GREETINGS_GLASS_CLEAR + (GREETINGS_GLASS_TINTED - GREETINGS_GLASS_CLEAR) * tint,
-            ..WHITE.mix(Palette::current().window_background, tint)
-        };
+        let glassed = use_consume::<Glassed>();
         let ink_over = |behind: Rgba| match behind.luma() > MENUBAR_DARK_INK_ABOVE {
             true => MENUBAR_INK_OVER_LIGHT,
             false => MENUBAR_INK_OVER_DARK,
         };
-        let ink = ink_over(WHITE.mix(fill, fill.a));
-        let glass = |width: f32| {
+        let ink = match use_hook(|| load_appearance().color_scheme.is_dark()) {
+            true => MENUBAR_INK_OVER_DARK,
+            false => MENUBAR_INK_OVER_LIGHT,
+        };
+        let glass = |slot: usize, width: f32| {
             rect()
                 .width(Size::px(width))
                 .height(Size::px(GREETINGS_GLASS_BAR))
-                .corner_radius(GREETINGS_GLASS_BAR / 2.0)
-                .backdrop_blur(GREETINGS_GLASS_BLUR)
-                .background(color(fill))
-                .border(
-                    Border::new()
-                        .width(ctdesign::HAIRLINE)
-                        .fill(color(bk::theme::resolved().toolgroup.palette.rim)),
-                )
+                .on_sized(glassed.measure(CAPSULES[slot], 1.0, 0.0))
                 .direction(Direction::Horizontal)
                 .main_align(Alignment::SpaceEvenly)
                 .cross_align(Alignment::Center)
@@ -1172,10 +1311,11 @@ impl Component for GlassStep {
                     .height(Size::px(GREETINGS_GLASS_PREVIEW_HEIGHT))
                     .corner_radius(GREETINGS_GLASS_RADIUS)
                     .overflow(Overflow::Clip)
-                    .background(color(DESKTOP_BACKGROUND))
+                    .on_sized(glassed.measure(PHOTO, 1.0, 0.0))
                     .child(
-                        Image::data(GLASS_SCENE)
-                            .frame(GREETINGS_COLUMN_WIDTH, GREETINGS_GLASS_PHOTO_HEIGHT),
+                        rect()
+                            .width(Size::px(GREETINGS_COLUMN_WIDTH))
+                            .height(Size::px(GREETINGS_GLASS_PHOTO_HEIGHT)),
                     )
                     .child(
                         rect()
@@ -1206,13 +1346,13 @@ impl Component for GlassStep {
                             )
                             .spacing(GREETINGS_GLASS_INSET)
                             .child(
-                                glass(first)
+                                glass(0, first)
                                     .child(icon(Symbol::SquareAndArrowUp))
                                     .child(icon(Symbol::Ellipsis)),
                             )
-                            .child(glass(second).child(icon(Symbol::SquareOnSquare)))
+                            .child(glass(1, second).child(icon(Symbol::SquareOnSquare)))
                             .child(
-                                glass(search)
+                                glass(2, search)
                                     .main_align(Alignment::Start)
                                     .padding(Gaps::new(0.0, 0.0, 0.0, GREETINGS_GLASS_INSET))
                                     .spacing(ctdesign::SPACE_2)

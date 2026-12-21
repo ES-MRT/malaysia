@@ -1,4 +1,7 @@
 use std::cell::RefCell;
+use std::io::Write;
+use std::os::fd::AsFd;
+use std::rc::Rc;
 
 use bk::extension::{
     AppInstance, Connected, Extension, ExtensionHooks, ExtensionRole, InstanceRole, Runtime,
@@ -12,18 +15,27 @@ use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::Limi
 use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::{
     LimitlessGlassEffectV1, Style,
 };
-use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::LimitlessVisualEffectV1;
+use limitless::client::effects::limitless_effects_v1::limitless_visual_effect_v1::{
+    BlendingMode, LimitlessVisualEffectV1, Material,
+};
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::{
     self, LimitlessExpansionV1,
 };
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
 use wayland_client::globals::GlobalList;
+use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_compositor::{self, WlCompositor};
 use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_region::{self, WlRegion};
 use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::protocol::wl_shm::{self, WlShm};
+use wayland_client::protocol::wl_shm_pool::{self, WlShmPool};
+use wayland_client::protocol::wl_subcompositor::{self, WlSubcompositor};
+use wayland_client::protocol::wl_subsurface::{self, WlSubsurface};
+use wayland_client::protocol::wl_surface::{self, WlSurface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use wayland_protocols::wp::viewporter::client::wp_viewport::{self, WpViewport};
+use wayland_protocols::wp::viewporter::client::wp_viewporter::{self, WpViewporter};
 use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{self, ZwlrLayerShellV1};
@@ -65,8 +77,66 @@ pub struct StripHandle {
     pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
     glass: Option<LimitlessGlassEffectV1>,
+    under: Option<Under>,
+    back: Option<Back>,
     no_input: WlRegion,
     input: WlRegion,
+}
+
+#[derive(Clone)]
+struct Under {
+    surface: WlSurface,
+    subsurface: WlSubsurface,
+    viewport: WpViewport,
+    glass: LimitlessGlassEffectV1,
+    shm: WlShm,
+    queue: QueueHandle<Runtime>,
+    clear: WlBuffer,
+    shown: Rc<RefCell<Option<WlBuffer>>>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Back {
+    surface: WlSurface,
+    viewport: WpViewport,
+    effect: LimitlessVisualEffectV1,
+}
+
+impl PartialEq for Under {
+    fn eq(&self, other: &Self) -> bool {
+        self.surface == other.surface
+    }
+}
+
+fn shm_buffer(
+    shm: &WlShm,
+    queue: &QueueHandle<Runtime>,
+    pixels: &[u8],
+    (width, height): (u32, u32),
+) -> Option<WlBuffer> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, Into::into);
+    let path = dir.join(format!("malaysia-shell-under-{}", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&path)
+        .ok()?;
+    let _ = std::fs::remove_file(&path);
+    file.write_all(pixels).ok()?;
+    let pool = shm.create_pool(file.as_fd(), pixels.len() as i32, queue, Shell);
+    let buffer = pool.create_buffer(
+        0,
+        width as i32,
+        height as i32,
+        width as i32 * 4,
+        wl_shm::Format::Argb8888,
+        queue,
+        Shell,
+    );
+    pool.destroy();
+    Some(buffer)
 }
 
 impl StripHandle {
@@ -121,9 +191,77 @@ impl StripHandle {
     }
 
     pub fn glass(&self, radius: u32, rects: &[[i32; 4]]) {
+        self.main_glass(true, -1.0, radius, rects);
+    }
+
+    pub fn tinted_glass(&self, tint: f32, radius: u32, rects: &[[i32; 4]]) {
+        self.main_glass(false, tint, radius, rects);
+    }
+
+    fn main_glass(&self, masked: bool, tint: f32, radius: u32, rects: &[[i32; 4]]) {
         if let Some(glass) = &self.glass {
+            glass.set_mask(u32::from(masked));
+            if glass.version() >= 8 {
+                glass.set_tint(f64::from(tint));
+            }
             let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
             glass.set_shape(radius, edges.collect());
+        }
+    }
+
+    pub fn glass_under(&self, radius: u32, rects: &[[i32; 4]]) {
+        let Some(under) = &self.under else {
+            return;
+        };
+        let reach = |axis: usize| {
+            rects
+                .iter()
+                .map(|rect| rect[axis] + rect[axis + 2])
+                .max()
+                .unwrap_or(1)
+                .max(1)
+        };
+        under.subsurface.set_position(0, 0);
+        under.surface.attach(Some(&under.clear), 0, 0);
+        under.viewport.set_destination(reach(0), reach(1));
+        let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
+        under.glass.set_shape(radius, edges.collect());
+        self.show_under(under, None);
+    }
+
+    pub fn image_under(&self, [x, y, width, height]: [i32; 4], pixels: &[u8], size: (u32, u32)) {
+        let Some(under) = &self.under else {
+            return;
+        };
+        let Some(buffer) = shm_buffer(&under.shm, &under.queue, pixels, size) else {
+            return;
+        };
+        under.subsurface.set_position(x, y);
+        under.surface.attach(Some(&buffer), 0, 0);
+        under.viewport.set_destination(width.max(1), height.max(1));
+        under.glass.set_shape(0, Vec::new());
+        self.show_under(under, Some(buffer));
+    }
+
+    pub fn backdrop(&self, (width, height): (i32, i32), opacity: f32) {
+        let Some(back) = &self.back else {
+            return;
+        };
+        back.viewport.set_destination(width.max(1), height.max(1));
+        let rect = [0, 0, width, height];
+        let edges = rect.iter().flat_map(|edge| edge.to_ne_bytes());
+        back.effect.set_shape(0, edges.collect());
+        back.effect.set_opacity(f64::from(opacity));
+        back.surface.commit();
+        self.surface.commit();
+    }
+
+    fn show_under(&self, under: &Under, buffer: Option<WlBuffer>) {
+        under.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
+        under.surface.commit();
+        self.surface.commit();
+        if let Some(old) = under.shown.replace(buffer) {
+            old.destroy();
         }
     }
 
@@ -296,12 +434,20 @@ impl Opener {
             ))
         });
         let glass = strip.glass.then(|| {
-            let effects: LimitlessEffectsV1 = globals.bind(qh, 7..=7, ()).ok()?;
+            let effects: LimitlessEffectsV1 = globals.bind(qh, 7..=8, ()).ok()?;
             let glass = effects.create_glass_effect(&surface, qh, ());
             glass.set_style(Style::Regular);
             glass.set_mask(1);
-            Some(glass)
+            Some((glass, effects))
         });
+        let (glass, under, back) = match glass.flatten() {
+            Some((glass, effects)) => {
+                let back = open_back(globals, &self.compositor, &effects, &surface, qh);
+                let under = open_under(globals, &self.compositor, &effects, &surface, qh);
+                (Some(glass), under, back)
+            }
+            None => (None, None, None),
+        };
         let no_input = self.compositor.create_region(qh, Shell);
         let input = self.compositor.create_region(qh, Shell);
         let handle = StripHandle {
@@ -311,7 +457,9 @@ impl Opener {
             layer: layer.clone(),
             surface: surface.clone(),
             plate,
-            glass: glass.flatten(),
+            glass,
+            under,
+            back,
             no_input: no_input.clone(),
             input: input.clone(),
         };
@@ -337,6 +485,97 @@ impl Opener {
         Ok(())
     }
 }
+
+fn open_back(
+    globals: &GlobalList,
+    compositor: &WlCompositor,
+    effects: &LimitlessEffectsV1,
+    parent: &WlSurface,
+    qh: &QueueHandle<Runtime>,
+) -> Option<Back> {
+    let subcompositor: WlSubcompositor = globals.bind(qh, 1..=1, Shell).ok()?;
+    let viewporter: WpViewporter = globals.bind(qh, 1..=1, Shell).ok()?;
+    let shm: WlShm = globals.bind(qh, 1..=1, Shell).ok()?;
+    let surface = compositor.create_surface(qh, Shell);
+    let subsurface = subcompositor.get_subsurface(&surface, parent, qh, Shell);
+    subsurface.place_below(parent);
+    subsurface.set_desync();
+    let empty = compositor.create_region(qh, Shell);
+    surface.set_input_region(Some(&empty));
+    empty.destroy();
+    let viewport = viewporter.get_viewport(&surface, qh, Shell);
+    let effect = effects.create_visual_effect(&surface, qh, ());
+    effect.set_material(Material::FullScreenUi);
+    effect.set_blending_mode(BlendingMode::BehindWindow);
+    effect.set_opacity(0.0);
+    let clear = shm_buffer(&shm, qh, &[0; 4], (1, 1))?;
+    surface.attach(Some(&clear), 0, 0);
+    Some(Back {
+        surface,
+        viewport,
+        effect,
+    })
+}
+
+fn open_under(
+    globals: &GlobalList,
+    compositor: &WlCompositor,
+    effects: &LimitlessEffectsV1,
+    parent: &WlSurface,
+    qh: &QueueHandle<Runtime>,
+) -> Option<Under> {
+    let subcompositor: WlSubcompositor = globals.bind(qh, 1..=1, Shell).ok()?;
+    let viewporter: WpViewporter = globals.bind(qh, 1..=1, Shell).ok()?;
+    let shm: WlShm = globals.bind(qh, 1..=1, Shell).ok()?;
+    let surface = compositor.create_surface(qh, Shell);
+    let subsurface = subcompositor.get_subsurface(&surface, parent, qh, Shell);
+    subsurface.place_below(parent);
+    subsurface.set_desync();
+    let empty = compositor.create_region(qh, Shell);
+    surface.set_input_region(Some(&empty));
+    empty.destroy();
+    let viewport = viewporter.get_viewport(&surface, qh, Shell);
+    let glass = effects.create_glass_effect(&surface, qh, ());
+    glass.set_style(Style::Regular);
+    let clear = shm_buffer(&shm, qh, &[0; 4], (1, 1))?;
+    Some(Under {
+        surface,
+        subsurface,
+        viewport,
+        glass,
+        shm,
+        queue: qh.clone(),
+        clear,
+        shown: Rc::new(RefCell::new(None)),
+    })
+}
+
+macro_rules! no_shell_events {
+    ($(($proxy:ty, $module:ident)),+) => {$(
+        impl Dispatch<$proxy, Shell> for Runtime {
+            fn event(
+                _: &mut Self,
+                _: &$proxy,
+                _: $module::Event,
+                _: &Shell,
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+            }
+        }
+    )+};
+}
+
+no_shell_events!(
+    (WlSubcompositor, wl_subcompositor),
+    (WlSubsurface, wl_subsurface),
+    (WpViewporter, wp_viewporter),
+    (WpViewport, wp_viewport),
+    (WlShm, wl_shm),
+    (WlShmPool, wl_shm_pool),
+    (WlBuffer, wl_buffer),
+    (WlSurface, wl_surface)
+);
 
 #[derive(Debug)]
 struct LayerRole {
