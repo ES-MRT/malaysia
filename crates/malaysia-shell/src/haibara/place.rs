@@ -8,15 +8,27 @@ fn file() -> Option<PathBuf> {
     Some(ctappearance::xdg::config_home()?.join("malaysia/haibara-position"))
 }
 
-pub fn load() -> Option<(f32, f32)> {
-    let text = std::fs::read_to_string(file()?).ok()?;
-    let (x, y) = text.trim().split_once(' ')?;
-    Some((x.parse().ok()?, y.parse().ok()?))
+pub type Spot = ((f32, f32), (f32, f32));
+
+pub fn load() -> Option<Spot> {
+    parse(&std::fs::read_to_string(file()?).ok()?)
 }
 
-pub fn save((x, y): (f32, f32)) {
+fn parse(text: &str) -> Option<Spot> {
+    let numbers: Vec<f32> = text
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [x, y, width, height] = numbers[..] else {
+        return None;
+    };
+    Some(((x, y), (width, height)))
+}
+
+pub fn save(((x, y), (width, height)): Spot) {
     let Some(file) = file() else { return };
-    let text = format!("{} {}\n", x.round(), y.round());
+    let text = format!("{} {} {width} {height}\n", x.round(), y.round());
     if let Err(error) = ctappearance::replace_file(&file, text.as_bytes(), 0o600) {
         eprintln!("the search window's place was not saved: {error}");
     }
@@ -58,6 +70,15 @@ pub fn clamp(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_place_keeps_the_screen_it_was_saved_on_and_older_files_are_ignored() {
+        assert_eq!(
+            parse("300 200 1920 1080\n"),
+            Some(((300.0, 200.0), (1920.0, 1080.0)))
+        );
+        assert_eq!(parse("300 200\n"), None);
+    }
 
     #[test]
     fn the_window_stops_at_the_screen_edges_and_under_the_menu_bar() {

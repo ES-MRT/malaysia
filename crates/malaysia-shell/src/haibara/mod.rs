@@ -722,7 +722,8 @@ impl App for Haibara {
         let group_width = WIDTH.max(width);
         let spot_now = spot
             .read()
-            .unwrap_or_else(|| place::default_spot(screen_size, WIDTH));
+            .filter(|(_, on)| *on == screen_size)
+            .map_or_else(|| place::default_spot(screen_size, WIDTH), |(at, _)| at);
         let (x, y) = place::clamp(
             (spot_now.0 - (group_width - WIDTH) / 2.0, spot_now.1),
             (group_width, height),
@@ -1273,14 +1274,21 @@ impl App for Haibara {
                         from.0 + (at.x - start.0) as f32,
                         from.1 + (at.y - start.1) as f32,
                     );
-                    spot.set(Some(place::clamp(moved, (WIDTH, BAR), screen_size, dock)));
+                    spot.set(Some((
+                        place::clamp(moved, (WIDTH, BAR), screen_size, dock),
+                        screen_size,
+                    )));
                 }
             })
             .on_global_pointer_up(move |_| {
-                if drag.peek().is_some() {
+                let dragged = *drag.peek();
+                if let Some((_, from)) = dragged {
                     drag.set(None);
-                    if let Some(at) = *spot.peek() {
-                        place::save(at);
+                    if let Some(moved) = *spot.peek()
+                        && moved.1 == screen_size
+                        && moved.0 != from
+                    {
+                        place::save(moved);
                     }
                 }
             })
