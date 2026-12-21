@@ -392,6 +392,22 @@ FORCE_QUIT_PADDING f32 shell.force-quit.padding
 FORCE_QUIT_GAP f32 shell.force-quit.gap
 FORCE_QUIT_ROW_HEIGHT f32 shell.force-quit.row-height
 FORCE_QUIT_ICON f32 shell.force-quit.icon
+GREETINGS_WIDTH f32 shell.greetings.width
+GREETINGS_HEIGHT f32 shell.greetings.height
+GREETINGS_RADIUS f32 shell.greetings.radius
+GREETINGS_SYMBOL f32 shell.greetings.symbol
+GREETINGS_SYMBOL_TOP f32 shell.greetings.symbol-top
+GREETINGS_TITLE_GAP f32 shell.greetings.title-gap
+GREETINGS_CONTENT_GAP f32 shell.greetings.content-gap
+GREETINGS_LIST_WIDTH f32 shell.greetings.list-width
+GREETINGS_LIST_HEIGHT f32 shell.greetings.list-height
+GREETINGS_NEXT_INSET f32 shell.greetings.next-inset
+GREETINGS_HELLO_SCALE f32 shell.greetings.hello-scale
+GREETINGS_HELLO_WORD_MS u64 shell.greetings.hello-word-ms
+GREETINGS_HELLO_WRITE_MS u64 shell.greetings.hello-write-ms
+GREETINGS_WALLPAPER_BLUR f32 shell.greetings.wallpaper-blur
+GREETINGS_SHADOW_BLUR f32 shell.greetings.shadow-blur
+GREETINGS_SHADOW Rgba shell.greetings.shadow
 SHELL_BG_LIGHT Rgba shell.background.light
 SHELL_BG_DARK Rgba shell.background.dark
 ";

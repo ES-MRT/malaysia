@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-17.
+Last update: 2026-12-21.
 
 ## Status
 
@@ -585,6 +585,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Shell
 
+- Greetings: the Hello is drawn in the system font with a left-to-right
+  reveal, not handwritten; the steps after Language keep a menu bar or Dock
+  already running in the old language until they restart; no time zone step.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
@@ -985,6 +988,11 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- Greetings: seen in the box on Malaysia's compositor nested in a headless
+  sway, at the demo's first start and with `--preview`, in light and dark, in
+  Spanish and English and with a larger text size. Joining a Wi‑Fi network
+  and the start from `malaysia-session.target` are not checked: the box has no
+  NetworkManager and no systemd session.
 - Menu bar (steps 61, 62, 65, 66, 70): keyboard in an open menu, hover between
   titles, light, headers, badges and the minimized mark, the 180 ms delay and
   slide timing, clicks through the hidden bar's place, a bar menu kept open in

@@ -39,6 +39,7 @@ PATH=$bin:$PATH WAYLAND_DISPLAY=$socket sh -c '
     "$1/malaysia-shell" dock &
     "$1/malaysia-shell" haibara &
     "$1/malaysia-shell" notifications &
+    "$1/malaysia-shell" greetings &
     foot &
     exec "$1/malaysia-shell" menubar
 ' sh "$bin" "$picture" &

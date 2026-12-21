@@ -164,7 +164,7 @@ impl App for LockScreen {
     }
 }
 
-fn wallpaper() -> Element {
+pub(crate) fn wallpaper() -> Element {
     let picture = use_hook(|| {
         let path = malaysia_config::Wallpaper::load()
             .picture

@@ -3,4 +3,4 @@ Description=Malaysia session
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
-Wants=malaysia-shell@dock.service malaysia-shell@haibara.service malaysia-shell@notifications.service malaysia-shell@menubar.service
+Wants=malaysia-shell@dock.service malaysia-shell@haibara.service malaysia-shell@notifications.service malaysia-shell@menubar.service malaysia-shell@greetings.service

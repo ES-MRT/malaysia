@@ -31,6 +31,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell notifications` | The [notification server and Notification Center](#notifications). |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
 | `malaysia-shell about`, `about-app <app-id>`, `force-quit`, `power` | [About, Force Quit and the power alerts](#about-force-quit-and-power). |
+| `malaysia-shell greetings [--preview]` | [Greetings](#greetings), the setup assistant of a user's first login. |
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
@@ -407,6 +408,36 @@ input turns it back on, and an app's idle inhibitor holds both off.
 - `malaysia-shell power restart|shut-down|log-out` is the alert of the
   system menu's power items.
 
+### Greetings
+
+`malaysia-shell greetings` is Greetings, Malaysia's setup assistant, as the
+first screens of macOS's Setup Assistant. `malaysia-session.target` starts it
+at every login; it shows only while
+`$XDG_STATE_HOME/malaysia/greetings-done` (`~/.local/state/…`) is missing and
+writes that empty file when the user presses Get Started. It covers one
+display above the menu bar and the Dock:
+
+1. Hello, written word by word in several languages over the wallpaper;
+   Continue or Return goes on.
+2. Language: Español or English, kept as `language` in `language.domain`.
+   Greetings starts again in that language.
+3. Accessibility: text size, Increase Contrast and Reduce Motion
+   (`appearance.domain`) and pointer size (`accessibility.domain`).
+4. Wi‑Fi, only when NetworkManager has a Wi‑Fi device and no connection: a
+   network is joined on a click, or with its password.
+5. Choose Your Look: Light, Dark or Auto and the accent color.
+6. Welcome; Get Started closes it.
+
+Each step is written through `malaysia-prefsd` when Continue is pressed, as
+Settings writes it, and Greetings itself is drawn with the choices as they are
+made. Apple's own steps (Apple Account, iCloud, Siri, Screen Time, FileVault)
+have no counterpart; the time zone and the system locale are left to the
+system, since they change every user.
+
+`malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and
+can be run again and again: it writes no setting, joins no network and leaves
+no mark.
+
 ### Settings
 
 `malaysia-settings` is Settings (`org.malaysia.Settings.desktop`, named System
@@ -540,7 +571,8 @@ The compositor needs Linux. To build the package, run `nix build`.
 3. To quit, close the window or press Ctrl+C.
 
 `dev.sh` builds and starts, on a session bus of its own, the compositor, the
-menu bar, the Dock, Haibara, the notifications, `foot` and, when given a
+menu bar, the Dock, Haibara, the notifications, [Greetings](#greetings) until
+it is done, `foot` and, when given a
 picture, the wallpaper, with the built binaries on `PATH`. It serves
 `haibarad` and `malaysia-prefsd` by D-Bus activation, the desktop entries and the Malaysia icons,
 and Fushi when its D-Bus service file is installed. The log is

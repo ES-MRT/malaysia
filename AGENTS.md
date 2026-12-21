@@ -144,6 +144,9 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
 On Linux, run the checks on the host with `nix develop -c cargo …` and the
 nested session with `nix develop -c ./dev.sh demo` (it opens a terminal in
 the compositor).
+Greetings, the first-login assistant, opens again inside that session with
+`malaysia-shell greetings --preview`, which writes no setting and leaves no
+`greetings-done` mark; without `--preview` it writes both, so tests use the flag.
 
 `vm.sh` and its box are only for a Mac, and only when the user asks for it.
 The Mac does not build the compositor: there everything runs in the podman

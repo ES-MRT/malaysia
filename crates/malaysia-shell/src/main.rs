@@ -2,6 +2,7 @@ mod about;
 mod apps;
 mod dock;
 mod force_quit;
+mod greetings;
 mod haibara;
 mod layer;
 mod lock;
@@ -52,6 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             None => Err("usage: malaysia-shell about-app <app-id>".into()),
         },
         Some("force-quit") => Ok(force_quit::run()?),
+        Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
         Some("notifications") => Ok(notifications::run()?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
@@ -64,7 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|about-app|force-quit|power|tray-item".into(),
+            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|about-app|force-quit|greetings [--preview]|power|tray-item".into(),
         ),
     }
 }
