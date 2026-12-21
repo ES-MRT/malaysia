@@ -190,9 +190,10 @@ impl PointerGrab<State> for WindowGrab {
                 }
                 data.desktops[data.current_desktop].relocate_element(&self.window, location);
                 data.needs_redraw = true;
-                let pinned = data
-                    .output_geometry()
-                    .is_some_and(|output| event.location.y <= f64::from(output.loc.y));
+                let pinned = data.dock.top_window_drag
+                    && data
+                        .output_geometry()
+                        .is_some_and(|output| event.location.y <= f64::from(output.loc.y));
                 if !pinned {
                     *pinned_since = None;
                 } else if pinned_since.is_none() {

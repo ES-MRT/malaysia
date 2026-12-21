@@ -137,6 +137,11 @@ pub fn pane() -> Pane {
                     "switch-on-activate",
                     tr!("switch-on-activate"),
                     dock.switch_on_activate,
+                ))
+                .row(switch(
+                    "top-window-drag",
+                    tr!("top-window-drag"),
+                    dock.top_window_drag,
                 )),
         );
     Pane::new(

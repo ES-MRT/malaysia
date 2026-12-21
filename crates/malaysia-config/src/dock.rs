@@ -30,6 +30,7 @@ pub struct Dock {
     pub recent_apps: Vec<String>,
     pub switch_on_activate: bool,
     pub mru_spaces: bool,
+    pub top_window_drag: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -121,6 +122,7 @@ impl Default for Dock {
             recent_apps: Vec::new(),
             switch_on_activate: true,
             mru_spaces: true,
+            top_window_drag: true,
         }
     }
 }

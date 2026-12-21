@@ -376,3 +376,4 @@ show-recents = Show suggested and recent apps in Dock
 mission-control = Mission Control
 mru-spaces = Automatically rearrange Spaces based on most recent use
 switch-on-activate = When switching to an application, switch to a Space with open windows for the application
+top-window-drag = Drag windows to top of screen to enter Mission Control

@@ -550,7 +550,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   applications, Show indicators for open applications and Show suggested and
   recent apps in Dock, all in `dock.domain`; under Mission Control,
   Automatically rearrange Spaces based on most recent use and When switching
-  to an application, switch to a Space with open windows for the application.
+  to an application, switch to a Space with open windows for the application
+  and Drag windows to top of screen to enter Mission Control.
 - **Notifications:** Show previews, and per app Allow notifications, the
   Desktop, Notification Center and Lock Screen places, the Temporary or
   Persistent style, badges, sound and previews.
@@ -878,6 +879,7 @@ default. Every key is read live unless the table says otherwise.
 | | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
 | | `switch-on-activate` | `true`, `false`: activating an app shows the Desktop that holds its window | `true` |
 | | `mru-spaces` | `true`, `false`: that Desktop first moves beside the current one | `true` |
+| | `top-window-drag` | `true`, `false`: a window held at the top edge opens Expansion | `true` |
 | | `tilesize` | 16 to 128 points | `64` |
 | | `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` |
 | | `orientation` | `left`, `bottom`, `right` | `bottom` |
