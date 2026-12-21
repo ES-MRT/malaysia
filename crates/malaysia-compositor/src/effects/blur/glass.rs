@@ -336,12 +336,14 @@ pub fn look(
     let (reduced_fill_color, reduced_outline) = REDUCED_TOOLBAR_GROUP[usize::from(dark)];
     let ([gain, offset], outline) = TOOLBAR_GROUP[usize::from(main)];
     let adapted = match main {
-        true => tint(style, dark).applied(
-            &set.active.adapted(&set.scale, shorter),
-            &set.scale,
-            tint_amount,
-            shorter,
-        ),
+        true => {
+            let active = set.active.adapted(&set.scale, shorter);
+            ctdesign::GlassLook {
+                blur: active.blur,
+                blur_opacity: active.blur_opacity,
+                ..tint(style, dark).applied(&active, &set.scale, tint_amount, shorter)
+            }
+        }
         false => set.inactive.adapted(&set.scale, shorter),
     };
     let [amount, height] = adapted.refraction;
