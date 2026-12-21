@@ -475,11 +475,11 @@ no mark. In tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 `malaysia-settings` is Settings (`org.malaysia.Settings.desktop`, named System
 Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<pane>`
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
-`energy`, `accessibility`, `appearance`, `wallpaper`, `displays`, `menubar`
-or `notifications`. The local
+`energy`, `accessibility`, `appearance`, `wallpaper`, `displays`, `menubar`,
+`assistant` or `notifications`. The local
 account sits at the top. Each pane's sidebar tile has malaysia-main's color
 (blue, green for Energy, black for Appearance, cyan for Wallpaper, red for
-Notifications; Menu Bar keeps macOS's grey), its symbol centred to the pixel
+Notifications, indigo for Assistant; Menu Bar keeps macOS's grey), its symbol centred to the pixel
 in every icon style. Each pane starts its service the first time it shows
 and follows its signals. The pane's title bar has the pane's color at rest;
 once the form scrolls under it, or while the window is inactive, it is an even
@@ -487,6 +487,12 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
   imports WireGuard and OpenVPN files through `nmcli`.
+- **Assistant** (a robot): the `agent-control` switch, whether
+  `malaysia-mcp` is installed and Haibara is running, and the AI apps found
+  in `PATH`. Claude Code, Gemini CLI and Codex connect and disconnect through
+  their own `mcp add` and `mcp remove`; opencode and any other app get their
+  configuration on the clipboard. An app shows as connected when its own
+  configuration file names `malaysia-mcp`.
 - **Energy** or **Battery** on UPower and power-profiles-daemon: Low Power
   Mode, never, always, only on battery or only on power adapter.
 - **Accessibility:** Vision › Display holds Invert colors, Increase

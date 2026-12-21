@@ -2,6 +2,7 @@ mod accessibility;
 mod account;
 mod appearance;
 mod arrange;
+mod assistant;
 mod bluetooth;
 mod collection;
 mod controls;
@@ -89,7 +90,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(menu_bar::pane(battery))
         .pane(desktop_dock::pane())
         .pane(wallpaper::pane())
-        .pane(displays::pane());
+        .pane(displays::pane())
+        .pane(assistant::pane());
     let attention = PaneGroup::new(None).pane(notifications::pane());
     SettingsWindow::new()
         .restoration(APP_ID)

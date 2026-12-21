@@ -9,6 +9,7 @@ bk.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true
 cursetools.workspace = true
+futures-channel = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
 malaysia-config.workspace = true

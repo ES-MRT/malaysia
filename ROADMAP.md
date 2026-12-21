@@ -763,7 +763,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Settings
 
 - Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery, Accessibility,
-  Displays, Menu Bar and Notifications, with the local account at the top; no
+  Displays, Menu Bar, Assistant and Notifications, with the local account at the top; no
   Apple Account, Family, General, Trackpad, Lock Screen or other panes yet.
   Search finds titles, not the networks or devices inside a pane. Suggestions
   start with Displays, Bluetooth and Menu Bar; the popover's place, width,
@@ -820,9 +820,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   from a short extension table, not the MIME database; the last row hands
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
-- Agents: `malaysia-mcp` serves only Haibara's Actions; `agent-control` has
-  no switch in Settings yet, no «Ask Every Time» and no activity log, and no
-  agent can read windows, the screen or the accessibility tree.
+- Agents: `malaysia-mcp` serves only Haibara's Actions, with no «Ask Every
+  Time» and no activity log, and no agent can read windows, the screen or the
+  accessibility tree. Settings › Assistant has no built-in assistant yet; it
+  checks Haibara only when the pane opens; it does not find apps installed as
+  Flatpaks or Claude Desktop, whose Linux configuration path is not published;
+  Gemini CLI's and Codex's connection were read from their source, not run.
 - A query holds at most 10 000 rows, the first in index order, not the most
   relevant.
 - Contents are matched word by word: a pattern with a space, such as a
