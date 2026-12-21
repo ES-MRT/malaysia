@@ -131,8 +131,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   only the systemd user manager's are put back. An app the Dock opens can fork
   before it moves into its scope, and that child stays in the Dock's unit.
 - The lock screen was matched against a default macOS 26 VM (light mode
-  only) in the box at 1280×800: date, time, field, name, banners, the stack
-  and the Now Playing pill measure within a few points. It still draws a
+  only) in the box at 1920×1200: date, time, field, name, banners, the stack
+  and the Now Playing pill measure within 2 pixels. It still draws a
   symbol instead of the account picture, has no help button, Wi‑Fi or input
   source items and no timer pills, its waveform is white rather than tinted
   by the artwork, its clock is flat white rather than glass, and a wrong
