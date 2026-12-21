@@ -640,10 +640,11 @@ impl State {
             self.needs_redraw = true;
             return;
         }
-        if let Some(main) = main_window(desktop)
-            && main.set_activated(true)
-        {
-            send_changed_state(main);
+        if let Some(main) = main_window(desktop) {
+            main.set_activated(true);
+        }
+        for window in desktop.elements() {
+            send_changed_state(window);
         }
         let surface = self
             .exclusive_layer()
