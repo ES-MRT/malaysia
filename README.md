@@ -426,18 +426,30 @@ display above the menu bar and the Dock:
    (`appearance.domain`) and pointer size (`accessibility.domain`).
 4. Wi‑Fi, only when NetworkManager has a Wi‑Fi device and no connection: a
    network is joined on a click, or with its password.
-5. Choose Your Look: Light, Dark or Auto and the accent color.
-6. Welcome; Get Started closes it.
+5. Your Account: a short wait with a spinner, as macOS's «Creating
+   account…».
+6. Terms and Conditions: Malaysia's `LICENSE` (MIT) in a scrolling box;
+   Agree asks again in an alert, Disagree goes back.
+7. Age Range: three rows; a row goes on.
+8. Personalize Your Look: Light, Dark or Auto thumbnails and the accent
+   color.
+9. Location Services, Analytics, Screen Time, Voice Assistant, Disk
+   Encryption and Updates, as on macOS, with its alerts.
+10. Welcome, written over the wallpaper; Get Started closes it.
 
 From step 3 on, as on macOS, the step is a left-aligned column on the card,
-a round back button sits at its top left, and a capsule (Continue or Get
-Started) at its bottom right goes on.
+a round back button sits at its top left (not on Terms or Voice
+Assistant), and capsules at its bottom go on.
+
+The choices of steps 7 and 9 and the accepted license are kept in `greetings.domain`
+(`age_range`, `location`, `analytics`, `crash_data`, `screen_time`,
+`voice_assistant`, `disk_encryption`, `automatic_updates`,
+`license_accepted`); nothing reads them yet.
 
 Each step is written through `malaysia-prefsd` when Continue is pressed, as
 Settings writes it, and Greetings itself is drawn with the choices as they are
-made. Apple's own steps (Apple Account, iCloud, Siri, Screen Time, FileVault)
-have no counterpart; the time zone and the system locale are left to the
-system, since they change every user.
+made. Apple Account and iCloud have no counterpart; the time zone and the
+system locale are left to the system, since they change every user.
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and
 can be run again and again: it writes no setting, joins no network and leaves

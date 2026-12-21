@@ -590,6 +590,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   already running in the old language until they restart; no time zone step;
   Accessibility is one form, not macOS's four tiles (Vision, Motor, Hearing,
   Cognitive) that each open a screen.
+  Age Range, Location Services, Analytics, Screen Time, Voice Assistant,
+  Disk Encryption and Updates only keep the choice in `greetings.domain`:
+  nothing in Malaysia acts on it yet. Your Account only waits; the account
+  exists before Greetings starts.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
