@@ -349,7 +349,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         toplevels_changed: false,
         minimized: Vec::new(),
         hidden: Vec::new(),
-        minimize_effect: malaysia_config::Dock::load().minimize_effect,
+        dock: malaysia_config::Dock::load(),
         dock_push: None,
         lid: Default::default(),
         bar_reveal: BarReveal::default(),

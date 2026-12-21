@@ -202,7 +202,7 @@ impl State {
             picture,
             area,
             slot: None,
-            effect: self.minimize_effect,
+            effect: self.dock.minimize_effect,
             restoring: false,
             started: started(self.start_time.elapsed(), Duration::ZERO),
             id: Id::new(),

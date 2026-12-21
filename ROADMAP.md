@@ -35,10 +35,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    3. Glass containers that merge, about 9 points apart, once BarrierKit
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
-3. Settings › Desktop & Dock, Mission Control: Switch to a Space with open
-   windows for the application, Automatically rearrange Spaces based on most
-   recent use, dragging a window to the top of the screen to open Expansion,
-   then Group windows by application. Displays have separate Spaces waits for
+3. Settings › Desktop & Dock, Mission Control: dragging a window to the top
+   of the screen to open Expansion, then Group windows by application. Displays have separate Spaces waits for
    Desktops of their own per display.
 4. `bk` components: the screen capture portal.
 5. On the real second monitor: the menu bar on every display, Expansion on

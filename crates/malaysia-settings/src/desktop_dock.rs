@@ -129,6 +129,15 @@ pub fn pane() -> Pane {
                     tr!("show-recents"),
                     dock.show_recents,
                 )),
+        )
+        .section(
+            Section::titled(tr!("mission-control"))
+                .row(switch("mru-spaces", tr!("mru-spaces"), dock.mru_spaces))
+                .row(switch(
+                    "switch-on-activate",
+                    tr!("switch-on-activate"),
+                    dock.switch_on_activate,
+                )),
         );
     Pane::new(
         "desktop-dock",

@@ -111,6 +111,13 @@ pub fn after_insertion(at: usize, index: usize) -> usize {
     index + usize::from(index >= at)
 }
 
+fn beside(current: usize, entry: usize) -> usize {
+    match entry > current {
+        true => current + 1,
+        false => current - 1,
+    }
+}
+
 pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
     if index == from {
         to
@@ -308,6 +315,14 @@ impl State {
         reindex_origins(&self.desktops, index_after);
     }
 
+    pub fn bring_beside_current(&mut self, entry: usize) -> usize {
+        let beside = beside(self.current_desktop, entry);
+        if beside != entry {
+            self.move_entry(entry, beside);
+        }
+        beside
+    }
+
     pub fn move_entry(&mut self, from: usize, to: usize) {
         if from < to {
             self.desktops[from..=to].rotate_left(1);
@@ -425,6 +440,14 @@ mod tests {
         assert_eq!(switch_target(Direction::Right, 0, 1), Some(1));
         assert_eq!(switch_target(Direction::Right, 1, 1), None);
         assert_eq!(switch_target(Direction::Right, 0, 0), None);
+    }
+
+    #[test]
+    fn a_recently_used_desktop_lands_beside_the_current_one_on_the_side_it_came_from() {
+        assert_eq!(beside(1, 4), 2);
+        assert_eq!(beside(3, 0), 2);
+        assert_eq!(moved_index(1, 4, beside(1, 4)), 1);
+        assert_eq!(moved_index(3, 0, beside(3, 0)), 3);
     }
 
     #[test]

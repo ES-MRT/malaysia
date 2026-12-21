@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use ctappearance::ColorScheme;
 use ctdesign::Rgba;
-use malaysia_config::MinimizeEffect;
+use malaysia_config::Dock;
 use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -699,7 +699,7 @@ pub struct State {
     pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,
     pub hidden: Vec<Hidden>,
-    pub minimize_effect: MinimizeEffect,
+    pub dock: Dock,
     pub dock_push: Option<(Output, Duration)>,
     pub lid: Lid,
     pub wallpaper_sample: Option<Sample>,

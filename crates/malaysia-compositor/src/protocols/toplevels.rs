@@ -191,10 +191,15 @@ impl State {
             Some(entry) if entry == self.current_desktop => {
                 self.focus_window(window, SERIAL_COUNTER.next_serial());
             }
-            Some(entry) => {
+            Some(entry) if self.dock.switch_on_activate => {
                 self.desktops[entry].raise_element(window, false);
+                let entry = match self.dock.mru_spaces {
+                    true => self.bring_beside_current(entry),
+                    false => entry,
+                };
                 self.go_to_desktop(entry, time);
             }
+            Some(_) => {}
             None => {}
         }
     }

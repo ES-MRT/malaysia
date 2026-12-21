@@ -373,3 +373,6 @@ dock-autohide = Automatically hide and show the Dock
 animate-opening = Animate opening applications
 show-indicators = Show indicators for open applications
 show-recents = Show suggested and recent apps in Dock
+mission-control = Mission Control
+mru-spaces = Automatically rearrange Spaces based on most recent use
+switch-on-activate = When switching to an application, switch to a Space with open windows for the application

@@ -28,6 +28,8 @@ pub struct Dock {
     pub show_process_indicators: bool,
     pub show_recents: bool,
     pub recent_apps: Vec<String>,
+    pub switch_on_activate: bool,
+    pub mru_spaces: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -117,6 +119,8 @@ impl Default for Dock {
             show_process_indicators: true,
             show_recents: true,
             recent_apps: Vec::new(),
+            switch_on_activate: true,
+            mru_spaces: true,
         }
     }
 }
