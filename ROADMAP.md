@@ -587,7 +587,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Greetings: the Hello is drawn in the system font with a left-to-right
   reveal, not handwritten; the steps after Language keep a menu bar or Dock
-  already running in the old language until they restart; no time zone step;
+  already running in the old language until they restart; the time zone step has no map, and its automatic switch is only kept;
   Accessibility is one form, not macOS's four tiles (Vision, Motor, Hearing,
   Cognitive) that each open a screen.
   Age Range, Location Services, Analytics, Screen Time, Voice Assistant,
@@ -998,7 +998,9 @@ scale, on a rotated output, or in the NixOS machine check.
   sway, at the demo's first start and with `--preview`, in light and dark, in
   Spanish and English and with a larger text size. Joining a Wi‑Fi network
   and the start from `malaysia-session.target` are not checked: the box has no
-  NetworkManager and no systemd session.
+  NetworkManager and no systemd session. The time zone list and `SetTimezone`
+  are not seen either: the box has no systemd-timedated, so the step shows
+  that the time zone cannot be changed.
 - Menu bar (steps 61, 62, 65, 66, 70): keyboard in an open menu, hover between
   titles, light, headers, badges and the minimized mark, the 180 ms delay and
   slide timing, clicks through the hidden bar's place, a bar menu kept open in

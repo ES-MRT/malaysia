@@ -421,6 +421,15 @@ GREETINGS_THUMBNAIL_WINDOW_TOP f32 shell.greetings.thumbnail-window-top
 GREETINGS_THUMBNAIL_DOCK [f32;2] shell.greetings.thumbnail-dock
 GREETINGS_THUMBNAIL_DOCK_GAP f32 shell.greetings.thumbnail-dock-gap
 GREETINGS_THUMBNAIL_HALF_INSET f32 shell.greetings.thumbnail-half-inset
+GREETINGS_TIME_ZONE_LIST_HEIGHT f32 shell.greetings.time-zone-list-height
+GREETINGS_GLASS_PREVIEW_HEIGHT f32 shell.greetings.glass-preview-height
+GREETINGS_GLASS_RADIUS f32 shell.greetings.glass-radius
+GREETINGS_GLASS_SWATCH f32 shell.greetings.glass-swatch
+GREETINGS_GLASS_BAR f32 shell.greetings.glass-bar
+GREETINGS_GLASS_BLUR f32 shell.greetings.glass-blur
+GREETINGS_GLASS_CLEAR f32 shell.greetings.glass-clear
+GREETINGS_GLASS_TINTED f32 shell.greetings.glass-tinted
+GREETINGS_GLASS_ICON f32 shell.greetings.glass-icon
 GREETINGS_ACCOUNT_MS u64 shell.greetings.account-ms
 GREETINGS_BACK_CHEVRON f32 shell.greetings.back-chevron
 GREETINGS_COLUMN_WIDTH f32 shell.greetings.column-width

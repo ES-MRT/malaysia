@@ -9,8 +9,8 @@ use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::progress::Spinner;
 use bk::style::text;
-use bk::styles::ChoiceCardsStyle;
 use bk::styles::{Animation, CornerStyle, Shape, StateValue, TableStyle};
+use bk::styles::{ChoiceCardsStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
 use ctappearance::{ColorScheme, load_appearance, xdg};
@@ -24,16 +24,18 @@ use malaysia_design::{
     GREETINGS_ARROW_BOTTOM, GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP,
     GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH, GREETINGS_CHECK_INDENT,
     GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP, GREETINGS_COLUMN_TITLE_GAP,
-    GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH, GREETINGS_CONTENT_GAP, GREETINGS_HEIGHT,
-    GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
-    GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS,
-    GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM, GREETINGS_SYMBOL,
-    GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_THUMBNAIL_DESKTOP,
+    GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH, GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR,
+    GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR, GREETINGS_GLASS_ICON,
+    GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS, GREETINGS_GLASS_SWATCH,
+    GREETINGS_GLASS_TINTED, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS,
+    GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
+    GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM,
+    GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_THUMBNAIL_DESKTOP,
     GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_HALF_INSET,
     GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW,
-    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_TITLE_GAP, GREETINGS_VOICE_TOP,
-    GREETINGS_VOICE_WIDTH, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH, SHELL_BG_DARK,
-    SHELL_BG_LIGHT,
+    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TITLE_GAP,
+    GREETINGS_VOICE_TOP, GREETINGS_VOICE_WIDTH, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
+    SHELL_BG_DARK, SHELL_BG_LIGHT,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -42,6 +44,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
+
+mod time_zone;
 
 use crate::layer::{self, Strip};
 use crate::localize::tr;
@@ -78,11 +82,13 @@ enum Step {
     Age,
     Look,
     Location,
+    TimeZone,
     Analytics,
     ScreenTime,
     Voice,
     Encryption,
     Updates,
+    Glass,
     Welcome,
 }
 
@@ -193,6 +199,11 @@ struct Choices {
     voice: State<bool>,
     encryption: State<bool>,
     updates_installed: State<bool>,
+    zones: State<Vec<String>>,
+    current_zone: State<Option<String>>,
+    zone: State<Vec<usize>>,
+    automatic_zone: State<bool>,
+    glass: State<f32>,
 }
 
 fn use_choices() -> Choices {
@@ -233,6 +244,11 @@ fn use_choices() -> Choices {
         voice: use_state(|| false),
         encryption: use_state(|| false),
         updates_installed: use_state(|| true),
+        zones: use_state(Vec::new),
+        current_zone: use_state(|| None),
+        zone: use_state(Vec::new),
+        automatic_zone: use_state(|| false),
+        glass: use_state(|| appearance.glass_tint),
     }
 }
 
@@ -251,6 +267,7 @@ impl Choices {
             config.text_size = TEXT_SIZES[*self.text_size.read() as usize];
             config.contrast = *self.contrast.read();
             config.reduced_motion = *self.reduced_motion.read();
+            config.glass_tint = *self.glass.read();
             let scheme = *self.scheme.read();
             config.automatic_scheme = scheme == 2;
             if scheme < 2 {
@@ -297,6 +314,28 @@ impl Choices {
             Step::Terms => store("greetings", "license_accepted", true),
             Step::Age => store("greetings", "age_range", AGES[*self.age.peek()]),
             Step::Location => store("greetings", "location", *self.location.peek()),
+            Step::Glass => store(
+                "appearance",
+                "NSGlassTintAmount",
+                (f64::from(*self.glass.peek()) * 100.0).round() / 100.0,
+            ),
+            Step::TimeZone => {
+                store(
+                    "greetings",
+                    "automatic_time_zone",
+                    *self.automatic_zone.peek(),
+                );
+                let chosen = self
+                    .zone
+                    .peek()
+                    .first()
+                    .and_then(|index| self.zones.peek().get(*index).cloned());
+                if let Some(zone) =
+                    chosen.filter(|zone| Some(zone) != self.current_zone.peek().as_ref())
+                {
+                    time_zone::set(zone);
+                }
+            }
             Step::Analytics => {
                 store("greetings", "analytics", *self.analytics.peek());
                 store("greetings", "crash_data", *self.crash_data.peek());
@@ -335,11 +374,13 @@ impl App for Greetings {
             Step::Age,
             Step::Look,
             Step::Location,
+            Step::TimeZone,
             Step::Analytics,
             Step::ScreenTime,
             Step::Voice,
             Step::Encryption,
             Step::Updates,
+            Step::Glass,
             Step::Welcome,
         ]
         .into_iter()
@@ -395,7 +436,7 @@ impl App for Greetings {
                 Step::Hello => hello(advance).into_element(),
                 Step::Welcome => welcome(advance).into_element(),
                 _ => card(
-                    current,
+                    step,
                     choices,
                     nm,
                     preview,
@@ -507,7 +548,7 @@ impl Component for Written {
 }
 
 fn card(
-    step: Step,
+    steps: State<Step>,
     choices: Choices,
     nm: Live<Nm>,
     preview: bool,
@@ -515,6 +556,7 @@ fn card(
     back: Option<impl Fn() + Clone + 'static>,
     advance: impl Fn() + Clone + 'static,
 ) -> impl IntoElement {
+    let step = *steps.peek();
     let palette = Palette::current();
     let (symbol, title, detail) = match step {
         Step::Language => (None, tr!("greetings-language"), None),
@@ -537,6 +579,12 @@ fn card(
             Some(Symbol::PaperPlane),
             tr!("greetings-location"),
             Some(tr!("greetings-location-detail")),
+        ),
+        Step::TimeZone => (None, tr!("greetings-time-zone"), None),
+        Step::Glass => (
+            None,
+            tr!("greetings-glass"),
+            Some(tr!("greetings-glass-detail")),
         ),
         Step::Analytics => (
             Some(Symbol::SlidersVertical),
@@ -616,6 +664,8 @@ fn card(
         .into_element(),
         Step::Look => look(choices).into_element(),
         Step::Terms => terms().into_element(),
+        Step::TimeZone => TimeZones { choices }.into_element(),
+        Step::Glass => glass(choices.glass).into_element(),
         Step::Age => ages(choices.age, advance.clone()).into_element(),
         Step::Location => {
             Checkbox::new(tr!("greetings-location-enable"), choices.location).into_element()
@@ -654,6 +704,14 @@ fn card(
             choices.voice,
             advance.clone(),
         )),
+        Step::Glass => Some(
+            capsule(tr!("greetings-accessibility"))
+                .on_press(move |_| {
+                    let mut steps = steps;
+                    steps.set(Step::Accessibility)
+                })
+                .into_element(),
+        ),
         Step::Updates => Some(decline(
             tr!("greetings-updates-download"),
             choices.updates_installed,
@@ -997,6 +1055,70 @@ fn terms() -> impl IntoElement {
         )
 }
 
+fn glass(amount: State<f32>) -> impl IntoElement {
+    let palette = Palette::current();
+    let tint = *amount.read();
+    VStack::new()
+        .width(Size::fill())
+        .spacing(ctdesign::SPACE_4)
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(GREETINGS_GLASS_PREVIEW_HEIGHT))
+                .corner_radius(GREETINGS_GLASS_RADIUS)
+                .overflow(Overflow::Clip)
+                .background(color(GREETINGS_THUMBNAIL_DESKTOP))
+                .child(
+                    HStack::new()
+                        .width(Size::fill())
+                        .height(Size::fill())
+                        .main_align(Alignment::SpaceEvenly)
+                        .cross_align(Alignment::Center)
+                        .children(ACCENT_SWATCHES.iter().map(|(_, swatch)| {
+                            rect()
+                                .width(Size::px(GREETINGS_GLASS_SWATCH))
+                                .height(Size::px(GREETINGS_GLASS_SWATCH))
+                                .corner_radius(GREETINGS_GLASS_SWATCH / 2.0)
+                                .background(color(*swatch))
+                                .into_element()
+                        })),
+                )
+                .child(
+                    rect()
+                        .position(
+                            Position::new_absolute()
+                                .top(ctdesign::SPACE_2)
+                                .left(ctdesign::SPACE_2),
+                        )
+                        .width(Size::px(GREETINGS_COLUMN_WIDTH - 2.0 * ctdesign::SPACE_2))
+                        .height(Size::px(GREETINGS_GLASS_BAR))
+                        .corner_radius(GREETINGS_GLASS_BAR / 2.0)
+                        .backdrop_blur(GREETINGS_GLASS_BLUR)
+                        .background(color(Rgba {
+                            a: GREETINGS_GLASS_CLEAR
+                                + (GREETINGS_GLASS_TINTED - GREETINGS_GLASS_CLEAR) * tint,
+                            ..palette.window_background
+                        })),
+                ),
+        )
+        .child(
+            HStack::new()
+                .cross_align(Alignment::Center)
+                .spacing(ctdesign::SPACE_2)
+                .child(Image::system(Symbol::CapsuleOnRectangle).size(GREETINGS_GLASS_ICON))
+                .child(
+                    Slider::new(tr!("greetings-glass"), amount)
+                        .range(0.0..=1.0)
+                        .style(|style| SliderStyle {
+                            width: GREETINGS_COLUMN_WIDTH
+                                - 2.0 * (GREETINGS_GLASS_ICON + ctdesign::SPACE_2),
+                            ..style
+                        }),
+                )
+                .child(Image::system(Symbol::CapsuleOnRectangleFill).size(GREETINGS_GLASS_ICON)),
+        )
+}
+
 fn ages(age: State<usize>, advance: impl Fn() + Clone + 'static) -> impl IntoElement {
     let palette = Palette::current();
     VStack::new().spacing(ctdesign::SPACE_3).children(
@@ -1182,6 +1304,60 @@ fn thumbnail(halves: &[Rgba]) -> impl IntoElement {
                 )
                 .into_element()
         }))
+}
+
+#[derive(PartialEq)]
+struct TimeZones {
+    choices: Choices,
+}
+
+impl Component for TimeZones {
+    fn render(&self) -> impl IntoElement {
+        let choices = self.choices;
+        use_hook(move || {
+            if choices.zones.peek().is_empty() {
+                let (zones, current) = time_zone::zones();
+                let mut zone = choices.zone;
+                zone.set(
+                    current
+                        .as_ref()
+                        .and_then(|current| zones.iter().position(|zone| zone == current))
+                        .into_iter()
+                        .collect(),
+                );
+                let (mut listed, mut known) = (choices.zones, choices.current_zone);
+                listed.set(zones);
+                known.set(current);
+            }
+        });
+        let zones = choices.zones.read().clone();
+        VStack::new()
+            .cross_align(Alignment::Start)
+            .spacing(ctdesign::SPACE_3)
+            .child(match zones.is_empty() {
+                true => Text::new(tr!("greetings-time-zone-unavailable")).into_element(),
+                false => List::new(
+                    tr!("greetings-time-zone"),
+                    zones.iter().map(|zone| zone.replace('_', " ")).collect(),
+                )
+                .selection(choices.zone)
+                .width(Size::fill())
+                .height(Size::px(GREETINGS_TIME_ZONE_LIST_HEIGHT))
+                .into_element(),
+            })
+            .child(
+                Text::new(tr!("greetings-time-zone-hint"))
+                    .font(ctdesign::FOOTNOTE)
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                    .width(Size::fill()),
+            )
+            .child(Form::new().section(Section::new().row(
+                Row::new(tr!("greetings-time-zone-automatic")).control(Switch::new(
+                    tr!("greetings-time-zone-automatic"),
+                    choices.automatic_zone,
+                )),
+            )))
+    }
 }
 
 #[derive(PartialEq)]

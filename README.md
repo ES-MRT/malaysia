@@ -433,23 +433,30 @@ display above the menu bar and the Dock:
 7. Age Range: three rows; a row goes on.
 8. Personalize Your Look: Light, Dark or Auto thumbnails and the accent
    color.
-9. Location Services, Analytics, Screen Time, Voice Assistant, Disk
-   Encryption and Updates, as on macOS, with its alerts.
-10. Welcome, written over the wallpaper; Get Started closes it.
+9. Location Services, then Select Your Time Zone: systemd-timedated's zones
+   in a list and an automatic switch; a new zone is set through
+   `SetTimezone`, which asks polkit for an administrator.
+10. Analytics, Screen Time, Voice Assistant, Disk Encryption and Updates, as
+    on macOS, with its alerts.
+11. Liquid Glass: a slider from clear to tinted over a live preview, kept as
+    `NSGlassTintAmount` in `appearance.domain` as Settings keeps it;
+    Accessibility goes back to step 3.
+12. Welcome, written over the wallpaper; Get Started closes it.
 
 From step 3 on, as on macOS, the step is a left-aligned column on the card,
 a round back button sits at its top left (not on Terms or Voice
 Assistant), and capsules at its bottom go on.
 
-The choices of steps 7 and 9 and the accepted license are kept in `greetings.domain`
-(`age_range`, `location`, `analytics`, `crash_data`, `screen_time`,
+The choices of steps 7, 9 and 10 (location, the automatic time zone) and the
+accepted license are kept in `greetings.domain`
+(`age_range`, `location`, `automatic_time_zone`, `analytics`, `crash_data`, `screen_time`,
 `voice_assistant`, `disk_encryption`, `automatic_updates`,
 `license_accepted`); nothing reads them yet.
 
 Each step is written through `malaysia-prefsd` when Continue is pressed, as
 Settings writes it, and Greetings itself is drawn with the choices as they are
-made. Apple Account and iCloud have no counterpart; the time zone and the
-system locale are left to the system, since they change every user.
+made. Apple Account and iCloud have no counterpart, and the system locale is
+left to the system.
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and
 can be run again and again: it writes no setting, joins no network and leaves
