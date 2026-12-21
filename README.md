@@ -429,6 +429,10 @@ display above the menu bar and the Dock:
 5. Choose Your Look: Light, Dark or Auto and the accent color.
 6. Welcome; Get Started closes it.
 
+From step 3 on, as on macOS, the step is a left-aligned column on the card,
+a round back button sits at its top left, and a capsule (Continue or Get
+Started) at its bottom right goes on.
+
 Each step is written through `malaysia-prefsd` when Continue is pressed, as
 Settings writes it, and Greetings itself is drawn with the choices as they are
 made. Apple's own steps (Apple Account, iCloud, Siri, Screen Time, FileVault)

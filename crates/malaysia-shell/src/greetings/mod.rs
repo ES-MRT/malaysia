@@ -17,11 +17,14 @@ use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
 use freya_core::integration::AppComponent;
 use malaysia_config::{Accessibility, POINTER_SIZE};
 use malaysia_design::{
-    GREETINGS_ARROW, GREETINGS_ARROW_INSET, GREETINGS_CONTENT_GAP, GREETINGS_HEIGHT,
-    GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
-    GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS,
-    GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP,
-    GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH, SHELL_BG_DARK, SHELL_BG_LIGHT,
+    GREETINGS_ARROW, GREETINGS_ARROW_BOTTOM, GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON,
+    GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH, GREETINGS_COLUMN_SYMBOL,
+    GREETINGS_COLUMN_SYMBOL_TOP, GREETINGS_COLUMN_TITLE_GAP, GREETINGS_COLUMN_WIDTH,
+    GREETINGS_CONTENT_GAP, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS,
+    GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
+    GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_SYMBOL,
+    GREETINGS_SYMBOL_TOP, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
+    SHELL_BG_DARK, SHELL_BG_LIGHT,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -482,6 +485,45 @@ fn card(
         Step::Look => look(choices).into_element(),
         Step::Welcome | Step::Hello => rect().into_element(),
     };
+    let language = step == Step::Language;
+    let symbol = symbol
+        .map_or_else(
+            || Image::data(GLOBE).rendering_mode(TemplateRenderingMode::Template),
+            Image::system,
+        )
+        .color(palette.accent);
+    let header = if language {
+        rect()
+            .cross_align(Alignment::Center)
+            .child(symbol.size(GREETINGS_SYMBOL))
+            .child(
+                text(
+                    title,
+                    ctdesign::Font {
+                        weight: ctdesign::HEADLINE.weight,
+                        ..ctdesign::LARGE_TITLE
+                    },
+                    palette.label,
+                )
+                .margin(Gaps::new(GREETINGS_TITLE_GAP, 0.0, 0.0, 0.0)),
+            )
+    } else {
+        rect()
+            .width(Size::px(GREETINGS_COLUMN_WIDTH))
+            .child(symbol.size(GREETINGS_COLUMN_SYMBOL))
+            .child(
+                Text::new(title)
+                    .font(ctdesign::TITLE_2)
+                    .bold(true)
+                    .margin(Gaps::new(GREETINGS_COLUMN_TITLE_GAP, 0.0, 0.0, 0.0)),
+            )
+            .maybe_child(detail.map(|detail| {
+                Text::new(detail)
+                    .font(ctdesign::TITLE_2)
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                    .width(Size::fill())
+            }))
+    };
     rect()
         .width(Size::px(GREETINGS_WIDTH))
         .height(Size::px(GREETINGS_HEIGHT))
@@ -493,67 +535,86 @@ fn card(
                 .color(color(GREETINGS_SHADOW)),
         )
         .cross_align(Alignment::Center)
-        .padding(Gaps::new(GREETINGS_SYMBOL_TOP, 0.0, 0.0, 0.0))
-        .child(
-            symbol
-                .map_or_else(
-                    || Image::data(GLOBE).rendering_mode(TemplateRenderingMode::Template),
-                    Image::system,
-                )
-                .size(GREETINGS_SYMBOL)
-                .color(palette.accent),
-        )
-        .child(
-            text(
-                title,
-                ctdesign::Font {
-                    weight: ctdesign::HEADLINE.weight,
-                    ..ctdesign::LARGE_TITLE
-                },
-                palette.label,
-            )
-            .margin(Gaps::new(GREETINGS_TITLE_GAP, 0.0, 0.0, 0.0)),
-        )
-        .maybe_child(detail.map(|detail| {
-            Text::new(detail)
-                .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-                .margin(Gaps::new(ctdesign::SPACE_2, 0.0, 0.0, 0.0))
-        }))
+        .child(header.margin(Gaps::new(
+            if language {
+                GREETINGS_SYMBOL_TOP
+            } else {
+                GREETINGS_COLUMN_SYMBOL_TOP
+            },
+            0.0,
+            0.0,
+            0.0,
+        )))
         .child(
             rect()
+                .width(if language {
+                    Size::auto()
+                } else {
+                    Size::px(GREETINGS_COLUMN_WIDTH)
+                })
                 .margin(Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0))
                 .child(content),
         )
+        .maybe_child(back.map(|back| {
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .top(GREETINGS_NEXT_INSET)
+                        .left(GREETINGS_NEXT_INSET),
+                )
+                .child(
+                    Button::new(tr!("greetings-back"))
+                        .style(|style| ButtonStyle {
+                            height: GREETINGS_BUTTON_HEIGHT,
+                            ..style.glass().circular()
+                        })
+                        .label(move || {
+                            Image::system(Symbol::ChevronLeft)
+                                .size(GREETINGS_BACK_CHEVRON)
+                                .color(palette.label)
+                        })
+                        .on_press(move |_| back()),
+                )
+        }))
         .child(
             HStack::new()
-                .position(Position::new_absolute().bottom(GREETINGS_NEXT_INSET))
+                .position(Position::new_absolute().bottom(if language {
+                    GREETINGS_ARROW_BOTTOM
+                } else {
+                    GREETINGS_NEXT_INSET
+                }))
                 .width(Size::fill())
                 .padding(Gaps::new(
                     0.0,
-                    match step {
-                        Step::Language => GREETINGS_ARROW_INSET,
-                        _ => GREETINGS_NEXT_INSET,
+                    if language {
+                        GREETINGS_ARROW_INSET
+                    } else {
+                        GREETINGS_NEXT_INSET
                     },
                     0.0,
-                    GREETINGS_NEXT_INSET,
+                    0.0,
                 ))
-                .maybe_child(
-                    back.map(|back| Button::new(tr!("greetings-back")).on_press(move |_| back())),
-                )
                 .child(Spacer::new())
                 .child(
-                    match step {
-                        Step::Language => Button::new(tr!("greetings-continue"))
+                    if language {
+                        Button::new(tr!("greetings-continue"))
                             .style(ButtonStyle::plain)
                             .label(move || {
                                 Image::system(Symbol::ArrowRight)
                                     .size(GREETINGS_ARROW)
                                     .color(palette.secondary_label)
-                            }),
-                        Step::Welcome => Button::new(tr!("greetings-start"))
-                            .style(ButtonStyle::bordered_prominent),
-                        _ => Button::new(tr!("greetings-continue"))
-                            .style(ButtonStyle::bordered_prominent),
+                            })
+                    } else {
+                        Button::new(if step == Step::Welcome {
+                            tr!("greetings-start")
+                        } else {
+                            tr!("greetings-continue")
+                        })
+                        .style(|style| ButtonStyle {
+                            height: GREETINGS_BUTTON_HEIGHT,
+                            ..style.glass()
+                        })
+                        .width(Size::px(GREETINGS_BUTTON_WIDTH))
                     }
                     .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| advance()),

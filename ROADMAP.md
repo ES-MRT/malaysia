@@ -587,7 +587,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Greetings: the Hello is drawn in the system font with a left-to-right
   reveal, not handwritten; the steps after Language keep a menu bar or Dock
-  already running in the old language until they restart; no time zone step.
+  already running in the old language until they restart; no time zone step;
+  Accessibility is one form, not macOS's four tiles (Vision, Motor, Hearing,
+  Cognitive) that each open a screen.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; an Other Networks row
