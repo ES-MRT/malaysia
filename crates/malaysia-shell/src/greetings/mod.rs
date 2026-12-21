@@ -8,7 +8,7 @@ use bk::patterns::language::write_language;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::style::text;
-use bk::styles::{Animation, StateValue, TableStyle};
+use bk::styles::{Animation, CornerStyle, ShadowStyle, Shape, StateValue, TableStyle};
 use bk::styles::{ChoiceCardsStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
@@ -20,16 +20,19 @@ use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use malaysia_config::{Accessibility, POINTER_SIZE, Privacy};
 use malaysia_design::{
-    DESKTOP_BACKGROUND, GREETINGS_ARROW, GREETINGS_ARROW_BOTTOM, GREETINGS_ARROW_INSET,
-    GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP, GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH,
-    GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP, GREETINGS_COLUMN_TITLE_GAP,
-    GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH, GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR,
-    GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR, GREETINGS_GLASS_ICON,
-    GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS, GREETINGS_GLASS_SWATCH,
-    GREETINGS_GLASS_TINTED, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS,
-    GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
-    GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM,
-    GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
+    DESKTOP_BACKGROUND, GREETINGS_ACCESS_TILE, GREETINGS_ACCESS_TILE_GAP,
+    GREETINGS_ACCESS_TILE_LABEL_GAP, GREETINGS_ACCESS_TILE_RADIUS, GREETINGS_ACCESS_TILE_SHADOW,
+    GREETINGS_ACCESS_TILE_SHADOW_BLUR, GREETINGS_ACCESS_TILE_SYMBOL,
+    GREETINGS_ACCESS_TILE_SYMBOL_TOP, GREETINGS_ARROW, GREETINGS_ARROW_BOTTOM,
+    GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP, GREETINGS_BUTTON_HEIGHT,
+    GREETINGS_BUTTON_WIDTH, GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP,
+    GREETINGS_COLUMN_TITLE_GAP, GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH,
+    GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR, GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR,
+    GREETINGS_GLASS_ICON, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
+    GREETINGS_GLASS_SWATCH, GREETINGS_GLASS_TINTED, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE,
+    GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH,
+    GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR,
+    GREETINGS_START_BOTTOM, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
     GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
     GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
     GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
@@ -76,6 +79,28 @@ const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
+
+const CATEGORY_SYMBOLS: [Option<&[u8]>; 4] = [
+    None,
+    Some(include_bytes!("hand.svg")),
+    Some(include_bytes!("ear.svg")),
+    Some(include_bytes!("head.svg")),
+];
+
+const VISION: usize = 0;
+const COGNITION: usize = 3;
+
+fn category_text(index: usize) -> (&'static str, &'static str) {
+    match index {
+        VISION => (tr!("greetings-vision"), tr!("greetings-vision-detail")),
+        1 => (tr!("greetings-motor"), tr!("greetings-motor-detail")),
+        2 => (tr!("greetings-hearing"), tr!("greetings-hearing-detail")),
+        _ => (
+            tr!("greetings-cognition"),
+            tr!("greetings-cognition-detail"),
+        ),
+    }
+}
 const LICENSE: &str = include_str!("../../../../LICENSE");
 
 #[derive(Clone, Copy, PartialEq)]
@@ -187,6 +212,8 @@ struct Choices {
     text_size: State<f32>,
     contrast: State<bool>,
     reduced_motion: State<bool>,
+    reduce_transparency: State<bool>,
+    category: State<Option<usize>>,
     pointer_size: State<f32>,
     scheme: State<usize>,
     network: State<Vec<usize>>,
@@ -215,6 +242,8 @@ fn use_choices() -> Choices {
         }),
         contrast: use_state(|| appearance.contrast),
         reduced_motion: use_state(|| appearance.reduced_motion),
+        reduce_transparency: use_state(|| appearance.reduce_transparency),
+        category: use_state(|| None),
         pointer_size: use_state(|| accessibility.pointer_size),
         scheme: use_state(|| match appearance.automatic_scheme {
             true => 2,
@@ -241,6 +270,7 @@ impl Choices {
             config.text_size = TEXT_SIZES[*self.text_size.read() as usize];
             config.contrast = *self.contrast.read();
             config.reduced_motion = *self.reduced_motion.read();
+            config.reduce_transparency = *self.reduce_transparency.read();
             config.glass_tint = *self.glass.read();
             let scheme = *self.scheme.read();
             config.automatic_scheme = scheme == 2;
@@ -265,6 +295,11 @@ impl Choices {
                 );
                 store("appearance", "contrast", *self.contrast.peek());
                 store("appearance", "reduced_motion", *self.reduced_motion.peek());
+                store(
+                    "appearance",
+                    "reduce_transparency",
+                    *self.reduce_transparency.peek(),
+                );
                 store("accessibility", "pointer-size", *self.pointer_size.peek());
             }
             Step::Look => {
@@ -492,40 +527,51 @@ fn card(
 ) -> impl IntoElement {
     let step = *steps.peek();
     let palette = Palette::current();
-    let (symbol, title, detail) = match step {
-        Step::Language => (None, tr!("greetings-language"), None),
-        Step::Terms => (
-            None,
-            tr!("greetings-terms"),
-            Some(tr!("greetings-terms-detail")),
-        ),
-        Step::Location => (
-            Some(Symbol::PaperPlane),
-            tr!("greetings-location"),
-            Some(tr!("greetings-location-detail")),
-        ),
-        Step::TimeZone => (None, tr!("greetings-time-zone"), None),
-        Step::Glass => (
-            None,
-            tr!("greetings-glass"),
-            Some(tr!("greetings-glass-detail")),
-        ),
-        Step::Accessibility => (
-            Some(Symbol::Accessibility),
-            tr!("greetings-accessibility"),
-            Some(tr!("greetings-accessibility-detail")),
-        ),
-        Step::Wifi => (
-            Some(Symbol::Wifi),
-            tr!("greetings-wifi"),
-            Some(tr!("greetings-wifi-detail")),
-        ),
-        Step::Look => (
-            None,
-            tr!("greetings-look"),
-            Some(tr!("greetings-look-detail")),
-        ),
-        Step::Welcome | Step::Hello => (None, "", None),
+    let category = match step {
+        Step::Accessibility => *choices.category.read(),
+        _ => None,
+    };
+    let close_category = move || {
+        let mut category = choices.category;
+        category.set(None)
+    };
+    let (symbol, title, detail) = match (step, category) {
+        (_, Some(index)) => (None, category_text(index).0, Some(category_text(index).1)),
+        (step, None) => match step {
+            Step::Language => (None, tr!("greetings-language"), None),
+            Step::Terms => (
+                None,
+                tr!("greetings-terms"),
+                Some(tr!("greetings-terms-detail")),
+            ),
+            Step::Location => (
+                Some(Symbol::PaperPlane),
+                tr!("greetings-location"),
+                Some(tr!("greetings-location-detail")),
+            ),
+            Step::TimeZone => (None, tr!("greetings-time-zone"), None),
+            Step::Glass => (
+                None,
+                tr!("greetings-glass"),
+                Some(tr!("greetings-glass-detail")),
+            ),
+            Step::Accessibility => (
+                Some(Symbol::Accessibility),
+                tr!("greetings-accessibility"),
+                Some(tr!("greetings-accessibility-detail")),
+            ),
+            Step::Wifi => (
+                Some(Symbol::Wifi),
+                tr!("greetings-wifi"),
+                Some(tr!("greetings-wifi-detail")),
+            ),
+            Step::Look => (
+                None,
+                tr!("greetings-look"),
+                Some(tr!("greetings-look-detail")),
+            ),
+            Step::Welcome | Step::Hello => (None, "", None),
+        },
     };
     let content = match step {
         Step::Language => List::new(
@@ -550,7 +596,10 @@ fn card(
         .width(Size::px(GREETINGS_LIST_WIDTH))
         .height(Size::px(GREETINGS_LIST_HEIGHT))
         .into_element(),
-        Step::Accessibility => accessibility(choices).into_element(),
+        Step::Accessibility => match category {
+            Some(index) => accessibility(choices, index).into_element(),
+            None => categories(choices).into_element(),
+        },
         Step::Wifi => WifiNetworks {
             nm,
             chosen: choices.network,
@@ -593,6 +642,17 @@ fn card(
     };
     let previous = back.clone();
     let main = match step {
+        Step::Accessibility => Some(
+            match category {
+                Some(_) => capsule(tr!("greetings-continue")).on_press(move |_| close_category()),
+                None => capsule(tr!("greetings-not-now")).on_press({
+                    let advance = advance.clone();
+                    move |_| advance()
+                }),
+            }
+            .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
+            .into_element(),
+        ),
         Step::Terms => Some(
             HStack::new()
                 .spacing(GREETINGS_BUTTON_GAP)
@@ -714,32 +774,43 @@ fn card(
         )))
         .child(
             rect()
-                .width(if language || step == Step::Look {
-                    Size::auto()
-                } else {
-                    Size::px(column)
-                })
+                .width(
+                    if language
+                        || step == Step::Look
+                        || (step == Step::Accessibility && category.is_none())
+                    {
+                        Size::auto()
+                    } else {
+                        Size::px(column)
+                    },
+                )
                 .margin(Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0))
                 .child(content),
         )
-        .maybe_child(back.filter(|_| step != Step::Terms).map(|back| {
-            rect()
-                .position(
-                    Position::new_absolute()
-                        .top(GREETINGS_NEXT_INSET)
-                        .left(GREETINGS_NEXT_INSET),
-                )
-                .child(
-                    Button::new(tr!("greetings-back"))
-                        .style(|style| glass_button(style.glass().circular()))
-                        .label(move || {
-                            Image::system(Symbol::ChevronLeft)
-                                .size(GREETINGS_BACK_CHEVRON)
-                                .color(palette.label)
-                        })
-                        .on_press(move |_| back()),
-                )
-        }))
+        .maybe_child(
+            (step != Step::Terms && (category.is_some() || back.is_some())).then(|| {
+                rect()
+                    .position(
+                        Position::new_absolute()
+                            .top(GREETINGS_NEXT_INSET)
+                            .left(GREETINGS_NEXT_INSET),
+                    )
+                    .child(
+                        Button::new(tr!("greetings-back"))
+                            .style(|style| glass_button(style.glass().circular()))
+                            .label(move || {
+                                Image::system(Symbol::ChevronLeft)
+                                    .size(GREETINGS_BACK_CHEVRON)
+                                    .color(palette.label)
+                            })
+                            .on_press(move |_| match (category, &back) {
+                                (Some(_), _) => close_category(),
+                                (None, Some(back)) => back(),
+                                (None, None) => {}
+                            }),
+                    )
+            }),
+        )
         .child(
             HStack::new()
                 .position(Position::new_absolute().bottom(if language {
@@ -897,40 +968,112 @@ fn glass(amount: State<f32>) -> impl IntoElement {
         )
 }
 
-fn accessibility(choices: Choices) -> impl IntoElement {
-    Form::new().section(
-        Section::new()
-            .row(
-                Row::new(tr!("greetings-text-size")).stacked().control(
-                    Slider::stepped(
-                        tr!("greetings-text-size"),
-                        TEXT_SIZES.len(),
-                        choices.text_size,
-                    )
-                    .labels(&[tr!("greetings-text-default"), tr!("greetings-text-largest")]),
-                ),
-            )
-            .row(
-                Row::new(tr!("greetings-contrast"))
-                    .control(Switch::new(tr!("greetings-contrast"), choices.contrast)),
-            )
-            .row(
-                Row::new(tr!("greetings-reduce-motion")).control(Switch::new(
-                    tr!("greetings-reduce-motion"),
-                    choices.reduced_motion,
-                )),
-            )
-            .row(
-                Row::new(tr!("greetings-pointer-size")).stacked().control(
-                    Slider::new(tr!("greetings-pointer-size"), choices.pointer_size)
-                        .range(POINTER_SIZE)
-                        .labels(&[
-                            tr!("greetings-pointer-normal"),
-                            tr!("greetings-pointer-large"),
-                        ]),
-                ),
-            ),
+fn categories(choices: Choices) -> impl IntoElement {
+    let palette = Palette::current();
+    HStack::new().spacing(GREETINGS_ACCESS_TILE_GAP).children(
+        CATEGORY_SYMBOLS
+            .iter()
+            .enumerate()
+            .map(move |(index, symbol)| {
+                let title = category_text(index).0;
+                let symbol = match symbol {
+                    Some(data) => {
+                        Image::data(*data).rendering_mode(TemplateRenderingMode::Template)
+                    }
+                    None => Image::system(Symbol::Eye),
+                };
+                Button::new(title)
+                    .style(|style| ButtonStyle {
+                        height: GREETINGS_ACCESS_TILE,
+                        padding_x: 0.0,
+                        shape: Shape::RoundedRectangle {
+                            radius: GREETINGS_ACCESS_TILE_RADIUS,
+                            style: CornerStyle::Continuous,
+                        },
+                        background: StateValue::new(ShapeStyle::Role(Role::ContentBackground)),
+                        border: None,
+                        shadows: vec![ShadowStyle {
+                            color: GREETINGS_ACCESS_TILE_SHADOW,
+                            x: 0.0,
+                            y: 0.0,
+                            blur: GREETINGS_ACCESS_TILE_SHADOW_BLUR,
+                            spread: 0.0,
+                            inner: false,
+                        }],
+                        ..style
+                    })
+                    .label(move || {
+                        VStack::new()
+                            .width(Size::px(GREETINGS_ACCESS_TILE))
+                            .height(Size::px(GREETINGS_ACCESS_TILE))
+                            .cross_align(Alignment::Center)
+                            .padding(Gaps::new(GREETINGS_ACCESS_TILE_SYMBOL_TOP, 0.0, 0.0, 0.0))
+                            .spacing(GREETINGS_ACCESS_TILE_LABEL_GAP)
+                            .child(
+                                rect()
+                                    .width(Size::px(GREETINGS_ACCESS_TILE_SYMBOL))
+                                    .height(Size::px(GREETINGS_ACCESS_TILE_SYMBOL))
+                                    .center()
+                                    .child(
+                                        symbol
+                                            .clone()
+                                            .size(GREETINGS_ACCESS_TILE_SYMBOL)
+                                            .color(palette.secondary_label),
+                                    ),
+                            )
+                            .child(Text::new(title).bold(true))
+                    })
+                    .width(Size::px(GREETINGS_ACCESS_TILE))
+                    .on_press(move |_| {
+                        let mut chosen = choices.category;
+                        chosen.set(Some(index))
+                    })
+                    .into_element()
+            }),
     )
+}
+
+fn accessibility(choices: Choices, category: usize) -> impl IntoElement {
+    let section = Section::new();
+    let section =
+        match category {
+            VISION => section
+                .row(
+                    Row::new(tr!("greetings-text-size")).stacked().control(
+                        Slider::stepped(
+                            tr!("greetings-text-size"),
+                            TEXT_SIZES.len(),
+                            choices.text_size,
+                        )
+                        .labels(&[tr!("greetings-text-default"), tr!("greetings-text-largest")]),
+                    ),
+                )
+                .row(
+                    Row::new(tr!("greetings-contrast"))
+                        .control(Switch::new(tr!("greetings-contrast"), choices.contrast)),
+                )
+                .row(
+                    Row::new(tr!("greetings-reduce-transparency")).control(Switch::new(
+                        tr!("greetings-reduce-transparency"),
+                        choices.reduce_transparency,
+                    )),
+                )
+                .row(
+                    Row::new(tr!("greetings-pointer-size")).stacked().control(
+                        Slider::new(tr!("greetings-pointer-size"), choices.pointer_size)
+                            .range(POINTER_SIZE)
+                            .labels(&[
+                                tr!("greetings-pointer-normal"),
+                                tr!("greetings-pointer-large"),
+                            ]),
+                    ),
+                ),
+            COGNITION => section.row(Row::new(tr!("greetings-reduce-motion")).control(
+                Switch::new(tr!("greetings-reduce-motion"), choices.reduced_motion),
+            )),
+            _ => return rect().into_element(),
+        };
+    Form::new().section(section).into_element()
 }
 
 #[derive(PartialEq)]

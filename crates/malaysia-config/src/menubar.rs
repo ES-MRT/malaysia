@@ -44,7 +44,7 @@ pub enum UserShown {
 impl Default for MenuBar {
     fn default() -> MenuBar {
         MenuBar {
-            wifi: true,
+            wifi: false,
             bluetooth: false,
             battery: true,
             battery_percentage: false,
@@ -107,10 +107,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fresh_menu_bar_shows_wifi_battery_haibara_and_the_rest_only_when_active_like_macos() {
+    fn a_fresh_menu_bar_shows_battery_and_haibara_and_the_rest_only_when_active_like_macos() {
         let fresh: MenuBar = toml::from_str("").unwrap();
         assert_eq!(fresh, MenuBar::default());
-        assert!(fresh.wifi && fresh.battery && fresh.haibara && !fresh.bluetooth && !fresh.vpn);
+        assert!(!fresh.wifi && fresh.battery && fresh.haibara && !fresh.bluetooth && !fresh.vpn);
         assert!(!fresh.sound.shows(false) && fresh.sound.shows(true));
         let chosen: MenuBar = crate::tolerant(
             "bluetooth = true\nsound = \"always\"\nfocus = \"loud\""

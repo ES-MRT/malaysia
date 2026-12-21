@@ -422,8 +422,10 @@ display above the menu bar and the Dock:
 2. Language: Español or English in a bordered list, kept as `language` in
    `language.domain`; the arrow at the bottom right (or Return) goes on, as on
    macOS, and Greetings starts again in that language.
-3. Accessibility: text size, Increase Contrast and Reduce Motion
-   (`appearance.domain`) and pointer size (`accessibility.domain`).
+3. Accessibility: four tiles, as on macOS, and Not Now goes on. Vision
+   holds text size, Increase Contrast and Reduce Transparency
+   (`appearance.domain`) and pointer size (`accessibility.domain`);
+   Cognitive holds Reduce Motion; Motor and Hearing have no setting yet.
 4. Wi‑Fi, only when NetworkManager has a Wi‑Fi device and no connection: a
    network is joined on a click, or with its password.
 5. Terms and Conditions: Malaysia's `LICENSE` (MIT) in a scrolling box;
@@ -868,11 +870,11 @@ default. Every key is read live unless the table says otherwise.
 | | `wallpaper_tinting` | `true`, `false` | `true` |
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` |
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
-| | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0` |
+| | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
 | `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "org.malaysia.Expansion", "foot"]` |
 | | `persistent-others` | folders shown as stacks before the Trash, `~/` for home | `["~/Downloads"]` |
 | | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
-| | `tilesize` | 16 to 128 points | `48` |
+| | `tilesize` | 16 to 128 points | `64` |
 | | `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` |
 | | `orientation` | `left`, `bottom`, `right` | `bottom` |
 | | `mineffect` | `genie`, `scale`, `suck` | `genie` |
@@ -882,7 +884,7 @@ default. Every key is read live unless the table says otherwise.
 | | `stack-view` | `automatic`, `fan`, `grid`, `list` | `automatic` |
 | | `stack-sort` | `added`, `name`, `modified`, `created`, `kind` | `added` |
 | | `stack-display-as` | `stack`, `folder` | `stack` |
-| `menubar` | `wifi`, `battery`, `haibara` | `true`, `false` | `true` |
+| `menubar` | `wifi`; `battery`, `haibara` | `true`, `false` | `false`; `true` |
 | | `bluetooth`, `vpn`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
 | | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
 | | `fast-user-switching-shows` | `full-name`, `account-name`, `icon` | `full-name` |

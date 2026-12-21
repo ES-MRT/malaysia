@@ -105,7 +105,7 @@ impl Default for Dock {
             stack_display_as: StackDisplay::Stack,
             stack_sort: StackSort::Added,
             minimize_effect: MinimizeEffect::Genie,
-            tilesize: 48.0,
+            tilesize: 64.0,
             magnification: false,
             largesize: 128.0,
             orientation: Orientation::Bottom,

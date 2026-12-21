@@ -415,6 +415,14 @@ GREETINGS_THUMBNAIL_WINDOW_TOP f32 shell.greetings.thumbnail-window-top
 GREETINGS_THUMBNAIL_DOCK [f32;2] shell.greetings.thumbnail-dock
 GREETINGS_THUMBNAIL_DOCK_GAP f32 shell.greetings.thumbnail-dock-gap
 GREETINGS_THUMBNAIL_HALF_INSET f32 shell.greetings.thumbnail-half-inset
+GREETINGS_ACCESS_TILE f32 shell.greetings.access-tile
+GREETINGS_ACCESS_TILE_GAP f32 shell.greetings.access-tile-gap
+GREETINGS_ACCESS_TILE_RADIUS f32 shell.greetings.access-tile-radius
+GREETINGS_ACCESS_TILE_SHADOW Rgba shell.greetings.access-tile-shadow
+GREETINGS_ACCESS_TILE_SHADOW_BLUR f32 shell.greetings.access-tile-shadow-blur
+GREETINGS_ACCESS_TILE_SYMBOL f32 shell.greetings.access-tile-symbol
+GREETINGS_ACCESS_TILE_SYMBOL_TOP f32 shell.greetings.access-tile-symbol-top
+GREETINGS_ACCESS_TILE_LABEL_GAP f32 shell.greetings.access-tile-label-gap
 GREETINGS_THUMBNAIL_GAP f32 shell.greetings.thumbnail-gap
 GREETINGS_THUMBNAIL_TOP f32 shell.greetings.thumbnail-top
 GREETINGS_THUMBNAIL_CAPTION_GAP f32 shell.greetings.thumbnail-caption-gap

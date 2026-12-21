@@ -593,15 +593,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Greetings: the Hello is drawn in the system font with a left-to-right
   reveal, not handwritten; the steps after Language keep a menu bar or Dock
   already running in the old language until they restart; the time zone step
-  has no map, and its automatic switch is only kept; Accessibility is one
-  form, not macOS's four tiles (Vision, Motor, Hearing, Cognitive) that each
-  open a screen. Location Services only keeps `privacy.location-services`:
+  has no map, and its automatic switch is only kept; Accessibility's
+  Motor and Hearing screens have no setting, and Vision and Cognitive are
+  laid out as a form, not yet as macOS's own screens. Location Services only keeps `privacy.location-services`:
   GeoClue2 has no switch of its own, the desktop's agent (`AddAgent`, named in
   `geoclue.conf`'s agent list) grants or denies each app, and Malaysia is not
   that agent yet; NixOS starts GeoClue only with `services.geoclue2.enable`.
   The capsules and the back button draw their glass in the client, a fill and
   a hairline rim: the compositor's glass shows what lies under the surface,
   and under them lies Greetings' own opaque card.
+- The first desktop after Greetings differs from a new macOS 27 account in
+  what Malaysia does not have: three desktop widgets at the top left
+  (Calendar, Weather, Photos) dimmed behind windows, Click wallpaper to
+  reveal desktop, Spaces options (rearrange by use, switch on activate,
+  group by app, separate Spaces per display), close windows when quitting an
+  app, and tabs when opening documents.
 - A first-boot mode, as a project of its own: create the account
   (AccountsService `CreateUser`, or systemd-homed with LUKS for FileVault's
   part), Age Range and Screen Time on malcontent, and the «Creating account»
