@@ -464,6 +464,11 @@ GREETINGS_GLASS_INSET f32 shell.greetings.glass-inset
 GREETINGS_GLASS_SLIDER_GAP f32 shell.greetings.glass-slider-gap
 GREETINGS_GLASS_SLIDER_WIDTH f32 shell.greetings.glass-slider-width
 GREETINGS_GLASS_TRACK f32 shell.greetings.glass-track
+GREETINGS_GLASS_TRACK_OPACITY f32 shell.greetings.glass-track-opacity
+GREETINGS_GLASS_PHOTO_HEIGHT f32 shell.greetings.glass-photo-height
+GREETINGS_GLASS_FOOTER Rgba shell.greetings.glass-footer
+GREETINGS_GLASS_FOOTER_TOP f32 shell.greetings.glass-footer-top
+GREETINGS_GLASS_FOOTER_INSET f32 shell.greetings.glass-footer-inset
 GREETINGS_GLASS_BAR f32 shell.greetings.glass-bar
 GREETINGS_GLASS_BLUR f32 shell.greetings.glass-blur
 GREETINGS_GLASS_CLEAR f32 shell.greetings.glass-clear

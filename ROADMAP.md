@@ -592,7 +592,6 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   already running in the old language until they restart; the time zone step
   has no map and no city menu, and its automatic switch is only kept; the
   Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;
-  Liquid Glass previews the user's wallpaper, not a photo of its own;
   Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
   laid out as a form, not yet as macOS's own screens. Location Services only keeps `privacy.location-services`:

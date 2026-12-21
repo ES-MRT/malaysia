@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 263" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f86d6"/><stop offset="0.6" stop-color="#9cc9f0"/><stop offset="1" stop-color="#dcecf8"/></linearGradient>
+<linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2d9"/><stop offset="1" stop-color="#3d6f96"/></linearGradient>
+</defs>
+<rect width="450" height="263" fill="url(#sky)"/>
+<g fill="#ffffff" opacity="0.85"><ellipse cx="300" cy="62" rx="58" ry="16"/><ellipse cx="335" cy="50" rx="34" ry="18"/><ellipse cx="270" cy="54" rx="26" ry="13"/><ellipse cx="110" cy="96" rx="44" ry="11"/><ellipse cx="132" cy="88" rx="24" ry="12"/></g>
+<path fill="#8aa7c4" d="M0 150 L60 118 L120 140 L190 104 L260 136 L330 112 L400 138 L450 124 L450 170 L0 170 Z"/>
+<path fill="#5f8f4e" d="M0 168 Q70 140 150 160 T300 152 T450 160 L450 186 L0 186 Z"/>
+<rect y="176" width="450" height="40" fill="url(#lake)"/>
+<path fill="#2f5d2c" d="M0 263 L0 196 Q40 170 70 200 Q90 150 130 198 Q170 182 200 214 L230 263 Z"/>
+<path fill="#3e7a36" d="M450 263 L450 150 Q420 120 395 170 Q370 128 340 182 Q300 176 280 214 Q250 222 240 263 Z"/>
+<path fill="#4a4a44" d="M120 263 Q200 214 300 206 Q360 212 450 236 L450 263 Z"/>
+</svg>

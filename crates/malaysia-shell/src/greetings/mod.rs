@@ -28,20 +28,22 @@ use malaysia_design::{
     GREETINGS_BUTTON_WIDTH, GREETINGS_COLUMN_SYMBOL, GREETINGS_COLUMN_SYMBOL_TOP,
     GREETINGS_COLUMN_TITLE_GAP, GREETINGS_COLUMN_TITLE_TOP, GREETINGS_COLUMN_WIDTH,
     GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR, GREETINGS_GLASS_BLUR, GREETINGS_GLASS_CLEAR,
+    GREETINGS_GLASS_FOOTER, GREETINGS_GLASS_FOOTER_INSET, GREETINGS_GLASS_FOOTER_TOP,
     GREETINGS_GLASS_GROUPS, GREETINGS_GLASS_ICON, GREETINGS_GLASS_INSET,
-    GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS, GREETINGS_GLASS_SLIDER_GAP,
-    GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TINTED, GREETINGS_GLASS_TRACK, GREETINGS_HEIGHT,
-    GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
-    GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS,
-    GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_START_BOTTOM, GREETINGS_START_HEIGHT,
-    GREETINGS_START_WIDTH, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
-    GREETINGS_TERMS_INDENT, GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE,
-    GREETINGS_THUMBNAIL_DARK_CONTENT, GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON,
-    GREETINGS_THUMBNAIL_DARK_ROW, GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK,
-    GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS,
-    GREETINGS_THUMBNAIL_GAP, GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT,
-    GREETINGS_THUMBNAIL_ICON, GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS,
-    GREETINGS_THUMBNAIL_LIGHT, GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
+    GREETINGS_GLASS_PHOTO_HEIGHT, GREETINGS_GLASS_PREVIEW_HEIGHT, GREETINGS_GLASS_RADIUS,
+    GREETINGS_GLASS_SLIDER_GAP, GREETINGS_GLASS_SLIDER_WIDTH, GREETINGS_GLASS_TINTED,
+    GREETINGS_GLASS_TRACK, GREETINGS_GLASS_TRACK_OPACITY, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE,
+    GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH,
+    GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR,
+    GREETINGS_START_BOTTOM, GREETINGS_START_HEIGHT, GREETINGS_START_WIDTH, GREETINGS_SYMBOL,
+    GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT,
+    GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
+    GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
+    GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
+    GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP,
+    GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON,
+    GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT,
+    GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
     GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
     GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
     GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
@@ -82,6 +84,7 @@ const AFTER_LANGUAGE: &str = "--after-language";
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
 const LOCATION: &[u8] = include_bytes!("location.svg");
+const GLASS_SCENE: &[u8] = include_bytes!("glass-scene.svg");
 
 const CATEGORY_SYMBOLS: [Option<&[u8]>; 4] = [
     None,
@@ -948,7 +951,6 @@ struct GlassStep {
 
 impl Component for GlassStep {
     fn render(&self) -> impl IntoElement {
-        let desktop = use_hook(wallpaper_picture);
         let amount = self.amount;
         let tint = *amount.read();
         let glass = |width: f32| {
@@ -978,12 +980,27 @@ impl Component for GlassStep {
                     .corner_radius(GREETINGS_GLASS_RADIUS)
                     .overflow(Overflow::Clip)
                     .background(color(DESKTOP_BACKGROUND))
-                    .maybe_child(desktop.map(|desktop| {
-                        image(desktop)
-                            .expanded()
-                            .aspect_ratio(AspectRatio::Max)
-                            .image_cover(ImageCover::Center)
-                    }))
+                    .child(
+                        Image::data(GLASS_SCENE)
+                            .frame(GREETINGS_COLUMN_WIDTH, GREETINGS_GLASS_PHOTO_HEIGHT),
+                    )
+                    .child(
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::fill())
+                            .background(color(GREETINGS_GLASS_FOOTER))
+                            .padding(Gaps::new(
+                                GREETINGS_GLASS_FOOTER_TOP,
+                                GREETINGS_GLASS_FOOTER_INSET,
+                                0.0,
+                                GREETINGS_GLASS_FOOTER_INSET,
+                            ))
+                            .child(
+                                Text::new(tr!("greetings-glass-page"))
+                                    .font(ctdesign::TITLE)
+                                    .bold(true),
+                            ),
+                    )
                     .child(
                         HStack::new()
                             .position(
@@ -1017,7 +1034,10 @@ impl Component for GlassStep {
                     .width(Size::fill())
                     .height(Size::px(GREETINGS_GLASS_TRACK))
                     .corner_radius(GREETINGS_GLASS_TRACK / 2.0)
-                    .background(color(Palette::current().system_fill))
+                    .background(color(Rgba {
+                        a: Palette::current().system_fill.a * GREETINGS_GLASS_TRACK_OPACITY,
+                        ..Palette::current().system_fill
+                    }))
                     .main_align(Alignment::Center)
                     .cross_align(Alignment::Center)
                     .spacing(ctdesign::SPACE_2)
