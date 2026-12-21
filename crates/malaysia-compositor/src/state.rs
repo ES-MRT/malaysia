@@ -34,7 +34,7 @@ use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
-use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
+use smithay::wayland::shell::wlr_layer::{Layer, WlrLayerShellState};
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
 use smithay::wayland::xdg_activation::XdgActivationState;
@@ -51,7 +51,7 @@ use crate::effects::{
     Shadow, Title, round_edges,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
-use crate::layers::{BarReveal, ShellShown, greetings, push_desktop, push_shell};
+use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell, shell_layer};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
@@ -218,14 +218,20 @@ pub fn elements(
             frame,
         );
     }
-    if let Some(greetings) = greetings(row.layers) {
-        let location = row
-            .layers
-            .layer_geometry(greetings)
-            .unwrap_or_default()
-            .loc
-            .to_physical_precise_round(scale);
-        effects.push_layer(renderer, greetings, location, 1.0, scale, frame);
+    if let Some(greetings) = shell_layer(row.layers, Layer::Overlay, "greetings") {
+        let shown = [
+            shell_layer(row.layers, Layer::Top, "menubar"),
+            Some(greetings),
+        ];
+        for surface in shown.into_iter().flatten() {
+            let location = row
+                .layers
+                .layer_geometry(surface)
+                .unwrap_or_default()
+                .loc
+                .to_physical_precise_round(scale);
+            effects.push_layer(renderer, surface, location, 1.0, scale, frame);
+        }
         push_wallpapers(
             renderer,
             row.layers,

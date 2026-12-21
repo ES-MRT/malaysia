@@ -116,9 +116,13 @@ pub fn is_dock(surface: &LayerSurface) -> bool {
     surface.namespace() == "dock"
 }
 
-pub fn greetings(layers: &LayerMap) -> Option<&LayerSurface> {
-    layers.layers_on(Layer::Overlay).find(|surface| {
-        surface.namespace() == "greetings" && surface.user_data().get::<Shell>().is_some()
+pub fn shell_layer<'l>(
+    layers: &'l LayerMap,
+    layer: Layer,
+    namespace: &str,
+) -> Option<&'l LayerSurface> {
+    layers.layers_on(layer).find(|surface| {
+        surface.namespace() == namespace && surface.user_data().get::<Shell>().is_some()
     })
 }
 

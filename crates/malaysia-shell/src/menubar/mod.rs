@@ -8,6 +8,7 @@ mod do_not_disturb;
 mod extras;
 pub(crate) mod fast_user;
 mod focus;
+mod greeting;
 mod gtk;
 mod help;
 mod ink;
@@ -55,9 +56,11 @@ use app_menu::{
 };
 use bus::{Request, use_app_menus};
 use clock::use_clock;
+use cursetools::bus::{Feed, use_live};
 use extras::Extras;
 pub use focus::{GtkAddress, MenuAddress};
 use futures_util::StreamExt;
+use greeting::{Greeting, Minimal};
 use gtk::GTK_ACTION;
 use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
@@ -102,6 +105,8 @@ struct Bar {
 
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
+        let greeting = use_live::<Greeting>();
+        use_hook(move || greeting.start(greeting::watch));
         let toplevels = self.followed.toplevels;
         let (shown, requests) = use_app_menus(
             self.followed.menu,
@@ -251,6 +256,46 @@ impl App for Bar {
         let menu_bar = use_menu_bar();
         let time = clock::label(*clock.read(), &menu_bar.read());
         let allowed = use_allowed();
+        if matches!(&*greeting.feed.read(), Feed::Ready(Greeting(true))) {
+            let (ink, pill) = ink_over_wallpaper(ctappearance::load_bar_luma())
+                .unwrap_or((palette.text, solid_pill));
+            let shows = MenuBar {
+                clock_day_of_week: false,
+                clock_date: false,
+                ..menu_bar.read().clone()
+            };
+            return rect()
+                .a11y_role(AccessibilityRole::MenuBar)
+                .width(Size::fill())
+                .height(Size::px(MENUBAR_HEIGHT as f32))
+                .padding(Gaps::new_symmetric(0.0, MENUBAR_INSET_X))
+                .direction(Direction::Horizontal)
+                .content(Content::flex())
+                .cross_align(Alignment::Center)
+                .child(Title {
+                    heading: Heading::System,
+                    index: 0,
+                    count: 1,
+                    menu_id: None,
+                    items: Callback::new(|_| Vec::new()),
+                    on_choose: Callback::new(|_: String| {}),
+                    on_will_open: Callback::new(|_| {}),
+                    opened,
+                    summoned,
+                    query,
+                    pointer,
+                    ink,
+                    pill,
+                })
+                .child(rect().width(Size::flex(1.0)))
+                .child(Minimal { opened, ink, pill })
+                .child(
+                    rect()
+                        .padding(ITEM_PADDING)
+                        .child(clock_face(clock::label(*clock.read(), &shows), ink)),
+                )
+                .into_element();
+        }
         rect()
             .a11y_role(AccessibilityRole::MenuBar)
             .width(Size::fill())
@@ -305,6 +350,7 @@ impl App for Bar {
                     .on_press(|_| _ = std::thread::spawn(toggle_notification_center))
                     .child(clock_face(time, ink)),
             )
+            .into_element()
     }
 }
 

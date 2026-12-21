@@ -54,7 +54,8 @@ use malaysia_design::{
     GREETINGS_THUMBNAIL_WINDOW_RADIUS, GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM,
     GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP,
     GREETINGS_WALLPAPER_BLUR, GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH,
-    GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH,
+    GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH, MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK,
+    MENUBAR_INK_OVER_LIGHT,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -91,6 +92,7 @@ const HELLOS: [(&str, &str); 15] = [
     ("नमस्ते", "hi"),
 ];
 const LANGUAGES: [(&str, &str); 2] = [("es", "Español"), ("en", "English")];
+pub const NAME: &str = "org.malaysia.Greetings";
 const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
@@ -144,6 +146,11 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
         true => Step::Accessibility,
         false => Step::Hello,
     };
+    let owned =
+        async_io::block_on(async { bk::extension::connection().await?.request_name(NAME).await });
+    if let Err(error) = owned {
+        eprintln!("greetings: the menu bar will not know it runs: {error}");
+    }
     let strip = Strip {
         namespace: "greetings",
         layer: Layer::Overlay,
@@ -1127,22 +1134,32 @@ impl Component for GlassStep {
     fn render(&self) -> impl IntoElement {
         let amount = self.amount;
         let tint = *amount.read();
+        let fill = Rgba {
+            a: GREETINGS_GLASS_CLEAR + (GREETINGS_GLASS_TINTED - GREETINGS_GLASS_CLEAR) * tint,
+            ..WHITE.mix(Palette::current().window_background, tint)
+        };
+        let ink_over = |behind: Rgba| match behind.luma() > MENUBAR_DARK_INK_ABOVE {
+            true => MENUBAR_INK_OVER_LIGHT,
+            false => MENUBAR_INK_OVER_DARK,
+        };
+        let ink = ink_over(WHITE.mix(fill, fill.a));
         let glass = |width: f32| {
             rect()
                 .width(Size::px(width))
                 .height(Size::px(GREETINGS_GLASS_BAR))
                 .corner_radius(GREETINGS_GLASS_BAR / 2.0)
                 .backdrop_blur(GREETINGS_GLASS_BLUR)
-                .background(color(Rgba {
-                    a: GREETINGS_GLASS_CLEAR
-                        + (GREETINGS_GLASS_TINTED - GREETINGS_GLASS_CLEAR) * tint,
-                    ..Palette::current().window_background
-                }))
+                .background(color(fill))
+                .border(
+                    Border::new()
+                        .width(ctdesign::HAIRLINE)
+                        .fill(color(bk::theme::resolved().toolgroup.palette.rim)),
+                )
                 .direction(Direction::Horizontal)
                 .main_align(Alignment::SpaceEvenly)
                 .cross_align(Alignment::Center)
         };
-        let icon = |symbol| Image::system(symbol).size(GREETINGS_GLASS_ICON);
+        let icon = |symbol| Image::system(symbol).size(GREETINGS_GLASS_ICON).color(ink);
         let [first, second, search] = GREETINGS_GLASS_GROUPS;
         VStack::new()
             .width(Size::fill())
@@ -1172,7 +1189,10 @@ impl Component for GlassStep {
                             .child(
                                 Text::new(tr!("greetings-glass-page"))
                                     .font(ctdesign::TITLE)
-                                    .bold(true),
+                                    .bold(true)
+                                    .foreground_style(ShapeStyle::Color(ink_over(
+                                        GREETINGS_GLASS_FOOTER,
+                                    ))),
                             ),
                     )
                     .child(
@@ -1196,9 +1216,8 @@ impl Component for GlassStep {
                                     .spacing(ctdesign::SPACE_2)
                                     .child(icon(Symbol::MagnifyingGlass))
                                     .child(
-                                        Text::new(tr!("greetings-glass-search")).foreground_style(
-                                            ShapeStyle::Role(Role::SecondaryLabel),
-                                        ),
+                                        Text::new(tr!("greetings-glass-search"))
+                                            .foreground_style(ShapeStyle::Color(ink)),
                                     ),
                             ),
                     ),
@@ -1215,7 +1234,7 @@ impl Component for GlassStep {
                     .main_align(Alignment::Center)
                     .cross_align(Alignment::Center)
                     .spacing(ctdesign::SPACE_2)
-                    .child(icon(Symbol::CapsuleOnRectangle))
+                    .child(Image::system(Symbol::CapsuleOnRectangle).size(GREETINGS_GLASS_ICON))
                     .child(
                         Slider::new(tr!("greetings-glass"), amount)
                             .range(0.0..=1.0)
@@ -1224,7 +1243,9 @@ impl Component for GlassStep {
                                 ..style
                             }),
                     )
-                    .child(icon(Symbol::CapsuleOnRectangleFill)),
+                    .child(
+                        Image::system(Symbol::CapsuleOnRectangleFill).size(GREETINGS_GLASS_ICON),
+                    ),
             )
     }
 }

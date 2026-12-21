@@ -213,6 +213,12 @@ clock-evening = { $evening ->
        *[no] AM
     }
 wifi = Wi‑Fi
+input-source = { $layout ->
+    [es] Español
+    [us] U.S.
+   *[other] { $layout }
+}
+input-source-menu = Input Source
 wifi-settings = Wi‑Fi Settings…
 known-network = Known Network
 other-networks = Other Networks
