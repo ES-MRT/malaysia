@@ -1105,5 +1105,5 @@ scale, on a rotated output, or in the NixOS machine check.
 ## macOS measurements
 
 The measured values are in BarrierKit's
-[measurements](https://github.com/Experust/barrierkit/blob/main/docs/research/macos-measurements-2026-11-26.md)
-and [Mission Control research](https://github.com/Experust/barrierkit/blob/main/docs/research/macos-mission-control-2026-11-26.md).
+[measurements](https://github.com/ES-MRT/barrierkit/blob/main/docs/research/macos-measurements-2026-11-26.md)
+and [Mission Control research](https://github.com/ES-MRT/barrierkit/blob/main/docs/research/macos-mission-control-2026-11-26.md).
