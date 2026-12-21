@@ -711,6 +711,9 @@
             __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
             GBM_BACKENDS_PATH = "${pkgs.mesa}/lib/gbm";
             hardeningDisable = [ "fortify" ];
+            shellHook = ''
+              export XCURSOR_PATH="''${XCURSOR_PATH:-$HOME/.local/share/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps}:${pkgs.adwaita-icon-theme}/share/icons"
+            '';
           };
         }
       );
