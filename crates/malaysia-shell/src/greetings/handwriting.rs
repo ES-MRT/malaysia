@@ -1,7 +1,8 @@
 use bk::prelude::*;
 use malaysia_design::{
-    GREETINGS_HELLO_CORE, GREETINGS_HELLO_RIM, GREETINGS_HELLO_SHADOW, GREETINGS_HELLO_SHADOW_DROP,
-    GREETINGS_HELLO_SHINE, GREETINGS_HELLO_SHINE_WIDTH,
+    GREETINGS_HELLO_CORE, GREETINGS_HELLO_EDGE, GREETINGS_HELLO_RIM, GREETINGS_HELLO_SHADOW,
+    GREETINGS_HELLO_SHADOW_DROP, GREETINGS_HELLO_SHINE, GREETINGS_HELLO_SHINE_LIFT,
+    GREETINGS_HELLO_SHINE_WIDTH,
 };
 use torin::prelude::Position;
 
@@ -51,12 +52,13 @@ const B: Glyph = Glyph {
     initial: 0,
     stroke: &[
         (0.0, 0.1),
-        (0.35, 0.9),
-        (0.55, 1.65),
-        (0.45, 2.0),
-        (0.25, 1.7),
-        (0.22, 0.9),
-        (0.22, 0.25),
+        (0.38, 0.8),
+        (0.7, 1.335),
+        (0.66, 1.616),
+        (0.46, 1.704),
+        (0.26, 1.57),
+        (0.18, 1.134),
+        (0.2, 0.3),
         (0.35, 0.0),
         (0.68, 0.12),
         (0.8, 0.55),
@@ -100,9 +102,9 @@ const D: Glyph = Glyph {
         (0.32, 0.02),
         (0.66, 0.22),
         (0.82, 0.9),
-        (0.9, 1.6),
-        (0.92, 2.0),
-        (0.9, 1.5),
+        (0.9, 1.402),
+        (0.92, 1.67),
+        (0.9, 1.335),
         (0.84, 0.45),
         (0.86, 0.08),
         (1.0, 0.0),
@@ -131,12 +133,13 @@ const H: Glyph = Glyph {
     initial: 0,
     stroke: &[
         (0.0, 0.1),
-        (0.3, 0.8),
-        (0.55, 1.6),
-        (0.48, 2.0),
-        (0.28, 1.75),
-        (0.26, 1.0),
-        (0.24, 0.0),
+        (0.38, 0.75),
+        (0.72, 1.301),
+        (0.7, 1.603),
+        (0.5, 1.704),
+        (0.3, 1.57),
+        (0.2, 1.134),
+        (0.18, 0.0),
         (0.3, 0.55),
         (0.55, 0.95),
         (0.82, 0.82),
@@ -168,29 +171,32 @@ const J: Glyph = Glyph {
         (0.0, 0.12),
         (0.22, 0.6),
         (0.34, 1.0),
-        (0.33, 0.2),
-        (0.3, -0.55),
-        (0.15, -0.85),
-        (0.05, -0.65),
-        (0.25, -0.25),
-        (0.55, 0.0),
+        (0.36, 0.2),
+        (0.36, -0.5),
+        (0.24, -0.85),
+        (0.04, -0.88),
+        (-0.05, -0.62),
+        (0.15, -0.3),
+        (0.5, -0.02),
         (0.75, 0.15),
     ],
     marks: &[&[(0.37, 1.42), (0.39, 1.48)]],
 };
 const L: Glyph = Glyph {
-    advance: 0.7,
+    advance: 0.75,
     initial: 0,
     stroke: &[
         (0.0, 0.1),
-        (0.3, 0.8),
-        (0.5, 1.6),
-        (0.42, 2.0),
-        (0.24, 1.7),
-        (0.24, 0.5),
+        (0.35, 0.7),
+        (0.68, 1.301),
+        (0.66, 1.603),
+        (0.46, 1.704),
+        (0.26, 1.57),
+        (0.18, 1.134),
+        (0.2, 0.45),
         (0.32, 0.05),
-        (0.5, 0.0),
-        (0.7, 0.12),
+        (0.52, 0.0),
+        (0.75, 0.12),
     ],
     marks: &[],
 };
@@ -294,7 +300,7 @@ const T: Glyph = Glyph {
     stroke: &[
         (0.0, 0.1),
         (0.25, 0.7),
-        (0.38, 1.45),
+        (0.38, 1.301),
         (0.32, 0.9),
         (0.28, 0.25),
         (0.38, 0.0),
@@ -373,11 +379,12 @@ const Y: Glyph = Glyph {
         (0.72, 0.6),
         (0.74, 0.98),
         (0.72, 0.2),
-        (0.68, -0.5),
-        (0.5, -0.85),
-        (0.32, -0.6),
-        (0.55, -0.1),
-        (0.8, 0.05),
+        (0.7, -0.5),
+        (0.56, -0.85),
+        (0.36, -0.88),
+        (0.28, -0.62),
+        (0.5, -0.25),
+        (0.8, 0.02),
         (1.0, 0.15),
     ],
     marks: &[],
@@ -388,17 +395,17 @@ const CAPITAL_M: Glyph = Glyph {
     stroke: &[
         (0.0, 0.05),
         (0.25, 0.6),
-        (0.45, 1.6),
-        (0.6, 2.0),
-        (0.65, 1.4),
+        (0.45, 1.402),
+        (0.6, 1.67),
+        (0.65, 1.268),
         (0.6, 0.0),
-        (0.75, 1.2),
-        (0.95, 1.9),
-        (1.15, 1.7),
+        (0.75, 1.134),
+        (0.95, 1.603),
+        (1.15, 1.469),
         (1.12, 0.0),
-        (1.28, 1.2),
-        (1.5, 1.9),
-        (1.68, 1.6),
+        (1.28, 1.134),
+        (1.5, 1.603),
+        (1.68, 1.402),
         (1.66, 0.3),
         (1.75, 0.03),
         (1.92, 0.0),
@@ -433,10 +440,10 @@ const CYRILLIC_VE: Glyph = Glyph {
     stroke: &[
         (0.0, 0.1),
         (0.3, 0.6),
-        (0.6, 1.5),
-        (0.62, 1.9),
-        (0.42, 1.8),
-        (0.28, 1.1),
+        (0.6, 1.335),
+        (0.62, 1.603),
+        (0.42, 1.536),
+        (0.28, 1.067),
         (0.22, 0.3),
         (0.35, 0.0),
         (0.68, 0.12),
@@ -501,7 +508,7 @@ const IOTA: Glyph = Glyph {
     marks: &[],
 };
 const SIGMA: Glyph = Glyph {
-    advance: 1.1,
+    advance: 1.35,
     initial: 3,
     stroke: &[
         (0.0, 0.12),
@@ -514,9 +521,9 @@ const SIGMA: Glyph = Glyph {
         (0.3, 0.02),
         (0.62, 0.12),
         (0.74, 0.55),
-        (0.7, 0.95),
-        (0.9, 0.98),
-        (1.1, 1.0),
+        (0.66, 0.98),
+        (0.98, 1.05),
+        (1.35, 1.05),
     ],
     marks: &[],
 };
@@ -846,8 +853,8 @@ const ALEF: Glyph = Glyph {
         (0.595, 0.17),
         (0.34, 0.17),
         (0.34, 0.17),
-        (0.34, 1.02),
-        (0.34, 2.04),
+        (0.34, 1.013),
+        (0.34, 1.697),
     ],
     marks: &[],
 };
@@ -1046,21 +1053,79 @@ fn strokes(text: &str) -> (Vec<Vec<Point>>, f32) {
     (strokes, width)
 }
 
-fn curves(points: &[Point]) -> impl Iterator<Item = (Point, Point, Point)> + '_ {
-    let last = points.len() - 1;
-    (0..last).map(move |index| {
-        let (before, from) = (points[index.saturating_sub(1)], points[index]);
-        let (to, after) = (points[index + 1], points[(index + 2).min(last)]);
-        let first = (
-            from.0 + (to.0 - before.0) / 6.0,
-            from.1 + (to.1 - before.1) / 6.0,
+type Curve = (Point, Point, Point);
+
+fn curves(points: &[Point]) -> impl Iterator<Item = Curve> + '_ {
+    points
+        .chunk_by(|before, after| before != after)
+        .flat_map(spline)
+}
+
+fn spline(points: &[Point]) -> Vec<Curve> {
+    let last = points.len().saturating_sub(1);
+    let chord = |index: usize| {
+        let (from, to) = (points[index], points[index + 1]);
+        (to.0 - from.0).hypot(to.1 - from.1).max(f32::EPSILON)
+    };
+    let slope = |index: usize| {
+        let (from, to, length) = (points[index], points[index + 1], chord(index));
+        ((to.0 - from.0) / length, (to.1 - from.1) / length)
+    };
+    let mut lower = vec![0.0; last + 1];
+    let mut diagonal = vec![2.0; last + 1];
+    let mut upper = vec![0.0; last + 1];
+    let mut right: Vec<Point> = vec![(0.0, 0.0); last + 1];
+    for index in 0..=last {
+        match index {
+            0 if last > 0 => {
+                upper[0] = 1.0;
+                let (x, y) = slope(0);
+                right[0] = (3.0 * x, 3.0 * y);
+            }
+            _ if index == last && last > 0 => {
+                lower[index] = 1.0;
+                let (x, y) = slope(index - 1);
+                right[index] = (3.0 * x, 3.0 * y);
+            }
+            _ if last > 0 => {
+                let (before, after) = (chord(index - 1), chord(index));
+                let ((bx, by), (ax, ay)) = (slope(index - 1), slope(index));
+                lower[index] = after;
+                diagonal[index] = 2.0 * (before + after);
+                upper[index] = before;
+                right[index] = (
+                    3.0 * (after * bx + before * ax),
+                    3.0 * (after * by + before * ay),
+                );
+            }
+            _ => {}
+        }
+    }
+    for index in 1..=last {
+        let ratio = lower[index] / diagonal[index - 1];
+        diagonal[index] -= ratio * upper[index - 1];
+        right[index].0 -= ratio * right[index - 1].0;
+        right[index].1 -= ratio * right[index - 1].1;
+    }
+    let mut tangents = right.clone();
+    for index in (0..=last).rev() {
+        let (next_x, next_y) = tangents.get(index + 1).copied().unwrap_or_default();
+        tangents[index] = (
+            (right[index].0 - upper[index] * next_x) / diagonal[index],
+            (right[index].1 - upper[index] * next_y) / diagonal[index],
         );
-        let second = (
-            to.0 - (after.0 - from.0) / 6.0,
-            to.1 - (after.1 - from.1) / 6.0,
-        );
-        (first, second, to)
-    })
+    }
+    (0..last)
+        .map(|index| {
+            let (from, to, third) = (points[index], points[index + 1], chord(index) / 3.0);
+            let (start, end) = (tangents[index], tangents[index + 1]);
+            (
+                (from.0 + start.0 * third, from.1 + start.1 * third),
+                (to.0 - end.0 * third, to.1 - end.1 * third),
+                to,
+            )
+        })
+        .collect()
 }
 
 pub(super) fn height(x_height: f32, line_width: f32) -> f32 {
@@ -1141,13 +1206,13 @@ impl Component for Handwriting {
             .child(layer(GREETINGS_HELLO_RIM, line_width, (0.0, 0.0)))
             .child(layer(
                 GREETINGS_HELLO_CORE,
-                line_width - 2.0 * shine,
+                line_width * (1.0 - 2.0 * GREETINGS_HELLO_EDGE),
                 (0.0, 0.0),
             ))
             .child(layer(
                 GREETINGS_HELLO_SHINE,
                 shine,
-                (-shine / 2.0, -line_width / 2.0 + shine),
+                (0.0, -line_width * GREETINGS_HELLO_SHINE_LIFT),
             ))
     }
 }
@@ -1182,6 +1247,44 @@ mod tests {
         let points = [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0), (3.0, 1.0)];
         let ends: Vec<Point> = curves(&points).map(|(_, _, to)| to).collect();
         assert_eq!(ends, points[1..]);
+    }
+
+    fn curvature_at((from, first, second, to): (Point, Point, Point, Point), end: bool) -> f32 {
+        let cross = |a: Point, b: Point| a.0 * b.1 - a.1 * b.0;
+        let minus = |a: Point, b: Point| (a.0 - b.0, a.1 - b.1);
+        let turn = minus(second, first);
+        let (speed, bend) = match end {
+            false => (minus(first, from), cross(minus(first, from), turn)),
+            true => (minus(to, second), cross(turn, minus(to, second))),
+        };
+        2.0 / 3.0 * bend / (speed.0.hypot(speed.1)).powi(3)
+    }
+
+    #[test]
+    fn the_stroke_of_every_greeting_bends_without_a_jump_where_its_curves_meet() {
+        let words = ["te damos", "la bienvenida", "welcome", "to Malaysia"];
+        for word in super::super::HELLOS
+            .map(|(word, _)| word)
+            .iter()
+            .chain(&words)
+        {
+            for stroke in strokes(word).0 {
+                for piece in stroke.chunk_by(|before, after| before != after) {
+                    let curves = spline(piece);
+                    for (index, pair) in curves.windows(2).enumerate() {
+                        let before = (piece[index], pair[0].0, pair[0].1, pair[0].2);
+                        let after = (piece[index + 1], pair[1].0, pair[1].1, pair[1].2);
+                        let (ending, starting) =
+                            (curvature_at(before, true), curvature_at(after, false));
+                        assert!(
+                            (ending - starting).abs()
+                                <= 0.02 * (1.0 + ending.abs().max(starting.abs())),
+                            "{word}: {ending} then {starting}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
