@@ -8,20 +8,25 @@ use ctdesign::{
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::{Place, Style};
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
 use smithay::backend::renderer::gles::{
-    Capability, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, Uniform, UniformName,
-    UniformType, UniformValue,
+    Capability, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
+    UniformName, UniformType, UniformValue, ffi,
 };
 use smithay::backend::renderer::utils::CommitCounter;
-use smithay::backend::renderer::{Bind, BlitFrame, Frame, FrameContext, Texture, TextureFilter};
+use smithay::backend::renderer::{
+    Bind, BlitFrame, Frame, FrameContext, Renderer, Texture, TextureFilter,
+};
 use smithay::utils::user_data::UserDataMap;
-use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size};
+use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
-use super::{Atlas, Textures, blur_pass, halve, on_framebuffer, reduced, sampled, texel, texture};
+use super::{
+    Atlas, Textures, WIDEST_SIGMA, blur_pass, halve, on_framebuffer, reduced, sampled, spare,
+    texel, texture,
+};
 use crate::effects::Shape;
 
 const PACKED_BINS: usize = ((RIM_SHADOW_FROM - RIM_START) / RIM_FINE_STEP - 0.5) as usize;
 const SENT_BINS: usize = PACKED_BINS.next_multiple_of(4);
-const FRAME_UNIFORMS: usize = 12;
+const FRAME_UNIFORMS: usize = 15;
 const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
 const LOOK_VECTORS: usize = BLUR + 5;
 pub const FACE: usize = 1;
@@ -80,6 +85,9 @@ const UNIFORMS: [(&str, UniformType); FRAME_UNIFORMS + LOOK_VECTORS] = [
     ("points", UniformType::_1f),
     ("level", UniformType::_2f),
     ("rim_layout", UniformType::_4f),
+    ("field", UniformType::_1i),
+    ("field_sigma", UniformType::_1f),
+    ("field_texel", UniformType::_2f),
     ("lens", UniformType::_4f),
     ("face", UniformType::_4f),
     ("fill", UniformType::_4f),
@@ -120,6 +128,116 @@ pub struct Glass {
     pub(in crate::effects) program: GlesTexProgram,
     pub(in crate::effects) blur: GlesTexProgram,
     pub(in crate::effects) opacity: f32,
+    pub(in crate::effects) mask: Option<Mask>,
+}
+
+#[derive(Clone)]
+pub struct Mask {
+    pub(in crate::effects) texture: GlesTexture,
+    pub(in crate::effects) src: Rectangle<f64, Buffer>,
+    pub(in crate::effects) commit: CommitCounter,
+    pub(in crate::effects) program: GlesTexProgram,
+}
+
+struct Field {
+    commit: CommitCounter,
+    size: Size<i32, Physical>,
+    texture: GlesTexture,
+    across: GlesTexture,
+}
+
+impl Drop for Field {
+    fn drop(&mut self) {
+        spare([self.texture.clone(), self.across.clone()]);
+    }
+}
+
+fn field(
+    renderer: &mut GlesRenderer,
+    mask: &Mask,
+    size: Size<i32, Physical>,
+    sigma: f32,
+    blur: &GlesTexProgram,
+    cache: &UserDataMap,
+) -> Result<(), GlesError> {
+    let mut slot = cache
+        .get_or_insert(|| RefCell::new(None::<Field>))
+        .borrow_mut();
+    if slot
+        .as_ref()
+        .is_some_and(|kept| kept.commit == mask.commit && kept.size == size)
+    {
+        return Ok(());
+    }
+    let holds = |kept: &Field| {
+        let held = kept.texture.size();
+        held.w >= size.w && held.h >= size.h
+    };
+    let mut kept = match slot.take().filter(holds) {
+        Some(kept) => kept,
+        None => Field {
+            commit: mask.commit,
+            size,
+            texture: texture(renderer, size)?,
+            across: texture(renderer, size)?,
+        },
+    };
+    kept.commit = mask.commit;
+    kept.size = size;
+    let field = slot.insert(kept);
+    let whole = Rectangle::from_size(size);
+    let held = field.texture.size();
+    let mut target = renderer.bind(&mut field.texture)?;
+    let mut pass = renderer.render(&mut target, Size::from((held.w, held.h)), Transform::Normal)?;
+    pass.render_texture_from_to(
+        &mask.texture,
+        mask.src,
+        whole,
+        &[whole],
+        &[],
+        Transform::Normal,
+        1.0,
+        Some(&mask.program),
+        &[Uniform::new("gain", 1.0 / ctdesign::GLASS_MASK_ALPHA)],
+    )?;
+    pass.finish().map(drop)?;
+    drop(target);
+    blur_pass(
+        renderer,
+        &field.texture,
+        &mut field.across,
+        whole,
+        [1.0, 0.0],
+        sigma,
+        blur,
+    )?;
+    blur_pass(
+        renderer,
+        &field.across,
+        &mut field.texture,
+        whole,
+        [0.0, 1.0],
+        sigma,
+        blur,
+    )
+}
+
+fn bound(frame: &mut GlesFrame<'_, '_>, texture: ffi::types::GLuint) -> Result<(), GlesError> {
+    frame.with_context(|gl| unsafe {
+        gl.ActiveTexture(ffi::TEXTURE1);
+        gl.BindTexture(ffi::TEXTURE_2D, texture);
+        if texture != 0 {
+            for (name, value) in [
+                (ffi::TEXTURE_MIN_FILTER, ffi::LINEAR),
+                (ffi::TEXTURE_MAG_FILTER, ffi::LINEAR),
+                (ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE),
+                (ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE),
+            ] {
+                gl.TexParameteri(ffi::TEXTURE_2D, name, value as i32);
+            }
+        }
+        gl.ActiveTexture(ffi::TEXTURE0);
+    })
 }
 
 pub fn compile(renderer: &mut GlesRenderer, fragment: &str) -> Option<GlesTexProgram> {
@@ -308,6 +426,10 @@ pub fn knob(lens: [f32; 2], tint: [f32; 4]) -> Look {
 }
 
 impl Glass {
+    fn field_sigma(&self) -> f32 {
+        (self.shape.radius / 2.0).min(WIDEST_SIGMA)
+    }
+
     fn halvings(&self) -> Option<usize> {
         let [inner, deep, ..] = self.look[BLUR];
         (deep > 0.0).then(|| halvings_for(inner * self.scale as f32))
@@ -347,6 +469,16 @@ impl RenderElement<GlesRenderer> for Glass {
         let Some((visible, _)) = on_framebuffer(frame, dst) else {
             return Ok(());
         };
+        if let Some(mask) = &self.mask {
+            field(
+                frame.renderer().as_mut(),
+                mask,
+                self.shape.bounds.size,
+                self.field_sigma(),
+                &self.blur,
+                cache,
+            )?;
+        }
         let halvings = self.halvings();
         let level = halvings.map_or(Size::default(), |halvings| reduced(visible.size, halvings));
         let mut slot = cache
@@ -441,6 +573,12 @@ impl RenderElement<GlesRenderer> for Glass {
             self.shape.bounds.loc,
         );
         let size = self.shape.bounds.size;
+        let fields = cache.and_then(|cache| cache.get::<RefCell<Option<Field>>>());
+        let field = self.mask.as_ref().and(fields).and_then(|slot| {
+            let slot = slot.borrow();
+            let field = slot.as_ref()?;
+            Some((field.texture.tex_id(), texel(&field.texture)))
+        });
         let level = self
             .halvings()
             .map_or(Size::default(), |halvings| reduced(visible.size, halvings));
@@ -457,6 +595,9 @@ impl RenderElement<GlesRenderer> for Glass {
             (self.scale as f32).into(),
             [level.w as f32, level.h as f32].into(),
             RIM_LAYOUT.into(),
+            UniformValue::_1i(1),
+            field.map_or(0.0, |_| self.field_sigma()).into(),
+            field.map_or([0.0; 2], |(_, texel)| texel).into(),
         ];
         let uniforms: [Uniform<'_>; FRAME_UNIFORMS + LOOK_VECTORS] = std::array::from_fn(|index| {
             let value = match frame_values.get(index) {
@@ -466,7 +607,10 @@ impl RenderElement<GlesRenderer> for Glass {
             Uniform::new(UNIFORMS[index].0, value)
         });
         let transform = frame.transformation();
-        frame.render_texture_from_to(
+        if let Some((texture, _)) = field {
+            bound(frame, texture)?;
+        }
+        let drawn = frame.render_texture_from_to(
             captured,
             src,
             dst,
@@ -476,7 +620,11 @@ impl RenderElement<GlesRenderer> for Glass {
             self.opacity,
             Some(&self.program),
             &uniforms,
-        )
+        );
+        if field.is_some() {
+            bound(frame, 0)?;
+        }
+        drawn
     }
 }
 

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use limitless::server::effects::limitless_effects_v1::limitless_scroll_edge_effect_v1::Edge;
 use limitless::server::effects::limitless_effects_v1::limitless_visual_effect_v1::Material as Wire;
+use smithay::backend::renderer::Renderer;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -28,7 +29,7 @@ use smithay::backend::renderer::element::{Element as _, Id, Kind};
 use smithay::backend::renderer::gles::{
     GlesError, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture,
 };
-use smithay::backend::renderer::utils::CommitCounter;
+use smithay::backend::renderer::utils::{CommitCounter, RendererSurfaceStateUserData};
 use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::desktop::{LayerSurface, PopupKind, PopupManager};
 use smithay::reexports::calloop::LoopHandle;
@@ -43,7 +44,7 @@ use smithay::wayland::compositor::{
 pub use badge::Badge;
 pub use bar::Light;
 pub use blur::Backdrop;
-pub use blur::glass::Glass;
+pub use blur::glass::{Glass, Mask};
 use clip::scaled_about;
 pub use clip::{Clipped, Magnified, round_edges};
 pub use genie::Genie;
@@ -228,18 +229,21 @@ struct PanelBlur {
     commit: CommitCounter,
 }
 
+type Seen = (
+    CommitCounter,
+    CommitCounter,
+    CommitCounter,
+    Option<u32>,
+    f32,
+    Option<CommitCounter>,
+);
+
 struct Regions {
     ids: [Id; MAX_RECTS],
     faded: [Id; MAX_RECTS],
     scroll_edge: Id,
     focus: FocusFade,
-    seen: Option<(
-        CommitCounter,
-        CommitCounter,
-        CommitCounter,
-        Option<u32>,
-        f32,
-    )>,
+    seen: Option<Seen>,
     commit: CommitCounter,
 }
 
@@ -1009,6 +1013,7 @@ impl Effects {
                         program: program.clone(),
                         blur: programs.blur.clone(),
                         opacity,
+                        mask: None,
                     }));
                     continue;
                 }
@@ -1558,6 +1563,7 @@ impl Effects {
                         program: program.clone(),
                         blur: programs.blur.clone(),
                         opacity: cut.opacity,
+                        mask: None,
                     })
                 }));
                 let mut shadow = Shadow::new(
@@ -1597,6 +1603,18 @@ impl Effects {
             None => self.over_desktop,
         };
         let now = Instant::now();
+        let masking = effect.masked.then(|| {
+            let state = states
+                .data_map
+                .get::<RendererSurfaceStateUserData>()?
+                .lock()
+                .ok()?;
+            let texture = state.texture::<GlesTexture>(renderer.context_id())?.clone();
+            let pixels = state.buffer_size()?.w * state.buffer_scale();
+            let ratio = f64::from(pixels) / f64::from(state.surface_size()?.w);
+            Some((texture, ratio, state.current_commit()))
+        });
+        let masking = masking.flatten();
         let mut regions = states
             .data_map
             .get_or_insert(|| {
@@ -1619,6 +1637,7 @@ impl Effects {
             cut.commit,
             cut.wallpaper,
             focus,
+            masking.as_ref().map(|(_, _, commit)| *commit),
         ));
         if regions.seen != seen {
             regions.seen = seen;
@@ -1778,7 +1797,10 @@ impl Effects {
         });
         for (rect, id, faded, material, radius, blurs, style, visible) in effects.chain(strips) {
             let focus = faded.map_or(1.0, |_| focus);
-            let shorter = rect.size.w.min(rect.size.h) as f32;
+            let shorter = match masking {
+                Some(_) => 2.0 * radius as f32,
+                None => rect.size.w.min(rect.size.h) as f32,
+            };
             let unblurred = blur::glass::unblurred(shorter);
             let glass = style
                 .filter(|_| cut.expansion == 1.0 && (unblurred || radius > 0))
@@ -1864,6 +1886,20 @@ impl Effects {
                             program: program.clone(),
                             blur: programs.blur.clone(),
                             opacity: 1.0,
+                            mask: masking.as_ref().map(|(texture, ratio, commit)| Mask {
+                                texture: texture.clone(),
+                                src: Rectangle::new(
+                                    (f64::from(rect.loc.x) * ratio, f64::from(rect.loc.y) * ratio)
+                                        .into(),
+                                    (
+                                        f64::from(rect.size.w) * ratio,
+                                        f64::from(rect.size.h) * ratio,
+                                    )
+                                        .into(),
+                                ),
+                                commit: *commit,
+                                program: programs.mask.clone(),
+                            }),
                         })
                     }),
             );

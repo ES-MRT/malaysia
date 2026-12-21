@@ -15,6 +15,9 @@ uniform float radius;
 uniform float points;
 uniform vec2 level;
 uniform vec4 rim_layout;
+uniform sampler2D field;
+uniform float field_sigma;
+uniform vec2 field_texel;
 uniform vec4 lens;
 uniform vec4 face;
 uniform vec4 fill;
@@ -43,6 +46,11 @@ uniform vec4 tone_2;
 float signed_distance(vec2 edge, float corner_radius);
 
 float inside(vec2 position) {
+    if (field_sigma > 0.0) {
+        vec2 at = clamp(position, vec2(0.5), frame_size - 0.5) * field_texel;
+        float covered = clamp(texture2D(field, at).r, 0.004, 0.996);
+        return field_sigma * log(covered / (1.0 - covered)) / 1.702;
+    }
     return signed_distance(min(position, frame_size - position), radius);
 }
 

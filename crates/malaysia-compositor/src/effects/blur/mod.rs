@@ -32,6 +32,7 @@ pub struct Programs {
     pub(in crate::effects) blur: GlesTexProgram,
     content: GlesTexProgram,
     finish: GlesTexProgram,
+    pub(in crate::effects) mask: GlesTexProgram,
 }
 
 pub const WIDEST_SIGMA: f32 = 10.5;
@@ -65,6 +66,10 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
                 UniformName::new("direction", UniformType::_2f),
                 UniformName::new("sigma", UniformType::_1f),
             ],
+        )?,
+        mask: renderer.compile_custom_texture_shader(
+            include_str!("mask.frag"),
+            &[UniformName::new("gain", UniformType::_1f)],
         )?,
         finish: renderer.compile_custom_texture_shader(
             concat!(
