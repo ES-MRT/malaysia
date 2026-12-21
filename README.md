@@ -419,8 +419,9 @@ display above the menu bar and the Dock:
 
 1. Hello, written word by word in several languages over the wallpaper;
    Continue or Return goes on.
-2. Language: Español or English, kept as `language` in `language.domain`.
-   Greetings starts again in that language.
+2. Language: Español or English in a bordered list, kept as `language` in
+   `language.domain`; the arrow at the bottom right (or Return) goes on, as on
+   macOS, and Greetings starts again in that language.
 3. Accessibility: text size, Increase Contrast and Reduce Motion
    (`appearance.domain`) and pointer size (`accessibility.domain`).
 4. Wi‑Fi, only when NetworkManager has a Wi‑Fi device and no connection: a

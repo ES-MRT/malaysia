@@ -402,6 +402,8 @@ GREETINGS_CONTENT_GAP f32 shell.greetings.content-gap
 GREETINGS_LIST_WIDTH f32 shell.greetings.list-width
 GREETINGS_LIST_HEIGHT f32 shell.greetings.list-height
 GREETINGS_NEXT_INSET f32 shell.greetings.next-inset
+GREETINGS_ARROW f32 shell.greetings.arrow
+GREETINGS_ARROW_INSET f32 shell.greetings.arrow-inset
 GREETINGS_HELLO_SCALE f32 shell.greetings.hello-scale
 GREETINGS_HELLO_WORD_MS u64 shell.greetings.hello-word-ms
 GREETINGS_HELLO_WRITE_MS u64 shell.greetings.hello-write-ms

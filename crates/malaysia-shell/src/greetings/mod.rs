@@ -8,7 +8,7 @@ use bk::patterns::language::write_language;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::style::text;
-use bk::styles::{Animation, TableStyle};
+use bk::styles::{Animation, StateValue, TableStyle};
 use bk::theme::use_appearance;
 use ctappearance::{ColorScheme, load_appearance, xdg};
 use ctdesign::{ACCENT_SWATCHES, Rgba, TEXT_SIZES};
@@ -17,11 +17,11 @@ use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
 use freya_core::integration::AppComponent;
 use malaysia_config::{Accessibility, POINTER_SIZE};
 use malaysia_design::{
-    GREETINGS_CONTENT_GAP, GREETINGS_HEIGHT, GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS,
-    GREETINGS_HELLO_WRITE_MS, GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET,
-    GREETINGS_RADIUS, GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_SYMBOL,
-    GREETINGS_SYMBOL_TOP, GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH,
-    SHELL_BG_DARK, SHELL_BG_LIGHT,
+    GREETINGS_ARROW, GREETINGS_ARROW_INSET, GREETINGS_CONTENT_GAP, GREETINGS_HEIGHT,
+    GREETINGS_HELLO_SCALE, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
+    GREETINGS_LIST_HEIGHT, GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS,
+    GREETINGS_SHADOW, GREETINGS_SHADOW_BLUR, GREETINGS_SYMBOL, GREETINGS_SYMBOL_TOP,
+    GREETINGS_TITLE_GAP, GREETINGS_WALLPAPER_BLUR, GREETINGS_WIDTH, SHELL_BG_DARK, SHELL_BG_LIGHT,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -453,7 +453,17 @@ fn card(
                 .map(|(_, name)| (*name).to_owned())
                 .collect(),
         )
-        .style(|_| TableStyle::bordered_list())
+        .style(|_| TableStyle {
+            selected_row_background: StateValue::new(ShapeStyle::Role(Role::SelectedContent)),
+            selected_label: StateValue::new(ShapeStyle::Role(Role::OnSelectedContent)),
+            row_separator: None,
+            ..TableStyle::bordered_list()
+        })
+        .row(|index| {
+            Text::new(LANGUAGES[index].1)
+                .width(Size::fill())
+                .text_align(TextAlign::Center)
+        })
         .selection(choices.language)
         .width(Size::px(GREETINGS_LIST_WIDTH))
         .height(Size::px(GREETINGS_LIST_HEIGHT))
@@ -520,7 +530,10 @@ fn card(
                 .width(Size::fill())
                 .padding(Gaps::new(
                     0.0,
-                    GREETINGS_NEXT_INSET,
+                    match step {
+                        Step::Language => GREETINGS_ARROW_INSET,
+                        _ => GREETINGS_NEXT_INSET,
+                    },
                     0.0,
                     GREETINGS_NEXT_INSET,
                 ))
@@ -529,11 +542,19 @@ fn card(
                 )
                 .child(Spacer::new())
                 .child(
-                    Button::new(match step {
-                        Step::Welcome => tr!("greetings-start"),
-                        _ => tr!("greetings-continue"),
-                    })
-                    .style(ButtonStyle::bordered_prominent)
+                    match step {
+                        Step::Language => Button::new(tr!("greetings-continue"))
+                            .style(ButtonStyle::plain)
+                            .label(move || {
+                                Image::system(Symbol::ArrowRight)
+                                    .size(GREETINGS_ARROW)
+                                    .color(palette.secondary_label)
+                            }),
+                        Step::Welcome => Button::new(tr!("greetings-start"))
+                            .style(ButtonStyle::bordered_prominent),
+                        _ => Button::new(tr!("greetings-continue"))
+                            .style(ButtonStyle::bordered_prominent),
+                    }
                     .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| advance()),
                 ),
