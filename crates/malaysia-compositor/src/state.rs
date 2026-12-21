@@ -51,7 +51,7 @@ use crate::effects::{
     Shadow, Title, round_edges,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
-use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell};
+use crate::layers::{BarReveal, ShellShown, greetings, push_desktop, push_shell};
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
@@ -217,6 +217,25 @@ pub fn elements(
             scale,
             frame,
         );
+    }
+    if let Some(greetings) = greetings(row.layers) {
+        let location = row
+            .layers
+            .layer_geometry(greetings)
+            .unwrap_or_default()
+            .loc
+            .to_physical_precise_round(scale);
+        effects.push_layer(renderer, greetings, location, 1.0, scale, frame);
+        push_wallpapers(
+            renderer,
+            row.layers,
+            row.shown_desktop(),
+            0,
+            1.0,
+            scale,
+            frame,
+        );
+        return;
     }
     if !row.primary {
         return secondary_elements(renderer, effects, row, output, frame);

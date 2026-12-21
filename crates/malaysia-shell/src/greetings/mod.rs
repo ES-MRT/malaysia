@@ -402,6 +402,15 @@ impl App for Greetings {
                 (_, None) => finish(preview),
             }
         };
+        let painted = bk::animation::use_animated_opacity(
+            match current {
+                Step::Hello | Step::Welcome => 0.0,
+                _ => 1.0,
+            },
+            Animation::Ease {
+                duration_ms: ctdesign::DURATION_SLOW_MS,
+            },
+        );
         let blur = bk::animation::use_animated(
             match current {
                 Step::Hello | Step::Welcome => 0.0,
@@ -419,7 +428,7 @@ impl App for Greetings {
                     advance();
                 }
             })
-            .child(wallpaper(blur))
+            .child(rect().opacity(painted).child(wallpaper(blur)))
             .child(match current {
                 Step::Hello => hello(advance).into_element(),
                 Step::Welcome => welcome(advance).into_element(),
