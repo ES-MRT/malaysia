@@ -1179,7 +1179,7 @@ impl Component for Handwriting {
         rect()
             .width(Size::px(writing.width))
             .height(Size::px(writing.height))
-            .on_sized(glassed.measure(slot, grow))
+            .on_sized(glassed.measure(slot, grow, 0.0))
             .child(
                 writing
                     .path

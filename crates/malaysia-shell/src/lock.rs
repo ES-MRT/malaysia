@@ -133,7 +133,7 @@ impl App for LockScreen {
             .content(Content::flex())
             .padding(Gaps::new(TOP_MARGIN, 0.0, BOTTOM_MARGIN, 0.0))
             .cross_align(Alignment::Center)
-            .child(wallpaper(0.0))
+            .child(wallpaper(0.0, 1.0))
             .child(text(date(), TITLE_2, INK))
             .child(text(
                 time_of(*clock.read()),
@@ -173,11 +173,12 @@ pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
     Some(ImageHandle::new(decoded, bytes))
 }
 
-pub(crate) fn wallpaper(blur: f32) -> Element {
+pub(crate) fn wallpaper(blur: f32, opacity: f32) -> Element {
     let picture = use_hook(wallpaper_picture);
     rect()
         .position(Position::new_global())
         .layer(-2)
+        .opacity(opacity)
         .width(Size::window_percent(100.0))
         .height(Size::window_percent(100.0))
         .background(color(DESKTOP_BACKGROUND))

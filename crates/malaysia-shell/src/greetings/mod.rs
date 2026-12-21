@@ -236,10 +236,16 @@ const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
 struct Glassed(State<[[i32; 4]; 3]>);
 
 impl Glassed {
-    fn measure(self, slot: usize, grow: f32) -> impl Fn(Event<SizedEventData>) + 'static {
+    fn measure(
+        self,
+        slot: usize,
+        grow: f32,
+        outset: f32,
+    ) -> impl Fn(Event<SizedEventData>) + 'static {
         move |event| {
             let area = event.area;
-            let (width, height) = (area.width() * grow, area.height() * grow);
+            let width = area.width() * grow + 2.0 * outset;
+            let height = area.height() * grow + 2.0 * outset;
             let center = area.center();
             let rect = [
                 (center.x - width / 2.0).floor() as i32,
@@ -256,16 +262,18 @@ impl Glassed {
 }
 
 fn start(button: Button, glassed: Glassed) -> impl IntoElement {
-    rect().on_sized(glassed.measure(2, 1.0)).child(
-        button
-            .style(|style| ButtonStyle {
-                height: GREETINGS_START_HEIGHT,
-                background: StateValue::new(ShapeStyle::Color(MASK)),
-                border: None,
-                ..style.glass()
-            })
-            .width(Size::px(GREETINGS_START_WIDTH)),
-    )
+    rect()
+        .on_sized(glassed.measure(2, 1.0, GREETINGS_HELLO_LINE_WIDTH))
+        .child(
+            button
+                .style(|style| ButtonStyle {
+                    height: GREETINGS_START_HEIGHT,
+                    background: StateValue::new(ShapeStyle::Color(MASK)),
+                    border: None,
+                    ..style.glass()
+                })
+                .width(Size::px(GREETINGS_START_WIDTH)),
+        )
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -487,7 +495,7 @@ impl App for Greetings {
                     advance();
                 }
             })
-            .child(rect().opacity(painted).child(wallpaper(blur)))
+            .child(wallpaper(blur, painted))
             .child(match current {
                 Step::Hello => hello(advance, Glassed(glassed)).into_element(),
                 Step::Welcome => welcome(advance, Glassed(glassed)).into_element(),
