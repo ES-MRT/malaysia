@@ -9,7 +9,6 @@ pub const MAX_FILES: usize = 64;
 pub const MAX_PATH: usize = 4096;
 const MAX_FRAME: usize = MAX_TEXT + 16;
 const HEADER: usize = 5;
-// A batch names each file's format by its place here, which `batch` writes as `format as u8`.
 const FORMATS: [Format; 10] = [
     Format::Text,
     Format::Markdown,
@@ -55,7 +54,12 @@ pub fn batch(files: &[(Format, &Path)]) -> Vec<u8> {
     let mut payload = vec![files.len() as u8];
     for (format, path) in files {
         let bytes = path.as_os_str().as_bytes();
-        payload.push(*format as u8);
+        payload.push(
+            FORMATS
+                .iter()
+                .position(|known| known == format)
+                .unwrap_or_default() as u8,
+        );
         payload.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
         payload.extend_from_slice(bytes);
     }
