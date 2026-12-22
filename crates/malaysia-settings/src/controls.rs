@@ -8,7 +8,7 @@ use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
 use bk::symbol::pixel_size;
-use ctdesign::{PROGRESS, Rgba, SETTINGS};
+use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
 use malaysia_config::wallpaper_miniature_path;
 
 use crate::localize::tr;
@@ -23,6 +23,19 @@ pub const RED: Rgba = SETTINGS.tile_red;
 pub const WHITE: Rgba = SETTINGS.tile_white;
 pub const CYAN: Rgba = SETTINGS.tile_cyan;
 pub const BLACK: Rgba = SETTINGS.tile_black;
+
+pub fn app_icon(path: &std::path::Path) -> Rect {
+    let tile = SETTINGS.form_row_icon;
+    rect()
+        .width(Size::px(tile))
+        .height(Size::px(tile))
+        .center()
+        .child(
+            Image::contents_of_file(path)
+                .app_icon()
+                .size(tile / ICON_PLATE.body),
+        )
+}
 
 const SIGNAL: [&[u8]; 3] = [
     include_bytes!("symbols/wifi-1.svg"),

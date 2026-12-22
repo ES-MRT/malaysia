@@ -1,6 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Expansion
+Comment=See every open window and Space at once, and move windows between them
+Comment[es]=Ve todas las ventanas abiertas y los Spaces a la vez, y mueve ventanas entre ellos
 Exec=malaysia-expansion
 Icon=org.malaysia.Expansion
+Categories=System;
 OnlyShowIn=X-Malaysia;

@@ -6,7 +6,7 @@ use malaysia_config::{
     AlertStyle, AppNotifications, Notifications, Previews, StoredValue, store_app, store_previews,
 };
 
-use crate::controls::{RED, saved, use_synced};
+use crate::controls::{RED, app_icon, saved, use_synced};
 use crate::localize::tr;
 
 pub fn pane() -> Pane {
@@ -23,7 +23,7 @@ pub fn pane() -> Pane {
                     None => row,
                 };
                 section.row(match &app.icon {
-                    Some(icon) => row.icon(Image::contents_of_file(icon).app_icon()),
+                    Some(icon) => row.icon(app_icon(icon)),
                     None => row,
                 })
             },
@@ -109,7 +109,7 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
             false,
         ));
     let header = match &app.icon {
-        Some(icon) => header.icon(Image::contents_of_file(icon).app_icon()),
+        Some(icon) => header.icon(app_icon(icon)),
         None => header.symbol(Symbol::Bell, RED),
     };
     let places = Places {

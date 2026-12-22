@@ -161,7 +161,8 @@ fn provider(path: &Path) -> Option<Provider> {
     }
     let entry = desktop::entry(group.get("DesktopId")?)?;
     Some(Provider {
-        prefix: Some(short_name(&app_id)).filter(|prefix| !prefix.is_empty())?,
+        prefix: Some(short_name(group.get("Prefix").unwrap_or(&app_id)))
+            .filter(|prefix| !prefix.is_empty())?,
         bus_name: group.get("BusName")?.to_owned(),
         object_path: group.get("ObjectPath")?.to_owned(),
         app_id,

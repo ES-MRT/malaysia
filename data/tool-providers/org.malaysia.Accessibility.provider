@@ -3,3 +3,4 @@ DesktopId=org.malaysia.Accessibility.desktop
 BusName=org.malaysia.Accessibility
 ObjectPath=/org/malaysia/Tools1
 Version=1
+Prefix=control

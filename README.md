@@ -1343,6 +1343,7 @@ DesktopId=<app-id>.desktop
 BusName=org.example.App
 ObjectPath=/org/example/App
 Version=1
+Prefix=example
 
 <datadir>/dbus-1/services/org.example.App.service
 [D-BUS Service]
@@ -1363,8 +1364,9 @@ sees.
 | `ToolsChanged` | signal `()` | The list changed; `malaysia-mcp` lists it again and sends `notifications/tools/list_changed` |
 
 - Names: `malaysia-mcp` calls a tool `<app>_<name>`, `<app>` being up to nine
-  lowercase letters and digits of the last part of the app id (`haibara`,
-  `fushi`, with a digit added when two apps share it, in file name order),
+  lowercase letters and digits of the optional `Prefix`, or else of the last
+  part of the app id (`haibara`, `fushi`; App Control sets `control`), with a
+  digit added when two apps share it, in file name order,
   and `-` turned into `_`. That keeps every name within 50
   characters of `[A-Za-z0-9_]`, which Claude Code, Codex and Gemini CLI all
   take with their own prefix. Its description starts with `[<App name>]`.
@@ -1390,7 +1392,8 @@ sees.
 
 ### Requirements on a real machine
 
-The NixOS module sets up polkit, Adwaita Sans and the graphics drivers.
+The NixOS module sets up polkit, Adwaita Sans and the graphics drivers, and
+makes Fushi open folders when `programs.malaysia.fushi.package` is set.
 
 - A logind session or seatd. With logind no group is needed.
 - The active VT: start from the TTY on the screen.

@@ -160,6 +160,9 @@
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
             services.dbus.packages = [ malaysia ] ++ fushi;
             systemd.packages = [ malaysia ] ++ fushi;
+            xdg.mime.defaultApplications = lib.mkIf (cfg.fushi.package != null) {
+              "inode/directory" = "org.malaysia.Fushi.desktop";
+            };
             xdg.portal = {
               enable = true;
               extraPortals = [

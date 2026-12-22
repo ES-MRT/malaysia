@@ -7,7 +7,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use malaysia_config::{AgentApp, Privacy, domain_path, store_agent_app};
 
-use crate::controls::{GRAY, INDIGO, embedded, keep, pane_form, saved, use_synced};
+use crate::controls::{BLUE, GRAY, INDIGO, app_icon, embedded, keep, pane_form, saved, use_synced};
 use crate::localize::tr;
 use crate::notifications::Toggle;
 
@@ -204,13 +204,27 @@ impl Component for Assistant {
     }
 }
 
+const OWN_TOOL_SYMBOLS: [(&str, Symbol, Rgba); 3] = [
+    ("org.malaysia.Accessibility", Symbol::Accessibility, BLUE),
+    ("org.malaysia.Shell", Symbol::DesktopComputer, INDIGO),
+    ("org.malaysia.System", Symbol::Gear, GRAY),
+];
+
 fn agent_app_rows(section: Section, app_id: String, app: AgentApp) -> Section {
     let app_row = Row::new(app.name.clone())
         .detail(tr!("agent-app-detail"))
         .control(agent_toggle(&app_id, "allowed", app.allowed));
     let app_row = match &app.icon {
-        Some(icon) => app_row.icon(Image::contents_of_file(icon).app_icon()),
-        None => app_row.symbol(Symbol::SquareGrid, GRAY),
+        Some(icon) => app_row.icon(app_icon(icon)),
+        None => {
+            let (glyph, tint) = OWN_TOOL_SYMBOLS
+                .iter()
+                .find(|(id, _, _)| *id == app_id)
+                .map_or((Symbol::SquareGrid, GRAY), |&(_, glyph, tint)| {
+                    (glyph, tint)
+                });
+            app_row.symbol(glyph, tint)
+        }
     };
     let section = section.row(app_row);
     match app.allowed {
