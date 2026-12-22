@@ -2,8 +2,8 @@
 Type=Application
 Name=App Control
 Name[es]=Control de apps
-Comment=Lets AI apps read other apps' windows through accessibility and use the pointer and keyboard
-Comment[es]=Permite a las apps de IA leer las ventanas de otras apps mediante la accesibilidad y usar el puntero y el teclado
+Comment=Read and use other apps' windows
+Comment[es]=Lee y usa las ventanas de otras apps
 Exec=malaysia-accessibility
 NoDisplay=true
 OnlyShowIn=X-Malaysia;

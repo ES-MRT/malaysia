@@ -335,7 +335,7 @@ fn record_new(providers: &[Provider], privacy: &Privacy) {
     let theme = icon_theme::user_theme();
     for provider in providers {
         let recorded = privacy.agent_apps.get(&provider.app_id);
-        if recorded.is_some_and(|app| app.comment.is_some() || provider.entry.comment.is_none()) {
+        if recorded.is_some_and(|app| app.comment == provider.entry.comment) {
             continue;
         }
         let icon = provider

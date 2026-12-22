@@ -2,8 +2,8 @@
 Type=Application
 Name=System Settings
 Name[es]=Configuración del Sistema
-Comment=Change the desktop's appearance, displays, network, sound, privacy and every other setting
-Comment[es]=Cambia la apariencia, las pantallas, la red, el sonido, la privacidad y el resto de ajustes del escritorio
+Comment=Change the desktop's settings
+Comment[es]=Cambia los ajustes del escritorio
 Exec=malaysia-settings
 Icon=org.malaysia.Settings
 Categories=Settings;System;
