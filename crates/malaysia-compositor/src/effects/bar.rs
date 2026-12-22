@@ -15,7 +15,7 @@ use smithay::backend::renderer::utils::CommitCounter;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
 use super::shaded::Shaded;
-use super::{Badge, Cut, Effects, Placement, material_area, pixels, placed};
+use super::{Badge, Cut, Effects, Placement, blur, material_area, pixels, placed};
 use crate::state::Element;
 use crate::windows::frame::Window;
 use crate::windows::title_bar::{LightsFade, lights_fade};
@@ -264,7 +264,13 @@ impl Effects {
         else {
             return;
         };
-        let look = &self.bar.look;
+        let tinted = cut
+            .wallpaper
+            .zip(self.appearance)
+            .map(|(wallpaper, appearance)| {
+                Look::new(&appearance.behind_window(blur::wallpaper_color(wallpaper)))
+            });
+        let look = tinted.as_ref().unwrap_or(&self.bar.look);
         let pointer = window.lights().get();
         let input = TrafficInput {
             focused: cut.main,

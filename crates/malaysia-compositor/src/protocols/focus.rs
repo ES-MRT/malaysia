@@ -31,9 +31,7 @@ struct Followers {
 
 pub fn send_wallpaper(surface: &WlSurface, rgb: u32) {
     with_states(surface, |states| {
-        let Some(followers) = states.data_map.get::<Followers>() else {
-            return;
-        };
+        let followers = states.data_map.get_or_insert(Followers::default);
         if followers.wallpaper.replace(Some(rgb)) != Some(rgb) {
             let mut resources = followers.resources.borrow_mut();
             resources.retain(Resource::is_alive);

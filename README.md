@@ -91,6 +91,8 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   checked, the sidebar material takes that color at the chosen strength, by
   the rule the kit's own sidebar and GTK's follow, and the app shifts its window, toolbar,
   content and form cards one step towards it, as macOS's desktop tinting does.
+  The compositor's own title bar on other apps (Qt, foot) takes the same
+  toolbar color from the wallpaper behind its window.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
   a sheet and animates in and out; a BarrierKit panel behaves as `NSPanel`.
 - **Minimize.** A minimized window goes into the Dock with the Genie effect,

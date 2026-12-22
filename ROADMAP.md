@@ -1042,6 +1042,10 @@ scale, on a rotated output, or in the NixOS machine check.
   The dark toolbar group (back and forward) keeps the measured levels, which
   take most of the color out of a tinted bar.
   Fushi got 41, 35, 35 where macOS gives 37, 35, 35 (BarrierKit's model).
+  The server-side title bar (foot, dark, tint on) is 47, 44, 42 beside
+  Settings' 45, 42, 41, and 38, 38, 38 with the tint off; macOS's Terminal
+  bar (41, 41, 42) is within two levels of a neutral one in the VM, so
+  whether AppKit tints it is not settled.
 - Scroll edge (step 51): leading and trailing edges (unit test only), blur
   width against macOS, the reduced fill with an accent window color,
   Increase Contrast or a tinted app.
