@@ -358,6 +358,7 @@ impl State {
         tracing::info!(output = output.name(), "display unplugged");
         let gone = output_geometry(output);
         self.frames.remove(index);
+        self.shots.retain(|shot| shot.output != *output);
         self.withdraw(output);
         if *output == self.output {
             self.output = self.frames[0].output.clone();
