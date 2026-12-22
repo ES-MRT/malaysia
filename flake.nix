@@ -66,6 +66,7 @@
                 ./Cargo.toml
                 ./Cargo.lock
                 ./crates
+                ./LICENSE
                 ./data
                 ./protocols
               ];
