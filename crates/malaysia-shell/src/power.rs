@@ -1,4 +1,4 @@
-use zbus::blocking::Connection;
+use cursetools::bus::system;
 
 const LOGIND: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
@@ -58,7 +58,7 @@ pub struct Allowed {
 }
 
 pub fn allowed() -> Allowed {
-    let Ok(bus) = Connection::system() else {
+    let Ok(bus) = system() else {
         return Allowed::default();
     };
     let [sleep, restart, shut_down] = ["CanSuspend", "CanReboot", "CanPowerOff"].map(|check| {
@@ -82,7 +82,7 @@ fn grants(answer: &zbus::Result<String>) -> bool {
 }
 
 pub fn run(power: Power) -> zbus::Result<()> {
-    let bus = Connection::system()?;
+    let bus = system()?;
     match power {
         Power::LogOut | Power::Lock => bus.call_method(
             Some(LOGIND),

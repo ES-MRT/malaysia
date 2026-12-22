@@ -90,7 +90,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   below its row. Snapping to aligned edges in
   the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
-  menus and watching the status items' services on its own; only the main
+  menus, and all of them share one watch of each status item service; only the main
   display's bar slides with its Desktop or reveals over a full-screen window.
   The other displays show the current Desktop without its slide. Expansion
   opens on every display at once with each display's own windows, but the

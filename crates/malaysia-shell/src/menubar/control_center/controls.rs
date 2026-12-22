@@ -73,7 +73,7 @@ pub(in crate::menubar) fn toggle_timer() {
 }
 
 fn notify(app: &str, summary: &str, body: &str) -> zbus::Result<()> {
-    zbus::blocking::Connection::session()?
+    super::super::bus::session()?
         .call_method(
             Some(FDO_NAME),
             FDO_PATH,

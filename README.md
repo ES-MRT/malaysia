@@ -732,7 +732,8 @@ first display by name, is the main display, at the top left. The others
 follow to its right, aligned at the top, each with its own scale, refresh
 rate and frame clock. Desktops span every display, as KWin's do. Every
 display has its own menu bar, which slides down from above the top edge
-when the display lights. Expansion opens on every display at once, each
+when the display lights; the bars share one `pactl subscribe`, one watch of
+each D-Bus service and one Fushi restart loop. Expansion opens on every display at once, each
 showing its own windows, with the Spaces bar on the main display. The active display is the one with the
 keyboard focus, or else the pointer, as macOS's active menu bar: new
 windows open on it, centred or cascaded from the app's last window there, a

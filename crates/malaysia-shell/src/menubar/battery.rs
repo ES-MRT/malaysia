@@ -2,9 +2,9 @@ use std::fmt::Write;
 
 use bk::style::Palette;
 use ctdesign::{ACCENT_SWATCHES, Rgba};
-use cursetools::bus::{Feed, Live, report, run};
+use cursetools::bus::{Feed, Live, report, run, system};
 use cursetools::power::{self, POWER_SAVER, Profiles, Supply};
-use freya_core::prelude::{State, WritableUtils};
+use freya_core::prelude::{Effect, State, WritableUtils};
 use malaysia_config::{Energy, LowPowerMode};
 use malaysia_design::{
     MENUBAR_BATTERY_BODY_HEIGHT, MENUBAR_BATTERY_BODY_WIDTH, MENUBAR_BATTERY_BOLT_GAP,
@@ -290,11 +290,7 @@ pub(super) fn set_low_power(wanted: bool, on_battery: bool, active: &str) {
     }
 }
 
-pub(super) fn follow_low_power(
-    supply: Live<Supply>,
-    profiles: Live<Profiles>,
-    mut seen: State<Option<bool>>,
-) {
+fn follow_low_power(supply: Live<Supply>, profiles: Live<Profiles>, mut seen: State<Option<bool>>) {
     let on_battery = match &*supply.feed.read() {
         Feed::Ready(supply) => supply.on_battery,
         _ => return,
@@ -312,16 +308,19 @@ pub(super) fn follow_low_power(
     }
     let mode = Energy::load().low_power_mode;
     if let Some(profile) = power::choose_low_power(mode, on_battery, &offered.active) {
-        run(
-            move |bus| power::set_profile(bus, profile),
-            report("power profile"),
-        );
+        std::thread::spawn(move || {
+            report("power profile")(system().and_then(|bus| power::set_profile(&bus, profile)))
+        });
     }
 }
 
 pub(super) fn start(supply: Live<Supply>, profiles: Live<Profiles>) {
     supply.start(power::watch_supply);
-    profiles.start(power::watch_profiles);
+    if let Some(sender) = profiles.listen() {
+        std::thread::spawn(move || power::watch_profiles(sender));
+        let seen = State::create_global(None);
+        Effect::create_global(move || follow_low_power(supply, profiles, seen));
+    }
 }
 
 #[cfg(test)]

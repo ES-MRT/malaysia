@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::future::Future;
 use std::pin::{Pin, pin};
 use std::rc::Rc;
@@ -75,16 +75,34 @@ pub fn use_app_menus(
     pid: State<u32>,
     toplevels: State<Vec<Toplevel>>,
 ) -> (State<Shown>, UnboundedSender<Request>) {
-    let mut shown = use_state(Shown::default);
-    let focus = use_hook(|| Rc::new(Cell::new(0)));
-    let filled = use_hook(|| Rc::new(Cell::new(0)));
-    let requests = use_hook(|| {
-        let (requests, incoming) = unbounded();
-        let (updates, mut updated) = unbounded();
-        let registered = requests.clone();
-        std::thread::spawn(move || async_io::block_on(run(incoming, registered, updates)));
+    thread_local! {
+        static APP_MENUS: OnceCell<(State<Shown>, UnboundedSender<Request>)> = const { OnceCell::new() };
+    }
+    use_hook(|| {
+        APP_MENUS.with(|menus| {
+            menus
+                .get_or_init(|| follow_app_menus(address, gtk, pid, toplevels))
+                .clone()
+        })
+    })
+}
+
+fn follow_app_menus(
+    address: State<MenuAddress>,
+    gtk: State<GtkAddress>,
+    pid: State<u32>,
+    toplevels: State<Vec<Toplevel>>,
+) -> (State<Shown>, UnboundedSender<Request>) {
+    let mut shown = State::create_global(Shown::default());
+    let focus = Rc::new(Cell::new(0));
+    let filled = Rc::new(Cell::new(0));
+    let (requests, incoming) = unbounded();
+    let (updates, mut updated) = unbounded();
+    let registered = requests.clone();
+    std::thread::spawn(move || async_io::block_on(run(incoming, registered, updates)));
+    {
         let (focus, filled) = (focus.clone(), filled.clone());
-        spawn(async move {
+        spawn_global(async move {
             while let Some((fetched_for, next)) = updated.next().await {
                 if fetched_for == focus.get() {
                     filled.set(fetched_for);
@@ -95,32 +113,29 @@ pub fn use_app_menus(
                 }
             }
         });
-        requests
-    });
-    use_side_effect({
-        let requests = requests.clone();
-        move || {
-            let address = address.read().clone();
-            let gtk = gtk.read().clone();
-            let pid = *pid.read();
-            focus.set(focus.get() + 1);
-            let held_for = focus.get();
-            let empty = Shown {
-                address: address.or_fushi(),
-                ..Shown::default()
-            };
-            let _ = requests.unbounded_send(Request::Follow(address, gtk, pid, held_for));
-            let (focus, filled) = (focus.clone(), filled.clone());
-            spawn(async move {
-                async_io::Timer::after(TITLES_HOLD).await;
-                if focus.get() == held_for && filled.get() != held_for {
-                    shown.set_if_modified(Shown {
-                        app_id: active_id(&toplevels.peek()),
-                        ..empty
-                    });
-                }
-            });
-        }
+    }
+    let followed = requests.clone();
+    Effect::create_global(move || {
+        let address = address.read().clone();
+        let gtk = gtk.read().clone();
+        let pid = *pid.read();
+        focus.set(focus.get() + 1);
+        let held_for = focus.get();
+        let empty = Shown {
+            address: address.or_fushi(),
+            ..Shown::default()
+        };
+        let _ = followed.unbounded_send(Request::Follow(address, gtk, pid, held_for));
+        let (focus, filled) = (focus.clone(), filled.clone());
+        spawn_global(async move {
+            async_io::Timer::after(TITLES_HOLD).await;
+            if focus.get() == held_for && filled.get() != held_for {
+                shown.set_if_modified(Shown {
+                    app_id: active_id(&toplevels.peek()),
+                    ..empty
+                });
+            }
+        });
     });
     (shown, requests)
 }

@@ -1,3 +1,5 @@
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -43,30 +45,46 @@ impl<T> Clone for Live<T> {
 
 impl<T> Copy for Live<T> {}
 
+thread_local! {
+    static LIVES: RefCell<HashMap<TypeId, Box<dyn Any>>> = RefCell::default();
+}
+
 pub fn use_live<T: 'static>() -> Live<T> {
-    Live {
-        feed: use_state(|| Feed::Loading),
-        started: use_state(|| false),
-    }
+    use_hook(|| {
+        LIVES.with_borrow_mut(|lives| {
+            let live = lives.entry(TypeId::of::<T>()).or_insert_with(|| {
+                Box::new(Live::<T> {
+                    feed: State::create_global(Feed::Loading),
+                    started: State::create_global(false),
+                })
+            });
+            *live
+                .downcast_ref::<Live<T>>()
+                .expect("lives are keyed by their type")
+        })
+    })
 }
 
 impl<T: Send + PartialEq + 'static> Live<T> {
-    pub fn start(mut self, follow: impl FnOnce(UnboundedSender<Feed<T>>) + Send + 'static) {
+    pub fn start(self, follow: impl FnOnce(UnboundedSender<Feed<T>>) + Send + 'static) {
+        if let Some(sender) = self.listen() {
+            std::thread::spawn(move || follow(sender));
+        }
+    }
+
+    pub fn listen(mut self) -> Option<UnboundedSender<Feed<T>>> {
         if *self.started.peek() {
-            return;
+            return None;
         }
         self.started.set(true);
         let (sender, mut feeds) = unbounded();
-        std::thread::spawn(move || follow(sender));
         let mut feed = self.feed;
-        spawn_in_window(async move {
+        spawn_global(async move {
             while let Some(next) = feeds.next().await {
-                if feed.try_peek().is_none() {
-                    return;
-                }
                 feed.set_if_modified(next);
             }
         });
+        Some(sender)
     }
 }
 

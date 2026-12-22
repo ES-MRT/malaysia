@@ -20,22 +20,18 @@ pub(crate) struct Volume {
 const VOLUME_EVENTS: [&str; 3] = [" sink ", " sink-input ", " server "];
 const RECORDING_EVENTS: [&str; 1] = [" source-output "];
 
-pub(super) fn watch(sender: UnboundedSender<Feed<Volume>>) {
-    while follow(&sender, &VOLUME_EVENTS, read) {
+pub(super) fn watch(
+    volume: UnboundedSender<Feed<Volume>>,
+    recording: UnboundedSender<Feed<Vec<String>>>,
+) {
+    while follow(&volume, &recording) {
         std::thread::sleep(RESUBSCRIBE);
     }
 }
 
-pub(super) fn watch_recording(sender: UnboundedSender<Feed<Vec<String>>>) {
-    while follow(&sender, &RECORDING_EVENTS, read_recording) {
-        std::thread::sleep(RESUBSCRIBE);
-    }
-}
-
-fn follow<T: Send + 'static>(
-    sender: &UnboundedSender<Feed<T>>,
-    kinds: &'static [&'static str],
-    read: fn() -> Feed<T>,
+fn follow(
+    volume: &UnboundedSender<Feed<Volume>>,
+    recording: &UnboundedSender<Feed<Vec<String>>>,
 ) -> bool {
     let events = pactl_command()
         .arg("subscribe")
@@ -43,7 +39,8 @@ fn follow<T: Send + 'static>(
         .stderr(Stdio::null())
         .spawn();
     let Ok(mut events) = events else {
-        let _ = sender.unbounded_send(Feed::Missing);
+        let _ = volume.unbounded_send(Feed::Missing);
+        let _ = recording.unbounded_send(Feed::Missing);
         return false;
     };
     let Some(lines) = events.stdout.take() else {
@@ -52,20 +49,32 @@ fn follow<T: Send + 'static>(
     let (changed, changes) = channel();
     std::thread::spawn(move || {
         for line in BufReader::new(lines).lines().map_while(Result::ok) {
-            if kinds.iter().any(|kind| line.contains(kind)) && changed.send(()).is_err() {
+            let kinds = (
+                VOLUME_EVENTS.iter().any(|kind| line.contains(kind)),
+                RECORDING_EVENTS.iter().any(|kind| line.contains(kind)),
+            );
+            if kinds != (false, false) && changed.send(kinds).is_err() {
                 break;
             }
         }
     });
-    let mut followed = sender.unbounded_send(read()).is_ok();
-    while followed && changes.recv().is_ok() {
+    let send = |(volume_changed, recording_changed): (bool, bool)| {
+        (!volume_changed || volume.unbounded_send(read()).is_ok())
+            && (!recording_changed || recording.unbounded_send(read_recording()).is_ok())
+    };
+    let mut followed = send((true, true));
+    while followed && let Ok(mut kinds) = changes.recv() {
         std::thread::sleep(SETTLE);
-        while changes.try_recv().is_ok() {}
-        followed = sender.unbounded_send(read()).is_ok();
+        while let Ok(more) = changes.try_recv() {
+            kinds = (kinds.0 || more.0, kinds.1 || more.1);
+        }
+        followed = send(kinds);
     }
     let _ = events.kill();
     let _ = events.wait();
-    followed && sender.unbounded_send(Feed::Missing).is_ok()
+    followed
+        && volume.unbounded_send(Feed::Missing).is_ok()
+        && recording.unbounded_send(Feed::Missing).is_ok()
 }
 
 fn pactl_command() -> Command {

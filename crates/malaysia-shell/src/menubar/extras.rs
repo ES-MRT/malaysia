@@ -79,7 +79,6 @@ impl Component for Extras {
         let do_not_disturb = use_live::<DoNotDisturb>();
         let agent_control = use_live::<AgentControl>();
         let others_shown = use_state(|| false);
-        let low_power_seen = use_state(|| None::<bool>);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
         let edited = use_state(|| None::<usize>);
@@ -102,14 +101,14 @@ impl Component for Extras {
             })
         });
         use_drop(move || ticks.invalidate());
-        use_side_effect(move || battery::follow_low_power(supply, profiles, low_power_seen));
         use_hook(move || {
             nm.start(nm::watch);
             bluetooth.start(bluez::watch);
             battery::start(supply, profiles);
             playing.start(mpris::watch);
-            volume.start(sound::watch);
-            recording.start(sound::watch_recording);
+            if let Some(recordings) = recording.listen() {
+                volume.start(move |volumes| sound::watch(volumes, recordings));
+            }
             trayed.start(tray::watch);
             do_not_disturb.start(do_not_disturb::watch);
             agent_control.start(agent::watch);
@@ -121,6 +120,14 @@ impl Component for Extras {
             pill,
             room,
         } = *self;
+        let backlit = use_hook(|| {
+            (
+                control_center::backlight().is_some(),
+                control_center::keyboard_backlight().is_some(),
+            )
+        });
+        let user_shown =
+            use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
         let shows = menu_bar.read().clone();
         let bar_width = Platform::get().current_window().root_size.read().width;
         let item =
@@ -200,27 +207,22 @@ impl Component for Extras {
                 }),
             ));
         }
-        let display = control_center::backlight();
-        if let Some(backlight) = display.clone()
-            && shows.display.shows(false)
-        {
+        if backlit.0 && shows.display.shows(false) {
             items.push(item(
                 "display",
                 bar(DISPLAY),
                 None,
                 tr!("display"),
-                module(Module::Display(backlight)),
+                module(|| control_center::backlight().map(Module::Display)),
             ));
         }
-        if shows.keyboard_brightness
-            && let Some(backlight) = control_center::keyboard_backlight()
-        {
+        if shows.keyboard_brightness && backlit.1 {
             items.push(item(
                 "keyboard-brightness",
                 bar(KEYBOARD_BRIGHTNESS),
                 None,
                 tr!("keyboard-brightness"),
-                module(Module::Keyboard(backlight)),
+                module(|| control_center::keyboard_backlight().map(Module::Keyboard)),
             ));
         }
         if let Feed::Ready(level) = &*volume.feed.read()
@@ -231,7 +233,7 @@ impl Component for Extras {
                 Some(Glyph::Bar(sound::speaker_glyph(*level).into_bytes().into())),
                 None,
                 tr!("sound"),
-                module(Module::Sound(volume)),
+                module(move || Some(Module::Sound(volume))),
             ));
         }
         if let Feed::Ready(state) = &*do_not_disturb.feed.read()
@@ -340,7 +342,7 @@ impl Component for Extras {
             ));
         }
         if shows.fast_user_switching {
-            let (label, glyph) = fast_user::shown(shows.fast_user_switching_shows);
+            let (label, glyph) = user_shown.read().clone();
             widened += item_width(label.as_deref(), glyph.is_some()) - MENUBAR_STATUS_ITEM_WIDTH;
             items.push(item(
                 "fast-user-switching",
@@ -366,7 +368,6 @@ impl Component for Extras {
         let page_item = |page: usize| {
             let id = page_id(page);
             let summoned_here = id.clone();
-            let backlight = display.clone();
             StatusItem {
                 id,
                 glyph: bar(CONTROL_CENTER),
@@ -394,7 +395,7 @@ impl Component for Extras {
                         area,
                         bar_width,
                         feeds,
-                        backlight: backlight.clone(),
+                        backlight: control_center::backlight(),
                         editing,
                         page,
                         edited,
@@ -435,11 +436,11 @@ impl Component for Extras {
     }
 }
 
-fn module(module: Module) -> Opener {
+fn module(read: impl Fn() -> Option<Module> + 'static) -> Opener {
     Callback::new(move |(area, dismissed): (Area, Dismissed)| {
         let content = AppComponent::new(ModulePanel {
             area,
-            module: module.clone(),
+            module: read()?,
         });
         Some(panel(area, module_panel_size(), dismissed, content, true))
     })
