@@ -160,6 +160,9 @@ impl AppNames {
 }
 
 fn display_name(app_id: &str) -> Option<String> {
+    if app_id.contains('/') {
+        return None;
+    }
     let id = format!("{app_id}.desktop");
     let languages = language::requested_languages(None, language::locale_languages);
     xdg::data_home()
