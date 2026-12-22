@@ -1423,7 +1423,7 @@ fn categories(choices: Choices) -> impl IntoElement {
                             style: CornerStyle::Continuous,
                         },
                         background: StateValue::new(ShapeStyle::Role(Role::ContentBackground)),
-                        border: None,
+                        border: Some((ShapeStyle::Role(Role::Separator), 1.0)),
                         shadows: vec![ShadowStyle {
                             color: GREETINGS_ACCESS_TILE_SHADOW,
                             x: 0.0,
