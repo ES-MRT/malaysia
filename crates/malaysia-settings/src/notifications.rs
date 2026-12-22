@@ -185,7 +185,7 @@ fn toggle(
     checkbox: bool,
 ) -> Toggle {
     Toggle {
-        label,
+        label: label.into(),
         on,
         checkbox,
         on_change: Callback::new(move |on: bool| save(app_id, key, on)),
@@ -284,7 +284,7 @@ impl Component for Choice {
 
 #[derive(Clone, PartialEq)]
 pub struct Toggle {
-    pub label: &'static str,
+    pub label: std::borrow::Cow<'static, str>,
     pub on: bool,
     pub checkbox: bool,
     pub on_change: Callback<bool, std::io::Result<()>>,
@@ -295,13 +295,13 @@ impl Component for Toggle {
         let on_change = self.on_change.clone();
         let shown = use_synced(self.on, move |on| on_change.call(on));
         let element: Element = match self.checkbox {
-            true => Checkbox::new(self.label, shown)
+            true => Checkbox::new(self.label.clone(), shown)
                 .style(|style| CheckboxStyle {
                     label_position: Some(Edge::Top),
                     ..style
                 })
                 .into(),
-            false => Switch::new(self.label, shown)
+            false => Switch::new(self.label.clone(), shown)
                 .size(ControlSize::Mini)
                 .into(),
         };

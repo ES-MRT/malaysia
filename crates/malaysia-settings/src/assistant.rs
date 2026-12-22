@@ -213,7 +213,12 @@ const OWN_TOOL_SYMBOLS: [(&str, Symbol, Rgba); 3] = [
 fn agent_app_rows(section: Section, app_id: String, app: AgentApp) -> Section {
     let app_row = Row::new(app.name.clone())
         .detail(tr!("agent-app-detail"))
-        .control(agent_toggle(&app_id, "allowed", app.allowed));
+        .control(agent_toggle(
+            &app_id,
+            "allowed",
+            app.allowed,
+            tr!("agent-app-allow", app = app.name.clone()),
+        ));
     let app_row = match &app.icon {
         Some(icon) => app_row.icon(app_icon(icon)),
         None => {
@@ -232,16 +237,17 @@ fn agent_app_rows(section: Section, app_id: String, app: AgentApp) -> Section {
             &app_id,
             "always-allow",
             app.always_allow,
+            tr!("agent-app-ask-for", app = app.name.clone()),
         ))),
         false => section,
     }
 }
 
-fn agent_toggle(app_id: &str, key: &'static str, stored: bool) -> Toggle {
+fn agent_toggle(app_id: &str, key: &'static str, stored: bool, label: String) -> Toggle {
     let app_id = app_id.to_owned();
     let inverted = key == "always-allow";
     Toggle {
-        label: tr!("agent-app-allow"),
+        label: label.into(),
         on: stored != inverted,
         checkbox: false,
         on_change: Callback::new(move |on: bool| {
