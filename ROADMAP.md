@@ -831,8 +831,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   AI app's name in it is the one it gives itself. An app's icon is kept as
   the path found the first time. Codex does not follow
   `notifications/tools/list_changed` unless its `mcp_tool_list_changed`
-  feature is on. App Control (`malaysia-accessibility`) has no Settings row
-  for `input-control-apps` yet, so it is written by hand. BarrierKit
+  feature is on. BarrierKit
   apps give no text through AT-SPI (`get_text` reads the placeholder), no
   `EditableText` (`set_text` refuses) and `type_text` does not reach their
   fields (`press_keys` does); the menu bar and other layer surfaces are not

@@ -13,6 +13,7 @@ use crate::notifications::Toggle;
 
 const SERVER: &str = "malaysia-mcp";
 const HAIBARA: &str = "org.malaysia.Haibara";
+const APP_CONTROL: &str = "malaysia-accessibility";
 const OPENCODE: &str = "\"mcp\": {\n  \"servers\": {\n    \"malaysia\": { \"type\": \"local\", \"command\": [\"malaysia-mcp\"] }\n  }\n}";
 const MCP_SERVERS: &str = "\"mcpServers\": {\n  \"malaysia\": { \"command\": \"malaysia-mcp\" }\n}";
 
@@ -96,21 +97,40 @@ impl Component for Assistant {
             || vec![domain_path("privacy")],
             || {
                 let privacy = Privacy::load();
-                (privacy.agent_control, privacy.agent_apps)
+                let input_on = privacy
+                    .input_control_apps
+                    .iter()
+                    .any(|app| app == APP_CONTROL);
+                (privacy.agent_control, privacy.agent_apps, input_on)
             },
         );
-        let (control_on, agent_apps) = stored.read().clone();
+        let (control_on, agent_apps, input_on) = stored.read().clone();
         let allowed = use_synced(control_on, |on| keep("privacy", "agent-control", on));
+        let input_allowed = use_synced(input_on, |on| {
+            keep(
+                "privacy",
+                "input-control-apps",
+                Vec::from_iter(on.then_some(APP_CONTROL)),
+            )
+        });
         let server = use_hook(|| installed(SERVER).is_some());
         let running = use_hook(haibara_running);
         let found = use_state(scan);
         let failed = use_state(|| None::<usize>);
         let mut copied = use_state(|| None::<usize>);
-        let control = Section::new().row(
-            Row::new(tr!("agent-control"))
-                .detail(tr!("agent-control-detail"))
-                .control(Switch::new(tr!("agent-control"), allowed).size(ControlSize::Mini)),
-        );
+        let control = Section::new()
+            .row(
+                Row::new(tr!("agent-control"))
+                    .detail(tr!("agent-control-detail"))
+                    .control(Switch::new(tr!("agent-control"), allowed).size(ControlSize::Mini)),
+            )
+            .row(
+                Row::new(tr!("input-control"))
+                    .detail(tr!("input-control-detail"))
+                    .control(
+                        Switch::new(tr!("input-control"), input_allowed).size(ControlSize::Mini),
+                    ),
+            );
         let controlled = match agent_apps.is_empty() {
             true => Section::titled(tr!("agent-apps")).row(Row::new(tr!("no-agent-apps"))),
             false => agent_apps.into_iter().fold(

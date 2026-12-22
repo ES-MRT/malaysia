@@ -505,7 +505,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
   imports WireGuard and OpenVPN files through `nmcli`.
-- **Assistant** (a robot): the `agent-control` switch; under it every app
+- **Assistant** (a robot): the `agent-control` switch and Allow AI Apps to
+  Click and Type, which names App Control in `input-control-apps`, as macOS's
+  Privacy & Security › Accessibility; under them every app
   that has offered tools to an AI app, with its icon and a switch that starts
   off, as macOS's Privacy & Security › Automation; for an allowed app, Ask
   Before Changes, which «Always Allow» turns off; whether `malaysia-mcp` is
