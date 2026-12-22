@@ -31,6 +31,7 @@ pub struct Selection {
     destination: Destination,
     start: Option<Point<f64, Logical>>,
     windows: bool,
+    ids: [Id; 9],
 }
 
 pub struct Picture {
@@ -90,9 +91,9 @@ impl Selection {
         let screen = Rectangle::from_size(size);
         let scale = output.current_scale().fractional_scale();
         let border = (f64::from(malaysia_design::SCREENSHOT_BORDER_WIDTH) * scale).round() as i32;
-        let solid = |rect, color: ctdesign::Rgba| {
+        let solid = |id: &Id, rect, color: ctdesign::Rgba| {
             Element::Solid(SolidColorRenderElement::new(
-                Id::new(),
+                id.clone(),
                 rect,
                 CommitCounter::default(),
                 color.premultiplied(),
@@ -102,19 +103,21 @@ impl Selection {
         match chosen {
             Some(area) => {
                 let area = area.to_physical_precise_round(scale);
+                let edges = outlined(area, border.max(1))
+                    .map(|edge| (edge, malaysia_design::SCREENSHOT_BORDER));
+                let rest = around(area, screen).map(|rest| (rest, malaysia_design::SCREENSHOT_DIM));
                 frame.extend(
-                    outlined(area, border.max(1))
-                        .map(|edge| solid(edge, malaysia_design::SCREENSHOT_BORDER))
-                        .into_iter()
-                        .chain(
-                            around(area, screen)
-                                .map(|rest| solid(rest, malaysia_design::SCREENSHOT_DIM)),
-                        ),
+                    self.ids
+                        .iter()
+                        .zip(edges.into_iter().chain(rest))
+                        .map(|(id, (rect, color))| solid(id, rect, color)),
                 );
             }
-            None if !self.windows => {
-                frame.push(solid(screen, malaysia_design::SCREENSHOT_IDLE_DIM))
-            }
+            None if !self.windows => frame.push(solid(
+                &self.ids[8],
+                screen,
+                malaysia_design::SCREENSHOT_IDLE_DIM,
+            )),
             None => {}
         }
     }
@@ -296,6 +299,7 @@ impl State {
             destination,
             start: None,
             windows: false,
+            ids: std::array::from_fn(|_| Id::new()),
         });
         self.needs_redraw = true;
     }
