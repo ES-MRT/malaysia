@@ -179,7 +179,12 @@ impl Agent {
             }
             "scroll" => {
                 let at = self.point(arguments)?;
-                let notches = |key: &str| arguments[key].as_i64().unwrap_or(0) as i32;
+                let notches = |key: &str| {
+                    arguments[key]
+                        .as_i64()
+                        .unwrap_or(0)
+                        .clamp(i32::MIN.into(), i32::MAX.into()) as i32
+                };
                 self.gesture(Gesture::Scroll {
                     at,
                     notches: (notches("right"), notches("down")),

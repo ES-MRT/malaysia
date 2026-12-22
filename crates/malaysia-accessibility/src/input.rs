@@ -147,7 +147,10 @@ impl Session {
                 self.point(at.0, at.1)?;
                 self.emit(true, |device| {
                     if let Some(scroll) = device.interface::<ei::Scroll>() {
-                        scroll.scroll_discrete(notches.0 * NOTCH, notches.1 * NOTCH);
+                        scroll.scroll_discrete(
+                            notches.0.saturating_mul(NOTCH),
+                            notches.1.saturating_mul(NOTCH),
+                        );
                     }
                 })
             }
