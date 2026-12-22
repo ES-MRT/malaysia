@@ -77,7 +77,7 @@ impl Wallpaper {
         Setting::new(
             "color",
             ValueKind::List,
-            "A plain color wallpaper as [red, green, blue] from 0 to 255, shown while picture is unset.",
+            "A plain color wallpaper as [red, green, blue] from 0 to 255, shown instead of picture when both are set.",
         ),
         Setting::new(
             "custom-colors",
