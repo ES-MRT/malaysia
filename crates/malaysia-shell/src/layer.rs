@@ -135,8 +135,7 @@ fn shm_buffer(
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .open(&path)
         .ok()?;
     let _ = std::fs::remove_file(&path);
