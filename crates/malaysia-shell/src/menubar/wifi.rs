@@ -7,7 +7,7 @@ use super::status::Glyph;
 use super::status_menu::{Row, Trailing};
 use crate::localize::tr;
 
-const BARS: [&[u8]; 3] = [
+pub(crate) const BARS: [&[u8]; 3] = [
     include_bytes!("../../../malaysia-settings/src/symbols/wifi-1.svg"),
     include_bytes!("../../../malaysia-settings/src/symbols/wifi-2.svg"),
     include_bytes!("../../../malaysia-settings/src/symbols/wifi-3.svg"),

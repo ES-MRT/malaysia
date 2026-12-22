@@ -32,7 +32,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
 | `malaysia-shell about`, `about-app <app-id>`, `force-quit`, `power` | [About, Force Quit and the power alerts](#about-force-quit-and-power). |
 | `malaysia-shell auth` | The [authentication agent](#authentication): polkit's agent for the session, which asks for an administrator's password. |
-| `malaysia-shell greetings [--preview]` | [Greetings](#greetings), the setup assistant of a user's first login. |
+| `malaysia-shell greetings [--preview [--simulate]]` | [Greetings](#greetings), the setup assistant of a user's first login. |
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
@@ -509,7 +509,11 @@ after login, when the account exists.
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and
 can be run again and again: it writes no setting, joins no network and leaves
-no mark. In tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
+no mark. Choosing an open network, or a locked one and its password, goes on
+to the next step. With `--simulate` too, it lists made-up networks, finds
+Location Services available and offers a short list of time zones, so those
+steps can be seen and used where NetworkManager, GeoClue or timedated are
+missing. In tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 
 ### Settings
 

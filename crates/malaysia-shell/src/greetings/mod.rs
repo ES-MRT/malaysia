@@ -8,7 +8,7 @@ use bk::patterns::language::write_language;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::style::text;
-use bk::styles::{Animation, CornerStyle, ShadowStyle, Shape, StateValue, TableStyle};
+use bk::styles::{Animation, CornerStyle, ImageStyle, ShadowStyle, Shape, StateValue, TableStyle};
 use bk::styles::{ChoiceCardsStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
@@ -72,6 +72,7 @@ use handwriting::Handwriting;
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::lock::wallpaper_picture;
+use crate::menubar::wifi::BARS;
 
 const HELLOS: [(&str, &str); 15] = [
     ("hello", "en"),
@@ -94,6 +95,22 @@ const LANGUAGES: [(&str, &str); 2] = [("es", "Español"), ("en", "English")];
 pub const NAME: &str = "org.malaysia.Greetings";
 const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
+const SIMULATE: &str = "--simulate";
+const SIMULATED_NETWORKS: [(&str, u8, bool); 5] = [
+    ("Malaysia Lab", 4, true),
+    ("Malaysia Lab 5G", 3, true),
+    ("Guest", 3, false),
+    ("Library", 2, false),
+    ("Studio", 1, true),
+];
+const SIMULATED_ZONES: [&str; 6] = [
+    "America/Mexico_City",
+    "America/New_York",
+    "Asia/Kuala_Lumpur",
+    "Asia/Tokyo",
+    "Europe/London",
+    "Europe/Madrid",
+];
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
 const LOCATION: &[u8] = include_bytes!("location.svg");
@@ -139,6 +156,7 @@ enum Step {
 
 pub fn run(arguments: &[String]) -> Result<(), RunError> {
     let preview = arguments.iter().any(|argument| argument == PREVIEW);
+    let simulate = preview && arguments.iter().any(|argument| argument == SIMULATE);
     if !preview && done_mark().exists() {
         return Ok(());
     }
@@ -164,6 +182,7 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
     layer::run(strip, move |_, strip| {
         AppComponent::new(Greetings {
             preview,
+            simulate,
             first,
             strip,
         })
@@ -193,7 +212,7 @@ fn finish(preview: bool) -> ! {
     std::process::exit(0)
 }
 
-fn restart_in(language: &str, preview: bool) {
+fn restart_in(language: &str, preview: bool, simulate: bool) {
     let failed = std::env::current_exe().map_or_else(
         |error| error,
         |exe| {
@@ -203,6 +222,9 @@ fn restart_in(language: &str, preview: bool) {
                 .env("LC_ALL", language);
             if preview {
                 command.arg(PREVIEW);
+            }
+            if simulate {
+                command.arg(SIMULATE);
             }
             command.exec()
         },
@@ -233,6 +255,7 @@ fn wifi_needed(nm: &Feed<Nm>, preview: bool) -> bool {
 #[derive(PartialEq)]
 struct Greetings {
     preview: bool,
+    simulate: bool,
     first: Step,
     strip: StripHandle,
 }
@@ -377,6 +400,7 @@ struct Choices {
     network: State<Vec<usize>>,
     location: State<bool>,
     location_available: bool,
+    simulate: bool,
     zones: State<Vec<String>>,
     current_zone: State<Option<String>>,
     zone: State<Vec<usize>>,
@@ -384,7 +408,7 @@ struct Choices {
     glass: State<f32>,
 }
 
-fn use_choices() -> Choices {
+fn use_choices(simulate: bool) -> Choices {
     let (appearance, accessibility) = use_hook(|| (load_appearance(), Accessibility::load()));
     let language = LANGUAGES
         .iter()
@@ -409,7 +433,8 @@ fn use_choices() -> Choices {
         }),
         network: use_state(Vec::new),
         location: use_state(|| Privacy::load().location_services),
-        location_available: use_hook(cursetools::geoclue::available),
+        location_available: use_hook(move || simulate || cursetools::geoclue::available()),
+        simulate,
         zones: use_state(Vec::new),
         current_zone: use_state(|| None),
         zone: use_state(Vec::new),
@@ -499,11 +524,16 @@ impl App for Greetings {
     fn render(&self) -> impl IntoElement {
         let preview = self.preview;
         let step = use_state(|| self.first);
-        let choices = use_choices();
+        let choices = use_choices(self.simulate);
         choices.shown();
         let asking = use_state(|| false);
         let nm: Live<Nm> = use_live();
-        nm.start(nm::watch);
+        match self.simulate {
+            true => nm.start(|feed| {
+                let _ = feed.unbounded_send(Feed::Ready(simulated_nm()));
+            }),
+            false => nm.start(nm::watch),
+        }
         let current = *step.read();
         let wifi_shown = current == Step::Wifi || wifi_needed(&nm.feed.read(), preview);
         let order: Vec<Step> = [
@@ -536,7 +566,9 @@ impl App for Greetings {
                 choices.apply(current);
             }
             match (current, next) {
-                (Step::Language, _) => restart_in(choices.language_code(), preview),
+                (Step::Language, _) => {
+                    restart_in(choices.language_code(), preview, choices.simulate)
+                }
                 (_, Some(next)) => step.set(next),
                 (_, None) => finish(preview),
             }
@@ -1717,7 +1749,13 @@ impl Component for TimeZones {
         let choices = self.choices;
         use_hook(move || {
             if choices.zones.peek().is_empty() {
-                let (zones, current) = time_zone::zones();
+                let (zones, current) = match choices.simulate {
+                    true => (
+                        SIMULATED_ZONES.map(str::to_owned).to_vec(),
+                        Some(SIMULATED_ZONES[5].to_owned()),
+                    ),
+                    false => time_zone::zones(),
+                };
                 let mut zone = choices.zone;
                 zone.set(
                     current
@@ -1787,6 +1825,48 @@ struct WifiNetworks {
     advance: Callback<(), ()>,
 }
 
+fn simulated_nm() -> Nm {
+    let network = |(name, bars, locked): (&str, u8, bool)| Network {
+        name: name.to_owned(),
+        ssid: name.as_bytes().to_vec(),
+        bars,
+        locked,
+        access_point: OwnedObjectPath::default(),
+        profile: None,
+    };
+    Nm {
+        wifi_enabled: true,
+        wifi: Some(OwnedObjectPath::default()),
+        networks: SIMULATED_NETWORKS.map(network).to_vec(),
+        ..Nm::default()
+    }
+}
+
+fn network_row(network: &Network, selected: bool) -> impl IntoElement + use<> {
+    let ink = match selected {
+        true => Role::OnSelectedContent,
+        false => Role::Label,
+    };
+    HStack::new()
+        .width(Size::fill())
+        .spacing(ctdesign::SPACE_2)
+        .child(Text::new(network.name.clone()))
+        .child(Spacer::new())
+        .maybe_child(network.locked.then(|| {
+            Image::system(Symbol::Lock)
+                .font(ctdesign::BODY)
+                .style(move |style| ImageStyle {
+                    foreground: StateValue::new(ShapeStyle::Role(ink)),
+                    ..style
+                })
+        }))
+        .child(
+            Image::data(BARS[usize::from(network.bars.clamp(1, 3)) - 1])
+                .rendering_mode(TemplateRenderingMode::Template)
+                .font(ctdesign::BODY),
+        )
+}
+
 fn needs_password(network: &Network) -> bool {
     network.locked && network.profile.is_none()
 }
@@ -1832,11 +1912,16 @@ impl Component for WifiNetworks {
                 let Feed::Ready(nm) = feed.peek().clone() else {
                     return;
                 };
-                let picked = index.and_then(|index| nm.networks.get(index)).cloned();
-                if let (Some(network), Some(device), false) = (picked, nm.wifi, preview)
-                    && !needs_password(&network)
-                {
-                    join(device, network, None, advance.clone(), failure);
+                let open = index
+                    .and_then(|index| nm.networks.get(index))
+                    .filter(|network| !needs_password(network))
+                    .cloned();
+                match (open, nm.wifi, preview) {
+                    (Some(_), _, true) => advance.call(()),
+                    (Some(network), Some(device), false) => {
+                        join(device, network, None, advance.clone(), failure)
+                    }
+                    _ => {}
                 }
             }
         });
@@ -1861,6 +1946,10 @@ impl Component for WifiNetworks {
                         .collect(),
                 )
                 .style(|_| TableStyle::bordered_list())
+                .row({
+                    let networks = nm.networks.clone();
+                    move |index| network_row(&networks[index], selection.read().contains(&index))
+                })
                 .selection(selection)
                 .width(Size::px(GREETINGS_LIST_WIDTH))
                 .height(Size::px(GREETINGS_LIST_HEIGHT)),
@@ -1869,16 +1958,16 @@ impl Component for WifiNetworks {
                 let device = nm.wifi.clone();
                 SecureField::new(password, tr!("greetings-wifi-password"))
                     .width(Size::px(GREETINGS_LIST_WIDTH))
-                    .on_submit(move |secret| {
-                        if let (Some(device), false) = (device.clone(), preview) {
-                            join(
-                                device,
-                                network.clone(),
-                                Some(secret),
-                                advance.clone(),
-                                failure,
-                            );
-                        }
+                    .on_submit(move |secret| match (device.clone(), preview) {
+                        (_, true) => advance.call(()),
+                        (Some(device), false) => join(
+                            device,
+                            network.clone(),
+                            Some(secret),
+                            advance.clone(),
+                            failure,
+                        ),
+                        (None, false) => {}
                     })
             }))
             .maybe_child((*failure.read()).map(Text::new))

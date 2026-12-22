@@ -25,7 +25,7 @@ pub(crate) mod system_menu;
 mod title;
 mod tray;
 mod vpn;
-mod wifi;
+pub(crate) mod wifi;
 mod window;
 
 use std::cell::{Cell, RefCell};
