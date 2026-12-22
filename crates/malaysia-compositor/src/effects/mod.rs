@@ -102,7 +102,6 @@ pub struct Effects {
     pub windows_shown: std::cell::Cell<f32>,
     pub regions_fading: Cell<bool>,
     pub probing: Rc<Cell<bool>>,
-    sidebars_tinted: bool,
     wallpaper_tinted: bool,
     appearance: Option<ctappearance::Resolved>,
     over_desktop: Option<ctappearance::Resolved>,
@@ -477,7 +476,6 @@ impl Effects {
             regions_fading: Cell::new(false),
             probing: Rc::default(),
             transparency_reduced: false,
-            sidebars_tinted: false,
             wallpaper_tinted: false,
             appearance: None,
             over_desktop: None,
@@ -512,7 +510,6 @@ impl Effects {
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;
         self.wallpaper_tinted = appearance.wallpaper_tinting.is_some();
-        self.sidebars_tinted = self.wallpaper_tinted && appearance.tint_parts.sidebars;
         self.appearance = Some(*appearance);
         self.over_desktop = Some(
             ctappearance::load_dominant()
@@ -526,7 +523,7 @@ impl Effects {
     }
 
     fn material(&self, kind: effects::Kind) -> blur::Material {
-        blur::material(kind, self.dark, None)
+        blur::material(kind, self.dark)
     }
 
     fn shape(&self, bounds: Rectangle<i32, Physical>, radius: f32) -> Shape {
@@ -1718,13 +1715,7 @@ impl Effects {
             regions.commit.increment();
         }
         let material = effect.kind.map(|kind| {
-            let sidebar = kind == effects::Kind::Material(Wire::Sidebar);
-            let wallpaper = cut.wallpaper.filter(|_| !sidebar || self.sidebars_tinted);
-            let material = blur::material(kind, self.dark, wallpaper);
-            let tinting = match sidebar {
-                true => self.appearance,
-                false => tinting,
-            };
+            let material = blur::material(kind, self.dark);
             tinting
                 .map_or(material, |tinting| material.parted(kind, &tinting))
                 .tinted(kind, self.menu_tint)

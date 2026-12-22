@@ -548,17 +548,6 @@ pub fn wallpaper_color(wallpaper: u32) -> Rgba {
     Rgba::rgb8(red, green, blue)
 }
 
-fn tinted(color: Rgba, wallpaper: u32) -> Rgba {
-    let wallpaper = wallpaper_color(wallpaper);
-    let [red, green, blue] = ctdesign::GLASS_SIDEBAR_TINT_K_DARK;
-    Rgba {
-        r: color.r + (wallpaper.r - color.r) * red,
-        g: color.g + (wallpaper.g - color.g) * green,
-        b: color.b + (wallpaper.b - color.b) * blue,
-        a: color.a,
-    }
-}
-
 impl Material {
     pub fn parted(self, kind: Kind, appearance: &ctappearance::Resolved) -> Self {
         let part = match kind {
@@ -606,8 +595,8 @@ impl Material {
     }
 }
 
-pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
-    let material = (match kind {
+pub fn material(kind: Kind, dark: bool) -> Material {
+    (match kind {
         Kind::Material(Wire::Menu) => MENU,
         Kind::Material(Wire::Popover) => POPOVER,
         Kind::Material(Wire::Sheet) => SHEET,
@@ -618,16 +607,7 @@ pub fn material(kind: Kind, dark: bool, wallpaper: Option<u32>) -> Material {
         Kind::Material(Wire::FullScreenUi) => FULL_SCREEN_UI,
         Kind::Material(_) => SIDEBAR,
         Kind::Glass(_) => GLASS,
-    })[usize::from(dark)];
-    match (kind, wallpaper) {
-        (Kind::Material(Wire::Sidebar), Some(wallpaper)) if dark => Material {
-            veil: tinted(material.veil, wallpaper),
-            solid: tinted(material.solid, wallpaper),
-            reduced: tinted(material.reduced, wallpaper),
-            ..material
-        },
-        _ => material,
-    }
+    })[usize::from(dark)]
 }
 
 #[cfg(test)]
@@ -648,28 +628,6 @@ mod tests {
         let veil = Rgba::rgb8(30, 30, 30);
         let opaque = Material { veil, ..clear };
         assert!((opaque.luma_over(backdrop) - veil.luma()).abs() < 1e-6);
-    }
-
-    #[test]
-    fn a_dark_sidebar_takes_the_measured_share_of_its_wallpaper_and_nothing_else_does() {
-        let sidebar = Kind::Material(Wire::Sidebar);
-        let plain = material(sidebar, true, None);
-        let over_red = material(sidebar, true, Some(0xFF0000));
-        let [red, green, _] = ctdesign::GLASS_SIDEBAR_TINT_K_DARK;
-        assert!((over_red.veil.r - (plain.veil.r + (1.0 - plain.veil.r) * red)).abs() < 1e-6);
-        assert!((over_red.veil.g - plain.veil.g * (1.0 - green)).abs() < 1e-6);
-        assert_eq!(over_red.veil.a, plain.veil.a);
-        assert!(over_red.solid.r > plain.solid.r);
-        assert!(over_red.reduced.r > plain.reduced.r);
-        assert_eq!(
-            material(sidebar, false, Some(0xFF0000)).veil,
-            material(sidebar, false, None).veil
-        );
-        let menu = Kind::Material(Wire::Menu);
-        assert_eq!(
-            material(menu, true, Some(0xFF0000)).veil,
-            material(menu, true, None).veil
-        );
     }
 
     #[test]

@@ -85,8 +85,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   Dock's and a switch's its own.
 - **Wallpaper tint.** Through `limitless_focus_manager_v1` the compositor tells
   a BarrierKit app the average color of the wallpaper behind its window,
-  following the window as it moves. With `wallpaper_tinting`, a dark sidebar
-  material takes part of that color and the app shifts its window, toolbar,
+  following the window as it moves. With `wallpaper_tinting` and Sidebars
+  checked, the sidebar material takes that color at the chosen strength, by
+  the rule the kit's own sidebar and GTK's follow, and the app shifts its window, toolbar,
   content and form cards one step towards it, as macOS's desktop tinting does.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
   a sheet and animates in and out; a BarrierKit panel behaves as `NSPanel`.
