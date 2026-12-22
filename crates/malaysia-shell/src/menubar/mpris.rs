@@ -10,21 +10,21 @@ use zbus::{Connection, MatchRule, MessageStream};
 
 use super::bus::session;
 
-const PREFIX: &str = "org.mpris.MediaPlayer2.";
-const PATH: &str = "/org/mpris/MediaPlayer2";
-const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+pub(crate) const PREFIX: &str = "org.mpris.MediaPlayer2.";
+pub(crate) const PATH: &str = "/org/mpris/MediaPlayer2";
+pub(crate) const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const ROOT: &str = "org.mpris.MediaPlayer2";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Playing {
-    pub(super) player: String,
-    pub(super) title: String,
-    pub(super) subtitle: String,
+    pub(crate) player: String,
+    pub(crate) title: String,
+    pub(crate) subtitle: String,
     pub(super) artwork: Option<PathBuf>,
     pub(crate) playing: bool,
-    pub(super) position: Duration,
-    pub(super) length: Duration,
+    pub(crate) position: Duration,
+    pub(crate) length: Duration,
     pub(super) read_at: Instant,
 }
 
@@ -80,29 +80,41 @@ async fn follow(sender: &UnboundedSender<Feed<Playing>>) -> zbus::Result<()> {
 }
 
 async fn read(bus: &Connection, dbus: &DBusProxy<'_>) -> Option<Playing> {
-    let names = dbus.list_names().await.ok()?;
+    let mut found: Vec<Playing> = players(bus, dbus)
+        .await
+        .ok()?
+        .into_iter()
+        .filter(|(status, _)| status != "Stopped")
+        .map(|(_, playing)| playing)
+        .collect();
+    found.sort_by_key(|playing| !playing.playing);
+    found.into_iter().next()
+}
+
+pub(crate) fn listed() -> zbus::Result<Vec<(String, Playing)>> {
+    async_io::block_on(async {
+        let bus = connection().await?;
+        let dbus = DBusProxy::new(&bus).await?;
+        players(&bus, &dbus).await
+    })
+}
+
+async fn players(bus: &Connection, dbus: &DBusProxy<'_>) -> zbus::Result<Vec<(String, Playing)>> {
+    let names = dbus.list_names().await?;
     let mut found = Vec::new();
     for name in names.iter().filter(|name| name.starts_with(PREFIX)) {
         let Some(player) = properties(bus, name, PLAYER).await else {
             continue;
         };
         let status: String = get(&player, "PlaybackStatus").unwrap_or_default();
-        if status == "Stopped" {
-            continue;
-        }
         let identity: String = match properties(bus, name, ROOT).await {
             Some(root) => get(&root, "Identity").unwrap_or_default(),
             None => String::new(),
         };
-        found.push(playing(
-            name.to_string(),
-            &player,
-            status == "Playing",
-            identity,
-        ));
+        let playing = playing(name.to_string(), &player, status == "Playing", identity);
+        found.push((status, playing));
     }
-    found.sort_by_key(|playing| !playing.playing);
-    found.into_iter().next()
+    Ok(found)
 }
 
 async fn properties(bus: &Connection, name: &str, interface: &str) -> Option<Properties> {

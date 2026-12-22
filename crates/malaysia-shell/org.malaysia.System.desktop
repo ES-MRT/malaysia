@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=System
+Name[es]=Sistema
+Comment=Lets AI apps read and change this computer's backlights, sound devices, media players, power, networks, Bluetooth devices, disks and services
+Comment[es]=Permite a las apps de IA leer y cambiar la retroiluminación, los dispositivos de sonido, los reproductores, la energía, las redes, los dispositivos Bluetooth, los discos y los servicios de este ordenador
+Exec=malaysia-shell tools
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

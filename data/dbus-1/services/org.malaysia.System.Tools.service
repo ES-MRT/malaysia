@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.malaysia.System.Tools
+Exec=@bindir@/malaysia-shell tools
+SystemdService=malaysia-shell@tools.service

@@ -77,28 +77,42 @@ pub(super) fn keyboard_backlight() -> Option<Backlight> {
     device(LEDS, "leds", KEYBOARD_LED)
 }
 
+pub(crate) fn backlights() -> Vec<Backlight> {
+    devices(BACKLIGHT, "backlight", "")
+        .chain(devices(LEDS, "leds", KEYBOARD_LED))
+        .collect()
+}
+
 fn device(class: &str, subsystem: &'static str, named: &str) -> Option<Backlight> {
-    let device = std::fs::read_dir(class)
-        .ok()?
+    devices(class, subsystem, named).next()
+}
+
+fn devices(class: &str, subsystem: &'static str, named: &str) -> impl Iterator<Item = Backlight> {
+    let named = named.to_owned();
+    std::fs::read_dir(class)
+        .into_iter()
+        .flatten()
         .flatten()
         .map(|entry| entry.path())
-        .find(|path| {
+        .filter(move |path| {
             path.file_name()
-                .is_some_and(|name| name.to_string_lossy().contains(named))
-        })?;
-    let read = |file: &str| -> Option<u32> {
-        std::fs::read_to_string(device.join(file))
-            .ok()?
-            .trim()
-            .parse()
-            .ok()
-    };
-    Some(Backlight {
-        subsystem,
-        name: device.file_name()?.to_string_lossy().into_owned(),
-        max: read("max_brightness").filter(|max| *max > 0)?,
-        level: read("brightness")?,
-    })
+                .is_some_and(|name| name.to_string_lossy().contains(&named))
+        })
+        .filter_map(move |device| {
+            let read = |file: &str| -> Option<u32> {
+                std::fs::read_to_string(device.join(file))
+                    .ok()?
+                    .trim()
+                    .parse()
+                    .ok()
+            };
+            Some(Backlight {
+                subsystem,
+                name: device.file_name()?.to_string_lossy().into_owned(),
+                max: read("max_brightness").filter(|max| *max > 0)?,
+                level: read("brightness")?,
+            })
+        })
 }
 
 pub(crate) fn store_brightness(subsystem: &str, name: &str, level: u32) -> zbus::Result<()> {

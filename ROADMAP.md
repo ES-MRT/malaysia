@@ -845,7 +845,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   nested with the system bus and PulseAudio faked, so `set_service` and Low
   Power Mode were tried only to their errors; their read side was tried
   against the real buses, where the volume read nothing because `pactl` is
-  not installed. Settings › Assistant has no built-in assistant yet; it
+  not installed. The System tools were tried nested against fakes of logind,
+  UPower, power-profiles-daemon, UDisks2, systemd, an MPRIS player and
+  `pactl`, and their read side against the real buses; NetworkManager's and
+  BlueZ's changes were tried only to their errors. Malaysia runs no polkit
+  authentication agent yet, so a change to the computer's services or a
+  mount that needs an administrator fails instead of asking. Settings ›
+  Assistant has no built-in assistant yet; it
   checks Haibara only when the pane opens; it does not find apps installed as
   Flatpaks or Claude Desktop, whose Linux configuration path is not published;
   Gemini CLI's and Codex's connection were read from their source, not run.

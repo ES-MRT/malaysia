@@ -20,6 +20,8 @@ pub struct Battery {
     pub percentage: f64,
     pub capacity: f64,
     pub state: u32,
+    pub seconds_to_empty: i64,
+    pub seconds_to_full: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -32,6 +34,7 @@ pub struct Supply {
 pub struct Profiles {
     pub active: String,
     pub power_saver: bool,
+    pub offered: Vec<String>,
 }
 
 pub fn has_battery() -> bool {
@@ -72,6 +75,8 @@ pub fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
             percentage: get(&device, "Percentage").unwrap_or_default(),
             capacity: get(&device, "Capacity").unwrap_or_default(),
             state: get(&device, "State").unwrap_or_default(),
+            seconds_to_empty: get(&device, "TimeToEmpty").unwrap_or_default(),
+            seconds_to_full: get(&device, "TimeToFull").unwrap_or_default(),
         });
     Ok(Supply {
         on_battery: get(&properties(bus, UPOWER, UPOWER_PATH, UPOWER)?, "OnBattery")
@@ -88,11 +93,14 @@ pub fn read_profiles(bus: &Connection) -> zbus::Result<Profiles> {
     let profiles = properties(bus, PROFILES, PROFILES_PATH, PROFILES)?;
     let offered: Vec<std::collections::HashMap<String, zbus::zvariant::OwnedValue>> =
         get(&profiles, "Profiles").unwrap_or_default();
+    let offered: Vec<String> = offered
+        .iter()
+        .filter_map(|profile| get(profile, "Profile"))
+        .collect();
     Ok(Profiles {
         active: get(&profiles, "ActiveProfile").unwrap_or_default(),
-        power_saver: offered
-            .iter()
-            .any(|profile| get::<String>(profile, "Profile").as_deref() == Some(POWER_SAVER)),
+        power_saver: offered.iter().any(|profile| profile == POWER_SAVER),
+        offered,
     })
 }
 

@@ -18,6 +18,10 @@ use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
 use crate::menubar::{battery, control_center, do_not_disturb, sound};
 use crate::notifications::{FDO_NAME, FDO_PATH, Listed, NAME as CENTER, PATH as CENTER_PATH};
 
+mod devices;
+mod system;
+mod units;
+
 const NAME: &str = "org.malaysia.Shell.Tools";
 const APPEARANCE: &str = "appearance";
 const MULTICOLOR: &str = "multicolor";
@@ -130,6 +134,10 @@ pub fn run() -> zbus::Result<()> {
     let _connection = zbus::blocking::connection::Builder::session()?
         .name(NAME)?
         .serve_at(malaysia_tools::PATH, provider)?
+        .build()?;
+    let _system = zbus::blocking::connection::Builder::session()?
+        .name(system::NAME)?
+        .serve_at(malaysia_tools::PATH, system::provider())?
         .build()?;
     loop {
         std::thread::park();

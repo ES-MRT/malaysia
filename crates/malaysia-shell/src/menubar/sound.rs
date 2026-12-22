@@ -74,7 +74,7 @@ fn pactl_command() -> Command {
     command
 }
 
-fn pactl(args: &[&str]) -> Option<String> {
+pub(crate) fn pactl(args: &[&str]) -> Option<String> {
     let output = pactl_command()
         .args(args)
         .stderr(Stdio::null())
@@ -185,19 +185,31 @@ pub(super) fn toggle_mute() {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Output {
-    pub(super) name: String,
-    pub(super) label: String,
-    pub(super) current: bool,
+pub(crate) struct Output {
+    pub(crate) name: String,
+    pub(crate) label: String,
+    pub(crate) current: bool,
+    pub(crate) level: f32,
+    pub(crate) muted: bool,
 }
 
-pub(super) fn outputs() -> Vec<Output> {
-    let current = pactl(&["get-default-sink"]).unwrap_or_default();
-    pactl(&["list", "sinks"]).map_or_else(Vec::new, |listed| sinks(&listed, current.trim()))
+pub(crate) fn outputs() -> Vec<Output> {
+    devices("sinks", "get-default-sink")
 }
 
-fn sinks(listed: &str, current: &str) -> Vec<Output> {
-    let mut outputs = Vec::new();
+pub(crate) fn inputs() -> Vec<Output> {
+    let mut inputs = devices("sources", "get-default-source");
+    inputs.retain(|input| !input.name.ends_with(".monitor"));
+    inputs
+}
+
+fn devices(kind: &str, default: &str) -> Vec<Output> {
+    let current = pactl(&[default]).unwrap_or_default();
+    pactl(&["list", kind]).map_or_else(Vec::new, |listed| listed_devices(&listed, current.trim()))
+}
+
+fn listed_devices(listed: &str, current: &str) -> Vec<Output> {
+    let mut outputs: Vec<Output> = Vec::new();
     let mut name = None;
     for line in listed.lines().map(str::trim) {
         if let Some(found) = line.strip_prefix("Name: ") {
@@ -209,7 +221,15 @@ fn sinks(listed: &str, current: &str) -> Vec<Output> {
                 name: name.to_owned(),
                 label: label.to_owned(),
                 current: name == current,
+                level: 0.0,
+                muted: false,
             });
+        } else if let Some(output) = outputs.last_mut() {
+            if let Some(muted) = line.strip_prefix("Mute: ") {
+                output.muted = muted == "yes";
+            } else if let Some(volume) = line.strip_prefix("Volume: ") {
+                output.level = first_percent(volume).unwrap_or_default() / 100.0;
+            }
         }
     }
     outputs
@@ -230,16 +250,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_sink_pactl_lists_is_an_output_named_by_its_description_and_the_default_is_current() {
-        let listed = "Sink #0\n\tState: RUNNING\n\tName: speakers\n\tDescription: Speakers\n\tDriver: x\nSink #1\n\tName: hdmi\n\tDescription: HDMI\n";
-        let outputs = sinks(listed, "hdmi");
-        let shown: Vec<(&str, &str, bool)> = outputs
+    fn each_device_pactl_lists_is_named_by_its_description_with_its_volume_and_mute_and_the_default_is_current()
+     {
+        let listed = "Sink #0\n\tState: RUNNING\n\tName: speakers\n\tDescription: Speakers\n\tDriver: x\n\tMute: yes\n\tVolume: front-left: 26214 /  40% / -23.88 dB,   front-right: 26214 /  40% / -23.88 dB\n\tBase Volume: 65536 / 100% / 0.00 dB\nSink #1\n\tName: hdmi\n\tDescription: HDMI\n";
+        let outputs = listed_devices(listed, "hdmi");
+        let shown: Vec<(&str, &str, bool, f32, bool)> = outputs
             .iter()
-            .map(|output| (output.name.as_str(), output.label.as_str(), output.current))
+            .map(|output| {
+                let (name, label) = (output.name.as_str(), output.label.as_str());
+                (name, label, output.current, output.level, output.muted)
+            })
             .collect();
         assert_eq!(
             shown,
-            [("speakers", "Speakers", false), ("hdmi", "HDMI", true)]
+            [
+                ("speakers", "Speakers", false, 0.4, true),
+                ("hdmi", "HDMI", true, 0.0, false)
+            ]
         );
     }
 

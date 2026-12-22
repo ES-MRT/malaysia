@@ -221,6 +221,25 @@ pub fn set(
     .map(drop)
 }
 
+pub fn call_authorized<B, R>(
+    bus: &Connection,
+    service: &str,
+    path: &str,
+    interface: &str,
+    method: &str,
+    body: &B,
+) -> zbus::Result<R>
+where
+    B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType,
+    R: for<'d> zbus::zvariant::DynamicDeserialize<'d> + Default,
+{
+    let proxy = zbus::blocking::Proxy::new(bus, service, path, interface)?;
+    let flags = zbus::proxy::MethodFlags::AllowInteractiveAuth.into();
+    Ok(proxy
+        .call_with_flags(method, flags, body)?
+        .unwrap_or_default())
+}
+
 pub fn get<T: TryFrom<OwnedValue>>(properties: &Properties, key: &str) -> Option<T> {
     properties.get(key)?.try_clone().ok()?.try_into().ok()
 }
