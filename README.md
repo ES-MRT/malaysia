@@ -266,8 +266,8 @@ itself after a 60-second countdown.
 ### Dock
 
 The Dock follows `dock.domain` live: kept apps, then open and recent apps,
-minimized windows (a picture of each) and the Trash, on Liquid Glass (tinted
-when `NSGlassTintAmount` is 1). Size, magnification, position, auto-hide,
+minimized windows (a picture of each) and the Trash, on Liquid Glass: clear below
+`NSGlassTintAmount` 0.5, regular and tinted with it from 0.5 to 1. Size, magnification, position, auto-hide,
 the launch bounce and the open-app dots come from those settings. While it
 magnifies, each icon is drawn once at the magnified size and only scaled as
 it grows and shrinks, as macOS's Dock scales its icon layers. Hovering an

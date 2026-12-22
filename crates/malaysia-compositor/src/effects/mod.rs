@@ -1000,8 +1000,12 @@ impl Effects {
                     let outset = blur::glass::outset(scale);
                     let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
+                    let style = match self.glass_tint >= malaysia_design::DOCK_REGULAR_GLASS_FROM {
+                        true => Style::Regular,
+                        false => Style::Clear,
+                    };
                     let mut look = blur::glass::look(
-                        Style::Clear,
+                        style,
                         self.dark,
                         false,
                         true,
@@ -1009,7 +1013,7 @@ impl Effects {
                         None,
                         self.glass_tint,
                     );
-                    if dock {
+                    if dock && style == Style::Clear {
                         look[blur::glass::FACE] = [
                             malaysia_design::DOCK_GLASS_FACE_LIGHT,
                             malaysia_design::DOCK_GLASS_FACE_DARK,

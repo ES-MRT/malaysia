@@ -495,8 +495,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the box, not measured against macOS. Under Reduce Transparency, Light
   stays neutral as it does with glass, since the wallpaper tint covers Light
   only with `wallpaper_tinting_in_light`.
-- Liquid Glass's slider moves app glass and the Dock along macOS's clear,
-  middle and tinted knots; menus, popovers, HUDs and tooltips move their veil
+- Liquid Glass's slider moves app glass along macOS's clear, middle and
+  tinted knots, and turns the Dock's clear glass regular from 0.5, which the
+  user sees on a Mac and section 13.6 of the research did not measure in tone; menus, popovers, HUDs and tooltips move their veil
   toward the opaque one by the regular glass's fill, which is not measured on
   macOS system menus.
 

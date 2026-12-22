@@ -344,6 +344,7 @@ DOCK_REDUCED_SEPARATOR_DARK f32 shell.dock.reduced-separator-dark
 DOCK_REDUCED_SEPARATOR_LIGHT f32 shell.dock.reduced-separator-light
 DOCK_GLASS_FACE_LIGHT [f32;4] shell.dock.glass-face-light
 DOCK_GLASS_FACE_DARK [f32;4] shell.dock.glass-face-dark
+DOCK_REGULAR_GLASS_FROM f32 shell.dock.regular-glass-from
 SPOTLIGHT_WIDTH f32 shell.spotlight.width
 SPOTLIGHT_BAR_HEIGHT f32 shell.spotlight.bar-height
 SPOTLIGHT_TOP_FRACTION f32 shell.spotlight.top-fraction
