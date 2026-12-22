@@ -464,6 +464,7 @@ GREETINGS_TUBE_TONE f32 shell.greetings.tube-tone
 GREETINGS_TUBE_MILK f32 shell.greetings.tube-milk
 GREETINGS_START_WEIGHT u16 shell.greetings.start-weight
 GREETINGS_START_INK Rgba shell.greetings.start-ink
+GREETINGS_SYMBOL_INK Rgba shell.greetings.symbol-ink
 GREETINGS_THUMBNAIL_WIDTH f32 shell.greetings.thumbnail-width
 GREETINGS_THUMBNAIL_HEIGHT f32 shell.greetings.thumbnail-height
 GREETINGS_THUMBNAIL_WINDOW [f32;2] shell.greetings.thumbnail-window
