@@ -836,6 +836,8 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         let cut = self.layer_cut(opacity);
+        let bounds = Rectangle::new(location, layer.bbox().size.to_physical_precise_round(scale));
+        self.push_knobs(layer.wl_surface(), location, bounds, &cut, scale, frame);
         self.push_tree(renderer, layer.wl_surface(), location, &cut, scale, frame);
     }
 
