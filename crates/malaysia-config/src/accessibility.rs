@@ -140,27 +140,24 @@ impl Default for Accessibility {
     }
 }
 
-fn clamped<'de, D: Deserializer<'de>>(
-    deserializer: D,
-    range: RangeInclusive<f32>,
-) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(*range.start(), *range.end()))
-}
-
 fn pointer_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    clamped(deserializer, POINTER_SIZE)
+    crate::clamped(deserializer, POINTER_SIZE)
 }
 
 fn display_contrast<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    clamped(deserializer, DISPLAY_CONTRAST)
+    crate::clamped(deserializer, DISPLAY_CONTRAST)
 }
 
 fn intensity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    clamped(deserializer, COLOR_FILTER_INTENSITY)
+    crate::clamped(deserializer, COLOR_FILTER_INTENSITY)
 }
 
 fn color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Error> {
-    Ok(<[f32; 3]>::deserialize(deserializer)?.map(|channel| channel.clamp(0.0, 1.0)))
+    let channels = <[f32; 3]>::deserialize(deserializer)?;
+    match channels.iter().any(|channel| channel.is_nan()) {
+        true => Err(serde::de::Error::custom("not a number")),
+        false => Ok(channels.map(|channel| channel.clamp(0.0, 1.0))),
+    }
 }
 
 impl Accessibility {

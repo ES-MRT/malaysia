@@ -246,11 +246,11 @@ impl Default for Dock {
 }
 
 fn icon_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(*DOCK_ICON_SIZES.start(), *DOCK_ICON_SIZES.end()))
+    crate::clamped(deserializer, DOCK_ICON_SIZES)
 }
 
 fn seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(0.0, 10.0))
+    crate::clamped(deserializer, 0.0..=10.0)
 }
 
 impl Dock {
@@ -288,6 +288,8 @@ mod tests {
         assert_eq!((dock.tilesize, dock.largesize), (16.0, 128.0));
         assert!(!dock.autohide);
         assert!(!dock.show_recents);
+        let not_a_number: Dock = crate::tolerant("tilesize = nan".parse().unwrap());
+        assert_eq!(not_a_number.tilesize, Dock::default().tilesize);
     }
 
     #[test]

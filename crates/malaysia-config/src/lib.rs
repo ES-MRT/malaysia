@@ -51,6 +51,7 @@ pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::collections::BTreeMap;
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use ctappearance::config_dir;
@@ -171,6 +172,17 @@ fn tolerant<T: Default + DeserializeOwned>(table: toml::Table) -> T {
             }
             toml::Value::Table(kept).try_into().unwrap_or_default()
         })
+}
+
+fn clamped<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    range: RangeInclusive<f32>,
+) -> Result<f32, D::Error> {
+    let value = f32::deserialize(deserializer)?;
+    match value.is_nan() {
+        true => Err(serde::de::Error::custom("not a number")),
+        false => Ok(value.clamp(*range.start(), *range.end())),
+    }
 }
 
 fn valid_entries<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
