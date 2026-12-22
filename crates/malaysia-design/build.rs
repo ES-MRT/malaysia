@@ -154,6 +154,7 @@ WINDOW_ZOOM_SECONDS_PER_LOG f32 window.zoom.seconds-per-log
 WINDOW_ZOOM_LOG_STEP f32 window.zoom.log-step
 WINDOW_CLOSE_SCALE f32 window.close-scale
 MENUBAR_INSET_X f32 shell.menubar.inset-x
+MENUBAR_LARGE_TEXT u32 shell.menubar.large-text
 MENUBAR_ITEM_PADDING_X f32 shell.menubar.item-padding-x
 MENUBAR_MENU_GAP f32 shell.menubar.menu-gap
 MENUBAR_DARK_INK_ABOVE f32 shell.menubar.dark-ink-above

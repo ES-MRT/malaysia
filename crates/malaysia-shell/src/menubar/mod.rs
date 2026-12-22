@@ -37,13 +37,13 @@ use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
 use ctappearance::desktop_entry::DesktopEntry;
-use ctdesign::{BODY, HEADLINE, MENUBAR_HEIGHT, Rgba};
+use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::MenuBar;
 use malaysia_design::{
     MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X,
-    MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
+    MENUBAR_LARGE_TEXT, MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -156,6 +156,8 @@ impl App for Bar {
         use_hook(take_shortcuts);
         use_recent_apps(toplevels);
         let clock = use_clock();
+        let menu_bar = use_menu_bar();
+        let (body, headline) = faces(menu_bar.read().large_text);
         let palette = shell_palette(&resolved());
         let solid_pill = resolved().menu.bar_title_open_bg;
         let (fill, ink, pill) = if *self.followed.over_full_screen.read() {
@@ -221,7 +223,7 @@ impl App for Bar {
             .take(kept)
             .enumerate()
             .map(|(index, menu)| {
-                let face = if index == 0 { HEADLINE } else { BODY };
+                let face = if index == 0 { headline } else { body };
                 let name = menu.title.clone();
                 let current_menus = current_menus.clone();
                 rect()
@@ -256,7 +258,6 @@ impl App for Bar {
                     })
                     .into_element()
             });
-        let menu_bar = use_menu_bar();
         let time = clock::label(*clock.read(), &menu_bar.read());
         let allowed = use_allowed();
         if matches!(&*greeting.feed.read(), Feed::Ready(Greeting(true))) {
@@ -292,11 +293,11 @@ impl App for Bar {
                 })
                 .child(rect().width(Size::flex(1.0)))
                 .child(Minimal { opened, ink, pill })
-                .child(
-                    rect()
-                        .padding(ITEM_PADDING)
-                        .child(clock_face(clock::label(*clock.read(), &shows), ink)),
-                )
+                .child(rect().padding(ITEM_PADDING).child(clock_face(
+                    clock::label(*clock.read(), &shows),
+                    ink,
+                    body,
+                )))
                 .into_element();
         }
         rect()
@@ -351,7 +352,7 @@ impl App for Bar {
                     .a11y_role(AccessibilityRole::Button)
                     .padding(ITEM_PADDING)
                     .on_press(|_| _ = std::thread::spawn(toggle_notification_center))
-                    .child(clock_face(time, ink)),
+                    .child(clock_face(time, ink, body)),
             )
             .into_element()
     }
@@ -405,14 +406,30 @@ fn show_all(toplevels: &[Toplevel], active: Option<&Toplevel>, seat: &WlSeat) {
         .for_each(|toplevel| toplevel.activate(seat));
 }
 
-fn clock_face(time: String, ink: Rgba) -> impl IntoElement {
-    let weight = FontWeight::from(i32::from(BODY.weight));
+fn faces(large_text: bool) -> (Font, Font) {
+    match large_text {
+        true => (
+            Font {
+                size: MENUBAR_LARGE_TEXT,
+                ..BODY
+            },
+            Font {
+                size: MENUBAR_LARGE_TEXT,
+                ..HEADLINE
+            },
+        ),
+        false => (BODY, HEADLINE),
+    }
+}
+
+fn clock_face(time: String, ink: Rgba, face: Font) -> impl IntoElement {
+    let weight = FontWeight::from(i32::from(face.weight));
     let tracked = MENUBAR_CLOCK_TRACKING * time.chars().count() as f32;
-    let width = measure_text_weight(&time, BODY.size as f32, weight) + tracked;
+    let width = measure_text_weight(&time, face.size as f32, weight) + tracked;
     rect()
         .width(Size::px(width.ceil()))
         .margin(Gaps::new(-MENUBAR_CLOCK_LIFT, 0.0, MENUBAR_CLOCK_LIFT, 0.0))
-        .child(text(time, BODY, ink).letter_spacing(MENUBAR_CLOCK_TRACKING))
+        .child(text(time, face, ink).letter_spacing(MENUBAR_CLOCK_TRACKING))
 }
 
 fn use_menu_bar() -> State<MenuBar> {

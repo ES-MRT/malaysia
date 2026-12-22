@@ -4,6 +4,7 @@ use std::path::Path;
 
 use ctappearance::{Resolved, load_appearance, load_dominant, resolve};
 use ctdesign::Rgba;
+use malaysia_config::OtherDesktops;
 
 const SCHEME_FILE: &str = "malaysia-colors.conf";
 const TOOLS: [&str; 2] = ["qt6ct", "qt5ct"];
@@ -19,19 +20,41 @@ pub fn sync() {
         None => resolved,
     };
     let scheme = color_scheme(&resolved);
-    let icons = if resolved.scheme.is_dark() {
+    let desktops = OtherDesktops::load();
+    let breeze = if resolved.scheme.is_dark() {
         "breeze-dark"
     } else {
         "breeze"
     };
+    let chosen = Chosen {
+        own: desktops.own_themes,
+        style: or(&desktops.qt_style, "Fusion"),
+        palette: &desktops.qt_palette,
+        icons: match (desktops.icon_pack.is_empty(), desktops.own_themes) {
+            (false, _) => &desktops.icon_pack,
+            (true, true) => or(&desktops.qt_icons, breeze),
+            (true, false) => breeze,
+        },
+    };
     for tool in TOOLS {
-        if let Err(error) = write(&config_home.join(tool), tool, &scheme, icons) {
+        if let Err(error) = write(&config_home.join(tool), tool, &scheme, &chosen) {
             tracing::warn!(%error, tool, "Qt apps were not given the appearance");
         }
     }
 }
 
-fn write(dir: &Path, tool: &str, scheme: &str, icons: &str) -> io::Result<()> {
+struct Chosen<'a> {
+    own: bool,
+    style: &'a str,
+    palette: &'a str,
+    icons: &'a str,
+}
+
+fn or<'a>(value: &'a str, default: &'a str) -> &'a str {
+    if value.is_empty() { default } else { value }
+}
+
+fn write(dir: &Path, tool: &str, scheme: &str, chosen: &Chosen) -> io::Result<()> {
     let conf = dir.join(format!("{tool}.conf"));
     if conf.is_symlink() {
         return Ok(());
@@ -39,11 +62,21 @@ fn write(dir: &Path, tool: &str, scheme: &str, icons: &str) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let scheme_path = dir.join(SCHEME_FILE);
     replace(&scheme_path, scheme)?;
+    let ours = scheme_path.to_string_lossy();
+    let palette = match chosen.own {
+        true => chosen.palette,
+        false => &ours,
+    };
+    let style = if chosen.own { chosen.style } else { "Fusion" };
     let mut text = fs::read_to_string(&conf).unwrap_or_default();
     for (key, value) in [
-        ("custom_palette", "true"),
-        ("color_scheme_path", &scheme_path.to_string_lossy()),
-        ("icon_theme", icons),
+        ("style", style),
+        (
+            "custom_palette",
+            if palette.is_empty() { "false" } else { "true" },
+        ),
+        ("color_scheme_path", palette),
+        ("icon_theme", chosen.icons),
     ] {
         text = set(&text, "Appearance", key, value);
     }

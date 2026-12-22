@@ -108,6 +108,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 if domain == "dock" || domain == OtherDesktops::DOMAIN {
                     published = portal::publish(&connection, &published);
                 }
+                if domain == OtherDesktops::DOMAIN {
+                    qt::sync();
+                }
             }
             Change::Appearance(appearance) => {
                 served.get_mut().appearance = appearance;

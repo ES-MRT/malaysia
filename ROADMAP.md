@@ -478,8 +478,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   three seconds late, and a widget that copied the palette when it was made
   keeps the old accent: FeatherPad's open tabs keep their selection color,
   its new tabs take the new one (checked in the box with featherpad, and
-  gnome-calculator keeping Adwaita's icons). Settings has no pane for the
-  icon packs or for using one's own themes.
+  gnome-calculator keeping Adwaita's icons). Settings' freedesktop Options
+  leave out main's text size rows (Qt has no text size here), a GTK icon
+  theme apart from Qt's (GTK keeps Adwaita unless the pack is unified) and
+  the note on a Nix-managed `qt6ct.conf`; the pane was checked inside
+  Malaysia in the box (own themes with its alert, unified pack, Go Back), not
+  set beside main's, which was not built, and its Import buttons and Open
+  qt6ct were not pressed.
 - `button_layout` moves the compositor's title-bar buttons and GTK 4 and
   libadwaita's own while they run (checked in the box with gnome-calculator
   and featherpad). BarrierKit apps and the shell keep theirs leading, as
@@ -851,9 +856,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   menu bar applies Only on Battery and Only on Power Adapter when the power
   source changes; no other energy options, no battery history and no usage
   chart.
-- Accessibility holds only Vision › Display and Motion, laid out from Apple's
-  macOS 26 guide, not measured on macOS. Not offered: Smart invert, Menu bar
-  size (the shell's bar has one height), Dim flashing lights, Auto-play
+- Accessibility holds only Vision › Display and Motion, and Apps from Other
+  Environments › freedesktop Options, laid out from Apple's
+  macOS 26 guide, not measured on macOS. Menu bar size Large sets the menus'
+  titles and the clock at 15 points in a bar of the same height; status item
+  labels keep their size. Not offered: Smart invert, Dim flashing lights, Auto-play
   animated images (nothing plays them), Vehicle Motion Cues and Zoom. Prefer
   non-blinking cursor keeps the caret of BarrierKit's text editors lit, but a
   `TextField` still blinks: Freya 0.5.4's `Input` blinks on its own. Display

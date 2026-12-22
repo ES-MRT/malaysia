@@ -10,6 +10,7 @@ mod crop;
 mod desktop_dock;
 mod displays;
 mod energy;
+mod freedesktop;
 mod menu_bar;
 mod network;
 mod night_shift;

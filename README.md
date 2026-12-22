@@ -1003,6 +1003,7 @@ default. Every key is read live unless the table says otherwise.
 | | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
 | | `fast-user-switching-shows` | `full-name`, `account-name`, `icon` | `full-name` |
 | | `clock-day-of-week`, `clock-date`, `clock-am-pm`, `clock-24-hour` | `true`, `false` | `true`, `true`, `true`, `false` |
+| | `large-text` | `true`, `false`: the menus' titles and the clock at 15 points (Settings › Accessibility › Display › Menu bar size) | `false` |
 | `control-center` | `modules` | tables of `control`, `size` (`small`, `medium`, `large`, `wide`) and an optional `cell` | macOS 27's: Wi‑Fi, Now Playing, Bluetooth, AirDrop, Stage Manager, Screen Mirroring, Dark Mode, Dock hiding, Focus, Display, Sound |
 | `notifications` | `previews` | `always`, `when-unlocked`, `never` | `when-unlocked` |
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
@@ -1029,7 +1030,10 @@ default. Every key is read live unless the table says otherwise.
 | | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` `false` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
-| `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false`; no Settings control yet | `false` |
+| `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
+| | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones | `false` |
+| | `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
+| | `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a qt6ct color scheme file and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
 
 The compositor publishes what each display offers in
 `$XDG_RUNTIME_DIR/malaysia/displays.toml`.
@@ -1300,14 +1304,22 @@ compositor writes the number of the Desktop shown to
   behind it (`limitless_focus_v1` 3) and fades over 220 ms; a window without
   it gets the wallpaper's dominant color.
   GTK 4 and libadwaita apps follow the scheme and the accent live. The
-  portal's `icon-theme` is `Adwaita`, so GTK apps keep Adwaita's icons while
-  the shell and Malaysia's apps read `Malaysia` from `gtk-4.0/settings.ini`.
+  portal's `icon-theme` is `other-desktops`' `icon-pack`, or `Adwaita`, so
+  GTK apps keep Adwaita's icons while the shell and Malaysia's apps read
+  `Malaysia` from `gtk-4.0/settings.ini`. With `own-themes` the portal's
+  `gtk-theme` is `gtk3-theme` (or `Adwaita`) and `gtk4-css` carries no tint.
   For Qt and KDE apps `malaysia-prefsd` writes `malaysia-colors.conf`, a
   qt5ct and qt6ct color scheme of the resolved appearance (scheme, accent,
   window tint and the wallpaper's dominant color), next to `qt5ct.conf` and
   `qt6ct.conf`, where it sets `custom_palette`, `color_scheme_path` and
-  `icon_theme` (`breeze` or `breeze-dark`) and keeps every other key; it
-  leaves a symlinked `.conf` alone. qt6ct watches that folder and repaints
+  `icon_theme` (`breeze` or `breeze-dark`, or `icon-pack`) and `style`
+  (`Fusion`) and keeps every other key; with `own-themes` it writes
+  `qt-style`, `qt-palette` and `qt-icons` there instead. It leaves a symlinked
+  `.conf` alone. Settings › Accessibility › Apps from Other Environments ›
+  freedesktop Options sets these keys, imports a GTK 4 style sheet into
+  `~/.config/gtk-4.0/gtk.css` (the old one kept as `gtk.css.bak`) or a qt6ct
+  color scheme into `~/.config/qt6ct/colors`, opens the themes folder and
+  qt6ct, and turns `firefox-traffic-lights` on or off. qt6ct watches that folder and repaints
   open apps about three seconds after a change.
 - **Screenshot** (`org.freedesktop.impl.portal.desktop.malaysia.compositor`,
   served by the compositor on the session bus it finds at start; the name

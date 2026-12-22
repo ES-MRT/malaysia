@@ -6,7 +6,7 @@ use ctappearance::{
     AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
 };
 use ctdesign::Rgba;
-use malaysia_config::{Dock, DoubleClickAction};
+use malaysia_config::{Dock, DoubleClickAction, OtherDesktops};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -103,9 +103,10 @@ impl Live {
             &light
         };
         let accent = shown.control_accent;
-        let tinted = [&light, &dark]
-            .iter()
-            .any(|resolved| resolved.window_tint.is_some() || resolved.wallpaper_tinting.is_some());
+        let tinted = !OtherDesktops::load().own_themes
+            && [&light, &dark].iter().any(|resolved| {
+                resolved.window_tint.is_some() || resolved.wallpaper_tinting.is_some()
+            });
         firefox::sync(&light, &dark);
         let tints = if tinted {
             css_block("light", &light, dominant) + &css_block("dark", &dark, dominant)
@@ -172,7 +173,16 @@ pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 4];
 
 pub fn settings() -> Settings {
     let resolved = resolve(&load_appearance(), load_dominant(), false);
-    let theme = gtk3::theme(&resolved);
+    let desktops = OtherDesktops::load();
+    let theme = match (desktops.own_themes, desktops.gtk3_theme.is_empty()) {
+        (true, false) => desktops.gtk3_theme,
+        (true, true) => "Adwaita".to_string(),
+        (false, _) => gtk3::theme(&resolved).to_string(),
+    };
+    let icons = match desktops.icon_pack.is_empty() {
+        true => "Adwaita".to_string(),
+        false => desktops.icon_pack,
+    };
     [
         (APPEARANCE, Appearance::of(&resolved).values()),
         (LIVE, Live::current().values()),
@@ -184,7 +194,7 @@ pub fn settings() -> Settings {
                     f64::from(load_appearance().text_size).into(),
                 ),
                 ("gtk-theme", theme.into()),
-                ("icon-theme", "Adwaita".into()),
+                ("icon-theme", icons.into()),
             ],
         ),
         (

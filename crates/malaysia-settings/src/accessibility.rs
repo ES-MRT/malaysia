@@ -5,10 +5,11 @@ use bk::prelude::*;
 use ctdesign::{Rgba, TEXT_SIZES};
 use malaysia_config::{
     Accessibility, AppearanceConfig, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST,
-    POINTER_SIZE, StoredValue, domain_path, load_appearance,
+    MenuBar, POINTER_SIZE, StoredValue, domain_path, load_appearance,
 };
 
 use crate::controls::{BLUE, keep, use_synced};
+use crate::freedesktop;
 use crate::localize::tr;
 
 const DISPLAY_PAGE: &str = "accessibility-display";
@@ -17,15 +18,26 @@ const TEXT_SIZE_PAGE: &str = "accessibility-text-size";
 
 pub fn pane() -> Pane {
     let stored = use_watched(
-        || vec![domain_path("accessibility"), domain_path("appearance")],
-        || (Accessibility::load(), load_appearance()),
+        || {
+            vec![
+                domain_path("accessibility"),
+                domain_path("appearance"),
+                domain_path("menubar"),
+            ]
+        },
+        || (Accessibility::load(), load_appearance(), MenuBar::load()),
     );
-    let (accessibility, appearance) = stored.read().clone();
-    let form = Form::new().section(
-        Section::titled(tr!("vision"))
-            .row(Row::page(tr!("display"), DISPLAY_PAGE).symbol(Symbol::Display, BLUE))
-            .row(Row::page(tr!("motion"), MOTION_PAGE).symbol(Symbol::PlayCircle, BLUE)),
-    );
+    let (accessibility, appearance, menu_bar) = stored.read().clone();
+    let form = Form::new()
+        .section(
+            Section::titled(tr!("vision"))
+                .row(Row::page(tr!("display"), DISPLAY_PAGE).symbol(Symbol::Display, BLUE))
+                .row(Row::page(tr!("motion"), MOTION_PAGE).symbol(Symbol::PlayCircle, BLUE)),
+        )
+        .section(
+            Section::titled(tr!("other-environments"))
+                .row(Row::page(tr!("freedesktop"), freedesktop::PAGE)),
+        );
     Pane::new(
         "accessibility",
         tr!("accessibility"),
@@ -33,8 +45,9 @@ pub fn pane() -> Pane {
         BLUE,
         form,
     )
-    .page(display_page(&accessibility, &appearance).page(text_size_page(&appearance)))
+    .page(display_page(&accessibility, &appearance, &menu_bar).page(text_size_page(&appearance)))
     .page(motion_page(&appearance))
+    .page(freedesktop::page())
 }
 
 fn kept<T: Into<StoredValue>>(
@@ -52,7 +65,14 @@ fn toggle(title: &'static str, on: State<bool>) -> Row {
     Row::new(title).control(Switch::new(title, on).size(ControlSize::Mini))
 }
 
-fn display_page(accessibility: &Accessibility, appearance: &AppearanceConfig) -> Pane {
+fn display_page(
+    accessibility: &Accessibility,
+    appearance: &AppearanceConfig,
+    menu_bar: &MenuBar,
+) -> Pane {
+    let menu_bar_size = use_synced(usize::from(menu_bar.large_text), |index: usize| {
+        keep("menubar", "large-text", index == 1)
+    });
     let contrast = use_synced(appearance.contrast, kept("appearance", "contrast"));
     let transparency = use_synced(
         appearance.reduce_transparency,
@@ -148,7 +168,17 @@ fn display_page(accessibility: &Accessibility, appearance: &AppearanceConfig) ->
                     ),
                 ),
         )
-        .section(Section::titled(tr!("text")).row(Row::page(tr!("text-size"), TEXT_SIZE_PAGE)))
+        .section(
+            Section::titled(tr!("text"))
+                .row(Row::page(tr!("text-size"), TEXT_SIZE_PAGE))
+                .row(
+                    Row::new(tr!("menu-bar-size")).control(
+                        PopUpButton::new(tr!("menu-bar-size"), menu_bar_size)
+                            .item(tr!("menu-bar-size-default"))
+                            .item(tr!("menu-bar-size-large")),
+                    ),
+                ),
+        )
         .section(
             Section::titled(tr!("pointer"))
                 .row(toggle(tr!("shake-to-locate"), shake))

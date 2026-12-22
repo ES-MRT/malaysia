@@ -23,6 +23,7 @@ pub struct MenuBar {
     pub clock_24_hour: bool,
     pub clock_am_pm: bool,
     pub recent_items: u8,
+    pub large_text: bool,
 }
 
 pub const RECENT_ITEMS: [u8; 7] = [0, 5, 10, 15, 20, 30, 50];
@@ -116,6 +117,11 @@ impl MenuBar {
             ValueKind::Number(0.0, 50.0),
             "How many recent apps, documents and servers each part of Recent Items shows.",
         ),
+        Setting::new(
+            "large-text",
+            ValueKind::Switch,
+            "The menu bar's text is large, as Accessibility › Display › Menu bar size: Large.",
+        ),
     ];
 }
 
@@ -159,6 +165,7 @@ impl Default for MenuBar {
             clock_24_hour: false,
             clock_am_pm: true,
             recent_items: 10,
+            large_text: false,
         }
     }
 }
