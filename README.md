@@ -1259,10 +1259,23 @@ compositor writes the number of the Desktop shown to
   when no accent is chosen), `contrast` and `reduced-motion`, with
   `SettingChanged` when the file changes. It adds `button-placement` from
   `button_layout`, and for GTK `org.gnome.desktop.interface`
-  `text-scaling-factor` (`text_size`) and `gtk-theme` (`Adwaita` or
-  `Adwaita-dark`) and `org.gnome.desktop.wm.preferences` `button-layout`, the
-  same `button_layout`. `malaysia-session` sets `GDK_DEBUG=portals`, so GTK 4
-  and libadwaita read it there and move their buttons as soon as it changes.
+  `text-scaling-factor` (`text_size`) and `gtk-theme` and
+  `org.gnome.desktop.wm.preferences` `button-layout`, the same
+  `button_layout`. `malaysia-session` sets `GDK_DEBUG=portals` and
+  `GTK_USE_PORTAL=1`, so GTK 4, libadwaita and GTK 3 read them there and move
+  their buttons as soon as they change. `gtk-theme` names one of two themes
+  prefsd writes in `$XDG_DATA_HOME/themes`, `Malaysia-Live-A` and
+  `Malaysia-Live-B`: Adwaita (or Adwaita dark) for GTK 3 with the macOS traffic
+  lights on its `titlebutton`s, their glyphs as SVG files beside it. GTK 3
+  reads a theme's CSS only when the theme name changes, so each change of the
+  appearance is written to the other theme and the name switches to it.
+  libadwaita sets its own theme and plain GTK 4 apps find no `gtk-4.0` there,
+  so both keep theirs. Each Firefox profile (with a `prefs.js` under
+  `$XDG_CONFIG_HOME/mozilla/firefox` or `~/.mozilla/firefox`) gets
+  `chrome/malaysia-traffic-lights.css`, imported from `userChrome.css`, and
+  `toolkit.legacyUserProfileCustomizations.stylesheets` in `user.js`, which
+  lets Firefox load it: the same lights for both schemes on its title-bar
+  buttons, which follow `button_layout` by themselves.
   `malaysia-portals.conf` lists `malaysia-prefsd;gtk` for Settings, so gtk keeps
   serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:

@@ -10,7 +10,7 @@ use malaysia_config::{Dock, DoubleClickAction};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::window_controls;
+use crate::{firefox, gtk3, window_controls};
 
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.malaysia.prefs";
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -106,6 +106,7 @@ impl Live {
         let tinted = [&light, &dark]
             .iter()
             .any(|resolved| resolved.window_tint.is_some() || resolved.wallpaper_tinting.is_some());
+        firefox::sync(&light, &dark);
         let tints = if tinted {
             css_block("light", &light, dominant) + &css_block("dark", &dark, dominant)
         } else {
@@ -113,8 +114,8 @@ impl Live {
         };
         Self {
             css: tints
-                + &window_controls::css("light", &light.traffic_lights)
-                + &window_controls::css("dark", &dark.traffic_lights),
+                + &window_controls::gtk4_css("light", &light.traffic_lights)
+                + &window_controls::gtk4_css("dark", &dark.traffic_lights),
             accent: (accent.r.into(), accent.g.into(), accent.b.into()),
         }
     }
@@ -164,18 +165,14 @@ fn behind_css(shift: TintShift, fallback: Rgba) -> String {
 
 pub fn css_color(color: Rgba) -> String {
     let [r, g, b] = [color.r, color.g, color.b].map(|channel| (channel * 255.0).round());
-    format!("rgb({r} {g} {b} / {})", color.a)
+    format!("rgba({r}, {g}, {b}, {})", color.a)
 }
 
 pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 4];
 
 pub fn settings() -> Settings {
     let resolved = resolve(&load_appearance(), load_dominant(), false);
-    let theme = if resolved.scheme.is_dark() {
-        "Adwaita-dark"
-    } else {
-        "Adwaita"
-    };
+    let theme = gtk3::theme(&resolved);
     [
         (APPEARANCE, Appearance::of(&resolved).values()),
         (LIVE, Live::current().values()),

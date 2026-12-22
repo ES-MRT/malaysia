@@ -7,6 +7,8 @@ use ctdesign::{
 use crate::portal::css_color;
 
 const ADWAITA_HEADERBAR_START: u32 = 6;
+const GTK3_HEADER_SPACING: u32 = 6;
+const GTK3_TITLEBUTTON_ICON: u32 = 16;
 const ADWAITA_BACKDROP_BARS: &str =
     "headerbar:backdrop > windowhandle, toolbarview > .top-bar:backdrop > windowhandle";
 const BACKDROP_DIMMED: [&str; 5] = [
@@ -33,14 +35,6 @@ fn lights(
             fullscreen: false,
         },
     )
-}
-
-fn gtk_name(kind: ButtonKind) -> &'static str {
-    match kind {
-        ButtonKind::Close => "close",
-        ButtonKind::Minimize => "minimize",
-        ButtonKind::Maximize => "maximize",
-    }
 }
 
 fn glyph_svg(index: usize, color: Rgba) -> String {
@@ -113,9 +107,31 @@ fn gradient(colors: &[Rgba]) -> String {
     format!("linear-gradient(to bottom, {})", stops.join(", "))
 }
 
-fn images(index: usize, visual: &ButtonVisual, fill: &[Rgba]) -> String {
+fn embedded_glyph(index: usize, color: Rgba) -> String {
+    data_url(&glyph_svg(index, color))
+}
+
+fn glyph_file(index: usize, _: Rgba) -> String {
+    format!("url(\"{}\")", glyph_file_name(index))
+}
+
+pub fn glyph_file_name(index: usize) -> String {
+    format!("glyph-{index}.svg")
+}
+
+pub fn gtk3_glyphs(looks: &TrafficLooks) -> [String; 3] {
+    let glyphs = [looks.close, looks.minimize, looks.zoom].map(|look| look.glyph);
+    std::array::from_fn(|index| glyph_svg(index, glyphs[index]))
+}
+
+fn images(
+    glyph: fn(usize, Rgba) -> String,
+    index: usize,
+    visual: &ButtonVisual,
+    fill: &[Rgba],
+) -> String {
     match visual.glyph {
-        Some(color) => format!("{}, {}", data_url(&glyph_svg(index, color)), gradient(fill)),
+        Some(color) => format!("{}, {}", glyph(index, color), gradient(fill)),
         None => gradient(fill),
     }
 }
@@ -147,42 +163,80 @@ fn shadow(ring: &[Rgba; 3], halo: TrafficHalo) -> String {
     )
 }
 
-pub fn css(scheme: &str, looks: &TrafficLooks) -> String {
-    let buttons = &TITLEBAR.buttons;
-    let diameter = buttons.diameter;
-    let edge = (inset(TITLEBAR_CLIENT_HEIGHT) as u32).saturating_sub(ADWAITA_HEADERBAR_START);
+struct Selectors {
+    names: fn(ButtonKind) -> &'static [&'static str],
+    glyph: fn(usize, Rgba) -> String,
+    light: &'static str,
+    hovered: &'static str,
+    pressed: &'static str,
+    inactive: &'static str,
+    disc: &'static str,
+}
+
+const GTK4: Selectors = Selectors {
+    names: gtk_names,
+    glyph: embedded_glyph,
+    light: "windowcontrols > button.{} > image",
+    hovered: "windowcontrols:hover > button.{}:not(:disabled) > image",
+    pressed: "windowcontrols > button.{}:active:not(:disabled) > image",
+    inactive: "windowcontrols > button:backdrop > image, windowcontrols > button:disabled > image",
+    disc: "-gtk-icon-size: {d}px; padding: 0; color: transparent; border: none;",
+};
+
+const GTK3: Selectors = Selectors {
+    names: gtk_names,
+    glyph: glyph_file,
+    light: "headerbar button.titlebutton.{}",
+    hovered: "headerbar button.titlebutton.{}:hover:not(:disabled)",
+    pressed: "headerbar button.titlebutton.{}:active:not(:disabled)",
+    inactive: "headerbar button.titlebutton:backdrop, headerbar button.titlebutton:disabled",
+    disc: "padding: 0; margin: 0; border: none;",
+};
+
+const FIREFOX: Selectors = Selectors {
+    names: firefox_names,
+    glyph: embedded_glyph,
+    light: ".{} > .toolbarbutton-icon",
+    hovered: ".titlebar-buttonbox:hover .{}:not([disabled]) > .toolbarbutton-icon",
+    pressed: ".titlebar-buttonbox .{}:hover:active:not([disabled]) > .toolbarbutton-icon",
+    inactive: ".titlebar-button:-moz-window-inactive > .toolbarbutton-icon",
+    disc: "transition: none;",
+};
+
+fn gtk_names(kind: ButtonKind) -> &'static [&'static str] {
+    match kind {
+        ButtonKind::Close => &["close"],
+        ButtonKind::Minimize => &["minimize"],
+        ButtonKind::Maximize => &["maximize"],
+    }
+}
+
+fn firefox_names(kind: ButtonKind) -> &'static [&'static str] {
+    match kind {
+        ButtonKind::Close => &["titlebar-close"],
+        ButtonKind::Minimize => &["titlebar-min"],
+        ButtonKind::Maximize => &["titlebar-max", "titlebar-restore"],
+    }
+}
+
+fn push_lights(rule: &mut dyn FnMut(&str, String), looks: &TrafficLooks, selectors: &Selectors) {
+    let diameter = TITLEBAR.buttons.diameter;
     let focused = lights(looks, true, false, None);
     let hovered = lights(looks, true, true, None);
-    let mut out = format!("@media (prefers-color-scheme: {scheme}) {{\n");
-    let mut rule = |selector: &str, body: String| {
-        out.push_str(&format!("  {selector} {{ {body} }}\n"));
-    };
-    rule(
-        "windowcontrols",
-        format!("border-spacing: {}px;", buttons.spacing),
-    );
-    rule(
-        "windowcontrols.start:dir(ltr)",
-        format!("margin-left: {edge}px;"),
-    );
-    rule(
-        "windowcontrols.end:dir(ltr)",
-        format!("margin-right: {edge}px;"),
-    );
-    rule(ADWAITA_BACKDROP_BARS, "filter: none;".into());
-    rule(&BACKDROP_DIMMED.join(", "), "filter: opacity(0.5);".into());
-    for (index, button) in buttons.order.iter().enumerate() {
-        let name = gtk_name(button.kind);
+    for (index, button) in TITLEBAR.buttons.order.iter().enumerate() {
+        let selector = |template: &str| {
+            (selectors.names)(button.kind)
+                .iter()
+                .map(|name| template.replace("{}", name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         let pressed = lights(looks, true, true, Some(button.kind))[index];
-        let button = format!("windowcontrols > button.{name}");
         rule(
-            &button,
-            "min-width: 0; min-height: 0; padding: 0; margin: 0; border: none; box-shadow: none; background: none;".into(),
-        );
-        rule(
-            &format!("{button} > image"),
+            &selector(selectors.light),
             format!(
-                "min-width: 0; min-height: 0; padding: 0; -gtk-icon-size: {diameter}px; color: transparent; border: none; border-radius: {}px; box-shadow: {}; background-image: {}; background-color: {};",
+                "{} min-width: {diameter}px; min-height: {diameter}px; border-radius: {}px; box-shadow: {}; background-image: {}; background-color: {}; background-position: center; background-repeat: no-repeat; background-size: {diameter}px {diameter}px;",
+                selectors.disc.replace("{d}", &diameter.to_string()),
                 diameter as f32 / 2.0,
                 shadow(&focused[index].ring, looks.halo),
                 gradient(&focused[index].fill),
@@ -190,32 +244,131 @@ pub fn css(scheme: &str, looks: &TrafficLooks) -> String {
             ),
         );
         rule(
-            &format!("windowcontrols:hover > button.{name}:not(:disabled) > image"),
+            &selector(selectors.hovered),
             format!(
-                "background-image: {}; background-position: center; background-repeat: no-repeat; background-size: {diameter}px {diameter}px; box-shadow: {};",
-                images(index, &hovered[index], &hovered[index].fill),
+                "background-image: {}; box-shadow: {};",
+                images(
+                    selectors.glyph,
+                    index,
+                    &hovered[index],
+                    &hovered[index].fill
+                ),
                 shadow(&hovered[index].ring, looks.halo)
             ),
         );
         rule(
-            &format!("{button}:active:not(:disabled) > image"),
+            &selector(selectors.pressed),
             format!(
                 "background-image: {};",
-                images(index, &pressed, &pressed_fill(&pressed, looks.backdrop))
+                images(
+                    selectors.glyph,
+                    index,
+                    &pressed,
+                    &pressed_fill(&pressed, looks.backdrop)
+                )
             ),
         );
     }
-    rule("windowcontrols > button:disabled", "filter: none;".into());
     rule(
-        "windowcontrols > button:backdrop > image, windowcontrols > button:disabled > image",
+        selectors.inactive,
         format!(
             "background-image: {}; box-shadow: {};",
             gradient(&looks.inactive.fill),
             shadow(&looks.inactive.ring, looks.halo)
         ),
     );
-    out.push_str("}\n");
+}
+
+fn edge() -> u32 {
+    (inset(TITLEBAR_CLIENT_HEIGHT) as u32).saturating_sub(ADWAITA_HEADERBAR_START)
+}
+
+fn in_scheme(scheme: &str, rules: String) -> String {
+    format!("@media (prefers-color-scheme: {scheme}) {{\n{rules}}}\n")
+}
+
+fn rules(push: impl FnOnce(&mut dyn FnMut(&str, String))) -> String {
+    let mut out = String::new();
+    push(&mut |selector, body| out.push_str(&format!("  {selector} {{ {body} }}\n")));
     out
+}
+
+pub fn gtk4_css(scheme: &str, looks: &TrafficLooks) -> String {
+    let edge = edge();
+    in_scheme(
+        scheme,
+        rules(|rule| {
+            rule(
+                "windowcontrols",
+                format!("border-spacing: {}px;", TITLEBAR.buttons.spacing),
+            );
+            rule(
+                "windowcontrols.start:dir(ltr)",
+                format!("margin-left: {edge}px;"),
+            );
+            rule(
+                "windowcontrols.end:dir(ltr)",
+                format!("margin-right: {edge}px;"),
+            );
+            rule(ADWAITA_BACKDROP_BARS, "filter: none;".into());
+            rule(&BACKDROP_DIMMED.join(", "), "filter: opacity(0.5);".into());
+            rule(
+                "windowcontrols > button",
+                "min-width: 0; min-height: 0; padding: 0; margin: 0; border: none; box-shadow: none; background: none;".into(),
+            );
+            rule("windowcontrols > button:disabled", "filter: none;".into());
+            push_lights(rule, looks, &GTK4);
+        }),
+    )
+}
+
+pub fn gtk3_css(looks: &TrafficLooks) -> String {
+    let edge = edge();
+    let spacing = TITLEBAR.buttons.spacing.saturating_sub(GTK3_HEADER_SPACING);
+    rules(|rule| {
+        rule(
+            "headerbar button.titlebutton > image",
+            format!(
+                "opacity: 0; margin: {}px;",
+                (f64::from(TITLEBAR.buttons.diameter) - f64::from(GTK3_TITLEBUTTON_ICON)) / 2.0
+            ),
+        );
+        rule(
+            "headerbar box.left > button.titlebutton:first-child",
+            format!("margin-left: {edge}px;"),
+        );
+        rule(
+            "headerbar box.right > button.titlebutton:last-child",
+            format!("margin-right: {edge}px;"),
+        );
+        rule(
+            "headerbar button.titlebutton + button.titlebutton",
+            format!("margin-left: {spacing}px;"),
+        );
+        push_lights(rule, looks, &GTK3);
+    })
+}
+
+pub fn firefox_css(light: &TrafficLooks, dark: &TrafficLooks) -> String {
+    let half_gap = f64::from(TITLEBAR.buttons.spacing) / 2.0;
+    let edge = inset(TITLEBAR_CLIENT_HEIGHT) - half_gap;
+    let scheme = |name: &str, looks: &TrafficLooks| {
+        in_scheme(
+            name,
+            rules(|rule| {
+                let mut rule = |selector: &str, body: String| {
+                    rule(selector, body.replace(';', " !important;"))
+                };
+                push_lights(&mut rule, looks, &FIREFOX);
+            }),
+        )
+    };
+    format!(
+        ".titlebar-buttonbox {{ --titlebar-button-size: {}px !important; --titlebar-button-spacing: {half_gap}px !important; --titlebar-button-end-spacing: {edge}px !important; }}\n@media (-moz-gtk-csd-reversed-placement) {{\n  .titlebar-buttonbox {{ --titlebar-button-end-spacing: {half_gap}px !important; }}\n  .titlebar-buttonbox-container {{ padding-inline-start: {edge}px !important; }}\n}}\n.browser-titlebar:-moz-window-inactive {{ opacity: 1 !important; }}\n.browser-titlebar:-moz-window-inactive > :not(.titlebar-buttonbox-container) {{ opacity: var(--inactive-titlebar-opacity) !important; }}\n{}{}",
+        TITLEBAR.buttons.diameter,
+        scheme("light", light),
+        scheme("dark", dark)
+    )
 }
 
 #[cfg(test)]
@@ -227,7 +380,7 @@ mod tests {
     #[test]
     fn each_light_is_drawn_on_its_own_button_and_shows_its_glyph_only_on_hover() {
         let looks = resolve(&AppearanceConfig::default(), None, false).traffic_lights;
-        let css = css("light", &looks);
+        let css = gtk4_css("light", &looks);
         for name in ["close", "minimize", "maximize"] {
             let hover = format!(
                 "windowcontrols:hover > button.{name}:not(:disabled) > image {{ background-image: url(\"data:image/svg+xml,"
@@ -236,5 +389,16 @@ mod tests {
             assert!(css.contains(&hover), "{name}");
         }
         assert_eq!(css.matches("data:image/svg+xml").count(), 6);
+    }
+
+    #[test]
+    fn gtk3_reads_its_glyphs_from_files_beside_the_theme_and_its_colours_as_rgba() {
+        let looks = resolve(&AppearanceConfig::default(), None, false).traffic_lights;
+        let css = gtk3_css(&looks);
+        assert!(!css.contains("data:"));
+        assert!(!css.contains("rgb("));
+        for index in 0..3 {
+            assert_eq!(css.matches(&glyph_file_name(index)).count(), 2);
+        }
     }
 }

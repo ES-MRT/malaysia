@@ -488,8 +488,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `gtk4-css` (checked in the box with gnome-calculator: on the left, trailing,
   backdrop, dark, hover and pressed, moving live). Sway offers no minimize and
   the calculator is not resizable, so its minimize and zoom showed only
-  disabled; their glyphs were checked rendered outside GTK. Apps on stock
-  libadwaita, GTK 3 and Firefox, which `main` also themed, get no lights.
+  disabled; their glyphs were checked rendered outside GTK. GTK 3 apps and
+  Firefox get the same lights (checked inside Malaysia in the box with
+  gtk3-demo, gtk3-icon-browser and Firefox 160: hover, pressed, backdrop, dark,
+  the accent style and `button_layout`). GTK 3 follows every change live, but
+  shows a glyph only on the button under the pointer, since its containers
+  have no hover state. Firefox reads its stylesheet only at start: the scheme
+  and `button_layout` change live, the style and colors of the lights at its
+  next start. Neither scales a pressed light or fades the glyphs in as the
+  compositor does. Apps on stock libadwaita and plain GTK 4 apps get no lights.
 - Settings › Appearance has no picture above the Liquid Glass slider, which
   would need the compositor's glass over an image inside the window. Sidebar
   icon size scales the rows by AppKit's 11, 13 and 15 pt text, not measured
