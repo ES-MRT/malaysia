@@ -89,11 +89,26 @@ struct Under {
     surface: WlSurface,
     subsurface: WlSubsurface,
     viewport: WpViewport,
-    glass: LimitlessGlassEffectV1,
+    effect: UnderEffect,
     shm: WlShm,
     queue: QueueHandle<Runtime>,
     clear: WlBuffer,
     shown: Rc<RefCell<Option<WlBuffer>>>,
+}
+
+#[derive(Clone)]
+enum UnderEffect {
+    Glass(LimitlessGlassEffectV1),
+    Window(LimitlessVisualEffectV1),
+}
+
+impl UnderEffect {
+    fn set_shape(&self, radius: u32, rects: Vec<u8>) {
+        match self {
+            UnderEffect::Glass(glass) => glass.set_shape(radius, rects),
+            UnderEffect::Window(window) => window.set_shape(radius, rects),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -235,19 +250,20 @@ impl StripHandle {
         under.surface.attach(Some(&under.clear), 0, 0);
         under.viewport.set_destination(reach(0), reach(1));
         let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
-        under.glass.set_shape(radius, edges.collect());
+        under.effect.set_shape(radius, edges.collect());
         self.show_under(under, None);
     }
 
     pub fn image_under(&self, at: [i32; 4], pixels: &[u8], size: (u32, u32)) {
         if let Some(under) = &self.under {
-            self.image_on(under, at, pixels, size);
+            self.image_on(under, at, pixels, size, (0, Vec::new()));
         }
     }
 
-    pub fn paper(&self, at: [i32; 4], pixels: &[u8], size: (u32, u32)) {
+    pub fn paper(&self, at: [i32; 4], pixels: &[u8], size: (u32, u32), radius: u32) {
         if let Some(paper) = &self.paper {
-            self.image_on(paper, at, pixels, size);
+            let edges = [0, 0, at[2], at[3]].into_iter().flat_map(i32::to_ne_bytes);
+            self.image_on(paper, at, pixels, size, (radius, edges.collect()));
         }
     }
 
@@ -264,6 +280,7 @@ impl StripHandle {
         [x, y, width, height]: [i32; 4],
         pixels: &[u8],
         size: (u32, u32),
+        (radius, edges): (u32, Vec<u8>),
     ) {
         let Some(buffer) = shm_buffer(&under.shm, &under.queue, pixels, size) else {
             return;
@@ -271,7 +288,7 @@ impl StripHandle {
         under.subsurface.set_position(x, y);
         under.surface.attach(Some(&buffer), 0, 0);
         under.viewport.set_destination(width.max(1), height.max(1));
-        under.glass.set_shape(0, Vec::new());
+        under.effect.set_shape(radius, edges);
         self.show_under(under, Some(buffer));
     }
 
@@ -475,8 +492,16 @@ impl Opener {
         let (glass, under, paper, back) = match glass.flatten() {
             Some((glass, effects)) => {
                 let back = open_back(globals, &self.compositor, &effects, &surface, qh);
-                let paper = open_under(globals, &self.compositor, &effects, &surface, qh);
-                let under = open_under(globals, &self.compositor, &effects, &surface, qh);
+                let paper = open_under(globals, &self.compositor, &surface, qh, |paper| {
+                    let window = effects.create_visual_effect(paper, qh, ());
+                    window.set_material(Material::WindowBackground);
+                    UnderEffect::Window(window)
+                });
+                let under = open_under(globals, &self.compositor, &surface, qh, |under| {
+                    let glass = effects.create_glass_effect(under, qh, ());
+                    glass.set_style(Style::Regular);
+                    UnderEffect::Glass(glass)
+                });
                 (Some(glass), under, paper, back)
             }
             None => (None, None, None, None),
@@ -554,9 +579,9 @@ fn open_back(
 fn open_under(
     globals: &GlobalList,
     compositor: &WlCompositor,
-    effects: &LimitlessEffectsV1,
     parent: &WlSurface,
     qh: &QueueHandle<Runtime>,
+    effect: impl FnOnce(&WlSurface) -> UnderEffect,
 ) -> Option<Under> {
     let subcompositor: WlSubcompositor = globals.bind(qh, 1..=1, Shell).ok()?;
     let viewporter: WpViewporter = globals.bind(qh, 1..=1, Shell).ok()?;
@@ -569,14 +594,13 @@ fn open_under(
     surface.set_input_region(Some(&empty));
     empty.destroy();
     let viewport = viewporter.get_viewport(&surface, qh, Shell);
-    let glass = effects.create_glass_effect(&surface, qh, ());
-    glass.set_style(Style::Regular);
+    let effect = effect(&surface);
     let clear = shm_buffer(&shm, qh, &[0; 4], (1, 1))?;
     Some(Under {
         surface,
         subsurface,
         viewport,
-        glass,
+        effect,
         shm,
         queue: qh.clone(),
         clear,

@@ -554,8 +554,6 @@ GREETINGS_HELLO_ZOOM_MS u64 shell.greetings.hello-zoom-ms
 GREETINGS_WELCOME_X_HEIGHT f32 shell.greetings.welcome-x-height
 GREETINGS_WELCOME_LINE_WIDTH f32 shell.greetings.welcome-line-width
 GREETINGS_WELCOME_LINE_GAP f32 shell.greetings.welcome-line-gap
-GREETINGS_SHADOW_BLUR f32 shell.greetings.shadow-blur
-GREETINGS_SHADOW Rgba shell.greetings.shadow
 SHELL_BG_LIGHT Rgba shell.background.light
 SHELL_BG_DARK Rgba shell.background.dark
 ";

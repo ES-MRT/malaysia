@@ -1475,6 +1475,54 @@ impl Effects {
         })
     }
 
+    fn window_frame(
+        &self,
+        states: &SurfaceData,
+        bounds: Rectangle<i32, Physical>,
+        opacity: f32,
+        scale: f64,
+    ) -> Option<(Lines, Shadow)> {
+        let effect = effects::committed(states);
+        if effect.kind != Some(effects::Kind::Material(Wire::WindowBackground)) {
+            return None;
+        }
+        let shape = self.shape(bounds, effect.radius as f32 * scale as f32);
+        let width = pixels(f64::from(ctdesign::FRAME_LINE_WIDTH), scale);
+        let window_shadow = self.shadow_scheme.inactive;
+        let drawn = drawn(
+            &states.data_map,
+            Look {
+                size: bounds.size,
+                radius: shape.radius,
+                main: true,
+                shadow: window_shadow,
+                expansion: 1.0,
+                style: self.style,
+                arrow: Arrow::default(),
+            },
+        );
+        let mut lines = Lines::new(
+            drawn.lines.clone(),
+            drawn.commit,
+            shape,
+            width,
+            Lining::plain(self.lines_scheme.outer, self.lines_scheme.inner),
+            self.lines.clone(),
+        );
+        lines.opacity = opacity;
+        let mut shadow = Shadow::new(
+            drawn.shadow.clone(),
+            drawn.commit,
+            shape,
+            width,
+            shadow::scaled(window_shadow, scale),
+            ctdesign::WINDOW_SHADOW_SPREAD * scale as f32,
+            self.shadow.clone(),
+        );
+        shadow.opacity *= opacity;
+        Some((lines, shadow))
+    }
+
     fn push_tree(
         &self,
         renderer: &mut GlesRenderer,
@@ -1505,6 +1553,13 @@ impl Effects {
                     return;
                 };
                 let geometry = element.geometry(scale.into());
+                let (lines, shadow) = cut
+                    .window
+                    .is_none()
+                    .then(|| self.window_frame(states, geometry, cut.opacity, scale))
+                    .flatten()
+                    .unzip();
+                frame.extend(lines.map(Element::Lines));
                 frame.push(match (cut.window, cut.grown_from) {
                     (Some(shape), _) => Element::Clipped(Clipped {
                         surface: element,
@@ -1521,6 +1576,7 @@ impl Effects {
                     (None, None) => Element::Surface(element),
                 });
                 self.push_regions(renderer, states, geometry, cut, scale, frame);
+                frame.extend(shadow.map(Element::Shadow));
             },
             |_, _, _| true,
         );
@@ -1607,7 +1663,8 @@ impl Effects {
         let effect = effects::committed(states);
         let scroll_edge = effects::committed_scroll_edge(states);
         let strip_edge = scroll_edge.edge.filter(|_| scroll_edge.depth > 0);
-        if effect.kind.is_none() && strip_edge.is_none() {
+        let window = effect.kind == Some(effects::Kind::Material(Wire::WindowBackground));
+        if window || effect.kind.is_none() && strip_edge.is_none() {
             return;
         }
         let opacity = cut.opacity * effect.opacity.unwrap_or(1.0);
