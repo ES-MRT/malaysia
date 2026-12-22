@@ -873,12 +873,11 @@ for GTK 4 through a `settings.ini` of its own in `XDG_CONFIG_DIRS`. It starts
 the compositor on DRM with `WAYLAND_DISPLAY` and `DISPLAY` unset, hands the
 compositor's values to D-Bus activation and the systemd user manager, and
 starts `malaysia-session.target`, which brings up `graphical-session.target`
-and one `malaysia-shell@<component>.service` for the menu bar, Greetings and
-the authentication agent; `malaysia-desktop.path` starts
+`malaysia-wallpaper.service` and one `malaysia-shell@<component>.service` for
+the menu bar, Greetings and the authentication agent; `malaysia-desktop.path` starts
 `malaysia-desktop.target`, with the Dock, Haibara and the notifications, once
-`greetings-done` exists. It also starts `malaysia-wallpaper.service`,
-handing it `MALAYSIA_WALLPAPER` when set; a wallpaper that fails to start
-does not end the login. systemd restarts a component that crashes. When the
+`greetings-done` exists. The wallpaper gets `MALAYSIA_WALLPAPER` when set; one
+that fails to start does not end the login. systemd restarts a component that crashes. When the
 compositor ends, the script stops the target and puts back the user manager's
 values. The log is `$XDG_RUNTIME_DIR/malaysia/session.log`, and the previous
 session's `session.log.old`.

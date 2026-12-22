@@ -37,5 +37,4 @@ display=$(sed -n '/X11 display ready/s/.*\(:[0-9][0-9]*\).*/\1/p' "$log")
 [ -z "$display" ] || export DISPLAY="$display"
 dbus-update-activation-environment --systemd $activation
 systemctl --user start malaysia-session.target
-systemctl --user start malaysia-wallpaper.service || true
 wait "$compositor"
