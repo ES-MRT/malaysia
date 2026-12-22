@@ -607,7 +607,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;
   Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
-  laid out as a form, not yet as macOS's own screens. Location Services only keeps `privacy.location-services`:
+  laid out as a form, not yet as macOS's own screens. The Assistant step
+  only turns on `agent-control`; which apps the AI apps may use is chosen in
+  Settings › Assistant. Location Services only keeps `privacy.location-services`:
   GeoClue2 has no switch of its own, the desktop's agent (`AddAgent`, named in
   `geoclue.conf`'s agent list) grants or denies each app, and Malaysia is not
   that agent yet; NixOS starts GeoClue only with `services.geoclue2.enable`.

@@ -150,6 +150,7 @@ enum Step {
     Look,
     Location,
     TimeZone,
+    Assistant,
     Glass,
     Welcome,
 }
@@ -406,6 +407,7 @@ struct Choices {
     zone: State<Vec<usize>>,
     automatic_zone: State<bool>,
     glass: State<f32>,
+    agent_control: State<bool>,
 }
 
 fn use_choices(simulate: bool) -> Choices {
@@ -440,6 +442,7 @@ fn use_choices(simulate: bool) -> Choices {
         zone: use_state(Vec::new),
         automatic_zone: use_state(|| false),
         glass: use_state(|| appearance.glass_tint),
+        agent_control: use_state(|| Privacy::load().agent_control),
     }
 }
 
@@ -493,6 +496,7 @@ impl Choices {
             }
             Step::Terms => store("greetings", "license_accepted", true),
             Step::Location => store("privacy", "location-services", *self.location.peek()),
+            Step::Assistant => store("privacy", "agent-control", *self.agent_control.peek()),
             Step::Glass => store(
                 "appearance",
                 "NSGlassTintAmount",
@@ -545,6 +549,7 @@ impl App for Greetings {
             Step::Look,
             Step::Location,
             Step::TimeZone,
+            Step::Assistant,
             Step::Glass,
             Step::Welcome,
         ]
@@ -917,6 +922,11 @@ fn card(
                 Some(tr!("greetings-location-detail")),
             ),
             Step::TimeZone => (None, tr!("greetings-time-zone"), None),
+            Step::Assistant => (
+                Some(Symbol::Robot),
+                tr!("greetings-assistant"),
+                Some(tr!("greetings-assistant-detail")),
+            ),
             Step::Glass => (
                 None,
                 tr!("greetings-glass"),
@@ -984,6 +994,20 @@ fn card(
             amount: choices.glass,
         }
         .into_element(),
+        Step::Assistant => VStack::new()
+            .cross_align(Alignment::Start)
+            .spacing(ctdesign::SPACE_3)
+            .child(Checkbox::new(
+                tr!("greetings-assistant-enable"),
+                choices.agent_control,
+            ))
+            .child(
+                Text::new(tr!("greetings-assistant-note"))
+                    .font(ctdesign::FOOTNOTE)
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                    .width(Size::fill()),
+            )
+            .into_element(),
         Step::Location => VStack::new()
             .cross_align(Alignment::Start)
             .spacing(ctdesign::SPACE_2)
@@ -1000,6 +1024,18 @@ fn card(
         Step::Welcome | Step::Hello => rect().into_element(),
     };
     let leading = match step {
+        Step::Assistant => Some(
+            on_glass(
+                FOOTER[0],
+                capsule(tr!("greetings-set-up-later"))
+                    .width(Size::auto())
+                    .on_press(move |_| {
+                        let mut steps = steps;
+                        steps.set(Step::Glass)
+                    }),
+            )
+            .into_element(),
+        ),
         Step::Glass => Some(
             on_glass(
                 FOOTER[0],

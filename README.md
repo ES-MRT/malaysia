@@ -489,10 +489,14 @@ display above the menu bar and the Dock:
 8. Select Your Time Zone: systemd-timedated's zones in a list and an
    automatic switch; a new zone is set through `SetTimezone`, which asks
    polkit for an administrator.
-9. Liquid Glass: a slider from clear to tinted over a live preview, kept as
+9. Assistant, where macOS has Siri: one checkbox, Allow AI Apps to Control
+   Malaysia, kept as `agent-control` in `privacy.domain` as Settings ›
+   Assistant keeps it; each app is allowed there. Set Up Later writes
+   nothing.
+10. Liquid Glass: a slider from clear to tinted over a live preview, kept as
    `NSGlassTintAmount` in `appearance.domain` as Settings keeps it;
    Accessibility goes back to step 3.
-10. Welcome, written over the wallpaper; Get Started closes it.
+11. Welcome, written over the wallpaper; Get Started closes it.
 
 From step 3 on, as on macOS, the step is a left-aligned column on a white
 card over the blurred wallpaper, a round back button sits at its top left
