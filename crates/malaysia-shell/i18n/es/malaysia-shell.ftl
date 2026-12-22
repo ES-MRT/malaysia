@@ -386,7 +386,7 @@ greetings-hearing-detail = Malaysia todavía no tiene ajustes de audición.
 greetings-cognition = Cognición
 greetings-cognition-detail = Reduce el movimiento de la interfaz.
 greetings-reduce-transparency = Reducir transparencia
-greetings-accessibility-detail = Las funciones de accesibilidad adaptan Malaysia a tus necesidades individuales. Puedes activarlas ahora para ayudarte a terminar la configuración o personalizarlas más tarde desde Ajustes del Sistema. Consulta las funciones disponibles en cada una de las siguientes categorías.
+greetings-accessibility-detail = Las funciones de accesibilidad adaptan Malaysia a tus necesidades individuales. Puedes activarlas ahora para ayudarte a terminar la configuración o puedes personalizarlas más tarde desde Configuración del Sistema. Consulta las funciones disponibles en cada una de las siguientes categorías.
 greetings-text-size = Tamaño del texto
 greetings-text-default = Por omisión
 greetings-text-largest = Máximo
@@ -405,7 +405,7 @@ greetings-look = Personaliza el aspecto
 greetings-look-detail =
     Selecciona un aspecto para el Dock, los menús, los botones y las ventanas.
 
-    Puedes cambiarlo más tarde en Ajustes del Sistema.
+    Puedes cambiarlo más tarde en Configuración del Sistema.
 greetings-light = Claro
 greetings-dark = Oscuro
 greetings-auto = Automático
