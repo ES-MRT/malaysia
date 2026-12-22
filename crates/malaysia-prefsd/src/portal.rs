@@ -176,7 +176,10 @@ pub fn settings() -> Settings {
     let desktops = OtherDesktops::load();
     let theme = match (desktops.own_themes, desktops.gtk3_theme.is_empty()) {
         (true, false) => desktops.gtk3_theme,
-        (true, true) => "Adwaita".to_string(),
+        (true, true) => match resolved.scheme.is_dark() {
+            true => "Adwaita-dark".to_string(),
+            false => "Adwaita".to_string(),
+        },
         (false, _) => gtk3::theme(&resolved).to_string(),
     };
     let icons = match desktops.icon_pack.is_empty() {

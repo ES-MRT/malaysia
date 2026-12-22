@@ -450,4 +450,5 @@ qt-advanced = Opciones avanzadas de Qt
 open-qt6ct = Abrir qt6ct
 back-to-malaysia = Volver a los temas de Malaysia
 firefox = Firefox
-firefox-traffic-lights = Semáforos de macOS en Firefox
+firefox-traffic-lights = Mostrar semáforos en Firefox
+firefox-traffic-lights-detail = Añade una hoja de estilo a tus perfiles de Firefox. Firefox muestra el cambio al reiniciarse.

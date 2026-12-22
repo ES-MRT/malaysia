@@ -1031,7 +1031,7 @@ default. Every key is read live unless the table says otherwise.
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
 | `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
-| | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones | `false` |
+| | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones, and GTK 3 apps lose the traffic lights, which only Malaysia-Live-A/B draw | `false` |
 | | `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
 | | `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a qt6ct color scheme file and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
 
@@ -1307,7 +1307,7 @@ compositor writes the number of the Desktop shown to
   portal's `icon-theme` is `other-desktops`' `icon-pack`, or `Adwaita`, so
   GTK apps keep Adwaita's icons while the shell and Malaysia's apps read
   `Malaysia` from `gtk-4.0/settings.ini`. With `own-themes` the portal's
-  `gtk-theme` is `gtk3-theme` (or `Adwaita`) and `gtk4-css` carries no tint.
+  `gtk-theme` is `gtk3-theme` (or `Adwaita`, `Adwaita-dark` when dark) and `gtk4-css` carries no tint.
   For Qt and KDE apps `malaysia-prefsd` writes `malaysia-colors.conf`, a
   qt5ct and qt6ct color scheme of the resolved appearance (scheme, accent,
   window tint and the wallpaper's dominant color), next to `qt5ct.conf` and

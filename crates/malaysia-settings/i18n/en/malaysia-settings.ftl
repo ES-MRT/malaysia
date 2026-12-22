@@ -450,4 +450,5 @@ qt-advanced = Advanced Qt Options
 open-qt6ct = Open qt6ct
 back-to-malaysia = Go Back to Malaysia’s Themes
 firefox = Firefox
-firefox-traffic-lights = macOS Traffic Lights in Firefox
+firefox-traffic-lights = Show traffic lights in Firefox
+firefox-traffic-lights-detail = Adds a stylesheet to your Firefox profiles. Firefox shows the change when it restarts.

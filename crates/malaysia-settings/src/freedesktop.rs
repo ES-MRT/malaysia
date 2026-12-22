@@ -128,8 +128,10 @@ pub fn page() -> Pane {
         .section(gtk)
         .section(qt)
         .section(
-            Section::titled(tr!("firefox"))
-                .row(Row::toggle(tr!("firefox-traffic-lights"), firefox)),
+            Section::titled(tr!("firefox")).row(
+                Row::toggle(tr!("firefox-traffic-lights"), firefox)
+                    .detail(tr!("firefox-traffic-lights-detail")),
+            ),
         );
     if own {
         form = form.section(
