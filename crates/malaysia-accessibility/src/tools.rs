@@ -1,6 +1,6 @@
 use std::sync::mpsc::channel;
 
-use malaysia_tools::{Effect, Tool, number, text};
+use malaysia_tools::{COMPOSITOR, Effect, INTERFACE, Tool, number, text};
 use serde_json::{Value, json};
 
 use crate::atspi::{Atspi, DEFUNCT, Element, Reference, Window};
@@ -28,7 +28,6 @@ macro_rules! point_fields {
 }
 
 const PRESSING: [&str; 5] = ["press", "click", "activate", "toggle", "select"];
-const COMPOSITOR_TOOLS: &str = "org.malaysia.Compositor.Tools";
 const DEFAULT_NODES: u64 = 300;
 const FOUND_AT_MOST: usize = 30;
 
@@ -420,9 +419,9 @@ fn compositor_tool(
         |error: zbus::Error| format!("the compositor's window tools are not available ({error})");
     let reply: String = bus
         .call_method(
-            Some(COMPOSITOR_TOOLS),
+            Some(COMPOSITOR),
             malaysia_tools::PATH,
-            Some("org.malaysia.Tools1"),
+            Some(INTERFACE),
             "CallTool",
             &(tool, arguments.to_string()),
         )
