@@ -66,6 +66,11 @@ fn trusted_binary(layer: Layer) -> &'static str {
     }
 }
 
+const GREETINGS_FADE: Duration = Duration::from_millis(malaysia_design::GREETINGS_FADE_MS);
+const GREETINGS_DESKTOP_WAIT: Duration =
+    Duration::from_millis(malaysia_design::GREETINGS_DESKTOP_WAIT_MS);
+const GREETINGS_POLL: Duration = Duration::from_millis(malaysia_design::GREETINGS_POLL_MS);
+
 const OMEGA: f64 = ctdesign::FULLSCREEN_BAR.omega as f64;
 const DAMPING: f64 = ctdesign::FULLSCREEN_BAR.damping as f64;
 
@@ -624,6 +629,59 @@ impl State {
     }
 }
 
+impl State {
+    fn hold_greetings(&mut self) {
+        let Some(pid) = self.greetings_pid.take() else {
+            return;
+        };
+        self.greetings_held = true;
+        self.start_theme_fade(GREETINGS_FADE);
+        if let Some(fade) = &mut self.theme_fade {
+            fade.hold();
+        }
+        let poll = Timer::from_duration(GREETINGS_POLL);
+        if let Err(error) = self.loop_handle.insert_source(poll, move |_, _, state| {
+            if !state.greetings_held {
+                return TimeoutAction::Drop;
+            }
+            if unsafe { libc::kill(pid, 0) } == 0 {
+                return TimeoutAction::ToDuration(GREETINGS_POLL);
+            }
+            state.greetings_ended();
+            TimeoutAction::Drop
+        }) {
+            tracing::warn!(%error, "greetings process watch failed");
+            self.greetings_ended();
+        }
+    }
+
+    fn greetings_ended(&mut self) {
+        if layer_map_for_output(&self.output).layers().any(is_dock) {
+            return self.release_greetings(None);
+        }
+        let wait = Timer::from_duration(GREETINGS_DESKTOP_WAIT);
+        if let Err(error) = self.loop_handle.insert_source(wait, |_, _, state| {
+            state.release_greetings(None);
+            TimeoutAction::Drop
+        }) {
+            tracing::warn!(%error, "greetings desktop wait failed");
+            self.release_greetings(None);
+        }
+    }
+
+    fn release_greetings(&mut self, awaited: Option<WlSurface>) {
+        if !self.greetings_held {
+            return;
+        }
+        self.greetings_held = false;
+        self.needs_redraw = true;
+        let now = self.start_time.elapsed();
+        if let Some(fade) = &mut self.theme_fade {
+            fade.release(now, awaited);
+        }
+    }
+}
+
 impl WlrLayerShellHandler for State {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
         &mut self.layer_shell_state
@@ -644,6 +702,13 @@ impl WlrLayerShellHandler for State {
             surface.send_close();
             return;
         }
+        if namespace == "greetings" {
+            self.greetings_pid = surface
+                .wl_surface()
+                .client()
+                .and_then(|client| client.get_credentials(&self.display_handle).ok())
+                .map(|credentials| credentials.pid);
+        }
         let surface = LayerSurface::new(surface, namespace);
         if layer != Layer::Background {
             surface.user_data().insert_if_missing(|| Shell(binary));
@@ -662,6 +727,9 @@ impl WlrLayerShellHandler for State {
             Ok(()) => {}
             Err(error) => tracing::warn!(%error, "layer map failed"),
         }
+        if is_dock(&surface) || surface.namespace() == "greetings" {
+            self.release_greetings(Some(surface.wl_surface().clone()));
+        }
     }
 
     fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
@@ -670,6 +738,12 @@ impl WlrLayerShellHandler for State {
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
         self.needs_redraw = true;
+        if self
+            .shell_layer(surface.wl_surface())
+            .is_some_and(|layer| layer.namespace() == "greetings")
+        {
+            self.hold_greetings();
+        }
         let layer = self.layer_output(surface.wl_surface()).and_then(|output| {
             let mut layers = layer_map_for_output(&output);
             let layer = layers

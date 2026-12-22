@@ -465,8 +465,16 @@ next try starts a new helper. Cancel, Escape or polkit's
 first screens of macOS's Setup Assistant. `malaysia-session.target` starts it
 at every login; it shows only while
 `$XDG_STATE_HOME/malaysia/greetings-done` (`~/.local/state/…`) is missing and
-writes that empty file when the user presses Get Started. It covers one
-display above the menu bar and the Dock:
+writes that empty file when the user presses Get Started. Until then the
+session runs only Greetings, the menu bar, the wallpaper and the
+authentication agent; the Dock, Haibara and the notifications start when the
+file appears. While Greetings restarts itself in the chosen language, the
+compositor keeps showing only the wallpaper and the menu bar until it is back,
+so the desktop never shows in between. When Greetings ends, the compositor
+keeps that view until the Dock is on screen, at most
+`duration.greetings-desktop-wait-max`, and then fades into the desktop over
+`duration.greetings-fade` (330 ms, as macOS 27 does it). It covers one
+display above the menu bar:
 
 1. Hello, handwritten in glass in several languages over the wallpaper, one
    joined stroke per word, as macOS writes it;
@@ -677,8 +685,8 @@ the workspace. The package does not run the tests; the [check](#check) does.
 3. To quit, close the window or press Ctrl+C.
 
 `dev.sh` builds and starts, on a session bus of its own, the compositor, the
-menu bar, the Dock, Haibara, the notifications, [Greetings](#greetings) until
-it is done, `foot` and, when given a
+menu bar, [Greetings](#greetings) until it is done and then the Dock, Haibara
+and the notifications, `foot` and, when given a
 picture, the wallpaper, with the built binaries on `PATH`. It serves
 `haibarad` and `malaysia-prefsd` by D-Bus activation, the desktop entries and the Malaysia icons,
 and Fushi when its D-Bus service file is installed. The log is
@@ -852,8 +860,10 @@ for GTK 4 through a `settings.ini` of its own in `XDG_CONFIG_DIRS`. It starts
 the compositor on DRM with `WAYLAND_DISPLAY` and `DISPLAY` unset, hands the
 compositor's values to D-Bus activation and the systemd user manager, and
 starts `malaysia-session.target`, which brings up `graphical-session.target`
-and one `malaysia-shell@<component>.service` for the menu bar, the Dock,
-Haibara and the notifications. It also starts `malaysia-wallpaper.service`,
+and one `malaysia-shell@<component>.service` for the menu bar, Greetings and
+the authentication agent; `malaysia-desktop.path` starts
+`malaysia-desktop.target`, with the Dock, Haibara and the notifications, once
+`greetings-done` exists. It also starts `malaysia-wallpaper.service`,
 handing it `MALAYSIA_WALLPAPER` when set; a wallpaper that fails to start
 does not end the login. systemd restarts a component that crashes. When the
 compositor ends, the script stops the target and puts back the user manager's
@@ -901,7 +911,8 @@ that the compositor picks scale 5/3.
 
 The session check boots NixOS with the module and GDM, which logs a user in
 to Malaysia. It checks that `malaysia-session` starts the compositor and the
-shell with `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that
+shell with `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that the Dock, Haibara
+and the notifications wait for Greetings' mark and start once it exists, that
 `graphical-session.target` is active with the compositor's
 `WAYLAND_DISPLAY`, that an X11 client connects to `DISPLAY`, that the input,
 selection and security context globals are served on DRM, that a second

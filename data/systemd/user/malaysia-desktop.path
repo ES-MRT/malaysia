@@ -1,0 +1,7 @@
+[Unit]
+Description=Malaysia desktop, once Greetings is done
+PartOf=malaysia-session.target
+
+[Path]
+PathExists=%S/malaysia/greetings-done
+Unit=malaysia-desktop.target

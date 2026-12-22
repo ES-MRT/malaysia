@@ -38,10 +38,12 @@ done
 dbus-update-activation-environment WAYLAND_DISPLAY="$socket" XDG_DATA_DIRS XDG_CONFIG_DIRS PATH="$bin:$PATH"
 PATH=$bin:$PATH WAYLAND_DISPLAY=$socket sh -c '
     [ -z "$2" ] || "$1/malaysia-wallpaper" "$2" &
-    "$1/malaysia-shell" dock &
-    "$1/malaysia-shell" haibara &
-    "$1/malaysia-shell" notifications &
-    "$1/malaysia-shell" greetings &
+    {
+        "$1/malaysia-shell" greetings
+        "$1/malaysia-shell" dock &
+        "$1/malaysia-shell" haibara &
+        "$1/malaysia-shell" notifications &
+    } &
     foot &
     exec "$1/malaysia-shell" menubar
 ' sh "$bin" "$picture" &

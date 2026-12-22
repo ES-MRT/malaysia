@@ -30,6 +30,9 @@ const CONSTANTS: &str = r"
 THEME_FADE_WAIT_MS u64 duration.wait-max
 LOCK_FADE_MS u64 duration.lock-fade
 LOCK_SETTLE_MS u64 duration.lock-settle
+GREETINGS_FADE_MS u64 duration.greetings-fade
+GREETINGS_DESKTOP_WAIT_MS u64 duration.greetings-desktop-wait-max
+GREETINGS_POLL_MS u64 duration.greetings-poll
 DESKTOP_SWITCH_OMEGA f32 spring.desktop-switch-omega
 DESKTOP_SWITCH_DAMPING f32 spring.desktop-switch-damping
 DESKTOP_GAP f32 spring.desktop-gap

@@ -611,7 +611,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;
   Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
-  laid out as a form, not yet as macOS's own screens. The Assistant step
+  laid out as a form, not yet as macOS's own screens. While Greetings
+  restarts in a new language its card and blur are gone for about half a
+  second: their buffers die with the old process, so the compositor holds
+  only the wallpaper and the menu bar and fades the new card in. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
   Settings › Assistant. Location Services only keeps `privacy.location-services`:
   GeoClue2 has no switch of its own, the desktop's agent (`AddAgent`, named in
@@ -1095,8 +1098,10 @@ scale, on a rotated output, or in the NixOS machine check.
   Spanish and English and with a larger text size. Every screen was set next
   to its macOS 27 capture at 1920×1200: card, titles, columns, buttons and the
   Terms, Liquid Glass and Welcome layouts match to a few points. Joining a Wi‑Fi network
-  and the start from `malaysia-session.target` are not checked: the box has no
-  NetworkManager and no systemd session. The time zone list and `SetTimezone`
+  and the start from `malaysia-session.target`, with the Dock, Haibara and
+  the notifications held back by `malaysia-desktop.path` until
+  `greetings-done` exists, are not checked: the box has no NetworkManager and
+  no systemd session. The time zone list and `SetTimezone`
   are not seen either: the box has no systemd-timedated, so the step shows
   that the time zone cannot be changed.
 - Menu bar (steps 61, 62, 65, 66, 70): keyboard in an open menu, hover between

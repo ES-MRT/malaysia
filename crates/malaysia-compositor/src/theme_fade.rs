@@ -14,29 +14,45 @@ use crate::state::{Element, State};
 use crate::windows::closing::snapshot;
 
 const WAIT_MAX: Duration = Duration::from_millis(malaysia_design::THEME_FADE_WAIT_MS);
-const DURATION: Duration = Duration::from_millis(ctdesign::DURATION_SLOW_MS);
+pub const DURATION: Duration = Duration::from_millis(ctdesign::DURATION_SLOW_MS);
 
 pub struct ThemeFade {
+    duration: Duration,
     pictures: Vec<(Output, TextureBuffer<GlesTexture>, Size<i32, Logical>)>,
     undrawn: Vec<WlSurface>,
     held_since: Duration,
     fading_since: Option<Duration>,
+    held: bool,
 }
 
 impl ThemeFade {
     fn opacity(&self, now: Duration) -> f32 {
         self.fading_since.map_or(1.0, |since| {
-            let faded = now.saturating_sub(since).as_secs_f32() / DURATION.as_secs_f32();
+            let faded = now.saturating_sub(since).as_secs_f32() / self.duration.as_secs_f32();
             1.0 - ctdesign::ease_in_out(faded.min(1.0))
         })
     }
 
     fn advance(&mut self, now: Duration) -> bool {
+        if self.held {
+            return true;
+        }
         let waited = now.saturating_sub(self.held_since) >= WAIT_MAX;
         if self.fading_since.is_none() && (self.undrawn.is_empty() || waited) {
             self.fading_since = Some(now);
         }
         self.opacity(now) > 0.0
+    }
+
+    pub fn hold(&mut self) {
+        self.held = true;
+    }
+
+    pub fn release(&mut self, now: Duration, awaited: Option<WlSurface>) {
+        self.held = false;
+        self.held_since = now;
+        self.undrawn.clear();
+        self.undrawn.extend(awaited);
     }
 
     pub fn drawn(&mut self, surface: &WlSurface) {
@@ -57,7 +73,7 @@ impl ThemeFade {
 }
 
 impl State {
-    pub fn start_theme_fade(&mut self) {
+    pub fn start_theme_fade(&mut self, duration: Duration) {
         if REDUCED_MOTION.load(Ordering::Relaxed) || self.lock.locked() || self.theme_fade.is_some()
         {
             return;
@@ -86,10 +102,12 @@ impl State {
             })
             .collect();
         self.theme_fade = Some(ThemeFade {
+            duration,
             pictures,
             undrawn,
             held_since: now,
             fading_since: None,
+            held: false,
         });
     }
 
@@ -128,10 +146,12 @@ mod tests {
     #[test]
     fn once_every_surface_has_drawn_the_old_picture_fades_out_over_the_slow_duration() {
         let mut fade = ThemeFade {
+            duration: DURATION,
             pictures: Vec::new(),
             undrawn: Vec::new(),
             held_since: Duration::ZERO,
             fading_since: None,
+            held: false,
         };
         assert!(fade.advance(Duration::ZERO));
         assert_eq!(fade.opacity(Duration::ZERO), 1.0);

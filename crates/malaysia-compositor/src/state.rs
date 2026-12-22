@@ -123,6 +123,7 @@ pub struct Row<'a> {
     pub lock: Option<Option<&'a WlSurface>>,
     pub cover: Option<f32>,
     pub primary: bool,
+    pub greetings_held: bool,
 }
 
 pub fn hovered<'a>(row: &Row<'a>) -> Option<&'a Window> {
@@ -211,11 +212,9 @@ pub fn elements(
             frame,
         );
     }
-    if let Some(greetings) = shell_layer(row.layers, Layer::Overlay, "greetings") {
-        let shown = [
-            shell_layer(row.layers, Layer::Top, "menubar"),
-            Some(greetings),
-        ];
+    let greetings = shell_layer(row.layers, Layer::Overlay, "greetings");
+    if greetings.is_some() || row.greetings_held {
+        let shown = [shell_layer(row.layers, Layer::Top, "menubar"), greetings];
         for surface in shown.into_iter().flatten() {
             let location = row
                 .layers
@@ -723,6 +722,8 @@ pub struct State {
     pub wallpaper_sample: Option<Sample>,
     pub wallpaper_reading: Reading,
     pub wallpaper_changed: bool,
+    pub greetings_pid: Option<i32>,
+    pub greetings_held: bool,
     pub shown_desktop: Option<u32>,
     pub windows_tinted: bool,
     pub global_menu: GlobalMenu,
@@ -923,6 +924,7 @@ impl State {
             lock: self.lock.covering(now, output),
             cover: self.lock.cover(now),
             primary,
+            greetings_held: self.greetings_held,
         };
         let (renderer, effects) = self.backend.renderer_and_effects();
         elements(renderer, effects, row, output, &mut self.frame_elements);

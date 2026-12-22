@@ -182,7 +182,7 @@ impl State {
         let look = Some((appearance.scheme, appearance.accent));
         let looked = std::mem::replace(&mut self.look, look);
         if wallpaper_replaced || looked.is_some() && looked != look {
-            self.start_theme_fade();
+            self.start_theme_fade(crate::theme_fade::DURATION);
         }
         let effects = match &mut self.backend {
             Backend::Drm(drm) => &mut drm.effects,

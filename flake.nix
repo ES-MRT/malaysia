@@ -641,8 +641,13 @@
                   machine.wait_until_succeeds(user % "is-active graphical-session.target", timeout=120)
                   machine.succeed(user % "show-environment | grep -q '^WAYLAND_DISPLAY=wayland-'")
                   machine.sleep(10)
-                  for component in ("dock", "haibara", "notifications", "menubar", "greetings"):
+                  for component in ("menubar", "greetings"):
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
+                  for component in ("dock", "haibara", "notifications"):
+                      machine.fail(f"pgrep -u alice -f 'malaysia-shell {component}'")
+                  machine.succeed("su - alice -c 'mkdir -p ~/.local/state/malaysia && touch ~/.local/state/malaysia/greetings-done'")
+                  for component in ("dock", "haibara", "notifications"):
+                      machine.wait_until_succeeds(f"pgrep -u alice -f 'malaysia-shell {component}'", timeout=60)
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.succeed("grep -qz '^NIXOS_OZONE_WL=1$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   x11_display = machine.succeed(user % "show-environment | sed -n 's/^DISPLAY=//p'").strip()

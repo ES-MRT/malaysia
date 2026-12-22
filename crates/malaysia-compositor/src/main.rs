@@ -344,6 +344,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         wallpaper_sample: None,
         wallpaper_reading: Default::default(),
         wallpaper_changed: false,
+        greetings_pid: None,
+        greetings_held: false,
         shown_desktop: None,
         windows_tinted: false,
         global_menu: GlobalMenu::default(),
