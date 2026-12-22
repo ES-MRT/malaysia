@@ -1,0 +1,5 @@
+[Tool Provider]
+DesktopId=org.malaysia.Expansion.desktop
+BusName=org.malaysia.Compositor.Tools
+ObjectPath=/org/malaysia/Tools1
+Version=1

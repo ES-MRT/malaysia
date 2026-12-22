@@ -29,7 +29,7 @@ pub struct Minimized {
     area: Rectangle<i32, Logical>,
     slot: Option<(WlSurface, Rectangle<i32, Logical>)>,
     effect: MinimizeEffect,
-    restoring: bool,
+    pub restoring: bool,
     started: Duration,
     id: Id,
     commit: CommitCounter,

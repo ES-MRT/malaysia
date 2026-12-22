@@ -17,6 +17,8 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 use crate::protocols::sibling;
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::hide::Hidden;
+use crate::windows::minimize::Minimized;
 use crate::windows::sheet::{attached, system_window};
 
 pub const VERSION: u32 = 1;
@@ -121,6 +123,29 @@ fn app_window<T>(
         .filter(|root| !attached(root))
 }
 
+pub fn listed_windows<'a>(
+    desktops: &'a [Space<Window>],
+    minimized: &'a [Minimized],
+    hidden: &'a [Hidden],
+) -> impl Iterator<Item = (usize, &'a Window, bool)> {
+    desktops
+        .iter()
+        .enumerate()
+        .flat_map(|(entry, desktop)| desktop.elements().map(move |window| (entry, window, false)))
+        .filter(|(_, window, _)| !window.geometry().size.is_empty() && !attached(window))
+        .chain(
+            minimized
+                .iter()
+                .map(|minimized| (minimized.entry, &minimized.window, true)),
+        )
+        .chain(
+            hidden
+                .iter()
+                .map(|hidden| (hidden.entry, &hidden.window, false)),
+        )
+        .filter(|(_, window, _)| window.alive() && !system_window(window))
+}
+
 impl State {
     pub fn refresh_toplevels(&mut self) {
         let active = app_window(
@@ -129,28 +154,7 @@ impl State {
             |surface| self.window_for_surface(surface).is_none_or(attached),
         )
         .and_then(|surface| self.window_for_surface(&surface).cloned());
-        let windows = || {
-            self.desktops
-                .iter()
-                .flat_map(Space::elements)
-                .filter(|window| {
-                    window.alive() && !window.geometry().size.is_empty() && !attached(window)
-                })
-                .map(|window| (window, false))
-                .chain(
-                    self.minimized
-                        .iter()
-                        .filter(|minimized| minimized.window.alive())
-                        .map(|minimized| (&minimized.window, true)),
-                )
-                .chain(
-                    self.hidden
-                        .iter()
-                        .filter(|hidden| hidden.window.alive())
-                        .map(|hidden| (&hidden.window, false)),
-                )
-                .filter(|(window, _)| !system_window(window))
-        };
+        let windows = || listed_windows(&self.desktops, &self.minimized, &self.hidden);
         let hidden = |listed: &Listed| {
             listed.window.alive()
                 && self
@@ -160,13 +164,14 @@ impl State {
         };
         for follower in &mut self.toplevel_followers {
             follower.listed.retain(|listed| {
-                let open = hidden(listed) || windows().any(|(window, _)| *window == listed.window);
+                let open =
+                    hidden(listed) || windows().any(|(_, window, _)| *window == listed.window);
                 if !open {
                     listed.handle.closed();
                 }
                 open
             });
-            for (window, minimized) in windows() {
+            for (_, window, minimized) in windows() {
                 follower.list(
                     &self.display_handle,
                     window,

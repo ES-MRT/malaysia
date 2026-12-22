@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-21.
+Last update: 2026-12-22.
 
 ## Status
 
@@ -826,8 +826,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
 - Agents: `malaysia-mcp` serves only Haibara's Actions, with no «Ask Every
-  Time» and no activity log, and no agent can read windows, the screen or the
-  accessibility tree. Settings › Assistant has no built-in assistant yet; it
+  Time» and no activity log, and no agent can read the accessibility tree.
+  The compositor's [tools](README.md#tools-for-agents) were tried nested
+  with `busctl`, all but `move_window` to another desktop Space, which needs
+  a second desktop that no tool creates. Settings › Assistant has no built-in assistant yet; it
   checks Haibara only when the pane opens; it does not find apps installed as
   Flatpaks or Claude Desktop, whose Linux configuration path is not published;
   Gemini CLI's and Codex's connection were read from their source, not run.

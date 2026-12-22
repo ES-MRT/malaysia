@@ -14,6 +14,8 @@ mkdir -p "$share/applications" "$share/dbus-1/services"
 for service in data/dbus-1/services/*; do sed "s|@bindir@|$bin|" "$service" >"$share/dbus-1/services/${service##*/}"; done
 ln -sf "$PWD"/crates/*/*.desktop "$share/applications/"
 ln -sfn "$PWD/data/icons" "$share/icons"
+mkdir -p "$share/malaysia"
+ln -sfn "$PWD/data/tool-providers" "$share/malaysia/tool-providers"
 fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}
 [ -f "$fushi_data/org.malaysia.Fushi.desktop" ] || fushi_data=
 [ -z "$fushi_data" ] || ln -sf "$fushi_data/org.malaysia.Fushi.desktop" "$share/applications/"

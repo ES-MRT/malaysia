@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp"]
+members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +20,7 @@ calloop = { version = "0.14.5", default-features = false, features = ["signals"]
 cursetools = { path = "crates/cursetools" }
 malaysia-config = { path = "crates/malaysia-config" }
 malaysia-design = { path = "crates/malaysia-design" }
+malaysia-tools = { path = "crates/malaysia-tools" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
 ferricast-core = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false }

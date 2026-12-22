@@ -11,6 +11,7 @@ cosmic-text.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true
 malaysia-design.workspace = true
+malaysia-tools.workspace = true
 futures-channel = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
@@ -19,6 +20,7 @@ limitless.workspace = true
 malaysia-config.workspace = true
 png = "0.18"
 rust-embed = "8"
+serde_json = "1"
 smithay.workspace = true
 smithay-drm-extras.workspace = true
 tracing.workspace = true

@@ -41,6 +41,7 @@ pub enum Destination {
     Desktop,
     Clipboard,
     Portal(oneshot::Sender<Option<PathBuf>>),
+    Tool(oneshot::Sender<serde_json::Value>),
 }
 
 impl Picture {
@@ -238,6 +239,16 @@ pub fn deliver(
                     |error| tracing::warn!(%error, "the screenshot could not be saved"),
                 );
                 let _ = reply.send(saved.ok());
+            });
+        }
+        Destination::Tool(answer) => {
+            std::thread::spawn(move || {
+                let mut png = Vec::new();
+                let answered = match picture.write_png(&mut png) {
+                    Ok(()) => malaysia_tools::image(&png),
+                    Err(error) => malaysia_tools::answer(Err(error.to_string())),
+                };
+                let _ = answer.send(answered);
             });
         }
     }

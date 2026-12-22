@@ -126,7 +126,7 @@ pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
+pub(crate) fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
     map_outputs(desktop, frames);
     for window in desktop.elements() {
         window.toplevel().unwrap().with_pending_state(|state| {

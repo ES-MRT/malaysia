@@ -51,7 +51,7 @@ impl Dispatch2<LimitlessArrangeV1, State> for Granted {
 }
 
 impl State {
-    fn arrange(&mut self, layout: Layout) {
+    pub(crate) fn arrange(&mut self, layout: Layout) {
         let tile = match layout {
             Layout::Fill => Tile::Fill,
             Layout::Center => Tile::Center,

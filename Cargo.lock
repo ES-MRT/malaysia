@@ -2281,8 +2281,10 @@ dependencies = [
  "limitless",
  "malaysia-config",
  "malaysia-design",
+ "malaysia-tools",
  "png",
  "rust-embed",
+ "serde_json",
  "smithay",
  "smithay-drm-extras",
  "tracing",
@@ -2384,6 +2386,16 @@ dependencies = [
  "wayland-protocols-wlr",
  "zbus",
  "zeroize",
+]
+
+[[package]]
+name = "malaysia-tools"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "futures-channel",
+ "serde_json",
+ "zbus",
 ]
 
 [[package]]

@@ -37,6 +37,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI agent starts: its `list_actions` and `run_action` tools read and run [Haibara's Actions](#haibara) through Haibara's D-Bus `Actions` and `Perform`, only while `agent-control` is on in `privacy.domain` (off by default). |
+| `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
@@ -1074,6 +1075,37 @@ malaysia-prefsd read [domain [key]]
 malaysia-prefsd write dock autohide true
 malaysia-prefsd delete dock autohide
 ```
+
+### Tools for agents
+
+Parts of Malaysia offer tools an AI agent can call without a screenshot. Each
+is a tool provider: it owns a bus name on the session bus and serves
+`org.malaysia.Tools1` at `/org/malaysia/Tools1`, the JSON of the
+[MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
+tools:
+
+- `ListTools() → s`: a JSON array of tools, each with its name, title,
+  description, input schema and honest annotations (`readOnlyHint`,
+  `destructiveHint`, `idempotentHint`, `openWorldHint` false).
+- `CallTool(name, arguments_json) → s`: a `CallToolResult`, with the answer
+  as text and as `structuredContent`; `isError` carries refusals.
+- `ToolsChanged()`: sent only when the set of tools changes.
+
+Only unsandboxed callers are answered, as by `org.malaysia.Preferences1`.
+Each provider is announced by a keyfile in
+`share/malaysia/tool-providers/<app-id>.provider` (`[Tool Provider]` with
+`DesktopId`, `BusName`, `ObjectPath` and `Version=1`), which the Nix package
+installs.
+
+| Provider | Bus name | Tools |
+|---|---|---|
+| The compositor (`org.malaysia.Expansion.provider`) | `org.malaysia.Compositor.Tools` | `list_windows`, `focus_window`, `close_window` (asks the app, as the close button does), `minimize_window`, `zoom_window`, `fullscreen_window`, `tile_window`, `move_window` (to a display or a Space), `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` and `take_screenshot` (a PNG of a window or a display, described as the last resort). While the screen is locked it answers every call with an error. |
+
+The window and Space tools act the way their keys and menus do: a window is
+brought forward (out of the Dock, out of a hidden app, onto its Space) before
+it is zoomed, tiled or put in full screen. Window ids are the compositor's
+and last while the window is open; Space indexes follow Mission Control's
+strip and shift when Spaces come and go.
 
 ### Wallpaper and portals
 

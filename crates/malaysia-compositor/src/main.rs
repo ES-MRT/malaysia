@@ -27,6 +27,7 @@ mod shell_call;
 mod spring;
 mod state;
 mod theme_fade;
+mod tools;
 mod virtual_keyboard;
 mod virtual_pointer;
 mod wallpaper;
@@ -390,6 +391,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
     let _pick_portal = pick::serve(picks)
         .inspect_err(|error| tracing::warn!(%error, "no color picking portal"))
+        .ok();
+    let (tool_calls, called_tools) = channel::channel();
+    state
+        .loop_handle
+        .insert_source(called_tools, |event, _, state| {
+            if let channel::Event::Msg(call) = event {
+                state.serve_tool(call);
+            }
+        })?;
+    let _tools = tools::serve(tool_calls)
+        .inspect_err(|error| tracing::warn!(%error, "no tools for agents"))
         .ok();
     event_loop.run(None, &mut state, |state| {
         for desktop in &mut state.desktops {
