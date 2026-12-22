@@ -1,0 +1,8 @@
+[Unit]
+Description=Malaysia app control for agents
+PartOf=malaysia-session.target
+
+[Service]
+Type=dbus
+BusName=org.malaysia.Accessibility
+ExecStart=@bindir@/malaysia-accessibility

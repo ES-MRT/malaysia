@@ -924,7 +924,8 @@ scale, on a rotated output, or in the NixOS machine check.
   the wallpaper and the desktop. Pushing the pointer against the second
   display's bottom edge moves the Dock there and back, and unplugging it
   brings the Dock home. No second real monitor has been lit yet, at start or
-  by hotplug.
+  by hotplug, so the lock surface made for a display plugged in while
+  locked has not been seen.
 - A stored layout was checked nested only, with the unseen display to the
   left or to the right of the window's display and as the main display, and
   with a live edit; the windows stayed on their display when the main
@@ -1084,7 +1085,10 @@ scale, on a rotated output, or in the NixOS machine check.
   in a private mount namespace: it registers for the session, a wrong
   password shakes the alert and says so, a right one answers polkit, and
   Cancel, Escape and `CancelAuthentication` answer `Cancelled`. It has not
-  yet registered with the real polkit nor talked to the real helper.
+  yet registered with the real polkit nor talked to the real helper, nor
+  registered again after a polkitd restart.
+- `malaysia-accessibility`'s user unit, and Settings opened from the shell
+  in a scope of its own, have not run under a systemd session.
 - Agent input and App Control: seen nested on the laptop with `busctl` on
   gtk4-demo (GTK 4.24), KCalc (Qt 6, with the server-side title bar) and
   Settings (BarrierKit): the trees, pressing a button by its id, `set_text`,
