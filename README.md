@@ -554,7 +554,9 @@ once the form scrolls under it, or while the window is inactive, it is an even
 blurred band that ends sharp at its bottom, as macOS 27's.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
-  imports WireGuard and OpenVPN files through `nmcli`.
+  imports WireGuard and OpenVPN files through `nmcli`. Without
+  NetworkManager, Wi‑Fi keeps its header with the switch dimmed and Wi‑Fi
+  Off, and says why under it.
 - **Assistant** (a robot), laid out as macOS's Siri pane: a header, and
   a warning only when `malaysia-mcp` is missing or Haibara is not running.
   While `agent-control` is off the pane offers Turn On Assistant…, whose alert

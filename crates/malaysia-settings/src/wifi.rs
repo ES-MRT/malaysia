@@ -72,6 +72,28 @@ pub fn pane(nm: Live<Nm>) -> Pane {
         .topic(tr!("advanced"))
 }
 
+fn power_card(on: bool, available: bool) -> Section {
+    Section::new().row(
+        Row::new(tr!("wifi"))
+            .symbol(Symbol::Wifi, BLUE)
+            .detail(tr!("wifi-description"))
+            .control(
+                LiveSwitch {
+                    size: ControlSize::Small,
+                    label: tr!("wifi").into(),
+                    on,
+                    toggle: Callback::new(move |on: bool| {
+                        run(
+                            move |bus| nm::set_wifi_enabled(bus, on),
+                            report("Wi-Fi power"),
+                        )
+                    }),
+                }
+                .disabled(!available),
+            ),
+    )
+}
+
 #[derive(Clone, PartialEq)]
 struct Asked {
     network: Network,
@@ -102,7 +124,15 @@ impl Component for Networks {
         let feed = live.feed.read().clone();
         let nm = match feed {
             Feed::Loading => return rect().into_element(),
-            Feed::Missing => return unavailable(tr!("wifi-unavailable")).into_element(),
+            Feed::Missing => {
+                return embedded(Form::new())
+                    .section(
+                        power_card(false, false)
+                            .row(Row::new(tr!("wifi-off")).status(SystemColor::Red))
+                            .footer(tr!("wifi-unavailable")),
+                    )
+                    .into_element();
+            }
             Feed::Ready(nm) => nm,
         };
         let Some(device) = nm.wifi.clone() else {
@@ -227,22 +257,10 @@ impl Component for Networks {
                 .into_element()
         };
 
-        let mut card = Section::new().row(
-            Row::new(tr!("wifi"))
-                .symbol(Symbol::Wifi, BLUE)
-                .detail(tr!("wifi-description"))
-                .control(LiveSwitch {
-                    size: ControlSize::Small,
-                    label: tr!("wifi").into(),
-                    on: nm.wifi_enabled,
-                    toggle: Callback::new(move |on: bool| {
-                        run(
-                            move |bus| nm::set_wifi_enabled(bus, on),
-                            report("Wi-Fi power"),
-                        )
-                    }),
-                }),
-        );
+        let mut card = power_card(nm.wifi_enabled, true);
+        if !nm.wifi_enabled {
+            card = card.row(Row::new(tr!("wifi-off")).status(SystemColor::Red));
+        }
         if let Some(current) = nm.current.clone().filter(|_| nm.wifi_enabled) {
             let (tint, status) = match current.link {
                 Link::Connected => (SystemColor::Green, tr!("connected")),

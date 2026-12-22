@@ -793,6 +793,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with a knob are in Settings › Accessibility › Display, and their held lens
   was not looked at. The menu bar's Wi-Fi switch shows its glass knob,
   nested.
+- Desktop & Dock has no Desktop & Stage Manager or Widgets sections: Malaysia
+  shows no files on the desktop, has no Stage Manager, its only widget
+  (Calendar) has no place setting, and a click on the wallpaper revealing the
+  desktop has no setting yet. Menu Bar has no Automatically hide and show the
+  menu bar (the shell's bar never hides), Show menu bar background (the bar's
+  background is a design token, not a choice) or Show suggestions in the
+  controls gallery (Control Center's edit space has no suggestions). Wi‑Fi has
+  no Details… while it is off, and no help (?) button; Advanced… shows only
+  with NetworkManager, as it lists its known networks. The window opens at
+  865 × 625 points (`settings.window` in BarrierKit's `components.json`); the
+  macOS 27 Mac compared opened at 865 × 890, which may be a size it
+  remembered, so the default height is not measured. The sidebar lacks
+  General, Spotlight, Sound, Focus, Screen Time, Lock Screen, Privacy &
+  Security and the rest; Lock Screen, Privacy, Keyboard, Trackpad and
+  Haibara (Spotlight) already have a domain in `malaysia-config`.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and

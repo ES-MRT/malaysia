@@ -22,6 +22,7 @@ router = Router
 hardware-address = Dirección MAC
 wifi-description = Configura la red Wi‑Fi para conectar tu equipo de manera inalámbrica a Internet. Activa Wi‑Fi y luego selecciona una red para conectarte a ella.
 wifi-unavailable = Wi‑Fi no está disponible porque NetworkManager no está en ejecución.
+wifi-off = Conexión Wi‑Fi desactivada
 wifi-no-hardware = No hay hardware Wi‑Fi instalado.
 known-network = Red conocida
 known-networks = Redes conocidas

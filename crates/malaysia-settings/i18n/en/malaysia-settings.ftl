@@ -22,6 +22,7 @@ router = Router
 hardware-address = MAC address
 wifi-description = Set up Wi‑Fi to wirelessly connect your computer to the internet. Turn on Wi‑Fi, then choose a network to join.
 wifi-unavailable = Wi‑Fi is unavailable because NetworkManager is not running.
+wifi-off = Wi‑Fi Off
 wifi-no-hardware = No Wi‑Fi hardware installed.
 known-network = Known Network
 known-networks = Known Networks
