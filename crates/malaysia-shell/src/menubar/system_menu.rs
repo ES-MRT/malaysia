@@ -21,7 +21,7 @@ pub(super) const FORCE_QUIT: &str = "force-quit";
 const NOW: &str = "now:";
 
 pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
-    let name = user_name();
+    let name = super::fast_user::own().name;
     let ask = |power: Power, label: String, enabled: bool| {
         [
             MenuItem::action(power.arg(), label.clone()).with_enabled(enabled),
@@ -101,21 +101,6 @@ pub(super) fn use_allowed() -> State<Allowed> {
         });
     });
     allowed
-}
-
-fn user_name() -> String {
-    let login = super::fast_user::login();
-    std::fs::read_to_string("/etc/passwd")
-        .unwrap_or_default()
-        .lines()
-        .find_map(|line| {
-            let mut fields = line.split(':');
-            (fields.next() == Some(login.as_str()))
-                .then(|| fields.nth(3)?.split(',').next().map(str::to_owned))
-                .flatten()
-        })
-        .filter(|full_name| !full_name.is_empty())
-        .unwrap_or(login)
 }
 
 pub(super) fn choose_system(id: &str) {
