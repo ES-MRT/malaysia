@@ -9,7 +9,7 @@ use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::style::text;
 use bk::styles::{Animation, CornerStyle, ImageStyle, ShadowStyle, Shape, StateValue, TableStyle};
-use bk::styles::{ChoiceCardsStyle, SliderStyle};
+use bk::styles::{ChoiceCardsStyle, SheetStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
 use ctappearance::{ColorScheme, load_appearance, xdg};
@@ -1226,6 +1226,13 @@ fn card(
                 .child(Spacer::new())
                 .maybe_child(main),
         )
+        .maybe_child(asking.read().then(|| {
+            rect()
+                .position(Position::new_absolute().top(0.0).left(0.0))
+                .width(Size::fill())
+                .height(Size::percent(100.0))
+                .background_style(sheet_scrim())
+        }))
         .alert(asking, move || {
             let (title, detail, confirm) = match step {
                 Step::Terms => (tr!("greetings-terms-confirm"), "", tr!("greetings-agree")),
@@ -1254,6 +1261,18 @@ fn card(
                 }),
             }
         })
+        .control_style(|sheet: SheetStyle| SheetStyle {
+            scrim: StateValue::new(ShapeStyle::Clear),
+            ..sheet
+        })
+}
+
+fn sheet_scrim() -> ShapeStyle {
+    let resolved = bk::theme::resolved();
+    match resolved.contrast && resolved.scheme == ColorScheme::Light {
+        true => ShapeStyle::Color(ctdesign::DIALOG_SOLID_SCRIM_LIGHT),
+        false => ShapeStyle::Role(Role::Scrim),
+    }
 }
 
 fn glass_button(style: ButtonStyle) -> ButtonStyle {
