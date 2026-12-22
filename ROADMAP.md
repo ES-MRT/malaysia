@@ -481,6 +481,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   libadwaita's own while they run (checked in the box with gnome-calculator
   and featherpad). BarrierKit apps and the shell keep theirs leading, as
   macOS does; Settings has no control for it yet, only `appearance.domain`.
+- GTK 4 and libadwaita apps draw macOS traffic lights through the fork's
+  `gtk4-css` (checked in the box with gnome-calculator: on the left, trailing,
+  backdrop, dark, hover and pressed, moving live). Sway offers no minimize and
+  the calculator is not resizable, so its minimize and zoom showed only
+  disabled; their glyphs were checked rendered outside GTK. Apps on stock
+  libadwaita, GTK 3 and Firefox, which `main` also themed, get no lights.
 - Settings › Appearance has no picture above the Liquid Glass slider, which
   would need the compositor's glass over an image inside the window. Sidebar
   icon size scales the rows by AppKit's 11, 13 and 15 pt text, not measured

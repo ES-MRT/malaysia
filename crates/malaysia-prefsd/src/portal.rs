@@ -10,6 +10,8 @@ use malaysia_config::{Dock, DoubleClickAction};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
+use crate::window_controls;
+
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.malaysia.prefs";
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.impl.portal.Settings";
@@ -104,12 +106,15 @@ impl Live {
         let tinted = [&light, &dark]
             .iter()
             .any(|resolved| resolved.window_tint.is_some() || resolved.wallpaper_tinting.is_some());
+        let tints = if tinted {
+            css_block("light", &light, dominant) + &css_block("dark", &dark, dominant)
+        } else {
+            String::new()
+        };
         Self {
-            css: if tinted {
-                css_block("light", &light, dominant) + &css_block("dark", &dark, dominant)
-            } else {
-                String::new()
-            },
+            css: tints
+                + &window_controls::css("light", &light.traffic_lights)
+                + &window_controls::css("dark", &dark.traffic_lights),
             accent: (accent.r.into(), accent.g.into(), accent.b.into()),
         }
     }
@@ -157,7 +162,7 @@ fn behind_css(shift: TintShift, fallback: Rgba) -> String {
     )
 }
 
-fn css_color(color: Rgba) -> String {
+pub fn css_color(color: Rgba) -> String {
     let [r, g, b] = [color.r, color.g, color.b].map(|channel| (channel * 255.0).round());
     format!("rgb({r} {g} {b} / {})", color.a)
 }

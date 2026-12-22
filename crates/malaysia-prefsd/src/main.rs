@@ -2,6 +2,7 @@ mod cli;
 mod portal;
 mod server;
 mod tools;
+mod window_controls;
 
 use std::process::ExitCode;
 

@@ -1269,7 +1269,11 @@ compositor writes the number of the Desktop shown to
   `accent-color`, the exact accent, and `gtk4-css`, one `prefers-color-scheme`
   block for each scheme that sets libadwaita's `--window-bg-color`,
   `--sidebar-bg-color` and `--popover-bg-color` to the tinted window, sidebar
-  and menu colors, and is empty when nothing is tinted. With wallpaper
+  and menu colors when they are tinted, and for each scheme the macOS traffic
+  lights on `windowcontrols`: the colors of the resolved `traffic_lights`, the
+  glyph on hover over the group, the pressed fill, the unlit gray in backdrop
+  and for a disabled button, and the inset of the title bar on the side
+  `button_layout` puts them, so they move with it. With wallpaper
   tinting the window and sidebar colors are OKLab relative colors of
   `--malaysia-behind`, which the fork sets on each window to the wallpaper
   behind it (`limitless_focus_v1` 3) and fades over 220 ms; a window without
