@@ -45,15 +45,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 6. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
    Screen pane for `lock-screen.domain`.
 7. The rest of window management, the shell and the apps.
-8. Preferences: `malaysia-prefsd` (renamed from `malaysia-prefs` with the
-   naming rule in README.md; the Dock's old `malaysia-expansion` item becomes
-   `org.malaysia.Expansion` once) is the one writer and every Malaysia
-   process goes through BarrierKit's client, one key at a time; a Settings
-   control whose write fails goes back to the stored value. The shuffle pick
-   is written conditionally, so a manual choice is never kept over it inside
-   the daemon's round trip. Next: the Settings sidebar flash on an icon
-   style or wallpaper change checked on a real GPU (it does not show nested
-   on llvmpipe, before or after).
+8. [Preferences](README.md#preferences): the Settings sidebar flash on an
+   icon style or wallpaper change, checked on a real GPU (it does not show
+   nested on llvmpipe, before or after).
 
 ## Known gaps
 
@@ -63,9 +57,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `auth` component, whose polkit agent is built: next the NetworkManager
   secret agent, then the BlueZ agent and the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
   `pactl`), output management and night light, data control and clipboard
-  history, logind's idle hint, `org.freedesktop.ScreenSaver`, the
-  `cursetools` proxies to logind, localed and accountsservice, and a settings
-  process that announces changes on D-Bus.
+  history, logind's idle hint, `org.freedesktop.ScreenSaver` and the
+  `cursetools` proxies to logind, localed and accountsservice.
 
 ### Session, hardware and output
 
@@ -867,9 +860,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   not installed. The System tools were tried nested against fakes of logind,
   UPower, power-profiles-daemon, UDisks2, systemd, an MPRIS player and
   `pactl`, and their read side against the real buses; NetworkManager's and
-  BlueZ's changes were tried only to their errors. Malaysia runs no polkit
-  authentication agent yet, so a change to the computer's services or a
-  mount that needs an administrator fails instead of asking. Settings ›
+  BlueZ's changes were tried only to their errors. Settings ›
   Assistant has no built-in assistant yet; it
   checks Haibara only when the pane opens; it connects AI apps only when the
   Assistant is turned on there or one is switched on, not when one is

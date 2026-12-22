@@ -44,11 +44,11 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Spotlight, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
-| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower and power-profiles-daemon, each following its service's signals on a thread of its own; Settings and the menu bar use it. |
+| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2 and GeoClue, each following its service's signals on a thread of its own; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
 
-The code lives in `crates/`, one crate per program. Inside the compositor each
+The code lives in `crates/`, one crate per program or library. Inside the compositor each
 area has a folder: `backend/`, `config/`, `effects/` (blur in
 `effects/blur/`), `protocols/`, `wallpaper/`, `windows/` and `workspaces/`.
 
@@ -658,7 +658,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 
 | Part | Decision |
 |---|---|
-| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, logind, localed and accountsservice, in the crate `cursetools`. |
+| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2, GeoClue, logind, localed and accountsservice, in the crate `cursetools`. |
 | Start | systemd user units for the shell components and the wallpaper; `haibarad` and `malaysia-prefsd` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
 | Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
@@ -1139,7 +1139,10 @@ Every Malaysia process reads, writes and follows the preferences through
 `ctappearance::preferences`, BarrierKit's client, and none watches the
 folder itself. Where `org.malaysia.Preferences1` cannot be activated (another
 desktop, macOS, tests), the client reads and writes the files itself, with a
-lock and its own inotify, through the same calls.
+lock and its own inotify, through the same calls. Each write is one key; a
+Settings control whose write fails goes back to the stored value, and the
+wallpaper's shuffle pick is written only while the shuffle it came from is
+still chosen, so a manual choice made meanwhile is kept.
 
 The command line follows `defaults`:
 
@@ -1364,7 +1367,8 @@ serves `org.malaysia.Tools1` on the session bus, at any object path, and
 installs a key file and a D-Bus activation file, as a GNOME Shell search
 provider does. `malaysia-mcp` reads every file, starts an app through D-Bus
 only when its tools are listed, and serves all of them, with its own, as one
-MCP server ([MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)).
+MCP server ([MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/server/tools),
+and 2025-06-18 and 2025-03-26 for older clients).
 This is version 1.
 
 ```
