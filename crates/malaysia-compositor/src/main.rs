@@ -1,3 +1,4 @@
+mod agent;
 mod backend;
 mod capture;
 mod clamshell;
@@ -361,6 +362,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lock,
         idle,
         shell_calls: shell_call::spawn(),
+        agent: Default::default(),
     };
     display_filter::follow_night_shift(&state.loop_handle);
     if let Backend::Drm(_) = state.backend {
@@ -402,6 +404,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
     let _tools = tools::serve(tool_calls)
         .inspect_err(|error| tracing::warn!(%error, "no tools for agents"))
+        .ok();
+    let (agent_requests, agent_calls) = channel::channel();
+    state
+        .loop_handle
+        .insert_source(agent_calls, |event, _, state| {
+            if let channel::Event::Msg(request) = event {
+                state.serve_agent(request);
+            }
+        })?;
+    state.agent.bus = agent::serve(agent_requests)
+        .inspect_err(|error| tracing::warn!(%error, "agents cannot control input"))
         .ok();
     event_loop.run(None, &mut state, |state| {
         for desktop in &mut state.desktops {

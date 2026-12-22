@@ -93,6 +93,7 @@ full-screen-tile = Full Screen Tile
 tile-left-of-screen = Tile Window to Left of Screen
 tile-right-of-screen = Tile Window to Right of Screen
 haibara = Haibara
+agent-control = An AI App Is Using the Pointer and Keyboard. Click to Stop It
 placeholder = Haibara Search
 apps = Apps
 open = Open

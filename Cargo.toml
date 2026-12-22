@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools"]
+members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility"]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,7 +8,7 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
+smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libei", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false }
 ctdesign = { git = "https://github.com/ES-MRT/barrierkit", rev = "b6ae214bae79b7509b7b593062c3b35e7a826020", default-features = false }
 ctappearance = { git = "https://github.com/ES-MRT/barrierkit", rev = "b6ae214bae79b7509b7b593062c3b35e7a826020", default-features = false }

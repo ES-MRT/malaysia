@@ -15,6 +15,7 @@ use malaysia_config::MenuBar;
 use malaysia_design::MENUBAR_STATUS_ITEM_WIDTH;
 use torin::prelude::{Area, Direction, Size};
 
+use super::agent::{self, AgentControl};
 use super::battery;
 use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
 use super::do_not_disturb::{self, DoNotDisturb};
@@ -38,6 +39,7 @@ const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
 const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
 const ADD_PAGE: &[u8] = include_bytes!("symbols/bar-add-page.svg");
+const AGENT: &[u8] = include_bytes!("symbols/bar-agent.svg");
 const TICK: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -75,6 +77,7 @@ impl Component for Extras {
         let recording = use_live::<Vec<String>>();
         let trayed = use_live::<Vec<TrayItem>>();
         let do_not_disturb = use_live::<DoNotDisturb>();
+        let agent_control = use_live::<AgentControl>();
         let others_shown = use_state(|| false);
         let low_power_seen = use_state(|| None::<bool>);
         let summoned = use_state(|| None::<String>);
@@ -107,6 +110,7 @@ impl Component for Extras {
             recording.start(sound::watch_recording);
             trayed.start(tray::watch);
             do_not_disturb.start(do_not_disturb::watch);
+            agent_control.start(agent::watch);
         });
         let Extras {
             menu_bar,
@@ -403,6 +407,18 @@ impl Component for Extras {
         }));
         if edited.read().is_some() {
             items.push(add_page(opened, ink, pill, layout, summoned).into_element());
+        }
+        if matches!(&*agent_control.feed.read(), Feed::Ready(AgentControl(true))) {
+            items.push(item(
+                "agent-control",
+                bar(AGENT),
+                None,
+                tr!("agent-control"),
+                Callback::new(|_| {
+                    agent::release();
+                    None
+                }),
+            ));
         }
         items.push(page_item(0));
         items.drain(..hidden_items(room - widened, items.len()));

@@ -93,6 +93,7 @@ full-screen-tile = Ventana en pantalla completa
 tile-left-of-screen = Mosaico a la izquierda de la pantalla
 tile-right-of-screen = Mosaico a la derecha de la pantalla
 haibara = Haibara
+agent-control = Una app de IA está usando el puntero y el teclado. Haz clic para detenerla
 placeholder = Búsqueda en Haibara
 apps = Apps
 open = Abrir

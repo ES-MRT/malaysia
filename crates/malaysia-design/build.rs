@@ -37,6 +37,9 @@ DESKTOP_GAP_COLOR Rgba spring.desktop-gap-color
 DESKTOP_BACKGROUND Rgba spring.desktop-background
 CURSOR_FALLBACK_SIZE i32 cursor.fallback-size
 CURSOR_FALLBACK_COLOR Rgba cursor.fallback-color
+CURSOR_AGENT_HALO_DIAMETER f32 cursor.agent-halo-diameter
+CURSOR_AGENT_HALO_OPACITY f32 cursor.agent-halo-opacity
+CURSOR_AGENT_RELEASE_MS u64 cursor.agent-release-ms
 CURSOR_SHAKE_SCALE f32 cursor.shake-scale
 CURSOR_SHAKE_OMEGA f32 cursor.shake-omega
 CURSOR_SHAKE_DAMPING f32 cursor.shake-damping

@@ -1,3 +1,4 @@
+mod agent_halo;
 mod badge;
 mod bar;
 mod blur;
@@ -110,6 +111,7 @@ pub struct Effects {
     capsule: Id,
     no_windows: Id,
     split_handle: Id,
+    agent_halo: Id,
     strip: Chrome,
     labels: RefCell<Labels>,
     lines_scheme: ctdesign::FrameLines,
@@ -484,6 +486,7 @@ impl Effects {
             capsule: Id::new(),
             no_windows: Id::new(),
             split_handle: Id::new(),
+            agent_halo: Id::new(),
             strip: Chrome::new(),
             labels: RefCell::new(Labels::new(loop_handle)),
             lines_scheme: ctdesign::FRAME_LINES_LIGHT,

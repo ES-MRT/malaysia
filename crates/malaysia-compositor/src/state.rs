@@ -737,6 +737,7 @@ pub struct State {
     pub lock: crate::lock::Lock,
     pub idle: crate::idle::Idle,
     pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,
+    pub agent: crate::agent::Agent,
 }
 
 #[derive(Default)]
@@ -792,6 +793,15 @@ impl State {
                 },
                 pointer - origin,
                 self.shake.scale(),
+                &mut self.frame_elements,
+            );
+        }
+        if let Some(at) = self.agent.at.filter(|_| pointed) {
+            let scale = output.current_scale().fractional_scale();
+            let (_, effects) = self.backend.renderer_and_effects();
+            effects.push_agent_halo(
+                (at - origin).to_physical(scale),
+                scale,
                 &mut self.frame_elements,
             );
         }

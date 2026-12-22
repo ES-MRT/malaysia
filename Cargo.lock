@@ -2267,6 +2267,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "malaysia-accessibility"
+version = "0.1.0"
+dependencies = [
+ "atspi-common",
+ "malaysia-tools",
+ "reis",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "malaysia-compositor"
 version = "0.1.0"
 dependencies = [

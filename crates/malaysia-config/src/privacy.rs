@@ -5,6 +5,7 @@ use serde::Deserialize;
 pub struct Privacy {
     pub location_services: bool,
     pub agent_control: bool,
+    pub input_control_apps: Vec<String>,
 }
 
 impl Privacy {

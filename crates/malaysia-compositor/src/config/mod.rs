@@ -30,6 +30,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
             Change::Keys { .. } => {
                 state.set_key_repeat();
                 state.dock = malaysia_config::Dock::load();
+                state.forbid_agents();
                 state.idle.settings = malaysia_config::LockScreen::load();
                 state.watch_idle();
                 state.apply_refresh();

@@ -1,3 +1,4 @@
+mod agent;
 mod app_menu;
 mod battery;
 mod bluetooth;

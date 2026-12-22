@@ -38,6 +38,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI agent starts: its `list_actions` and `run_action` tools read and run [Haibara's Actions](#haibara) through Haibara's D-Bus `Actions` and `Perform`, only while `agent-control` is on in `privacy.domain` (off by default). |
 | `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
+| `malaysia-accessibility` | The [tool provider](#tools-for-agents) that reads and uses other apps through AT-SPI and the compositor's [agent input](#agent-input). D-Bus starts it on the first call. |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
@@ -1100,12 +1101,35 @@ installs.
 | Provider | Bus name | Tools |
 |---|---|---|
 | The compositor (`org.malaysia.Expansion.provider`) | `org.malaysia.Compositor.Tools` | `list_windows`, `focus_window`, `close_window` (asks the app, as the close button does), `minimize_window`, `zoom_window`, `fullscreen_window`, `tile_window`, `move_window` (to a display or a Space), `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` and `take_screenshot` (a PNG of a window or a display, described as the last resort). While the screen is locked it answers every call with an error. |
+| App Control (`org.malaysia.Accessibility.provider`) | `org.malaysia.Accessibility` | Through the AT-SPI accessibility bus: `ui_tree` (one window's elements, one line each with role, name, states, actions, place and id), `find_element`, `do_action` (presses a button by its id, without the pointer), `set_text`, `get_text` and `focus_element`. Through [agent input](#agent-input): `pointer_move`, `click`, `scroll`, `type_text` and `press_keys`. GTK, Qt and BarrierKit apps are read; places are in desktop pixels, from `list_windows`. |
 
 The window and Space tools act the way their keys and menus do: a window is
 brought forward (out of the Dock, out of a hidden app, onto its Space) before
 it is zoomed, tiled or put in full screen. Window ids are the compositor's
 and last while the window is open; Space indexes follow Mission Control's
 strip and shift when Spaces come and go.
+
+### Agent input
+
+The compositor runs an EIS server ([libei](https://libinput.pages.freedesktop.org/libei/)),
+as mutter and KWin do for remote desktops. `org.malaysia.AgentInput1` at
+`/org/malaysia/AgentInput` on the session bus hands a socket to a caller
+through `ConnectToEIS()` only while `agent-control` is on and the caller's
+executable sits beside the compositor's and is named in `input-control-apps`
+of `privacy.domain`, the way
+macOS lists the apps allowed in Privacy & Security › Accessibility. The
+agent gets an absolute pointer over every display, buttons, the wheel and
+text, which goes to the focused field through text-input, or by key when it
+names a key.
+
+While an agent holds the input, a halo in the accent color
+(`cursor.agent-halo-*` in `malaysia-design`) follows the pointer and the menu
+bar shows a cursor symbol whose click stops it. Moving the real mouse,
+pressing Esc twice within `cursor.agent-release-ms`, turning either setting
+off, locking the screen or showing an `agent-alert` or a power alert give the pointer and
+keyboard back to the person; the property `Controlled` follows it. The
+NixOS module turns on the accessibility bus
+(`services.gnome.at-spi2-core.enable`), which GTK, Qt and AccessKit need.
 
 ### Wallpaper and portals
 

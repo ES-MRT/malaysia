@@ -162,6 +162,9 @@ impl State {
     }
 
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
+        if self.takes_control_back(&event) {
+            self.release_agent();
+        }
         if !matches!(
             event,
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }

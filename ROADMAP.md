@@ -826,7 +826,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
 - Agents: `malaysia-mcp` serves only Haibara's Actions, with no «Ask Every
-  Time» and no activity log, and no agent can read the accessibility tree.
+  Time» and no activity log. App Control (`malaysia-accessibility`) has no
+  Settings row for `input-control-apps` yet, so it is written by hand, and its
+  provider entry is `NoDisplay`, which `malaysia-mcp` may skip. BarrierKit
+  apps give no text through AT-SPI (`get_text` reads the placeholder), no
+  `EditableText` (`set_text` refuses) and `type_text` does not reach their
+  fields (`press_keys` does); the menu bar and other layer surfaces are not
+  on the accessibility bus, and Settings' window has no accessible title.
+  Chromium and Electron read the accessibility switch only when they start.
   The compositor's [tools](README.md#tools-for-agents) were tried nested
   with `busctl`, all but `move_window` to another desktop Space, which needs
   a second desktop that no tool creates. Settings › Assistant has no built-in assistant yet; it
@@ -1027,6 +1034,17 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- Agent input and App Control: seen nested on the laptop with `busctl` on
+  gtk4-demo (GTK 4.24), KCalc (Qt 6, with the server-side title bar) and
+  Settings (BarrierKit): the trees, pressing a button by its id, `set_text`,
+  clicks on an element's centre, scrolling, `type_text` in GTK and
+  `press_keys` everywhere, the accent halo, the menu bar symbol and its click,
+  and taking control back by moving the mouse, pressing Esc twice and turning
+  `agent-control` off. Not seen: the release on the lock screen and on an
+  `agent-alert` or power alert, a second display, Chromium, Electron and
+  LibreOffice, or the real session with the NixOS module's accessibility bus.
+  One menu bar started at the beginning of a nested session did not show the
+  symbol until it was started again.
 - Greetings: seen in the box on Malaysia's compositor nested in a headless
   sway, at the demo's first start and with `--preview`, in light and dark, in
   Spanish and English and with a larger text size. Every screen was set next
