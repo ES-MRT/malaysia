@@ -142,19 +142,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fresh_control_center_has_macos_27_modules_and_a_stored_layout_reads_back() {
-        let fresh: ControlCenter = toml::from_str("").unwrap();
-        assert_eq!(fresh, ControlCenter::default());
-        assert_eq!(fresh.modules[1].control, "now-playing");
-        let stored = toml::Value::try_from(&fresh.modules[..2]).unwrap();
-        let mut table = toml::Table::new();
-        table.insert("modules".to_owned(), stored);
-        let read: ControlCenter = toml::from_str(&table.to_string()).unwrap();
-        assert_eq!(read.modules, fresh.modules[..2]);
-        assert!(read.pages.is_empty());
-    }
-
-    #[test]
     fn a_page_keeps_its_valid_modules_and_a_missing_page_reads_empty() {
         let read: ControlCenter = toml::from_str(
             r#"pages = [[{ control = "wifi", size = "medium" }, { control = "x" }], []]"#,

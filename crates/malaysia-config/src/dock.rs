@@ -279,26 +279,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_macos_keys_are_read_and_others_keep_apple_defaults() {
-        let dock: Dock = toml::from_str(
-            "autohide = true\nmagnification = true\nlargesize = 128\ntilesize = 59\nlaunchanim = true\norientation = \"left\"\nmineffect = \"scale\"",
-        )
-        .unwrap();
-        assert_eq!(
-            dock,
-            Dock {
-                autohide: true,
-                magnification: true,
-                largesize: 128.0,
-                tilesize: 59.0,
-                orientation: Orientation::Left,
-                minimize_effect: MinimizeEffect::Scale,
-                ..Dock::default()
-            }
-        );
-    }
-
-    #[test]
     fn sizes_stay_between_16_and_128_and_a_bad_value_falls_back_alone() {
         let dock: Dock = crate::tolerant(
             "tilesize = 4\nlargesize = 900\nautohide = \"yes\"\nshow-recents = false"

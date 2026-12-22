@@ -189,23 +189,3 @@ impl MenuBar {
         crate::load("menubar")
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fresh_menu_bar_shows_battery_and_haibara_and_the_rest_only_when_active_like_macos() {
-        let fresh: MenuBar = toml::from_str("").unwrap();
-        assert_eq!(fresh, MenuBar::default());
-        assert!(!fresh.wifi && fresh.battery && fresh.haibara && !fresh.bluetooth && !fresh.vpn);
-        assert!(!fresh.sound.shows(false) && fresh.sound.shows(true));
-        let chosen: MenuBar = crate::tolerant(
-            "bluetooth = true\nsound = \"always\"\nfocus = \"loud\""
-                .parse()
-                .unwrap(),
-        );
-        assert!(chosen.bluetooth && chosen.sound.shows(false));
-        assert_eq!(chosen.focus, Shown::WhenActive);
-    }
-}

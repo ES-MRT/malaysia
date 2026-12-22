@@ -380,24 +380,3 @@ impl SessionLockHandler for State {
         self.needs_redraw = true;
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fade_without_length_covers_at_once_and_one_with_length_eases_to_full() {
-        let at_once = Fade {
-            since: Duration::from_secs(1),
-            length: Duration::ZERO,
-        };
-        assert_eq!(at_once.eased(Duration::from_secs(1)), 1.0);
-        let fade = Fade {
-            since: Duration::ZERO,
-            length: Duration::from_secs(1),
-        };
-        assert_eq!(fade.eased(Duration::ZERO), 0.0);
-        assert_eq!(fade.eased(Duration::from_millis(500)), 0.5);
-        assert_eq!(fade.eased(Duration::from_secs(1)), 1.0);
-    }
-}

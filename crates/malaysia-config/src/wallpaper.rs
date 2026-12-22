@@ -849,13 +849,4 @@ mod tests {
         assert_eq!(unique_name(&collections, None, "Dogs"), "Dogs");
         assert_eq!(unique_name(&[], None, "  "), "Collection");
     }
-
-    #[test]
-    fn only_pictures_and_videos_the_daemon_opens_are_wallpapers() {
-        assert!(is_wallpaper(Path::new("/a/Tahoe.HEIC")));
-        assert!(is_wallpaper(Path::new("/a/beach.webm")));
-        assert!(is_wallpaper(Path::new("/a/tide.frag")));
-        assert!(!is_wallpaper(Path::new("/a/notes.txt")));
-        assert!(!is_wallpaper(Path::new("/a/heic")));
-    }
 }

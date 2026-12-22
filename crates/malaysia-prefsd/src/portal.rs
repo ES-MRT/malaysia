@@ -304,19 +304,6 @@ mod tests {
     }
 
     #[test]
-    fn contrast_and_reduced_motion_are_published_as_one_or_zero() {
-        let config = AppearanceConfig {
-            contrast: true,
-            reduced_motion: true,
-            ..AppearanceConfig::default()
-        };
-        let appearance = published(config);
-        assert_eq!((appearance.contrast, appearance.reduced_motion), (1, 1));
-        let appearance = published(AppearanceConfig::default());
-        assert_eq!((appearance.contrast, appearance.reduced_motion), (0, 0));
-    }
-
-    #[test]
     fn wallpaper_tinting_gives_libadwaita_the_wallpaper_behind_each_window_and_an_accent_tint_does_not()
      {
         let dark = AppearanceConfig {

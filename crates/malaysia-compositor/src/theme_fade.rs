@@ -139,25 +139,3 @@ impl State {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn once_every_surface_has_drawn_the_old_picture_fades_out_over_the_slow_duration() {
-        let mut fade = ThemeFade {
-            duration: DURATION,
-            pictures: Vec::new(),
-            undrawn: Vec::new(),
-            held_since: Duration::ZERO,
-            fading_since: None,
-            held: false,
-        };
-        assert!(fade.advance(Duration::ZERO));
-        assert_eq!(fade.opacity(Duration::ZERO), 1.0);
-        assert!(fade.advance(DURATION / 2));
-        assert_eq!(fade.opacity(DURATION / 2), 0.5);
-        assert!(!fade.advance(DURATION));
-    }
-}

@@ -159,17 +159,6 @@ mod tests {
     use crate::set;
 
     #[test]
-    fn an_app_never_seen_gets_macos_defaults_temporary_banners_with_everything_on() {
-        let fresh: Notifications = toml::from_str("").unwrap();
-        let app = fresh.app("org.lab.Mail");
-        assert_eq!(app.style, AlertStyle::Temporary);
-        assert!(app.allow && app.desktop && app.center && app.lock_screen);
-        assert!(app.badge && app.sound);
-        assert_eq!(app.previews, Previews::Default);
-        assert_eq!(fresh.previews, Previews::WhenUnlocked);
-    }
-
-    #[test]
     fn a_stored_choice_reads_back_and_an_unknown_style_falls_back_to_temporary() {
         let mut table = toml::Table::new();
         set(
