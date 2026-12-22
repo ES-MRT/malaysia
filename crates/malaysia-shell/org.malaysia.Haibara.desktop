@@ -2,6 +2,7 @@
 Type=Application
 Name=Haibara
 Comment=Search apps, files, settings and actions
+Comment[es]=Busca apps, archivos, ajustes y acciones
 Exec=malaysia-shell haibara --toggle
 Icon=org.malaysia.Haibara
 Categories=Utility;

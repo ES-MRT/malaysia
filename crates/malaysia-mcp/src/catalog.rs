@@ -334,7 +334,8 @@ fn record_new(providers: &[Provider], privacy: &Privacy) {
     let mut icons = Icons::new(icon_theme::base_dirs());
     let theme = icon_theme::user_theme();
     for provider in providers {
-        if privacy.agent_apps.contains_key(&provider.app_id) {
+        let recorded = privacy.agent_apps.get(&provider.app_id);
+        if recorded.is_some_and(|app| app.comment.is_some() || provider.entry.comment.is_none()) {
             continue;
         }
         let icon = provider
@@ -347,6 +348,10 @@ fn record_new(providers: &[Provider], privacy: &Privacy) {
                 Some(icon) => {
                     store_agent_app(&provider.app_id, "icon", icon.to_string_lossy().as_ref())
                 }
+                None => Ok(()),
+            })
+            .and_then(|()| match &provider.entry.comment {
+                Some(comment) => store_agent_app(&provider.app_id, "comment", comment.as_str()),
                 None => Ok(()),
             });
         if let Err(error) = stored {

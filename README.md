@@ -987,7 +987,7 @@ default. Every key is read live unless the table says otherwise.
 | | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
 | `privacy` | `location-services` | `true`, `false` | `false` |
 | | `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
-| | `agent-apps.<id>` | `name`, `icon`; `allowed`; `always-allow`: its tools that may destroy run without the alert. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` and `always-allow` `false` |
+| | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`; `always-allow`: its tools that may destroy run without the alert. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` and `always-allow` `false` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
 

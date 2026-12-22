@@ -212,7 +212,11 @@ const OWN_TOOL_SYMBOLS: [(&str, Symbol, Rgba); 3] = [
 
 fn agent_app_rows(section: Section, app_id: String, app: AgentApp) -> Section {
     let app_row = Row::new(app.name.clone())
-        .detail(tr!("agent-app-detail"))
+        .detail(
+            app.comment
+                .clone()
+                .unwrap_or_else(|| tr!("agent-app-detail").into()),
+        )
         .control(agent_toggle(
             &app_id,
             "allowed",

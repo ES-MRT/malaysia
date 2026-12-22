@@ -21,6 +21,7 @@ pub struct Privacy {
 pub struct AgentApp {
     pub name: String,
     pub icon: Option<PathBuf>,
+    pub comment: Option<String>,
     pub allowed: bool,
     pub always_allow: bool,
 }
