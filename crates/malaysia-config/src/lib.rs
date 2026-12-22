@@ -10,6 +10,7 @@ mod lock_screen;
 mod menubar;
 mod notifications;
 mod privacy;
+mod settings;
 mod trackpad;
 mod wallpaper;
 mod wifi;
@@ -37,6 +38,7 @@ pub use notifications::{
     AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
 };
 pub use privacy::{AgentApp, Privacy, store_agent_app};
+pub use settings::{DOMAINS, Domain, value_at};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
 pub use wallpaper::{

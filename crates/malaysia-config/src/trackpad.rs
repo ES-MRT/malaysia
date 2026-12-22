@@ -1,6 +1,7 @@
-use serde::Deserialize;
+use ctappearance::preferences::{Setting, ValueKind};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Trackpad {
     pub tap_to_click: bool,
@@ -8,7 +9,27 @@ pub struct Trackpad {
     pub secondary_click: SecondaryClick,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+impl Trackpad {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "tap-to-click",
+            ValueKind::Switch,
+            "A tap on the trackpad clicks.",
+        ),
+        Setting::new(
+            "natural-scrolling",
+            ValueKind::Switch,
+            "Content follows the fingers when scrolling (natural scrolling).",
+        ),
+        Setting::new(
+            "secondary-click",
+            ValueKind::Choice(&["two-fingers", "bottom-right-corner"]),
+            "How the trackpad right-clicks: a two-finger click or a click in its bottom right corner.",
+        ),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum SecondaryClick {
     #[default]

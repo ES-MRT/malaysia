@@ -2,11 +2,12 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Deserializer};
+use ctappearance::preferences::{Setting, ValueKind};
+use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "notifications";
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Notifications {
     pub previews: Previews,
@@ -14,7 +15,22 @@ pub struct Notifications {
     pub apps: BTreeMap<String, AppNotifications>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+impl Notifications {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "previews",
+            ValueKind::Choice(&["always", "when-unlocked", "never"]),
+            "When notifications show their text: always, only while the screen is unlocked, or never.",
+        ),
+        Setting::new(
+            "apps",
+            ValueKind::Table,
+            "Notification settings per app, by app id: allow, desktop, center, lock-screen, style (temporary or persistent), badge, sound and previews (default, always, when-unlocked or never).",
+        ),
+    ];
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct AppNotifications {
     pub name: String,
@@ -29,7 +45,7 @@ pub struct AppNotifications {
     pub previews: Previews,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AlertStyle {
     #[default]
@@ -37,7 +53,7 @@ pub enum AlertStyle {
     Persistent,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Previews {
     #[default]

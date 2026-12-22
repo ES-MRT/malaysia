@@ -1,0 +1,5 @@
+[Tool Provider]
+DesktopId=org.malaysia.Settings.desktop
+BusName=org.malaysia.Settings.Tools
+ObjectPath=/org/malaysia/Tools1
+Version=1

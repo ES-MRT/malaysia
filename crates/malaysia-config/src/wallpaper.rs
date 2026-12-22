@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ctappearance::preferences::{Setting, ValueKind};
 use ctappearance::xdg;
 use serde::{Deserialize, Serialize};
 
@@ -48,7 +49,7 @@ pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
     [0xfd, 0xb8, 0x13],
 ];
 
-#[derive(Debug, Default, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Wallpaper {
     pub picture: Option<PathBuf>,
@@ -64,6 +65,73 @@ pub struct Wallpaper {
     pub shuffle_every: ShuffleEvery,
     pub shuffled_at: Option<u64>,
     pub collections: Vec<WallpaperCollection>,
+}
+
+impl Wallpaper {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "picture",
+            ValueKind::Text,
+            "Path of the wallpaper (a picture, video or shader: .heic, .png, .jpg, .mp4, .mov, .frag…) on every Desktop without its own.",
+        ),
+        Setting::new(
+            "color",
+            ValueKind::List,
+            "A plain color wallpaper as [red, green, blue] from 0 to 255, shown while picture is unset.",
+        ),
+        Setting::new(
+            "custom-colors",
+            ValueKind::List,
+            "Plain colors added in Settings, each [red, green, blue] from 0 to 255.",
+        ),
+        Setting::new(
+            "appearance",
+            ValueKind::Choice(&["automatic", "light", "dark"]),
+            "Which variant of a light and dark wallpaper shows.",
+        ),
+        Setting::new(
+            "scale",
+            ValueKind::Choice(&["fill", "fit", "stretch", "center", "custom"]),
+            "How the picture fits the screen; custom shows crop.",
+        ),
+        Setting::new(
+            "crop",
+            ValueKind::List,
+            "With scale custom, the part of the picture shown, as [x, y, width, height] from 0 to 1.",
+        ),
+        Setting::new("paused", ValueKind::Switch, "A video wallpaper is paused."),
+        Setting::new(
+            "photos",
+            ValueKind::List,
+            "Pictures added in Settings › Wallpaper, as paths.",
+        ),
+        Setting::new(
+            "folders",
+            ValueKind::List,
+            "Folders whose pictures Settings › Wallpaper offers, as paths.",
+        ),
+        Setting::new(
+            "shuffle",
+            ValueKind::Text,
+            "Shuffles the wallpaper among a pool: folder:<path> or collection:<name>; unset keeps one wallpaper.",
+        ),
+        Setting::new(
+            "shuffle-every",
+            ValueKind::Choice(&["login", "hourly", "daily"]),
+            "How often a shuffled wallpaper changes.",
+        ),
+        Setting::new(
+            "shuffled-at",
+            ValueKind::Integer(0, i64::MAX),
+            "Unix time of the last shuffle; the wallpaper keeps it.",
+        )
+        .read_only(),
+        Setting::new(
+            "collections",
+            ValueKind::List,
+            "Named collections for shuffle, each {name, folders, images}.",
+        ),
+    ];
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
@@ -85,7 +153,7 @@ impl WallpaperCollection {
     }
 }
 
-#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum ShuffleEvery {
     Login,
@@ -110,7 +178,7 @@ pub enum WallpaperChoice {
     Color([u8; 3]),
 }
 
-#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum WallpaperScale {
     #[default]
@@ -121,7 +189,7 @@ pub enum WallpaperScale {
     Custom,
 }
 
-#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum WallpaperAppearance {
     #[default]

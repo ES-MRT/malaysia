@@ -1,0 +1,187 @@
+use ctappearance::config_dir;
+use ctappearance::preferences::{Setting, ValueKind, files};
+use malaysia_config::{DOMAINS, Domain, value_at};
+use malaysia_tools::{Effect, Provider, Tool, answer, text};
+use serde_json::{Value, json};
+
+pub const NAME: &str = "org.malaysia.Settings.Tools";
+
+const TOOLS: &[Tool] = &[
+    Tool {
+        name: "list_settings",
+        title: "List settings",
+        description: "Lists the settings of the Malaysia desktop, what System Settings changes, by domain (accessibility, appearance, control-center, displays, dock, energy, haibara, keyboard, lock-screen, menubar, notifications, trackpad, wallpaper, wifi). Each has: domain, key, type (boolean, number, integer, choice, text, color as [red, green, blue] from 0 to 1, list or table), minimum and maximum for numbers, choices for a choice, default, value (the current one), writable, and a description of what it does. Give domain to list one domain only. Read here before set_setting.",
+        properties: r#"{"domain": {"type": "string", "description": "Only this domain's settings."}}"#,
+        required: &[],
+        effect: Effect::Reads,
+    },
+    Tool {
+        name: "get_setting",
+        title: "Read a setting",
+        description: "Reads one setting of the Malaysia desktop: its current value and its default. domain and key are as list_settings gives them; a key with a dot is inside a group (night-shift.warmth).",
+        properties: r#"{"domain": {"type": "string"}, "key": {"type": "string"}}"#,
+        required: &["domain", "key"],
+        effect: Effect::Reads,
+    },
+    Tool {
+        name: "set_setting",
+        title: "Change a setting",
+        description: "Changes one setting of the Malaysia desktop, as System Settings does: it is checked against its type and range, saved, and every part of the desktop applies it at once. value is JSON of the setting's type (true, 0.5, \"dark\", [0.2, 0.4, 1.0], a list or an object); null puts the default back. Settings that are not writable are refused. Returns the setting's new value.",
+        properties: r#"{"domain": {"type": "string"}, "key": {"type": "string"}, "value": {"description": "The new value, of the setting's type; null for its default."}}"#,
+        required: &["domain", "key", "value"],
+        effect: Effect::Sets,
+    },
+    Tool {
+        name: "open_settings_pane",
+        title: "Open a System Settings pane",
+        description: "Opens System Settings on one pane in front of the person on screen, to show them a setting or let them change what no tool changes (joining a Wi-Fi network, pairing a Bluetooth device, arranging displays).",
+        properties: r#"{"pane": {"type": "string", "enum": ["wifi", "bluetooth", "network", "vpn", "energy", "accessibility", "accessibility-display", "accessibility-text-size", "accessibility-motion", "appearance", "menubar", "desktop-dock", "wallpaper", "displays", "assistant", "notifications"]}}"#,
+        required: &["pane"],
+        effect: Effect::Acts,
+    },
+];
+
+pub fn provider() -> Provider {
+    Provider::new(TOOLS, |call| {
+        let _ = call.answer.send(answer(called(call.tool, &call.arguments)));
+    })
+}
+
+fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
+    match tool {
+        "list_settings" => list(arguments),
+        "get_setting" => {
+            let (domain, setting) = setting_argument(arguments)?;
+            Ok(described(
+                domain,
+                setting,
+                &stored(domain),
+                &domain.defaults(),
+            ))
+        }
+        "set_setting" => set(arguments),
+        "open_settings_pane" => open_pane(text(arguments, "pane")?),
+        _ => Err(format!("there is no tool named {tool}")),
+    }
+}
+
+fn stored(domain: &Domain) -> toml::Table {
+    files::table(&config_dir(), domain.name).unwrap_or_default()
+}
+
+fn list(arguments: &Value) -> Result<Value, String> {
+    let only = arguments
+        .get("domain")
+        .map(|_| text(arguments, "domain"))
+        .transpose()?;
+    if let Some(name) = only {
+        domain_argument(name)?;
+    }
+    let settings: Vec<Value> = DOMAINS
+        .iter()
+        .filter(|domain| only.is_none_or(|name| domain.name == name))
+        .flat_map(|domain| {
+            let (stored, defaults) = (stored(domain), domain.defaults());
+            domain
+                .settings
+                .iter()
+                .map(move |setting| described(domain, setting, &stored, &defaults))
+        })
+        .collect();
+    Ok(json!({"settings": settings}))
+}
+
+fn described(
+    domain: &Domain,
+    setting: &Setting,
+    stored: &toml::Table,
+    defaults: &toml::Table,
+) -> Value {
+    let mut described = json!({
+        "domain": domain.name,
+        "key": setting.key,
+        "type": kind_name(setting.kind),
+        "default": value_at(defaults, setting.key),
+        "value": domain.current(setting, stored, defaults),
+        "writable": setting.writable,
+        "description": setting.summary,
+    });
+    match setting.kind {
+        ValueKind::Number(minimum, maximum) => {
+            described["minimum"] = minimum.into();
+            described["maximum"] = maximum.into();
+        }
+        ValueKind::Integer(minimum, maximum) => {
+            described["minimum"] = minimum.into();
+            described["maximum"] = maximum.into();
+        }
+        ValueKind::Choice(choices) => described["choices"] = choices.into(),
+        _ => {}
+    }
+    described
+}
+
+fn kind_name(kind: ValueKind) -> &'static str {
+    match kind {
+        ValueKind::Switch => "boolean",
+        ValueKind::Number(..) => "number",
+        ValueKind::Integer(..) => "integer",
+        ValueKind::Choice(_) => "choice",
+        ValueKind::Text => "text",
+        ValueKind::Color => "color",
+        ValueKind::List => "list",
+        ValueKind::Table => "table",
+    }
+}
+
+fn domain_argument(name: &str) -> Result<&'static Domain, String> {
+    Domain::named(name)
+        .ok_or_else(|| format!("there is no settings domain {name}; list_settings gives them"))
+}
+
+fn setting_argument(arguments: &Value) -> Result<(&'static Domain, &'static Setting), String> {
+    let domain = domain_argument(text(arguments, "domain")?)?;
+    Ok((domain, domain.setting(text(arguments, "key")?)?))
+}
+
+fn set(arguments: &Value) -> Result<Value, String> {
+    let (domain, setting) = setting_argument(arguments)?;
+    let value = match &arguments["value"] {
+        Value::Null => None,
+        given => Some(
+            toml::Value::try_from(given)
+                .map_err(|error| format!("{given} cannot be saved: {error}"))?,
+        ),
+    };
+    domain.check(setting.key, value.as_ref())?;
+    let written = match value {
+        Some(value) => files::write(&config_dir(), domain.name, setting.key, value),
+        None => files::delete(&config_dir(), domain.name, setting.key),
+    };
+    written.map_err(|error| error.to_string())?;
+    Ok(described(
+        domain,
+        setting,
+        &stored(domain),
+        &domain.defaults(),
+    ))
+}
+
+fn open_pane(pane: &str) -> Result<Value, String> {
+    let mut opened = std::process::Command::new("malaysia-settings")
+        .arg(format!("x-malaysia-settings:{pane}"))
+        .spawn()
+        .map_err(|error| format!("System Settings did not open: {error}"))?;
+    std::thread::spawn(move || opened.wait());
+    Ok(json!({"opened": pane}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_has_a_name_mcp_accepts_and_a_schema_with_its_required_arguments() {
+        assert!(TOOLS.iter().all(Tool::valid));
+    }
+}

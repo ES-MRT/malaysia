@@ -1,6 +1,7 @@
 use std::ops::RangeInclusive;
 
-use serde::{Deserialize, Deserializer};
+use ctappearance::preferences::{Setting, ValueKind};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=2.0;
 pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
@@ -16,7 +17,7 @@ const MOVED_FROM_APPEARANCE: [&str; 7] = [
     "color_filter_intensity",
 ];
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Accessibility {
     pub shake_to_locate: bool,
@@ -33,7 +34,64 @@ pub struct Accessibility {
     pub color_tint: [f32; 3],
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+impl Accessibility {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "shake-to-locate",
+            ValueKind::Switch,
+            "Shaking the pointer quickly makes it grow for a moment, so it is easy to find.",
+        ),
+        Setting::new(
+            "pointer-size",
+            ValueKind::Number(*POINTER_SIZE.start() as f64, *POINTER_SIZE.end() as f64),
+            "Size of the pointer, from 1 (normal) to 4 times as large.",
+        ),
+        Setting::new(
+            "invert-colors",
+            ValueKind::Switch,
+            "Inverts the colors of the whole screen; it and color-filters exclude each other.",
+        ),
+        Setting::new(
+            "display-contrast",
+            ValueKind::Number(
+                *DISPLAY_CONTRAST.start() as f64,
+                *DISPLAY_CONTRAST.end() as f64,
+            ),
+            "Contrast of the whole screen, from 1 (normal) to 2 (most).",
+        ),
+        Setting::new(
+            "color-filters",
+            ValueKind::Switch,
+            "Applies color-filter to the whole screen, for color blindness or tint; it and invert-colors exclude each other.",
+        ),
+        Setting::new(
+            "color-filter",
+            ValueKind::Choice(&[
+                "grayscale",
+                "red-green",
+                "green-red",
+                "blue-yellow",
+                "color-tint",
+            ]),
+            "The screen's color filter: grayscale, red-green (protanopia), green-red (deuteranopia), blue-yellow (tritanopia) or color-tint.",
+        ),
+        Setting::new(
+            "color-filter-intensity",
+            ValueKind::Number(
+                *COLOR_FILTER_INTENSITY.start() as f64,
+                *COLOR_FILTER_INTENSITY.end() as f64,
+            ),
+            "Strength of the color filter, from 0.15 to 1.",
+        ),
+        Setting::new(
+            "color-tint",
+            ValueKind::Color,
+            "Color of the color-tint filter as [red, green, blue] from 0 to 1.",
+        ),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum ColorFilter {
     #[default]

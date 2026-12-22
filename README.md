@@ -1101,12 +1101,17 @@ and answers only unsandboxed callers, as `org.malaysia.Preferences1` does.
 | The compositor (`org.malaysia.Expansion.provider`) | `org.malaysia.Compositor.Tools` | `list_windows`, `focus_window`, `close_window` (asks the app, as the close button does), `minimize_window`, `zoom_window`, `fullscreen_window`, `tile_window`, `move_window` (to a display or a Space), `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` and `take_screenshot` (a PNG of a window or a display, described as the last resort). While the screen is locked it answers every call with an error. |
 | App Control (`org.malaysia.Accessibility.provider`) | `org.malaysia.Accessibility` | Through the AT-SPI accessibility bus: `ui_tree` (one window's elements, one line each with role, name, states, actions, place and id), `find_element`, `do_action` (presses a button by its id, without the pointer), `set_text`, `get_text` and `focus_element`. Through [agent input](#agent-input): `pointer_move`, `click`, `scroll`, `type_text` and `press_keys`. GTK, Qt and BarrierKit apps are read; places are in desktop pixels, from `list_windows`. |
 | Haibara (`org.malaysia.Haibara.provider`) | `org.malaysia.Haibara`, at `/org/malaysia/Haibara` | `search` (apps, files, Settings panes, actions and the calculator's answer, as structured results) and `run_action` (an action by its id from `search`). It answers neither while `agent-control` is off or Haibara is not allowed. |
+| Settings (`org.malaysia.Settings.provider`), served by `malaysia-prefsd`, which D-Bus starts | `org.malaysia.Settings.Tools` | `list_settings` (every key of each domain with its type, range or choices, default, current value, whether it is writable and a one-line description), `get_setting`, `set_setting` (checked against the key's type and range and the domain's own types, then saved, and every part of the desktop applies it at once; `null` restores the default) and `open_settings_pane`. `privacy.domain` is left out, so no agent can turn `agent-control` on for itself, and the keys the desktop keeps for itself (the displays' modes, the Dock's recent apps, the last wallpaper shuffle, the power profile to restore, the lock screen's idle timeout) are listed but not writable. |
 
 The window and Space tools act the way their keys and menus do: a window is
 brought forward (out of the Dock, out of a hidden app, onto its Space) before
 it is zoomed, tiled or put in full screen. Window ids are the compositor's
 and last while the window is open; Space indexes follow Mission Control's
 strip and shift when Spaces come and go.
+
+The description of each setting lives next to the key it describes: a
+`Setting` table in each `malaysia-config` domain and in `ctappearance`'s
+`AppearanceConfig`, which `set_setting` also uses to check a value.
 
 ### Agent input
 

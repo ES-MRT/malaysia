@@ -1,14 +1,30 @@
 use std::io;
 
+use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Deserializer, Serialize};
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct ControlCenter {
     #[serde(deserialize_with = "valid_modules")]
     pub modules: Vec<Module>,
     #[serde(deserialize_with = "valid_pages")]
     pub pages: Vec<Vec<Module>>,
+}
+
+impl ControlCenter {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "modules",
+            ValueKind::List,
+            "Controls on Control Center's first page, in order, each {control, size: small, medium, large or wide, cell: [column, row]}.",
+        ),
+        Setting::new(
+            "pages",
+            ValueKind::List,
+            "Control Center's further pages, each a list of controls shaped as in modules.",
+        ),
+    ];
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]

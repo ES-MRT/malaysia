@@ -839,7 +839,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Chromium and Electron read the accessibility switch only when they start.
   The compositor's [tools](README.md#tools-for-agents) were tried nested
   with `busctl`, all but `move_window` to another desktop Space, which needs
-  a second desktop that no tool creates. Settings › Assistant has no built-in assistant yet; it
+  a second desktop that no tool creates. The Settings tools were tried nested
+  against `malaysia-prefsd` alone: a change reached the `Changed` signal, but
+  no running shell was watched applying it. Settings › Assistant has no built-in assistant yet; it
   checks Haibara only when the pane opens; it does not find apps installed as
   Flatpaks or Claude Desktop, whose Linux configuration path is not published;
   Gemini CLI's and Codex's connection were read from their source, not run.

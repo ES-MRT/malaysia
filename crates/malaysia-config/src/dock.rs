@@ -1,8 +1,9 @@
 use std::io;
 
-use serde::{Deserialize, Deserializer};
+use ctappearance::preferences::{Setting, ValueKind};
+use serde::{Deserialize, Deserializer, Serialize};
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Dock {
     pub persistent_apps: Vec<String>,
@@ -33,7 +34,124 @@ pub struct Dock {
     pub top_window_drag: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+impl Dock {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "persistent-apps",
+            ValueKind::List,
+            "Apps kept in the Dock, left to right, by app id (desktop entry name without .desktop).",
+        ),
+        Setting::new(
+            "persistent-others",
+            ValueKind::List,
+            "Folders and files kept in the Dock after its separator, as paths (~ allowed).",
+        ),
+        Setting::new(
+            "stack-view",
+            ValueKind::Choice(&["automatic", "fan", "grid", "list"]),
+            "How a folder in the Dock opens.",
+        ),
+        Setting::new(
+            "stack-display-as",
+            ValueKind::Choice(&["stack", "folder"]),
+            "A folder in the Dock shows as a stack of its files or as the folder's icon.",
+        ),
+        Setting::new(
+            "stack-sort",
+            ValueKind::Choice(&["added", "name", "modified", "created", "kind"]),
+            "Order of the files in a Dock folder.",
+        ),
+        Setting::new(
+            "mineffect",
+            ValueKind::Choice(&["genie", "scale", "suck"]),
+            "Animation of a window minimizing into the Dock.",
+        ),
+        Setting::new(
+            "tilesize",
+            ValueKind::Number(
+                *DOCK_ICON_SIZES.start() as f64,
+                *DOCK_ICON_SIZES.end() as f64,
+            ),
+            "Size of the Dock's icons in points.",
+        ),
+        Setting::new(
+            "magnification",
+            ValueKind::Switch,
+            "Dock icons grow under the pointer, up to largesize.",
+        ),
+        Setting::new(
+            "largesize",
+            ValueKind::Number(
+                *DOCK_ICON_SIZES.start() as f64,
+                *DOCK_ICON_SIZES.end() as f64,
+            ),
+            "Size in points of the icon under the pointer while magnification is on.",
+        ),
+        Setting::new(
+            "orientation",
+            ValueKind::Choice(&["left", "bottom", "right"]),
+            "Edge of the screen the Dock sits on.",
+        ),
+        Setting::new(
+            "minimize-to-application",
+            ValueKind::Switch,
+            "Minimized windows go into their app's icon instead of a place of their own at the Dock's end.",
+        ),
+        Setting::new(
+            "autohide",
+            ValueKind::Switch,
+            "The Dock hides until the pointer reaches its edge of the screen.",
+        ),
+        Setting::new(
+            "autohide-delay",
+            ValueKind::Number(0.0, 10.0),
+            "Seconds before a hidden Dock appears under the pointer.",
+        ),
+        Setting::new(
+            "autohide-time-modifier",
+            ValueKind::Number(0.0, 10.0),
+            "Seconds the Dock takes to slide in or out while it hides.",
+        ),
+        Setting::new(
+            "launchanim",
+            ValueKind::Switch,
+            "Apps bounce in the Dock while they open.",
+        ),
+        Setting::new(
+            "show-process-indicators",
+            ValueKind::Switch,
+            "A dot under the Dock icon of each open app.",
+        ),
+        Setting::new(
+            "show-recents",
+            ValueKind::Switch,
+            "The Dock shows recently used apps that are not kept in it.",
+        ),
+        Setting::new(
+            "recent-apps",
+            ValueKind::List,
+            "Recently used apps the Dock shows; the Dock keeps this list itself.",
+        )
+        .read_only(),
+        Setting::new(
+            "switch-on-activate",
+            ValueKind::Switch,
+            "Switching to an app moves to a Space with its open windows.",
+        ),
+        Setting::new(
+            "mru-spaces",
+            ValueKind::Switch,
+            "Spaces are rearranged by most recent use.",
+        ),
+        Setting::new(
+            "top-window-drag",
+            ValueKind::Switch,
+            "Dragging a window to the top of the screen opens Mission Control.",
+        ),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum MinimizeEffect {
     #[default]
@@ -42,7 +160,7 @@ pub enum MinimizeEffect {
     Suck,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum StackView {
     #[default]
@@ -52,7 +170,7 @@ pub enum StackView {
     List,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum StackDisplay {
     #[default]
@@ -60,7 +178,7 @@ pub enum StackDisplay {
     Folder,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum StackSort {
     #[default]
@@ -71,7 +189,7 @@ pub enum StackSort {
     Kind,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Orientation {
     Left,

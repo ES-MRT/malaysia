@@ -8,12 +8,11 @@ use ctappearance::preferences::{
     self, BUS_NAME, Change, OBJECT_PATH, SystemAppearance, appearance_dict, files, parse_value,
 };
 use zbus::message::Header;
-use zbus::names::BusName;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 use zbus::{Connection, fdo};
 
-use crate::portal;
+use crate::{portal, tools};
 
 struct Preferences {
     appearance: SystemAppearance,
@@ -27,29 +26,6 @@ fn failed(error: io::Error) -> fdo::Error {
     match error.kind() {
         io::ErrorKind::InvalidInput => invalid("domain or key"),
         _ => fdo::Error::IOError(error.to_string()),
-    }
-}
-
-fn sandboxed(pid: u32) -> bool {
-    match std::fs::symlink_metadata(format!("/proc/{pid}/root/.flatpak-info")) {
-        Ok(_) => true,
-        Err(error) => error.kind() != io::ErrorKind::NotFound,
-    }
-}
-
-async fn admits(connection: &Connection, header: &Header<'_>) -> fdo::Result<()> {
-    let sender = header
-        .sender()
-        .ok_or_else(|| fdo::Error::AccessDenied("no sender".into()))?;
-    let credentials = fdo::DBusProxy::new(connection)
-        .await?
-        .get_connection_credentials(BusName::from(sender.to_owned()))
-        .await?;
-    match credentials.process_id() {
-        Some(pid) if !sandboxed(pid) => Ok(()),
-        _ => Err(fdo::Error::AccessDenied(
-            "preferences are written by unsandboxed processes".into(),
-        )),
     }
 }
 
@@ -67,7 +43,7 @@ impl Preferences {
         key: &str,
         value: &str,
     ) -> fdo::Result<()> {
-        admits(connection, &header).await?;
+        malaysia_tools::admits(connection, &header).await?;
         let value = parse_value(value).map_err(|_| invalid("value"))?;
         files::write(&config_dir(), domain, key, value).map_err(failed)
     }
@@ -79,7 +55,7 @@ impl Preferences {
         domain: &str,
         key: &str,
     ) -> fdo::Result<()> {
-        admits(connection, &header).await?;
+        malaysia_tools::admits(connection, &header).await?;
         files::delete(&config_dir(), domain, key).map_err(failed)
     }
 
@@ -115,6 +91,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             },
         )?
         .serve_at(portal::PATH, portal::SettingsPortal)?
+        .name(tools::NAME)?
+        .serve_at(malaysia_tools::PATH, tools::provider())?
         .build()?;
     let served = connection
         .object_server()

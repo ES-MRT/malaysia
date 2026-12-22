@@ -3,12 +3,13 @@ use std::io;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
+use ctappearance::preferences::{Setting, ValueKind};
 use ctappearance::replace_file;
 use serde::{Deserialize, Serialize};
 
 const VARIABLE: &str = "variable";
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Displays {
     #[serde(deserialize_with = "crate::valid_entries")]
@@ -25,10 +26,75 @@ pub struct Displays {
     pub resolutions_as_list: bool,
 }
 
+impl Displays {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "refresh",
+            ValueKind::Table,
+            "Refresh rate per display, by display id: millihertz, or \"variable\"; changed in Settings, where a wrong one can be undone.",
+        ).read_only(),
+        Setting::new(
+            "scale",
+            ValueKind::Table,
+            "Scale per display, by display id (logical to physical pixels).",
+        ).read_only(),
+        Setting::new(
+            "layout",
+            ValueKind::Table,
+            "Arrangement of each set of connected displays: main display, positions and mirrors.",
+        ).read_only(),
+        Setting::new(
+            "mode",
+            ValueKind::Table,
+            "Resolution per display, by display id, as [width, height] in pixels.",
+        ).read_only(),
+        Setting::new(
+            "rotation",
+            ValueKind::Table,
+            "Rotation per display in degrees (0, 90, 180 or 270), by display id.",
+        ).read_only(),
+        Setting::new(
+            "night-shift.scheduled",
+            ValueKind::Switch,
+            "Night Shift turns on by itself from night-shift.from to night-shift.to.",
+        ),
+        Setting::new(
+            "night-shift.from",
+            ValueKind::Integer(0, MINUTES_A_DAY - 1),
+            "Minute of the day (0-1439, local time) at which scheduled Night Shift starts.",
+        ),
+        Setting::new(
+            "night-shift.to",
+            ValueKind::Integer(0, MINUTES_A_DAY - 1),
+            "Minute of the day (0-1439, local time) at which scheduled Night Shift ends.",
+        ),
+        Setting::new(
+            "night-shift.warmth",
+            ValueKind::Number(0.0, 1.0),
+            "How warm Night Shift makes the screen, from 0 (less) to 1 (more).",
+        ),
+        Setting::new(
+            "night-shift.manual-on",
+            ValueKind::Switch,
+            "Night Shift turned on (true) or off (false) by hand; it wins over the schedule until night-shift.manual-until.",
+        ),
+        Setting::new(
+            "night-shift.manual-until",
+            ValueKind::Integer(0, i64::MAX),
+            "Unix time in seconds until which night-shift.manual-on wins over the schedule; a past time lets the schedule decide.",
+        ),
+        Setting::new(
+            "resolutions-as-list",
+            ValueKind::Switch,
+            "Settings › Displays shows every resolution in a list instead of a few sizes.",
+        ),
+    ];
+}
+
 const NIGHT_SHIFT_KELVIN: RangeInclusive<f32> = 2700.0..=6000.0;
 const MINUTES_A_DAY: i64 = 24 * 60;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct NightShift {
     pub scheduled: bool,
@@ -91,7 +157,7 @@ impl NightShift {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Layout {
     pub main: Option<String>,
@@ -99,8 +165,8 @@ pub struct Layout {
     pub mirror: BTreeMap<String, String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-#[serde(try_from = "toml::Value")]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(try_from = "toml::Value", into = "toml::Value")]
 pub enum RefreshRate {
     Variable,
     Millihertz(u32),

@@ -1,13 +1,29 @@
-use serde::Deserialize;
+use ctappearance::preferences::{Setting, ValueKind};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Wifi {
     pub ask_to_join_networks: AskToJoinNetworks,
     pub ask_to_join_hotspots: AskToJoinHotspots,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+impl Wifi {
+    pub const SETTINGS: &[Setting] = &[
+        Setting::new(
+            "ask-to-join-networks",
+            ValueKind::Choice(&["off", "notify", "ask"]),
+            "With no known network nearby: join nothing, notify of networks, or ask to join one.",
+        ),
+        Setting::new(
+            "ask-to-join-hotspots",
+            ValueKind::Choice(&["never", "ask", "automatic"]),
+            "Joining a phone's personal hotspot when there is no other network: never, ask, or automatically.",
+        ),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AskToJoinNetworks {
     Off,
@@ -16,7 +32,7 @@ pub enum AskToJoinNetworks {
     Ask,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AskToJoinHotspots {
     Never,

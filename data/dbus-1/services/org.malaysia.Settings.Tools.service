@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.malaysia.Settings.Tools
+Exec=@bindir@/malaysia-prefsd
+SystemdService=malaysia-prefsd.service
