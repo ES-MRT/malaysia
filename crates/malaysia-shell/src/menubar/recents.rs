@@ -3,13 +3,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
+use malaysia_config::{MenuBar, RECENT_ITEMS};
 use serde::Deserialize;
 
 use crate::apps::{App as DesktopApp, FUSHI};
 use crate::haibara::{hits::file_icon, views::recent_files};
 use crate::localize::tr;
 
-pub const SHOWN: usize = 10;
+const KEPT: usize = RECENT_ITEMS[RECENT_ITEMS.len() - 1] as usize;
 pub const APP: &str = "app:";
 pub const FILE: &str = "file:";
 pub const SERVER: &str = "server:";
@@ -44,7 +45,7 @@ impl Recents {
         let mut recents = Self::default();
         for line in text.lines() {
             match line.split_once('\t') {
-                Some(("app", id)) if recents.apps.len() < SHOWN => recents.apps.push(id.to_owned()),
+                Some(("app", id)) if recents.apps.len() < KEPT => recents.apps.push(id.to_owned()),
                 Some(("cleared", at)) => recents.cleared = at.to_owned(),
                 _ => {}
             }
@@ -79,7 +80,7 @@ impl Recents {
         }
         self.apps.retain(|kept| kept != id);
         self.apps.insert(0, id.to_owned());
-        self.apps.truncate(SHOWN);
+        self.apps.truncate(KEPT);
         true
     }
 }
@@ -146,9 +147,11 @@ fn server_name(uri: &str) -> &str {
 
 pub fn items() -> Vec<MenuItem> {
     let recents = Recents::load();
+    let shown = usize::from(MenuBar::load().recent_items);
     let apps = recents
         .apps
         .iter()
+        .take(shown)
         .filter_map(|id| DesktopApp::find(id))
         .map(|app| {
             MenuItem::action(format!("{APP}{}", app.id), app.name.clone())
@@ -157,7 +160,7 @@ pub fn items() -> Vec<MenuItem> {
         .collect();
     let documents = recent_files(None, &recents.cleared)
         .into_iter()
-        .take(SHOWN)
+        .take(shown)
         .map(|path| {
             let name = file_name(&path);
             MenuItem::action(format!("{FILE}{}", path.display()), name)
@@ -167,7 +170,7 @@ pub fn items() -> Vec<MenuItem> {
     let servers = bk::app::load_defaults::<FushiServers>(FUSHI)
         .recent_servers
         .into_iter()
-        .take(SHOWN)
+        .take(shown)
         .map(|uri| {
             MenuItem::action(format!("{SERVER}{uri}"), server_name(&uri).to_owned())
                 .with_icon(MenuIcon::System(Symbol::Network))
@@ -212,16 +215,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_opened_app_goes_first_once_and_the_list_keeps_ten() {
+    fn an_opened_app_goes_first_once_and_the_list_keeps_the_most_a_menu_can_show() {
         let mut recents = Recents::default();
-        for index in 0..12 {
+        for index in 0..KEPT + 2 {
             assert!(recents.opened(&format!("app{index}")));
         }
-        assert_eq!(recents.apps.len(), SHOWN);
+        assert_eq!(recents.apps.len(), KEPT);
         assert!(recents.opened("app5"));
         assert!(!recents.opened("app5"));
         assert!(!recents.opened(""));
-        assert_eq!(recents.apps[..2], ["app5", "app11"]);
+        assert_eq!(
+            recents.apps[..2],
+            ["app5".to_owned(), format!("app{}", KEPT + 1)]
+        );
         assert_eq!(Recents::parse(&recents.text()), recents);
     }
 

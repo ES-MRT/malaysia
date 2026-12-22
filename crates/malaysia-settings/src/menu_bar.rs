@@ -2,8 +2,8 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
-use ctdesign::{Rgba, SETTINGS};
-use malaysia_config::{MenuBar, Shown, UserShown};
+use ctdesign::Rgba;
+use malaysia_config::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 
 use crate::controls::{
     BLUE, GRAY, GREEN, INDIGO, ORANGE, RED, StoredSwitch, WHITE, embedded, keep, use_synced,
@@ -11,7 +11,6 @@ use crate::controls::{
 use crate::localize::tr;
 
 const DOMAIN: &str = "menubar";
-const ILLUSTRATION: &[u8] = include_bytes!("symbols/menu-bar-controls.svg");
 
 #[derive(Clone, Copy, PartialEq)]
 enum Item {
@@ -154,7 +153,7 @@ pub fn pane(battery: bool) -> Pane {
             Setting::Switch(_) => row,
         }
     };
-    let mut items = Section::new().row(
+    let mut items = Section::titled(tr!("menu-bar-options")).row(
         Row::new(tr!("clock"))
             .check(None)
             .icon(tile(Symbol::Clock, GRAY))
@@ -175,7 +174,11 @@ pub fn pane(battery: bool) -> Pane {
         };
     }
     let form = Form::new()
-        .section(Section::new().illustration(Intro))
+        .section(
+            Section::new().row(Row::new(tr!("recent-items")).control(RecentItems {
+                count: bar.recent_items,
+            })),
+        )
         .section(items)
         .section(
             Section::new().header(
@@ -254,6 +257,30 @@ impl Component for UserShows {
 }
 
 #[derive(PartialEq)]
+struct RecentItems {
+    count: u8,
+}
+
+impl Component for RecentItems {
+    fn render(&self) -> impl IntoElement {
+        let chosen = RECENT_ITEMS
+            .iter()
+            .position(|count| *count == self.count)
+            .unwrap_or(2);
+        let selection = use_synced(chosen, |index| {
+            keep(DOMAIN, "recent-items", i64::from(RECENT_ITEMS[index]))
+        });
+        RECENT_ITEMS.iter().fold(
+            PopUpButton::new(tr!("recent-items"), selection),
+            |popup, count| match count {
+                0 => popup.item(tr!("recent-items-none")),
+                _ => popup.item(count.to_string()),
+            },
+        )
+    }
+}
+
+#[derive(PartialEq)]
 struct Percentage {
     on: bool,
     enabled: bool,
@@ -315,53 +342,5 @@ impl Component for ClockOptions {
                     )
                     .into_element()
             })
-    }
-}
-
-#[derive(PartialEq)]
-struct Intro;
-
-impl Component for Intro {
-    fn render(&self) -> impl IntoElement {
-        HStack::new()
-            .width(Size::fill())
-            .spacing(SPACE_3)
-            .cross_align(Alignment::Center)
-            .child(
-                VStack::new()
-                    .width(Size::flex(1.0))
-                    .cross_align(Alignment::Start)
-                    .spacing(SPACE_2)
-                    .child(
-                        Text::new(tr!("menu-bar-description"))
-                            .font(SUBHEADLINE)
-                            .width(Size::fill()),
-                    )
-                    .child(Button::new(tr!("add-controls")).on_press(|_| {
-                        std::thread::spawn(edit_controls);
-                    })),
-            )
-            .child(
-                Image::data(ILLUSTRATION)
-                    .rendering_mode(TemplateRenderingMode::Template)
-                    .frame(SETTINGS.form_illustration[0], SETTINGS.form_illustration[1]),
-            )
-            .padding(SPACE_3)
-    }
-}
-
-fn edit_controls() {
-    let called = zbus::blocking::Connection::session().and_then(|bus| {
-        bus.call_method(
-            Some("org.malaysia.SystemMenu"),
-            "/org/malaysia/SystemMenu",
-            Some("org.malaysia.SystemMenu"),
-            "EditControls",
-            &(),
-        )
-        .map(drop)
-    });
-    if let Err(error) = called {
-        eprintln!("Control Center did not open to edit its controls: {error}");
     }
 }

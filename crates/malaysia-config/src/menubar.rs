@@ -22,7 +22,10 @@ pub struct MenuBar {
     pub clock_date: bool,
     pub clock_24_hour: bool,
     pub clock_am_pm: bool,
+    pub recent_items: u8,
 }
+
+pub const RECENT_ITEMS: [u8; 7] = [0, 5, 10, 15, 20, 30, 50];
 
 impl MenuBar {
     pub const SETTINGS: &[Setting] = &[
@@ -108,6 +111,11 @@ impl MenuBar {
             ValueKind::Switch,
             "The 12-hour clock shows AM and PM.",
         ),
+        Setting::new(
+            "recent-items",
+            ValueKind::Number(0.0, 50.0),
+            "How many recent apps, documents and servers each part of Recent Items shows.",
+        ),
     ];
 }
 
@@ -150,6 +158,7 @@ impl Default for MenuBar {
             clock_date: true,
             clock_24_hour: false,
             clock_am_pm: true,
+            recent_items: 10,
         }
     }
 }

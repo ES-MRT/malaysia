@@ -234,7 +234,7 @@ sliders (dimmed without a backlight or `pactl`), Sound's output button that
 opens its devices, and an idle Now Playing with an empty artwork, Not Playing
 and dimmed transport buttons.
 
-Edit Controls, or Add Controls… in Settings › Menu Bar (`EditControls` on
+Edit Controls in Control Center (`EditControls` on
 `org.malaysia.SystemMenu`), enters an edit space until Done or Escape: the
 compositor fades out every app window and ignores Expansion, Desktop
 switches, Haibara and the global gestures (`limitless_expansion_v1`
@@ -259,9 +259,10 @@ The **system menu** is macOS 27's Apple menu without the logo and the App
 Store: About This Computer, System Settings…, Recent Items, Force Quit…,
 Sleep, Restart…, Shut Down…, Lock Screen and Log Out «name»…. Their
 [keys](#keys-and-gestures) are the compositor's, sent to
-`org.malaysia.SystemMenu`. Recent Items lists the last ten apps that opened a
-window (`~/.local/share/malaysia/recent-items`), the last ten documents of
-`recently-used.xbel` and Fushi's last ten servers, then Clear Menu. The power
+`org.malaysia.SystemMenu`. Recent Items lists the last apps that opened a
+window (`~/.local/share/malaysia/recent-items`), the last documents of
+`recently-used.xbel` and Fushi's last servers, ten of each unless Settings ›
+Menu Bar chooses None, 5, 15, 20, 30 or 50, then Clear Menu. The power
 items go through systemd-logind (`Suspend`, `Reboot`, `PowerOff`,
 `LockSession`, `TerminateSession`); what logind refuses is greyed. With
 Option held the action runs at once; otherwise
@@ -634,8 +635,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   supports, the automatic one marked Default; Refresh rate lists Variable
   when the display has adaptive sync and the rates of its native mode,
   fastest first.
-- **Menu Bar:** Add Controls…, Clock Options… (day of the week, date, 24-hour
-  time, AM/PM) and a row per status item with Show When Active or Always Show.
+- **Menu Bar:** Recent documents, applications and servers, then under Menu
+  Bar Options Clock Options… (day of the week, date, 24-hour time, AM/PM) and
+  a row per status item with Show When Active or Always Show.
 - **Desktop & Dock:** the Dock's Size and Magnification sliders, Position on
   screen, Minimize windows using (Genie or Scale), Minimize windows into
   application icon, Automatically hide and show the Dock, Animate opening

@@ -33,7 +33,7 @@ pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
 pub use keyboard::Keyboard;
 pub use lock_screen::LockScreen;
-pub use menubar::{MenuBar, Shown, UserShown};
+pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 pub use notifications::{
     AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
 };

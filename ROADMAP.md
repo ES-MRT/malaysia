@@ -747,8 +747,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   none in ours: windows of `xwayland-satellite` have no X11 id or process of
   their own. An Electron window is matched by its process, so a process
   with several windows shows the menu it registered last. Return to Previous Size is never
-  greyed; the shell does not know which window was arranged. The system symbol is a stand-in. The system menu has
-  no number of recent items in Settings (always ten); Force Quit lists apps by
+  greyed; the shell does not know which window was arranged. The system symbol is a stand-in. Force Quit lists apps by
   window, not by process, and kills an app by the program of its `Exec` (a
   wrapper such as `flatpak` is not found). Restart, Shut Down and Log Out do
   not ask apps to quit first, and their alert dims the screen and has no
