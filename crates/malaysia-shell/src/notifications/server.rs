@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use futures_channel::oneshot;
 use futures_util::StreamExt;
-use zbus::fdo::RequestNameFlags;
+use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
@@ -198,9 +198,12 @@ pub async fn serve(
         .build()
         .await?;
     connection.request_name(NAME).await?;
-    connection
+    let owned = connection
         .request_name_with_flags(FDO_NAME, RequestNameFlags::DoNotQueue.into())
         .await?;
+    if owned != RequestNameReply::PrimaryOwner {
+        return Err(zbus::fdo::Error::AddressInUse(FDO_NAME.to_owned()).into());
+    }
     let emitter = SignalEmitter::new(&connection, FDO_PATH)?;
     let center = SignalEmitter::new(&connection, PATH)?;
     while let Some(reply) = replies.next().await {

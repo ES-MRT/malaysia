@@ -308,6 +308,7 @@ impl App for Center {
             std::thread::spawn(move || {
                 if let Err(error) = async_io::block_on(server::serve(incoming, replied)) {
                     eprintln!("Notifications are not served: {error}");
+                    std::process::exit(1);
                 }
             });
             (Rc::new(replies), Rc::new(RefCell::new(Some(received))))
