@@ -472,19 +472,22 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   behind it only when the window has an `AdwToolbarView`, the only windows
   its focus mode follows; others get the wallpaper's dominant color.
   `org.freedesktop.appearance` is served only while
-  `malaysia-wallpaper` runs; otherwise apps get gtk's values. Qt apps
-  get no text size, and KDE apps' own `KColorScheme` colors are not tinted
-  (no `kdeglobals`); Qt 5 apps through qt5ct are not checked. Qt apps take the scheme and the accent from qt6ct about
-  three seconds late, and a widget that copied the palette when it was made
-  keeps the old accent: FeatherPad's open tabs keep their selection color,
-  its new tabs take the new one (checked in the box with featherpad, and
-  gnome-calculator keeping Adwaita's icons). Settings' freedesktop Options
-  leave out main's text size rows (Qt has no text size here), a GTK icon
-  theme apart from Qt's (GTK keeps Adwaita unless the pack is unified) and
-  the note on a Nix-managed `qt6ct.conf`; the pane was checked inside
+  `malaysia-wallpaper` runs; otherwise apps get gtk's values. KDE apps' own
+  `KColorScheme` colors are not tinted (no `kdeglobals`). Malaysia's Qt
+  theme was checked inside Malaysia in the box, with no qt6ct, on featherpad
+  (Qt 6) and qdbusviewer (Qt 5) beside gnome-calculator keeping Adwaita's
+  icons: scheme, accent, wallpaper tint, Breeze icons and text size follow
+  live. Unlike libadwaita, Qt's window and toolbar take the wallpaper tint
+  more strongly than the fork's header bar, Fusion keeps its own shapes and
+  metrics, and Qt draws `Adwaita Sans` with fontconfig's fallback where it is
+  not installed. A widget that copied the palette when it was made may keep
+  the old accent (FeatherPad's open tabs did under qt6ct; not checked
+  again), and Qt Quick apps were not checked. Settings' freedesktop Options
+  leave out main's text size rows and a GTK icon theme apart from Qt's (GTK
+  keeps Adwaita unless the pack is unified); the pane was checked inside
   Malaysia in the box (own themes with its alert, unified pack, Go Back), not
-  set beside main's, which was not built, and its Import buttons and Open
-  qt6ct were not pressed.
+  set beside main's, which was not built, and its Import buttons were not
+  pressed.
 - `button_layout` moves the compositor's title-bar buttons and GTK 4 and
   libadwaita's own while they run (checked in the box with gnome-calculator
   and featherpad). BarrierKit apps and the shell keep theirs leading, as
@@ -716,10 +719,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The libadwaita fork mirrors the enabled state of the actions a window
   installs on its widgets, not their state, so such a check or radio item
   shows no mark.
-- A Qt app publishes no menu when the system sets `qt.platformTheme` to
-  `gnome`: QGnomePlatform's theme has no D-Bus menu bar, and the module's
-  `qt5ct` default yields to it. Checked nested with Kate, not in a
-  real session.
+- A system that sets `qt.platformTheme` to `gnome` (QGnomePlatform, whose
+  theme has no D-Bus menu bar) is overridden by `malaysia-session`'s
+  `QT_QPA_PLATFORMTHEME=malaysia`; not checked in a real session.
 - Accelerators a GTK app sets with `set_accels_for_action` are not shown:
   GTK exports no accelerators over D-Bus, only `accel` attributes in the menu
   model.

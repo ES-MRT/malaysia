@@ -49,6 +49,19 @@
             glib-compile-schemas $out/share/gsettings-schemas/$name/glib-2.0/schemas
           '';
         };
+      qtPlatformTheme =
+        qt:
+        qt.qtbase.stdenv.mkDerivation {
+          pname = "malaysia-qt-platformtheme";
+          version = qt.qtbase.version;
+          src = ./data/qt-platformtheme;
+          nativeBuildInputs = [ qt.qmake ];
+          buildInputs = [ qt.qtbase ];
+          dontWrapQtApps = true;
+          installPhase = ''
+            install -Dm755 libmalaysia.so -t $out/${qt.qtbase.qtPluginPrefix}/platformthemes
+          '';
+        };
     in
     {
       packages = forAllSystems (
@@ -103,6 +116,8 @@
         {
           libadwaita = libadwaitaFork pkgs;
           appmenu-gtk-module = appmenuGtkModule pkgs;
+          qt6-platformtheme = qtPlatformTheme pkgs.qt6;
+          qt5-platformtheme = qtPlatformTheme pkgs.libsForQt5;
           default = craneLib.buildPackage (commonArgs // {
             cargoArtifacts = craneLib.buildDepsOnly (commonArgs // {
               buildPhaseCargoCommand = "cargoWithProfile build --locked";
@@ -157,6 +172,8 @@
               pkgs.pulseaudio
               pkgs.kdePackages.breeze-icons
               appmenu
+              (qtPlatformTheme pkgs.qt6)
+              (qtPlatformTheme pkgs.libsForQt5)
             ]
             ++ fushi
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
@@ -193,10 +210,7 @@
               GTK_MODULES = [ "appmenu-gtk-module" ];
               XDG_DATA_DIRS = [ (pkgs.glib.getSchemaDataDirPath appmenu) ];
             };
-            qt = {
-              enable = true;
-              platformTheme = lib.mkDefault "qt5ct";
-            };
+            qt.enable = true;
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];
             fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];

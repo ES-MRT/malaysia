@@ -865,10 +865,11 @@ built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
 bar without rebuilding the apps. It also loads `appmenu-gtk-module`
 (`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
 its settings schema on `XDG_DATA_DIRS`, so a GTK 3 window's `GtkMenuBar` reaches
-the menu bar too, and defaults `qt.platformTheme` to `qt5ct`, so Qt 5 and 6
-apps load qt5ct or qt6ct, whose base theme publishes a Qt app's menus over
-D-Bus, with Breeze's icons installed; QGnomePlatform's `gnome` theme
-publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
+the menu bar too, and installs Malaysia's Qt platform theme for Qt 5 and 6
+(`nix build .#qt6-platformtheme`, `.#qt5-platformtheme`), which
+`malaysia-session` loads with `QT_QPA_PLATFORMTHEME=malaysia` and whose base,
+Qt's generic Unix theme, publishes a Qt app's menus over D-Bus, with Breeze's
+icons installed; QGnomePlatform's `gnome` theme publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
 after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi and
 `programs.malaysia.iconTheme.package` the Malaysia icon theme. Until a
 wallpaper is chosen in Settings, `environment.sessionVariables.MALAYSIA_WALLPAPER`
@@ -1033,7 +1034,7 @@ default. Every key is read live unless the table says otherwise.
 | `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
 | | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones, and GTK 3 apps lose the traffic lights, which only Malaysia-Live-A/B draw | `false` |
 | | `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
-| | `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a qt6ct color scheme file and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
+| | `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a Qt color scheme file (`[ColorScheme]` with `active_colors`, `inactive_colors` and `disabled_colors`) and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
 
 The compositor publishes what each display offers in
 `$XDG_RUNTIME_DIR/malaysia/displays.toml`.
@@ -1308,19 +1309,25 @@ compositor writes the number of the Desktop shown to
   GTK apps keep Adwaita's icons while the shell and Malaysia's apps read
   `Malaysia` from `gtk-4.0/settings.ini`. With `own-themes` the portal's
   `gtk-theme` is `gtk3-theme` (or `Adwaita`, `Adwaita-dark` when dark) and `gtk4-css` carries no tint.
-  For Qt and KDE apps `malaysia-prefsd` writes `malaysia-colors.conf`, a
-  qt5ct and qt6ct color scheme of the resolved appearance (scheme, accent,
-  window tint and the wallpaper's dominant color), next to `qt5ct.conf` and
-  `qt6ct.conf`, where it sets `custom_palette`, `color_scheme_path` and
-  `icon_theme` (`breeze` or `breeze-dark`, or `icon-pack`) and `style`
-  (`Fusion`) and keeps every other key; with `own-themes` it writes
-  `qt-style`, `qt-palette` and `qt-icons` there instead. It leaves a symlinked
-  `.conf` alone. Settings › Accessibility › Apps from Other Environments ›
-  freedesktop Options sets these keys, imports a GTK 4 style sheet into
-  `~/.config/gtk-4.0/gtk.css` (the old one kept as `gtk.css.bak`) or a qt6ct
-  color scheme into `~/.config/qt6ct/colors`, opens the themes folder and
-  qt6ct, and turns `firefox-traffic-lights` on or off. qt6ct watches that folder and repaints
-  open apps about three seconds after a change.
+  For Qt apps `malaysia-prefsd` serves `org.malaysia.qt` `theme`, an
+  `a{sv}` of ready values: `active-colors`, `inactive-colors` and
+  `disabled-colors`, the 22 `QPalette` roles as `#aarrggbb` of the resolved
+  appearance (scheme, accent, window tint and the wallpaper's dominant color,
+  translucent colors laid on the window color), `color-scheme`, `icon-theme`
+  (`breeze` or `breeze-dark`, or `icon-pack`), `style` (`Fusion`), and
+  `font`, `font-size`, `fixed-font` and `fixed-font-size` in points scaled by
+  `text_size`; with `own-themes` the style, palette and icons are
+  `qt-style`, the file `qt-palette` names and `qt-icons`. Malaysia's Qt
+  platform theme (`data/qt-platformtheme`) reads it from this service at
+  start and on its `SettingChanged`, then has Qt repaint, reload icons and
+  set the new font, so open Qt apps follow at once. Qt loads a platform
+  theme only as a C++ `QPlatformThemePlugin` subclass of private QPA
+  classes, which cxx-qt does not generate, so that shim is the one piece of
+  C++ and does no color math. Settings › Accessibility › Apps from Other
+  Environments › freedesktop Options sets these keys, imports a GTK 4 style
+  sheet into `~/.config/gtk-4.0/gtk.css` (the old one kept as `gtk.css.bak`)
+  or a Qt color scheme into `~/.local/share/malaysia/qt-palettes`, opens the
+  themes folder, and turns `firefox-traffic-lights` on or off.
 - **Screenshot** (`org.freedesktop.impl.portal.desktop.malaysia.compositor`,
   served by the compositor on the session bus it finds at start; the name
   cannot be taken over). `PickColor` shows a loupe over the pixels under the

@@ -45,7 +45,7 @@ impl OtherDesktops {
         Setting::new(
             "qt-palette",
             ValueKind::Text,
-            "A qt6ct color scheme file for Qt while own-themes is on; empty is the style's palette.",
+            "A color scheme file ([ColorScheme] with active_colors, inactive_colors and disabled_colors) for Qt while own-themes is on; empty is the style's palette.",
         ),
         Setting::new(
             "qt-icons",

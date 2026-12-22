@@ -1,122 +1,83 @@
-use std::fs;
-use std::io;
-use std::path::Path;
+use std::collections::HashMap;
 
 use ctappearance::{Resolved, load_appearance, load_dominant, resolve};
-use ctdesign::Rgba;
+use ctdesign::{BODY, Font, MONO, Rgba};
 use malaysia_config::OtherDesktops;
+use zbus::zvariant::Value;
 
-const SCHEME_FILE: &str = "malaysia-colors.conf";
-const TOOLS: [&str; 2] = ["qt6ct", "qt5ct"];
+pub const NAMESPACE: &str = "org.malaysia.qt";
+const GROUPS: [&str; 3] = ["active-colors", "inactive-colors", "disabled-colors"];
+const QT_LIGHT: u32 = 1;
+const QT_DARK: u32 = 2;
 
-pub fn sync() {
-    let Some(config_home) = ctappearance::xdg::config_home() else {
-        return;
-    };
+pub fn values() -> Vec<(&'static str, Value<'static>)> {
+    vec![("theme", theme().into())]
+}
+
+fn theme() -> HashMap<&'static str, Value<'static>> {
+    let appearance = load_appearance();
     let dominant = load_dominant();
-    let resolved = resolve(&load_appearance(), dominant, false);
+    let resolved = resolve(&appearance, dominant, false);
     let resolved = match dominant {
         Some(wallpaper) => resolved.behind_window(wallpaper),
         None => resolved,
     };
-    let scheme = color_scheme(&resolved);
     let desktops = OtherDesktops::load();
-    let breeze = if resolved.scheme.is_dark() {
-        "breeze-dark"
-    } else {
-        "breeze"
+    let dark = resolved.scheme.is_dark();
+    let breeze = if dark { "breeze-dark" } else { "breeze" };
+    let icons = match (desktops.icon_pack.is_empty(), desktops.own_themes) {
+        (false, _) => desktops.icon_pack.clone(),
+        (true, true) => or(&desktops.qt_icons, breeze).to_string(),
+        (true, false) => breeze.to_string(),
     };
-    let chosen = Chosen {
-        own: desktops.own_themes,
-        style: or(&desktops.qt_style, "Fusion"),
-        palette: &desktops.qt_palette,
-        icons: match (desktops.icon_pack.is_empty(), desktops.own_themes) {
-            (false, _) => &desktops.icon_pack,
-            (true, true) => or(&desktops.qt_icons, breeze),
-            (true, false) => breeze,
-        },
+    let (style, palette) = match desktops.own_themes {
+        true => (
+            or(&desktops.qt_style, "Fusion").to_string(),
+            std::fs::read_to_string(&desktops.qt_palette)
+                .map(|text| palette_file(&text))
+                .unwrap_or_default(),
+        ),
+        false => ("Fusion".to_string(), palette(&resolved)),
     };
-    for tool in TOOLS {
-        if let Err(error) = write(&config_home.join(tool), tool, &scheme, &chosen) {
-            tracing::warn!(%error, tool, "Qt apps were not given the appearance");
-        }
+    let points = |font: Font| f64::from(font.size) * 0.75 * f64::from(appearance.text_size);
+    let mut theme = HashMap::from([
+        (
+            "color-scheme",
+            Value::from(if dark { QT_DARK } else { QT_LIGHT }),
+        ),
+        ("icon-theme", icons.into()),
+        ("style", style.into()),
+        ("font", BODY.family.into()),
+        ("font-size", points(BODY).into()),
+        ("fixed-font", MONO.family.into()),
+        ("fixed-font-size", points(MONO).into()),
+    ]);
+    for (group, colors) in GROUPS.into_iter().zip(palette) {
+        theme.insert(group, colors.into());
     }
-}
-
-struct Chosen<'a> {
-    own: bool,
-    style: &'a str,
-    palette: &'a str,
-    icons: &'a str,
+    theme
 }
 
 fn or<'a>(value: &'a str, default: &'a str) -> &'a str {
     if value.is_empty() { default } else { value }
 }
 
-fn write(dir: &Path, tool: &str, scheme: &str, chosen: &Chosen) -> io::Result<()> {
-    let conf = dir.join(format!("{tool}.conf"));
-    if conf.is_symlink() {
-        return Ok(());
-    }
-    fs::create_dir_all(dir)?;
-    let scheme_path = dir.join(SCHEME_FILE);
-    replace(&scheme_path, scheme)?;
-    let ours = scheme_path.to_string_lossy();
-    let palette = match chosen.own {
-        true => chosen.palette,
-        false => &ours,
-    };
-    let style = if chosen.own { chosen.style } else { "Fusion" };
-    let mut text = fs::read_to_string(&conf).unwrap_or_default();
-    for (key, value) in [
-        ("style", style),
-        (
-            "custom_palette",
-            if palette.is_empty() { "false" } else { "true" },
-        ),
-        ("color_scheme_path", palette),
-        ("icon_theme", chosen.icons),
-    ] {
-        text = set(&text, "Appearance", key, value);
-    }
-    replace(&conf, &text)
+fn palette_file(text: &str) -> [Vec<String>; 3] {
+    GROUPS.map(|group| {
+        let key = format!("{}=", group.replace('-', "_"));
+        text.lines()
+            .find_map(|line| line.trim().strip_prefix(key.as_str()))
+            .map(|colors| {
+                colors
+                    .split(',')
+                    .map(|color| color.trim().to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
 }
 
-fn replace(path: &Path, text: &str) -> io::Result<()> {
-    if fs::read_to_string(path).is_ok_and(|old| old == text) {
-        return Ok(());
-    }
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, text)?;
-    fs::rename(temporary, path)
-}
-
-fn set(text: &str, section: &str, key: &str, value: &str) -> String {
-    let header = format!("[{section}]");
-    let line = format!("{key}={value}");
-    let mut lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|current| current.trim() == header) else {
-        let gap = if text.is_empty() { "" } else { "\n" };
-        return format!("{}{gap}{header}\n{line}\n", text.trim_end());
-    };
-    let end = lines[start + 1..]
-        .iter()
-        .position(|current| current.starts_with('['))
-        .map_or(lines.len(), |offset| start + 1 + offset);
-    let existing = (start + 1..end).find(|&index| {
-        lines[index]
-            .split_once('=')
-            .is_some_and(|(name, _)| name.trim() == key)
-    });
-    match existing {
-        Some(index) => lines[index] = &line,
-        None => lines.insert(start + 1, &line),
-    }
-    lines.join("\n") + "\n"
-}
-
-fn color_scheme(resolved: &Resolved) -> String {
+fn palette(resolved: &Resolved) -> [Vec<String>; 3] {
     let base = resolved.palette();
     let surfaces = resolved.surfaces;
     let roles = |highlight: Rgba, ink: Rgba| {
@@ -144,15 +105,19 @@ fn color_scheme(resolved: &Resolved) -> String {
             base.ink_muted,
             highlight,
         ]
-        .map(argb)
-        .join(", ")
+        .map(|color| {
+            argb(Rgba {
+                a: 1.0,
+                ..surfaces.window.mix(color, color.a)
+            })
+        })
+        .to_vec()
     };
-    format!(
-        "[ColorScheme]\nactive_colors={}\ninactive_colors={}\ndisabled_colors={}\n",
+    [
         roles(resolved.accent, base.ink_strong),
         roles(base.accent_inactive, base.ink_strong),
         roles(base.accent_inactive, base.ink_faint),
-    )
+    ]
 }
 
 fn argb(color: Rgba) -> String {
@@ -165,31 +130,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn setting_a_key_replaces_it_in_its_section_and_keeps_the_rest() {
-        let text = "[Appearance]\nstyle=Breeze\nicon_theme=Papirus\n\n[Fonts]\nicon_theme=x\n";
-        let text = set(text, "Appearance", "icon_theme", "breeze");
-        let text = set(&text, "Appearance", "custom_palette", "true");
-        assert_eq!(
-            text,
-            "[Appearance]\ncustom_palette=true\nstyle=Breeze\nicon_theme=breeze\n\n[Fonts]\nicon_theme=x\n"
-        );
-    }
-
-    #[test]
-    fn setting_a_key_in_a_missing_section_appends_the_section() {
-        assert_eq!(set("", "Appearance", "a", "1"), "[Appearance]\na=1\n");
-        assert_eq!(
-            set("[Fonts]\nb=2\n", "Appearance", "a", "1"),
-            "[Fonts]\nb=2\n[Appearance]\na=1\n"
-        );
-    }
-
-    #[test]
-    fn the_scheme_lists_every_qt_role_in_each_group() {
-        let scheme = color_scheme(&resolve(&Default::default(), None, false));
-        for group in ["active_colors", "inactive_colors", "disabled_colors"] {
-            let line = scheme.lines().find(|line| line.starts_with(group)).unwrap();
-            assert_eq!(line.split(", ").count(), 22, "{group}");
+    fn each_group_lists_every_qt_6_role() {
+        for group in palette(&resolve(&Default::default(), None, false)) {
+            assert_eq!(group.len(), 22);
         }
+    }
+
+    #[test]
+    fn a_palette_file_gives_its_three_groups_and_misses_none() {
+        let text = "[ColorScheme]\nactive_colors=#ff000000, #ffffffff\ninactive_colors=#ff111111\n";
+        assert_eq!(
+            palette_file(text),
+            [
+                vec!["#ff000000".to_string(), "#ffffffff".to_string()],
+                vec!["#ff111111".to_string()],
+                Vec::new(),
+            ]
+        );
     }
 }

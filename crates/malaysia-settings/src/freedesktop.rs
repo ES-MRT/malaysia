@@ -1,7 +1,6 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
@@ -17,7 +16,7 @@ pub const PAGE: &str = "accessibility-freedesktop";
 const DOMAIN: &str = OtherDesktops::DOMAIN;
 const GTK3_BUILT_IN: [&str; 3] = ["Adwaita", "HighContrast", "HighContrastInverse"];
 const QT_BUILT_IN: [&str; 2] = ["Fusion", "Windows"];
-const QT6CT: &str = "qt6ct";
+const QT_PALETTES: &str = "malaysia/qt-palettes";
 
 pub fn page() -> Pane {
     let stored = use_watched(|| vec![domain_path(DOMAIN)], OtherDesktops::load);
@@ -115,13 +114,6 @@ pub fn page() -> Pane {
             !own,
         )));
     }
-    let qt = qt.row(
-        Row::new(tr!("qt-advanced")).control(
-            Button::new(tr!("open-qt6ct"))
-                .disabled(!own)
-                .on_press(|_| report(Command::new(QT6CT).spawn().map(drop))),
-        ),
-    );
     let mut form = Form::new()
         .section(Section::new().row(Row::new(tr!("own-themes")).control(OwnThemes { on: own })))
         .section(icons)
@@ -316,10 +308,10 @@ fn qt_styles() -> Vec<String> {
 }
 
 fn qt_palettes() -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = xdg::config_home()
+    let mut found: Vec<PathBuf> = xdg::data_home()
         .into_iter()
         .chain(xdg::data_dirs())
-        .map(|dir| dir.join(QT6CT).join("colors"))
+        .map(|dir| dir.join(QT_PALETTES))
         .filter_map(|dir| fs::read_dir(dir).ok())
         .flatten()
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
@@ -364,7 +356,7 @@ fn import_gtk4_css(file: PathBuf) -> io::Result<()> {
 }
 
 fn import_palette(file: PathBuf) -> io::Result<()> {
-    let colors = config_file(&format!("{QT6CT}/colors"));
+    let colors = xdg::data_home().unwrap_or_default().join(QT_PALETTES);
     fs::create_dir_all(&colors)?;
     let target = colors.join(file.file_name().unwrap_or_default());
     if file != target {

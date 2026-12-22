@@ -10,7 +10,7 @@ use malaysia_config::{Dock, DoubleClickAction, OtherDesktops};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::{firefox, gtk3, window_controls};
+use crate::{firefox, gtk3, qt, window_controls};
 
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.malaysia.prefs";
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -169,7 +169,7 @@ pub fn css_color(color: Rgba) -> String {
     format!("rgba({r}, {g}, {b}, {})", color.a)
 }
 
-pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 4];
+pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 5];
 
 pub fn settings() -> Settings {
     let resolved = resolve(&load_appearance(), load_dominant(), false);
@@ -189,6 +189,7 @@ pub fn settings() -> Settings {
     [
         (APPEARANCE, Appearance::of(&resolved).values()),
         (LIVE, Live::current().values()),
+        (qt::NAMESPACE, qt::values()),
         (
             GNOME_INTERFACE,
             vec![
