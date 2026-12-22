@@ -839,36 +839,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
 - Agents: `malaysia-mcp` keeps no activity log and serves no MCP resources.
-  The alert asks per call or always, with no «Allow for this session»; the
-  AI app's name in it is the one it gives itself. An app's icon is kept as
-  the path found the first time. Codex does not follow
+  The alert asks per call or always, with no «Allow for this session»; the AI
+  app's name in it is the one it gives itself. An app's icon is kept as the
+  path found the first time. Codex does not follow
   `notifications/tools/list_changed` unless its `mcp_tool_list_changed`
-  feature is on. BarrierKit
-  apps give no text through AT-SPI (`get_text` reads the placeholder), no
-  `EditableText` (`set_text` refuses) and `type_text` does not reach their
-  fields (`press_keys` does); the menu bar and other layer surfaces are not
-  on the accessibility bus, and Settings' window has no accessible title.
-  Chromium and Electron read the accessibility switch only when they start.
-  The compositor's [tools](README.md#tools-for-agents) were tried nested
-  with `busctl`, all but `move_window` to another desktop Space, which needs
-  a second desktop that no tool creates. The Settings tools were tried nested
-  against `malaysia-prefsd` alone: a change reached the `Changed` signal, but
-  no running shell was watched applying it. The shell's tools were tried
-  nested with the system bus and PulseAudio faked, so `set_service` and Low
-  Power Mode were tried only to their errors; their read side was tried
-  against the real buses, where the volume read nothing because `pactl` is
-  not installed. The System tools were tried nested against fakes of logind,
-  UPower, power-profiles-daemon, UDisks2, systemd, an MPRIS player and
-  `pactl`, and their read side against the real buses; NetworkManager's and
-  BlueZ's changes were tried only to their errors. Settings ›
-  Assistant has no built-in assistant yet; it
+  feature is on. BarrierKit apps give no text through AT-SPI (`get_text` reads
+  the placeholder), no `EditableText` (`set_text` refuses) and `type_text`
+  does not reach their fields (`press_keys` does); the menu bar and other
+  layer surfaces are not on the accessibility bus, and Settings' window has no
+  accessible title. Chromium and Electron read the accessibility switch only
+  when they start. Settings › Assistant has no built-in assistant yet; it
   checks Haibara only when the pane opens; it connects AI apps only when the
   Assistant is turned on there or one is switched on, not when one is
   installed later or when Greetings turns it on; an opencode.jsonc with
   comments is not edited and shows that the connection failed; it does not
-  find apps installed as Flatpaks or Claude Desktop, whose Linux
-  configuration path is not published; Gemini CLI's and Codex's connection
-  were read from their source, not run.
+  find apps installed as Flatpaks or Claude Desktop, whose Linux configuration
+  path is not published; Gemini CLI's and Codex's connection were read from
+  their source, not run.
 - A query holds at most 10 000 rows, the first in index order, not the most
   relevant.
 - Contents are matched word by word: a pattern with a space, such as a
@@ -899,6 +886,18 @@ scale, on a rotated output, or in the NixOS machine check.
   reports the server connected; a model calling the tools through Claude
   Code, Codex or Gemini CLI was not run, nor Haibara's `run_action` beyond
   Dark Mode.
+- The compositor's [tools](README.md#tools-for-agents) were tried nested with
+  `busctl`, all but `move_window` to another desktop Space, which needs a
+  second desktop that no tool creates. The Settings tools were tried nested
+  against `malaysia-prefsd` alone: a change reached the `Changed` signal, but
+  no running shell was watched applying it. The shell's tools were tried
+  nested with the system bus and PulseAudio faked, so `set_service` and Low
+  Power Mode were tried only to their errors; their read side was tried
+  against the real buses, where the volume read nothing because `pactl` is not
+  installed. The System tools were tried nested against fakes of logind,
+  UPower, power-profiles-daemon, UDisks2, systemd, an MPRIS player and
+  `pactl`, and their read side against the real buses; NetworkManager's and
+  BlueZ's changes were tried only to their errors.
 
 ### Hardware and session
 
