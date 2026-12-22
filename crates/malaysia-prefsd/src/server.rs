@@ -7,6 +7,7 @@ use ctappearance::config_dir;
 use ctappearance::preferences::{
     self, BUS_NAME, Change, OBJECT_PATH, SystemAppearance, appearance_dict, files, parse_value,
 };
+use malaysia_config::OtherDesktops;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
@@ -104,7 +105,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         match change {
             Change::Keys { domain, keys } => {
                 zbus::block_on(Preferences::changed(emitter, &domain, &keys))?;
-                if domain == "dock" {
+                if domain == "dock" || domain == OtherDesktops::DOMAIN {
                     published = portal::publish(&connection, &published);
                 }
             }

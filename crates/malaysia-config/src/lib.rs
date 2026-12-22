@@ -9,6 +9,7 @@ mod keyboard;
 mod lock_screen;
 mod menubar;
 mod notifications;
+mod other_desktops;
 mod privacy;
 mod settings;
 mod trackpad;
@@ -38,6 +39,7 @@ pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 pub use notifications::{
     AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
 };
+pub use other_desktops::OtherDesktops;
 pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use settings::{DOMAINS, Domain, value_at};
 pub use toml::Value as StoredValue;

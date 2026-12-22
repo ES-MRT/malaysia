@@ -1029,6 +1029,7 @@ default. Every key is read live unless the table says otherwise.
 | | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` `false` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
+| `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false`; no Settings control yet | `false` |
 
 The compositor publishes what each display offers in
 `$XDG_RUNTIME_DIR/malaysia/displays.toml`.
@@ -1270,12 +1271,19 @@ compositor writes the number of the Desktop shown to
   reads a theme's CSS only when the theme name changes, so each change of the
   appearance is written to the other theme and the name switches to it.
   libadwaita sets its own theme and plain GTK 4 apps find no `gtk-4.0` there,
-  so both keep theirs. Each Firefox profile (with a `prefs.js` under
-  `$XDG_CONFIG_HOME/mozilla/firefox` or `~/.mozilla/firefox`) gets
-  `chrome/malaysia-traffic-lights.css`, imported from `userChrome.css`, and
-  `toolkit.legacyUserProfileCustomizations.stylesheets` in `user.js`, which
-  lets Firefox load it: the same lights for both schemes on its title-bar
-  buttons, which follow `button_layout` by themselves.
+  so both keep theirs. With `other-desktops.domain`'s
+  `firefox-traffic-lights` on (off by default), each Firefox profile (with a
+  `prefs.js` under `$XDG_CONFIG_HOME/mozilla/firefox` or `~/.mozilla/firefox`)
+  gets `chrome/malaysia-traffic-lights.css`, an `@import` of it as the first
+  line of `userChrome.css`, and, unless `prefs.js` already enables it,
+  `toolkit.legacyUserProfileCustomizations.stylesheets` as a marked last line
+  of `user.js`, which lets Firefox load it: the same lights for both schemes
+  on its title-bar buttons, which follow `button_layout` by themselves. Off,
+  prefsd writes nothing, and takes away only what it added: the stylesheet,
+  the `@import` (the whole `userChrome.css` if prefsd made it) and its
+  `user.js` line with the copy Firefox keeps in `prefs.js`. Those last two
+  wait while Firefox runs, which would write the copy back, until prefsd's
+  next read of the settings.
   `malaysia-portals.conf` lists `malaysia-prefsd;gtk` for Settings, so gtk keeps
   serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:

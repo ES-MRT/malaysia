@@ -493,7 +493,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   gtk3-demo, gtk3-icon-browser and Firefox 160: hover, pressed, backdrop, dark,
   the accent style and `button_layout`). GTK 3 follows every change live, but
   shows a glyph only on the button under the pointer, since its containers
-  have no hover state. Firefox reads its stylesheet only at start: the scheme
+  have no hover state. Firefox gets them only with `firefox-traffic-lights`
+  (off by default; turning it off gave back `userChrome.css` and `user.js`
+  byte for byte in the box) and reads its stylesheet only at start: the scheme
   and `button_layout` change live, the style and colors of the lights at its
   next start. Neither scales a pressed light or fades the glyphs in as the
   compositor does. Apps on stock libadwaita and plain GTK 4 apps get no lights.
