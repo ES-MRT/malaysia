@@ -10,12 +10,12 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
 
+use crate::effects::{app_id, with_text};
 use crate::protocols::effects::{self, EffectState, Kind};
 use crate::protocols::window_style::Panel;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
-use crate::windows::hide::app_id_of;
 
 const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
@@ -144,8 +144,12 @@ pub fn attached(window: &Window) -> bool {
 }
 
 pub fn system_window(window: &Window) -> bool {
-    app_id_of(window)
-        .is_some_and(|id| SYSTEM_WINDOWS.contains(&id.as_str()) || id.starts_with(ABOUT_PANELS))
+    window.toplevel().is_some_and(|toplevel| {
+        with_text(toplevel.wl_surface(), app_id, |id| {
+            SYSTEM_WINDOWS.contains(&id) || id.starts_with(ABOUT_PANELS)
+        })
+        .unwrap_or(false)
+    })
 }
 
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {
