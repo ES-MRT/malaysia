@@ -98,6 +98,7 @@ const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
 const LOCATION: &[u8] = include_bytes!("location.svg");
 const GLASS_SCENE: &[u8] = include_bytes!("glass-scene.svg");
+const MALAYSIA: &[u8] = include_bytes!("malaysia.svg");
 
 const CATEGORY_SYMBOLS: [Option<&[u8]>; 4] = [
     None,
@@ -1003,7 +1004,9 @@ fn card(
                 .maybe_child(previous.map(|previous| {
                     on_glass(
                         FOOTER[0],
-                        capsule(tr!("greetings-disagree")).on_press(move |_| previous()),
+                        capsule(tr!("greetings-disagree"))
+                            .disabled(*asking.read())
+                            .on_press(move |_| previous()),
                     )
                 }))
                 .child(on_glass(
@@ -1205,7 +1208,10 @@ fn card(
                 move |_| advance()
             });
             match step {
-                Step::Terms => alert.cancel(tr!("greetings-disagree"), |_| {}),
+                Step::Terms => alert
+                    .icon(Image::data(MALAYSIA).size(ctdesign::DIALOG_ALERT_ICON))
+                    .no_default_button()
+                    .cancel(tr!("greetings-disagree"), |_| {}),
                 _ => alert.cancel(tr!("greetings-location-use"), {
                     let advance = advance.clone();
                     move |_| {
