@@ -841,7 +841,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with `busctl`, all but `move_window` to another desktop Space, which needs
   a second desktop that no tool creates. The Settings tools were tried nested
   against `malaysia-prefsd` alone: a change reached the `Changed` signal, but
-  no running shell was watched applying it. Settings › Assistant has no built-in assistant yet; it
+  no running shell was watched applying it. The shell's tools were tried
+  nested with the system bus and PulseAudio faked, so `set_service` and Low
+  Power Mode were tried only to their errors; their read side was tried
+  against the real buses, where the volume read nothing because `pactl` is
+  not installed. Settings › Assistant has no built-in assistant yet; it
   checks Haibara only when the pane opens; it does not find apps installed as
   Flatpaks or Claude Desktop, whose Linux configuration path is not published;
   Gemini CLI's and Codex's connection were read from their source, not run.

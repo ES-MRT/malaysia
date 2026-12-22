@@ -11,9 +11,9 @@ const SINK: &str = "@DEFAULT_SINK@";
 const RESUBSCRIBE: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Volume {
-    pub(super) level: f32,
-    pub(super) muted: bool,
+pub(crate) struct Volume {
+    pub(crate) level: f32,
+    pub(crate) muted: bool,
     pub(super) playing: bool,
 }
 
@@ -86,7 +86,7 @@ fn pactl(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn read() -> Feed<Volume> {
+pub(crate) fn read() -> Feed<Volume> {
     let volume = || {
         let volume = pactl(&["get-sink-volume", SINK])?;
         let muted = pactl(&["get-sink-mute", SINK])?;
@@ -163,13 +163,21 @@ pub(super) fn set_level(level: f32) {
                 while let Ok(newer) = wanted.try_recv() {
                     level = newer;
                 }
-                let percent = format!("{}%", (level.clamp(0.0, 1.0) * 100.0).round());
-                pactl_status(&["set-sink-volume", SINK, &percent]);
+                set_volume(level);
             }
         });
         levels
     });
     let _ = levels.send(level);
+}
+
+pub(crate) fn set_volume(level: f32) {
+    let percent = format!("{}%", (level.clamp(0.0, 1.0) * 100.0).round());
+    pactl_status(&["set-sink-volume", SINK, &percent]);
+}
+
+pub(crate) fn set_muted(muted: bool) {
+    pactl_status(&["set-sink-mute", SINK, if muted { "1" } else { "0" }]);
 }
 
 pub(super) fn toggle_mute() {

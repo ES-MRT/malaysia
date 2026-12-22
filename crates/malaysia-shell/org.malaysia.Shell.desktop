@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop
+Name[es]=Escritorio
+Comment=Lets AI apps open and quit apps, change the desktop's modes and services, and handle notifications
+Comment[es]=Permite a las apps de IA abrir y salir de apps, cambiar los modos y servicios del escritorio y gestionar las notificaciones
+Exec=malaysia-shell tools
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

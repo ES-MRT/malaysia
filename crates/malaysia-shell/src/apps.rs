@@ -88,14 +88,27 @@ impl App {
         app.launch(&[], Some(action.id.clone()), || {});
     }
 
+    pub fn open_without_token(&self, files: &[PathBuf]) {
+        self.start(files, None, std::future::ready(None), || {});
+    }
+
     fn launch(
         &self,
         files: &[PathBuf],
         action: Option<String>,
         ended: impl FnOnce() + Send + 'static,
     ) {
+        self.start(files, action, bk::portal::activation_token(&self.id), ended);
+    }
+
+    fn start(
+        &self,
+        files: &[PathBuf],
+        action: Option<String>,
+        token: impl Future<Output = Option<String>> + Send + 'static,
+        ended: impl FnOnce() + Send + 'static,
+    ) {
         let (app, files) = (self.clone(), files.to_vec());
-        let token = bk::portal::activation_token(&self.id);
         std::thread::spawn(move || {
             let token = async_io::block_on(token);
             let bus = app

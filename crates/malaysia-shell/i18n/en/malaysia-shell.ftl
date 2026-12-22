@@ -442,3 +442,4 @@ agent-alert-message = “{ $action }” can change or remove what “{ $app }”
 agent-allow = Allow
 agent-always-allow = Always Allow
 agent-dont-allow = Don’t Allow
+agent-notification-sender = AI App

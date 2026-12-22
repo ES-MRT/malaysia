@@ -9,6 +9,8 @@ use zbus::object_server::SignalEmitter;
 use zbus::{Connection, fdo};
 
 pub const PATH: &str = "/org/malaysia/Tools1";
+pub const INTERFACE: &str = "org.malaysia.Tools1";
+pub const COMPOSITOR: &str = "org.malaysia.Compositor.Tools";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Effect {

@@ -32,7 +32,7 @@ pub fn watch(sender: UnboundedSender<Feed<Bluetooth>>) {
     follow(BLUEZ, |bus, _| read(bus), sender);
 }
 
-fn read(bus: &Connection) -> zbus::Result<Bluetooth> {
+pub fn read(bus: &Connection) -> zbus::Result<Bluetooth> {
     let objects = managed_objects(bus, BLUEZ, "/")?;
     let mut bluetooth = Bluetooth::default();
     let mut adapters: Vec<_> = objects

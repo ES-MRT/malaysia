@@ -23,6 +23,7 @@ mod notifications;
 mod pam;
 mod power;
 mod power_alert;
+mod tools;
 mod toplevels;
 mod tray_item;
 mod widgets;
@@ -66,6 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
         Some("notifications") => Ok(notifications::run()?),
+        Some("tools") => Ok(tools::run()?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
             .nth(2)
@@ -85,7 +87,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tray-item".into(),
+            "usage: malaysia-shell menubar|dock|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tools|tray-item".into(),
         ),
     }
 }

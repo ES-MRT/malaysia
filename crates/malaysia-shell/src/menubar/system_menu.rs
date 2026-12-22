@@ -146,6 +146,9 @@ pub(super) fn choose_system(id: &str) {
     }
 }
 
+pub(crate) const SYSTEM_MENU: &str = "org.malaysia.SystemMenu";
+pub(crate) const SYSTEM_MENU_PATH: &str = "/org/malaysia/SystemMenu";
+
 struct Shortcuts;
 
 #[zbus::interface(name = "org.malaysia.SystemMenu")]
@@ -167,7 +170,11 @@ impl Shortcuts {
     }
 
     fn edit_controls(&self) {
-        super::control_center::request_edit();
+        super::control_center::request(true);
+    }
+
+    fn open_controls(&self) {
+        super::control_center::request(false);
     }
 
     fn search_help(&self) {
@@ -179,9 +186,9 @@ async fn serve_shortcuts() -> zbus::Result<()> {
     let connection = bk::extension::connection().await?;
     connection
         .object_server()
-        .at("/org/malaysia/SystemMenu", Shortcuts)
+        .at(SYSTEM_MENU_PATH, Shortcuts)
         .await?;
-    connection.request_name("org.malaysia.SystemMenu").await?;
+    connection.request_name(SYSTEM_MENU).await?;
     std::future::pending().await
 }
 

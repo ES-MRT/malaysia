@@ -442,3 +442,4 @@ agent-alert-message = “{ $action }” puede cambiar o quitar lo que guarda “
 agent-allow = Permitir
 agent-always-allow = Permitir siempre
 agent-dont-allow = No permitir
+agent-notification-sender = App de IA

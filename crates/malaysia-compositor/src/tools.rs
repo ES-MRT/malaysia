@@ -18,8 +18,6 @@ use crate::windows::hide::app_id_of;
 use crate::workspaces::desktops::{move_window, send_changed_state, suspend, wake};
 use crate::workspaces::full_screen::{desktop_number, full_screen_window, is_full_screen};
 
-const NAME: &str = "org.malaysia.Compositor.Tools";
-
 macro_rules! window {
     () => {
         r#""window": {"type": "integer", "description": "The window's id, as list_windows gives it."}"#
@@ -175,7 +173,7 @@ pub fn serve(calls: Sender<Call>) -> zbus::Result<zbus::blocking::Connection> {
         let _ = calls.send(call);
     });
     zbus::blocking::connection::Builder::session()?
-        .name(NAME)?
+        .name(malaysia_tools::COMPOSITOR)?
         .serve_at(malaysia_tools::PATH, provider)?
         .build()
 }

@@ -62,14 +62,14 @@ const SUN: &[u8] = include_bytes!("../symbols/sun.svg");
 const AIRPLAY_AUDIO: &[u8] = include_bytes!("../symbols/cc-airplay-audio.svg");
 
 #[derive(Clone, PartialEq)]
-pub(super) struct Backlight {
-    subsystem: &'static str,
-    name: String,
-    max: u32,
-    level: u32,
+pub(crate) struct Backlight {
+    pub(crate) subsystem: &'static str,
+    pub(crate) name: String,
+    pub(crate) max: u32,
+    pub(crate) level: u32,
 }
 
-pub(super) fn backlight() -> Option<Backlight> {
+pub(crate) fn backlight() -> Option<Backlight> {
     device(BACKLIGHT, "backlight", "")
 }
 
@@ -101,6 +101,18 @@ fn device(class: &str, subsystem: &'static str, named: &str) -> Option<Backlight
     })
 }
 
+pub(crate) fn store_brightness(subsystem: &str, name: &str, level: u32) -> zbus::Result<()> {
+    system()?
+        .call_method(
+            Some("org.freedesktop.login1"),
+            "/org/freedesktop/login1/session/auto",
+            Some("org.freedesktop.login1.Session"),
+            "SetBrightness",
+            &(subsystem, name, level),
+        )
+        .map(drop)
+}
+
 fn set_brightness(subsystem: &'static str, name: String, level: u32) {
     type Wanted = (&'static str, String, u32);
     static LEVELS: OnceLock<Sender<Wanted>> = OnceLock::new();
@@ -114,17 +126,7 @@ fn set_brightness(subsystem: &'static str, name: String, level: u32) {
                     latest.push(newer);
                 }
                 for (subsystem, name, level) in latest {
-                    let set = system().and_then(|bus| {
-                        bus.call_method(
-                            Some("org.freedesktop.login1"),
-                            "/org/freedesktop/login1/session/auto",
-                            Some("org.freedesktop.login1.Session"),
-                            "SetBrightness",
-                            &(subsystem, name.as_str(), level),
-                        )
-                        .map(drop)
-                    });
-                    if let Err(error) = set {
+                    if let Err(error) = store_brightness(subsystem, &name, level) {
                         eprintln!("the brightness was not changed: {error}");
                     }
                 }
@@ -398,19 +400,19 @@ async fn follow_layout(mut layout: State<ControlCenterLayout>) {
 
 pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
 
-static EDIT_REQUESTS: OnceLock<UnboundedSender<()>> = OnceLock::new();
+static EDIT_REQUESTS: OnceLock<UnboundedSender<bool>> = OnceLock::new();
 
 pub(super) use controls::{timer_left, toggle_timer};
 
-pub(super) fn edit_requests() -> UnboundedReceiver<()> {
+pub(super) fn edit_requests() -> UnboundedReceiver<bool> {
     let (requests, received) = unbounded();
     let _ = EDIT_REQUESTS.set(requests);
     received
 }
 
-pub(super) fn request_edit() {
+pub(super) fn request(editing: bool) {
     if let Some(requests) = EDIT_REQUESTS.get() {
-        let _ = requests.unbounded_send(());
+        let _ = requests.unbounded_send(editing);
     }
 }
 

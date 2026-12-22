@@ -49,7 +49,7 @@ pub fn watch_supply(sender: UnboundedSender<Feed<Supply>>) {
     follow(UPOWER, |bus, _| read_supply(bus), sender);
 }
 
-fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
+pub fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
     let devices: Vec<OwnedObjectPath> = bus
         .call_method(
             Some(UPOWER),
@@ -84,7 +84,7 @@ pub fn watch_profiles(sender: UnboundedSender<Feed<Profiles>>) {
     follow(PROFILES, |bus, _| read_profiles(bus), sender);
 }
 
-fn read_profiles(bus: &Connection) -> zbus::Result<Profiles> {
+pub fn read_profiles(bus: &Connection) -> zbus::Result<Profiles> {
     let profiles = properties(bus, PROFILES, PROFILES_PATH, PROFILES)?;
     let offered: Vec<std::collections::HashMap<String, zbus::zvariant::OwnedValue>> =
         get(&profiles, "Profiles").unwrap_or_default();

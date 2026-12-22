@@ -30,7 +30,7 @@ use crate::layer::{self, Strip, StripHandle};
 use crate::widgets::{WidgetInstance, WidgetKind, WidgetSize, WidgetView};
 use malaysia_config::{AppNotifications, Notifications, store_app};
 use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
-pub use server::{FDO_NAME, FDO_PATH, NAME, PATH};
+pub use server::{FDO_NAME, FDO_PATH, Listed, NAME, PATH};
 use store::{DEFAULT_ACTION, Notification, Store, alert};
 use view::{Card, Shown, StackHeader};
 
@@ -231,9 +231,24 @@ impl Session {
                 }
                 store.write().remove(&[id]);
             }
+            Incoming::Cleared(id) => self.clear(vec![id]),
             Incoming::Toggle if *self.phase.peek() == Phase::Open => self.close(),
-            Incoming::Toggle => self.open(),
+            Incoming::Toggle | Incoming::Open => self.open(),
             Incoming::DoNotDisturb(on) => store.write().do_not_disturb = on,
+            Incoming::Listed(reply) => {
+                let kept = store.peek();
+                let listed = kept.notifications.iter().map(|kept| {
+                    (
+                        kept.id,
+                        kept.app_id.clone(),
+                        kept.app_name.clone(),
+                        kept.summary.clone(),
+                        kept.body.clone(),
+                        kept.posted,
+                    )
+                });
+                let _ = reply.send(listed.collect());
+            }
         }
     }
 

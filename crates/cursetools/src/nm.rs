@@ -120,6 +120,12 @@ struct Profile {
 
 type ProfileSettings = HashMap<String, HashMap<String, OwnedValue>>;
 
+pub fn now(bus: &Connection) -> zbus::Result<Nm> {
+    let mut profiles = HashMap::new();
+    refresh_profiles(bus, &mut profiles, &[])?;
+    read(bus, &profiles)
+}
+
 pub fn watch(sender: UnboundedSender<Feed<Nm>>) {
     let mut profiles = HashMap::new();
     follow(

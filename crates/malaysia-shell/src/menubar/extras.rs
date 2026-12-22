@@ -81,14 +81,16 @@ impl Component for Extras {
         let others_shown = use_state(|| false);
         let low_power_seen = use_state(|| None::<bool>);
         let summoned = use_state(|| None::<String>);
+        let summoned_to_edit = use_state(|| true);
         let edited = use_state(|| None::<usize>);
         let layout = control_center::use_layout();
         let timer_left = use_state(control_center::timer_left);
         use_hook(move || {
             spawn(async move {
                 let mut requests = control_center::edit_requests();
-                while requests.next().await.is_some() {
-                    let mut summoned = summoned;
+                while let Some(editing) = requests.next().await {
+                    let (mut summoned, mut summoned_to_edit) = (summoned, summoned_to_edit);
+                    summoned_to_edit.set(editing);
                     summoned.set(Some(page_id(0)));
                 }
             })
@@ -379,6 +381,10 @@ impl Component for Extras {
                 switches_on_hover: true,
                 summoned: Some(summoned),
                 open: Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    let editing = summoned.peek().as_ref() == Some(&summoned_here)
+                        && *summoned_to_edit.peek();
+                    let mut summoned_to_edit = summoned_to_edit;
+                    summoned_to_edit.set(true);
                     let area = control_center::anchored(item, bar_width);
                     let size = control_center::panel_size(
                         malaysia_config::ControlCenter::load().page(page),
@@ -389,7 +395,7 @@ impl Component for Extras {
                         bar_width,
                         feeds,
                         backlight: backlight.clone(),
-                        editing: summoned.peek().as_ref() == Some(&summoned_here),
+                        editing,
                         page,
                         edited,
                     });

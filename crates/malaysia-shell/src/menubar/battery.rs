@@ -273,12 +273,16 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
     rows
 }
 
-pub(super) fn set_low_power(wanted: bool, on_battery: bool, active: &str) {
+pub(crate) fn low_power_profile(wanted: bool, on_battery: bool, active: &str) -> Option<String> {
     let mode = match wanted {
         true => LowPowerMode::Always,
         false => LowPowerMode::Never,
     };
-    if let Some(profile) = power::choose_low_power(mode, on_battery, active) {
+    power::choose_low_power(mode, on_battery, active)
+}
+
+pub(super) fn set_low_power(wanted: bool, on_battery: bool, active: &str) {
+    if let Some(profile) = low_power_profile(wanted, on_battery, active) {
         run(
             move |bus| power::set_profile(bus, profile),
             report("power profile"),

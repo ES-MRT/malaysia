@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
+use futures_channel::oneshot;
 use futures_util::StreamExt;
 use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
@@ -29,11 +30,16 @@ const CAPABILITIES: [&str; 5] = [
 ];
 const CRITICAL: u8 = 2;
 
+pub type Listed = (u32, String, String, String, String, u64);
+
 pub enum Incoming {
     Posted(Box<Notification>, i32),
     Closed(u32),
+    Cleared(u32),
     Toggle,
+    Open,
     DoNotDisturb(bool),
+    Listed(oneshot::Sender<Vec<Listed>>),
 }
 
 pub enum Reply {
@@ -136,6 +142,20 @@ struct Center {
 impl Center {
     fn toggle(&self) {
         let _ = self.incoming.unbounded_send(Incoming::Toggle);
+    }
+
+    fn open(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Open);
+    }
+
+    fn dismiss(&self, id: u32) {
+        let _ = self.incoming.unbounded_send(Incoming::Cleared(id));
+    }
+
+    async fn list(&self) -> Vec<Listed> {
+        let (reply, listed) = oneshot::channel();
+        let _ = self.incoming.unbounded_send(Incoming::Listed(reply));
+        listed.await.unwrap_or_default()
     }
 
     #[zbus(property)]

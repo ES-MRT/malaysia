@@ -13,7 +13,7 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const PROPERTY: &str = "DoNotDisturb";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct DoNotDisturb(pub(super) bool);
+pub(crate) struct DoNotDisturb(pub(crate) bool);
 
 pub(super) fn watch(sender: UnboundedSender<Feed<DoNotDisturb>>) {
     let Ok(bus) = session() else {
@@ -35,7 +35,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<DoNotDisturb>>) {
     }
 }
 
-fn read(bus: &Connection) -> Feed<DoNotDisturb> {
+pub(crate) fn read(bus: &Connection) -> Feed<DoNotDisturb> {
     bus.call_method(Some(NAME), PATH, Some(PROPERTIES), "Get", &(NAME, PROPERTY))
         .ok()
         .and_then(|reply| reply.body().deserialize::<OwnedValue>().ok())
@@ -43,19 +43,20 @@ fn read(bus: &Connection) -> Feed<DoNotDisturb> {
         .map_or(Feed::Missing, |on| Feed::Ready(DoNotDisturb(on)))
 }
 
+pub(crate) fn store(bus: &Connection, on: bool) -> zbus::Result<()> {
+    bus.call_method(
+        Some(NAME),
+        PATH,
+        Some(PROPERTIES),
+        "Set",
+        &(NAME, PROPERTY, Value::from(on)),
+    )
+    .map(drop)
+}
+
 pub(super) fn set(on: bool) {
     std::thread::spawn(move || {
-        let set = session().and_then(|bus| {
-            bus.call_method(
-                Some(NAME),
-                PATH,
-                Some(PROPERTIES),
-                "Set",
-                &(NAME, PROPERTY, Value::from(on)),
-            )
-            .map(drop)
-        });
-        if let Err(error) = set {
+        if let Err(error) = session().and_then(|bus| store(&bus, on)) {
             eprintln!("Do Not Disturb was not changed: {error}");
         }
     });
