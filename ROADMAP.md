@@ -473,10 +473,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its focus mode follows; others get the wallpaper's dominant color.
   `org.freedesktop.appearance` is served only while
   `malaysia-wallpaper` runs; otherwise apps get gtk's values. Qt apps
-  get no accent and no text size, and KDE apps neither the scheme nor the
-  accent (no `kdeglobals`). The GTK and Qt bridges are gone for good; the
-  portal's `button-placement`, `button-layout`, `text-scaling-factor` and
-  `gtk-theme` take their place.
+  get no text size, and KDE apps' own `KColorScheme` colors are not tinted
+  (no `kdeglobals`); Qt 5 apps through qt5ct are not checked. Qt apps take the scheme and the accent from qt6ct about
+  three seconds late, and a widget that copied the palette when it was made
+  keeps the old accent: FeatherPad's open tabs keep their selection color,
+  its new tabs take the new one (checked in the box with featherpad, and
+  gnome-calculator keeping Adwaita's icons). Settings has no pane for the
+  icon packs or for using one's own themes.
 - `button_layout` moves the compositor's title-bar buttons and GTK 4 and
   libadwaita's own while they run (checked in the box with gnome-calculator
   and featherpad). BarrierKit apps and the shell keep theirs leading, as
@@ -701,7 +704,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   shows no mark.
 - A Qt app publishes no menu when the system sets `qt.platformTheme` to
   `gnome`: QGnomePlatform's theme has no D-Bus menu bar, and the module's
-  `xdgdesktopportal` default yields to it. Checked nested with Kate, not in a
+  `qt5ct` default yields to it. Checked nested with Kate, not in a
   real session.
 - Accelerators a GTK app sets with `set_accels_for_action` are not shown:
   GTK exports no accelerators over D-Bus, only `accel` attributes in the menu

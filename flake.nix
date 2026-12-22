@@ -155,6 +155,7 @@
               pkgs.foot
               pkgs.xwayland-satellite
               pkgs.pulseaudio
+              pkgs.kdePackages.breeze-icons
               appmenu
             ]
             ++ fushi
@@ -192,7 +193,10 @@
               GTK_MODULES = [ "appmenu-gtk-module" ];
               XDG_DATA_DIRS = [ (pkgs.glib.getSchemaDataDirPath appmenu) ];
             };
-            environment.variables.QT_QPA_PLATFORMTHEME = lib.mkDefault "xdgdesktopportal";
+            qt = {
+              enable = true;
+              platformTheme = lib.mkDefault "qt5ct";
+            };
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];
             fonts.fontconfig.defaultFonts.sansSerif = [ "Adwaita Sans" ];

@@ -1,5 +1,6 @@
 mod cli;
 mod portal;
+mod qt;
 mod server;
 mod tools;
 mod window_controls;

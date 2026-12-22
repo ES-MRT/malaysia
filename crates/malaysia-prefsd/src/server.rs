@@ -12,7 +12,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 use zbus::{Connection, fdo};
 
-use crate::{portal, tools};
+use crate::{portal, qt, tools};
 
 struct Preferences {
     appearance: SystemAppearance,
@@ -99,6 +99,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .interface::<_, Preferences>(OBJECT_PATH)?;
     let emitter = served.signal_emitter();
     let mut published = portal::settings();
+    qt::sync();
     for change in received {
         match change {
             Change::Keys { domain, keys } => {
@@ -111,6 +112,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 served.get_mut().appearance = appearance;
                 zbus::block_on(served.get().appearance_changed(emitter))?;
                 published = portal::publish(&connection, &published);
+                qt::sync();
             }
         }
     }

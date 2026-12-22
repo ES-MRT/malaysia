@@ -187,6 +187,7 @@ pub fn settings() -> Settings {
                     f64::from(load_appearance().text_size).into(),
                 ),
                 ("gtk-theme", theme.into()),
+                ("icon-theme", "Adwaita".into()),
             ],
         ),
         (

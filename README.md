@@ -865,9 +865,9 @@ built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
 bar without rebuilding the apps. It also loads `appmenu-gtk-module`
 (`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
 its settings schema on `XDG_DATA_DIRS`, so a GTK 3 window's `GtkMenuBar` reaches
-the menu bar too, and defaults `QT_QPA_PLATFORMTHEME` to Qt's own
-`xdgdesktopportal`, whose base theme publishes a Qt app's menus over D-Bus and
-which follows the portal's `color-scheme`; QGnomePlatform's `gnome` theme
+the menu bar too, and defaults `qt.platformTheme` to `qt5ct`, so Qt 5 and 6
+apps load qt5ct or qt6ct, whose base theme publishes a Qt app's menus over
+D-Bus, with Breeze's icons installed; QGnomePlatform's `gnome` theme
 publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
 after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi and
 `programs.malaysia.iconTheme.package` the Malaysia icon theme. Until a
@@ -1278,9 +1278,16 @@ compositor writes the number of the Desktop shown to
   `--malaysia-behind`, which the fork sets on each window to the wallpaper
   behind it (`limitless_focus_v1` 3) and fades over 220 ms; a window without
   it gets the wallpaper's dominant color.
-  GTK 4 and libadwaita apps follow the scheme and the accent live. Qt 6.5 and
-  later read only `color-scheme`, and only with
-  `QT_QPA_PLATFORMTHEME=xdgdesktopportal`; Qt 6.10 adds `contrast`.
+  GTK 4 and libadwaita apps follow the scheme and the accent live. The
+  portal's `icon-theme` is `Adwaita`, so GTK apps keep Adwaita's icons while
+  the shell and Malaysia's apps read `Malaysia` from `gtk-4.0/settings.ini`.
+  For Qt and KDE apps `malaysia-prefsd` writes `malaysia-colors.conf`, a
+  qt5ct and qt6ct color scheme of the resolved appearance (scheme, accent,
+  window tint and the wallpaper's dominant color), next to `qt5ct.conf` and
+  `qt6ct.conf`, where it sets `custom_palette`, `color_scheme_path` and
+  `icon_theme` (`breeze` or `breeze-dark`) and keeps every other key; it
+  leaves a symlinked `.conf` alone. qt6ct watches that folder and repaints
+  open apps about three seconds after a change.
 - **Screenshot** (`org.freedesktop.impl.portal.desktop.malaysia.compositor`,
   served by the compositor on the session bus it finds at start; the name
   cannot be taken over). `PickColor` shows a loupe over the pixels under the
