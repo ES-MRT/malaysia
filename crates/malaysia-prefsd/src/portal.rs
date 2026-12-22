@@ -260,7 +260,9 @@ impl SettingsPortal {
             .filter(|(name, _)| *name == namespace)
             .flat_map(|(_, values)| values)
             .find(|(name, _)| *name == key)
-            .and_then(|(_, value)| OwnedValue::try_from(value).ok())
+            .map(|(_, value)| value)
+            .or_else(|| (namespace == qt::NAMESPACE).then(|| qt::behind(key))?)
+            .and_then(|value| OwnedValue::try_from(value).ok())
             .ok_or_else(|| SettingsError::NotFound(format!("{namespace} {key}")))
     }
 }

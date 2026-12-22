@@ -477,7 +477,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   theme was checked inside Malaysia in the box, with no qt6ct, on featherpad
   (Qt 6) and qdbusviewer (Qt 5) beside gnome-calculator keeping Adwaita's
   icons: scheme, accent, wallpaper tint, Breeze icons and text size follow
-  live. Unlike libadwaita, Qt's window and toolbar take the wallpaper tint
+  live. A Qt window takes the tint of the wallpaper behind it through the
+  compositor's `WindowTint1.Behind` signal: FeatherPad's toolbar was
+  49,43,41 on the left half of the Golden Gate and 46,43,44 on the right
+  (before, 50,41,34 on both); one palette per app, the window moved last,
+  with no fade, and not checked with Qt 5 or an Xwayland Qt app, whose pid
+  is Xwayland's. Unlike libadwaita, Qt's window and toolbar take the wallpaper tint
   more strongly than the fork's header bar, Fusion keeps its own shapes and
   metrics, and Qt draws `Adwaita Sans` with fontconfig's fallback where it is
   not installed. A widget that copied the palette when it was made may keep

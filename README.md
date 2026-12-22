@@ -1320,7 +1320,14 @@ compositor writes the number of the Desktop shown to
   `qt-style`, the file `qt-palette` names and `qt-icons`. Malaysia's Qt
   platform theme (`data/qt-platformtheme`) reads it from this service at
   start and on its `SettingChanged`, then has Qt repaint, reload icons and
-  set the new font, so open Qt apps follow at once. Qt loads a platform
+  set the new font, so open Qt apps follow at once. With wallpaper tinting
+  the compositor sends `org.malaysia.WindowTint1.Behind` (pid, `0xRRGGBB`)
+  each time the average wallpaper behind a window changes, and the plugin of
+  that pid reads `theme-RRGGBB` instead, the same values tinted by that
+  color, so a Qt window takes the tint of the place it stands, as a
+  BarrierKit app does. The palette is the app's: a Qt app with several
+  windows follows the one moved last, and the tint changes at once instead
+  of fading. Qt loads a platform
   theme only as a C++ `QPlatformThemePlugin` subclass of private QPA
   classes, which cxx-qt does not generate, so that shim is the one piece of
   C++ and does no color math. Settings › Accessibility › Apps from Other

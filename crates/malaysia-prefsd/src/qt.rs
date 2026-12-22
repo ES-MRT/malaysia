@@ -11,14 +11,20 @@ const QT_LIGHT: u32 = 1;
 const QT_DARK: u32 = 2;
 
 pub fn values() -> Vec<(&'static str, Value<'static>)> {
-    vec![("theme", theme().into())]
+    vec![("theme", theme(None).into())]
 }
 
-fn theme() -> HashMap<&'static str, Value<'static>> {
+pub fn behind(key: &str) -> Option<Value<'static>> {
+    let rgb = u32::from_str_radix(key.strip_prefix("theme-")?, 16).ok()?;
+    let [_, red, green, blue] = rgb.to_be_bytes();
+    Some(theme(Some(Rgba::rgb8(red, green, blue))).into())
+}
+
+fn theme(behind: Option<Rgba>) -> HashMap<&'static str, Value<'static>> {
     let appearance = load_appearance();
     let dominant = load_dominant();
     let resolved = resolve(&appearance, dominant, false);
-    let resolved = match dominant {
+    let resolved = match behind.or(dominant) {
         Some(wallpaper) => resolved.behind_window(wallpaper),
         None => resolved,
     };
@@ -128,6 +134,14 @@ fn argb(color: Rgba) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_theme_key_with_a_hex_color_reads_as_the_theme_behind_a_window() {
+        assert!(behind("theme-336699").is_some());
+        assert!(behind("theme").is_none());
+        assert!(behind("theme-sky").is_none());
+        assert!(behind("icons-336699").is_none());
+    }
 
     #[test]
     fn each_group_lists_every_qt_6_role() {

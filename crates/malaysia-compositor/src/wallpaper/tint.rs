@@ -11,6 +11,8 @@ use smithay::backend::renderer::utils::draw_render_elements;
 use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, Offscreen, Renderer, Texture};
 use smithay::desktop::{LayerMap, Space, layer_map_for_output};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
 use super::wallpapers;
@@ -22,6 +24,8 @@ use crate::workspaces::full_screen::desktop_of;
 
 const POINTS_PER_TEXEL: i32 = 32;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+const BEHIND_PATH: &str = "/org/malaysia/WindowTint";
+const BEHIND_INTERFACE: &str = "org.malaysia.WindowTint1";
 
 pub struct Sample {
     width: i32,
@@ -61,6 +65,30 @@ fn follow(shown: [f32; 3], target: [f32; 3], elapsed: Duration) -> [f32; 3] {
     let pace = Duration::from_millis(ctdesign::DURATION_FAST_MS);
     let left = (-elapsed.as_secs_f32() / pace.as_secs_f32()).exp();
     std::array::from_fn(|channel| target[channel] + (shown[channel] - target[channel]) * left)
+}
+
+fn publish_behind(
+    bus: &Option<zbus::blocking::Connection>,
+    display: &DisplayHandle,
+    surface: &WlSurface,
+    rgb: u32,
+) {
+    let pid = surface
+        .client()
+        .and_then(|client| client.get_credentials(display).ok())
+        .map(|credentials| credentials.pid as u32);
+    let (Some(bus), Some(pid)) = (bus, pid) else {
+        return;
+    };
+    if let Err(error) = bus.emit_signal(
+        None::<zbus::names::BusName>,
+        BEHIND_PATH,
+        BEHIND_INTERFACE,
+        "Behind",
+        &(pid, rgb),
+    ) {
+        tracing::warn!(%error, "the wallpaper behind a window was not published");
+    }
 }
 
 fn texels(points: i32) -> i32 {
@@ -243,7 +271,18 @@ impl State {
             let moved = tinted.frame != Some(frame);
             if moved {
                 tinted.frame = Some(frame);
-                tinted.target = average(&sample.rgba, sample.width, sample.height, frame);
+                let target = average(&sample.rgba, sample.width, sample.height, frame);
+                if target != tinted.target
+                    && let (Some(rgb), Some(toplevel)) = (target, window.toplevel())
+                {
+                    publish_behind(
+                        &self.agent.bus,
+                        &self.display_handle,
+                        toplevel.wl_surface(),
+                        rgb,
+                    );
+                }
+                tinted.target = target;
             }
             let (Some(toplevel), Some(target)) = (window.toplevel(), tinted.target) else {
                 continue;

@@ -28,6 +28,10 @@ public:
     {
         QDBusConnection::sessionBus().connect(QString(), path, interface, QStringLiteral("SettingChanged"), this,
                                               SLOT(settingChanged(QString, QString, QDBusVariant)));
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.malaysia.AgentInput"),
+                                              QStringLiteral("/org/malaysia/WindowTint"),
+                                              QStringLiteral("org.malaysia.WindowTint1"), QStringLiteral("Behind"),
+                                              this, SLOT(behind(uint, uint)));
         load();
     }
 
@@ -64,8 +68,21 @@ public:
 private Q_SLOTS:
     void settingChanged(const QString &changedGroup, const QString &, const QDBusVariant &)
     {
-        if (changedGroup != group)
+        if (changedGroup == group)
+            reload();
+    }
+
+    void behind(uint pid, uint rgb)
+    {
+        if (pid != QCoreApplication::applicationPid())
             return;
+        m_key = QStringLiteral("theme-%1").arg(rgb, 6, 16, QLatin1Char('0'));
+        reload();
+    }
+
+private:
+    void reload()
+    {
         load();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         QWindowSystemInterface::handleThemeChange();
@@ -79,11 +96,10 @@ private Q_SLOTS:
             QGuiApplication::setFont(m_font);
     }
 
-private:
     void load()
     {
         QDBusMessage call = QDBusMessage::createMethodCall(service, path, interface, QStringLiteral("Read"));
-        call << group << QStringLiteral("theme");
+        call << group << m_key;
         const QList<QVariant> reply = QDBusConnection::sessionBus().call(call).arguments();
         m_values = reply.isEmpty() ? QVariantMap()
                                    : qdbus_cast<QVariantMap>(reply.first().value<QDBusVariant>().variant());
@@ -102,6 +118,7 @@ private:
         m_hasPalette = !groups[0].isEmpty();
     }
 
+    QString m_key = QStringLiteral("theme");
     QVariantMap m_values;
     QPalette m_palette;
     QFont m_font{QString()};
