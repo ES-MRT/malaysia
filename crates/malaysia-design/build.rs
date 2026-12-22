@@ -505,6 +505,7 @@ GREETINGS_THUMBNAIL_DOCK_RADIUS f32 shell.greetings.thumbnail-dock-radius
 GREETINGS_THUMBNAIL_DOCK_INSET f32 shell.greetings.thumbnail-dock-inset
 GREETINGS_THUMBNAIL_ICON f32 shell.greetings.thumbnail-icon
 GREETINGS_THUMBNAIL_ICON_PITCH f32 shell.greetings.thumbnail-icon-pitch
+GREETINGS_THUMBNAIL_SEPARATOR_PITCH f32 shell.greetings.thumbnail-separator-pitch
 GREETINGS_THUMBNAIL_ICON_RADIUS f32 shell.greetings.thumbnail-icon-radius
 GREETINGS_THUMBNAIL_CLOSE Rgba shell.greetings.thumbnail-close
 GREETINGS_THUMBNAIL_MINIMIZE Rgba shell.greetings.thumbnail-minimize

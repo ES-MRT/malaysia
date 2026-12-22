@@ -49,12 +49,13 @@ use malaysia_design::{
     GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
     GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
     GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
-    GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP,
-    GREETINGS_THUMBNAIL_WIDTH, GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS,
-    GREETINGS_THUMBNAIL_WINDOW_TOP, GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT,
-    GREETINGS_TIME_ZONE_WIDTH, GREETINGS_TITLE_GAP, GREETINGS_WELCOME_LINE_GAP,
-    GREETINGS_WELCOME_LINE_WIDTH, GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH,
-    MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK, MENUBAR_INK_OVER_LIGHT,
+    GREETINGS_THUMBNAIL_ROW_INSET, GREETINGS_THUMBNAIL_SEPARATOR_PITCH,
+    GREETINGS_THUMBNAIL_SIDEBAR, GREETINGS_THUMBNAIL_TOP, GREETINGS_THUMBNAIL_WIDTH,
+    GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS, GREETINGS_THUMBNAIL_WINDOW_TOP,
+    GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TIME_ZONE_WIDTH,
+    GREETINGS_TITLE_GAP, GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH,
+    GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH, MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK,
+    MENUBAR_INK_OVER_LIGHT,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -401,6 +402,7 @@ struct Choices {
     network: State<Vec<usize>>,
     location: State<bool>,
     location_available: bool,
+    preview: bool,
     simulate: bool,
     zones: State<Vec<String>>,
     current_zone: State<Option<String>>,
@@ -410,7 +412,7 @@ struct Choices {
     agent_control: State<bool>,
 }
 
-fn use_choices(simulate: bool) -> Choices {
+fn use_choices(preview: bool, simulate: bool) -> Choices {
     let (appearance, accessibility) = use_hook(|| (load_appearance(), Accessibility::load()));
     let language = LANGUAGES
         .iter()
@@ -436,6 +438,7 @@ fn use_choices(simulate: bool) -> Choices {
         network: use_state(Vec::new),
         location: use_state(|| Privacy::load().location_services),
         location_available: use_hook(move || simulate || cursetools::geoclue::available()),
+        preview,
         simulate,
         zones: use_state(Vec::new),
         current_zone: use_state(|| None),
@@ -458,12 +461,22 @@ impl Choices {
             config.reduced_motion = *self.reduced_motion.read();
             config.reduce_transparency = *self.reduce_transparency.read();
             config.glass_tint = *self.glass.read();
+            if self.preview {
+                return;
+            }
             let scheme = *self.scheme.read();
             config.automatic_scheme = scheme == 2;
             if scheme < 2 {
                 config.color_scheme = [ColorScheme::Light, ColorScheme::Dark][scheme];
             }
         });
+    }
+
+    fn store_scheme(self) {
+        let scheme = *self.scheme.peek();
+        if let Err(error) = malaysia_config::store_scheme(scheme == 2, scheme == 1) {
+            eprintln!("greetings did not save the appearance: {error}");
+        }
     }
 
     fn apply(self, step: Step) {
@@ -488,12 +501,7 @@ impl Choices {
                 );
                 store("accessibility", "pointer-size", *self.pointer_size.peek());
             }
-            Step::Look => {
-                let scheme = *self.scheme.peek();
-                if let Err(error) = malaysia_config::store_scheme(scheme == 2, scheme == 1) {
-                    eprintln!("greetings did not save the appearance: {error}");
-                }
-            }
+            Step::Look => self.store_scheme(),
             Step::Terms => store("greetings", "license_accepted", true),
             Step::Location => store("privacy", "location-services", *self.location.peek()),
             Step::Assistant => store("privacy", "agent-control", *self.agent_control.peek()),
@@ -528,7 +536,7 @@ impl App for Greetings {
     fn render(&self) -> impl IntoElement {
         let preview = self.preview;
         let step = use_state(|| self.first);
-        let choices = use_choices(self.simulate);
+        let choices = use_choices(self.preview, self.simulate);
         choices.shown();
         let asking = use_state(|| false);
         let nm: Live<Nm> = use_live();
@@ -1605,6 +1613,13 @@ struct Look {
 
 impl Component for Look {
     fn render(&self) -> impl IntoElement {
+        let choices = self.choices;
+        use_side_effect(move || {
+            choices.scheme.read();
+            if !choices.preview {
+                choices.store_scheme();
+            }
+        });
         let desktop = use_hook(wallpaper_picture);
         let thumbnail = |halves: &[Miniature]| thumbnail(desktop.clone(), halves);
         rect()
@@ -1778,7 +1793,10 @@ fn miniature_dock(look: &Miniature) -> Rect {
             .background(color(look.dock))
             .children(DOCK_ICONS.iter().map(|icon| {
                 rect()
-                    .width(Size::px(GREETINGS_THUMBNAIL_ICON_PITCH))
+                    .width(Size::px(match icon {
+                        true => GREETINGS_THUMBNAIL_ICON_PITCH,
+                        false => GREETINGS_THUMBNAIL_SEPARATOR_PITCH,
+                    }))
                     .child(
                         rect()
                             .width(Size::px(match icon {

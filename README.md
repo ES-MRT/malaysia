@@ -491,7 +491,10 @@ display above the menu bar:
 5. Terms and Conditions: Malaysia's `LICENSE` (MIT) in a scrolling box;
    Agree asks again in an alert, Disagree goes back.
 6. Personalize Your Look: Light, Dark or Auto, each a small desktop with the
-   wallpaper, a window with its sidebar and a Dock; Auto is both halves.
+   wallpaper, a window with its sidebar and a Dock; Auto is both halves. As
+   on macOS, a choice applies to the whole system at once, so the card and
+   the compositor's glass buttons change together; with `--preview` only the
+   choice shows, and Greetings keeps the system's appearance.
 7. Location Services: one checkbox, kept as `location-services` in
    `privacy.domain`; Continue without it asks again in an alert. Under it,
    a note says when GeoClue is not running.
