@@ -649,7 +649,11 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 1. Enter the development shell: `nix develop`.
 2. Build: `cargo build`.
 
-The compositor needs Linux. To build the package, run `nix build`.
+The compositor needs Linux. To build the package, run `nix build`. The flake
+builds it with [crane](https://crane.dev) in two derivations: the
+dependencies, rebuilt only when `Cargo.lock`, the toolchain or nixpkgs change,
+and the workspace on top of them, so a change to Malaysia's code rebuilds only
+the workspace. The package does not run the tests; the [check](#check) does.
 
 ## Run
 

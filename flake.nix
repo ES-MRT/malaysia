@@ -3,14 +3,16 @@
   inputs.barrierkit = {
     url = "github:ES-MRT/barrierkit/fbe4459b2bc27502e85d35725936f077686430ce";
     inputs.nixpkgs.follows = "nixpkgs";
+    inputs.crane.follows = "crane";
   };
+  inputs.crane.url = "github:ipetkov/crane";
   inputs.libadwaita = {
     url = "github:ES-MRT/libadwaita/ffcc0fcc4652f3209086a5c780ab67e058d82e0b";
     flake = false;
   };
 
   outputs =
-    { self, nixpkgs, barrierkit, libadwaita, ... }:
+    { self, nixpkgs, barrierkit, crane, libadwaita, ... }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [
         "aarch64-linux"
@@ -53,11 +55,8 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-        in
-        {
-          libadwaita = libadwaitaFork pkgs;
-          appmenu-gtk-module = appmenuGtkModule pkgs;
-          default = pkgs.rustPlatform.buildRustPackage {
+          craneLib = crane.mkLib pkgs;
+          commonArgs = {
             pname = "malaysia-compositor";
             version = "0.1.0";
             src = pkgs.lib.fileset.toSource {
@@ -71,33 +70,13 @@
                 ./protocols
               ];
             };
-            cargoLock = {
-              lockFile = ./Cargo.lock;
-              allowBuiltinFetchGit = true;
-            };
+            strictDeps = true;
+            doCheck = false;
+            NIX_OUTPATH_USED_AS_RANDOM_SEED = "malaysia-compositor";
             nativeBuildInputs = [
               pkgs.pkg-config
               pkgs.rustPlatform.bindgenHook
             ];
-            postInstall = ''
-              install -Dm644 crates/malaysia-compositor/org.malaysia.Expansion.desktop -t $out/share/applications
-              install -Dm644 crates/malaysia-shell/org.malaysia.Apps.desktop crates/malaysia-shell/org.malaysia.About.desktop crates/malaysia-shell/org.malaysia.ForceQuit.desktop crates/malaysia-shell/org.malaysia.Haibara.desktop crates/malaysia-shell/org.malaysia.Shell.desktop crates/malaysia-shell/org.malaysia.System.desktop crates/malaysia-settings/org.malaysia.Settings.desktop crates/malaysia-accessibility/org.malaysia.Accessibility.desktop -t $out/share/applications
-              cp -r data/icons $out/share/icons
-              install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefsd.portal -t $out/share/xdg-desktop-portal/portals
-              install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
-              install -Dm644 data/dbus-1/services/* -t $out/share/dbus-1/services
-              install -Dm644 data/tool-providers/* -t $out/share/malaysia/tool-providers
-              install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
-              substituteInPlace $out/share/dbus-1/services/* $out/lib/systemd/user/*.service \
-                --subst-var-by bindir $out/bin
-              install -Dm755 data/session/malaysia-session -t $out/bin
-              install -Dm644 data/session/gtk-4.0/settings.ini -t $out/share/malaysia/config/gtk-4.0
-              install -Dm644 data/wayland-sessions/malaysia.desktop -t $out/share/wayland-sessions
-            '';
-            passthru.providedSessions = [ "malaysia" ];
-            postFixup = ''
-              patchelf --add-rpath ${pkgs.vulkan-loader}/lib $out/bin/malaysia-wallpaper $out/bin/malaysia-shell $out/bin/malaysia-settings
-            '';
             SKIA_BINARIES_URL = "file://${barrierkit.packages.${system}.skia-binaries}/skia-binaries.tar.gz";
             buildInputs = with pkgs; [
               fontconfig
@@ -120,6 +99,34 @@
               "-Wl,--pop-state"
             ];
           };
+        in
+        {
+          libadwaita = libadwaitaFork pkgs;
+          appmenu-gtk-module = appmenuGtkModule pkgs;
+          default = craneLib.buildPackage (commonArgs // {
+            cargoArtifacts = craneLib.buildDepsOnly (commonArgs // {
+              buildPhaseCargoCommand = "cargoWithProfile build --locked";
+            });
+            postInstall = ''
+              install -Dm644 crates/malaysia-compositor/org.malaysia.Expansion.desktop -t $out/share/applications
+              install -Dm644 crates/malaysia-shell/org.malaysia.Apps.desktop crates/malaysia-shell/org.malaysia.About.desktop crates/malaysia-shell/org.malaysia.ForceQuit.desktop crates/malaysia-shell/org.malaysia.Haibara.desktop crates/malaysia-shell/org.malaysia.Shell.desktop crates/malaysia-shell/org.malaysia.System.desktop crates/malaysia-settings/org.malaysia.Settings.desktop crates/malaysia-accessibility/org.malaysia.Accessibility.desktop -t $out/share/applications
+              cp -r data/icons $out/share/icons
+              install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefsd.portal -t $out/share/xdg-desktop-portal/portals
+              install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
+              install -Dm644 data/dbus-1/services/* -t $out/share/dbus-1/services
+              install -Dm644 data/tool-providers/* -t $out/share/malaysia/tool-providers
+              install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
+              substituteInPlace $out/share/dbus-1/services/* $out/lib/systemd/user/*.service \
+                --subst-var-by bindir $out/bin
+              install -Dm755 data/session/malaysia-session -t $out/bin
+              install -Dm644 data/session/gtk-4.0/settings.ini -t $out/share/malaysia/config/gtk-4.0
+              install -Dm644 data/wayland-sessions/malaysia.desktop -t $out/share/wayland-sessions
+            '';
+            passthru.providedSessions = [ "malaysia" ];
+            postFixup = ''
+              patchelf --add-rpath ${pkgs.vulkan-loader}/lib $out/bin/malaysia-wallpaper $out/bin/malaysia-shell $out/bin/malaysia-settings
+            '';
+          });
         }
       );
 
