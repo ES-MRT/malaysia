@@ -2424,7 +2424,6 @@ name = "malaysia-wallpaper"
 version = "0.1.0"
 dependencies = [
  "ctappearance",
- "ctdesign",
  "ferricast-core",
  "ferricast-player",
  "image",

@@ -3,7 +3,6 @@ use std::{env, fs};
 
 use serde_json::Value;
 
-// NAME TYPE path.in.tokens.json
 const SHELL_PALETTES: [(&str, &str); 6] = [
     ("SHELL_LIGHT", "light"),
     ("SHELL_LIGHT_OPAQUE", "light-reduced"),
@@ -658,7 +657,6 @@ fn float(value: f64) -> String {
     }
 }
 
-// `#rrggbb` or `#rrggbbaa`, written as ctdesign writes its own colors.
 fn rgba(text: &str) -> String {
     let channel = |index: usize| {
         text.get(index + 1..index + 3)
