@@ -270,11 +270,11 @@ impl XdgShellHandler for State {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.toplevels_changed = true;
+        self.capture_closing(surface.wl_surface());
         self.by_surface.remove(surface.wl_surface());
         self.hidden.retain(|hidden| {
             hidden.window.toplevel().unwrap().wl_surface() != surface.wl_surface()
         });
-        self.capture_closing(surface.wl_surface());
         self.needs_redraw = true;
         self.forget_full_screen(&surface);
         self.forget_expansion_app(&surface);
