@@ -174,6 +174,7 @@ impl RenderElement<GlesRenderer> for Clipped {
 pub struct Magnified {
     pub(super) element: TextureRenderElement<GlesTexture>,
     pub(super) texture: GlesTexture,
+    pub(super) commit: CommitCounter,
     pub(super) shape: Shape,
     pub(super) program: GlesTexProgram,
 }
@@ -184,7 +185,7 @@ impl Element for Magnified {
     }
 
     fn current_commit(&self) -> CommitCounter {
-        self.element.current_commit()
+        self.commit
     }
 
     fn src(&self) -> Rectangle<f64, Buffer> {

@@ -26,6 +26,7 @@ const LOUPE_CELL: i32 = 8;
 const LOUPE_RIM: i32 = 2;
 const LOUPE_RIM_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(255, 255, 255, 1.0);
 const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(0, 0, 0, 0.15);
+const LOUPE_GRID_LINES: usize = 2 * (LOUPE_PIXELS as usize - 1);
 
 const SUCCESS: u32 = 0;
 const CANCELLED: u32 = 1;
@@ -44,6 +45,9 @@ pub struct Pick {
     pub pressed: bool,
     screen: Option<GlesTexture>,
     middle: Option<Point<i32, Physical>>,
+    ids: [Id; 5],
+    grid: [Id; LOUPE_GRID_LINES],
+    commit: CommitCounter,
 }
 
 struct Portal(Sender<Request>);
@@ -162,6 +166,9 @@ impl Pick {
             Err(error) => return tracing::warn!(%error, "the loupe could not sample the screen"),
         };
         self.middle = Some(middle);
+        self.commit.increment();
+        let commit = self.commit;
+        let [pixel_id, lens_id, rim_id, lines_id, shadow_id] = &self.ids;
         let points = |value: i32| (f64::from(value) * scale).round() as i32;
         let cell = points(LOUPE_CELL);
         let side = cell * LOUPE_PIXELS;
@@ -171,9 +178,9 @@ impl Pick {
             (side, side).into(),
         );
         let centre = Rectangle::new(loupe.loc + half.upscale(cell), (cell, cell).into());
-        let magnified = |source: Rectangle<i32, Physical>, at: Rectangle<i32, Physical>| {
+        let magnified = |id: &Id, from: Rectangle<i32, Physical>, at: Rectangle<i32, Physical>| {
             let element = TextureRenderElement::from_static_texture(
-                Id::new(),
+                id.clone(),
                 renderer.context_id(),
                 at.loc.to_f64(),
                 screen.clone(),
@@ -182,8 +189,8 @@ impl Pick {
                 None,
                 Some(
                     Rectangle::new(
-                        (source.loc.x, source.loc.y).into(),
-                        (source.size.w, source.size.h).into(),
+                        (from.loc.x, from.loc.y).into(),
+                        (from.size.w, from.size.h).into(),
                     )
                     .to_f64(),
                 ),
@@ -193,11 +200,11 @@ impl Pick {
             );
             (element, screen.clone())
         };
-        let solid = |area: Rectangle<i32, Physical>, color: ctdesign::Rgba| {
+        let solid = |id: &Id, area: Rectangle<i32, Physical>, color: ctdesign::Rgba| {
             Element::Solid(SolidColorRenderElement::new(
-                Id::new(),
+                id.clone(),
                 area,
-                CommitCounter::default(),
+                commit,
                 color.premultiplied(),
                 Kind::Unspecified,
             ))
@@ -208,28 +215,43 @@ impl Pick {
                 area.size + Size::from((2 * by, 2 * by)),
             )
         };
-        let (pixel, pixel_texture) = magnified(Rectangle::new(middle, (1, 1).into()), centre);
-        let (lens, lens_texture) = magnified(area, loupe);
+        let (pixel, pixel_texture) =
+            magnified(pixel_id, Rectangle::new(middle, (1, 1).into()), centre);
+        let (lens, lens_texture) = magnified(lens_id, area, loupe);
         let radius = f64::from(side) / 2.0;
-        let grid = (1..LOUPE_PIXELS).flat_map(|line| {
-            let across = line * cell;
-            let reach = (radius * radius - (f64::from(across) - radius).powi(2)).sqrt() as i32;
-            let from = side / 2 - reach;
-            [
-                (Point::from((across, from)), Size::from((1, 2 * reach))),
-                (Point::from((from, across)), Size::from((2 * reach, 1))),
-            ]
-            .map(|(at, size)| solid(Rectangle::new(loupe.loc + at, size), LOUPE_GRID_COLOR))
-        });
+        let grid = (1..LOUPE_PIXELS)
+            .flat_map(|line| {
+                let across = line * cell;
+                let reach = (radius * radius - (f64::from(across) - radius).powi(2)).sqrt() as i32;
+                let from = side / 2 - reach;
+                [
+                    (Point::from((across, from)), Size::from((1, 2 * reach))),
+                    (Point::from((from, across)), Size::from((2 * reach, 1))),
+                ]
+            })
+            .zip(&self.grid)
+            .map(|((at, size), id)| {
+                solid(id, Rectangle::new(loupe.loc + at, size), LOUPE_GRID_COLOR)
+            });
         let loupe_elements = [
-            effects.magnified(pixel, pixel_texture, centre, 0.0),
-            solid(grown(centre, 1), LOUPE_RIM_COLOR),
+            effects.magnified(pixel, pixel_texture, centre, 0.0, commit),
+            solid(rim_id, grown(centre, 1), LOUPE_RIM_COLOR),
         ]
         .into_iter()
         .chain(grid)
-        .chain([effects.magnified(lens, lens_texture, loupe, radius as f32)])
-        .chain(effects.loupe_frame(loupe, rim, LOUPE_RIM_COLOR, scale));
-        frame.splice(0..0, loupe_elements);
+        .chain([effects.magnified(lens, lens_texture, loupe, radius as f32, commit)])
+        .chain(effects.loupe_frame(
+            [lines_id, shadow_id],
+            commit,
+            loupe,
+            rim,
+            LOUPE_RIM_COLOR,
+            scale,
+        ));
+        let scene = frame.len();
+        frame.extend(loupe_elements);
+        let loupe = frame.len() - scene;
+        frame.rotate_right(loupe);
     }
 
     fn draw(
@@ -300,6 +322,9 @@ impl State {
             pressed: false,
             screen: None,
             middle: None,
+            ids: std::array::from_fn(|_| Id::new()),
+            grid: std::array::from_fn(|_| Id::new()),
+            commit: CommitCounter::default(),
         };
         if let Some(earlier) = self.pick.replace(pick) {
             let _ = earlier.reply.send(None);

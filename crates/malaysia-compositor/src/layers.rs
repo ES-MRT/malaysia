@@ -251,7 +251,7 @@ pub fn push_shell(
                 alpha,
                 Kind::Unspecified,
             );
-            frame.extend(effects.blur_fading_spotlight(renderer, surface, drawn, scale));
+            effects.blur_fading_spotlight(renderer, surface, drawn, scale, frame);
             if is_dock(surface) {
                 under_dock = Some(frame.len());
             }

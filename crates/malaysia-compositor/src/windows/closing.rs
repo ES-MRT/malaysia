@@ -111,8 +111,19 @@ pub fn snapshot(
 ) -> Result<GlesTexture, GlesError> {
     let mut texture: GlesTexture =
         renderer.create_buffer(Fourcc::Abgr8888, Size::from((size.w, size.h)))?;
-    let mut framebuffer = renderer.bind(&mut texture)?;
-    OutputDamageTracker::new(size, scale, Transform::Normal)
+    let mut tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
+    draw_into(renderer, &mut tracker, &mut texture, elements)?;
+    Ok(texture)
+}
+
+pub fn draw_into(
+    renderer: &mut GlesRenderer,
+    tracker: &mut OutputDamageTracker,
+    texture: &mut GlesTexture,
+    elements: &[Element],
+) -> Result<(), GlesError> {
+    let mut framebuffer = renderer.bind(texture)?;
+    tracker
         .render_output(
             renderer,
             &mut framebuffer,
@@ -120,12 +131,11 @@ pub fn snapshot(
             elements,
             Color32F::TRANSPARENT,
         )
+        .map(drop)
         .map_err(|error| match error {
             damage::Error::Rendering(error) => error,
             damage::Error::OutputNoMode(_) => GlesError::UnknownSize,
-        })?;
-    drop(framebuffer);
-    Ok(texture)
+        })
 }
 
 impl State {

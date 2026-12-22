@@ -1252,15 +1252,6 @@ impl State {
         let Some(output) = desktop.output_geometry(&self.output) else {
             return;
         };
-        let others = self.outputs().filter(|other| **other != self.output);
-        let screens: Vec<_> = others
-            .filter_map(|other| {
-                let screen = desktop.output_geometry(other)?;
-                let zone = layer_map_for_output(other).non_exclusive_zone();
-                let work = Rectangle::new(screen.loc + zone.loc, zone.size);
-                Some((screen, area_within(screen, work, 0)))
-            })
-            .collect();
         let expansion = &mut self.expansion;
         let reflowed = expansion.work != work;
         expansion.work = work;
@@ -1278,8 +1269,18 @@ impl State {
         expansion
             .frames
             .extend(laid_out(desktop, expansion.app.as_ref()).map(|(_, frame)| frame.to_f64()));
+        let others = self
+            .frames
+            .iter()
+            .map(|frames| &frames.output)
+            .filter(|other| **other != self.output);
         let screens: Vec<_> = iter::once((output, expansion.area(output)))
-            .chain(screens)
+            .chain(others.filter_map(|other| {
+                let screen = desktop.output_geometry(other)?;
+                let zone = layer_map_for_output(other).non_exclusive_zone();
+                let work = Rectangle::new(screen.loc + zone.loc, zone.size);
+                Some((screen, area_within(screen, work, 0)))
+            }))
             .collect();
         let homes: Vec<usize> = expansion
             .frames

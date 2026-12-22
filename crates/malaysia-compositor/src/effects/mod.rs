@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 use limitless::server::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use limitless::server::effects::limitless_effects_v1::limitless_scroll_edge_effect_v1::Edge;
 use limitless::server::effects::limitless_effects_v1::limitless_visual_effect_v1::Material as Wire;
-use smithay::backend::renderer::Renderer;
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -31,6 +32,7 @@ use smithay::backend::renderer::gles::{
     GlesError, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture,
 };
 use smithay::backend::renderer::utils::{CommitCounter, RendererSurfaceStateUserData};
+use smithay::backend::renderer::{Offscreen, Renderer};
 use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::desktop::{LayerSurface, PopupKind, PopupManager};
 use smithay::reexports::calloop::LoopHandle;
@@ -262,6 +264,31 @@ struct Cut {
 }
 
 struct SpotlightFade(Cell<(f32, bool)>);
+
+struct FadeBlur {
+    made_for: (Size<i32, Physical>, f64),
+    tracker: OutputDamageTracker,
+    picture: GlesTexture,
+    across: GlesTexture,
+    down: GlesTexture,
+}
+
+impl FadeBlur {
+    fn new(
+        renderer: &mut GlesRenderer,
+        size: Size<i32, Physical>,
+        scale: f64,
+    ) -> Result<Self, GlesError> {
+        let mut texture = || renderer.create_buffer(Fourcc::Abgr8888, Size::from((size.w, size.h)));
+        Ok(Self {
+            made_for: (size, scale),
+            tracker: OutputDamageTracker::new(size, scale, Transform::Normal),
+            picture: texture()?,
+            across: texture()?,
+            down: texture()?,
+        })
+    }
+}
 
 struct DestroyedPopup {
     texture: TextureBuffer<GlesTexture>,
@@ -549,10 +576,12 @@ impl Effects {
         texture: GlesTexture,
         bounds: Rectangle<i32, Physical>,
         radius: f32,
+        commit: CommitCounter,
     ) -> Element {
         Element::Loupe(Magnified {
             element,
             texture,
+            commit,
             shape: self.shape(bounds, radius),
             program: self.clip.clone(),
         })
@@ -560,6 +589,8 @@ impl Effects {
 
     pub fn loupe_frame(
         &self,
+        [lines, shadow_id]: [&Id; 2],
+        commit: CommitCounter,
         circle: Rectangle<i32, Physical>,
         rim: i32,
         rim_color: ctdesign::Rgba,
@@ -570,16 +601,16 @@ impl Effects {
         let shadow = shadow::scaled(self.shadow_scheme.inactive, scale);
         [
             Element::Lines(Lines::new(
-                Id::new(),
-                CommitCounter::default(),
+                lines.clone(),
+                commit,
                 shape,
                 rim,
                 lining,
                 self.lines.clone(),
             )),
             Element::Shadow(Shadow::new(
-                Id::new(),
-                CommitCounter::default(),
+                shadow_id.clone(),
+                commit,
                 shape,
                 0,
                 shadow,
@@ -888,11 +919,12 @@ impl Effects {
         layer: &LayerSurface,
         drawn: Vec<Element>,
         scale: f64,
-    ) -> Vec<Element> {
+        frame: &mut Vec<Element>,
+    ) {
         let Some(programs) = self.blur.as_ref().filter(|_| is_spotlight(layer)) else {
-            return drawn;
+            return frame.extend(drawn);
         };
-        let (opacity, opening) = with_states(layer.wl_surface(), |states| {
+        let (opacity, opening, kept) = with_states(layer.wl_surface(), |states| {
             let opacity = effects::committed(states).opacity.unwrap_or(1.0);
             let fade = states
                 .data_map
@@ -904,7 +936,11 @@ impl Effects {
                 opacity > before
             };
             fade.0.set((opacity, opening));
-            (opacity, opening)
+            let kept = states
+                .data_map
+                .get_or_insert(|| RefCell::new(None::<FadeBlur>))
+                .take();
+            (opacity, opening, kept)
         });
         let sigma = match opening {
             true => malaysia_design::SPOTLIGHT_OPEN_BLUR * (1.0 - opacity).powf(1.5),
@@ -916,15 +952,35 @@ impl Effects {
             .map(|element| element.geometry(Scale::from(scale)))
             .reduce(|one, other| one.merge(other));
         let Some(extent) = extent.filter(|_| opacity > 0.0 && sigma >= 0.5) else {
-            return drawn;
+            return frame.extend(drawn);
         };
         let size = Size::from((extent.loc.x + extent.size.w, extent.loc.y + extent.size.h));
-        let blurred = closing::snapshot(renderer, &drawn, size, scale)
-            .and_then(|picture| blur::blurred(renderer, programs, &picture, sigma));
-        let Ok(texture) = blurred else {
-            return drawn;
+        let blurred = kept
+            .filter(|kept| kept.made_for == (size, scale))
+            .map_or_else(|| FadeBlur::new(renderer, size, scale), Ok)
+            .and_then(|mut kept| {
+                closing::draw_into(renderer, &mut kept.tracker, &mut kept.picture, &drawn)?;
+                blur::blur_into(
+                    renderer,
+                    programs,
+                    &kept.picture,
+                    &mut kept.across,
+                    &mut kept.down,
+                    sigma,
+                )?;
+                Ok(kept)
+            });
+        let Ok(kept) = blurred else {
+            return frame.extend(drawn);
         };
-        let buffer = TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None);
+        let buffer =
+            TextureBuffer::from_texture(renderer, kept.down.clone(), 1, Transform::Normal, None);
+        with_states(layer.wl_surface(), |states| {
+            states
+                .data_map
+                .get_or_insert(|| RefCell::new(None::<FadeBlur>))
+                .replace(Some(kept))
+        });
         let picture = TextureRenderElement::from_texture_buffer(
             Point::default(),
             &buffer,
@@ -933,11 +989,11 @@ impl Effects {
             Some(size.to_f64().to_logical(scale).to_i32_round()),
             Kind::Unspecified,
         );
-        vec![Element::Closing(RescaleRenderElement::from_element(
+        frame.push(Element::Closing(RescaleRenderElement::from_element(
             picture,
             Point::default(),
             1.0,
-        ))]
+        )));
     }
 
     pub fn push_plates(

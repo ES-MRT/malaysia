@@ -360,46 +360,45 @@ fn blur_pass(
     pass.finish().map(drop)
 }
 
-fn cleared(renderer: &mut GlesRenderer, size: Size<i32, Buffer>) -> Result<GlesTexture, GlesError> {
-    let mut texture: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, size)?;
+fn clear(renderer: &mut GlesRenderer, texture: &mut GlesTexture) -> Result<(), GlesError> {
+    let size = texture.size();
     let whole = Rectangle::from_size(Size::from((size.w, size.h)));
-    let mut framebuffer = renderer.bind(&mut texture)?;
+    let mut framebuffer = renderer.bind(texture)?;
     let mut frame = renderer.render(&mut framebuffer, whole.size, Transform::Normal)?;
     frame.clear(Color32F::TRANSPARENT, &[whole])?;
-    drop(frame.finish()?);
-    drop(framebuffer);
-    Ok(texture)
+    frame.finish().map(drop)
 }
 
-pub fn blurred(
+pub fn blur_into(
     renderer: &mut GlesRenderer,
     programs: &Programs,
     picture: &GlesTexture,
+    across: &mut GlesTexture,
+    down: &mut GlesTexture,
     sigma: f32,
-) -> Result<GlesTexture, GlesError> {
+) -> Result<(), GlesError> {
     let size = picture.size();
     let area = Rectangle::from_size(Size::from((size.w, size.h)));
-    let mut across = cleared(renderer, size)?;
+    clear(renderer, across)?;
     blur_pass(
         renderer,
         picture,
-        &mut across,
+        across,
         area,
         [1.0, 0.0],
         sigma,
         &programs.content,
     )?;
-    let mut down = cleared(renderer, size)?;
+    clear(renderer, down)?;
     blur_pass(
         renderer,
-        &across,
-        &mut down,
+        across,
+        down,
         area,
         [0.0, 1.0],
         sigma,
         &programs.content,
-    )?;
-    Ok(down)
+    )
 }
 
 impl Element for Backdrop {
