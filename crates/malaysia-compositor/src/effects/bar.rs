@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 
-use ctappearance::traffic::{ButtonVisual, TrafficInput, button_rect, rounded, visual};
+use ctappearance::traffic::{
+    ButtonLayout, ButtonVisual, TrafficInput, button_rect, rounded, visual,
+};
 use ctdesign::{
     ButtonKind, FocusPair, HAIRLINE, Rgba, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_MARGIN, TRAFFIC_PRESS,
     TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
@@ -35,6 +37,7 @@ pub struct Look {
     separator: Rgba,
     title: FocusPair,
     lights: TrafficLooks,
+    pub(super) layout: ButtonLayout,
     glyphs_always_shown: bool,
 }
 
@@ -94,6 +97,7 @@ impl Look {
             separator: surfaces.window.mix(line, line.a),
             title: appearance.palette().row_title,
             lights: appearance.traffic_lights,
+            layout: appearance.button_layout,
             glyphs_always_shown: appearance.differentiate_without_color,
         }
     }
@@ -298,10 +302,18 @@ impl Effects {
                 ..input
             },
         );
-        for (index, visual) in visual(&look.lights, input).iter().enumerate() {
-            let kind = TITLEBAR.buttons.order[index].kind;
-            let visual = &fading(*visual, hovered[index], kind, fade);
-            let (x, y, diameter) = button_rect(index);
+        let visuals = visual(&look.lights, input);
+        let width = f64::from(window.geometry().size.w);
+        for (slot, &kind) in look.layout.kinds().iter().enumerate() {
+            let index = TITLEBAR
+                .buttons
+                .order
+                .iter()
+                .position(|button| button.kind == kind)
+                .expect("the layout only names buttons of the title bar's order");
+            let visual = &fading(visuals[index], hovered[index], kind, fade);
+            let (_, y, diameter) = button_rect(slot);
+            let x = look.layout.button_x(slot, width);
             let side = pixels(diameter + 2.0 * margin, point_size);
             let corner = Point::from((x - margin, y - margin)).upscale(point_size);
             let area = Rectangle::new(bar.loc + corner.to_i32_round(), Size::from((side, side)));
@@ -309,9 +321,9 @@ impl Effects {
                 ButtonKind::Maximize => &self.bar.zoom,
                 _ => &self.bar.close,
             };
-            let light =
-                self.bar
-                    .light(drawn.lights[index].clone(), drawn.commit, area, visual, ink);
+            let light = self
+                .bar
+                .light(drawn.lights[slot].clone(), drawn.commit, area, visual, ink);
             frame.extend(CropRenderElement::from_element(light, scale, bar).map(Element::Light));
         }
         self.push_bar_title(renderer, window, bar, cut, scale, frame);

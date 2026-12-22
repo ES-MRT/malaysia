@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use ctappearance::backdrop::{TintShift, WallpaperTinting};
+use ctappearance::traffic::ButtonLayout;
 use ctappearance::{
     AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
 };
@@ -16,8 +17,6 @@ const APPEARANCE: &str = "org.freedesktop.appearance";
 const LIVE: &str = "org.malaysia.appearance";
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 const GNOME_WINDOWS: &str = "org.gnome.desktop.wm.preferences";
-const LEADING_CONTROLS: [&str; 3] = ["close", "minimize", "maximize"];
-const BUTTON_LAYOUT: &str = "close,minimize,maximize:";
 const BEHIND: &str = "--malaysia-behind";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
@@ -29,6 +28,7 @@ struct Appearance {
     accent_color: (f64, f64, f64),
     contrast: u32,
     reduced_motion: u32,
+    buttons: ButtonLayout,
 }
 
 impl Appearance {
@@ -47,6 +47,7 @@ impl Appearance {
             },
             contrast: resolved.contrast.into(),
             reduced_motion: resolved.reduced_motion.into(),
+            buttons: resolved.button_layout,
         }
     }
 
@@ -58,7 +59,14 @@ impl Appearance {
             ("reduced-motion", self.reduced_motion.into()),
             (
                 "button-placement",
-                (LEADING_CONTROLS.to_vec(), Vec::<&str>::new()).into(),
+                {
+                    let names = self.buttons.names().collect::<Vec<_>>();
+                    match self.buttons.trailing {
+                        true => (Vec::new(), names),
+                        false => (names, Vec::new()),
+                    }
+                }
+                .into(),
             ),
         ]
     }
@@ -179,7 +187,7 @@ pub fn settings() -> Settings {
         (
             GNOME_WINDOWS,
             vec![
-                ("button-layout", BUTTON_LAYOUT.into()),
+                ("button-layout", String::from(resolved.button_layout).into()),
                 (
                     "action-double-click-titlebar",
                     titlebar_double_click(Dock::load().action_on_double_click).into(),

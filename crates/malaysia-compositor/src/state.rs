@@ -3,6 +3,7 @@ use std::iter;
 use std::time::{Duration, Instant};
 
 use ctappearance::ColorScheme;
+use ctappearance::traffic::ButtonLayout;
 use ctdesign::Rgba;
 use malaysia_config::Dock;
 use smithay::backend::input::InputTime;
@@ -726,6 +727,7 @@ pub struct State {
     pub greetings_held: bool,
     pub shown_desktop: Option<u32>,
     pub windows_tinted: bool,
+    pub button_layout: ButtonLayout,
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,
     pub toplevels_changed: bool,

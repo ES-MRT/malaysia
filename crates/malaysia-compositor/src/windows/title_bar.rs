@@ -143,7 +143,10 @@ impl State {
             return None;
         }
         let (window, origin) = self.desktops[self.current_desktop].element_under(location)?;
-        Some((window.clone(), window.part_at(location - origin.to_f64())?))
+        Some((
+            window.clone(),
+            window.part_at(location - origin.to_f64(), &self.button_layout)?,
+        ))
     }
 
     pub fn track_frame(&mut self, location: Point<f64, Logical>) {

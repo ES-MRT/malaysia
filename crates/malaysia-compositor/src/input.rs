@@ -402,7 +402,7 @@ impl State {
                             .filter(|_| !self.expansion.revealed && !self.edit_space.editing)
                             .map(|(window, origin)| {
                                 let point = pointer.current_location() - origin.to_f64();
-                                (window.clone(), window.part_at(point))
+                                (window.clone(), window.part_at(point, &self.button_layout))
                             }) {
                             Some((window, Some(part)))
                                 if event.button() == Some(MouseButton::Left) =>
@@ -744,7 +744,7 @@ impl State {
             );
         };
         if window
-            .part_at(location - window_location.to_f64())
+            .part_at(location - window_location.to_f64(), &self.button_layout)
             .is_some()
         {
             return None;

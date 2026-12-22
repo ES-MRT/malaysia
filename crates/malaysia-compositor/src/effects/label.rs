@@ -10,7 +10,6 @@ use cosmic_text::{
     Shaping, SwashCache, Weight, Wrap,
 };
 use ctappearance::desktop_entry::DesktopEntry;
-use ctappearance::traffic::button_rect;
 use ctappearance::{language, xdg};
 use ctdesign::{Font, Rgba, TITLEBAR};
 use smithay::backend::allocator::Fourcc;
@@ -515,9 +514,15 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let (x, _, diameter) = button_rect(TITLEBAR.buttons.order.len() - 1);
-        let left = x + diameter + f64::from(ctdesign::TITLEBAR_EXPANDED_TITLE_GAP);
-        let right = f64::from(window.geometry().size.w) - f64::from(ctdesign::TITLEBAR_PADDING_X);
+        let width = f64::from(window.geometry().size.w);
+        let padding = f64::from(ctdesign::TITLEBAR_PADDING_X);
+        let gap = f64::from(ctdesign::TITLEBAR_EXPANDED_TITLE_GAP);
+        let layout = &self.bar.look.layout;
+        let (left, right) = match layout.span(width) {
+            Some((_, lights_right)) if !layout.trailing => (lights_right + gap, width - padding),
+            Some((lights_left, _)) => (padding, lights_left - gap),
+            None => (padding, width - padding),
+        };
         let limit = ((right - left) * scale) as i32;
         if limit <= 0 {
             return;

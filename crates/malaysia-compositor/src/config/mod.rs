@@ -179,6 +179,7 @@ impl State {
         let windows_tinted = appearance.wallpaper_tinting.is_some();
         self.wallpaper_changed |= windows_tinted && !self.windows_tinted;
         self.windows_tinted = windows_tinted;
+        self.button_layout = appearance.button_layout;
         let look = Some((appearance.scheme, appearance.accent));
         let looked = std::mem::replace(&mut self.look, look);
         if wallpaper_replaced || looked.is_some() && looked != look {

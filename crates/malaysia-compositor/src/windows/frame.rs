@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::ops::Deref;
 
-use ctappearance::traffic::{TrafficPointer, button_rect};
+use ctappearance::traffic::{ButtonLayout, TrafficPointer, button_rect};
 use ctdesign::{ButtonKind, TITLEBAR, WINDOW_RESIZE};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::desktop::space::SpaceElement;
@@ -60,7 +60,12 @@ fn toward(position: f64, length: f64) -> i32 {
     }
 }
 
-fn part(point: Point<f64, Logical>, frame: Size<f64, Logical>, resizable: bool) -> Option<Part> {
+fn part(
+    point: Point<f64, Logical>,
+    frame: Size<f64, Logical>,
+    resizable: bool,
+    layout: &ButtonLayout,
+) -> Option<Part> {
     if !Rectangle::from_size(frame).contains(point) {
         let edge = f64::from(WINDOW_RESIZE.edge);
         let reach = Rectangle::new(
@@ -73,17 +78,18 @@ fn part(point: Point<f64, Logical>, frame: Size<f64, Logical>, resizable: bool) 
     if point.y >= f64::from(BAR) {
         return None;
     }
-    let order = TITLEBAR.buttons.order;
-    let (left, top, diameter) = button_rect(0);
-    let right = button_rect(order.len() - 1).0 + diameter;
+    let (_, top, diameter) = button_rect(0);
+    let Some((left, right)) = layout.span(frame.w) else {
+        return Some(Part::Bar);
+    };
     if !(left..right).contains(&point.x) || !(top..top + diameter).contains(&point.y) {
         return Some(Part::Bar);
     }
-    let hit = (0..order.len()).find(|&index| {
-        let left = button_rect(index).0;
+    let hit = layout.kinds().iter().enumerate().find(|&(slot, _)| {
+        let left = layout.button_x(slot, frame.w);
         (left..left + diameter).contains(&point.x)
     });
-    Some(Part::Lights(hit.map(|index| order[index].kind)))
+    Some(Part::Lights(hit.map(|(_, kind)| *kind)))
 }
 
 impl Window {
@@ -150,7 +156,7 @@ impl Window {
         self.user_data().get_or_insert(Cell::default)
     }
 
-    pub fn part_at(&self, point: Point<f64, Logical>) -> Option<Part> {
+    pub fn part_at(&self, point: Point<f64, Logical>, layout: &ButtonLayout) -> Option<Part> {
         if self.bar() == 0 || self.client_geometry().is_empty() {
             return None;
         }
@@ -159,6 +165,7 @@ impl Window {
             point - frame.loc.to_f64(),
             frame.size.to_f64(),
             self.resizable(),
+            layout,
         )
         .filter(|_| {
             self.surface_under(
@@ -199,7 +206,7 @@ impl SpaceElement for Window {
     }
 
     fn is_in_input_region(&self, point: &Point<f64, Logical>) -> bool {
-        self.part_at(*point).is_some() || self.0.is_in_input_region(point)
+        self.part_at(*point, &ButtonLayout::default()).is_some() || self.0.is_in_input_region(point)
     }
 
     fn z_index(&self) -> u8 {
@@ -228,7 +235,12 @@ mod tests {
     use super::*;
 
     fn at(x: f64, y: f64) -> Option<Part> {
-        part((x, y).into(), (400.0, 300.0).into(), true)
+        part(
+            (x, y).into(),
+            (400.0, 300.0).into(),
+            true,
+            &ButtonLayout::default(),
+        )
     }
 
     #[test]
@@ -263,7 +275,24 @@ mod tests {
         assert_eq!(at(401.0, 301.0), edge(1, 1));
         assert_eq!(at(400.0 + f64::from(WINDOW_RESIZE.edge), 150.0), None);
         let narrow = Size::from((10.0, 300.0));
-        assert_eq!(part((10.0, 150.0).into(), narrow, true), edge(1, 0));
-        assert_eq!(part((10.0, 150.0).into(), narrow, false), None);
+        let layout = ButtonLayout::default();
+        assert_eq!(
+            part((10.0, 150.0).into(), narrow, true, &layout),
+            edge(1, 0)
+        );
+        assert_eq!(part((10.0, 150.0).into(), narrow, false, &layout), None);
+    }
+
+    #[test]
+    fn a_trailing_layout_puts_its_last_button_at_the_right_edge_and_leaves_the_left_to_the_bar() {
+        let layout = ButtonLayout::from(String::from(":minimize,close"));
+        let (_, y, diameter) = button_rect(0);
+        let close = layout.button_x(1, 400.0);
+        let hit = part((close, y).into(), (400.0, 300.0).into(), true, &layout);
+        assert_eq!(hit, Some(Part::Lights(Some(ButtonKind::Close))));
+        assert_eq!(close + diameter, 400.0 - button_rect(0).0);
+        let (left, y, _) = button_rect(0);
+        let leading = part((left, y).into(), (400.0, 300.0).into(), true, &layout);
+        assert_eq!(leading, Some(Part::Bar));
     }
 }

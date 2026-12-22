@@ -57,7 +57,8 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Frames.** Every window gets the macOS corner, outline, inner line and
   shadow, shaded only around the window. Apps that ask for a server-side
   title bar (`xdg-decoration`, or `org_kde_kwin_server_decoration` for GTK 3
-  apps with no header bar) get macOS's 32-point bar from `ctdesign`. GTK 4,
+  apps with no header bar) get macOS's 32-point bar from `ctdesign`, with
+  its buttons in the order and on the side of `button_layout`. GTK 4,
   libadwaita and BarrierKit apps keep their own bar.
 - **Popups.** The compositor draws the outline and shadow of menus and
   popovers, and a popover's arrow. A popover grows from its button with
@@ -978,6 +979,7 @@ default. Every key is read live unless the table says otherwise.
 | | `text_size` | a value of `ctdesign::TEXT_SIZES` | `1.0` |
 | | `wallpaper_tinting` | `true`, `false` | `true` |
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` |
+| | `button_layout` | GNOME's `button-layout`: which window buttons show and on which side, for the compositor's title bar and for GTK, libadwaita and Qt | `close,minimize,maximize:` |
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
 | | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
 | `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "org.malaysia.Expansion", "foot"]` |
@@ -1255,10 +1257,12 @@ compositor writes the number of the Desktop shown to
   from `appearance.domain`: `color-scheme` (1 for `dark` and `dark_tint`, 2
   for `light`), `accent-color` (the accent's control color, or out of range
   when no accent is chosen), `contrast` and `reduced-motion`, with
-  `SettingChanged` when the file changes. It adds `button-placement` (close,
-  minimize and maximize leading), and for GTK `org.gnome.desktop.interface`
+  `SettingChanged` when the file changes. It adds `button-placement` from
+  `button_layout`, and for GTK `org.gnome.desktop.interface`
   `text-scaling-factor` (`text_size`) and `gtk-theme` (`Adwaita` or
-  `Adwaita-dark`) and `org.gnome.desktop.wm.preferences` `button-layout`.
+  `Adwaita-dark`) and `org.gnome.desktop.wm.preferences` `button-layout`, the
+  same `button_layout`. `malaysia-session` sets `GDK_DEBUG=portals`, so GTK 4
+  and libadwaita read it there and move their buttons as soon as it changes.
   `malaysia-portals.conf` lists `malaysia-prefsd;gtk` for Settings, so gtk keeps
   serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:

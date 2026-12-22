@@ -8,12 +8,13 @@ fi
 unset WAYLAND_DISPLAY DISPLAY
 export XDG_CURRENT_DESKTOP=malaysia:X-Malaysia XDG_SESSION_DESKTOP=malaysia XDG_SESSION_TYPE=wayland
 export XDG_CONFIG_DIRS="$out/share/malaysia/config:${XDG_CONFIG_DIRS:-/etc/xdg}"
+export GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"
 : "${XKB_DEFAULT_LAYOUT:=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: \([^(].*\)/\1/p')}"
 [ -z "$XKB_DEFAULT_LAYOUT" ] || export XKB_DEFAULT_LAYOUT
 mkdir -p "$XDG_RUNTIME_DIR/malaysia"
 log="$XDG_RUNTIME_DIR/malaysia/session.log"
 [ ! -e "$log" ] || mv -f "$log" "$log.old"
-activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS"
+activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS GDK_DEBUG"
 [ -z "${MALAYSIA_WALLPAPER:-}" ] || activation="$activation MALAYSIA_WALLPAPER"
 saved=$(systemctl --user show-environment | grep -E "^($(echo $activation | tr ' ' '|'))=" || true)
 restore_activation() {
