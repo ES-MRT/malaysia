@@ -97,6 +97,7 @@ pub struct Effects {
     knob: Option<GlesTexProgram>,
     glass_tint: f32,
     menu_tint: f32,
+    menu_blur: f32,
     dark: bool,
     transparency_reduced: bool,
     pub windows_shown: std::cell::Cell<f32>,
@@ -470,6 +471,7 @@ impl Effects {
             knob: blur::glass::compile(renderer, include_str!("blur/knob.frag")),
             glass_tint: 0.0,
             menu_tint: 0.0,
+            menu_blur: 1.0,
             blur,
             dark: false,
             windows_shown: std::cell::Cell::new(1.0),
@@ -518,6 +520,7 @@ impl Effects {
         self.glass_tint = appearance.glass_tint;
         self.menu_tint =
             blur::glass::tint(Style::Regular, dark).fill_alpha_at(appearance.glass_tint);
+        self.menu_blur = blur::glass::blur_growth(dark, appearance.glass_tint);
         self.backdrop = self.blur.clone().filter(|_| !transparency_reduced);
         self.style.increment();
     }
@@ -1000,12 +1003,8 @@ impl Effects {
                     let outset = blur::glass::outset(scale);
                     let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
-                    let style = match self.glass_tint >= malaysia_design::DOCK_REGULAR_GLASS_FROM {
-                        true => Style::Regular,
-                        false => Style::Clear,
-                    };
                     let mut look = blur::glass::look(
-                        style,
+                        Style::Clear,
                         self.dark,
                         false,
                         true,
@@ -1013,7 +1012,7 @@ impl Effects {
                         None,
                         self.glass_tint,
                     );
-                    if dock && style == Style::Clear {
+                    if dock {
                         look[blur::glass::FACE] = [
                             malaysia_design::DOCK_GLASS_FACE_LIGHT,
                             malaysia_design::DOCK_GLASS_FACE_DARK,
@@ -1722,7 +1721,7 @@ impl Effects {
             let material = blur::material(kind, self.dark);
             tinting
                 .map_or(material, |tinting| material.parted(kind, &tinting))
-                .tinted(kind, self.menu_tint)
+                .tinted(kind, self.menu_tint, self.menu_blur)
         });
         let probe = match (cut.window, effect.kind, material) {
             (

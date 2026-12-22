@@ -267,6 +267,12 @@ fn set(style: Style, dark: bool) -> GlassSet {
     }
 }
 
+pub fn blur_growth(dark: bool, tint_amount: f32) -> f32 {
+    let set = set(Style::Regular, dark);
+    let tinted = tint(Style::Regular, dark).applied(&set.active, &set.scale, tint_amount, 0.0);
+    tinted.blur / set.active.blur
+}
+
 pub fn tint(style: Style, dark: bool) -> GlassTint {
     match (style, dark) {
         (Style::Clear, false) => ctdesign::LIQUID_GLASS_TINT_CLEAR_LIGHT,
@@ -336,14 +342,12 @@ pub fn look(
     let (reduced_fill_color, reduced_outline) = REDUCED_TOOLBAR_GROUP[usize::from(dark)];
     let ([gain, offset], outline) = TOOLBAR_GROUP[usize::from(main)];
     let adapted = match main {
-        true => {
-            let active = set.active.adapted(&set.scale, shorter);
-            ctdesign::GlassLook {
-                blur: active.blur,
-                blur_opacity: active.blur_opacity,
-                ..tint(style, dark).applied(&active, &set.scale, tint_amount, shorter)
-            }
-        }
+        true => tint(style, dark).applied(
+            &set.active.adapted(&set.scale, shorter),
+            &set.scale,
+            tint_amount,
+            shorter,
+        ),
         false => set.inactive.adapted(&set.scale, shorter),
     };
     let [amount, height] = adapted.refraction;
@@ -655,6 +659,15 @@ impl RenderElement<GlesRenderer> for Glass {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slider_widens_the_blur_of_menus_as_it_does_the_glass() {
+        for dark in [false, true] {
+            let growth = [0.0, 0.5, 1.0].map(|amount| blur_growth(dark, amount));
+            assert_eq!(growth[0], 1.0);
+            assert!(growth[0] < growth[1] && growth[1] < growth[2]);
+        }
+    }
 
     fn tent(at: f32, values: &[f32]) -> f32 {
         values

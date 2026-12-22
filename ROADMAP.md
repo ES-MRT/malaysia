@@ -496,10 +496,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   stays neutral as it does with glass, since the wallpaper tint covers Light
   only with `wallpaper_tinting_in_light`.
 - Liquid Glass's slider moves app glass along macOS's clear, middle and
-  tinted knots, and turns the Dock's clear glass regular from 0.5, which the
-  user sees on a Mac and section 13.6 of the research did not measure in tone; menus, popovers, HUDs and tooltips move their veil
-  toward the opaque one by the regular glass's fill, which is not measured on
-  macOS system menus.
+  tinted knots, blur included, and the Dock and Control Center's clear glass
+  along the clear knots; menus, popovers, HUDs and tooltips move their veil
+  toward the opaque one by the regular glass's fill and widen their blur as
+  the regular glass does. Measured on macOS 27 (2026-12-21, at 0, 0.5 and 1):
+  the blur of the Dock, Control Center's modules and the menus grows and their
+  fill turns toward the appearance's tone, while the menu bar, sidebars, the
+  window header, desktop widgets and text do not change; how much the menu's
+  blur grows is taken from the regular glass, not fitted to those captures.
 
 ### Layer shell, wallpaper and private globals
 

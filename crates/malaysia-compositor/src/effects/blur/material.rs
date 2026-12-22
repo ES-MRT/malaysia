@@ -578,7 +578,7 @@ impl Material {
         }
     }
 
-    pub fn tinted(self, kind: Kind, share: f32) -> Self {
+    pub fn tinted(self, kind: Kind, share: f32, blur_growth: f32) -> Self {
         if !matches!(
             kind,
             Kind::Material(Wire::Menu | Wire::Popover | Wire::HudWindow | Wire::ToolTip)
@@ -586,6 +586,7 @@ impl Material {
             return self;
         }
         Material {
+            blur: self.blur * blur_growth,
             veil: Rgba {
                 a: self.veil.a + (self.reduced.a - self.veil.a) * share,
                 ..self.veil.mix(self.reduced, share)
