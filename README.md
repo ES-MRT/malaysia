@@ -659,7 +659,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 | Part | Decision |
 |---|---|
 | System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2, GeoClue, logind, localed and accountsservice, in the crate `cursetools`. |
-| Start | systemd user units for the shell components and the wallpaper; `haibarad` and `malaysia-prefsd` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
+| Start | systemd user units for the shell components and the wallpaper; `haibarad`, `malaysia-prefsd` and `malaysia-accessibility` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
 | Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
 | Secrets | `oo7-daemon` with `pam_oo7`; `gnome-keyring` as fallback. |
