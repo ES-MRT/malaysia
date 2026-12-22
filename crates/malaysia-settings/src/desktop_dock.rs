@@ -1,7 +1,7 @@
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use malaysia_config::{DOCK_ICON_SIZES, Dock, MinimizeEffect, Orientation};
+use malaysia_config::{DOCK_ICON_SIZES, Dock, DoubleClickAction, MinimizeEffect, Orientation};
 
 use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, use_synced};
 use crate::localize::tr;
@@ -15,6 +15,11 @@ const ORIENTATIONS: [(Orientation, &str); 3] = [
 const EFFECTS: [(MinimizeEffect, &str); 2] = [
     (MinimizeEffect::Genie, "genie"),
     (MinimizeEffect::Scale, "scale"),
+];
+const DOUBLE_CLICK_ACTIONS: [(DoubleClickAction, &str); 3] = [
+    (DoubleClickAction::Zoom, "zoom"),
+    (DoubleClickAction::Minimize, "minimize"),
+    (DoubleClickAction::None, "none"),
 ];
 
 pub fn pane() -> Pane {
@@ -58,6 +63,10 @@ pub fn pane() -> Pane {
         .iter()
         .position(|(effect, _)| *effect == dock.minimize_effect)
         .unwrap_or(0);
+    let double_click = DOUBLE_CLICK_ACTIONS
+        .iter()
+        .position(|(action, _)| *action == dock.action_on_double_click)
+        .unwrap_or(0);
     let column = |title: &'static str, slider: Slider| {
         VStack::new()
             .width(Size::flex(1.0))
@@ -80,12 +89,12 @@ pub fn pane() -> Pane {
             tr!("magnification"),
             Slider::new(tr!("magnification"), magnification)
                 .range(DOCK_ICON_SIZES)
-                .labels(&[tr!("magnification-off"), tr!("dock-large")]),
+                .labels(&[tr!("magnification-off-small"), tr!("dock-large")]),
         ));
     let form = Form::new()
+        .section(Section::titled(tr!("dock")).illustration(sizes))
         .section(
-            Section::titled(tr!("dock"))
-                .illustration(sizes)
+            Section::new()
                 .row(choice(
                     "orientation",
                     tr!("dock-position"),
@@ -104,6 +113,16 @@ pub fn pane() -> Pane {
                         (EFFECTS[1].1, tr!("scale-effect")),
                     ],
                     effect,
+                ))
+                .row(choice(
+                    "action-on-double-click",
+                    tr!("double-click-title-bar"),
+                    vec![
+                        (DOUBLE_CLICK_ACTIONS[0].1, tr!("double-click-zoom")),
+                        (DOUBLE_CLICK_ACTIONS[1].1, tr!("double-click-minimize")),
+                        (DOUBLE_CLICK_ACTIONS[2].1, tr!("double-click-nothing")),
+                    ],
+                    double_click,
                 ))
                 .row(switch(
                     "minimize-to-application",

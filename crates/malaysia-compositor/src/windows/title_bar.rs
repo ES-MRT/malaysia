@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use ctappearance::traffic::TrafficPointer;
 use ctdesign::ButtonKind;
+use malaysia_config::DoubleClickAction;
 use smithay::backend::input::InputTime;
 use smithay::desktop::Space;
 use smithay::input::SeatHandler;
@@ -205,8 +206,12 @@ impl State {
         }
         let location = self.seat.get_pointer().unwrap().current_location();
         if double_click(self.last_press.take(), time, location) {
-            if self.top_window().as_ref() == Some(window) {
-                self.toggle_fill();
+            match self.dock.action_on_double_click {
+                DoubleClickAction::Zoom if self.top_window().as_ref() == Some(window) => {
+                    self.toggle_fill()
+                }
+                DoubleClickAction::Minimize => self.minimize(window),
+                _ => {}
             }
             return;
         }

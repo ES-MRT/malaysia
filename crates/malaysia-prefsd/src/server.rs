@@ -103,6 +103,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         match change {
             Change::Keys { domain, keys } => {
                 zbus::block_on(Preferences::changed(emitter, &domain, &keys))?;
+                if domain == "dock" {
+                    published = portal::publish(&connection, &published);
+                }
             }
             Change::Appearance(appearance) => {
                 served.get_mut().appearance = appearance;

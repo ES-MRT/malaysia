@@ -5,6 +5,7 @@ use ctappearance::{
     AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
 };
 use ctdesign::Rgba;
+use malaysia_config::{Dock, DoubleClickAction};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -175,8 +176,25 @@ pub fn settings() -> Settings {
                 ("gtk-theme", theme.into()),
             ],
         ),
-        (GNOME_WINDOWS, vec![("button-layout", BUTTON_LAYOUT.into())]),
+        (
+            GNOME_WINDOWS,
+            vec![
+                ("button-layout", BUTTON_LAYOUT.into()),
+                (
+                    "action-double-click-titlebar",
+                    titlebar_double_click(Dock::load().action_on_double_click).into(),
+                ),
+            ],
+        ),
     ]
+}
+
+fn titlebar_double_click(action: DoubleClickAction) -> &'static str {
+    match action {
+        DoubleClickAction::Zoom => "toggle-maximize",
+        DoubleClickAction::Minimize => "minimize",
+        DoubleClickAction::None => "none",
+    }
 }
 
 #[derive(Debug, zbus::DBusError)]

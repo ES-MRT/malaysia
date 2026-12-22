@@ -20,6 +20,7 @@ pub struct Dock {
     pub largesize: f32,
     pub orientation: Orientation,
     pub minimize_to_application: bool,
+    pub action_on_double_click: DoubleClickAction,
     pub autohide: bool,
     #[serde(deserialize_with = "seconds")]
     pub autohide_delay: f32,
@@ -65,6 +66,11 @@ impl Dock {
             "mineffect",
             ValueKind::Choice(&["genie", "scale", "suck"]),
             "Animation of a window minimizing into the Dock.",
+        ),
+        Setting::new(
+            "action-on-double-click",
+            ValueKind::Choice(&["zoom", "minimize", "none"]),
+            "What double-clicking a window's title bar does.",
         ),
         Setting::new(
             "tilesize",
@@ -162,6 +168,15 @@ pub enum MinimizeEffect {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
+pub enum DoubleClickAction {
+    #[default]
+    Zoom,
+    Minimize,
+    None,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
 pub enum StackView {
     #[default]
     Automatic,
@@ -231,6 +246,7 @@ impl Default for Dock {
             largesize: 128.0,
             orientation: Orientation::Bottom,
             minimize_to_application: false,
+            action_on_double_click: DoubleClickAction::Zoom,
             autohide: false,
             autohide_delay: 0.2,
             autohide_time_modifier: 0.5,

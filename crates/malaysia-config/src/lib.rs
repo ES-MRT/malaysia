@@ -27,7 +27,8 @@ pub use displays::{
     local_time, offers, publish_current_desktop, publish_offers, setup, wallpaper_miniature_path,
 };
 pub use dock::{
-    DOCK_ICON_SIZES, Dock, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
+    DOCK_ICON_SIZES, Dock, DoubleClickAction, MinimizeEffect, Orientation, StackDisplay, StackSort,
+    StackView,
 };
 pub use energy::{Energy, LowPowerMode};
 pub use haibara::Haibara;
