@@ -120,17 +120,30 @@ pub fn run() -> zbus::Result<()> {
     let bus = zbus::blocking::connection::Builder::system()?
         .serve_at(AGENT_PATH, Agent::default())?
         .build()?;
-    let subject = (
-        "unix-session",
-        HashMap::from([("session-id", Value::from(session_id(&bus)?))]),
-    );
-    bus.call_method(
-        Some(POLKIT),
-        AUTHORITY_PATH,
-        Some(AUTHORITY),
-        "RegisterAuthenticationAgent",
-        &(subject, locale(), AGENT_PATH),
-    )?;
+    let register = || -> zbus::Result<()> {
+        let subject = (
+            "unix-session",
+            HashMap::from([("session-id", Value::from(session_id(&bus)?))]),
+        );
+        bus.call_method(
+            Some(POLKIT),
+            AUTHORITY_PATH,
+            Some(AUTHORITY),
+            "RegisterAuthenticationAgent",
+            &(subject, locale(), AGENT_PATH),
+        )?;
+        Ok(())
+    };
+    let polkit_owners = zbus::blocking::fdo::DBusProxy::new(&bus)?
+        .receive_name_owner_changed_with_args(&[(0, POLKIT)])?;
+    register()?;
+    for change in polkit_owners {
+        if change.args().is_ok_and(|args| args.new_owner().is_some())
+            && let Err(error) = register()
+        {
+            eprintln!("the polkit agent is not registered again: {error}");
+        }
+    }
     loop {
         std::thread::park();
     }
