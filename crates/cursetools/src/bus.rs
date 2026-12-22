@@ -131,7 +131,7 @@ pub(crate) fn follow<T>(
                 let owner = owner(&dbus, name).await?;
                 let rule = MatchRule::builder()
                     .msg_type(Type::Signal)
-                    .sender(owner)?
+                    .sender(owner.as_str())?
                     .build();
                 let mut signals = MessageStream::for_match_rule(rule, bus.inner(), None).await?;
                 let mut batch = Vec::new();
@@ -142,6 +142,12 @@ pub(crate) fn follow<T>(
                     batch.clear();
                     match select(signals.next(), owners.next()).await {
                         Either::Left((Some(Ok(message)), _)) => batch.push(message),
+                        Either::Right((Some(change), _))
+                            if change.args().is_ok_and(|args| {
+                                args.new_owner()
+                                    .as_ref()
+                                    .is_some_and(|new_owner| new_owner.as_str() == owner)
+                            }) => {}
                         _ => return Err(zbus::Error::InvalidReply),
                     }
                     async_io::Timer::after(SETTLE).await;
