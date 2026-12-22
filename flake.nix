@@ -154,6 +154,7 @@
               malaysia
               pkgs.foot
               pkgs.xwayland-satellite
+              pkgs.pulseaudio
               appmenu
             ]
             ++ fushi

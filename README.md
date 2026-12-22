@@ -1393,8 +1393,8 @@ sees.
 
 ### Requirements on a real machine
 
-The NixOS module sets up polkit, Adwaita Sans and the graphics drivers, and
-makes Fushi open folders when `programs.malaysia.fushi.package` is set.
+The NixOS module sets up polkit, Adwaita Sans, the graphics drivers and
+`pactl`, which the volume and the sound tools use, and makes Fushi open folders when `programs.malaysia.fushi.package` is set.
 
 - A logind session or seatd. With logind no group is needed.
 - The active VT: start from the TTY on the screen.
