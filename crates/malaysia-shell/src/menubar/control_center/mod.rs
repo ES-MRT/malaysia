@@ -315,6 +315,7 @@ impl Glasses {
                     _ => CONTROL_CENTER_MODULE / 2.0,
                 } as u32,
                 clip: clip.map(pixels),
+                clear: key != GALLERY,
             })
             .collect()
     }

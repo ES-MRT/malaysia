@@ -19,7 +19,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::state::State;
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 pub const MAX_RECTS: usize = 32;
 
 pub type Rects = [Rectangle<i32, Logical>; MAX_RECTS];
@@ -42,6 +42,7 @@ pub struct EffectState {
     pub turn: f32,
     pub masked: bool,
     pub tint: Option<f32>,
+    pub styles: [Option<Style>; MAX_RECTS],
     pub commit: CommitCounter,
 }
 
@@ -62,6 +63,7 @@ impl Cacheable for EffectState {
             self.turn,
             self.masked,
             self.tint,
+            self.styles,
         ) != (
             into.kind,
             into.place,
@@ -73,6 +75,7 @@ impl Cacheable for EffectState {
             into.turn,
             into.masked,
             into.tint,
+            into.styles,
         ) {
             *into = EffectState {
                 commit: into.commit,
@@ -241,6 +244,7 @@ impl Dispatch2<LimitlessGlassEffectV1, State> for EffectSurface {
                 pending.rects = parsed(&rects);
                 pending.radii = [radius; MAX_RECTS];
                 pending.clips = Rects::default();
+                pending.styles = [None; MAX_RECTS];
             }
             limitless_glass_effect_v1::Request::SetRadii { radii } => {
                 let (words, _) = radii.as_chunks::<4>();
@@ -256,6 +260,12 @@ impl Dispatch2<LimitlessGlassEffectV1, State> for EffectSurface {
             }
             limitless_glass_effect_v1::Request::SetTint { amount } => {
                 pending.tint = (amount >= 0.0).then_some(amount.min(1.0) as f32);
+            }
+            limitless_glass_effect_v1::Request::SetStyles { styles } => {
+                let (words, _) = styles.as_chunks::<4>();
+                for (style, word) in pending.styles.iter_mut().zip(words) {
+                    *style = Style::try_from(u32::from_ne_bytes(*word)).ok();
+                }
             }
             limitless_glass_effect_v1::Request::Destroy => {
                 *pending = EffectState::default();

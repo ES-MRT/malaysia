@@ -504,10 +504,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   fill turns toward the appearance's tone, while the menu bar, sidebars, the
   window header, desktop widgets and text do not change; how much the menu's
   blur grows is taken from the regular glass, not fitted to those captures.
-  Control Center's gallery while editing is clear glass under its tint, like
-  the modules it holds, while macOS draws it as regular glass, so at 0 the
-  wallpaper behind it stays sharper than on a Mac; its dark-mode tiles are not
-  measured against macOS.
+  Control Center's gallery while editing is regular glass under clear
+  modules, as on macOS 27 (2026-12-22, Light and Dark at 0.5): the mean of its
+  content is within 9 levels of the Mac's in both, over a wallpaper that is
+  not placed exactly as the VM's.
 
 ### Layer shell, wallpaper and private globals
 

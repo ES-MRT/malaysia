@@ -7,8 +7,8 @@ use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, St
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    BODY, CAPTION, HAIRLINE, HEADLINE, MATERIAL_POPOVER_TINT_LIGHT, MenuPalette, SETTINGS,
-    SYSTEM_COLORS, SYSTEM_COLORS_DARK,
+    BODY, CAPTION, HAIRLINE, HEADLINE, MenuPalette, Rgba, SETTINGS, SYSTEM_COLORS,
+    SYSTEM_COLORS_DARK,
 };
 use freya_core::prelude::*;
 use malaysia_design::{
@@ -17,15 +17,16 @@ use malaysia_design::{
     CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
     CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SEARCH_FILL_DARK,
     CONTROLS_GALLERY_SEARCH_RIM_DARK, CONTROLS_GALLERY_SELECTION_DARK,
-    CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_TINT_DARK,
-    CONTROLS_GALLERY_WIDTH,
+    CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, GALLERY, GALLERY_VIEW, Glasses, PREVIEW, glass_shown, scheme, span};
+use super::{
+    Backlight, Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, glass_shown, scheme, span,
+};
 use crate::localize::tr;
 
 const RED: usize = 0;
@@ -245,7 +246,7 @@ impl Component for Gallery {
             .height(Size::px(self.height))
             .on_sized(use_consume::<Glasses>().measure(GALLERY))
             .background(color(match glass_shown() {
-                true => scheme(MATERIAL_POPOVER_TINT_LIGHT, CONTROLS_GALLERY_TINT_DARK),
+                true => Rgba::TRANSPARENT,
                 false => {
                     let tint = scheme(CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TINT_DARK);
                     resolved().menu.bg.mix(tint, tint.a)
@@ -274,6 +275,7 @@ impl Component for GalleryItem {
         let (edit, control) = (self.edit, self.control);
         let glasses = use_consume::<Glasses>();
         let key = PREVIEW | control as u64;
+        use_provide_context(|| OnGlass);
         use_drop(move || glasses.place(key, None));
         let size = control.entry().sizes[0];
         let (columns, rows) = size.cells();

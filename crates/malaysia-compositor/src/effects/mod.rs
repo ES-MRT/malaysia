@@ -1736,8 +1736,9 @@ impl Effects {
                     .data_map
                     .get_or_insert(|| Rc::new(blur::Probe::new(self.probing.clone())))
                     .clone();
-                let seen = match effect.kind {
-                    Some(effects::Kind::Glass(Style::Clear)) => blur::Material {
+                let seen = match (effect.kind, effect.styles[0]) {
+                    (Some(effects::Kind::Glass(_)), Some(Style::Clear))
+                    | (Some(effects::Kind::Glass(Style::Clear)), None) => blur::Material {
                         veil: ctdesign::Rgba::TRANSPARENT,
                         ..material
                     },
@@ -1858,10 +1859,11 @@ impl Effects {
                     .ids
                     .iter()
                     .zip(&regions.faded)
-                    .zip(effect.radii.into_iter().zip(effect.clips)),
+                    .zip(effect.radii.into_iter().zip(effect.clips))
+                    .zip(effect.styles),
             )
             .filter(|(rect, _)| !rect.is_empty());
-        let effects = rects.map(|(rect, ((id, faded), (radius, visible)))| {
+        let effects = rects.map(|(rect, (((id, faded), (radius, visible)), own))| {
             (
                 rect,
                 id,
@@ -1869,7 +1871,7 @@ impl Effects {
                 material,
                 radius,
                 cut.blurred,
-                style,
+                style.map(|style| own.unwrap_or(style)),
                 visible,
             )
         });

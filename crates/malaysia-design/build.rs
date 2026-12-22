@@ -221,7 +221,6 @@ CONTROL_CENTER_BADGE_FILL Rgba shell.menubar.control-center.badge-fill
 CONTROL_CENTER_BADGE_INK Rgba shell.menubar.control-center.badge-ink
 CONTROLS_GALLERY_SELECTION_LIGHT Rgba shell.menubar.control-center.gallery-selection-light
 CONTROLS_GALLERY_SELECTION_DARK Rgba shell.menubar.control-center.gallery-selection-dark
-CONTROLS_GALLERY_TINT_DARK Rgba shell.menubar.control-center.gallery-tint-dark
 CONTROLS_GALLERY_HEADING_DARK Rgba shell.menubar.control-center.gallery-heading-dark
 CONTROLS_GALLERY_SEARCH_FILL_DARK Rgba shell.menubar.control-center.gallery-search-fill-dark
 CONTROLS_GALLERY_SEARCH_RIM_DARK Rgba shell.menubar.control-center.gallery-search-rim-dark

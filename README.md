@@ -67,7 +67,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   Reduce Motion); a popover still closes in one frame.
 - **Materials and glass.** A BarrierKit app can ask through
   `limitless_effects_v1` for a material or Liquid Glass behind part of a
-  window, a bar, a popup or a Bottom layer surface such as Fushi's desktop.
+  window, a bar, a popup or a Bottom layer surface such as Fushi's desktop;
+  each rect of a glass may take its own style (`set_styles`), as Control
+  Center's clear modules over its regular gallery.
   With Reduce Transparency each region is an opaque fill instead, which keeps
   the wallpaper tint while Tint window background with wallpaper color is on.
   Under a
@@ -236,7 +238,7 @@ compositor fades out every app window and ignores Expansion, Desktop
 switches, Haibara and the global gestures (`limitless_expansion_v1`
 `edit_controls`). The Controls Gallery (search, categories, each
 control at its size, Now Playing at its large one) shows centred above the Dock,
-at the Mac's sizes and under a clear Liquid Glass tint. Modules get a − badge,
+at the Mac's sizes on regular Liquid Glass, its previews clear glass on it. Modules get a − badge,
 free cells show as placeholders, and a module or a gallery control is dragged
 into place while the others reflow. A module's right-click menu picks its
 size, as on macOS 27, which has no resize handle; the menu also adds it to or
@@ -1083,7 +1085,7 @@ Previous Size) and Full Screen Tile.
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
 | `zwlr_virtual_pointer_manager_v1` (2) | `wlrctl` and remote desktops move the pointer, click and scroll. |
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
-| `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (7), `limitless_effects_v1` (5) | BarrierKit's private protocols. |
+| `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (7), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
 | `limitless_expansion_v1` (3) | `toggle` only from `malaysia-expansion`; `show_app_windows`, `hide_app` and `edit_controls` only from `malaysia-shell`. |
 
