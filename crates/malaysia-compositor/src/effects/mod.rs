@@ -308,6 +308,7 @@ fn moved_glass(glass: &Element, by: Point<i32, Physical>, opacity: f32) -> Optio
                 ..glass.shape
             },
             opacity: glass.opacity * opacity,
+            probe: None,
             ..glass.clone()
         })),
         _ => None,
@@ -1030,6 +1031,7 @@ impl Effects {
                         blur: programs.blur.clone(),
                         opacity,
                         mask: None,
+                        probe: None,
                     }));
                     continue;
                 }
@@ -1636,6 +1638,7 @@ impl Effects {
                         blur: programs.blur.clone(),
                         opacity: cut.opacity,
                         mask: None,
+                        probe: None,
                     })
                 }));
                 let mut shadow = Shadow::new(
@@ -1733,7 +1736,14 @@ impl Effects {
                     .data_map
                     .get_or_insert(|| Rc::new(blur::Probe::new(self.probing.clone())))
                     .clone();
-                if let Some(luma) = probe.luma(renderer, &material) {
+                let seen = match effect.kind {
+                    Some(effects::Kind::Glass(Style::Clear)) => blur::Material {
+                        veil: ctdesign::Rgba::TRANSPARENT,
+                        ..material
+                    },
+                    _ => material,
+                };
+                if let Some(luma) = probe.luma(renderer, &seen) {
                     send_glass(states, luma);
                 }
                 if probe.resample_due() {
@@ -1961,6 +1971,7 @@ impl Effects {
                                 commit: *commit,
                                 program: programs.mask.clone(),
                             }),
+                            probe: probe.clone().filter(|_| *id == regions.ids[0]),
                         })
                     }),
             );

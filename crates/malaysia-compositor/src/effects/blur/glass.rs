@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use ctdesign::{
@@ -19,8 +20,8 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
 use super::{
-    Atlas, Textures, WIDEST_SIGMA, blur_pass, halve, on_framebuffer, reduced, sampled, spare,
-    texel, texture,
+    Atlas, Probe, Textures, WIDEST_SIGMA, blur_pass, halve, on_framebuffer, reduced, sampled,
+    spare, texel, texture,
 };
 use crate::effects::Shape;
 
@@ -132,6 +133,7 @@ pub struct Glass {
     pub(in crate::effects) blur: GlesTexProgram,
     pub(in crate::effects) opacity: f32,
     pub(in crate::effects) mask: Option<Mask>,
+    pub(in crate::effects) probe: Option<Rc<Probe>>,
 }
 
 #[derive(Clone)]
@@ -519,6 +521,9 @@ impl RenderElement<GlesRenderer> for Glass {
             .map(drop)?;
         drop(target);
         let Some(halvings) = halvings else {
+            if let Some(probe) = &self.probe {
+                probe.sample(frame.renderer().as_mut(), captured, visible.size);
+            }
             return Ok(());
         };
         let mut chain = cache
@@ -529,6 +534,9 @@ impl RenderElement<GlesRenderer> for Glass {
         };
         let mut guard = frame.renderer();
         let renderer = guard.as_mut();
+        if let Some(probe) = &self.probe {
+            probe.sample(renderer, &textures.levels[halvings - 1], level);
+        }
         let [inner, deep, ..] = self.look[BLUR];
         for (sigma, column) in [(inner, 0), (deep, level.w)] {
             let sigma = sigma * self.scale as f32 / (1 << halvings) as f32;

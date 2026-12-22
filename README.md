@@ -213,8 +213,9 @@ Settings at that pane.
 out from `control-center.domain`, where each module is 1×1, 2×1, 2×2 or 4×1
 and packs first-fit in reading order. The apps recording from the microphone
 (`pactl` source outputs) show in a pill on top. With transparency on each
-module floats as its own Liquid Glass; under Reduce Transparency the panel is
-solid. Its 34 controls follow macOS 27's categories; those with a backend
+module floats as its own clear Liquid Glass, the same in Light and Dark, and
+its labels turn white or black by the brightness behind it, as the menu bar's
+do; under Reduce Transparency the panel is solid. Its 34 controls follow macOS 27's categories; those with a backend
 work (NetworkManager, BlueZ, MPRIS, `SetBrightness`, `pactl`,
 power-profiles-daemon, UPower, Do Not Disturb, the Dock's autohide, an
 in-shell Timer and Stopwatch, Haibara's Apps view) and the rest are dimmed.

@@ -7,8 +7,8 @@ use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, St
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    BODY, CAPTION, HAIRLINE, HEADLINE, MATERIAL_POPOVER_TINT_LIGHT, SETTINGS, SYSTEM_COLORS,
-    SYSTEM_COLORS_DARK,
+    BODY, CAPTION, HAIRLINE, HEADLINE, MATERIAL_POPOVER_TINT_LIGHT, MenuPalette, SETTINGS,
+    SYSTEM_COLORS, SYSTEM_COLORS_DARK,
 };
 use freya_core::prelude::*;
 use malaysia_design::{
@@ -25,9 +25,7 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{
-    Backlight, Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, glass_shown, scheme, span,
-};
+use super::{Backlight, Feeds, GALLERY, GALLERY_VIEW, Glasses, PREVIEW, glass_shown, scheme, span};
 use crate::localize::tr;
 
 const RED: usize = 0;
@@ -84,11 +82,23 @@ pub(super) struct Gallery {
     pub(super) height: f32,
 }
 
+fn gallery_palette() -> MenuPalette {
+    let plain = resolved().menu;
+    match glass_shown() {
+        true => MenuPalette {
+            fg: plain.glass_fg,
+            shortcut_color: plain.glass_shortcut_color,
+            ..over_glass(plain)
+        },
+        false => over_glass(plain),
+    }
+}
+
 impl Component for Gallery {
     fn render(&self) -> impl IntoElement {
         let query = use_state(String::new);
         let category = use_state(|| None::<Category>);
-        let menu = over_glass(resolved().menu);
+        let menu = gallery_palette();
         let wanted = query.read().to_lowercase();
         let chosen = *category.read();
         let rows =
@@ -264,11 +274,10 @@ impl Component for GalleryItem {
         let (edit, control) = (self.edit, self.control);
         let glasses = use_consume::<Glasses>();
         let key = PREVIEW | control as u64;
-        use_provide_context(|| OnGlass);
         use_drop(move || glasses.place(key, None));
         let size = control.entry().sizes[0];
         let (columns, rows) = size.cells();
-        let menu = over_glass(resolved().menu);
+        let menu = gallery_palette();
         let add = (*hovered.read()).then(|| {
             badge(tint(GREEN), Symbol::Plus)
                 .a11y_alt(control.title())
