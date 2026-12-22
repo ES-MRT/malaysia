@@ -732,9 +732,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   previews are stored but not applied (no sound player, the Dock's badges come
   from `LauncherEntry`, no lock-screen list); Settings › Notifications has
   no place pictures over the Desktop, Notification Center and Lock Screen
-  checkboxes, no Learn More link or help button, and no rows for showing
-  notifications while the display sleeps, is locked or is mirrored, for
-  Summarize Notifications or for Notification Grouping (no backend for any);
+  checkboxes, no Learn More link or help button (Malaysia has no help pages
+  to open), its Show notifications rows are not indented as macOS's, and no
+  rows for showing notifications while the display sleeps or is mirrored,
+  for Summarize Notifications or for Notification Grouping (no backend for any);
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. The soft blur behind the open panel takes Control
   Center's panel blur and feather, not the earlier Malaysia's wider veil; it

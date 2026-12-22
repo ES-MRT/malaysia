@@ -6,7 +6,7 @@ use malaysia_config::{
     AlertStyle, AppNotifications, Notifications, Previews, StoredValue, store_app, store_previews,
 };
 
-use crate::controls::{RED, app_icon, saved, use_synced};
+use crate::controls::{RED, StoredSwitch, app_icon, saved, use_synced};
 use crate::localize::tr;
 
 pub fn pane() -> Pane {
@@ -59,7 +59,14 @@ pub fn pane() -> Pane {
                     title: tr!("notification-center"),
                     description: tr!("notification-center-description"),
                 })
-                .row(Row::new(tr!("show-previews")).control(global_previews)),
+                .row(Row::new(tr!("show-previews")).control(global_previews))
+                .row(Row::new(tr!("show-notifications")))
+                .row(Row::new(tr!("when-locked")).control(StoredSwitch {
+                    domain: "notifications",
+                    key: "lock-screen",
+                    label: tr!("when-locked"),
+                    on: settings.lock_screen,
+                })),
         )
         .section(apps);
     settings.apps.iter().fold(

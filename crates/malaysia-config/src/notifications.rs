@@ -11,6 +11,8 @@ const DOMAIN: &str = "notifications";
 #[serde(default)]
 pub struct Notifications {
     pub previews: Previews,
+    #[serde(rename = "lock-screen")]
+    pub lock_screen: bool,
     #[serde(deserialize_with = "tolerant_apps")]
     pub apps: BTreeMap<String, AppNotifications>,
 }
@@ -21,6 +23,11 @@ impl Notifications {
             "previews",
             ValueKind::Choice(&["always", "when-unlocked", "never"]),
             "When notifications show their text: always, only while the screen is unlocked, or never.",
+        ),
+        Setting::new(
+            "lock-screen",
+            ValueKind::Switch,
+            "Notifications show while the screen is locked.",
         ),
         Setting::new(
             "apps",
@@ -84,6 +91,7 @@ impl Default for Notifications {
     fn default() -> Notifications {
         Notifications {
             previews: Previews::WhenUnlocked,
+            lock_screen: true,
             apps: BTreeMap::new(),
         }
     }

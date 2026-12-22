@@ -93,10 +93,13 @@ pub(super) struct Banners {
 
 impl Component for Banners {
     fn render(&self) -> impl IntoElement {
+        let settings = Notifications::load();
         let Feed::Ready(shown) = self.live.feed.read().clone() else {
             return rect().into_element();
         };
-        let settings = Notifications::load();
+        if !settings.lock_screen {
+            return rect().into_element();
+        }
         rect()
             .width(Size::fill())
             .children(shown.into_iter().map(|alerted| {

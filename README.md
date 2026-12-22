@@ -648,7 +648,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Automatically rearrange Spaces based on most recent use and When switching
   to an application, switch to a Space with open windows for the application
   and Drag windows to top of screen to enter Mission Control.
-- **Notifications:** Show previews, and per app Allow notifications, the
+- **Notifications:** Show previews, Show notifications when the screen is
+  locked, and per app Allow notifications, the
   Desktop, Notification Center and Lock Screen places, the Temporary or
   Persistent style, badges, sound and previews.
 
