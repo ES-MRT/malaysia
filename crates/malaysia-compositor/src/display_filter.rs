@@ -17,6 +17,7 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
+use crate::capture::transformed_size;
 use crate::state::{Element, State};
 
 type Matrix = [[f32; 3]; 3];
@@ -201,9 +202,7 @@ impl DisplayFilter {
         elements: &[Element],
     ) -> Option<(Element, RenderElementStates)> {
         let filter = self.filter?;
-        let size = output
-            .current_transform()
-            .transform_size(output.current_mode()?.size);
+        let size = transformed_size(output)?;
         let scale = output.current_scale().fractional_scale();
         self.targets.retain(|target| {
             target

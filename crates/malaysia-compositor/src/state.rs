@@ -41,7 +41,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
-use crate::capture::{Capture, Readback};
+use crate::capture::{Capture, Readback, transformed_size};
 use crate::clamshell::Lid;
 use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
@@ -163,7 +163,7 @@ pub fn push_shell_over_minimized(
             })
     };
     frame.extend(pictures(true));
-    let width = output.current_mode().map_or(0, |mode| mode.size.w);
+    let width = transformed_size(output).map_or(0, |size| size.w);
     let under_dock = push_shell(
         renderer,
         effects,
@@ -260,8 +260,8 @@ pub fn elements(
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
     frame.extend(closing.iter().map(|closing| closing.element(scale, now)));
-    let width = output.current_mode().map_or(0, |mode| mode.size.w);
-    let height = output.current_mode().map_or(0, |mode| mode.size.h);
+    let size = transformed_size(output).unwrap_or_default();
+    let (width, height) = (size.w, size.h);
     let stride = stride(width, scale);
     let strip_x_of = |index: usize| {
         let slot = index + usize::from(vacated.is_some_and(|vacated| index >= vacated));

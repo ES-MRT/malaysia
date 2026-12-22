@@ -14,6 +14,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::selection::data_device::set_data_device_selection;
 
+use crate::capture::transformed_size;
 use crate::localize::tr;
 use crate::state::{Element, State};
 
@@ -83,10 +84,10 @@ impl Selection {
         chosen: Option<Rectangle<f64, Logical>>,
         frame: &mut Vec<Element>,
     ) {
-        let Some(mode) = output.current_mode() else {
+        let Some(size) = transformed_size(output) else {
             return;
         };
-        let screen = Rectangle::from_size(output.current_transform().transform_size(mode.size));
+        let screen = Rectangle::from_size(size);
         let scale = output.current_scale().fractional_scale();
         let border = (f64::from(malaysia_design::SCREENSHOT_BORDER_WIDTH) * scale).round() as i32;
         let solid = |rect, color: ctdesign::Rgba| {

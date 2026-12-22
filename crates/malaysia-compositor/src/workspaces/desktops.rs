@@ -6,6 +6,7 @@ use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER, Serial};
 
+use crate::capture::transformed_size;
 use crate::displays::{map_outputs, unmap_outputs};
 use crate::frames::{Frames, monotonic_now};
 use crate::protocols::window_style::Panel;
@@ -170,7 +171,7 @@ impl State {
     }
 
     pub fn advance_slide(&mut self, now: Duration) {
-        let width = self.output.current_mode().map_or(0, |mode| mode.size.w);
+        let width = transformed_size(&self.output).map_or(0, |size| size.w);
         let scale = self.output.current_scale().fractional_scale();
         let target = self.current_desktop as f64;
         let Some(moving) = self.slide.as_mut().and_then(|slide| {

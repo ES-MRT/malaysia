@@ -16,6 +16,7 @@ use smithay::reexports::calloop::channel::Sender;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
+use crate::capture::transformed_size;
 use crate::effects::Effects;
 use crate::screenshot::Destination;
 use crate::state::{Element, State};
@@ -150,7 +151,7 @@ impl Pick {
         frame: &mut Vec<Element>,
     ) {
         let scale = output.current_scale().fractional_scale();
-        let Some(size) = output.current_mode().map(|mode| mode.size) else {
+        let Some(size) = transformed_size(output) else {
             return;
         };
         let middle = pointer.to_physical(scale).to_i32_floor();

@@ -53,7 +53,7 @@ enum Target {
     Picture(Destination),
 }
 
-fn capture_size(output: &Output) -> Option<Size<i32, Physical>> {
+pub fn transformed_size(output: &Output) -> Option<Size<i32, Physical>> {
     let mode = output.current_mode()?;
     Some(output.current_transform().transform_size(mode.size))
 }
@@ -197,7 +197,7 @@ impl State {
         if !self.shots.iter().any(shot) && !self.captures.iter().any(captured) {
             return;
         }
-        let Some(size) = capture_size(output) else {
+        let Some(size) = transformed_size(output) else {
             return;
         };
         let scale = output.current_scale().fractional_scale();
@@ -287,7 +287,7 @@ impl ImageCopyCaptureHandler for State {
 
     fn capture_constraints(&mut self, source: &ImageCaptureSource) -> Option<BufferConstraints> {
         let output = source.user_data().get::<WeakOutput>()?.upgrade()?;
-        let size = capture_size(&output)?;
+        let size = transformed_size(&output)?;
         Some(BufferConstraints {
             size: Size::from((size.w, size.h)),
             shm: SHM_FORMATS.map(|(shm, _)| shm).to_vec(),

@@ -9,6 +9,7 @@ use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Size, Transform};
 
+use crate::capture::transformed_size;
 use crate::spring::REDUCED_MOTION;
 use crate::state::{Element, State};
 use crate::windows::closing::snapshot;
@@ -116,7 +117,7 @@ impl State {
         output: &Output,
     ) -> Option<(Output, TextureBuffer<GlesTexture>, Size<i32, Logical>)> {
         let scale = output.current_scale().fractional_scale();
-        let size = output.current_mode()?.size;
+        let size = transformed_size(output)?;
         let renderer = self.backend.renderer();
         let texture = snapshot(renderer, &self.frame_elements, size, scale)
             .inspect_err(|error| tracing::warn!(%error, "the appearance changes without a fade"))
