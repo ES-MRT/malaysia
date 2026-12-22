@@ -5,10 +5,11 @@ use bk::app::use_watched;
 use bk::pasteboard::Pasteboard;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use malaysia_config::{Privacy, domain_path};
+use malaysia_config::{AgentApp, Privacy, domain_path, store_agent_app};
 
-use crate::controls::{INDIGO, embedded, keep, pane_form, use_synced};
+use crate::controls::{GRAY, INDIGO, embedded, keep, pane_form, saved, use_synced};
 use crate::localize::tr;
+use crate::notifications::Toggle;
 
 const SERVER: &str = "malaysia-mcp";
 const HAIBARA: &str = "org.malaysia.Haibara";
@@ -93,9 +94,13 @@ impl Component for Assistant {
     fn render(&self) -> impl IntoElement {
         let stored = use_watched(
             || vec![domain_path("privacy")],
-            || Privacy::load().agent_control,
+            || {
+                let privacy = Privacy::load();
+                (privacy.agent_control, privacy.agent_apps)
+            },
         );
-        let allowed = use_synced(*stored.read(), |on| keep("privacy", "agent-control", on));
+        let (control_on, agent_apps) = stored.read().clone();
+        let allowed = use_synced(control_on, |on| keep("privacy", "agent-control", on));
         let server = use_hook(|| installed(SERVER).is_some());
         let running = use_hook(haibara_running);
         let found = use_state(scan);
@@ -106,6 +111,13 @@ impl Component for Assistant {
                 .detail(tr!("agent-control-detail"))
                 .control(Switch::new(tr!("agent-control"), allowed).size(ControlSize::Mini)),
         );
+        let controlled = match agent_apps.is_empty() {
+            true => Section::titled(tr!("agent-apps")).row(Row::new(tr!("no-agent-apps"))),
+            false => agent_apps.into_iter().fold(
+                Section::titled(tr!("agent-apps")),
+                |section, (app_id, app)| agent_app_rows(section, app_id, app),
+            ),
+        };
         let requirements = Section::titled(tr!("requirements"))
             .row(state_row(
                 tr!("mcp-server"),
@@ -164,10 +176,43 @@ impl Component for Assistant {
         embedded(
             Form::new()
                 .section(control)
+                .section(controlled)
                 .section(requirements)
                 .section(apps)
                 .section(other),
         )
+    }
+}
+
+fn agent_app_rows(section: Section, app_id: String, app: AgentApp) -> Section {
+    let app_row = Row::new(app.name.clone())
+        .detail(tr!("agent-app-detail"))
+        .control(agent_toggle(&app_id, "allowed", app.allowed));
+    let app_row = match &app.icon {
+        Some(icon) => app_row.icon(Image::contents_of_file(icon).app_icon()),
+        None => app_row.symbol(Symbol::SquareGrid, GRAY),
+    };
+    let section = section.row(app_row);
+    match app.allowed {
+        true => section.row(Row::new(tr!("agent-app-ask")).control(agent_toggle(
+            &app_id,
+            "always-allow",
+            app.always_allow,
+        ))),
+        false => section,
+    }
+}
+
+fn agent_toggle(app_id: &str, key: &'static str, stored: bool) -> Toggle {
+    let app_id = app_id.to_owned();
+    let inverted = key == "always-allow";
+    Toggle {
+        label: tr!("agent-app-allow"),
+        on: stored != inverted,
+        checkbox: false,
+        on_change: Callback::new(move |on: bool| {
+            saved(key, store_agent_app(&app_id, key, on != inverted))
+        }),
     }
 }
 

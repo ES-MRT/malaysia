@@ -134,23 +134,11 @@ pub fn id(action: &Action) -> String {
     }
 }
 
-fn listed() -> impl Iterator<Item = (Action, String, String)> {
+pub fn find(wanted: &str) -> Option<Action> {
     all(&DesktopApp::installed())
         .into_iter()
-        .filter_map(|hit| match hit.target {
-            Target::Action(action) => Some((action, hit.title, hit.subtitle)),
+        .find_map(|hit| match hit.target {
+            Target::Action(action) if id(&action) == wanted => Some(action),
             _ => None,
         })
-}
-
-pub fn catalog() -> Vec<(String, String, String)> {
-    listed()
-        .map(|(action, title, group)| (id(&action), title, group))
-        .collect()
-}
-
-pub fn find(wanted: &str) -> Option<Action> {
-    listed()
-        .map(|(action, _, _)| action)
-        .find(|action| id(action) == wanted)
 }

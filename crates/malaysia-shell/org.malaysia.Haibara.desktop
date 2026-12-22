@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Haibara
+Comment=Search apps, files, settings and actions
+Exec=malaysia-shell haibara --toggle
+Icon=org.malaysia.Haibara
+Categories=Utility;
+OnlyShowIn=X-Malaysia;
+NoDisplay=true

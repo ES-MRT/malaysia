@@ -45,36 +45,15 @@ impl App {
 
     pub fn installed() -> Vec<App> {
         let languages = language::requested_languages(None, language::locale_languages);
-        let mut entries = Vec::new();
-        for applications in data_dirs().map(|dir| dir.join("applications")) {
-            let mut folders = vec![applications.clone()];
-            while let Some(folder) = folders.pop() {
-                for file in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-                    let path = file.path();
-                    if path.is_dir() {
-                        folders.push(path);
-                    } else if path
-                        .extension()
-                        .is_some_and(|extension| extension == "desktop")
-                        && let Some(id) = desktop_entry::id(&applications, &path)
-                        && let Ok(text) = std::fs::read_to_string(&path)
-                    {
-                        entries.push(
-                            DesktopEntry::parse(id.clone(), path.clone(), &text, &languages)
-                                .unwrap_or_else(|| DesktopEntry::shadow(id, path)),
-                        );
-                    }
-                }
-            }
-        }
         let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         let desktops: Vec<String> = desktops.split(':').map(str::to_owned).collect();
-        desktop_entry::listed(&entries, &desktops)
+        let data_dirs: Vec<PathBuf> = data_dirs().collect();
+        desktop_entry::installed(&data_dirs, &languages, &desktops)
             .into_iter()
             .map(|entry| App {
                 name: entry.name.clone(),
                 id: entry.id.trim_end_matches(".desktop").to_owned(),
-                entry: entry.clone(),
+                entry,
             })
             .collect()
     }

@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.malaysia.Haibara
+Exec=@bindir@/malaysia-shell haibara
+SystemdService=malaysia-shell@haibara.service

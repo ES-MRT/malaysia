@@ -1,4 +1,5 @@
 mod about;
+mod agent_alert;
 mod apps;
 mod dock;
 mod force_quit;
@@ -53,6 +54,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("dock") => Ok(dock::run()?),
         Some("haibara") => match std::env::args().nth(2).as_deref() {
             Some("--apps") => Ok(haibara::call("ShowApps")?),
+            Some("--toggle") => Ok(haibara::call("Toggle")?),
             _ => Ok(haibara::run()?),
         },
         Some("about") => Ok(about::run()?),
@@ -73,8 +75,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some(power) if power::Power::CONFIRMED.contains(&power) => Ok(power_alert::run(power)?),
             _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
         },
+        Some("agent-alert") => match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
+            [app_id, client, action, details] => Ok(agent_alert::run(agent_alert::Request {
+                app_id: app_id.clone(),
+                client: client.clone(),
+                action: action.clone(),
+                details: details.clone(),
+            })?),
+            _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
+        },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|haibara [--apps]|notifications|about|about-app|force-quit|greetings [--preview]|power|tray-item".into(),
+            "usage: malaysia-shell menubar|dock|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tray-item".into(),
         ),
     }
 }

@@ -36,7 +36,7 @@ pub use menubar::{MenuBar, Shown, UserShown};
 pub use notifications::{
     AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
 };
-pub use privacy::Privacy;
+pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, Trackpad};
 pub use wallpaper::{

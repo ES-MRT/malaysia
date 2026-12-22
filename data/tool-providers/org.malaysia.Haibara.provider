@@ -1,0 +1,5 @@
+[Tool Provider]
+DesktopId=org.malaysia.Haibara.desktop
+BusName=org.malaysia.Haibara
+ObjectPath=/org/malaysia/Haibara
+Version=1

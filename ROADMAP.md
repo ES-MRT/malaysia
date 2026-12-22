@@ -11,7 +11,8 @@ Last update: 2026-12-22.
 
 Every step through 93 is done except step 55 (menus and popovers as glass);
 the steps after it brought the login session, the lock screen, idle, X11
-apps and the input protocols. [Next](#next) lists what comes. Nested,
+apps, the input protocols and the tools protocol, through which apps offer
+tools to AI apps. [Next](#next) lists what comes. Nested,
 Malaysia has run on the development laptop's AMD GPU; directly on a real
 display it has not run yet.
 
@@ -825,10 +826,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   from a short extension table, not the MIME database; the last row hands
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
-- Agents: `malaysia-mcp` serves only Haibara's Actions, with no «Ask Every
-  Time» and no activity log. App Control (`malaysia-accessibility`) has no
-  Settings row for `input-control-apps` yet, so it is written by hand, and its
-  provider entry is `NoDisplay`, which `malaysia-mcp` may skip. BarrierKit
+- Agents: `malaysia-mcp` keeps no activity log and serves no MCP resources.
+  The alert asks per call or always, with no «Allow for this session»; the
+  AI app's name in it is the one it gives itself. An app's icon is kept as
+  the path found the first time. Codex does not follow
+  `notifications/tools/list_changed` unless its `mcp_tool_list_changed`
+  feature is on. App Control (`malaysia-accessibility`) has no Settings row
+  for `input-control-apps` yet, so it is written by hand. BarrierKit
   apps give no text through AT-SPI (`get_text` reads the placeholder), no
   `EditableText` (`set_text` refuses) and `type_text` does not reach their
   fields (`press_keys` does); the menu bar and other layer surfaces are not
@@ -860,6 +864,16 @@ Unless an item says otherwise, a step was checked nested, in the `vm.sh` box
 on llvmpipe at scale 1 or on the laptop, and **not** directly on a real
 display, on a hardware GPU (frame time included), at scale 2 or a fractional
 scale, on a rotated output, or in the NixOS machine check.
+
+- The tools protocol was checked nested on the laptop with a throwaway
+  provider, Haibara and the compositor: listing, calls, `ToolsChanged`,
+  provider files coming and going, the per-app switch, `agent-control` off
+  (core tools only, no service started, Haibara refusing a direct `busctl`
+  call), and the alert: Enter and Escape refuse, Allow and Always Allow are
+  reached with Tab, and it closes when `malaysia-mcp` exits. `claude mcp list`
+  reports the server connected; a model calling the tools through Claude
+  Code, Codex or Gemini CLI was not run, nor Haibara's `run_action` beyond
+  Dark Mode.
 
 ### Hardware and session
 

@@ -283,11 +283,11 @@ impl Component for Choice {
 }
 
 #[derive(Clone, PartialEq)]
-struct Toggle {
-    label: &'static str,
-    on: bool,
-    checkbox: bool,
-    on_change: Callback<bool, std::io::Result<()>>,
+pub struct Toggle {
+    pub label: &'static str,
+    pub on: bool,
+    pub checkbox: bool,
+    pub on_change: Callback<bool, std::io::Result<()>>,
 }
 
 impl Component for Toggle {

@@ -36,7 +36,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
-| `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI agent starts: its `list_actions` and `run_action` tools read and run [Haibara's Actions](#haibara) through Haibara's D-Bus `Actions` and `Perform`, only while `agent-control` is on in `privacy.domain` (off by default). |
+| `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
 | `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
 | `malaysia-accessibility` | The [tool provider](#tools-for-agents) that reads and uses other apps through AT-SPI and the compositor's [agent input](#agent-input). D-Bus starts it on the first call. |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
@@ -336,8 +336,11 @@ unit conversions.
   Out, the last three with their alert), each Settings pane and every app's
   `[Desktop Action]`. Typing filters it; a search lists the same actions with
   «— Run». Each action has an id (`wifi`, `lock`,
-  `org.malaysia.Settings/displays`, `<app-id>/<action-id>`) that AI agents
-  reach through `malaysia-mcp`.
+  `org.malaysia.Settings/displays`, `<app-id>/<action-id>`).
+- Haibara offers AI apps `search` and `run_action` (see
+  [Tools for agents](#tools-for-agents)). `malaysia-shell haibara --toggle`
+  shows or hides it; `org.malaysia.Haibara.desktop`, hidden from the apps,
+  gives it its name and icon in Settings.
 - The bar drags from its magnifier and rim and keeps its place in
   `~/.config/malaysia/haibara-position`; the last 64 opened items and 16
   searches live in `~/.local/share/malaysia/haibara-history`.
@@ -502,12 +505,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
   imports WireGuard and OpenVPN files through `nmcli`.
-- **Assistant** (a robot): the `agent-control` switch, whether
-  `malaysia-mcp` is installed and Haibara is running, and the AI apps found
-  in `PATH`. Claude Code, Gemini CLI and Codex connect and disconnect through
-  their own `mcp add` and `mcp remove`; opencode and any other app get their
-  configuration on the clipboard. An app shows as connected when its own
-  configuration file names `malaysia-mcp`.
+- **Assistant** (a robot): the `agent-control` switch; under it every app
+  that has offered tools to an AI app, with its icon and a switch that starts
+  off, as macOS's Privacy & Security › Automation; for an allowed app, Ask
+  Before Changes, which «Always Allow» turns off; whether `malaysia-mcp` is
+  installed and Haibara is running; and the AI apps found in `PATH`. Claude
+  Code, Gemini CLI and Codex connect and disconnect through their own `mcp
+  add` and `mcp remove`; opencode and any other app get their configuration
+  on the clipboard. An app shows as connected when its own configuration file
+  names `malaysia-mcp`.
 - **Energy** or **Battery** on UPower and power-profiles-daemon: Low Power
   Mode, never, always, only on battery or only on power adapter.
 - **Accessibility:** Vision › Display holds Invert colors, Increase
@@ -945,6 +951,9 @@ default. Every key is read live unless the table says otherwise.
 | | `layout` | a table of setup to `main` (a monitor) and `at` (a table of monitor to `[x, y]` in logical pixels) | the main display at the top left, the others to its right |
 | `lock-screen` | `idle-timeout-seconds` | seconds without input before the screen locks, `0` never | `600` |
 | | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
+| `privacy` | `location-services` | `true`, `false` | `false` |
+| | `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
+| | `agent-apps.<id>` | `name`, `icon`; `allowed`; `always-allow`: its tools that may destroy run without the alert. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` and `always-allow` `false` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
 
@@ -1079,29 +1088,17 @@ malaysia-prefsd delete dock autohide
 
 ### Tools for agents
 
-Parts of Malaysia offer tools an AI agent can call without a screenshot. Each
-is a tool provider: it owns a bus name on the session bus and serves
-`org.malaysia.Tools1` at `/org/malaysia/Tools1`, the JSON of the
-[MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
-tools:
-
-- `ListTools() → s`: a JSON array of tools, each with its name, title,
-  description, input schema and honest annotations (`readOnlyHint`,
-  `destructiveHint`, `idempotentHint`, `openWorldHint` false).
-- `CallTool(name, arguments_json) → s`: a `CallToolResult`, with the answer
-  as text and as `structuredContent`; `isError` carries refusals.
-- `ToolsChanged()`: sent only when the set of tools changes.
-
-Only unsandboxed callers are answered, as by `org.malaysia.Preferences1`.
-Each provider is announced by a keyfile in
-`share/malaysia/tool-providers/<app-id>.provider` (`[Tool Provider]` with
-`DesktopId`, `BusName`, `ObjectPath` and `Version=1`), which the Nix package
-installs.
+Parts of Malaysia offer tools an AI agent can call without a screenshot.
+Each is a provider of the [tools protocol](#tools-protocol) built on
+`malaysia-tools`, which serves `org.malaysia.Tools1` from a table of tools
+and answers only unsandboxed callers, as `org.malaysia.Preferences1` does.
+`malaysia-mcp` hands their tools to AI apps.
 
 | Provider | Bus name | Tools |
 |---|---|---|
 | The compositor (`org.malaysia.Expansion.provider`) | `org.malaysia.Compositor.Tools` | `list_windows`, `focus_window`, `close_window` (asks the app, as the close button does), `minimize_window`, `zoom_window`, `fullscreen_window`, `tile_window`, `move_window` (to a display or a Space), `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` and `take_screenshot` (a PNG of a window or a display, described as the last resort). While the screen is locked it answers every call with an error. |
 | App Control (`org.malaysia.Accessibility.provider`) | `org.malaysia.Accessibility` | Through the AT-SPI accessibility bus: `ui_tree` (one window's elements, one line each with role, name, states, actions, place and id), `find_element`, `do_action` (presses a button by its id, without the pointer), `set_text`, `get_text` and `focus_element`. Through [agent input](#agent-input): `pointer_move`, `click`, `scroll`, `type_text` and `press_keys`. GTK, Qt and BarrierKit apps are read; places are in desktop pixels, from `list_windows`. |
+| Haibara (`org.malaysia.Haibara.provider`) | `org.malaysia.Haibara`, at `/org/malaysia/Haibara` | `search` (apps, files, Settings panes, actions and the calculator's answer, as structured results) and `run_action` (an action by its id from `search`). It answers neither while `agent-control` is off or Haibara is not allowed. |
 
 The window and Space tools act the way their keys and menus do: a window is
 brought forward (out of the Dock, out of a hidden app, onto its Space) before
@@ -1288,6 +1285,68 @@ leaving the bus.
 and the user unit (`background.slice`, `CPUWeight=1`, `IOWeight=1`,
 `MemoryHigh=384M`, `MemoryMax=512M`, `Restart=on-failure`); without a
 systemd user session D-Bus runs the `Exec` line.
+
+### Tools protocol
+
+Any app can offer tools to AI apps without a port or a configuration. It
+serves `org.malaysia.Tools1` on the session bus, at any object path, and
+installs a key file and a D-Bus activation file, as a GNOME Shell search
+provider does. `malaysia-mcp` reads every file, starts an app through D-Bus
+only when its tools are listed, and serves all of them, with its own, as one
+MCP server ([MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)).
+This is version 1.
+
+```
+<datadir>/malaysia/tool-providers/<app-id>.provider
+[Tool Provider]
+DesktopId=<app-id>.desktop
+BusName=org.example.App
+ObjectPath=/org/example/App
+Version=1
+
+<datadir>/dbus-1/services/org.example.App.service
+[D-BUS Service]
+Name=org.example.App
+Exec=/usr/bin/example-app --gapplication-service
+```
+
+`<datadir>` is `$XDG_DATA_HOME` or any of `$XDG_DATA_DIRS`; a file in an
+earlier folder hides one of the same name later. `DesktopId` must name an
+installed desktop entry that is not `Hidden`; a service with no window of its
+own may use one with `NoDisplay=true`. Its name and icon are what the person
+sees.
+
+| Member | Signature | What it does |
+|---|---|---|
+| `ListTools` | `() → s` | A JSON array of MCP `Tool` objects: `name` (`[a-zA-Z0-9_-]{1,40}`), `title`, `description`, `inputSchema`, optional `outputSchema` and `annotations` |
+| `CallTool` | `(s name, s arguments_json) → s` | A JSON MCP `CallToolResult`: `content`, optional `structuredContent`, `isError` |
+| `ToolsChanged` | signal `()` | The list changed; `malaysia-mcp` lists it again and sends `notifications/tools/list_changed` |
+
+- Names: `malaysia-mcp` calls a tool `<app>_<name>`, `<app>` being up to nine
+  lowercase letters and digits of the last part of the app id (`haibara`,
+  `fushi`, with a digit added when two apps share it, in file name order),
+  and `-` turned into `_`. That keeps every name within 50
+  characters of `[A-Za-z0-9_]`, which Claude Code, Codex and Gemini CLI all
+  take with their own prefix. Its description starts with `[<App name>]`.
+- Descriptions are written for an AI that has never seen Malaysia: what the
+  tool does, its units and its side effects.
+- Annotations: a tool that changes nothing sets `readOnlyHint: true`. A tool
+  that may destroy or overwrite sets `destructiveHint: true`; as in MCP, a
+  tool that sets neither counts as destructive. Such a tool moves to the
+  Trash and never deletes for good: only Empty Trash deletes, behind the
+  shell's own alert.
+- Permissions: nothing runs while `agent-control` is off. An app's tools are
+  listed and its service started only once the person allows the app in
+  Settings › Assistant. Before a destructive tool runs, `malaysia-shell
+  agent-alert` asks the person in an alert that names the AI app (the
+  `clientInfo` of MCP's `initialize`), the app, the action and its arguments:
+  Don't Allow, the default for Enter and Escape; Allow; or Always Allow, kept
+  as `always-allow`, which covers every destructive tool of that app.
+- Two apps with a tool of the same name that open a common type: the one that
+  is the default for it in `mimeapps.list` is marked preferred in both
+  descriptions.
+- `malaysia-mcp` follows `ToolsChanged`, provider files that appear, change
+  or go, and changes of `agent-control` and the allowed apps.
 
 ### Requirements on a real machine
 

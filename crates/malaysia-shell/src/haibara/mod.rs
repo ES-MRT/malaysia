@@ -5,6 +5,7 @@ pub mod hits;
 mod place;
 pub mod rank;
 mod scope;
+mod tools;
 pub mod views;
 
 use std::path::{Path, PathBuf};
@@ -104,7 +105,7 @@ pub fn run() -> Result<(), RunError> {
     })
 }
 
-struct Window(UnboundedSender<bool>, UnboundedSender<actions::Action>);
+struct Window(UnboundedSender<bool>);
 
 #[zbus::interface(name = "org.malaysia.Haibara")]
 impl Window {
@@ -115,26 +116,6 @@ impl Window {
     fn show_apps(&self) {
         let _ = self.0.unbounded_send(true);
     }
-
-    fn actions(&self) -> zbus::fdo::Result<Vec<(String, String, String)>> {
-        agents_allowed()?;
-        Ok(actions::catalog())
-    }
-
-    fn perform(&self, id: &str) -> zbus::fdo::Result<()> {
-        agents_allowed()?;
-        let action = actions::find(id)
-            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no action {id}")))?;
-        let _ = self.1.unbounded_send(action);
-        Ok(())
-    }
-}
-
-fn agents_allowed() -> zbus::fdo::Result<()> {
-    malaysia_config::Privacy::load()
-        .agent_control
-        .then_some(())
-        .ok_or_else(|| zbus::fdo::Error::AccessDenied("agent control is off".to_owned()))
 }
 
 pub fn call(member: &str) -> zbus::Result<()> {
@@ -152,9 +133,10 @@ async fn serve(
     performs: UnboundedSender<actions::Action>,
 ) -> zbus::Result<()> {
     let connection = connection().await?;
+    connection.object_server().at(PATH, Window(toggles)).await?;
     connection
         .object_server()
-        .at(PATH, Window(toggles, performs))
+        .at(PATH, tools::provider(performs))
         .await?;
     connection.request_name(NAME).await?;
     std::future::pending().await
