@@ -36,6 +36,7 @@ use bk::menu::measure_text_weight;
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
+use ctappearance::desktop_entry::DesktopEntry;
 use ctdesign::{BODY, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -50,6 +51,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
+use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::layer::{self, Followed, Strip};
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 use app_menu::{
@@ -437,19 +439,12 @@ fn toggle_notification_center() {
 }
 
 pub(crate) fn settings_pane(pane: &'static str) {
-    let opened = std::process::Command::new("malaysia-settings")
-        .arg(format!("x-malaysia-settings:{pane}"))
-        .spawn();
-    match opened {
-        Ok(mut settings) => {
-            _ = std::thread::spawn(move || match settings.wait() {
-                Ok(status) if !status.success() => {
-                    eprintln!("System Settings ended with {status}")
-                }
-                Ok(_) => {}
-                Err(error) => eprintln!("System Settings did not open: {error}"),
-            })
-        }
-        Err(error) => eprintln!("System Settings did not open: {error}"),
-    }
+    let Some(settings) = DesktopApp::find(SETTINGS) else {
+        return eprintln!("System Settings is not installed");
+    };
+    let entry = DesktopEntry {
+        exec: format!("{} x-malaysia-settings:{pane}", settings.entry.exec),
+        ..settings.entry.clone()
+    };
+    DesktopApp { entry, ..settings }.open(&[]);
 }

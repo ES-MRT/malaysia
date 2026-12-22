@@ -10,14 +10,13 @@ use freya_core::prelude::*;
 
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use crate::about;
-use crate::apps::App as DesktopApp;
+use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::localize::tr;
 use crate::power::{self, Allowed, Power};
 use crate::toplevels::Toplevel;
 
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const ABOUT: &str = "about-this-computer";
-const SETTINGS: &str = "org.malaysia.Settings";
 pub(super) const FORCE_QUIT: &str = "force-quit";
 const NOW: &str = "now:";
 

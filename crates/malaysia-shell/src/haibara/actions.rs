@@ -4,13 +4,11 @@ use cursetools::bus::detach;
 use cursetools::{bluez, nm};
 
 use super::hits::{Hit, Target};
-use crate::apps::App as DesktopApp;
+use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::localize::tr;
 use crate::menubar::settings_pane;
 use crate::menubar::system_menu::open_shell;
 use crate::power::{self, Power};
-
-pub const SETTINGS: &str = "org.malaysia.Settings";
 
 type Label = fn() -> &'static str;
 

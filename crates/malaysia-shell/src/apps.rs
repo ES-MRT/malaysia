@@ -12,6 +12,7 @@ use ctappearance::{file_uri, language, xdg};
 use zbus::zvariant::Value;
 
 pub const FUSHI: &str = "org.malaysia.Fushi";
+pub const SETTINGS: &str = "org.malaysia.Settings";
 pub const APPS: &str = "org.malaysia.Apps";
 const APPLICATION: &str = "org.freedesktop.Application";
 const ICON_PIXELS: u32 = 256;

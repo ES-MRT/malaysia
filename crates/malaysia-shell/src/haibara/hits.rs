@@ -230,7 +230,7 @@ pub fn icon_path(target: &Target) -> Option<PathBuf> {
         Target::Fushi(_) => DesktopApp::find(FUSHI).and_then(|app| app.icon()),
         Target::Action(Action::Desktop(app, _)) => app.icon(),
         Target::Action(Action::Pane(_)) => {
-            DesktopApp::find(actions::SETTINGS).and_then(|app| app.icon())
+            DesktopApp::find(crate::apps::SETTINGS).and_then(|app| app.icon())
         }
         Target::Action(_) => None,
     }
