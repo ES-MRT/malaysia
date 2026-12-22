@@ -46,6 +46,7 @@ struct Link {
     id: u64,
     token: RegistrationToken,
     client: String,
+    connected: bool,
 }
 
 struct AgentInput {
@@ -151,18 +152,28 @@ impl State {
                     let seat = connection.add_seat("agent");
                     seat.add_pointer_absolute("agent absolute pointer", &regions);
                     seat.add_text("agent text");
+                    state.connect_agent(id);
                 }
                 EiInputEvent::Disconnected => state.unlink_agent(id),
                 EiInputEvent::Event(event) => state.agent_input(event),
             },
         );
         match inserted {
-            Ok(token) => {
-                tracing::info!(client, "an agent controls the pointer and keyboard");
-                self.agent.links.push(Link { id, token, client });
-                self.publish_control();
-            }
+            Ok(token) => self.agent.links.push(Link {
+                id,
+                token,
+                client,
+                connected: false,
+            }),
             Err(error) => tracing::warn!(%error, "an agent's input was not followed"),
+        }
+    }
+
+    fn connect_agent(&mut self, id: u64) {
+        if let Some(link) = self.agent.links.iter_mut().find(|link| link.id == id) {
+            tracing::info!(link.client, "an agent controls the pointer and keyboard");
+            link.connected = true;
+            self.publish_control();
         }
     }
 
@@ -192,7 +203,7 @@ impl State {
     }
 
     fn publish_control(&mut self) {
-        let controlled = !self.agent.links.is_empty();
+        let controlled = self.agent.links.iter().any(|link| link.connected);
         if !controlled {
             self.agent.at = None;
         }
