@@ -1,7 +1,9 @@
 use smithay::backend::input::InputTime;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
-use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
+use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -25,6 +27,33 @@ pub fn app_id_of(window: &Window) -> Option<String> {
             .app_id
             .clone()
     })
+}
+
+pub fn name_unnamed(surface: &ToplevelSurface, display: &DisplayHandle) {
+    with_states(surface.wl_surface(), |states| {
+        let Some(Ok(mut role)) = states
+            .data_map
+            .get::<XdgToplevelSurfaceData>()
+            .map(|data| data.lock())
+        else {
+            return;
+        };
+        if role.app_id.as_deref().is_none_or(str::is_empty) {
+            role.app_id = executable_of(surface.wl_surface(), display);
+        }
+    });
+}
+
+fn executable_of(surface: &WlSurface, display: &DisplayHandle) -> Option<String> {
+    let pid = surface.client()?.get_credentials(display).ok()?.pid;
+    let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    Some(unwrapped(program.file_name()?.to_str()?).to_owned())
+}
+
+fn unwrapped(name: &str) -> &str {
+    name.strip_prefix('.')
+        .and_then(|name| name.strip_suffix("-wrapped"))
+        .unwrap_or(name)
 }
 
 impl State {
@@ -101,5 +130,17 @@ impl State {
         if let Some(window) = top {
             self.open_expansion(Some(window), InputTime::now());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nix_wrapped_program_is_named_as_the_program_it_wraps_and_others_keep_their_name() {
+        assert_eq!(unwrapped(".featherpad-wrapped"), "featherpad");
+        assert_eq!(unwrapped("qdbusviewer"), "qdbusviewer");
+        assert_eq!(unwrapped(".hidden"), ".hidden");
     }
 }

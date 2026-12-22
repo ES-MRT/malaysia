@@ -62,6 +62,7 @@ use crate::screenshot::{PNG, Picture, send_png};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::{self, Window};
+use crate::windows::hide::name_unnamed;
 use crate::windows::sheet::{attached, main_window, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::send_changed_state;
@@ -249,6 +250,7 @@ impl XdgShellHandler for State {
             .work_area_of(&self.active_output())
             .map(|area| area.size);
         surface.with_pending_state(|state| state.bounds = bounds);
+        name_unnamed(&surface, &self.display_handle);
         let window = Window::new(surface);
         self.desktops[self.current_desktop].map_element(window.clone(), (0, 0), false);
         self.by_surface
@@ -264,7 +266,8 @@ impl XdgShellHandler for State {
         self.toplevels_changed = true;
     }
 
-    fn app_id_changed(&mut self, _surface: ToplevelSurface) {
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        name_unnamed(&surface, &self.display_handle);
         self.toplevels_changed = true;
     }
 

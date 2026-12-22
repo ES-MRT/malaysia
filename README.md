@@ -134,7 +134,7 @@ service's signals through `cursetools`. It serves
 `com.canonical.AppMenu.Registrar`, which Qt's KDE platform theme and Chromium
 need before they publish a menu; a window whose app gives no address shows the
 menu its process registered there, as Electron does on Wayland (VS Code with
-`window.titleBarStyle` set to `native`); the chord Electron writes at the end
+`window.titleBarStyle` set to `native`) when it can load `libdbusmenu-glib`; the chord Electron writes at the end
 of a label, as «Open Folder... [Ctrl+K Ctrl+O]», becomes the item's shortcut,
 ⌃K ⌃O. Menu calls
 give up after 500 ms, and a burst of changes is read once, 50 ms after it
@@ -166,7 +166,10 @@ at the menubar path, enabled as the window's own menu shows it; the bar reads
 an action there before its `app.` or `win.` group.
 The first menu, in bold, is named after the
 app, from its `.desktop` file or else from the last part of its app id
-(`org.xfce.mousepad` is Mousepad), and holds macOS's items: About, Settings…, Services, Hide, Hide Others,
+(`org.xfce.mousepad` is Mousepad). A window that sends no app id, or an
+empty one, as a Qt 6 app started through a nix wrapper does, takes its
+program's name, without the wrapper's `.` and `-wrapped`, which KWin keeps
+for every Wayland window as its resource name. The menu holds macOS's items: About, Settings…, Services, Hide, Hide Others,
 Show All and Quit. The app's own About, Settings or Preferences and Quit (or
 Exit), labelled in the session's language or in English, move into it under
 those names, and Settings… is greyed when the app has none. The
@@ -865,7 +868,10 @@ built as `nix build .#libadwaita`, which publishes an app's ☰ menu to the menu
 bar without rebuilding the apps. It also loads `appmenu-gtk-module`
 (`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
 its settings schema on `XDG_DATA_DIRS`, so a GTK 3 window's `GtkMenuBar` reaches
-the menu bar too, and installs Malaysia's Qt platform theme for Qt 5 and 6
+the menu bar too, puts `libdbusmenu-glib` on `LD_LIBRARY_PATH`, which Electron
+loads to publish its menu, turns on Firefox's global menu
+(`widget.gtk.global-menu.enabled` and `widget.gtk.global-menu.wayland.enabled`)
+as defaults of `programs.firefox.preferences`, and installs Malaysia's Qt platform theme for Qt 5 and 6
 (`nix build .#qt6-platformtheme`, `.#qt5-platformtheme`), which
 `malaysia-session` loads with `QT_QPA_PLATFORMTHEME=malaysia` and whose base,
 Qt's generic Unix theme, publishes a Qt app's menus over D-Bus, with Breeze's
