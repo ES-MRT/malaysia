@@ -871,9 +871,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   authentication agent yet, so a change to the computer's services or a
   mount that needs an administrator fails instead of asking. Settings ›
   Assistant has no built-in assistant yet; it
-  checks Haibara only when the pane opens; it does not find apps installed as
-  Flatpaks or Claude Desktop, whose Linux configuration path is not published;
-  Gemini CLI's and Codex's connection were read from their source, not run.
+  checks Haibara only when the pane opens; it connects AI apps only when the
+  Assistant is turned on there or one is switched on, not when one is
+  installed later or when Greetings turns it on; an opencode.jsonc with
+  comments is not edited and shows that the connection failed; it does not
+  find apps installed as Flatpaks or Claude Desktop, whose Linux
+  configuration path is not published; Gemini CLI's and Codex's connection
+  were read from their source, not run.
 - A query holds at most 10 000 rows, the first in index order, not the most
   relevant.
 - Contents are matched word by word: a pattern with a space, such as a
@@ -899,7 +903,7 @@ scale, on a rotated output, or in the NixOS machine check.
   provider, Haibara and the compositor: listing, calls, `ToolsChanged`,
   provider files coming and going, the per-app switch, `agent-control` off
   (core tools only, no service started, Haibara refusing a direct `busctl`
-  call), and the alert: Enter and Escape refuse, Allow and Always Allow are
+  call), and the alert: Enter and Escape refuse, Allow is
   reached with Tab, and it closes when `malaysia-mcp` exits. `claude mcp list`
   reports the server connected; a model calling the tools through Claude
   Code, Codex or Gemini CLI was not run, nor Haibara's `run_action` beyond

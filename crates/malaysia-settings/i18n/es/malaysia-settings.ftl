@@ -378,28 +378,38 @@ mru-spaces = Reordenar Spaces automáticamente en función del uso más reciente
 switch-on-activate = Al cambiar de aplicación, ir a un Space con ventanas abiertas de esa aplicación
 top-window-drag = Arrastrar ventanas a la parte superior de la pantalla para acceder a Mission Control
 assistant = Asistente
-agent-control = Permitir que las apps de IA controlen Malaysia
-agent-control-detail = Pueden usar las herramientas que ofrecen las apps, como la búsqueda y las Acciones de Haibara, una vez que permitas cada app de abajo. Te preguntan antes de cambiar o quitar algo.
-input-control = Permitir que las apps de IA hagan clic y escriban
-input-control-detail = Control de apps lee las ventanas de otras apps y mueve el puntero y escribe en ellas. Mueve el ratón o pulsa Esc dos veces para recuperar el control.
+assistant-description = Las apps de IA pueden usar Malaysia por ti: buscar, abrir apps y cambiar ajustes.
+assistant-turn-on = Activar Asistente…
+assistant-off-footer = Mientras el Asistente esté desactivado, ninguna app de IA puede ver ni cambiar nada en Malaysia.
+assistant-turn-on-question = ¿Activar el Asistente?
+assistant-turn-on-detail = Malaysia conectará las apps de IA instaladas en este ordenador. Ninguna podrá hacer nada hasta que permitas la app que quiera usar.
+assistant-confirm = Activar
+agent-ask = Preguntar antes de cambiar algo
+input-control = Hacer clic y escribir en otras apps
+input-control-detail = Mueve el ratón o pulsa Esc dos veces para recuperar el control.
+assistant-footer = Vale para todas las apps de IA. Buscar y mirar nunca preguntan.
 agent-apps = Apps que pueden usar
+allowed-count = { $count ->
+    [one] { $count } permitida
+   *[other] { $count } permitidas
+}
+connected-count = { $count ->
+    [0] Ninguna conectada
+    [one] { $count } conectada
+   *[other] { $count } conectadas
+}
 no-agent-apps = Ninguna app ofrece herramientas a las apps de IA todavía
 agent-app-detail = Ofrece herramientas a las apps de IA
-agent-app-ask = Preguntar antes de cambiar
 agent-app-allow = Permitir { $app }
-agent-app-ask-for = Preguntar antes de que { $app } cambie algo
-requirements = Requisitos
+agent-apps-footer = Control de apps necesita también «Hacer clic y escribir en otras apps».
 mcp-server = Servidor MCP
-installed = Instalado
 not-found = No encontrado
-running = En marcha
 not-running = No está en marcha
-ai-apps = Apps de IA en este ordenador
+ai-apps = Apps de IA
 no-ai-apps = No se encontró ninguna app de IA que Malaysia conozca
 ai-app-not-connected = Sin conectar
-ai-app-remove = Quitar
-ai-app-failed = El comando falló
+ai-app-failed = No se pudo cambiar la conexión
+ai-apps-footer = Las apps de IA instaladas aparecen solas. Apaga una para desconectarla.
 copy-configuration = Copiar configuración
-copied = Copiado
 other-ai-app = Otra app
-other-ai-app-detail = Pégala entre los servidores MCP de apps como Claude Desktop, Cursor o Zed.
+other-ai-app-detail = Pégala entre los servidores MCP de una app que Malaysia no conozca.

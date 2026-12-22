@@ -11,6 +11,7 @@ const DOMAIN: &str = "privacy";
 pub struct Privacy {
     pub location_services: bool,
     pub agent_control: bool,
+    pub agent_changes_without_asking: bool,
     pub input_control_apps: Vec<String>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub agent_apps: BTreeMap<String, AgentApp>,
@@ -23,7 +24,6 @@ pub struct AgentApp {
     pub icon: Option<PathBuf>,
     pub comment: Option<String>,
     pub allowed: bool,
-    pub always_allow: bool,
 }
 
 impl Privacy {
@@ -62,6 +62,6 @@ mod tests {
         assert!(read.agent_app("org.lab.Mail").allowed);
         assert!(!read.agent_app("org.lab.Chat").allowed);
         assert!(!read.agent_app("org.lab.Notes").allowed);
-        assert!(!read.agent_app("org.lab.Mail").always_allow);
+        assert!(!read.agent_changes_without_asking);
     }
 }

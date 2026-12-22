@@ -104,7 +104,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "pointer_move",
         title: "Move the pointer",
-        description: "Moves the mouse pointer to a point, as the person's mouse would: the app under it sees hover. Low-level synthetic input: use it only when ui_tree has no element for what you need, such as a hover-only menu or a canvas. It needs Settings › Privacy & Security › Allow AI apps to click and type; while it works the menu bar shows that an agent controls the pointer and a halo marks where it acts. If the person moves the mouse or presses Esc twice, control returns to them and the call fails: stop and ask them.",
+        description: "Moves the mouse pointer to a point, as the person's mouse would: the app under it sees hover. Low-level synthetic input: use it only when ui_tree has no element for what you need, such as a hover-only menu or a canvas. It needs Settings › Assistant › Click and Type in Other Apps; while it works the menu bar shows that an agent controls the pointer and a halo marks where it acts. If the person moves the mouse or presses Esc twice, control returns to them and the call fails: stop and ask them.",
         properties: concat!("{", point_fields!(), "}"),
         required: &[],
         effect: Effect::Acts,

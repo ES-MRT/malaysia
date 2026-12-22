@@ -378,28 +378,38 @@ mru-spaces = Automatically rearrange Spaces based on most recent use
 switch-on-activate = When switching to an application, switch to a Space with open windows for the application
 top-window-drag = Drag windows to top of screen to enter Mission Control
 assistant = Assistant
-agent-control = Allow AI Apps to Control Malaysia
-agent-control-detail = They can use the tools that apps offer, such as Haibara’s search and Actions, once you allow each app below. They ask you before they change or remove anything.
-input-control = Allow AI Apps to Click and Type
-input-control-detail = App Control reads the windows of other apps and moves the pointer and types in them. Move the mouse or press Esc twice to take control back.
+assistant-description = AI apps can use Malaysia for you: find things, open apps and change settings.
+assistant-turn-on = Turn On Assistant…
+assistant-off-footer = While the Assistant is off, no AI app can see or change anything in Malaysia.
+assistant-turn-on-question = Turn On the Assistant?
+assistant-turn-on-detail = Malaysia connects the AI apps installed on this computer. None of them can do anything until you allow the app it wants to use.
+assistant-confirm = Turn On
+agent-ask = Ask Before Changing Anything
+input-control = Click and Type in Other Apps
+input-control-detail = Move the mouse or press Esc twice to take control back.
+assistant-footer = Applies to every AI app. Finding and looking never ask.
 agent-apps = Apps They Can Use
+allowed-count = { $count ->
+    [one] { $count } allowed
+   *[other] { $count } allowed
+}
+connected-count = { $count ->
+    [0] None connected
+    [one] { $count } connected
+   *[other] { $count } connected
+}
 no-agent-apps = No app has offered tools to AI apps yet
 agent-app-detail = Offers tools to AI apps
-agent-app-ask = Ask Before Changes
 agent-app-allow = Allow { $app }
-agent-app-ask-for = Ask Before { $app } Changes Something
-requirements = Requirements
+agent-apps-footer = App Control also needs “Click and Type in Other Apps”.
 mcp-server = MCP Server
-installed = Installed
 not-found = Not Found
-running = Running
 not-running = Not Running
-ai-apps = AI Apps on This Computer
+ai-apps = AI Apps
 no-ai-apps = No AI app that Malaysia knows was found
 ai-app-not-connected = Not Connected
-ai-app-remove = Remove
-ai-app-failed = The command failed
+ai-app-failed = Couldn’t change the connection
+ai-apps-footer = Installed AI apps appear on their own. Turn one off to disconnect it.
 copy-configuration = Copy Configuration
-copied = Copied
 other-ai-app = Other App
-other-ai-app-detail = Paste it among the MCP servers of an app such as Claude Desktop, Cursor or Zed.
+other-ai-app-detail = Paste it among the MCP servers of an app that Malaysia doesn’t know.

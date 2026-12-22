@@ -45,13 +45,6 @@ fn refuse() {
     std::process::exit(1);
 }
 
-fn always_allow(app_id: &str) {
-    if let Err(error) = malaysia_config::store_agent_app(app_id, "always-allow", true) {
-        eprintln!("“Always Allow” for {app_id} was not saved: {error}");
-    }
-    allow();
-}
-
 struct Ask(Request);
 
 impl App for Ask {
@@ -72,15 +65,13 @@ impl App for Ask {
             Some(icon) => Image::contents_of_file(icon).app_icon(),
             None => Image::data(crate::about::drawing()),
         };
-        let app_id = app_id.clone();
         rect().expanded().center().child(
             Alert::new(title, format!("{message}\n\n{details}"))
                 .icon(icon.frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON))
                 .confirm(tr!("agent-dont-allow"), |_| refuse())
                 .cancel(tr!("agent-dont-allow"), |_| refuse())
                 .single_button()
-                .add_button(tr!("agent-allow"), |_| allow())
-                .add_button(tr!("agent-always-allow"), move |_| always_allow(&app_id)),
+                .add_button(tr!("agent-allow"), |_| allow()),
         )
     }
 }

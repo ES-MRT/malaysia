@@ -554,17 +554,22 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 
 - **Wi‑Fi, Bluetooth, Network and VPN** on NetworkManager and BlueZ; VPN
   imports WireGuard and OpenVPN files through `nmcli`.
-- **Assistant** (a robot): the `agent-control` switch and Allow AI Apps to
-  Click and Type, which names App Control in `input-control-apps`, as macOS's
-  Privacy & Security › Accessibility; under them every app
-  that has offered tools to an AI app, with its icon and a switch that starts
-  off, as macOS's Privacy & Security › Automation; for an allowed app, Ask
-  Before Changes, which «Always Allow» turns off; whether `malaysia-mcp` is
-  installed and Haibara is running; and the AI apps found in `PATH`. Claude
-  Code, Gemini CLI and Codex connect and disconnect through their own `mcp
-  add` and `mcp remove`; opencode and any other app get their configuration
-  on the clipboard. An app shows as connected when its own configuration file
-  names `malaysia-mcp`.
+- **Assistant** (a robot), laid out as macOS's Siri pane: a header, and
+  a warning only when `malaysia-mcp` is missing or Haibara is not running.
+  While `agent-control` is off the pane offers Turn On Assistant…, whose alert
+  turns it on and connects every AI app found in `PATH`. While it is on: the
+  Assistant switch; Ask Before Changing Anything, kept inverted as
+  `agent-changes-without-asking`, for every AI app; Click and Type in Other
+  Apps, which names App Control in `input-control-apps`; and two pages. Apps
+  They Can Use lists every app that has offered tools to an AI app, with its
+  icon and one switch that starts off, as macOS's Privacy & Security ›
+  Automation. AI Apps lists the AI apps found, each with one switch that
+  connects or disconnects it: Claude Code, Gemini CLI and Codex through their
+  own `mcp add` and `mcp remove`; opencode by adding or removing
+  `mcp.servers.malaysia` in its `opencode.json(c)`, after it saves the
+  file's first state as `opencode.malaysia-backup`. Any other app gets its
+  configuration on the clipboard. An app shows as connected when its own
+  configuration file names `malaysia-mcp`.
 - **Energy** or **Battery** on UPower and power-profiles-daemon: Low Power
   Mode, never, always, only on battery or only on power adapter.
 - **Accessibility:** Vision › Display holds Invert colors, Increase
@@ -1011,7 +1016,8 @@ default. Every key is read live unless the table says otherwise.
 | | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
 | `privacy` | `location-services` | `true`, `false` | `false` |
 | | `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
-| | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`; `always-allow`: its tools that may destroy run without the alert. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` and `always-allow` `false` |
+| | `agent-changes-without-asking` | `true`, `false`: tools that may destroy run without the alert | `false` |
+| | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` `false` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
 
@@ -1404,11 +1410,11 @@ sees.
   shell's own alert.
 - Permissions: nothing runs while `agent-control` is off. An app's tools are
   listed and its service started only once the person allows the app in
-  Settings › Assistant. Before a destructive tool runs, `malaysia-shell
-  agent-alert` asks the person in an alert that names the AI app (the
-  `clientInfo` of MCP's `initialize`), the app, the action and its arguments:
-  Don't Allow, the default for Enter and Escape; Allow; or Always Allow, kept
-  as `always-allow`, which covers every destructive tool of that app.
+  Settings › Assistant. Unless `agent-changes-without-asking` is on, before a
+  destructive tool runs `malaysia-shell agent-alert` asks the person in an
+  alert that names the AI app (the `clientInfo` of MCP's `initialize`), the
+  app, the action and its arguments: Don't Allow, the default for Enter and
+  Escape, or Allow.
 - Two apps with a tool of the same name that open a common type: the one that
   is the default for it in `mimeapps.list` is marked preferred in both
   descriptions.

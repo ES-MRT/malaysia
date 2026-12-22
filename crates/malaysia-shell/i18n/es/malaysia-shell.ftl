@@ -445,7 +445,6 @@ greetings-glass-page = Te damos la bienvenida a Malaysia
 agent-alert-title = “{ $client }” quiere usar “{ $app }”.
 agent-alert-message = “{ $action }” puede cambiar o quitar lo que guarda “{ $app }”. Permítelo solo si tú lo pediste. “Permitir siempre” deja de preguntar por cualquier cambio en “{ $app }”, venga de la app de IA que venga.
 agent-allow = Permitir
-agent-always-allow = Permitir siempre
 agent-dont-allow = No permitir
 agent-notification-sender = App de IA
 auth-message = Introduce la contraseña para permitir esta operación.

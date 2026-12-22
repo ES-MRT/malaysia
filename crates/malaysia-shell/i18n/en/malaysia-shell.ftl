@@ -445,7 +445,6 @@ greetings-glass-page = Welcome to Malaysia
 agent-alert-title = “{ $client }” wants to use “{ $app }”.
 agent-alert-message = “{ $action }” can change or remove what “{ $app }” holds. Allow it only if you asked for it. “Always Allow” stops asking about every change in “{ $app }”, from any AI app.
 agent-allow = Allow
-agent-always-allow = Always Allow
 agent-dont-allow = Don’t Allow
 agent-notification-sender = AI App
 auth-message = Enter your password to allow this.

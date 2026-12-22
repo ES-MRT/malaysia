@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::catalog::Route;
 
-pub const AGENT_CONTROL_OFF: &str = "The person has not allowed AI apps to control Malaysia. Ask them to turn on “Allow AI Apps to Control Malaysia” in Settings › Assistant.";
+pub const AGENT_CONTROL_OFF: &str = "The person has not allowed AI apps to control Malaysia. Ask them to turn on the Assistant in Settings › Assistant.";
 const ALERT: &str = "agent-alert";
 const LONGEST_DETAILS: usize = 400;
 const LONGEST_LABEL: usize = 60;
@@ -16,7 +16,7 @@ pub fn ask(
     client: &str,
     arguments: &Value,
 ) -> Result<(), String> {
-    if !route.destructive || privacy.agent_app(&route.app_id).always_allow {
+    if !route.destructive || privacy.agent_changes_without_asking {
         return Ok(());
     }
     let shell = std::env::current_exe()

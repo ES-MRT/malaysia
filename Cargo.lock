@@ -2370,6 +2370,7 @@ dependencies = [
  "malaysia-config",
  "malaysia-design",
  "rust-embed",
+ "serde_json",
  "torin",
  "zbus",
  "zeroize",
