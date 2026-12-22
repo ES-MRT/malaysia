@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bk::date::CivilDate;
 use bk::extension::{
-    AppInstance, Connected, Extension, ExtensionRole, InstanceRole, Runtime, SurfaceRole,
+    AppInstance, Connected, Extension, ExtensionHooks, ExtensionRole, InstanceRole, Runtime,
+    SurfaceRole,
 };
 use bk::password::PasswordField;
 use bk::platform::RunError;
@@ -31,6 +32,8 @@ use malaysia_design::{
     NOTIFICATION_GAP,
 };
 use torin::prelude::{Area, Content, Gaps, Position};
+use wayland_client::backend::ObjectId;
+use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::{
     self, ExtSessionLockManagerV1,
@@ -55,6 +58,18 @@ static LOCKED: AtomicBool = AtomicBool::new(false);
 
 struct Locker;
 
+struct Locking {
+    lock: ExtSessionLockV1,
+    connection: Connection,
+    account: Account,
+    effects: Option<LimitlessEffectsV1>,
+    locked_outputs: Vec<ObjectId>,
+}
+
+thread_local! {
+    static LOCKING: RefCell<Option<Locking>> = const { RefCell::new(None) };
+}
+
 pub fn run() -> Result<(), RunError> {
     let Connected {
         conn,
@@ -70,21 +85,47 @@ pub fn run() -> Result<(), RunError> {
     let effects: Option<LimitlessEffectsV1> = globals.bind(&qh, 7..=8, ()).ok();
     rt.extension = Some(Extension {
         state: Box::new(()),
-        hooks: NO_HOOKS,
+        hooks: ExtensionHooks {
+            new_output: |rt, qh, output| lock_on(rt, qh, output),
+            ..NO_HOOKS
+        },
     });
-    let account = fast_user::own();
+    LOCKING.with(|locking| {
+        *locking.borrow_mut() = Some(Locking {
+            lock,
+            connection: conn.clone(),
+            account: fast_user::own(),
+            effects,
+            locked_outputs: Vec::new(),
+        })
+    });
     for output in rt.output.outputs().collect::<Vec<_>>() {
-        let surface = rt.compositor.create_surface(&qh);
-        let lock_surface = lock.get_lock_surface(&surface, &output, &qh, Locker);
-        let glass = effects.as_ref().map(|effects| {
-            let glass = effects.create_glass_effect(&surface, &qh, ());
+        lock_on(&mut rt, &qh, &output);
+    }
+    rt.run(conn, event_queue, |_, _| {})
+}
+
+fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
+    LOCKING.with(|locking| {
+        let mut locking = locking.borrow_mut();
+        let Some(locking) = locking.as_mut() else {
+            return;
+        };
+        if locking.locked_outputs.contains(&output.id()) {
+            return;
+        }
+        locking.locked_outputs.push(output.id());
+        let surface = rt.compositor.create_surface(qh);
+        let lock_surface = locking.lock.get_lock_surface(&surface, output, qh, Locker);
+        let glass = locking.effects.as_ref().map(|effects| {
+            let glass = effects.create_glass_effect(&surface, qh, ());
             glass.set_style(Style::Regular);
             glass
         });
         let screen = LockScreen {
-            lock: lock.clone(),
-            connection: conn.clone(),
-            account: account.clone(),
+            lock: locking.lock.clone(),
+            connection: locking.connection.clone(),
+            account: locking.account.clone(),
             glass,
         };
         let app = AppInstance::new(
@@ -99,8 +140,7 @@ pub fn run() -> Result<(), RunError> {
         let role = LockRole { lock_surface };
         let window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
         rt.surfaces.push(window);
-    }
-    rt.run(conn, event_queue, |_, _| {})
+    });
 }
 
 fn unlock(lock: &ExtSessionLockV1, connection: &Connection) -> ! {
