@@ -8,7 +8,7 @@ use futures_util::{FutureExt, StreamExt};
 use zbus::fdo::DBusProxy;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use super::bus::session;
+use super::bus::{session, within};
 
 pub(crate) const PREFIX: &str = "org.mpris.MediaPlayer2.";
 pub(crate) const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -118,7 +118,7 @@ async fn players(bus: &Connection, dbus: &DBusProxy<'_>) -> zbus::Result<Vec<(St
 }
 
 async fn properties(bus: &Connection, name: &str, interface: &str) -> Option<Properties> {
-    bus.call_method(Some(name), PATH, Some(PROPERTIES), "GetAll", &(interface,))
+    within(bus.call_method(Some(name), PATH, Some(PROPERTIES), "GetAll", &(interface,)))
         .await
         .ok()?
         .body()

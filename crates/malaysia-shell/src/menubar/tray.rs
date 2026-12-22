@@ -16,6 +16,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, MessageStream};
 
+use super::bus::within;
 use super::items::app_menu;
 use super::status::Glyph;
 use crate::apps::themed_icon;
@@ -235,13 +236,13 @@ fn register(
 }
 
 async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<TrayItem> {
-    let properties: Properties = bus
-        .call_method(Some(service), path, Some(PROPERTIES), "GetAll", &(ITEM,))
-        .await
-        .ok()?
-        .body()
-        .deserialize()
-        .ok()?;
+    let properties: Properties =
+        within(bus.call_method(Some(service), path, Some(PROPERTIES), "GetAll", &(ITEM,)))
+            .await
+            .ok()?
+            .body()
+            .deserialize()
+            .ok()?;
     if get::<String>(&properties, "Status").as_deref() == Some("Passive") {
         return None;
     }
@@ -268,17 +269,16 @@ async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<
 }
 
 async fn menu(bus: &Connection, service: &str, path: &str) -> Vec<MenuItem> {
-    let _ = bus
-        .call_method(Some(service), path, Some(DBUSMENU), "AboutToShow", &(0i32,))
-        .await;
+    let _ =
+        within(bus.call_method(Some(service), path, Some(DBUSMENU), "AboutToShow", &(0i32,))).await;
     let layout: zbus::Result<DbusMenuLayout> = async {
-        bus.call_method(
+        within(bus.call_method(
             Some(service),
             path,
             Some(DBUSMENU),
             "GetLayout",
             &(0i32, -1i32, Vec::<String>::new()),
-        )
+        ))
         .await?
         .body()
         .deserialize()
