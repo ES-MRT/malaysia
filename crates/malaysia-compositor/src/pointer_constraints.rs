@@ -95,15 +95,14 @@ fn covers(constraint: &PointerConstraint, inside: Point<f64, Logical>) -> bool {
 
 impl PointerConstraintsHandler for State {
     fn new_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
+        let location = pointer.current_location();
         if pointer
             .current_focus()
             .is_some_and(|focus| focus.wl_surface().as_deref() == Some(surface))
+            && let Some((under, origin)) = self.surface_under(location)
+            && under == *surface
         {
-            with_pointer_constraint(surface, pointer, |constraint| {
-                if let Some(constraint) = constraint {
-                    constraint.activate();
-                }
-            });
+            activate(surface, pointer, location - origin);
         }
     }
 }
