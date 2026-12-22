@@ -61,6 +61,9 @@ impl<T: Send + PartialEq + 'static> Live<T> {
         let mut feed = self.feed;
         spawn_in_window(async move {
             while let Some(next) = feeds.next().await {
+                if feed.try_peek().is_none() {
+                    return;
+                }
                 feed.set_if_modified(next);
             }
         });
