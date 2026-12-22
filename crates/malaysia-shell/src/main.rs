@@ -1,6 +1,7 @@
 mod about;
 mod agent_alert;
 mod apps;
+mod auth;
 mod dock;
 mod force_quit;
 mod greetings;
@@ -63,6 +64,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some(app) => Ok(about::panel::run(&app)?),
             None => Err("usage: malaysia-shell about-app <app-id>".into()),
         },
+        Some("auth") => Ok(auth::run()?),
+        Some("authenticate") => Ok(auth::authenticate()?),
         Some("force-quit") => Ok(force_quit::run()?),
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
@@ -87,7 +90,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tools|tray-item".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tools|tray-item".into(),
         ),
     }
 }

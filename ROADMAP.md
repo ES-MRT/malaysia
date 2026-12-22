@@ -59,9 +59,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Not built yet
 
-- From the [design decisions](README.md#design-decisions): the `auth`
-  component (polkit agent, NetworkManager secret agent, BlueZ agent and
-  keyring prompter), `oo7` secrets, PipeWire audio (sound goes through
+- From the [design decisions](README.md#design-decisions): the rest of the
+  `auth` component, whose polkit agent is built: next the NetworkManager
+  secret agent, then the BlueZ agent and the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
   `pactl`), output management and night light, data control and clipboard
   history, logind's idle hint, `org.freedesktop.ScreenSaver`, the
   `cursetools` proxies to logind, localed and accountsservice, and a settings
@@ -593,6 +593,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Shell
 
+- The authentication alert: the screen's veil moves with the alert while it
+  shakes, so a strip as wide as the shake shows at the screen's edge; the
+  password field has no placeholder, as BarrierKit's `SecureField` draws
+  none; there is no Touch ID (fprintd) and no password hint; two requests
+  at once show two alerts.
 - Greetings: the Hello and Welcome are written in Malaysia's own cursive with
   drawn glass (rim, core, shine and shadow strokes), not the compositor's Liquid
   Glass, which only shapes rounded frames; the steps after Language keep a menu bar or Dock
@@ -1059,6 +1064,12 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- The polkit agent: seen nested only, against a fake polkit on a private
+  system bus and a fake helper bound over `/run/polkit/agent-helper.socket`
+  in a private mount namespace: it registers for the session, a wrong
+  password shakes the alert and says so, a right one answers polkit, and
+  Cancel, Escape and `CancelAuthentication` answer `Cancelled`. It has not
+  yet registered with the real polkit nor talked to the real helper.
 - Agent input and App Control: seen nested on the laptop with `busctl` on
   gtk4-demo (GTK 4.24), KCalc (Qt 6, with the server-side title bar) and
   Settings (BarrierKit): the trees, pressing a button by its id, `set_text`,

@@ -31,6 +31,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell notifications` | The [notification server and Notification Center](#notifications). |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
 | `malaysia-shell about`, `about-app <app-id>`, `force-quit`, `power` | [About, Force Quit and the power alerts](#about-force-quit-and-power). |
+| `malaysia-shell auth` | The [authentication agent](#authentication): polkit's agent for the session, which asks for an administrator's password. |
 | `malaysia-shell greetings [--preview]` | [Greetings](#greetings), the setup assistant of a user's first login. |
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
@@ -434,6 +435,28 @@ input turns it back on, and an app's idle inhibitor holds both off.
 - `malaysia-shell power restart|shut-down|log-out` is the alert of the
   system menu's power items.
 
+### Authentication
+
+`malaysia-shell auth` is the session's polkit authentication agent, started by
+`malaysia-session.target` as `malaysia-shell@auth.service`. It registers with
+polkit for the session that logind gives the name `auto` (the caller's
+session, or the user's graphical one), or `XDG_SESSION_ID` when that is set.
+Without it, whatever needs an administrator (`systemctl` on system units,
+UDisks mounts, `pkexec`, a time zone or a hostname) fails with «interactive
+authentication required».
+
+For each request polkit sends, it starts `malaysia-shell authenticate`, the
+alert of macOS's SecurityAgent: a padlock, badged with the action's icon when
+polkit names one, polkit's message as the title, «Enter your password to allow
+this.» (or an administrator's name and password, when the person's own
+account cannot answer), a pop-up of the accounts polkit allows (the
+person's own first, then `root`), the password field, Cancel and OK. The
+password goes only to polkit's helper, through
+`/run/polkit/agent-helper.socket` (polkit 127 and later), and is zeroed after
+use; a wrong one clears the field, shakes the alert and tells why, and the
+next try starts a new helper. Cancel, Escape or polkit's
+`CancelAuthentication` close it and answer `Cancelled`.
+
 ### Greetings
 
 `malaysia-shell greetings` is Greetings, Malaysia's setup assistant, as the
@@ -606,7 +629,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 |---|---|
 | System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, logind, localed and accountsservice, in the crate `cursetools`. |
 | Start | systemd user units for the shell components and the wallpaper; `haibarad` and `malaysia-prefsd` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
-| Agents | An `auth` component: polkit agent, NetworkManager secret agent, BlueZ agent and keyring prompter. |
+| Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
 | Secrets | `oo7-daemon` with `pam_oo7`; `gnome-keyring` as fallback. |
 | Audio | The `pipewire` crate; `pipewire-pulse` as fallback. |
@@ -790,7 +813,7 @@ the lid through libinput and the power source through UPower.
 The module adds the Malaysia session, `xwayland-satellite`,
 `NIXOS_OZONE_WL=1` so that Chromium and Electron apps run on Wayland, `foot`,
 the D-Bus services and user units of `haibarad` and `malaysia-prefsd`, Malaysia's and GTK's portals,
-polkit, the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as
+polkit (127 or later, whose helper socket the authentication agent uses), the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as
 the default sans font. Through `system.replaceDependencies` it swaps the
 system's libadwaita for the fork at
 [`github.com/ES-MRT/libadwaita`](https://github.com/ES-MRT/libadwaita),
@@ -1364,7 +1387,8 @@ The NixOS module sets up polkit, Adwaita Sans and the graphics drivers.
 - A logind session or seatd. With logind no group is needed.
 - The active VT: start from the TTY on the screen.
 - polkit, for Ctrl+Alt+F1 to F12 under logind; without it the switch is
-  refused and logged.
+  refused and logged. The authentication agent needs polkit 127 or later,
+  with `polkit-agent-helper.socket` enabled.
 - Adwaita Sans (`adwaita-fonts`). Without it the compositor uses another sans
   font.
 - A hardware GPU for `linux-dmabuf`; with a software GPU, clients draw on the

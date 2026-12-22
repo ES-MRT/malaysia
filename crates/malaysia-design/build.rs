@@ -277,6 +277,10 @@ LOCK_PILL_ARTWORK_RADIUS f32 shell.lock.pill-artwork-radius
 LOCK_PILL_VEIL Rgba shell.lock.pill-veil
 LOCK_PANEL_GAP f32 shell.lock.panel-gap
 LOCK_PANEL_RADIUS f32 shell.lock.panel-radius
+AUTH_FIELD_GAP f32 shell.auth.field-gap
+AUTH_SHAKE_DISTANCE f32 shell.auth.shake-distance
+AUTH_SHAKE_MS u64 shell.auth.shake-ms
+AUTH_SHAKES u32 shell.auth.shakes
 NOTIFICATION_WIDTH f32 shell.notifications.width
 NOTIFICATION_RADIUS f32 shell.notifications.radius
 NOTIFICATION_PADDING f32 shell.notifications.padding

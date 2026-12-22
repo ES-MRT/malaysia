@@ -169,6 +169,12 @@
             ];
             services.gnome.at-spi2-core.enable = true;
             security.polkit.enable = true;
+            assertions = [
+              {
+                assertion = lib.versionAtLeast config.security.polkit.package.version "127";
+                message = "Malaysia's polkit agent needs polkit 127 or later, which serves /run/polkit/agent-helper.socket.";
+              }
+            ];
             security.pam.services.malaysia-lock = { };
             environment.sessionVariables = {
               NIXOS_OZONE_WL = "1";
