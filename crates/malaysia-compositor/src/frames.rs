@@ -176,6 +176,7 @@ pub struct Frames {
 fn output_refresh(output: &Output) -> Duration {
     output
         .current_mode()
+        .filter(|mode| mode.refresh > 0)
         .map(|mode| Duration::from_secs_f64(1000.0 / mode.refresh as f64))
         .unwrap_or_default()
 }

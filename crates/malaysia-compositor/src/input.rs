@@ -342,7 +342,9 @@ impl State {
                 self.move_pointer_by(event.delta(), event.delta_unaccel(), event.time());
             }
             InputEvent::PointerMotionAbsolute { event, .. } => {
-                let output_geometry = self.output_geometry().unwrap();
+                let Some(output_geometry) = self.output_geometry() else {
+                    return;
+                };
                 let location =
                     event.position_transformed(output_geometry.size) + output_geometry.loc.to_f64();
                 let pointer = self.seat.get_pointer().unwrap().current_location();
