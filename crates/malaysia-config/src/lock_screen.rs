@@ -18,7 +18,7 @@ impl LockScreen {
         Setting::new(
             "idle-timeout-seconds",
             ValueKind::Integer(0, i64::MAX),
-            "Seconds without input before the screen locks; 0 never. Only the person at the computer changes it, in Settings.",
+            "Seconds without input before the screen locks; 0 never. Only the person at the computer changes it.",
         ).read_only(),
     ];
 }

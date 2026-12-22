@@ -113,7 +113,7 @@ impl Wallpaper {
         Setting::new(
             "shuffle",
             ValueKind::Text,
-            "Shuffles the wallpaper among a pool: folder:<path> or collection:<name>; unset keeps one wallpaper.",
+            "Shuffles the wallpaper among a pool: colors, photos, folder:<path> or collection:<name>; unset keeps one wallpaper.",
         ),
         Setting::new(
             "shuffle-every",

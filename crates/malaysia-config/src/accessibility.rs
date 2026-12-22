@@ -49,7 +49,7 @@ impl Accessibility {
         Setting::new(
             "invert-colors",
             ValueKind::Switch,
-            "Inverts the colors of the whole screen; it and color-filters exclude each other.",
+            "Inverts the colors of the whole screen; Settings never leaves it on together with a color filter that shifts hue.",
         ),
         Setting::new(
             "display-contrast",
@@ -62,7 +62,7 @@ impl Accessibility {
         Setting::new(
             "color-filters",
             ValueKind::Switch,
-            "Applies color-filter to the whole screen, for color blindness or tint; it and invert-colors exclude each other.",
+            "Applies color-filter to the whole screen, for color blindness or tint; Settings never leaves it on together with invert-colors when the filter shifts hue.",
         ),
         Setting::new(
             "color-filter",
