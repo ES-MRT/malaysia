@@ -73,6 +73,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   window, a bar, a popup or a Bottom layer surface such as Fushi's desktop;
   each rect of a glass may take its own style (`set_styles`), as Control
   Center's clear modules over its regular gallery.
+  An alert's panel is the regular Liquid Glass without the app asking for it,
+  live while the alert grows in and fades out, and an opaque fill while its
+  app is not in front; a sheet's is always opaque.
   With Reduce Transparency each region is an opaque fill instead, which keeps
   the wallpaper tint while Tint window background with wallpaper color is on.
   Under a
@@ -1131,7 +1134,7 @@ default. Every key is read live unless the table says otherwise.
 | | `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` |
 | | `button_layout` | GNOME's `button-layout`: which window buttons show and on which side, for the compositor's title bar and for GTK, libadwaita and Qt | `close,minimize,maximize:` |
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
-| | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
+| | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, alerts, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
 | `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "org.malaysia.Expansion", "foot"]` |
 | | `persistent-others` | folders shown before the Trash, in order: `path` (`~/` for home), `sort` (`added`, `name`, `modified`, `created`, `kind`), `display-as` (`stack`, `folder`), `view` (`automatic`, `fan`, `grid`, `list`) | `~/Downloads`, `added`, `stack`, `automatic` |
 | | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |

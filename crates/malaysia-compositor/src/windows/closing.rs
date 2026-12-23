@@ -1,3 +1,4 @@
+use std::iter;
 use std::time::Duration;
 
 use smithay::backend::allocator::Fourcc;
@@ -10,7 +11,7 @@ use smithay::backend::renderer::{Bind, Color32F, Offscreen};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
-use crate::effects::{Placement, round_edges};
+use crate::effects::{Glass, Placement, round_edges, scaled_glass};
 use crate::spring::spring;
 use crate::state::{Element, State};
 use crate::windows::frame::{Window, shown};
@@ -26,6 +27,7 @@ enum Dismissal {
 
 pub struct Closing {
     texture: TextureBuffer<GlesTexture>,
+    glass: Option<Glass>,
     area: Rectangle<i32, Logical>,
     centre: Point<i32, Physical>,
     dismissal: Dismissal,
@@ -56,7 +58,7 @@ impl Closing {
         elapsed.as_millis() < u128::from(longest)
     }
 
-    pub fn element(&self, scale: f64, now: Duration) -> Element {
+    pub fn elements(&self, scale: f64, now: Duration) -> impl Iterator<Item = Element> {
         let elapsed = now.saturating_sub(self.started);
         let (opacity, lift, factor) = match self.dismissal {
             Dismissal::Window => {
@@ -95,11 +97,13 @@ impl Closing {
             Some(self.area.size),
             Kind::Unspecified,
         );
-        Element::Closing(RescaleRenderElement::from_element(
-            texture,
-            self.centre,
-            f64::from(factor),
-        ))
+        let factor = f64::from(factor);
+        let picture = RescaleRenderElement::from_element(texture, self.centre, factor);
+        let glass = self
+            .glass
+            .as_ref()
+            .map(|glass| scaled_glass(glass, self.centre, factor, opacity));
+        iter::once(Element::Closing(picture)).chain(glass)
     }
 }
 
@@ -156,7 +160,7 @@ impl State {
             None => return,
         };
         settle_presenting(&window);
-        let Some((texture, area)) = self.picture(&window, geometry) else {
+        let Some((texture, area, glass)) = self.picture(&window, geometry) else {
             return;
         };
         let scale = self.output.current_scale().fractional_scale();
@@ -164,6 +168,7 @@ impl State {
         let renderer = self.backend.renderer();
         self.closing.push(Closing {
             texture: TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None),
+            glass,
             area,
             centre: bounds.loc + bounds.size.downscale(2).to_point(),
             dismissal,
@@ -175,7 +180,7 @@ impl State {
         &mut self,
         window: &Window,
         geometry: Rectangle<i32, Logical>,
-    ) -> Option<(GlesTexture, Rectangle<i32, Logical>)> {
+    ) -> Option<(GlesTexture, Rectangle<i32, Logical>, Option<Glass>)> {
         let scale = self.output.current_scale().fractional_scale();
         let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();
@@ -206,13 +211,19 @@ impl State {
             (logical.loc + logical.size).to_i32_ceil(),
         );
         let texels = round_edges(area.to_f64().to_physical(scale));
-        elements.clear();
+        let glass = elements.drain(..).find_map(|element| match element {
+            Element::Glass(glass) if is_alert(window) => Some(glass),
+            _ => None,
+        });
         let at_origin = placement(texels.loc.upscale(-1));
         effects.push_window(renderer, window, at_origin, scale, false, &mut elements);
+        if glass.is_some() {
+            elements.retain(|element| !matches!(element, Element::Glass(_)));
+        }
         snapshot(renderer, &elements, texels.size, scale)
             .inspect_err(|error| tracing::warn!(%error, "window snapshot failed"))
             .ok()
-            .map(|texture| (texture, area))
+            .map(|texture| (texture, area, glass))
     }
 
     pub fn advance_closing(&mut self, now: Duration) {

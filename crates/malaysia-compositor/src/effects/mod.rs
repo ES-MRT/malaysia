@@ -342,6 +342,26 @@ fn moved_glass(glass: &Element, by: Point<i32, Physical>, opacity: f32) -> Optio
     }
 }
 
+pub fn scaled_glass(
+    glass: &Glass,
+    centre: Point<i32, Physical>,
+    factor: f64,
+    opacity: f32,
+) -> Element {
+    let scaled = |area| round_edges(scaled_about(area, centre, factor));
+    Element::Glass(Glass {
+        area: scaled(glass.area),
+        shape: Shape {
+            bounds: scaled(glass.shape.bounds),
+            radius: glass.shape.radius * factor as f32,
+            ..glass.shape
+        },
+        scale: glass.scale * factor,
+        opacity,
+        ..glass.clone()
+    })
+}
+
 fn kept_while_fading(
     shown: &mut Vec<ShownPopup>,
     live: impl Iterator<Item = (PopupKind, Point<i32, Logical>)>,
@@ -1845,9 +1865,10 @@ impl Effects {
                 Rectangle::default(),
             )
         });
+        let alert = effect.kind == Some(effects::Kind::Material(Wire::Alert));
         let style = match effect.kind {
             Some(effects::Kind::Glass(style)) => Some(style),
-            _ => None,
+            _ => (alert && !self.transparency_reduced).then_some(Style::Regular),
         };
         let commit = regions.commit;
         let material_element = |rect: Rectangle<i32, Logical>,
@@ -1939,7 +1960,7 @@ impl Effects {
             };
             let unblurred = blur::glass::unblurred(shorter);
             let glass = style
-                .filter(|_| cut.expansion == 1.0 && (unblurred || radius > 0))
+                .filter(|_| (cut.expansion == 1.0 || alert) && (unblurred || radius > 0))
                 .zip(self.glass.as_ref())
                 .zip(self.blur.as_ref());
             let veiled = match glass {
@@ -1963,14 +1984,16 @@ impl Effects {
                 frame.extend(material_element(rect, radius, material, id, blurs, opacity));
                 continue;
             };
+            let glass_scale = scale * cut.expansion;
             let shape = self.shape(
-                placed(rect, surface.loc, origin, scale, 1.0),
-                radius as f32 * scale as f32,
+                placed(rect, surface.loc, origin, scale, cut.expansion),
+                radius as f32 * glass_scale as f32,
             );
             let part = match cut.window {
                 Some(_) => ctappearance::TintPart::Controls,
                 None => ctappearance::TintPart::Menus,
             };
+            let tint_amount = effect.tint.unwrap_or(self.glass_tint);
             let looked = |main| {
                 let mut look = blur::glass::look(
                     style,
@@ -1979,8 +2002,11 @@ impl Effects {
                     main,
                     shorter,
                     effect.place,
-                    effect.tint.unwrap_or(self.glass_tint),
+                    tint_amount,
                 );
+                if alert && main {
+                    blur::glass::keep_whole_blur_fill(&mut look, self.dark, shorter, tint_amount);
+                }
                 if let Some(tinting) = tinting.filter(|_| self.transparency_reduced) {
                     let [r, g, b, a] = look[blur::glass::FILL];
                     let fill = tinting.tint_part(part, ctdesign::Rgba { r, g, b, a });
@@ -1999,7 +2025,7 @@ impl Effects {
                     inactive[vector][lane] * (1.0 - shown) + active[vector][lane] * shown
                 })
             });
-            let outset = blur::glass::outset(scale);
+            let outset = blur::glass::outset(glass_scale);
             let outsets = FrameExtents::new(outset, outset, outset, outset);
             let clip = match visible.is_empty() {
                 true => Some(clip),
@@ -2014,11 +2040,11 @@ impl Effects {
                             area,
                             capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                             shape,
-                            scale,
+                            scale: glass_scale,
                             look,
                             program: program.clone(),
                             blur: programs.blur.clone(),
-                            opacity: 1.0,
+                            opacity,
                             mask: masking.as_ref().map(|(texture, ratio, commit)| Mask {
                                 texture: texture.clone(),
                                 src: Rectangle::new(

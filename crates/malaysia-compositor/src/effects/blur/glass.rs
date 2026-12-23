@@ -444,6 +444,15 @@ pub fn look(
     std::array::from_fn(|vector| std::array::from_fn(|lane| values[4 * vector + lane]))
 }
 
+pub fn keep_whole_blur_fill(look: &mut Look, dark: bool, shorter: f32, tint_amount: f32) {
+    let set = set(Style::Regular, dark);
+    let [deep, inner, ..] = set.active.adapted(&set.scale, shorter).blur_opacity;
+    let fill = 2.0 * tint(Style::Regular, dark).blur_fill_radius * tint_amount.clamp(0.0, 1.0);
+    for (sigma, opacity) in look[BLUR].iter_mut().zip([inner, deep]) {
+        *sigma += fill * (1.0 - opacity);
+    }
+}
+
 pub fn knob(lens: [f32; 2], tint: [f32; 4]) -> Look {
     let mut knob = [[0.0; 4]; LOOK_VECTORS];
     knob[0] = [lens[0], lens[1], 0.0, 0.0];
@@ -693,6 +702,25 @@ mod tests {
             let growth = [0.0, 0.5, 1.0].map(|amount| blur_growth(dark, amount));
             assert_eq!(growth[0], 1.0);
             assert!(growth[0] < growth[1] && growth[1] < growth[2]);
+        }
+    }
+
+    #[test]
+    fn a_whole_blur_fill_is_the_same_at_every_size_and_nothing_at_the_clear_end() {
+        for dark in [false, true] {
+            for shorter in [100.0, 120.0, 400.0] {
+                for amount in [0.0, 1.0] {
+                    let sized = look(Style::Regular, dark, false, true, shorter, None, amount);
+                    let mut whole = sized;
+                    keep_whole_blur_fill(&mut whole, dark, shorter, amount);
+                    let [inner, deep, ..] = whole[BLUR];
+                    if amount == 0.0 {
+                        assert_eq!(whole, sized);
+                    } else {
+                        assert!((inner - 16.0).abs() < 0.01 && (deep - 16.0).abs() < 0.01);
+                    }
+                }
+            }
         }
     }
 

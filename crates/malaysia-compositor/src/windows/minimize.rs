@@ -184,7 +184,7 @@ impl State {
         let Some(geometry) = self.desktops[entry].element_geometry(window) else {
             return;
         };
-        let Some((picture, area)) = self.picture(window, geometry) else {
+        let Some((picture, area, _)) = self.picture(window, geometry) else {
             return;
         };
         self.desktops[entry].unmap_elem(window);

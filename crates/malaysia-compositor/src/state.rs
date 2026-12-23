@@ -260,7 +260,11 @@ pub fn elements(
     let position = slide.map_or(current as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
-    frame.extend(closing.iter().map(|closing| closing.element(scale, now)));
+    frame.extend(
+        closing
+            .iter()
+            .flat_map(|closing| closing.elements(scale, now)),
+    );
     let size = transformed_size(output).unwrap_or_default();
     let (width, height) = (size.w, size.h);
     let stride = stride(width, scale);
