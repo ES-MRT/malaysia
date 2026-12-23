@@ -370,6 +370,14 @@ pub fn offers() -> BTreeMap<String, Offer> {
         .unwrap_or_default()
 }
 
+pub fn display_identity(connector: &str) -> String {
+    offers()
+        .remove(connector)
+        .map(|offer| offer.identity)
+        .filter(|identity| !identity.is_empty())
+        .unwrap_or_else(|| connector.to_owned())
+}
+
 pub fn publish_offers(offers: &BTreeMap<String, Offer>) -> io::Result<()> {
     let path = offers_path().ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
     let text = toml::to_string(offers).map_err(io::Error::other)?;

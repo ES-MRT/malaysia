@@ -71,6 +71,7 @@ pub struct Strip {
 #[derive(Clone, PartialEq)]
 pub struct StripHandle {
     pub seat: WlSeat,
+    pub display: String,
     pub arrange: Option<LimitlessArrangeV1>,
     pub expansion: Option<LimitlessExpansionV1>,
     pub toplevels: State<Vec<Toplevel>>,
@@ -166,6 +167,10 @@ impl StripHandle {
             );
         }
         self.surface.commit();
+    }
+
+    pub fn move_to(&self, layer: zwlr_layer_shell_v1::Layer) {
+        self.layer.set_layer(layer);
     }
 
     pub fn place(&self, anchor: Anchor, (width, height): (u32, u32), exclusive: (i32, Anchor)) {
@@ -361,7 +366,10 @@ pub fn run_on_every_output(
         new_output: |rt, qh, output| open_on(rt, qh, output),
         ..NO_HOOKS
     };
-    let (conn, event_queue, mut rt, opener) = connect(strip, hooks)?;
+    let (conn, mut event_queue, mut rt, opener) = connect(strip, hooks)?;
+    event_queue
+        .roundtrip(&mut rt)
+        .map_err(std::io::Error::other)?;
     let qh = rt.qh.clone();
     let outputs: Vec<WlOutput> = rt.output.outputs().collect();
     EVERY_OUTPUT.with(|every| *every.borrow_mut() = Some((opener, Box::new(app))));
@@ -510,6 +518,9 @@ impl Opener {
         let input = self.compositor.create_region(qh, Shell);
         let handle = StripHandle {
             seat: self.seat.clone(),
+            display: output
+                .and_then(|output| rt.output.info(output)?.name)
+                .unwrap_or_default(),
             arrange: globals.bind(qh, 1..=1, Shell).ok(),
             expansion: globals.bind(qh, 2..=3, Shell).ok(),
             toplevels: self.followed.toplevels,

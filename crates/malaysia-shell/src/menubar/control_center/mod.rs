@@ -418,6 +418,8 @@ pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::
 static EDIT_REQUESTS: OnceLock<UnboundedSender<bool>> = OnceLock::new();
 
 pub(super) use controls::{timer_left, toggle_timer};
+pub(crate) use edit::badge;
+pub(crate) use gallery::{GREEN, tint};
 
 pub(super) fn edit_requests() -> UnboundedReceiver<bool> {
     let (requests, received) = unbounded();

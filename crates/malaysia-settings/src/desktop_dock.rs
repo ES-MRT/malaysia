@@ -1,12 +1,15 @@
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use malaysia_config::{DOCK_ICON_SIZES, Dock, DoubleClickAction, MinimizeEffect, Orientation};
+use malaysia_config::{
+    DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Orientation, Widgets,
+};
 
 use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, use_synced};
 use crate::localize::tr;
 
 const DOMAIN: &str = "dock";
+const WIDGETS: &str = "widgets";
 const ORIENTATIONS: [(Orientation, &str); 3] = [
     (Orientation::Left, "left"),
     (Orientation::Bottom, "bottom"),
@@ -21,6 +24,41 @@ const DOUBLE_CLICK_ACTIONS: [(DoubleClickAction, &str); 3] = [
     (DoubleClickAction::Minimize, "minimize"),
     (DoubleClickAction::None, "none"),
 ];
+
+const DIMS: [(DimWidgets, &str); 3] = [
+    (DimWidgets::Automatically, "automatically"),
+    (DimWidgets::Always, "always"),
+    (DimWidgets::Never, "never"),
+];
+
+fn widgets_section() -> Section {
+    let widgets = use_watched(
+        || vec![malaysia_config::domain_path(WIDGETS)],
+        Widgets::load,
+    );
+    let (on, dim) = {
+        let widgets = widgets.read();
+        (widgets.on_desktop, widgets.dim)
+    };
+    Section::titled(tr!("widgets"))
+        .row(Row::new(tr!("widgets-on-desktop")).control(StoredSwitch {
+            domain: WIDGETS,
+            key: "on-desktop",
+            label: tr!("widgets-on-desktop"),
+            on,
+        }))
+        .row(Row::new(tr!("widgets-dim")).control(StoredChoice {
+            domain: WIDGETS,
+            key: "dim",
+            label: tr!("widgets-dim"),
+            choices: vec![
+                (DIMS[0].1, tr!("widgets-dim-automatically")),
+                (DIMS[1].1, tr!("widgets-dim-always")),
+                (DIMS[2].1, tr!("widgets-dim-never")),
+            ],
+            chosen: DIMS.iter().position(|(each, _)| *each == dim).unwrap_or(0),
+        }))
+}
 
 pub fn pane() -> Pane {
     let dock = use_watched(|| vec![malaysia_config::domain_path(DOMAIN)], Dock::load);
@@ -149,6 +187,7 @@ pub fn pane() -> Pane {
                     dock.show_recents,
                 )),
         )
+        .section(widgets_section())
         .section(
             Section::titled(tr!("mission-control"))
                 .row(switch("mru-spaces", tr!("mru-spaces"), dock.mru_spaces))

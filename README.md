@@ -29,6 +29,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell dock` | The [Dock](#dock). |
 | `malaysia-shell haibara` | [Haibara](#haibara), Malaysia's Spotlight window. `malaysia-shell haibara --apps` opens its Apps view; the desktop entry `org.malaysia.Apps` runs it. |
 | `malaysia-shell notifications` | The [notification server and Notification Center](#notifications). |
+| `malaysia-shell widgets` | The [desktop widgets](#widgets). `malaysia-shell widgets --edit` opens their gallery. |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
 | `malaysia-shell about`, `about-app <app-id>`, `force-quit`, `power` | [About, Force Quit and the power alerts](#about-force-quit-and-power). |
 | `malaysia-shell auth` | The [authentication agent](#authentication): polkit's agent for the session, which asks for an administrator's password. |
@@ -433,6 +434,33 @@ unit conversions.
   [--actions N] [--reply] [--critical] [--resident] [--timeout ms]
   [--no-default]` sends one and prints what comes back.
 
+### Widgets
+
+`malaysia-shell widgets` draws the desktop's widgets on a layer surface of its
+own per display, above the wallpaper and Fushi's icons and under every window.
+A click beside a widget goes to what lies under it.
+
+- The kinds are Calendar (small and medium), Clock (small) and, on a machine
+  with a battery, Battery (small and medium). They read the clock and UPower,
+  nothing else, and redraw when what they show changes: the clock once a
+  minute, the calendar once a day.
+- `malaysia-shell widgets --edit` hides the windows and opens the gallery on
+  every display. It calls `Edit` of `org.malaysia.Widgets` and returns at once.
+  A click on a widget of the gallery adds it at the top left, going down; a
+  drag places it. Done, Escape or a click on the desktop leaves.
+- A widget is dragged at any time. It lines up with its neighbors and the
+  screen's edges within 12 points and never lies on another; an outline shows
+  where it lands. Its context menu changes the size, opens the gallery and
+  removes it; the gallery's edit mode also shows a minus button, and there the
+  arrow keys move the focused widget, Delete removes it and Space opens the
+  menu.
+- `widgets.domain` keeps the widgets of each display by the display's
+  identity, so they come back with it. On a smaller display they are drawn
+  inside it and apart, without changing what is stored.
+- They show full color on the bare desktop and one color on Liquid Glass while
+  a window is focused, or always, or never. The Clear and Tinted icon styles
+  always show one color; Dark draws them dark.
+
 ### Lock screen
 
 The lock screen is macOS 26's: the desktop's own wallpaper, which the
@@ -697,7 +725,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   through the settings portal), Minimize windows into
   application icon, Automatically hide and show the Dock, Animate opening
   applications, Show indicators for open applications and Show suggested and
-  recent apps in Dock, all in `dock.domain`; under Mission Control,
+  recent apps in Dock, all in `dock.domain`; under Widgets, Show widgets on
+  desktop and Dim widgets on desktop, in `widgets.domain`; under Mission Control,
   Automatically rearrange Spaces based on most recent use and When switching
   to an application, switch to a Space with open windows for the application
   and Drag windows to top of screen to enter Mission Control.
@@ -756,8 +785,8 @@ the workspace. The package does not run the tests; the [check](#check) does.
 3. To quit, close the window or press Ctrl+C.
 
 `dev.sh` builds and starts, on a session bus of its own, the compositor, the
-menu bar, [Greetings](#greetings) until it is done and then the Dock, Haibara
-and the notifications, `foot` and, when given a
+menu bar, [Greetings](#greetings) until it is done and then the Dock, Haibara,
+the notifications and the widgets, `foot` and, when given a
 picture, the wallpaper, with the built binaries on `PATH`. It serves
 `haibarad` and `malaysia-prefsd` by D-Bus activation, the desktop entries and the Malaysia icons,
 and Fushi when its D-Bus service file is installed. The log is
@@ -938,7 +967,7 @@ compositor's values to D-Bus activation and the systemd user manager, and
 starts `malaysia-session.target`, which brings up `graphical-session.target`
 `malaysia-wallpaper.service` and one `malaysia-shell@<component>.service` for
 the menu bar, Greetings and the authentication agent; `malaysia-desktop.path` starts
-`malaysia-desktop.target`, with the Dock, Haibara and the notifications, once
+`malaysia-desktop.target`, with the Dock, Haibara, the notifications and the widgets, once
 `greetings-done` exists. The wallpaper gets `MALAYSIA_WALLPAPER` when set; one
 that fails to start does not end the login. systemd restarts a component that crashes. When the
 compositor ends, the script stops the target and puts back the user manager's
@@ -986,8 +1015,8 @@ that the compositor picks scale 5/3.
 
 The session check boots NixOS with the module and GDM, which logs a user in
 to Malaysia. It checks that `malaysia-session` starts the compositor and the
-shell with `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that the Dock, Haibara
-and the notifications wait for Greetings' mark and start once it exists, that
+shell with `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia`, that the Dock, Haibara,
+the notifications and the widgets wait for Greetings' mark and start once it exists, that
 `graphical-session.target` is active with the compositor's
 `WAYLAND_DISPLAY`, that an X11 client connects to `DISPLAY`, that the input,
 selection and security context globals are served on DRM, that a second
@@ -1058,6 +1087,9 @@ default. Every key is read live unless the table says otherwise.
 | `control-center` | `modules` | tables of `control`, `size` (`small`, `medium`, `large`, `wide`) and an optional `cell` | macOS 27's: Wi‑Fi, Now Playing, Bluetooth, AirDrop, Stage Manager, Screen Mirroring, Dark Mode, Dock hiding, Focus, Display, Sound |
 | `notifications` | `previews` | `always`, `when-unlocked`, `never` | `when-unlocked` |
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
+| `widgets` | `on-desktop` | `true`, `false` | `true` |
+| | `dim` | `automatically`, `always`, `never` | `automatically` |
+| | `displays` | tables by display identity, each a list of `kind` (`calendar`, `clock`, `battery`), `size` (`small`, `medium`) and `at` | none |
 | `energy` | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
 | `wifi` | `ask-to-join-networks`, `ask-to-join-hotspots` | `off`, `notify`, `ask`; `never`, `ask`, `automatic` | `notify`, `ask` (stored only) |
 | `keyboard` | `repeat-delay`, `repeat-rate` | milliseconds; keys per second | `200`, `25` |

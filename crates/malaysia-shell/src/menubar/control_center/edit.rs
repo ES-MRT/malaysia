@@ -349,7 +349,7 @@ fn context_menu(edit: Edit, control: Control, at: (f32, f32)) {
     });
 }
 
-pub(super) fn badge(fill: Rgba, symbol: Symbol) -> Rect {
+pub(crate) fn badge(fill: Rgba, symbol: Symbol) -> Rect {
     let [x, y] = CONTROL_CENTER_BADGE_OFFSET;
     rect()
         .position(

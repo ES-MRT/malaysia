@@ -654,10 +654,10 @@
                   machine.sleep(10)
                   for component in ("menubar", "greetings"):
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
-                  for component in ("dock", "haibara", "notifications"):
+                  for component in ("dock", "haibara", "notifications", "widgets"):
                       machine.fail(f"pgrep -u alice -f 'malaysia-shell {component}'")
                   machine.succeed("su - alice -c 'mkdir -p ~/.local/state/malaysia && touch ~/.local/state/malaysia/greetings-done'")
-                  for component in ("dock", "haibara", "notifications"):
+                  for component in ("dock", "haibara", "notifications", "widgets"):
                       machine.wait_until_succeeds(f"pgrep -u alice -f 'malaysia-shell {component}'", timeout=60)
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.succeed("grep -qz '^NIXOS_OZONE_WL=1$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")

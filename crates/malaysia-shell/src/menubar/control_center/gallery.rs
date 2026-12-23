@@ -32,7 +32,7 @@ use crate::localize::tr;
 const RED: usize = 0;
 const ORANGE: usize = 1;
 const YELLOW: usize = 2;
-const GREEN: usize = 3;
+pub(crate) const GREEN: usize = 3;
 const BLUE: usize = 7;
 const INDIGO: usize = 8;
 const PINK: usize = 10;
@@ -58,7 +58,7 @@ const BADGES: [(Symbol, usize); 17] = [
     (Symbol::Accessibility, BLUE),
 ];
 
-fn tint(index: usize) -> ctdesign::Rgba {
+pub(crate) fn tint(index: usize) -> ctdesign::Rgba {
     scheme(SYSTEM_COLORS[index], SYSTEM_COLORS_DARK[index])
 }
 

@@ -14,6 +14,7 @@ mod privacy;
 mod settings;
 mod trackpad;
 mod wallpaper;
+mod widgets;
 mod wifi;
 
 pub use accessibility::{
@@ -24,8 +25,9 @@ pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
-    Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, local_minute,
-    local_time, offers, publish_current_desktop, publish_offers, setup, wallpaper_miniature_path,
+    Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, display_identity,
+    local_minute, local_time, offers, publish_current_desktop, publish_offers, setup,
+    wallpaper_miniature_path,
 };
 pub use dock::{
     DOCK_ICON_SIZES, Dock, DoubleClickAction, KeptFolder, MinimizeEffect, Orientation,
@@ -50,6 +52,7 @@ pub use wallpaper::{
     is_video, pick, system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window,
     wallpapers_in,
 };
+pub use widgets::{DimWidgets, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::collections::BTreeMap;

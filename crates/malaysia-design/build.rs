@@ -306,6 +306,14 @@ NOTIFICATION_VEIL_DARK Rgba shell.notifications.veil-dark
 WIDGET_SMALL f32 shell.widget.small
 WIDGET_RADIUS f32 shell.widget.radius
 WIDGET_PADDING f32 shell.widget.padding
+WIDGET_GAP f32 shell.widget.gap
+WIDGET_SNAP f32 shell.widget.snap
+WIDGET_OUTLINE f32 shell.widget.outline
+WIDGET_GALLERY_WIDTH f32 shell.widget.gallery-width
+WIDGET_RING f32 shell.widget.ring
+WIDGET_CLOCK_HOUR_HAND [f32;2] shell.widget.clock-hour-hand
+WIDGET_CLOCK_MINUTE_HAND [f32;2] shell.widget.clock-minute-hand
+WIDGET_CLOCK_NUMERAL_RING f32 shell.widget.clock-numeral-ring
 DOCK_MINIMIZE_MS u64 shell.dock.minimize-ms
 DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch
 DOCK_BOUNCE_MS u64 shell.dock.bounce-ms

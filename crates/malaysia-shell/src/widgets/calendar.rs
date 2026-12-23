@@ -1,27 +1,37 @@
 use bk::date::CivilDate;
-use bk::prelude::Palette;
-use bk::style::{continuous_corner, text};
+use bk::style::text;
 use bk::theme::color;
-use ctdesign::{CAPTION, CAPTION_2, Rgba};
+use ctdesign::{CAPTION, CAPTION_2, LARGE_TITLE, Rgba};
 use freya_core::prelude::*;
-use malaysia_design::{WIDGET_PADDING, WIDGET_RADIUS};
+use malaysia_config::WidgetSize;
+use malaysia_design::{WIDGET_PADDING, WIDGET_SMALL};
 use torin::prelude::{Alignment, Content, Direction, Size};
 
+use super::Tones;
 use crate::localize::tr;
+use crate::menubar::clock::use_clock;
 
 const WEEK: usize = 7;
 
+fn use_today() -> CivilDate {
+    let clock = use_clock();
+    let today = use_memo(move || {
+        clock.read();
+        CivilDate::today()
+    });
+    *today.read()
+}
+
 #[derive(PartialEq)]
 pub struct Calendar {
-    pub size: (f32, f32),
-    pub background: Rgba,
-    pub on_measured: Callback<Event<SizedEventData>, ()>,
+    pub size: WidgetSize,
+    pub tones: Tones,
 }
 
 impl Component for Calendar {
     fn render(&self) -> impl IntoElement {
-        let palette = Palette::current();
-        let today = CivilDate::today();
+        let tones = self.tones;
+        let today = use_today();
         let monday_first = tr!("week-start") == "monday";
         let grid = today.month_grid(monday_first);
         let weekday_of = |column: usize| match monday_first {
@@ -43,7 +53,7 @@ impl Component for Calendar {
             .content(Content::flex())
             .children((0..WEEK).map(|column| {
                 let initial = tr!("calendar-weekday", weekday = weekday_of(column));
-                cell(text(initial, CAPTION_2, palette.secondary_label).into())
+                cell(text(initial, CAPTION_2, tones.secondary).into())
             }));
         let weeks = grid
             .chunks(WEEK)
@@ -61,15 +71,15 @@ impl Component for Calendar {
                         };
                         let is_today = *day == today;
                         let ink = match is_today {
-                            true => palette.on_accent,
-                            false => palette.label,
+                            true => tones.on_accent,
+                            false => tones.label,
                         };
                         let mark = rect()
                             .width(Size::px(CAPTION_2.line_height as f32 + 3.0))
                             .height(Size::px(CAPTION_2.line_height as f32 + 3.0))
                             .corner_radius(CAPTION_2.line_height as f32)
                             .background(color(match is_today {
-                                true => palette.destructive,
+                                true => tones.accent,
                                 false => Rgba::TRANSPARENT,
                             }))
                             .center()
@@ -78,22 +88,15 @@ impl Component for Calendar {
                     }))
                     .into_element()
             });
-        let on_measured = self.on_measured.clone();
-        rect()
-            .a11y_role(AccessibilityRole::Group)
-            .a11y_alt(tr!("calendar"))
-            .width(Size::px(self.size.0))
-            .height(Size::px(self.size.1))
-            .padding(WIDGET_PADDING)
+        let month = rect()
+            .width(Size::px(WIDGET_SMALL - 2.0 * WIDGET_PADDING))
+            .height(Size::fill())
             .content(Content::flex())
-            .corner_radius(continuous_corner(WIDGET_RADIUS))
-            .background(color(self.background))
-            .on_sized(move |event| on_measured.call(event))
             .child(
                 text(
                     tr!("calendar-month", month = today.month),
                     CAPTION,
-                    palette.destructive,
+                    tones.accent,
                 )
                 .font_weight(700),
             )
@@ -105,6 +108,27 @@ impl Component for Calendar {
                     .cross_align(Alignment::Center)
                     .child(header)
                     .children(weeks),
-            )
+            );
+        let weekday: u32 = today.weekday_from_monday() + 1;
+        let day = (self.size == WidgetSize::Medium).then(|| {
+            rect()
+                .width(Size::flex(1.0))
+                .height(Size::fill())
+                .child(
+                    text(
+                        tr!("clock-weekday", weekday = weekday),
+                        CAPTION,
+                        tones.accent,
+                    )
+                    .font_weight(700),
+                )
+                .child(text(today.day.to_string(), LARGE_TITLE, tones.label))
+        });
+        rect()
+            .expanded()
+            .direction(Direction::Horizontal)
+            .content(Content::flex())
+            .maybe_child(day)
+            .child(month)
     }
 }

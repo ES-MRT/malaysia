@@ -682,8 +682,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   a hairline rim: the compositor's glass shows what lies under the surface,
   and under them lies Greetings' own opaque card.
 - The first desktop after Greetings differs from a new macOS 27 account in
-  what Malaysia does not have: three desktop widgets at the top left
-  (Calendar, Weather, Photos) dimmed behind windows, Click wallpaper to
+  what Malaysia does not have: widgets on the desktop from the start
+  (Calendar, Weather, Photos at the top left), Click wallpaper to
   reveal desktop, Spaces options (rearrange by use, switch on activate,
   group by app, separate Spaces per display), close windows when quitting an
   app, and tabs when opening documents.
@@ -799,10 +799,20 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. The soft blur behind the open panel takes Control
   Center's panel blur and feather, not the earlier Malaysia's wider veil; it
-  goes at once when the panel finishes closing. Widgets: only Calendar, with
-  no events (no calendar
-  service); no Edit Widgets or other widgets. Sizes come from the earlier
+  goes at once when the panel finishes closing. Its only widget is Calendar,
+  which cannot be changed there. Sizes come from the earlier
   measured Malaysia; macOS 27's are not measured.
+- Widgets: Calendar shows no events (no calendar service) and Clock has no
+  seconds hand. The gallery has no search or list of apps, which three kinds do
+  not need, and opens on every display at once; the keys reach only one of
+  them. Fushi's icons do not make room
+  for a widget. The distance at which a widget snaps and the gallery's size are
+  not measured on macOS. A display without a serial number is known by its
+  connector. Outside the gallery the widgets take no keys, so Escape does not
+  close a widget's menu there: a click does. About This Mac, which is not in
+  the list of windows, does not dim them. Seen nested, with a second display
+  unplugged and plugged back in, and Battery with a stand-in for UPower; not
+  run on DRM or with a real battery, nor the session check with this component.
 - Menu bar: menus fill only when their app comes to the front. An X11 app
   that registers its menu by window id hides its own menu bar and shows
   none in ours: windows of `xwayland-satellite` have no X11 id or process of
@@ -859,9 +869,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with a knob are in Settings › Accessibility › Display, and their held lens
   was not looked at. The menu bar's Wi-Fi switch shows its glass knob,
   nested.
-- Desktop & Dock has no Desktop & Stage Manager or Widgets sections: Malaysia
-  shows no files on the desktop, has no Stage Manager, its only widget
-  (Calendar) has no place setting, and a click on the wallpaper revealing the
+- Desktop & Dock has no Desktop & Stage Manager section: Malaysia
+  shows no files on the desktop, has no Stage Manager, and a click on the wallpaper revealing the
   desktop has no setting yet. Menu Bar has no Automatically hide and show the
   menu bar (the shell's bar never hides), Show menu bar background (the bar's
   background is a design token, not a choice) or Show suggestions in the

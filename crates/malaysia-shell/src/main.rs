@@ -70,6 +70,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
         Some("notifications") => Ok(notifications::run()?),
+        Some("widgets") => match std::env::args().nth(2).as_deref() {
+            Some("--edit") => Ok(widgets::edit()?),
+            _ => Ok(widgets::run()?),
+        },
         Some("tools") => Ok(tools::run()?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
@@ -90,7 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tools|tray-item".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

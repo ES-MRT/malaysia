@@ -29,6 +29,8 @@ use crate::workspaces::full_screen::{
     borrows_bar, full_screen_window, is_browser, show_own_bar, split_windows,
 };
 
+const WIDGETS: &str = "widgets";
+
 struct Shell(&'static str);
 
 pub struct Placed;
@@ -60,8 +62,9 @@ fn placement(state: &LayerSurfaceCachedState) -> Option<Placement> {
     })
 }
 
-fn trusted_binary(layer: Layer) -> &'static str {
+fn trusted_binary(layer: Layer, namespace: &str) -> &'static str {
     match layer {
+        Layer::Bottom if namespace == WIDGETS => "malaysia-shell",
         Layer::Background => "malaysia-wallpaper",
         Layer::Bottom => "fushi",
         Layer::Top | Layer::Overlay => "malaysia-shell",
@@ -201,9 +204,14 @@ fn desktop_layers<'a>(
     shell: ShellShown,
 ) -> impl Iterator<Item = (&'a LayerSurface, Point<i32, Logical>)> {
     let shown = shell.dock > 0.0 && bar_alpha(expansion) > 0.0;
-    layers
-        .layers_on(Layer::Bottom)
-        .rev()
+    [true, false]
+        .into_iter()
+        .flat_map(|widgets| {
+            layers
+                .layers_on(Layer::Bottom)
+                .rev()
+                .filter(move |surface| (surface.namespace() == WIDGETS) == widgets)
+        })
         .filter(move |_| shown)
         .filter_map(|surface| Some((surface, layers.layer_geometry(surface)?.loc)))
 }
@@ -675,11 +683,11 @@ impl State {
             return;
         };
         let wallpaper = layer.layer() == Layer::Background;
-        let owner = layer
-            .user_data()
-            .get::<Shell>()
-            .map_or(trusted_binary(Layer::Background), |shell| shell.0);
-        if owner != trusted_binary(layer.layer()) {
+        let owner = layer.user_data().get::<Shell>().map_or(
+            trusted_binary(Layer::Background, layer.namespace()),
+            |shell| shell.0,
+        );
+        if owner != trusted_binary(layer.layer(), layer.namespace()) {
             layers.unmap_layer(&layer);
             layer.layer_surface().send_close();
             return;
@@ -784,7 +792,7 @@ impl WlrLayerShellHandler for State {
         layer: Layer,
         namespace: String,
     ) {
-        let binary = trusted_binary(layer);
+        let binary = trusted_binary(layer, &namespace);
         let client = surface.wl_surface().client();
         let trusted = client
             .is_some_and(|client| sibling::runs_sibling(&client, &self.display_handle, binary));

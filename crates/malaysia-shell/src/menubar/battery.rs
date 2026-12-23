@@ -232,6 +232,13 @@ pub(super) fn bar_svg(
     ))
 }
 
+pub(crate) fn source(supply: &Supply) -> &'static str {
+    match supply.on_battery {
+        true => tr!("power-source-battery"),
+        false => tr!("power-source-adapter"),
+    }
+}
+
 pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
     let percent = supply
         .battery
@@ -243,13 +250,7 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
     };
     let mut rows = vec![
         Row::Heading(tr!("battery").to_owned(), format!("{percent:.0}%")),
-        Row::Header(
-            match supply.on_battery {
-                true => tr!("power-source-battery"),
-                false => tr!("power-source-adapter"),
-            }
-            .to_owned(),
-        ),
+        Row::Header(source(supply).to_owned()),
     ];
     if let Some(on) = saver {
         let on_battery = supply.on_battery;

@@ -27,8 +27,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 use crate::apps::App as DesktopApp;
 use crate::layer::{self, Strip, StripHandle};
-use crate::widgets::{WidgetInstance, WidgetKind, WidgetSize, WidgetView};
-use malaysia_config::{AppNotifications, Notifications, store_app};
+use crate::widgets::WidgetView;
+use malaysia_config::{AppNotifications, Notifications, WidgetKind, WidgetSize, store_app};
 use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
 pub use server::{FDO_NAME, FDO_PATH, Listed, NAME, PATH};
 use store::{DEFAULT_ACTION, Notification, Store, alert};
@@ -37,10 +37,6 @@ use view::{Card, Shown, StackHeader};
 const COLUMN: f32 = NOTIFICATION_WIDTH + 2.0 * NOTIFICATION_MARGIN;
 const MAX_PLATES: usize = 16;
 const HEADER: &str = "header-";
-const CALENDAR: WidgetInstance = WidgetInstance {
-    kind: WidgetKind::Calendar,
-    size: WidgetSize::Small,
-};
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -446,12 +442,16 @@ impl App for Center {
         if !banner {
             alive.push("widget-calendar".to_owned());
             column.push(
-                WidgetView {
-                    instance: CALENDAR,
-                    background: view::veil(),
-                    on_measured: Callback::new(session.measure("widget-calendar".to_owned())),
-                }
-                .into_element(),
+                rect()
+                    .on_sized(session.measure("widget-calendar".to_owned()))
+                    .child(WidgetView {
+                        kind: WidgetKind::Calendar,
+                        size: WidgetSize::Small,
+                        dimmed: 0.0,
+                        plate: Some(view::veil()),
+                        radius: NOTIFICATION_RADIUS,
+                    })
+                    .into_element(),
             );
         }
         let stale = {
