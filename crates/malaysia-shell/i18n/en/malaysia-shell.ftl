@@ -155,6 +155,8 @@ hide = Hide
 quit = Quit
 force-quit = Force Quit
 remove-from-dock = Remove from Dock
+show-apps = Show Apps
+dock-settings = Dock Settings…
 hide-others = Hide Others
 turn-hiding-on = Turn Hiding On
 turn-hiding-off = Turn Hiding Off
@@ -166,7 +168,6 @@ minimize-using = Minimize Using
 genie-effect = Genie Effect
 scale-effect = Scale Effect
 empty-trash = Empty Trash
-empty-trash-confirm = Are you sure you want to permanently erase the items in the Trash?
 cancel = Cancel
 open-in-fushi = Open in Fushi
 sort-by = Sort by
@@ -185,7 +186,6 @@ display-folder = Folder
 display-stack = Stack
 open-named = Open “{ $name }”
 running-in-background = Running in background
-empty-trash-detail = You can’t undo this action.
 clock-weekday = { $weekday ->
         [1] Mon
         [2] Tue

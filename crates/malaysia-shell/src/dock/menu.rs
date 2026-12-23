@@ -7,30 +7,34 @@ use bk::menu::{CheckState, MenuIcon, MenuItem, MenuView};
 use bk::platform::{
     PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
 };
-use bk::symbol::{Image, Symbol};
+use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, popover_palette, resolved};
-use bk::trash::{empty_trash, trash_directory, trash_item};
-use bk::views::feedback::Alert;
+use bk::trash::{trash_directory, trash_item};
 use ctappearance::desktop_entry::DesktopAction;
 use ctdesign::{MenuPalette, POPOVER};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{
-    Dock as Settings, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
+    Dock as Settings, KeptFolder, MinimizeEffect, Orientation, StackDisplay, StackSort, StackView,
 };
 use malaysia_design::{
     DOCK_MENU_GAP, DOCK_MENU_LEADING_COLUMN, DOCK_MENU_MIN_WIDTH, DOCK_MENU_RADIUS,
 };
-use torin::prelude::{Area, Gaps, Position, Size};
+use serde::de::DeserializeOwned;
+use torin::prelude::{Area, Gaps};
 use wayland_client::protocol::wl_seat::WlSeat;
 
+use super::arrange::{self, Landing, Load};
+use super::geometry::Placed;
 use super::motion::{Bounces, remembered};
-use super::{Item, Landing, folder_path, stored_folder};
+use super::stack::Opened;
+use super::{Item, stored_folder};
 use crate::apps::{APPS, App as DesktopApp, FUSHI};
 use crate::haibara::ask_fushi;
 use crate::haibara::views::recent_files;
 use crate::layer::StripHandle;
 use crate::localize::tr;
+use crate::menubar::settings_pane;
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 
 pub fn open_item(
@@ -60,101 +64,95 @@ pub fn open_item(
         }
         Item::Minimized(toplevel) => toplevel.activate(seat),
         Item::Trash => open_trash(),
-        Item::Folder(_) | Item::Separator => {}
+        Item::Folder(_) | Item::Separator | Item::Gap => {}
     }
 }
 
-pub fn drop_files(landed: Landing, settings: &Settings) {
-    let (apps, files): (Vec<PathBuf>, Vec<PathBuf>) = landed.paths.into_iter().partition(|path| {
-        path.extension()
-            .is_some_and(|extension| extension == "desktop")
-    });
-    match &landed.target {
-        Some((_, Item::Trash)) if landed.onto => {
-            for path in apps.iter().chain(&files) {
-                if let Err(error) = trash_item(path) {
-                    eprintln!("{} is not moved to the Trash: {error}", path.display());
-                }
-            }
-            return;
+pub fn drop_files(
+    paths: Vec<PathBuf>,
+    main: f32,
+    items: &[Item],
+    rest: &[Placed],
+    settings: &Settings,
+) {
+    let kept = &settings.persistent_apps;
+    let load = Load::of(&paths, settings);
+    match arrange::landing(items, rest, kept, load, main) {
+        Some(Landing::Gap(at)) => {
+            keep_apps(&paths, arrange::app_place(at, kept), settings);
+            keep_folders(&paths, arrange::folder_place(at, items), settings);
         }
-        Some((_, Item::App(id))) if !files.is_empty() => {
+        Some(Landing::Onto(at)) => {
+            let files = paths
+                .into_iter()
+                .filter(|path| !arrange::is_installed_app(path))
+                .collect();
+            put_into(&items[at], files);
+        }
+        None => {}
+    }
+}
+
+fn put_into(item: &Item, files: Vec<PathBuf>) {
+    match item {
+        Item::App(id) => {
             if let Some(app) = DesktopApp::find(id) {
                 app.open(&files);
             }
         }
-        Some((_, Item::Folder(folder))) if landed.onto => {
-            let (folder, moved) = (folder.clone(), apps.iter().chain(&files).cloned().collect());
-            std::thread::spawn(move || move_into(&folder, moved));
-            return;
+        Item::Folder(folder) => {
+            let folder = folder.clone();
+            std::thread::spawn(move || move_into(&folder, files));
         }
-        _ => keep_folders(&files, landed.target.as_ref(), landed.after, settings),
+        Item::Trash => {
+            for path in files {
+                if let Err(error) = trash_item(&path) {
+                    eprintln!("{} is not moved to the Trash: {error}", path.display());
+                }
+            }
+        }
+        _ => {}
     }
-    let mut kept = settings.persistent_apps.clone();
-    let at = insertion_at(landed.target.map(|(index, _)| index), landed.after, &kept);
+}
+
+fn keep_apps(paths: &[PathBuf], at: usize, settings: &Settings) {
     let mut new: Vec<String> = Vec::new();
-    for id in apps
+    for id in paths
         .iter()
-        .filter_map(|path| path.file_stem()?.to_str().map(str::to_owned))
+        .filter_map(|path| arrange::new_app(path, settings))
     {
-        if !kept.contains(&id) && !new.contains(&id) && DesktopApp::find(&id).is_some() {
+        if !new.contains(&id) {
             new.push(id);
         }
     }
     if new.is_empty() {
         return;
     }
+    let mut kept = settings.persistent_apps.clone();
     kept.splice(at..at, new);
     if let Err(error) = Settings::store("persistent-apps", kept) {
         eprintln!("the Dock's apps are not saved: {error}");
     }
 }
 
-fn insertion_at(target: Option<usize>, after: bool, kept: &[String]) -> usize {
-    target
-        .map_or(kept.len(), |index| index + usize::from(after))
-        .min(kept.len())
-        .max(usize::from(kept.first().is_some_and(|id| id == FUSHI)))
-}
-
-pub fn keep_folders(
-    paths: &[PathBuf],
-    target: Option<&(usize, Item)>,
-    after: bool,
-    settings: &Settings,
-) {
-    let mut kept = settings.persistent_others.clone();
-    let new: Vec<String> = paths
+pub fn keep_folders(paths: &[PathBuf], at: usize, settings: &Settings) {
+    let new: Vec<KeptFolder> = paths
         .iter()
-        .filter(|path| path.is_dir())
-        .filter(|path| {
-            !kept
-                .iter()
-                .any(|stored| folder_path(stored).as_deref() == Some(path.as_path()))
+        .filter(|path| arrange::is_new_folder(path, settings))
+        .map(|path| KeptFolder {
+            path: stored_folder(path),
+            ..KeptFolder::default()
         })
-        .map(|path| stored_folder(path))
         .collect();
     if new.is_empty() {
         return;
     }
-    let at = match target {
-        Some((_, Item::Folder(beside))) => kept
-            .iter()
-            .position(|stored| folder_path(stored).as_ref() == Some(beside))
-            .map_or(kept.len(), |at| at + usize::from(after)),
-        _ => kept.len(),
-    };
+    let mut kept = settings.persistent_others.clone();
+    let at = at.min(kept.len());
     kept.splice(at..at, new);
-    if let Err(error) = Settings::store("persistent-others", kept) {
+    if let Err(error) = Settings::store_folders(kept) {
         eprintln!("the Dock's folders are not saved: {error}");
     }
-}
-
-fn without_folder(kept: &[String], folder: &Path) -> Vec<String> {
-    kept.iter()
-        .filter(|stored| folder_path(stored).as_deref() != Some(folder))
-        .cloned()
-        .collect()
 }
 
 fn move_into(folder: &Path, paths: Vec<PathBuf>) {
@@ -217,7 +215,32 @@ fn open_trash() {
     }
 }
 
+fn empty_trash() {
+    if let Some(fushi) = DesktopApp::find(FUSHI) {
+        fushi.open_action(&DesktopAction {
+            id: "empty-trash".to_owned(),
+            ..DesktopAction::default()
+        });
+    }
+}
+
+fn apps_items(kept: bool) -> Vec<MenuItem> {
+    let keep = match kept {
+        true => tr!("remove-from-dock"),
+        false => tr!("keep-in-dock"),
+    };
+    vec![
+        MenuItem::action("keep", keep),
+        MenuItem::Separator,
+        MenuItem::action("open", tr!("show-apps")),
+    ]
+}
+
 fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuItem> {
+    let kept = settings.persistent_apps.iter().any(|kept| kept == id);
+    if id == APPS {
+        return apps_items(kept);
+    }
     let app = DesktopApp::find(id);
     let windows: Vec<MenuItem> = app_windows(toplevels, id)
         .enumerate()
@@ -245,7 +268,6 @@ fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuI
         .take(DOCK_RECENTS)
         .collect();
     let actions = app.map(|app| app.entry.actions).unwrap_or_default();
-    let kept = settings.persistent_apps.iter().any(|kept| kept == id);
     app_menu(windows, &actions, &recents, kept, id == FUSHI)
 }
 
@@ -351,9 +373,10 @@ fn separator_items(settings: &Settings) -> Vec<MenuItem> {
                 false => tr!("turn-magnification-on"),
             },
         ),
-        MenuItem::Separator,
         MenuItem::submenu(tr!("position-on-screen"), positions.into()),
         MenuItem::submenu(tr!("minimize-using"), effects.into()),
+        MenuItem::Separator,
+        MenuItem::action(DOCK_SETTINGS, tr!("dock-settings")),
     ]
 }
 
@@ -362,7 +385,7 @@ pub fn pop_up(
     area: Area,
     toplevels: State<Vec<Toplevel>>,
     strip: StripHandle,
-    (mut menu_open, confirming): (State<bool>, State<bool>),
+    mut menu_open: State<bool>,
 ) {
     let settings = Settings::load();
     let items = match item {
@@ -375,6 +398,7 @@ pub fn pop_up(
         Item::Folder(folder) => folder_items(folder, &settings),
         Item::Minimized(_) => vec![MenuItem::action("close", tr!("close"))],
         Item::Separator => separator_items(&settings),
+        Item::Gap => return,
     };
     let item = item.clone();
     menu_open.set(true);
@@ -383,7 +407,7 @@ pub fn pop_up(
         items,
         area,
         settings.orientation,
-        move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip, confirming),
+        move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip),
         move || {
             let mut menu_open = menu_open;
             if let Some(mut open) = menu_open.try_write() {
@@ -532,6 +556,7 @@ impl App for Tailed {
 }
 
 fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {
+    let (kept_sort, kept_display, kept_view) = super::folder_options(settings, folder);
     let sorts = [
         (StackSort::Name, "sort:name", tr!("sort-name")),
         (StackSort::Added, "sort:added", tr!("sort-added")),
@@ -540,7 +565,7 @@ fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {
         (StackSort::Kind, "sort:kind", tr!("sort-kind")),
     ]
     .map(|(sort, id, label)| {
-        MenuItem::action(id, label).with_check(CheckState::Checkbox(settings.stack_sort == sort))
+        MenuItem::action(id, label).with_check(CheckState::Checkbox(kept_sort == sort))
     });
     let views = [
         (StackView::Fan, "view:fan", tr!("view-fan")),
@@ -553,7 +578,7 @@ fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {
         ),
     ]
     .map(|(view, id, label)| {
-        MenuItem::action(id, label).with_check(CheckState::Checkbox(settings.stack_view == view))
+        MenuItem::action(id, label).with_check(CheckState::Checkbox(kept_view == view))
     });
     let displays = [
         (
@@ -564,8 +589,7 @@ fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {
         (StackDisplay::Stack, "display:stack", tr!("display-stack")),
     ]
     .map(|(display, id, label)| {
-        MenuItem::action(id, label)
-            .with_check(CheckState::Checkbox(settings.stack_display_as == display))
+        MenuItem::action(id, label).with_check(CheckState::Checkbox(kept_display == display))
     });
     let options = vec![
         MenuItem::action("remove", tr!("remove-from-dock")),
@@ -575,46 +599,54 @@ fn folder_items(folder: &Path, settings: &Settings) -> Vec<MenuItem> {
         || folder.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
-    vec![
-        MenuItem::submenu(tr!("sort-by"), sorts.into()),
-        MenuItem::submenu(tr!("display-as"), displays.into()),
-        MenuItem::submenu(tr!("view-content-as"), views.into()),
-        MenuItem::submenu(tr!("options"), options),
-        MenuItem::Separator,
-        MenuItem::action(OPEN_FOLDER, tr!("open-named", name = name)),
+    let section = |title: &'static str, choices: &[MenuItem]| {
+        [&[MenuItem::header(title)], choices, &[MenuItem::Separator]].concat()
+    };
+    [
+        section(tr!("sort-by"), &sorts),
+        section(tr!("display-as"), &displays),
+        section(tr!("view-content-as"), &views),
+        vec![
+            MenuItem::submenu(tr!("options"), options),
+            MenuItem::Separator,
+            MenuItem::action(OPEN_FOLDER, tr!("open-named", name = name)),
+        ],
     ]
+    .concat()
 }
 
-fn choose(
-    item: &Item,
-    choice: &str,
-    toplevels: &[Toplevel],
-    strip: &StripHandle,
-    mut confirming: State<bool>,
-) {
+fn chosen<T: DeserializeOwned + Default>(name: &str) -> T {
+    serde_json::from_value(name.into()).unwrap_or_default()
+}
+
+fn choose_for_folder(folder: &Path, choice: &str, settings: &Settings) {
+    let mut folders = settings.persistent_others.clone();
+    let Some(at) = folders.iter().position(|kept| arrange::is_at(kept, folder)) else {
+        return;
+    };
+    match choice.split_once(':') {
+        Some(("sort", sort)) => folders[at].sort = chosen(sort),
+        Some(("display", display)) => folders[at].display_as = chosen(display),
+        Some(("view", view)) => folders[at].view = chosen(view),
+        None if choice == "remove" => drop(folders.remove(at)),
+        _ => return,
+    }
+    if let Err(error) = Settings::store_folders(folders) {
+        eprintln!("the Dock's folders are not saved: {error}");
+    }
+}
+
+fn choose(item: &Item, choice: &str, toplevels: &[Toplevel], strip: &StripHandle) {
     let settings = Settings::load();
     match (item, choice) {
         (Item::Trash, "open") => open_trash(),
-        (Item::Trash, "empty-trash") => confirming.set(true),
+        (Item::Trash, "empty-trash") => empty_trash(),
         (Item::Minimized(toplevel), "close") => toplevel.close(),
         (Item::App(id), choice) => choose_for_app(id, choice, toplevels, strip, &settings),
         (Item::Folder(folder), OPEN_FOLDER) => open_from_stack(folder, folder),
         (Item::Folder(folder), "show") => ask_fushi("ShowItems", folder),
-        (Item::Folder(folder), choice) => {
-            let stored = match choice.split_once(':') {
-                Some(("sort", sort)) => Settings::store("stack-sort", sort),
-                Some(("view", view)) => Settings::store("stack-view", view),
-                Some(("display", display)) => Settings::store("stack-display-as", display),
-                None if choice == "remove" => Settings::store(
-                    "persistent-others",
-                    without_folder(&settings.persistent_others, folder),
-                ),
-                _ => Ok(()),
-            };
-            if let Err(error) = stored {
-                eprintln!("the stack's options are not saved: {error}");
-            }
-        }
+        (Item::Folder(folder), choice) => choose_for_folder(folder, choice, &settings),
+        (Item::Separator, DOCK_SETTINGS) => settings_pane("desktop-dock"),
         (Item::Separator, choice) => {
             let stored = match choice.split_once(':') {
                 Some((key, value)) => Settings::store(key, value),
@@ -627,36 +659,6 @@ fn choose(
         }
         _ => {}
     }
-}
-
-pub fn empty_trash_alert(confirming: State<bool>) -> Element {
-    let close = move || {
-        let mut confirming = confirming;
-        confirming.set(false);
-    };
-    let icon =
-        DesktopApp::find(FUSHI).and_then(|fushi| fushi.icon_document().or_else(|| fushi.icon()));
-    let alert = Alert::new(tr!("empty-trash-confirm"), tr!("empty-trash-detail"))
-        .confirm(tr!("empty-trash"), move |_| {
-            if let Some(trash) = trash_directory()
-                && let Err(error) = empty_trash(&trash)
-            {
-                eprintln!("the Trash was not emptied: {error}");
-            }
-            close();
-        })
-        .cancel(tr!("cancel"), move |_| close());
-    let alert = match icon {
-        Some(icon) => alert.icon(Image::contents_of_file(icon).size(ALERT_ICON).app_icon()),
-        None => alert,
-    };
-    rect()
-        .position(Position::new_absolute().left(0.0).top(0.0))
-        .width(Size::fill())
-        .height(Size::fill())
-        .center()
-        .child(alert)
-        .into()
 }
 
 fn choose_for_app(
@@ -756,16 +758,19 @@ fn stack_item(path: &Path, sort: StackSort, nested: bool) -> MenuItem {
 }
 
 pub fn open_stack(
-    folder: &Path,
-    entries: &[PathBuf],
-    sort: StackSort,
+    Opened {
+        folder,
+        entries,
+        sort,
+        ..
+    }: &Opened,
     area: Area,
     strip: StripHandle,
     mut menu_open: State<bool>,
 ) {
     let mut items: Vec<MenuItem> = entries
         .iter()
-        .map(|path| stack_item(path, sort, false))
+        .map(|path| stack_item(path, *sort, false))
         .collect();
     if !items.is_empty() {
         items.push(MenuItem::Separator);
@@ -794,9 +799,9 @@ pub fn open_stack(
     );
 }
 
-const ALERT_ICON: f32 = 64.0;
 const DOCK_RECENTS: usize = 10;
 const OPEN_FOLDER: &str = "open-folder";
+const DOCK_SETTINGS: &str = "dock-settings";
 
 pub fn open_from_stack(folder: &Path, chosen: &Path) {
     let chosen = folder.join(chosen);
@@ -816,17 +821,6 @@ pub fn open_from_stack(folder: &Path, chosen: &Path) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_dropped_app_lands_on_the_side_of_its_target_after_fushi_and_within_the_kept_apps() {
-        let kept = [FUSHI.to_owned(), "mail".to_owned(), "notes".to_owned()];
-        assert_eq!(insertion_at(Some(1), false, &kept), 1);
-        assert_eq!(insertion_at(Some(1), true, &kept), 2);
-        assert_eq!(insertion_at(Some(0), false, &kept), 1);
-        assert_eq!(insertion_at(Some(7), true, &kept), 3);
-        assert_eq!(insertion_at(None, false, &kept), 3);
-        assert_eq!(insertion_at(Some(0), false, &["mail".to_owned()]), 0);
-    }
-
     fn ids(items: &[MenuItem]) -> Vec<String> {
         items
             .iter()
@@ -836,6 +830,37 @@ mod tests {
                 _ => "-".to_owned(),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_folder_lists_its_choices_in_sections_of_one_menu_as_macos() {
+        let menu = folder_items(Path::new("/a"), &Settings::default());
+        assert_eq!(
+            ids(&menu),
+            [
+                "-",
+                "sort:name",
+                "sort:added",
+                "sort:modified",
+                "sort:created",
+                "sort:kind",
+                "-",
+                "-",
+                "display:folder",
+                "display:stack",
+                "-",
+                "-",
+                "view:fan",
+                "view:grid",
+                "view:list",
+                "view:automatic",
+                "-",
+                "[remove show]",
+                "-",
+                "open-folder"
+            ]
+        );
+        assert_eq!(chosen::<StackSort>("modified"), StackSort::Modified);
     }
 
     fn window() -> MenuItem {

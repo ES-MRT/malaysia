@@ -1,8 +1,10 @@
+mod arrange;
 mod badges;
 mod focus;
 mod geometry;
 mod menu;
 mod motion;
+mod moved;
 mod stack;
 
 pub(super) fn popover_metrics(shape: PopoverShape) -> PopoverMetrics {
@@ -49,7 +51,7 @@ use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
-use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
+use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackSort, StackView};
 use malaysia_design::{
     DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
     DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_GAP,
@@ -63,15 +65,21 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
+use crate::apps::{App as DesktopApp, FUSHI, generic_icon, themed_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::toplevels::Toplevel;
+use arrange::{Landing, Load};
 use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
 use motion::{Bounces, Slides, Tween};
 
-const OPEN_STACK_PLATE_ALPHA: f32 = 0.55;
+const DARK_PLATE: ctdesign::Rgba = ctdesign::Rgba {
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 0.55,
+};
 const LABEL_SPACE: f32 = 56.0;
 const LABEL_BOX: f32 = 480.0;
 const SUBTITLE_SHARE_OF_INK: f32 = 0.6;
@@ -148,14 +156,6 @@ fn edge(orientation: Orientation) -> Anchor {
     }
 }
 
-#[derive(Default)]
-struct Landing {
-    target: Option<(usize, Item)>,
-    onto: bool,
-    after: bool,
-    paths: Vec<PathBuf>,
-}
-
 #[derive(Clone, PartialEq)]
 enum Item {
     App(String),
@@ -163,6 +163,7 @@ enum Item {
     Minimized(Toplevel),
     Folder(PathBuf),
     Trash,
+    Gap,
 }
 
 fn items(settings: &Settings, toplevels: &[Toplevel]) -> Vec<Item> {
@@ -196,7 +197,16 @@ fn folders(settings: &Settings) -> impl Iterator<Item = PathBuf> + '_ {
     settings
         .persistent_others
         .iter()
-        .filter_map(|folder| folder_path(folder))
+        .filter_map(|folder| folder_path(&folder.path))
+}
+
+fn folder_options(settings: &Settings, folder: &Path) -> (StackSort, StackDisplay, StackView) {
+    settings
+        .persistent_others
+        .iter()
+        .find(|kept| arrange::is_at(kept, folder))
+        .map(|kept| (kept.sort, kept.display_as, kept.view))
+        .unwrap_or_default()
 }
 
 pub fn folder_path(stored: &str) -> Option<PathBuf> {
@@ -323,10 +333,19 @@ fn whole([x, y, width, height]: [f32; 4]) -> [i32; 4] {
 
 #[derive(Clone, PartialEq)]
 struct Drag {
-    id: String,
+    item: Item,
     from: (f64, f64),
     at: (f32, f32),
     moving: bool,
+}
+
+fn at_rest(items: &[Item], tilesize: f32, length: f32) -> (Vec<Slot>, Metrics, Vec<Placed>) {
+    let slots: Vec<Slot> = items.iter().map(slot).collect();
+    let icon = fitted_icon(tilesize, length, &slots);
+    let metrics = Metrics::new(icon);
+    let mut rest = Vec::with_capacity(slots.len());
+    layout(&slots, &metrics, icon, length / 2.0, None, 0.0, &mut rest);
+    (slots, metrics, rest)
 }
 
 struct Dock {
@@ -357,10 +376,10 @@ impl App for Dock {
         let menu_open = use_state(|| false);
         let bounces = use_state(Bounces::default);
         let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
-        let landing = use_hook(|| Rc::new(RefCell::new(Landing::default())));
+        let mut incoming = use_state(|| None::<(f32, Load)>);
+        let landed = use_hook(|| Rc::new(RefCell::new(Vec::<PathBuf>::new())));
         let mut stack = use_state(|| None::<stack::Opened>);
         let mut focused = use_state(|| None::<usize>);
-        let mut confirming = use_state(|| false);
         let label_popup = use_hook(|| Rc::new(RefCell::new(None::<(Shown, PopupId)>)));
         let label_name = use_hook(|| Rc::new(RefCell::new(None::<(Item, Option<String>)>)));
         let label_text = use_state(LabelText::default);
@@ -371,21 +390,34 @@ impl App for Dock {
         let current = settings.read().clone();
         let toplevels = self.toplevels.read().clone();
         bounces.read().settle(&toplevels, now);
-        let items = items(&current, &toplevels);
-        let slots: Vec<Slot> = items.iter().map(slot).collect();
+        let mut items = items(&current, &toplevels);
         let frame_size = *screen.read();
         let main_length = match current.orientation {
             Orientation::Bottom => frame_size.0,
             _ => frame_size.1,
         };
-        let icon = fitted_icon(current.tilesize, main_length, &slots);
-        let metrics = Metrics::new(icon);
+        let (mut slots, mut metrics, mut rest_placed) =
+            at_rest(&items, current.tilesize, main_length);
+        let kept = &current.persistent_apps;
+        let landing = (*incoming.read())
+            .and_then(|(main, load)| arrange::landing(&items, &rest_placed, kept, load, main));
+        let settled = Rc::new((items.clone(), rest_placed.clone()));
+        if let Some(Landing::Gap(at)) = landing {
+            items.insert(at, Item::Gap);
+            (slots, metrics, rest_placed) = at_rest(&items, current.tilesize, main_length);
+        }
+        let icon = metrics.icon;
         let largesize = match current.magnification {
             true => current.magnified_size().max(icon),
             false => icon,
         };
         let depth = depth(&metrics, icon, largesize, current.orientation) as f32;
-        let whole_screen = *confirming.read() || stack.read().is_some();
+        let stack_shown = stack.read().is_some();
+        let off = drag
+            .read()
+            .as_ref()
+            .is_some_and(|drag| drag.moving && off_dock(drag, &metrics));
+        let whole_screen = stack_shown || off;
         let depth = match whole_screen {
             true if current.orientation == Orientation::Bottom => frame_size.1.max(depth),
             true => frame_size.0.max(depth),
@@ -395,13 +427,13 @@ impl App for Dock {
             orientation: current.orientation,
             depth,
         };
-        let stack_shown = stack.read().is_some();
         let hovering = (pointer.read().is_some() || *menu_open.read() || stack_shown)
             && drag.read().as_ref().is_none_or(|drag| !drag.moving);
         let shown_target = !current.autohide
             || *armed.read()
             || *menu_open.read()
             || drag.read().is_some()
+            || incoming.read().is_some()
             || focused.read().is_some();
         let hide_time = motion::hide_time(current.autohide_time_modifier);
         match *menu_open.read() {
@@ -489,9 +521,7 @@ impl App for Dock {
             (true, false) => EDGE_GAP + metrics.thickness,
         };
         let input = match (*menu_open.read(), drag.read().is_some()) {
-            _ if stack.read().is_some() || whole_screen => {
-                [0, 0, frame_size.0 as i32, frame_size.1 as i32]
-            }
+            _ if stack_shown => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
             (true, _) => [0; 4],
             (false, true) => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
             (false, false) => whole(frame.place(bar_start, 0.0, bar_length, reach)),
@@ -505,20 +535,6 @@ impl App for Dock {
         use_side_effect_with_deps(&shape, move |(radius, bar, separators, input)| {
             strip.shape(*radius, *bar, separators, *input)
         });
-        let rest_placed = {
-            let mut rest = Vec::with_capacity(slots.len());
-            layout(
-                &slots,
-                &metrics,
-                icon,
-                main_length / 2.0,
-                None,
-                0.0,
-                &mut rest,
-            );
-            rest
-        };
-
         let resolved = resolved();
         let palette = shell_palette(&resolved);
         let separator_fill = match resolved.reduce_transparency {
@@ -526,10 +542,11 @@ impl App for Dock {
             false => palette.separator,
         };
         let dragged = drag.read().clone().filter(|drag| drag.moving);
-        let off = dragged
-            .as_ref()
-            .is_some_and(|drag| off_dock(drag, &metrics));
-        let order = reordered(&items, &rest_placed, dragged.as_ref(), off);
+        let order = arrange::reordered(&items, &rest_placed, kept.len(), dragged.as_ref(), off);
+        let onto = match landing {
+            Some(Landing::Onto(at)) => Some(at),
+            _ => None,
+        };
         set_minimize_targets(
             order.iter().copied().zip(&placed),
             &frame,
@@ -540,6 +557,7 @@ impl App for Dock {
         );
         let hovered = pointer_main
             .and_then(|main| slot_at(&placed, main))
+            .or(onto)
             .or(focused.read().filter(|at| *at < items.len()));
         let mut children: Vec<Element> = Vec::with_capacity(items.len() * 2 + 2);
         let mut slides = slides.borrow_mut();
@@ -562,19 +580,17 @@ impl App for Dock {
                 Item::Minimized(toplevel) => toplevel.key(),
                 Item::Folder(folder) => folder.display().to_string(),
                 Item::Trash => "trash".to_owned(),
+                Item::Gap => continue,
                 Item::Separator => {
                     separators_seen += 1;
                     format!("separator {separators_seen}")
                 }
             };
-            let held = match (&dragged, item) {
-                (Some(drag), Item::App(id)) if &drag.id == id => Some(drag.at.0),
-                _ => None,
-            };
+            let held = dragged.as_ref().filter(|drag| drag.item == **item);
             let center = match held {
-                Some(at) => {
-                    slides.hold(&key, at);
-                    at
+                Some(drag) => {
+                    slides.hold(&key, drag.at.0);
+                    drag.at.0
                 }
                 None => at.center() + slides.offset(&key, rest_placed[index].center(), share),
             };
@@ -606,7 +622,7 @@ impl App for Dock {
                                         hit,
                                         toplevels,
                                         strip.clone(),
-                                        (menu_open, confirming),
+                                        menu_open,
                                     );
                                 }
                             })
@@ -632,12 +648,11 @@ impl App for Dock {
                         _ => false,
                     };
                     let size = at.size * slides.growth(&key, share);
-                    let (main, cross) = match (&dragged, item) {
-                        (Some(drag), Item::App(id)) if &drag.id == id => {
-                            (drag.at.0 - size / 2.0, (drag.at.1 - size / 2.0).max(base))
-                        }
-                        _ => (center - size / 2.0, base + lift),
+                    let cross = match held {
+                        Some(drag) => (drag.at.1 - size / 2.0).max(base),
+                        None => base + lift,
                     };
+                    let main = center - size / 2.0;
                     let [x, y, width, height] = frame.place(main, cross, size, size);
                     children.push(
                         Tile {
@@ -654,7 +669,8 @@ impl App for Dock {
                             dropped,
                             menu_open,
                             stack,
-                            confirming,
+                            takes_drop: onto == Some(index),
+                            running,
                             badge: match item {
                                 Item::App(id) => badges::count_of(&badges.read(), id),
                                 _ => None,
@@ -733,11 +749,7 @@ impl App for Dock {
         }
         stack::show(&stack_popups, wanted_stack, choose_in_stack);
         let stack_open = opened.is_some();
-        let keys_wanted =
-            stack_open || whole_screen || *menu_open.read() || focused.read().is_some();
-        if *confirming.read() {
-            children.push(menu::empty_trash_alert(confirming));
-        }
+        let keys_wanted = stack_open || *menu_open.read() || focused.read().is_some();
         use_side_effect_with_deps(&keys_wanted, {
             let strip = self.strip.clone();
             move |wanted| strip.take_keys(*wanted)
@@ -839,27 +851,33 @@ impl App for Dock {
                 moving.at = at;
                 drag.set(Some(moving));
             })
+            .on_global_file_hover(move |event: Event<FileEventData>| {
+                let main = frame.main_of(event.cursor.x, event.cursor.y);
+                let load = incoming
+                    .peek()
+                    .as_ref()
+                    .map(|(_, load)| *load)
+                    .filter(|load| *load != Load::UNKNOWN)
+                    .unwrap_or_else(|| Load::of(&event.file_paths, &settings.peek()));
+                incoming.set_if_modified(Some((main, load)));
+            })
             .on_file_drop({
-                let landing = landing.clone();
-                let (placed, items) = (placed.clone(), items.clone());
+                let landed = landed.clone();
                 move |event: Event<FileEventData>| {
-                    let main = frame.main_of(event.cursor.x, event.cursor.y);
-                    let mut landing = landing.borrow_mut();
-                    landing.target =
-                        slot_at(&placed, main).map(|index| (index, items[index].clone()));
-                    if let Some((index, _)) = landing.target {
-                        let slot = placed[index];
-                        landing.onto = (main - slot.center()).abs() < slot.length / 4.0;
-                        landing.after = main > slot.center();
-                    }
-                    landing.paths.extend(event.file_paths.iter().cloned());
+                    landed.borrow_mut().extend(event.file_paths.iter().cloned())
                 }
             })
-            .on_global_file_hover_cancelled(move |_| {
-                let landed = std::mem::take(&mut *landing.borrow_mut());
-                if !landed.paths.is_empty() {
-                    menu::drop_files(landed, &settings.peek());
-                    settings.set(Settings::load());
+            .on_global_file_hover_cancelled({
+                let settled = settled.clone();
+                move |_| {
+                    let paths = std::mem::take(&mut *landed.borrow_mut());
+                    let over = *incoming.peek();
+                    incoming.set(None);
+                    if let Some((main, _)) = over.filter(|_| !paths.is_empty()) {
+                        let (items, rest) = &*settled;
+                        menu::drop_files(paths, main, items, rest, &Settings::load());
+                        settings.set(Settings::load());
+                    }
                 }
             })
             .on_global_key_down({
@@ -875,9 +893,6 @@ impl App for Dock {
                         _ => (NamedKey::ArrowUp, NamedKey::ArrowDown),
                     };
                     match (&event.key, at) {
-                        (Key::Named(NamedKey::Escape), _) if *confirming.peek() => {
-                            confirming.set(false)
-                        }
                         (Key::Named(NamedKey::Escape), _) if stack.peek().is_some() => {
                             stack.set(None)
                         }
@@ -897,18 +912,10 @@ impl App for Dock {
                                 Item::Folder(folder) if !folder.is_dir() => {}
                                 Item::Folder(folder) => {
                                     let current = settings.peek();
-                                    let entries = stack::entries(folder, current.stack_sort);
-                                    match stack::shown_as(
-                                        current.stack_view,
-                                        entries.len(),
-                                        orientation,
-                                    ) {
+                                    let opened = stack::opened(folder, &current);
+                                    match opened.view {
                                         StackView::List => menu::open_from_stack(folder, folder),
-                                        view => stack.set(Some(stack::Opened {
-                                            folder: folder.clone(),
-                                            entries,
-                                            view,
-                                        })),
+                                        _ => stack.set(Some(opened)),
                                     }
                                 }
                                 item => menu::open_item(
@@ -931,15 +938,21 @@ impl App for Dock {
                 drag.set(None);
                 dropped.set(ended.moving);
                 if ended.moving {
-                    let kept = settings.peek().persistent_apps.clone();
+                    let current = Settings::load();
+                    let (items, rest) = &*settled;
                     let off = off_dock(&ended, &metrics);
-                    if let Some(kept) = kept_after_drop(&ended, &kept, &items, &rest_placed, off) {
-                        if off {
-                            poof.set(Some((ended.at, Instant::now())));
-                        }
-                        if let Err(error) = Settings::store("persistent-apps", kept) {
-                            eprintln!("the Dock's order is not saved: {error}");
-                        }
+                    let (apps, folders) = (&current.persistent_apps, &current.persistent_others);
+                    let stored = arrange::apps_after_drop(&ended, apps, items, rest, off)
+                        .map(|apps| Settings::store("persistent-apps", apps))
+                        .or_else(|| {
+                            arrange::folders_after_drop(&ended, folders, items, rest, off)
+                                .map(Settings::store_folders)
+                        });
+                    if off && stored.is_some() {
+                        poof.set(Some((ended.at, Instant::now())));
+                    }
+                    if let Some(Err(error)) = stored {
+                        eprintln!("the Dock's order is not saved: {error}");
                     }
                     settings.set(Settings::load());
                     pointer.set(None);
@@ -972,59 +985,6 @@ fn off_dock(drag: &Drag, metrics: &Metrics) -> bool {
     drag.at.1 > EDGE_GAP + 2.0 * metrics.thickness
 }
 
-fn reordered<'a>(
-    items: &'a [Item],
-    rest: &[Placed],
-    drag: Option<&Drag>,
-    off: bool,
-) -> Vec<&'a Item> {
-    let mut order: Vec<&Item> = items.iter().collect();
-    let Some(drag) = drag.filter(|_| !off) else {
-        return order;
-    };
-    let kept = items
-        .iter()
-        .take_while(|item| matches!(item, Item::App(_)))
-        .count();
-    let Some(from) = order
-        .iter()
-        .position(|item| matches!(item, Item::App(id) if *id == drag.id))
-    else {
-        return order;
-    };
-    let to = slot_at(rest, drag.at.0).unwrap_or(from);
-    let to = match from < kept {
-        true => to.min(kept - 1),
-        false if to <= kept => to,
-        false => return order,
-    };
-    let moved = order.remove(from);
-    order.insert(to, moved);
-    order
-}
-
-fn kept_after_drop(
-    drag: &Drag,
-    kept: &[String],
-    items: &[Item],
-    rest: &[Placed],
-    off: bool,
-) -> Option<Vec<String>> {
-    if off && (drag.id == FUSHI || !kept.contains(&drag.id)) {
-        return None;
-    }
-    let pinned: Vec<String> = reordered(items, rest, Some(drag), off)
-        .into_iter()
-        .map_while(|item| match item {
-            Item::App(id) => Some(id),
-            _ => None,
-        })
-        .filter(|id| !(off && **id == drag.id))
-        .cloned()
-        .collect();
-    (pinned != kept).then_some(pinned)
-}
-
 fn set_minimize_targets<'a>(
     slots: impl Iterator<Item = (&'a Item, &'a Placed)>,
     frame: &Frame,
@@ -1054,7 +1014,7 @@ fn label_of(item: &Item) -> Option<String> {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned()),
         Item::Trash => Some(tr!("trash").to_owned()),
-        Item::Separator => None,
+        Item::Separator | Item::Gap => None,
     }
 }
 
@@ -1198,6 +1158,8 @@ struct Picture {
     size: f32,
     settings: State<Settings>,
     stack: State<Option<stack::Opened>>,
+    takes_drop: bool,
+    running: bool,
     badge: Option<i64>,
 }
 
@@ -1220,7 +1182,10 @@ impl Component for Picture {
         });
         let full = use_state(|| trash_directory().as_deref().is_some_and(has_items));
         let pile = use_state(Vec::<Bytes>::new);
-        let sort = self.settings.read().stack_sort;
+        let (sort, display, _) = match &item {
+            Item::Folder(folder) => folder_options(&self.settings.read(), folder),
+            _ => Default::default(),
+        };
         use_side_effect_with_deps(&(item.clone(), sort), {
             let size = self.size;
             move |(item, sort)| {
@@ -1234,10 +1199,15 @@ impl Component for Picture {
             if let Item::Folder(folder) = &self.item {
                 let (folder, settings, size) = (folder.clone(), self.settings, self.size);
                 let watched = folder.clone();
+                let held = moved::hold(&folder);
                 spawn(async move {
                     if let Err(error) = follow_folder(&watched, move || {
+                        if let Some(held) = held.as_ref().filter(|_| !folder.is_dir()) {
+                            moved::follow(&folder, held);
+                        }
                         let mut pile = pile;
-                        pile.set(stack::pile_icons(&folder, settings.peek().stack_sort, size));
+                        let (sort, ..) = folder_options(&settings.peek(), &folder);
+                        pile.set(stack::pile_icons(&folder, sort, size));
                     })
                     .await
                     {
@@ -1267,12 +1237,7 @@ impl Component for Picture {
                     .width(Size::px(self.size))
                     .height(Size::px(self.size))
                     .corner_radius(continuous_corner(self.size * 0.225))
-                    .background(color(ctdesign::Rgba::rgba8(
-                        0,
-                        0,
-                        0,
-                        OPEN_STACK_PLATE_ALPHA,
-                    )))
+                    .background(color(DARK_PLATE))
                     .center()
                     .child(
                         Image::system(Symbol::ChevronDown)
@@ -1285,10 +1250,7 @@ impl Component for Picture {
                 .size(self.size / 2.0)
                 .color(shell_palette(&resolved()).text)
                 .into(),
-            (Item::Folder(_), _)
-                if self.settings.read().stack_display_as == StackDisplay::Stack
-                    && !pile.read().is_empty() =>
-            {
+            (Item::Folder(_), _) if display == StackDisplay::Stack && !pile.read().is_empty() => {
                 stack::pile(&pile.read(), self.size)
             }
             (Item::Folder(_), Some(icon)) => icon.clone().size(self.size).into(),
@@ -1309,15 +1271,38 @@ impl Component for Picture {
                 .into(),
             (_, Some(icon)) => icon.clone().size(self.size).app_icon().into(),
             (Item::Folder(_), None) => Image::system(Symbol::Folder).size(self.size / 2.0).into(),
+            (Item::App(_), None)
+                if self.running
+                    && let Some(icon) = generic_icon() =>
+            {
+                Image::contents_of_file(icon)
+                    .size(self.size)
+                    .app_icon()
+                    .into()
+            }
             (_, None) => Image::system(Symbol::QuestionMark)
                 .size(self.size / 2.0)
                 .into(),
+        };
+        let plate = self.takes_drop.then(|| {
+            rect()
+                .position(Position::new_absolute().left(0.0).top(0.0))
+                .width(Size::px(self.size))
+                .height(Size::px(self.size))
+                .corner_radius(continuous_corner(self.size * 0.225))
+                .background(color(DARK_PLATE))
+        });
+        let (behind, above) = match item {
+            Item::App(_) => (None, plate),
+            _ => (plate, None),
         };
         rect()
             .width(Size::px(self.size))
             .height(Size::px(self.size))
             .center()
+            .maybe_child(behind)
             .child(picture)
+            .maybe_child(above)
             .children(self.badge.map(|count| badges::badge(count, self.size)))
     }
 }
@@ -1337,7 +1322,8 @@ struct Tile {
     dropped: State<bool>,
     menu_open: State<bool>,
     stack: State<Option<stack::Opened>>,
-    confirming: State<bool>,
+    takes_drop: bool,
+    running: bool,
     badge: Option<i64>,
 }
 
@@ -1368,7 +1354,6 @@ impl Component for Tile {
         let strip = self.strip.clone();
         let stacked = self.strip.clone();
         let mut stack = self.stack;
-        let confirming = self.confirming;
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(name)
@@ -1385,22 +1370,20 @@ impl Component for Tile {
                     return;
                 };
                 match (mouse.button, &item) {
-                    (Some(MouseButton::Right), _) => menu::pop_up(
-                        &item,
-                        area,
-                        toplevels,
-                        strip.clone(),
-                        (menu_open, confirming),
-                    ),
-                    (Some(MouseButton::Left), Item::App(id)) => {
+                    (Some(MouseButton::Right), _) => {
+                        menu::pop_up(&item, area, toplevels, strip.clone(), menu_open)
+                    }
+                    (Some(MouseButton::Left), _) => {
                         dropped.set(false);
-                        let location = mouse.global_location;
-                        drag.set(Some(Drag {
-                            id: id.clone(),
-                            from: (location.x, location.y),
-                            at: (0.0, 0.0),
-                            moving: false,
-                        }));
+                        if matches!(item, Item::App(_) | Item::Folder(_)) {
+                            let location = mouse.global_location;
+                            drag.set(Some(Drag {
+                                item: item.clone(),
+                                from: (location.x, location.y),
+                                at: (0.0, 0.0),
+                                moving: false,
+                            }));
+                        }
                     }
                     _ => {}
                 }
@@ -1417,22 +1400,12 @@ impl Component for Tile {
                     stack.set(None)
                 }
                 Item::Folder(folder) => {
-                    let current = settings.peek();
-                    let entries = stack::entries(folder, current.stack_sort);
-                    match stack::shown_as(current.stack_view, entries.len(), current.orientation) {
-                        StackView::List => menu::open_stack(
-                            folder,
-                            &entries,
-                            current.stack_sort,
-                            area,
-                            stacked.clone(),
-                            menu_open,
-                        ),
-                        view => stack.set(Some(stack::Opened {
-                            folder: folder.clone(),
-                            entries,
-                            view,
-                        })),
+                    let opened = stack::opened(folder, &settings.peek());
+                    match opened.view {
+                        StackView::List => {
+                            menu::open_stack(&opened, area, stacked.clone(), menu_open)
+                        }
+                        _ => stack.set(Some(opened)),
                     }
                 }
                 pressed => {
@@ -1450,6 +1423,8 @@ impl Component for Tile {
                         size: self.drawn,
                         settings: self.settings,
                         stack: self.stack,
+                        takes_drop: self.takes_drop,
+                        running: self.running,
                         badge: self.badge,
                     }),
             )
@@ -1461,20 +1436,17 @@ impl Component for Tile {
             Item::Minimized(toplevel) => DiffKey::from(&toplevel.key()),
             Item::Folder(folder) => DiffKey::from(&folder.display().to_string()),
             Item::Trash => DiffKey::from(&"trash".to_owned()),
-            Item::Separator => DiffKey::from(&"separator".to_owned()),
+            Item::Separator | Item::Gap => DiffKey::from(&"separator".to_owned()),
         }
     }
 }
 
 fn icon_of(item: &Item) -> Option<PathBuf> {
     match item {
-        Item::App(id) => DesktopApp::find(id).and_then(|app| {
-            app.icon_document()
-                .or_else(|| app.icon())
-                .or_else(|| themed_icon("application-x-executable"))
-        }),
+        Item::App(id) => DesktopApp::find(id).and_then(|app| app.picture()),
         Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id)
-            .and_then(|app| app.icon_document().or_else(|| app.icon())),
+            .and_then(|app| app.picture())
+            .or_else(generic_icon),
         Item::Folder(folder) => folder_icon(folder),
         _ => None,
     }
@@ -1549,72 +1521,6 @@ async fn follow_trash(trash: PathBuf, full: State<bool>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn dragged(id: &str, main: f32, cross: f32) -> Drag {
-        Drag {
-            id: id.to_owned(),
-            from: (0.0, 0.0),
-            at: (main, cross),
-            moving: true,
-        }
-    }
-
-    fn dock_of(kept: &[String], running: &[&str]) -> (Vec<Item>, Vec<Placed>) {
-        let mut items: Vec<Item> = kept.iter().cloned().map(Item::App).collect();
-        items.push(Item::Separator);
-        items.extend(running.iter().map(|id| Item::App((*id).to_owned())));
-        items.extend([Item::Separator, Item::Trash]);
-        let slots: Vec<Slot> = items.iter().map(slot).collect();
-        let mut rest = Vec::new();
-        layout(
-            &slots,
-            &Metrics::new(48.0),
-            48.0,
-            500.0,
-            None,
-            0.0,
-            &mut rest,
-        );
-        (items, rest)
-    }
-
-    #[test]
-    fn an_icon_dropped_on_another_slot_is_kept_there_a_running_one_dropped_among_them_is_pinned_and_one_dragged_off_leaves()
-     {
-        let kept = [FUSHI, "mail", "notes"].map(str::to_owned);
-        let (items, rest) = dock_of(&kept, &["foot"]);
-        let first = rest[0].center();
-        assert_eq!(
-            kept_after_drop(&dragged("notes", first, 30.0), &kept, &items, &rest, false),
-            Some(["notes", FUSHI, "mail"].map(str::to_owned).into())
-        );
-        assert_eq!(
-            kept_after_drop(&dragged("mail", first, 400.0), &kept, &items, &rest, true),
-            Some([FUSHI, "notes"].map(str::to_owned).into())
-        );
-        assert_eq!(
-            kept_after_drop(&dragged(FUSHI, first, 400.0), &kept, &items, &rest, true),
-            None
-        );
-        assert_eq!(
-            kept_after_drop(&dragged("other", first, 30.0), &kept, &items, &rest, false),
-            None
-        );
-        assert_eq!(
-            kept_after_drop(
-                &dragged("foot", rest[1].center(), 30.0),
-                &kept,
-                &items,
-                &rest,
-                false
-            ),
-            Some([FUSHI, "foot", "mail", "notes"].map(str::to_owned).into())
-        );
-        assert_eq!(
-            kept_after_drop(&dragged("foot", first, 400.0), &kept, &items, &rest, true),
-            None
-        );
-    }
 
     #[test]
     fn kept_apps_keep_their_place_and_each_other_running_or_recent_app_follows_once() {

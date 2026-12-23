@@ -224,7 +224,7 @@ pub fn file_icon(path: &Path, folder: bool) -> Option<PathBuf> {
 
 pub fn icon_path(target: &Target) -> Option<PathBuf> {
     match target {
-        Target::App(app) => app.icon_document().or_else(|| app.icon()),
+        Target::App(app) => app.picture(),
         Target::File { path, folder } => file_icon(path, *folder),
         Target::Answer(_) => themed_icon("accessories-calculator"),
         Target::Fushi(_) => DesktopApp::find(FUSHI).and_then(|app| app.icon()),

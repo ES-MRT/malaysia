@@ -70,6 +70,12 @@ impl App {
             .find(|path| path.join("icon.json").is_file())
     }
 
+    pub fn picture(&self) -> Option<PathBuf> {
+        self.icon_document()
+            .or_else(|| self.icon())
+            .or_else(generic_icon)
+    }
+
     pub fn open(&self, files: &[PathBuf]) {
         self.open_then(files, || {});
     }
@@ -292,6 +298,10 @@ pub fn themed_icon(name: &str) -> Option<PathBuf> {
         .entry((icon_theme::user_theme(), name.to_owned()))
         .or_insert_with_key(|(theme, name)| icons.find(&[name], ICON_PIXELS, 1, theme.as_deref()))
         .clone()
+}
+
+pub fn generic_icon() -> Option<PathBuf> {
+    themed_icon("org.malaysia.GenericApp")
 }
 
 async fn own_scope(id: &str, pid: u32) -> zbus::Result<()> {

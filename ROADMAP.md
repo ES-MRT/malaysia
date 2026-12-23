@@ -810,20 +810,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is not started again if it fails before it owns its name. Icons sent by name
   are ignored, nothing limits what an app sends, and the menu worker has no
   test.
-- Dock: stacks without per-stack options (Display as and View content as are
-  for every stack) or a fan on a side edge, a kept folder is found by its path
-  so a renamed or moved one shows "?" instead of following it, no highlight
-  under a file drag, no second display. The Empty Trash alert dims the screen
-  behind it, which Finder's does not. Its menus lack Open at Login (the
-  session runs no autostart entries), Options ▸ Assign To (no desktop keeps an
-  app) and Dock Settings… (Settings has no Dock pane); the Spanish titles of
-  the separator's menu and Hide Others are not checked against a Mac, and a
-  recent file belongs to an app when its bookmark's `exec` runs the same
-  program. It hides in full screen. An app whose `app_id` is not its desktop
-  entry name gets a question mark. Its measures scale the 59-point Mac
-  measures; the magnification reach (3.75 icons) is a shell constant until
-  `ctdesign` has it. New Fushi Window does nothing when Fushi has windows and
-  none is focused (BarrierKit turns it into Activate).
+- Dock: no fan on a side edge. A kept folder is not followed when a folder
+  above it is renamed, when it moves while the Dock is not running, or on
+  another disk (following it there would keep the disk from being ejected); it
+  shows "?". The gap and the dark plate over the icon that takes a drop are not
+  compared with a Mac. BarrierKit tells what is dragged only at the drop, so a
+  document opens the gap too. An app cannot be dragged out of Haibara's Apps.
+  Options ▸ Open at Login needs the session to run autostart entries
+  (`xdg-desktop-autostart.target`), which would also start those of the system.
+  Options ▸ Assign To needs the compositor to keep a desktop per app: a stable
+  id for each desktop, the desktop chosen when a window opens and, for All
+  Desktops, windows that belong to no single one. A recent file belongs to an
+  app when its bookmark's `exec` runs the same program. It hides in full
+  screen. An app whose `app_id` is not its desktop entry name gets the generic
+  icon. Its measures scale the 59-point Mac measures; the magnification reach
+  (3.75 icons) is a shell constant until `ctdesign` has it. New Fushi Window
+  does nothing when Fushi has windows and none is focused (BarrierKit turns it
+  into Activate).
 
 ### Settings
 
@@ -1256,8 +1259,7 @@ scale, on a rotated output, or in the NixOS machine check.
   sizes are not measured on macOS (no capture); a hovered name in the last
   visible row of a scrolling grid is clipped by the scroll view.
   The pile's three tilted icons and the bare folder tile are not measured on
-  macOS; Fushi's sidebar rows are not drag sources and Fushi has no Add to
-  Dock, so a sidebar folder reaches the Dock only from its window.
+  macOS.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

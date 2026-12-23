@@ -297,19 +297,26 @@ it has no window).
   its last 10 files from `recently-used.xbel`, Options ▸ Keep in Dock or
   Remove from Dock and Show in Fushi, then Show All Windows, Hide and Quit
   (Hide Others and Force Quit under Alt), or Open when it is not running.
-  The separator's menu turns hiding and magnification on or off and sets the
-  position and the minimize effect. The Trash's menu empties it after a
-  confirmation.
-- **Dragging.** Dragging an icon reorders the kept apps; an open app dropped
-  among them is kept, and a kept app dragged off is removed. Files dropped on
-  an app open with it, on the Trash go to the Trash. A dropped desktop entry
-  is kept where it lands.
+  Apps has only Remove from Dock and Show Apps. The separator's menu turns
+  hiding and magnification on or off, sets the position and the minimize
+  effect, and opens Desktop & Dock in Settings. Empty Trash is done by Fushi,
+  which asks first.
+- **Icons.** An open app without an icon shows a generic one, here and in
+  Apps. The "?" is for a kept app or folder that is gone.
+- **Dragging.** Dragging an icon reorders the kept apps, or the kept folders
+  among themselves; an open app dropped among the kept ones is kept, and an
+  app or folder dragged off is removed. While files are dragged over the Dock,
+  the icons part where a drop would keep an app or a folder, and an app, a
+  folder or the Trash that would take them darkens and shows its name. Files
+  dropped on an app open with it, and on the Trash go to the Trash.
 - **Folders.** A kept folder (`persistent-others`, a folder dropped on the
   Dock's right side, or one sent to `org.malaysia.Dock.AddFolder`) shows its
   newest items piled, or its own icon with Display as ▸ Folder, and a "?"
-  when the folder is gone. It opens as a fan, a grid or a list, with Sort by,
-  Display as and View content as in its menu. Files dropped on it move into
-  it (copied across volumes, never replacing a file of the same name).
+  when the folder is gone. It opens as a fan, a grid or a list. Its menu lists
+  Sort by, Display as and View content as in sections, and each folder has its
+  own. A folder renamed or moved within the home folder's disk while the Dock
+  runs is followed. Files dropped on it move into it (copied across volumes,
+  never replacing a file of the same name).
 - **Several displays.** The Dock shows on one display at a time. Holding the
   pointer against the Dock's edge (the bottom, or the side it sits on) of
   another display moves it there, as macOS moves it; an edge that leads into
@@ -997,7 +1004,7 @@ default. Every key is read live unless the table says otherwise.
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
 | | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
 | `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "org.malaysia.Expansion", "foot"]` |
-| | `persistent-others` | folders shown as stacks before the Trash, `~/` for home | `["~/Downloads"]` |
+| | `persistent-others` | folders shown before the Trash, in order: `path` (`~/` for home), `sort` (`added`, `name`, `modified`, `created`, `kind`), `display-as` (`stack`, `folder`), `view` (`automatic`, `fan`, `grid`, `list`) | `~/Downloads`, `added`, `stack`, `automatic` |
 | | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
 | | `switch-on-activate` | `true`, `false`: activating an app shows the Desktop that holds its window | `true` |
 | | `mru-spaces` | `true`, `false`: that Desktop first moves beside the current one | `true` |
@@ -1009,9 +1016,6 @@ default. Every key is read live unless the table says otherwise.
 | | `minimize-to-application` | `true`, `false` | `false` |
 | | `autohide`, `autohide-delay`, `autohide-time-modifier` | `true`, `false`; seconds; seconds of the slide, 0.5 is 280 ms | `false`, `0.2`, `0.5` |
 | | `launchanim`, `show-process-indicators`, `show-recents` | `true`, `false` | `true` |
-| | `stack-view` | `automatic`, `fan`, `grid`, `list` | `automatic` |
-| | `stack-sort` | `added`, `name`, `modified`, `created`, `kind` | `added` |
-| | `stack-display-as` | `stack`, `folder` | `stack` |
 | `menubar` | `wifi`; `battery`, `haibara` | `true`, `false` | `false`; `true` |
 | | `bluetooth`, `vpn`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
 | | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |

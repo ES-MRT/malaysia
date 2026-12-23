@@ -173,7 +173,7 @@ struct Cell {
 impl Component for Cell {
     fn render(&self) -> impl IntoElement {
         let palette = Palette::current();
-        let icon = use_hook(|| self.app.icon_document().or_else(|| self.app.icon()));
+        let icon = use_hook(|| self.app.picture());
         let (on_open, opened) = (self.on_open.clone(), self.app.clone());
         rect()
             .a11y_role(AccessibilityRole::Button)

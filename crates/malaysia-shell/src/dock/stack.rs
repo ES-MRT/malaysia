@@ -55,7 +55,19 @@ const GRID_BACK: f32 = 14.0;
 pub struct Opened {
     pub folder: PathBuf,
     pub entries: Vec<PathBuf>,
+    pub sort: StackSort,
     pub view: StackView,
+}
+
+pub fn opened(folder: &Path, settings: &Settings) -> Opened {
+    let (sort, _, view) = super::folder_options(settings, folder);
+    let entries = entries(folder, sort);
+    Opened {
+        folder: folder.to_owned(),
+        view: shown_as(view, entries.len(), settings.orientation),
+        entries,
+        sort,
+    }
 }
 
 pub fn entries(folder: &Path, sort: StackSort) -> Vec<PathBuf> {
@@ -98,7 +110,7 @@ pub fn entries(folder: &Path, sort: StackSort) -> Vec<PathBuf> {
         .collect()
 }
 
-pub fn shown_as(view: StackView, count: usize, orientation: Orientation) -> StackView {
+fn shown_as(view: StackView, count: usize, orientation: Orientation) -> StackView {
     match (view, orientation) {
         (_, Orientation::Left | Orientation::Right) => StackView::List,
         (StackView::Automatic, _) if count <= FAN_ITEMS => StackView::Fan,
@@ -576,7 +588,7 @@ fn grid_view(
     let cells = opened.entries.iter().enumerate().map(|(index, path)| {
         let (choose, chosen) = (choose.clone(), path.clone());
         let (mut hovered, mut inside) = (hovered, inside);
-        let view = opened.view;
+        let (sort, view) = (opened.sort, opened.view);
         let over = *hovered.read() == Some(index);
         let limit = (!over).then_some(GRID_LABEL_LINES);
         let lines = label_lines(&name_of(path), GRID_CELL - 8.0, limit, text_width);
@@ -596,8 +608,9 @@ fn grid_view(
                     true => {
                         hovered.set(None);
                         inside.write().push(Opened {
-                            entries: entries(&chosen, Settings::load().stack_sort),
+                            entries: entries(&chosen, sort),
                             folder: chosen.clone(),
+                            sort,
                             view,
                         });
                     }

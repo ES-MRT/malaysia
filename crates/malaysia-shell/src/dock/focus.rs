@@ -20,7 +20,7 @@ impl Dock {
     fn add_folder(&self, path: String) {
         let path = PathBuf::from(path);
         if path.is_absolute() {
-            super::menu::keep_folders(&[path], None, false, &Settings::load());
+            super::menu::keep_folders(&[path], usize::MAX, &Settings::load());
         }
     }
 }

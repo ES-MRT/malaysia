@@ -7,10 +7,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 #[serde(default, rename_all = "kebab-case")]
 pub struct Dock {
     pub persistent_apps: Vec<String>,
-    pub persistent_others: Vec<String>,
-    pub stack_view: StackView,
-    pub stack_display_as: StackDisplay,
-    pub stack_sort: StackSort,
+    #[serde(deserialize_with = "kept_folders")]
+    pub persistent_others: Vec<KeptFolder>,
     #[serde(rename = "mineffect")]
     pub minimize_effect: MinimizeEffect,
     #[serde(deserialize_with = "icon_size")]
@@ -45,22 +43,7 @@ impl Dock {
         Setting::new(
             "persistent-others",
             ValueKind::List,
-            "Folders and files kept in the Dock after its separator, as paths (~ allowed).",
-        ),
-        Setting::new(
-            "stack-view",
-            ValueKind::Choice(&["automatic", "fan", "grid", "list"]),
-            "How a folder in the Dock opens.",
-        ),
-        Setting::new(
-            "stack-display-as",
-            ValueKind::Choice(&["stack", "folder"]),
-            "A folder in the Dock shows as a stack of its files or as the folder's icon.",
-        ),
-        Setting::new(
-            "stack-sort",
-            ValueKind::Choice(&["added", "name", "modified", "created", "kind"]),
-            "Order of the files in a Dock folder.",
+            "Folders kept in the Dock after its separator, in order, each {path (~ allowed), sort: added, name, modified, created or kind, display-as: stack or folder, view: automatic, fan, grid or list}.",
         ),
         Setting::new(
             "mineffect",
@@ -157,6 +140,30 @@ impl Dock {
     ];
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct KeptFolder {
+    pub path: String,
+    pub sort: StackSort,
+    pub display_as: StackDisplay,
+    pub view: StackView,
+}
+
+fn kept_folders<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<KeptFolder>, D::Error> {
+    let entries = Vec::<toml::Value>::deserialize(deserializer)?;
+    Ok(entries
+        .into_iter()
+        .map(|entry| match entry {
+            toml::Value::Table(options) => crate::tolerant(options),
+            entry => KeptFolder {
+                path: entry.as_str().unwrap_or_default().to_owned(),
+                ..KeptFolder::default()
+            },
+        })
+        .filter(|folder| !folder.path.is_empty())
+        .collect())
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum MinimizeEffect {
@@ -225,6 +232,32 @@ fn rename_expansion(table: &mut toml::Table) {
     }
 }
 
+const DOWNLOADS: &str = "~/Downloads";
+const SHARED_STACK_KEYS: [(&str, &str); 3] = [
+    ("stack-sort", "sort"),
+    ("stack-display-as", "display-as"),
+    ("stack-view", "view"),
+];
+
+fn give_each_folder_its_options(table: &mut toml::Table) {
+    let options: toml::Table = SHARED_STACK_KEYS
+        .into_iter()
+        .filter_map(|(shared, own)| Some((own.to_owned(), table.remove(shared)?)))
+        .collect();
+    if !options.is_empty() {
+        table
+            .entry("persistent-others")
+            .or_insert_with(|| toml::Value::Array(vec![DOWNLOADS.into()]));
+    }
+    if let Some(toml::Value::Array(folders)) = table.get_mut("persistent-others") {
+        for folder in folders.iter_mut().filter(|folder| folder.is_str()) {
+            let mut kept = options.clone();
+            kept.insert("path".to_owned(), folder.clone());
+            *folder = toml::Value::Table(kept);
+        }
+    }
+}
+
 impl Default for Dock {
     fn default() -> Dock {
         Dock {
@@ -236,10 +269,10 @@ impl Default for Dock {
             ]
             .map(str::to_owned)
             .into(),
-            persistent_others: vec!["~/Downloads".to_owned()],
-            stack_view: StackView::Automatic,
-            stack_display_as: StackDisplay::Stack,
-            stack_sort: StackSort::Added,
+            persistent_others: vec![KeptFolder {
+                path: DOWNLOADS.to_owned(),
+                ..KeptFolder::default()
+            }],
             minimize_effect: MinimizeEffect::Genie,
             tilesize: 64.0,
             magnification: false,
@@ -286,7 +319,15 @@ impl Dock {
     }
 
     pub fn migrate() -> io::Result<()> {
-        crate::edit("dock", rename_expansion)
+        crate::edit("dock", |table| {
+            rename_expansion(table);
+            give_each_folder_its_options(table);
+        })
+    }
+
+    pub fn store_folders(folders: Vec<KeptFolder>) -> io::Result<()> {
+        let folders = toml::Value::try_from(folders).map_err(io::Error::other)?;
+        Dock::store("persistent-others", folders)
     }
 }
 
@@ -337,6 +378,51 @@ mod tests {
         assert_eq!(table, expected);
         rename_expansion(&mut table);
         assert_eq!(table, expected);
+    }
+
+    #[test]
+    fn the_options_shared_by_every_folder_become_each_folders_own_once() {
+        let migrated = |text: &str| {
+            let mut table: toml::Table = text.parse().unwrap();
+            give_each_folder_its_options(&mut table);
+            let once = table.clone();
+            give_each_folder_its_options(&mut table);
+            assert_eq!(table, once);
+            assert!(!table.contains_key("stack-sort"));
+            crate::tolerant::<Dock>(table).persistent_others
+        };
+        let by_name = |path: &str| KeptFolder {
+            path: path.to_owned(),
+            sort: StackSort::Name,
+            ..KeptFolder::default()
+        };
+        assert_eq!(
+            migrated("stack-sort = \"name\"\npersistent-others = [\"~/a\", \"/b\"]"),
+            [by_name("~/a"), by_name("/b")]
+        );
+        assert_eq!(migrated("stack-sort = \"name\""), [by_name(DOWNLOADS)]);
+        assert_eq!(
+            migrated("autohide = true"),
+            Dock::default().persistent_others
+        );
+        assert_eq!(migrated("persistent-others = []"), []);
+    }
+
+    #[test]
+    fn a_folder_with_a_bad_option_keeps_its_path_its_other_options_and_the_other_folders() {
+        let dock: Dock = "persistent-others = [\"~/a\", { path = \"/b\", sort = \"size\", view = \"list\" }, { sort = \"name\" }, 3]"
+            .parse()
+            .map(crate::tolerant)
+            .unwrap();
+        let [a, b] = ["~/a", "/b"].map(|path| KeptFolder {
+            path: path.to_owned(),
+            ..KeptFolder::default()
+        });
+        let b = KeptFolder {
+            view: StackView::List,
+            ..b
+        };
+        assert_eq!(dock.persistent_others, [a, b]);
     }
 
     #[test]
