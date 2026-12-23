@@ -1,16 +1,21 @@
 use bk::gesture::Point;
 use bk::menu::{CheckState, MenuItem, pop_up};
 use freya_core::prelude::spawn;
-use malaysia_config::{Album, City, Widget, WidgetKind};
+use malaysia_config::{City, Source, Widget, WidgetKind};
 use torin::prelude::{Area, Point2D, Size2D};
 
 use super::clock::city_name;
+use super::listing::open_folder;
 use super::photos::albums;
-use super::weather::SERVICE;
-use super::{fits_notification_center, size_title};
+use super::{feed, files, fits_notification_center, size_title, stocks, title};
 use crate::localize::tr;
 
-const ALBUM: &str = "album/";
+const SOURCE: &str = "source/";
+const FOLDER: &str = "folder";
+const OPEN_METEO: (&str, &str) = ("https://open-meteo.com/", "Open-Meteo.com");
+const FRED: (&str, &str) = ("https://fred.stlouisfed.org/", "FRED");
+const FRANKFURTER: (&str, &str) = ("https://frankfurter.dev/", "Frankfurter");
+const APPLE: (&str, &str) = ("https://rss.marketingtools.apple.com/", "Apple");
 
 pub(crate) enum Choice {
     Edit,
@@ -33,17 +38,63 @@ fn regions(slot: usize, shown: City) -> Vec<MenuItem> {
         .collect()
 }
 
-fn album_items(shown: Album) -> impl Iterator<Item = MenuItem> {
-    std::iter::once(Album::default())
-        .chain(albums())
-        .map(move |album| {
-            let name = match album.is_every_photo() {
-                true => tr!("widget-album-every-photo").to_owned(),
-                false => album.folder().to_owned(),
-            };
-            MenuItem::action(format!("{ALBUM}{}", album.folder()), name)
-                .with_check(CheckState::Checkbox(album == shown))
-        })
+fn sources(widget: Widget) -> Vec<(Source, String, bool)> {
+    let shown = widget.source;
+    let named = |name: &str, usual: bool| {
+        let source = Source::from(name.to_owned());
+        (source, name.to_owned(), source == shown || usual)
+    };
+    let usual = match widget.kind {
+        WidgetKind::Album => tr!("widget-album-every-photo"),
+        WidgetKind::Reminders => tr!("widget-reminders-all"),
+        WidgetKind::Note => tr!("widget-note-latest"),
+        WidgetKind::Shortcuts => tr!("widget-shortcuts-all"),
+        WidgetKind::Contact => "",
+        WidgetKind::News => {
+            let site = feed::site_named(shown.name()).name;
+            let sites = feed::SITES.iter();
+            return sites
+                .map(|other| named(other.name, other.name == site))
+                .collect();
+        }
+        WidgetKind::Symbol => {
+            let symbol = stocks::symbol_named(shown).name;
+            let symbols = stocks::SYMBOLS.iter();
+            return symbols
+                .map(|other| named(other.name, other.name == symbol))
+                .collect();
+        }
+        WidgetKind::Watchlist => {
+            let watched = stocks::watched(shown);
+            let watched = |name| watched.iter().any(|symbol| symbol.name == name);
+            let symbols = stocks::SYMBOLS.iter();
+            return symbols
+                .map(|other| named(other.name, watched(other.name)))
+                .collect();
+        }
+        _ => return Vec::new(),
+    };
+    let names: Vec<String> = match widget.kind {
+        WidgetKind::Album => albums(),
+        kind => files::files(kind)
+            .iter()
+            .map(|path| files::stem(path))
+            .collect(),
+    };
+    (!usual.is_empty())
+        .then(|| (Source::default(), usual.to_owned(), shown.is_usual()))
+        .into_iter()
+        .chain(names.iter().map(|name| named(name, false)))
+        .collect()
+}
+
+fn credits(kind: WidgetKind) -> &'static [(&'static str, &'static str)] {
+    match kind {
+        weather if weather.is_weather() => &[OPEN_METEO],
+        WidgetKind::Symbol | WidgetKind::Watchlist => &[FRED, FRANKFURTER],
+        WidgetKind::Podcasts | WidgetKind::TopAlbums | WidgetKind::Movies => &[APPLE],
+        _ => &[],
+    }
 }
 
 fn items(widget: Widget, in_column: bool, editing: bool) -> Vec<MenuItem> {
@@ -68,14 +119,27 @@ fn items(widget: Widget, in_column: bool, editing: bool) -> Vec<MenuItem> {
                 .map(|(slot, &city)| MenuItem::submenu(city_name(city), regions(slot, city))),
         );
     }
-    if widget.kind == WidgetKind::Album {
+    let sources = sources(widget);
+    if !sources.is_empty() {
         items.push(MenuItem::Separator);
-        items.push(MenuItem::header(tr!("widget-album")));
-        items.extend(album_items(widget.album));
+        let choices = sources.into_iter().map(|(source, name, shown)| {
+            MenuItem::action(format!("{SOURCE}{}", source.name()), name)
+                .with_check(CheckState::Checkbox(shown))
+        });
+        items.push(MenuItem::submenu(title(widget.kind), choices.collect()));
     }
-    if widget.kind.is_weather() {
+    if files::folder(widget.kind).is_some() {
         items.push(MenuItem::Separator);
-        items.push(MenuItem::action(SERVICE, tr!("weather-source")));
+        items.push(MenuItem::action(FOLDER, tr!("widgets-open-folder")));
+    }
+    let credits = credits(widget.kind);
+    if !credits.is_empty() {
+        items.push(MenuItem::Separator);
+        items.extend(
+            credits
+                .iter()
+                .map(|&(url, name)| MenuItem::action(url, tr!("widgets-credit", name = name))),
+        );
     }
     items.push(MenuItem::Separator);
     items.push(MenuItem::action("remove", tr!("widgets-remove")));
@@ -93,8 +157,11 @@ fn choice(widget: Widget, id: &str) -> Option<Choice> {
         _ => {}
     }
     let mut changed = widget;
-    if let Some(folder) = id.strip_prefix(ALBUM) {
-        changed.album = folder.to_owned().into();
+    if let Some(name) = id.strip_prefix(SOURCE) {
+        changed.source = match widget.kind {
+            WidgetKind::Watchlist => stocks::with_toggled(widget.source, name),
+            _ => name.to_owned().into(),
+        };
         return Some(Choice::Change(changed));
     }
     match id.split_once(' ') {
@@ -122,8 +189,11 @@ pub(crate) fn widget_menu(
 ) {
     let pointer = Area::new(Point2D::from(at), Size2D::new(1.0, 1.0));
     let chosen = move |id: String| {
-        if id == SERVICE {
-            spawn(async { bk::portal::open_uri(SERVICE, false).await });
+        if id == FOLDER {
+            return open_folder(widget.kind);
+        }
+        if id.starts_with("https://") {
+            spawn(async move { bk::portal::open_uri(&id, false).await });
             return;
         }
         if let Some(choice) = choice(widget, &id) {
@@ -153,9 +223,9 @@ mod tests {
     #[test]
     fn an_album_named_with_spaces_is_not_read_as_a_city() {
         let widget = Widget::new(WidgetKind::Album, WidgetSize::Small);
-        let Some(Choice::Change(changed)) = choice(widget, "album/2 Asia/Seoul") else {
+        let Some(Choice::Change(changed)) = choice(widget, "source/2 Asia/Seoul") else {
             panic!("the album is in the menu");
         };
-        assert_eq!(changed.album.folder(), "2 Asia/Seoul");
+        assert_eq!(changed.source.name(), "2 Asia/Seoul");
     }
 }

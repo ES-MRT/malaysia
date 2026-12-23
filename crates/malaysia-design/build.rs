@@ -322,6 +322,8 @@ WIDGET_RING f32 shell.widget.ring
 WIDGET_GALLERY_WIDTH f32 shell.widget.gallery-width
 WIDGET_GALLERY_HEIGHT f32 shell.widget.gallery-height
 WIDGET_GALLERY_CORNER f32 shell.widget.gallery-corner
+WIDGET_GALLERY_ROW f32 shell.widget.gallery-row
+WIDGET_GALLERY_BLUR f32 shell.widget.gallery-blur
 WIDGET_GALLERY_PREVIEW [f32;2] shell.widget.gallery-preview
 WIDGET_GALLERY_PREVIEW_SCALE f32 shell.widget.gallery-preview-scale
 WIDGET_GALLERY_PREVIEW_GAP f32 shell.widget.gallery-preview-gap
@@ -353,6 +355,10 @@ WIDGET_RAIN Rgba shell.widget.rain
 WIDGET_WEATHER_ICON f32 shell.widget.weather-icon
 WIDGET_DAY_BAR f32 shell.widget.day-bar
 WIDGET_SUN_PATH f32 shell.widget.sun-path
+WIDGET_PICTURE f32 shell.widget.picture
+WIDGET_AVATAR f32 shell.widget.avatar
+WIDGET_LIST_GAP f32 shell.widget.list-gap
+WIDGET_CHART [f32;2] shell.widget.chart
 DOCK_MINIMIZE_MS u64 shell.dock.minimize-ms
 DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch
 DOCK_BOUNCE_MS u64 shell.dock.bounce-ms

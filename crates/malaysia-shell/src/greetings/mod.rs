@@ -12,7 +12,7 @@ use bk::styles::{Animation, CornerStyle, ImageStyle, ShadowStyle, Shape, StateVa
 use bk::styles::{ChoiceCardsStyle, SheetStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
-use ctappearance::{ColorScheme, load_appearance, xdg};
+use ctappearance::{ColorScheme, load_appearance};
 use ctdesign::{Rgba, TEXT_SIZES};
 use cursetools::bus::{self, Feed, Live, use_live};
 use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
@@ -192,12 +192,7 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
 }
 
 fn done_mark() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|state| state.is_absolute())
-        .or_else(|| xdg::home().map(|home| home.join(".local/state")))
-        .unwrap_or_else(|| PathBuf::from(".local/state"))
-        .join("malaysia/greetings-done")
+    crate::state_home().join("malaysia/greetings-done")
 }
 
 fn finish(preview: bool) -> ! {
@@ -667,7 +662,8 @@ impl App for Greetings {
         let backdrop = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(((0, 0), -1.0))));
         let shown = (*screen.read(), painted);
         if shown.0.0 > 0 && backdrop.replace(shown) != shown {
-            self.strip.backdrop(shown.0, shown.1);
+            let ((width, height), opacity) = shown;
+            self.strip.backdrop([0, 0, width, height], 0, opacity);
         }
         let paper = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None)));
         let laid_card = glassed.read()[CARD];

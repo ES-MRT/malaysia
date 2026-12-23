@@ -21,7 +21,7 @@ pub(crate) struct Playing {
     pub(crate) player: String,
     pub(crate) title: String,
     pub(crate) subtitle: String,
-    pub(super) artwork: Option<PathBuf>,
+    pub(crate) artwork: Option<PathBuf>,
     pub(crate) playing: bool,
     pub(crate) position: Duration,
     pub(crate) length: Duration,
@@ -152,7 +152,7 @@ fn playing(player: String, properties: &Properties, playing: bool, identity: Str
     }
 }
 
-pub(super) fn control(player: &str, method: &'static str) {
+pub(crate) fn control(player: &str, method: &'static str) {
     let player = player.to_owned();
     std::thread::spawn(move || {
         let sent = session().and_then(|bus| {

@@ -2,11 +2,20 @@ mod battery;
 mod calendar;
 mod clock;
 mod desktop;
+mod events;
+mod feed;
+mod files;
 mod forecast;
 mod gallery;
+mod listing;
 pub(crate) mod menu;
+mod music;
+mod net;
 mod photos;
 mod place;
+mod stocks;
+mod tips;
+mod usage;
 mod weather;
 
 pub use desktop::{Editing, ask, edit, run};
@@ -59,6 +68,28 @@ fn title(kind: WidgetKind) -> &'static str {
         WidgetKind::DailyForecast => tr!("widget-daily-forecast"),
         WidgetKind::WeatherDetails => tr!("widget-weather-details"),
         WidgetKind::SunriseAndSunset => tr!("widget-sun"),
+        WidgetKind::UvIndex => tr!("widget-uv"),
+        WidgetKind::NextHourRain => tr!("widget-next-hour-rain"),
+        WidgetKind::AirQuality => tr!("widget-air-quality"),
+        WidgetKind::Symbol => tr!("widget-symbol"),
+        WidgetKind::Watchlist => tr!("widget-watchlist"),
+        WidgetKind::News => tr!("widget-news"),
+        WidgetKind::Podcasts => tr!("widget-podcasts"),
+        WidgetKind::NowPlaying => tr!("widget-now-playing"),
+        WidgetKind::TopAlbums => tr!("widget-top-albums"),
+        WidgetKind::Movies => tr!("widget-movies"),
+        WidgetKind::UpNext => tr!("widget-up-next"),
+        WidgetKind::Events => tr!("widget-events"),
+        WidgetKind::Reminders => tr!("widget-reminders"),
+        WidgetKind::Note => tr!("widget-note"),
+        WidgetKind::Notes => tr!("widget-notes"),
+        WidgetKind::QuickNote => tr!("widget-quick-note"),
+        WidgetKind::Contact => tr!("widget-contact"),
+        WidgetKind::Journal => tr!("widget-journal"),
+        WidgetKind::ReadingList => tr!("widget-reading-list"),
+        WidgetKind::Shortcuts => tr!("widget-shortcuts"),
+        WidgetKind::ScreenTime => tr!("widget-screen-time"),
+        WidgetKind::Tips => tr!("widget-tips"),
     }
 }
 
@@ -76,6 +107,28 @@ fn description(kind: WidgetKind) -> &'static str {
         WidgetKind::DailyForecast => tr!("widget-daily-forecast-about"),
         WidgetKind::WeatherDetails => tr!("widget-weather-details-about"),
         WidgetKind::SunriseAndSunset => tr!("widget-sun-about"),
+        WidgetKind::UvIndex => tr!("widget-uv-about"),
+        WidgetKind::NextHourRain => tr!("widget-next-hour-rain-about"),
+        WidgetKind::AirQuality => tr!("widget-air-quality-about"),
+        WidgetKind::Symbol => tr!("widget-symbol-about"),
+        WidgetKind::Watchlist => tr!("widget-watchlist-about"),
+        WidgetKind::News => tr!("widget-news-about"),
+        WidgetKind::Podcasts => tr!("widget-podcasts-about"),
+        WidgetKind::NowPlaying => tr!("widget-now-playing-about"),
+        WidgetKind::TopAlbums => tr!("widget-top-albums-about"),
+        WidgetKind::Movies => tr!("widget-movies-about"),
+        WidgetKind::UpNext => tr!("widget-up-next-about"),
+        WidgetKind::Events => tr!("widget-events-about"),
+        WidgetKind::Reminders => tr!("widget-reminders-about"),
+        WidgetKind::Note => tr!("widget-note-about"),
+        WidgetKind::Notes => tr!("widget-notes-about"),
+        WidgetKind::QuickNote => tr!("widget-quick-note-about"),
+        WidgetKind::Contact => tr!("widget-contact-about"),
+        WidgetKind::Journal => tr!("widget-journal-about"),
+        WidgetKind::ReadingList => tr!("widget-reading-list-about"),
+        WidgetKind::Shortcuts => tr!("widget-shortcuts-about"),
+        WidgetKind::ScreenTime => tr!("widget-screen-time-about"),
+        WidgetKind::Tips => tr!("widget-tips-about"),
     }
 }
 
@@ -108,6 +161,7 @@ struct Tones {
     background: Rgba,
     behind_dial: Rgba,
     label: Rgba,
+    text: Rgba,
     secondary: Rgba,
     fill: Rgba,
     good: Rgba,
@@ -125,6 +179,7 @@ impl Tones {
                 .content_background
                 .mix(palette.label, palette.system_fill.a),
             label: palette.label,
+            text: palette.label,
             secondary: palette.secondary_label,
             fill: palette.system_fill,
             good: tint(GREEN),
@@ -156,6 +211,7 @@ impl Tones {
             background,
             behind_dial: background,
             label: ink,
+            text: current.menu.glass_fg,
             secondary: current.menu.glass_shortcut_color,
             fill: Palette::system().system_fill,
             good: ink,
@@ -170,6 +226,7 @@ impl Tones {
             background: self.background.blend(other.background, amount),
             behind_dial: self.behind_dial.blend(other.behind_dial, amount),
             label: self.label.blend(other.label, amount),
+            text: self.text.blend(other.text, amount),
             secondary: self.secondary.blend(other.secondary, amount),
             fill: self.fill.blend(other.fill, amount),
             good: self.good.blend(other.good, amount),
@@ -206,7 +263,7 @@ impl Component for WidgetView {
             kind,
             size,
             cities,
-            album,
+            source,
             ..
         } = self.widget;
         let [city, ..] = cities.0;
@@ -218,10 +275,13 @@ impl Component for WidgetView {
             .width(Size::px(points.width))
             .height(Size::px(points.height))
             .padding(match kind {
-                WidgetKind::Calendar | WidgetKind::Date | WidgetKind::CityDigital => WIDGET_PADDING,
+                WidgetKind::Battery
+                | WidgetKind::Clock
+                | WidgetKind::City
+                | WidgetKind::WorldClock => WIDGET_INSET,
                 WidgetKind::Photos | WidgetKind::Album => 0.0,
                 weather if weather.is_weather() => 0.0,
-                _ => WIDGET_INSET,
+                _ => WIDGET_PADDING,
             })
             .corner_radius(continuous_corner(self.radius))
             .background(color(self.plate.unwrap_or(match kind {
@@ -248,15 +308,20 @@ impl Component for WidgetView {
                 .into_element(),
                 WidgetKind::Photos | WidgetKind::Album => photos::Photos {
                     size,
-                    album,
+                    album: source,
                     radius: self.radius,
                     tones,
                 }
                 .into_element(),
-                WidgetKind::Forecast
-                | WidgetKind::DailyForecast
-                | WidgetKind::WeatherDetails
-                | WidgetKind::SunriseAndSunset => forecast::Forecast {
+                WidgetKind::Symbol | WidgetKind::Watchlist => stocks::Stocks {
+                    kind,
+                    size,
+                    source,
+                    tones,
+                }
+                .into_element(),
+                WidgetKind::NowPlaying => music::NowPlaying { size, tones }.into_element(),
+                weather if weather.is_weather() => forecast::Forecast {
                     kind,
                     size,
                     city,
@@ -264,6 +329,13 @@ impl Component for WidgetView {
                     tones,
                     faded: if on_plate { 1.0 } else { dimmed },
                     on_plate,
+                }
+                .into_element(),
+                _ => listing::List {
+                    kind,
+                    size,
+                    source,
+                    tones,
                 }
                 .into_element(),
             })

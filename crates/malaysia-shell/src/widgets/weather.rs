@@ -1,26 +1,19 @@
-use std::collections::HashMap;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use freya_core::prelude::*;
-use futures_channel::oneshot;
 use malaysia_config::City;
 use serde::Deserialize;
 
-use crate::menubar::clock::use_clock;
+use super::net::{FRESH, fetched, saved, use_refreshed};
 
-pub(super) const SERVICE: &str = "https://open-meteo.com/";
 const FORECAST: &str = "https://api.open-meteo.com/v1/forecast";
+const AIR: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const HOURLY: &str = "temperature_2m,apparent_temperature,precipitation_probability,weather_code,is_day,wind_speed_10m,uv_index";
 const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset";
 const FORECAST_DAYS: usize = 10;
-const TIMEOUT_SECONDS: &str = "20";
-const FRESH: Duration = Duration::from_secs(30 * 60);
-const RETRY: Duration = Duration::from_secs(5 * 60);
-pub(super) const HOURS: usize = 6;
+const QUARTERS_ASKED: usize = 24;
+pub(super) const QUARTERS: usize = 4;
+pub(super) const HOURS: usize = 12;
 pub(super) const DAYS: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,6 +70,7 @@ pub(super) struct Weather {
     pub offset: i64,
     pub hours: Vec<Hour>,
     pub days: Vec<Day>,
+    pub rain: Option<Vec<f32>>,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +78,13 @@ struct Report {
     utc_offset_seconds: i64,
     hourly: Hourly,
     daily: Daily,
+    minutely_15: Option<Quarters>,
+}
+
+#[derive(Deserialize)]
+struct Quarters {
+    time: Vec<i64>,
+    precipitation: Vec<Option<f32>>,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +124,7 @@ fn read(report: &[u8], now: i64) -> Option<Weather> {
         utc_offset_seconds: offset,
         hourly,
         daily,
+        minutely_15,
     } = serde_json::from_slice(report).ok()?;
     let hours = from_now_on(&hourly.time, now, HOURS, |hour| {
         Some(Hour {
@@ -146,77 +148,77 @@ fn read(report: &[u8], now: i64) -> Option<Weather> {
             sunset: daily.sunset.get(day)? + offset,
         })
     })?;
+    let rain = minutely_15.and_then(|quarters| {
+        from_now_on(&quarters.time, now, QUARTERS, |quarter| {
+            *quarters.precipitation.get(quarter)?
+        })
+    });
     Some(Weather {
         offset,
         hours,
         days,
+        rain,
     })
 }
 
-fn saved_at(city: City) -> Option<PathBuf> {
-    let cache = ctappearance::xdg::cache_home()?;
-    Some(cache.join(format!("malaysia/weather/{}.json", city.key())))
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
 }
 
-fn saved(city: City) -> Option<Weather> {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    read(&fs::read(saved_at(city)?).ok()?, now.ok()?.as_secs() as i64)
+fn file(service: &str, city: City) -> String {
+    format!("{service}/{}.json", city.key())
 }
 
-fn download(city: City, path: &Path) -> std::io::Result<()> {
+fn place(city: City) -> String {
     let (latitude, longitude) = city.coordinates();
-    let zone = city.zone();
-    let partial = path.with_extension(std::process::id().to_string());
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let status = Command::new("curl")
-        .args(["--silent", "--fail", "--proto", "=https"])
-        .args(["--max-time", TIMEOUT_SECONDS, "--output"])
-        .arg(&partial)
-        .arg(format!(
-            "{FORECAST}?latitude={latitude}&longitude={longitude}&timezone={zone}&timeformat=unixtime&forecast_days={FORECAST_DAYS}&hourly={HOURLY}&daily={DAILY}"
-        ))
-        .status()?;
-    if status.success() {
-        return fs::rename(partial, path);
-    }
-    let _ = fs::remove_file(partial);
-    Err(std::io::Error::other(format!("curl: {status}")))
+    format!("latitude={latitude}&longitude={longitude}&timeformat=unixtime")
 }
 
-fn refreshed(city: City) -> Option<Weather> {
-    static ASKED: LazyLock<Mutex<HashMap<City, SystemTime>>> = LazyLock::new(Mutex::default);
-    let within = |at: SystemTime, period| at.elapsed().is_ok_and(|age| age < period);
-    let path = saved_at(city)?;
-    let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
-    let fresh = fs::metadata(&path)
-        .and_then(|saved| saved.modified())
-        .is_ok_and(|at| within(at, FRESH));
-    if !fresh && !asked.get(&city).is_some_and(|&at| within(at, RETRY)) {
-        asked.insert(city, SystemTime::now());
-        if let Err(error) = download(city, &path) {
-            eprintln!("the weather was not updated: {error}");
-        }
-    }
-    drop(asked);
-    saved(city)
+fn weather(city: City) -> Option<Weather> {
+    let (place, zone) = (place(city), city.zone());
+    let url = format!(
+        "{FORECAST}?{place}&timezone={zone}&forecast_days={FORECAST_DAYS}&hourly={HOURLY}&daily={DAILY}&minutely_15=precipitation&forecast_minutely_15={QUARTERS_ASKED}"
+    );
+    read(&fetched(&url, &file("weather", city), FRESH)?, now())
 }
 
 pub(super) fn use_weather(city: City) -> State<Option<Weather>> {
-    let clock = use_clock();
-    let mut weather = use_state(|| saved(city));
-    use_side_effect(move || {
-        clock.read();
-        let (done, refresh) = oneshot::channel();
-        std::thread::spawn(move || done.send(refreshed(city)));
-        spawn(async move {
-            if let Ok(refreshed) = refresh.await {
-                weather.set_if_modified(refreshed);
-            }
-        });
-    });
-    weather
+    let first = move || read(&saved(&file("weather", city))?, now());
+    use_refreshed(first, move || weather(city)).0
+}
+
+#[derive(Deserialize)]
+struct AirReport {
+    hourly: HourlyAir,
+}
+
+#[derive(Deserialize)]
+struct HourlyAir {
+    time: Vec<i64>,
+    #[serde(alias = "european_aqi", alias = "us_aqi")]
+    index: Vec<Option<f32>>,
+}
+
+fn air(city: City) -> Option<f32> {
+    let index = match is_european(city) {
+        true => "european_aqi",
+        false => "us_aqi",
+    };
+    let url = format!("{AIR}?{}&forecast_days=2&hourly={index}", place(city));
+    let report = fetched(&url, &file("air", city), FRESH)?;
+    let AirReport { hourly } = serde_json::from_slice(&report).ok()?;
+    let mut now = from_now_on(&hourly.time, now(), 1, |hour| *hourly.index.get(hour)?)?;
+    now.pop()
+}
+
+pub(super) fn is_european(city: City) -> bool {
+    city.region() == "Europe"
+}
+
+pub(super) fn use_air(city: City) -> State<Option<f32>> {
+    use_refreshed(|| None, move || air(city)).0
 }
 
 #[cfg(test)]

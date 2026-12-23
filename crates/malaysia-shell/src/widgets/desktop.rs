@@ -17,10 +17,10 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use malaysia_config::{DimWidgets, Widget, Widgets, display_identity};
+use malaysia_config::{DimWidgets, Widget, WidgetKind, Widgets, display_identity};
 use malaysia_design::{
     CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
-    NOTIFICATION_WIDTH, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
+    NOTIFICATION_WIDTH, WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
 };
 use torin::prelude::{Alignment, Area, Point2D, Position, Size, Size2D, Vector2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer as Shelf;
@@ -28,12 +28,13 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use super::gallery::Gallery;
+use super::gallery::{Gallery, gallery_area};
 use super::menu::{Choice, widget_menu};
 use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
 use super::{WidgetView, fits_notification_center, keeps_one_color, points, size_title, title};
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
+use crate::menubar::clock::use_clock;
 use crate::menubar::control_center::badge;
 use crate::notifications::view::veil;
 use crate::toplevels::Toplevel;
@@ -486,6 +487,14 @@ impl App for Desktop {
         });
         let toplevels = self.toplevels;
         let window_focused = use_memo(move || toplevels.read().iter().any(|window| window.active));
+        let clock = use_clock();
+        use_side_effect(move || {
+            clock.read();
+            let watched = widgets.read().any(WidgetKind::ScreenTime);
+            let toplevels = toplevels.read();
+            let front = toplevels.iter().find(|window| window.active && watched);
+            super::usage::front(front.map(|window| window.app_id.clone()));
+        });
         let mode = *editing.read();
         let editing = mode != Editing::Off;
         edit.scrolled.read();
@@ -559,6 +568,14 @@ impl App for Desktop {
             .chain(drag.map(|drag| (drag.from, drag.widget)))
             .filter(|_| ready)
             .collect();
+        let gallery_room = match mode {
+            Editing::NotificationCenter => {
+                Size2D::new(edit.column_left() - NOTIFICATION_MARGIN, screen.height)
+            }
+            _ => screen,
+        };
+        let gallery_open = ready && (editing || gallery > 0.0);
+        let gallery_edges = gallery_open.then(|| edges(gallery_area(gallery_room, gallery)));
         let rects: Vec<([i32; 4], bool)> = placed
             .iter()
             .map(|(spot, widget)| {
@@ -568,9 +585,9 @@ impl App for Desktop {
             .collect();
         let veiled = !current.reduce_transparency;
         let whole = edges(Area::from(screen));
-        use_side_effect_with_deps(&(rects, glass, veiled, editing, whole), {
+        use_side_effect_with_deps(&(rects, glass, veiled, editing, whole, gallery_edges), {
             let strip = self.strip.clone();
-            move |(rects, glass, veiled, editing, whole)| {
+            move |(rects, glass, veiled, editing, whole, gallery)| {
                 let shapes: Vec<([i32; 4], u32)> = rects
                     .iter()
                     .filter_map(|&(rect, on_veil)| match on_veil {
@@ -579,6 +596,10 @@ impl App for Desktop {
                     })
                     .collect();
                 strip.tinted_glass(-1.0, &shapes);
+                let (behind, opacity) = gallery
+                    .filter(|_| *veiled)
+                    .map_or(([0; 4], 0.0), |rect| (rect, 1.0));
+                strip.backdrop(behind, WIDGET_GALLERY_CORNER as u32, opacity);
                 let touched: Vec<[i32; 4]> = rects.iter().map(|(rect, _)| *rect).collect();
                 strip.input(match editing {
                     true => std::slice::from_ref(whole),
@@ -634,12 +655,6 @@ impl App for Desktop {
                         ),
                 )
         });
-        let gallery_room = match mode {
-            Editing::NotificationCenter => {
-                Size2D::new(edit.column_left() - NOTIFICATION_MARGIN, screen.height)
-            }
-            _ => screen,
-        };
         let mut measured = edit.screen;
         rect()
             .expanded()
@@ -671,7 +686,7 @@ impl App for Desktop {
                 }
                 .into_element()
             }))
-            .maybe_child((ready && (editing || gallery > 0.0)).then_some(Gallery {
+            .maybe_child(gallery_open.then_some(Gallery {
                 edit,
                 shown: gallery,
                 room: gallery_room,
@@ -750,7 +765,11 @@ impl Component for Slot {
                         context_menu(edit, spot, widget, (at.x as f32, at.y as f32));
                     }
                 })
-                .child(rect().gesture(drag).child(view)),
+                .child(
+                    rect()
+                        .gesture(drag)
+                        .child(rect().interactive(!self.editing).child(view)),
+                ),
         );
         if !self.editing {
             return slot;

@@ -268,6 +268,10 @@ pub fn push_shell(
             let location = drawn_at.to_physical_precise_round(scale)
                 + Point::from(((desktop_offset * f64::from(stride)).round() as i32, 0));
             effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
+            if surface.namespace() == WIDGETS {
+                effects.push_layer(renderer, surface, location, alpha, scale, frame);
+                continue;
+            }
             let drawn = render_elements_from_surface_tree::<_, Element>(
                 renderer,
                 surface.wl_surface(),

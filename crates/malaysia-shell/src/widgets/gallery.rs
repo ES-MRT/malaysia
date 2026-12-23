@@ -1,63 +1,110 @@
 use bk::app::Shortcut;
+use bk::canvas::{Canvas, CanvasContext};
 use bk::gesture::{Attachable, DragGesture, DragValue, TapGesture};
 use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
 use bk::prelude::{Button, ControlSize, Palette, ScrollView, SearchField, SidebarItem};
 use bk::style::{continuous_corner, text};
-use bk::styles::ButtonStyle;
-use bk::symbol::Symbol;
+use bk::styles::{ButtonStyle, SidebarItemStyle};
+use bk::symbol::{Image, Symbol};
 use bk::theme::color;
-use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, TITLE_3};
+use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, SIDEBAR, TITLE_3};
 use freya_core::prelude::*;
+use freya_engine::prelude::{BlendMode, Paint, RRect, Rect, SaveLayerRec, blur};
 use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
-    CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_INSET,
-    CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT, WIDGET_GALLERY_PREVIEW,
-    WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_PREVIEW_SCALE, WIDGET_GALLERY_WIDTH, WIDGET_GAP,
-    WIDGET_RADIUS, WIDGET_SUGGESTION_SCALE,
+    CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
+    CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
+    WIDGET_GALLERY_PREVIEW, WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_PREVIEW_SCALE,
+    WIDGET_GALLERY_ROW, WIDGET_GALLERY_WIDTH, WIDGET_GAP, WIDGET_RADIUS, WIDGET_SUGGESTION_SCALE,
 };
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Point2D, Position, Size, Size2D};
 
 use super::desktop::{BADGE_LAYER, Edit, GALLERY_LAYER};
 use super::{
     Editing, WidgetView, description, fits_notification_center, flowed, points, size_title, title,
 };
 use crate::localize::tr;
-use crate::menubar::control_center::{
-    BLUE, GRAY, GREEN, ORANGE, PINK, RED, badge, row_style, tint,
-};
+use crate::menubar::control_center::{GREEN, badge, row_style, tint};
+use crate::notifications::view::veil;
+
+const ICON_OVERHANG: f32 = (CONTROLS_GALLERY_ICON - SIDEBAR.app_icon as f32) / 2.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum App {
     Batteries,
     Calendar,
     Clock,
+    Contacts,
+    Journal,
+    Music,
+    News,
+    Notes,
     Photos,
+    Podcasts,
+    ReadingList,
+    Reminders,
+    ScreenTime,
+    Shortcuts,
+    Stocks,
+    Tips,
+    Tv,
     Weather,
 }
 
 impl App {
-    const ALL: [App; 5] = [
+    const ALL: [App; 18] = [
         App::Batteries,
         App::Calendar,
         App::Clock,
+        App::Contacts,
+        App::Journal,
+        App::Music,
+        App::News,
+        App::Notes,
         App::Photos,
+        App::Podcasts,
+        App::ReadingList,
+        App::Reminders,
+        App::ScreenTime,
+        App::Shortcuts,
+        App::Stocks,
+        App::Tips,
+        App::Tv,
         App::Weather,
     ];
 
     fn of(kind: WidgetKind) -> App {
         match kind {
             WidgetKind::Battery => App::Batteries,
-            WidgetKind::Calendar | WidgetKind::Date => App::Calendar,
+            WidgetKind::Calendar | WidgetKind::Date | WidgetKind::UpNext | WidgetKind::Events => {
+                App::Calendar
+            }
             WidgetKind::Clock
             | WidgetKind::City
             | WidgetKind::CityDigital
             | WidgetKind::WorldClock => App::Clock,
+            WidgetKind::Contact => App::Contacts,
+            WidgetKind::Journal => App::Journal,
+            WidgetKind::NowPlaying | WidgetKind::TopAlbums => App::Music,
+            WidgetKind::News => App::News,
+            WidgetKind::Note | WidgetKind::Notes | WidgetKind::QuickNote => App::Notes,
             WidgetKind::Photos | WidgetKind::Album => App::Photos,
+            WidgetKind::Podcasts => App::Podcasts,
+            WidgetKind::ReadingList => App::ReadingList,
+            WidgetKind::Reminders => App::Reminders,
+            WidgetKind::ScreenTime => App::ScreenTime,
+            WidgetKind::Shortcuts => App::Shortcuts,
+            WidgetKind::Symbol | WidgetKind::Watchlist => App::Stocks,
+            WidgetKind::Tips => App::Tips,
+            WidgetKind::Movies => App::Tv,
             WidgetKind::Forecast
             | WidgetKind::DailyForecast
             | WidgetKind::WeatherDetails
-            | WidgetKind::SunriseAndSunset => App::Weather,
+            | WidgetKind::SunriseAndSunset
+            | WidgetKind::UvIndex
+            | WidgetKind::NextHourRain
+            | WidgetKind::AirQuality => App::Weather,
         }
     }
 
@@ -66,20 +113,89 @@ impl App {
             App::Batteries => tr!("widget-battery"),
             App::Calendar => tr!("calendar"),
             App::Clock => tr!("widget-clock"),
+            App::Contacts => tr!("widget-contacts"),
+            App::Journal => tr!("widget-journal"),
+            App::Music => tr!("widget-music"),
+            App::News => tr!("widget-news"),
+            App::Notes => tr!("widget-notes"),
             App::Photos => tr!("widget-photos"),
+            App::Podcasts => tr!("widget-podcasts"),
+            App::ReadingList => tr!("widget-reading-list"),
+            App::Reminders => tr!("widget-reminders"),
+            App::ScreenTime => tr!("widget-screen-time"),
+            App::Shortcuts => tr!("widget-shortcuts"),
+            App::Stocks => tr!("widget-stocks"),
+            App::Tips => tr!("widget-tips"),
+            App::Tv => tr!("widget-tv"),
             App::Weather => tr!("widget-weather"),
         }
     }
 
-    fn tile(self) -> (Symbol, usize) {
+    fn icon(self) -> &'static [u8] {
         match self {
-            App::Batteries => (Symbol::Battery, GREEN),
-            App::Calendar => (Symbol::Calendar, RED),
-            App::Clock => (Symbol::Clock, ORANGE),
-            App::Photos => (Symbol::Photo, PINK),
-            App::Weather => (Symbol::ICloud, BLUE),
+            App::Batteries => include_bytes!("icons/batteries.svg"),
+            App::Calendar => include_bytes!("icons/calendar.svg"),
+            App::Clock => include_bytes!("icons/clock.svg"),
+            App::Contacts => include_bytes!("icons/contacts.svg"),
+            App::Journal => include_bytes!("icons/journal.svg"),
+            App::Music => include_bytes!("icons/music.svg"),
+            App::News => include_bytes!("icons/news.svg"),
+            App::Notes => include_bytes!("icons/notes.svg"),
+            App::Photos => include_bytes!("icons/photos.svg"),
+            App::Podcasts => include_bytes!("icons/podcasts.svg"),
+            App::ReadingList => include_bytes!("icons/reading-list.svg"),
+            App::Reminders => include_bytes!("icons/reminders.svg"),
+            App::ScreenTime => include_bytes!("icons/screen-time.svg"),
+            App::Shortcuts => include_bytes!("icons/shortcuts.svg"),
+            App::Stocks => include_bytes!("icons/stocks.svg"),
+            App::Tips => include_bytes!("icons/tips.svg"),
+            App::Tv => include_bytes!("icons/tv.svg"),
+            App::Weather => include_bytes!("icons/weather.svg"),
         }
     }
+}
+
+fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
+    SidebarItemStyle {
+        height: WIDGET_GALLERY_ROW,
+        spacing: style.spacing + ICON_OVERHANG,
+        selected_symbol: style.label.clone(),
+        ..row_style(style)
+    }
+}
+
+fn app_row(style: SidebarItemStyle) -> SidebarItemStyle {
+    SidebarItemStyle {
+        symbol_size: 0.0,
+        ..gallery_row(style)
+    }
+}
+
+fn blur_beneath(context: &mut CanvasContext) {
+    let bounds = Rect::from_wh(context.width, context.height);
+    let shape = RRect::new_rect_xy(bounds, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_CORNER);
+    let blurred = blur((WIDGET_GALLERY_BLUR, WIDGET_GALLERY_BLUR), None, None, None);
+    let mut replacing = Paint::default();
+    replacing.set_blend_mode(BlendMode::Src);
+    if let Some(blurred) = blurred {
+        context.canvas.clip_rrect(shape, None, true);
+        context
+            .canvas
+            .save_layer(&SaveLayerRec::default().backdrop(&blurred).paint(&replacing));
+        context.canvas.restore();
+    }
+}
+
+pub(super) fn gallery_area(room: Size2D, shown: f32) -> Area {
+    let width = WIDGET_GALLERY_WIDTH.min(room.width - 2.0 * WIDGET_GAP);
+    let height = WIDGET_GALLERY_HEIGHT.min(room.height - 2.0 * WIDGET_GAP);
+    Area::new(
+        Point2D::new(
+            (room.width - width) / 2.0,
+            room.height - (height + WIDGET_GAP) * shown,
+        ),
+        Size2D::new(width, height),
+    )
 }
 
 #[derive(PartialEq)]
@@ -98,8 +214,8 @@ impl Component for Gallery {
         let app = use_state(|| None::<App>);
         let chosen = *app.read();
         let wanted = query.read().to_lowercase();
-        let width = WIDGET_GALLERY_WIDTH.min(self.room.width - 2.0 * WIDGET_GAP);
-        let height = WIDGET_GALLERY_HEIGHT.min(self.room.height - 2.0 * WIDGET_GAP);
+        let area = gallery_area(self.room, self.shown);
+        let Size2D { width, height, .. } = area.size;
         let kinds = || {
             WidgetKind::ALL.into_iter().filter(|&kind| {
                 let app = App::of(kind);
@@ -124,17 +240,33 @@ impl Component for Gallery {
         });
         let rows = std::iter::once(
             SidebarItem::new(tr!("widgets-all"))
-                .symbol_tile(Symbol::SquareGrid, tint(GRAY))
+                .symbol(Symbol::SquareGrid)
                 .tag(app, None)
-                .style(row_style)
+                .style(gallery_row)
                 .into_element(),
         )
         .chain(App::ALL.map(|shown| {
-            let (symbol, index) = shown.tile();
-            SidebarItem::new(shown.title())
-                .symbol_tile(symbol, tint(index))
+            let row = SidebarItem::new(shown.title())
+                .symbol(Symbol::SquareGrid)
                 .tag(app, Some(shown))
-                .style(row_style)
+                .style(app_row);
+            rect()
+                .width(Size::fill())
+                .child(row)
+                .child(
+                    rect()
+                        .position(
+                            Position::new_absolute()
+                                .left(SIDEBAR.item_padding_x as f32 - ICON_OVERHANG)
+                                .top((WIDGET_GALLERY_ROW - CONTROLS_GALLERY_ICON) / 2.0),
+                        )
+                        .layer(1)
+                        .interactive(false)
+                        .child(
+                            Image::data(shown.icon())
+                                .frame(CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_ICON),
+                        ),
+                )
                 .into_element()
         }));
         let sidebar = rect()
@@ -215,18 +347,13 @@ impl Component for Gallery {
                     .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| edit.leave()),
             );
-        rect()
-            .position(
-                Position::new_absolute()
-                    .left((self.room.width - width) / 2.0)
-                    .top(self.room.height - (height + WIDGET_GAP) * self.shown),
-            )
-            .width(Size::px(width))
-            .height(Size::px(height))
-            .layer(GALLERY_LAYER)
+        let panel = rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .layer(1)
             .corner_radius(continuous_corner(WIDGET_GALLERY_CORNER))
             .overflow(Overflow::Clip)
-            .background(color(palette.window_background))
+            .background(color(veil()))
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .child(sidebar)
@@ -244,7 +371,24 @@ impl Component for Gallery {
                     )
                     .child(line().width(Size::fill()).height(Size::px(HAIRLINE)))
                     .child(footer),
+            );
+        rect()
+            .position(
+                Position::new_absolute()
+                    .left(area.min_x())
+                    .top(area.min_y()),
             )
+            .width(Size::px(width))
+            .height(Size::px(height))
+            .layer(GALLERY_LAYER)
+            .child(
+                rect()
+                    .position(Position::new_absolute().left(0.0).top(0.0))
+                    .width(Size::fill())
+                    .height(Size::fill())
+                    .child(Canvas::new(0, blur_beneath)),
+            )
+            .child(panel)
     }
 }
 

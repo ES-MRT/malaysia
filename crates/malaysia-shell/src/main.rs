@@ -38,6 +38,14 @@ use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use malaysia_config::Change;
 use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
 
+fn state_home() -> std::path::PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|state| state.is_absolute())
+        .or_else(|| ctappearance::xdg::home().map(|home| home.join(".local/state")))
+        .unwrap_or_else(|| ".local/state".into())
+}
+
 fn domain_changes(domain: &'static str) -> UnboundedReceiver<()> {
     let (changed, changes) = unbounded();
     malaysia_config::subscribe(move |change| {

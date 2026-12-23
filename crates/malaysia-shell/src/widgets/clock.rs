@@ -97,14 +97,15 @@ fn read_zone(zone: &str) -> Option<TimeZone> {
         .and_then(|data| TimeZone::from_tz_data(&data).ok())
 }
 
-fn offset(zone: &'static str, now: i64) -> i64 {
+pub(super) fn offset(zone: &str, now: i64) -> i64 {
     thread_local! {
-        static ZONES: RefCell<HashMap<&'static str, Option<TimeZone>>> = RefCell::default();
+        static ZONES: RefCell<HashMap<String, Option<TimeZone>>> = RefCell::default();
     }
     ZONES.with_borrow_mut(|zones| {
-        zones
-            .entry(zone)
-            .or_insert_with(|| read_zone(zone))
+        if !zones.contains_key(zone) {
+            zones.insert(zone.to_owned(), read_zone(zone));
+        }
+        zones[zone]
             .as_ref()
             .and_then(|zone| zone.find_local_time_type(now).ok())
             .map_or(0, |local| i64::from(local.ut_offset()))

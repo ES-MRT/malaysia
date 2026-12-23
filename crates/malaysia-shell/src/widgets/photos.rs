@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use bk::prelude::Bytes;
@@ -8,10 +8,11 @@ use ctdesign::CAPTION;
 use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use freya_engine::prelude::{SkData, SkImage};
-use malaysia_config::{Album, WidgetSize};
+use malaysia_config::{Source, WidgetSize};
 use malaysia_design::WIDGET_INSET;
 use torin::prelude::Size;
 
+use super::files::{entries, has_extension, user_folder};
 use super::{Tones, points};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
@@ -28,27 +29,15 @@ fn hours() -> usize {
 }
 
 fn folder() -> Option<PathBuf> {
-    ctappearance::xdg::user_dirs()
-        .into_iter()
-        .find_map(|(name, path)| (name == "PICTURES").then_some(path))
-        .or_else(|| Some(ctappearance::xdg::home()?.join("Pictures")))
+    user_folder("PICTURES", "Pictures")
 }
 
-fn is_picture(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| PICTURES.contains(&&*extension.to_lowercase()))
+pub(super) fn decoded(picture: Bytes) -> Option<ImageHandle> {
+    let decoded = SkImage::from_encoded(SkData::new_copy(&picture))?;
+    Some(ImageHandle::new(decoded, picture))
 }
 
-fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-}
-
-pub fn albums() -> Vec<Album> {
+pub fn albums() -> Vec<String> {
     let mut names: Vec<String> = folder()
         .iter()
         .flat_map(|folder| entries(folder))
@@ -57,16 +46,16 @@ pub fn albums() -> Vec<Album> {
         .filter(|name| !name.starts_with('.'))
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
-    names.into_iter().map(Album::from).collect()
+    names
 }
 
-fn photo(album: Album, turn: usize) -> Option<PathBuf> {
-    let mut photos: Vec<PathBuf> = entries(&folder()?.join(album.folder()))
+fn photo(album: Source, turn: usize) -> Option<PathBuf> {
+    let mut photos: Vec<PathBuf> = entries(&folder()?.join(album.name()))
         .flat_map(|path| match path.is_dir() {
             true => entries(&path).collect(),
             false => vec![path],
         })
-        .filter(|path| is_picture(path))
+        .filter(|path| has_extension(path, &PICTURES))
         .collect();
     photos.sort();
     let chosen = turn.wrapping_mul(STRIDE).checked_rem(photos.len())?;
@@ -76,7 +65,7 @@ fn photo(album: Album, turn: usize) -> Option<PathBuf> {
 #[derive(PartialEq)]
 pub struct Photos {
     pub size: WidgetSize,
-    pub album: Album,
+    pub album: Source,
     pub radius: f32,
     pub tones: Tones,
 }
@@ -97,9 +86,7 @@ impl Component for Photos {
         let photo = use_memo(move || photo(album, *hour.read() + size as usize));
         let picture = use_memo(move || {
             made.read();
-            let bytes = Bytes::from(thumbnail(photo.read().as_ref()?, PIXELS)?);
-            let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
-            Some(ImageHandle::new(decoded, bytes))
+            decoded(Bytes::from(thumbnail(photo.read().as_ref()?, PIXELS)?))
         });
         let room = points(size);
         if let Some(picture) = &*picture.read() {
@@ -117,7 +104,7 @@ impl Component for Photos {
             .spacing(WIDGET_INSET)
             .child(Image::system(Symbol::Photo).color(tones.secondary))
             .maybe_child(photo.read().is_none().then(|| {
-                let empty = match album.is_every_photo() {
+                let empty = match album.is_usual() {
                     true => tr!("widget-photos-empty"),
                     false => tr!("widget-album-empty"),
                 };

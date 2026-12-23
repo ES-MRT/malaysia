@@ -314,14 +314,15 @@ impl StripHandle {
         self.show_under(under, Some(buffer));
     }
 
-    pub fn backdrop(&self, (width, height): (i32, i32), opacity: f32) {
+    pub fn backdrop(&self, at: [i32; 4], radius: u32, opacity: f32) {
         let Some(back) = &self.back else {
             return;
         };
-        back.viewport.set_destination(width.max(1), height.max(1));
-        let rect = [0, 0, width, height];
-        let edges = rect.iter().flat_map(|edge| edge.to_ne_bytes());
-        back.effect.set_shape(0, edges.collect());
+        let [x, y, width, height] = at;
+        back.viewport
+            .set_destination((x + width).max(1), (y + height).max(1));
+        let edges = at.iter().flat_map(|edge| edge.to_ne_bytes());
+        back.effect.set_shape(radius, edges.collect());
         back.effect.set_opacity(f64::from(opacity));
         back.surface.commit();
         self.surface.commit();

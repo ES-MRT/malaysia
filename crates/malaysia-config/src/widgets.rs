@@ -39,13 +39,20 @@ impl Widgets {
         Setting::new(
             "displays",
             ValueKind::Table,
-            "Widgets of each display, by display id, each {kind, size: small, medium, large or extra-large, at: [x, y] in points, cities: time zones of a clock or a forecast, album: a folder in Pictures}; the widget gallery changes them.",
+            "Widgets of each display, by display id, each {kind, size: small, medium, large or extra-large, at: [x, y] in points, cities: time zones of a clock or a forecast, source: what it shows, such as an album, a news site or a note}; the widget gallery changes them.",
         )
         .read_only(),
     ];
 
     pub fn load() -> Widgets {
         crate::load(DOMAIN)
+    }
+
+    pub fn any(&self, kind: WidgetKind) -> bool {
+        let placed = self.displays.values().flatten();
+        placed
+            .chain(&self.notification_center)
+            .any(|widget| widget.kind == kind)
     }
 
     pub fn store_display(display: &str, widgets: &[Widget]) -> io::Result<()> {
@@ -90,8 +97,8 @@ pub struct Widget {
     pub at: (f32, f32),
     #[serde(default, skip_serializing_if = "Cities::are_usual")]
     pub cities: Cities,
-    #[serde(default, skip_serializing_if = "Album::is_every_photo")]
-    pub album: Album,
+    #[serde(default, alias = "album", skip_serializing_if = "Source::is_usual")]
+    pub source: Source,
 }
 
 impl Widget {
@@ -107,7 +114,7 @@ impl Widget {
             size,
             at: (0.0, 0.0),
             cities,
-            album: Album::default(),
+            source: Source::default(),
         }
     }
 }
@@ -176,40 +183,40 @@ impl From<City> for &'static str {
     }
 }
 
-type Folder = &'static str;
+type Name = &'static str;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, Hash)]
-#[serde(from = "String", into = "Folder")]
-pub struct Album(Folder);
+#[serde(from = "String", into = "Name")]
+pub struct Source(Name);
 
-impl Album {
-    pub fn is_every_photo(&self) -> bool {
+impl Source {
+    pub fn is_usual(&self) -> bool {
         self.0.is_empty()
     }
 
-    pub fn folder(self) -> Folder {
+    pub fn name(self) -> Name {
         self.0
     }
 }
 
-impl From<String> for Album {
-    fn from(folder: String) -> Album {
-        static FOLDERS: Mutex<Vec<Folder>> = Mutex::new(Vec::new());
-        let mut folders = FOLDERS
+impl From<String> for Source {
+    fn from(name: String) -> Source {
+        static NAMES: Mutex<Vec<Name>> = Mutex::new(Vec::new());
+        let mut names = NAMES
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let known = folders.iter().find(|known| **known == folder).copied();
-        Album(known.unwrap_or_else(|| {
-            let folder = String::leak(folder);
-            folders.push(folder);
-            folder
+        let known = names.iter().find(|known| **known == name).copied();
+        Source(known.unwrap_or_else(|| {
+            let name = String::leak(name);
+            names.push(name);
+            name
         }))
     }
 }
 
-impl From<Album> for Folder {
-    fn from(album: Album) -> Folder {
-        album.0
+impl From<Source> for Name {
+    fn from(source: Source) -> Name {
+        source.0
     }
 }
 
@@ -288,6 +295,28 @@ pub enum WidgetKind {
     DailyForecast,
     WeatherDetails,
     SunriseAndSunset,
+    UvIndex,
+    NextHourRain,
+    AirQuality,
+    Symbol,
+    Watchlist,
+    News,
+    Podcasts,
+    NowPlaying,
+    TopAlbums,
+    Movies,
+    UpNext,
+    Events,
+    Reminders,
+    Note,
+    Notes,
+    QuickNote,
+    Contact,
+    Journal,
+    ReadingList,
+    Shortcuts,
+    ScreenTime,
+    Tips,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -300,7 +329,7 @@ pub enum WidgetSize {
 }
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 13] = [
+    pub const ALL: [WidgetKind; 35] = [
         WidgetKind::Battery,
         WidgetKind::Calendar,
         WidgetKind::Date,
@@ -314,6 +343,28 @@ impl WidgetKind {
         WidgetKind::DailyForecast,
         WidgetKind::WeatherDetails,
         WidgetKind::SunriseAndSunset,
+        WidgetKind::UvIndex,
+        WidgetKind::NextHourRain,
+        WidgetKind::AirQuality,
+        WidgetKind::Symbol,
+        WidgetKind::Watchlist,
+        WidgetKind::News,
+        WidgetKind::Podcasts,
+        WidgetKind::NowPlaying,
+        WidgetKind::TopAlbums,
+        WidgetKind::Movies,
+        WidgetKind::UpNext,
+        WidgetKind::Events,
+        WidgetKind::Reminders,
+        WidgetKind::Note,
+        WidgetKind::Notes,
+        WidgetKind::QuickNote,
+        WidgetKind::Contact,
+        WidgetKind::Journal,
+        WidgetKind::ReadingList,
+        WidgetKind::Shortcuts,
+        WidgetKind::ScreenTime,
+        WidgetKind::Tips,
     ];
 
     pub fn sizes(self) -> &'static [WidgetSize] {
@@ -325,10 +376,35 @@ impl WidgetKind {
             | WidgetKind::CityDigital
             | WidgetKind::DailyForecast
             | WidgetKind::WeatherDetails
-            | WidgetKind::SunriseAndSunset => &[Small],
-            WidgetKind::Calendar | WidgetKind::WorldClock => &[Small, Medium],
-            WidgetKind::Battery | WidgetKind::Forecast => &[Small, Medium, Large],
-            WidgetKind::Photos | WidgetKind::Album => &[Small, Medium, Large, ExtraLarge],
+            | WidgetKind::SunriseAndSunset
+            | WidgetKind::UvIndex
+            | WidgetKind::NextHourRain
+            | WidgetKind::AirQuality
+            | WidgetKind::QuickNote => &[Small],
+            WidgetKind::Calendar
+            | WidgetKind::WorldClock
+            | WidgetKind::Symbol
+            | WidgetKind::NowPlaying
+            | WidgetKind::Contact
+            | WidgetKind::Journal
+            | WidgetKind::Tips => &[Small, Medium],
+            WidgetKind::Battery
+            | WidgetKind::UpNext
+            | WidgetKind::Note
+            | WidgetKind::Shortcuts
+            | WidgetKind::ScreenTime => &[Small, Medium, Large],
+            WidgetKind::Watchlist
+            | WidgetKind::Podcasts
+            | WidgetKind::TopAlbums
+            | WidgetKind::Movies
+            | WidgetKind::Events
+            | WidgetKind::Notes
+            | WidgetKind::ReadingList => &[Medium, Large, ExtraLarge],
+            WidgetKind::Photos
+            | WidgetKind::Album
+            | WidgetKind::Forecast
+            | WidgetKind::News
+            | WidgetKind::Reminders => &[Small, Medium, Large, ExtraLarge],
         }
     }
 
@@ -348,6 +424,9 @@ impl WidgetKind {
                 | WidgetKind::DailyForecast
                 | WidgetKind::WeatherDetails
                 | WidgetKind::SunriseAndSunset
+                | WidgetKind::UvIndex
+                | WidgetKind::NextHourRain
+                | WidgetKind::AirQuality
         )
     }
 }
@@ -387,7 +466,7 @@ mod tests {
              [displays]\n\"DEL U27 @DP-1\" = [\
              { kind = \"clock\", size = \"small\", at = [16.0, 16.0] },\
              { kind = \"album\", size = \"extra-large\", album = \"Trips\" },\
-             { kind = \"stocks\", size = \"small\", at = [0.0, 0.0] }]\nHDMI-A-1 = 3\n",
+             { kind = \"home\", size = \"small\", at = [0.0, 0.0] }]\nHDMI-A-1 = 3\n",
         )
         .unwrap();
         assert_eq!(
@@ -400,7 +479,7 @@ mod tests {
                         ..Widget::new(WidgetKind::Clock, WidgetSize::Small)
                     },
                     Widget {
-                        album: "Trips".to_owned().into(),
+                        source: "Trips".to_owned().into(),
                         ..Widget::new(WidgetKind::Album, WidgetSize::ExtraLarge)
                     }
                 ]

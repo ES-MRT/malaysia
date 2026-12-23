@@ -344,6 +344,8 @@ cc-add-to-menu-bar = Add to Menu Bar
 cc-remove-from-menu-bar = Remove from Menu Bar
 cc-remove = Remove
 widgets-edit = Edit Widgets…
+widgets-open-folder = Open Folder
+widgets-credit = Data from { $name }
 widgets-remove = Remove Widget
 tomorrow = Tomorrow
 widget-city-hours = { $hours }HRS
@@ -380,8 +382,126 @@ widget-weather-details = Details
 widget-weather-details-about = See the chance of rain, wind, UV index and more.
 widget-sun = Sunrise and Sunset
 widget-sun-about = See the upcoming sunrise and sunset for a city.
+widget-uv = UV Index
+widget-uv-about = See the UV index for a city.
+widget-next-hour-rain = Next-Hour Rain
+widget-next-hour-rain-about = See whether it will rain in a city in the next hour.
+widget-air-quality = Air Quality
+widget-air-quality-about = See the air quality index for a city.
+widget-symbol = Symbol
+widget-symbol-about = Track the closing prices of an index or a currency.
+widget-watchlist = Watchlist
+widget-watchlist-about = Track the closing prices of several indexes and currencies.
+widget-news = News
+widget-news-about = Read the headlines of a news site.
+widget-podcasts = Podcasts
+widget-podcasts-about = See the top shows in your country.
+widget-now-playing = Now Playing
+widget-now-playing-about = See and control what is playing.
+widget-top-albums = Top Albums
+widget-top-albums-about = See the most played albums in your country.
+widget-movies = Top Movies
+widget-movies-about = See the top movies in your country.
+widget-up-next = Up Next
+widget-up-next-about = See the events of the coming days.
+widget-events = List
+widget-events-about = See the events of the coming month.
+widget-reminders = Reminders
+widget-reminders-about = See your lists and check off what you have done.
+widget-note = Note
+widget-note-about = See a note and open it.
+widget-notes = Notes
+widget-notes-about = See your latest notes.
+widget-quick-note = Quick Note
+widget-quick-note-about = Start a new note.
+widget-contact = Contact
+widget-contact-about = Call or write to someone.
+widget-journal = Journal
+widget-journal-about = Write about your day and keep your streak.
+widget-reading-list = Reading List
+widget-reading-list-about = Open the links you saved for later.
+widget-shortcuts = Shortcuts
+widget-shortcuts-about = Run your scripts.
+widget-screen-time = Screen Time
+widget-screen-time-about = See how long you used each app today.
+widget-tips = Tips
+widget-tips-about = Learn something about Malaysia every day.
+widget-contacts = Contacts
+widget-music = Music
+widget-stocks = Stocks
+widget-tv = TV
+widget-notes-empty = Notes are the text files in Documents/Notes. Click to open the folder.
+widget-note-latest = Latest Note
+widget-quick-note-write = Click to write a note.
+widget-journal-write = Click to write about today.
+widget-journal-streak = { $days ->
+        [0] {""}
+        [one] 1 day
+       *[other] { $days } days
+    }
+widget-contacts-empty = Contacts are the .vcf cards in Documents/Contacts. Click to open the folder.
+widget-reading-list-empty = Save links in Documents/Reading List. Click to open the folder.
+widget-shortcuts-empty = Shortcuts are the scripts in Documents/Shortcuts. Click to open the folder.
+widget-shortcuts-all = All Shortcuts
+widget-reminders-empty = Reminders are lines like “- [ ] Buy milk” in the text files of Documents/Reminders. Click to open the folder.
+widget-reminders-all = All Reminders
+widget-events-no-calendars = Put your .ics calendars in Documents/Calendars. Click to open the folder.
+widget-events-empty = No upcoming events.
+widget-all-day = All Day
+widget-tomorrow = Tomorrow
+widget-screen-time-empty = Time counts from when this widget is added.
+widget-duration = { $hours ->
+        [0] { $minutes } min
+       *[other] { $hours } h { $minutes } min
+    }
+widget-news-empty = The headlines are not available.
+widget-chart-empty = The chart is not available.
+widget-chart-top = Top
+widget-stocks-close = Daily close
+widget-tip = { $tip ->
+        [0] Press Super+Tab to switch apps, Super+H to hide the front one and Super+Q to quit it.
+        [1] Right-click a widget to change its size or what it shows.
+        [2] Click the clock to see your notifications and widgets.
+        [3] Drag a widget between the desktop and Notification Center while you edit widgets.
+        [4] Hold a Dock icon’s menu open and choose Open at Login to start an app with your session.
+        [5] A widget keeps its place on each display and comes back when you plug it in again.
+        [6] Change how widgets look when a window is in front in Settings.
+       *[other] Icon styles also change the widgets: Clear and Tinted show them in one color.
+    }
+weather-uv-level = { $level ->
+        [0] Low
+        [1] Moderate
+        [2] High
+        [3] Very High
+       *[other] Extreme
+    }
+weather-next-hour = Next-Hour Rain
+weather-air-european = European Air Index
+weather-air-american = US Air Index
+weather-air-level = { $scale ->
+        [european] { $level ->
+            [0] Good
+            [1] Fair
+            [2] Moderate
+            [3] Poor
+            [4] Very Poor
+           *[other] Extremely Poor
+        }
+       *[other] { $level ->
+            [0] Good
+            [1] Moderate
+            [2] Unhealthy for Some
+            [3] Unhealthy
+            [4] Very Unhealthy
+           *[other] Hazardous
+        }
+    }
+weather-no-rain = No rain in the next hour.
+weather-rain-now = Raining now.
+weather-rain-in = Rain in { $minutes } minutes.
+number-group = {","}
+number-decimal = {"."}
 weather-unavailable = The weather is not available.
-weather-source = Weather data by Open-Meteo.com
 weather-now = Now
 weather-high-low = H:{ $high } L:{ $low }
 weather-rain-chance = Rain

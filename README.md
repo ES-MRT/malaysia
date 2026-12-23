@@ -488,24 +488,63 @@ A click beside a widget goes to what lies under it.
   | World Clock | small, medium | the time of four cities |
   | Featured | small, medium, large, extra large | a photo of the Pictures folder and its subfolders, another each hour |
   | Album | small, medium, large, extra large | the same, from one folder of Pictures |
-  | Forecast | small, medium, large | a city's weather now and today's extremes; the next hours from medium, the next days in large |
+  | Forecast | small, medium, large, extra large | a city's weather now and today's extremes; the next hours from medium, the next days from large |
   | Daily Forecast | small | the weather now and the next three days |
   | Details | small | the chance of rain, the wind, the UV index and what it feels like |
   | Sunrise and Sunset | small | the next one and the sun's place in the day |
+  | UV Index | small | the index now, on its scale |
+  | Next-Hour Rain | small | the rain of the next hour, each quarter |
+  | Air Quality | small | the European index in Europe and the United States' elsewhere |
+  | Symbol | small, medium | the last daily close of an index or a currency pair, its change and its last weeks |
+  | Watchlist | medium, large, extra large | the same for those checked in its menu |
+  | News | small, medium, large, extra large | the headlines of one site: BBC News, DW, El País, NPR or The Guardian |
+  | Podcasts, Top Albums, Top Movies | medium, large, extra large | Apple's charts of the locale's country |
+  | Now Playing | small, medium | what plays over MPRIS, with its buttons |
+  | Up Next | small, medium, large | the events of the next week |
+  | List | medium, large, extra large | the events of the next month |
+  | Reminders | small, medium, large, extra large | one list or all; a click checks a reminder off |
+  | Note | small, medium, large | the latest note or a chosen one |
+  | Notes | medium, large, extra large | the notes, the latest first |
+  | Quick Note | small | opens a new note |
+  | Contact | small, medium | a person's telephones and addresses, to call or write |
+  | Journal | small, medium | today's entry and the days in a row |
+  | Reading List | medium, large, extra large | the saved links |
+  | Shortcuts | small, medium, large | the scripts, each run with a click |
+  | Screen Time | small, medium, large | how long each app was in front today |
+  | Tips | small, medium | one tip about Malaysia a day |
 
-  They read the clock, the time zone database, UPower and the Pictures folder,
-  and redraw when what they show changes. Clock and City move their second hand
-  once a second, in full color only.
-- The weather widgets are the only ones that use the network. `curl` asks
-  [Open-Meteo](https://open-meteo.com/) for the forecast of the chosen city
-  every half hour while one is on the desktop, in Notification Center or in the
-  open gallery, and sends the city's coordinates and time zone, nothing about
-  the person. A new one shows the city of the computer's time zone when it is
-  in the list, and New York otherwise. The last forecast of each city stays in
-  `~/.cache/malaysia/weather` and is shown without a network for up to five
-  days. Temperatures are in Fahrenheit and the wind in miles where the locale's
-  country uses them. The data is CC BY 4.0, and the widget's menu links to its
-  source.
+  They redraw when what they show changes, and look again every minute. Clock
+  and City move their second hand once a second, in full color only.
+- Malaysia has no accounts, so the personal widgets read plain files, in folders
+  of Documents that any app or synchronizer can fill. Each one's menu opens its
+  folder and creates it.
+
+  | Folder | Files |
+  | --- | --- |
+  | `Calendars` | `.ics`; daily, weekly, monthly and yearly repetitions are followed |
+  | `Reminders` | text files with lines like `- [ ] Buy milk`; each file is a list |
+  | `Notes` | text files |
+  | `Journal` | one text file a day, `2026-12-31.md` |
+  | `Contacts` | `.vcf` |
+  | `Reading List` | links: `.desktop`, `.url` or `.webloc` |
+  | `Shortcuts` | executable files, started through systemd |
+
+- Screen Time counts only while one of its widgets is placed and the session is
+  not locked. It keeps the seconds of each app for seven days in
+  `~/.local/state/malaysia/screen-time.json`, readable by its owner only.
+- The weather, Stocks, News, Podcasts, Top Albums and Top Movies widgets use the
+  network, through `curl`, at most every half hour and only while one is placed
+  or in the open gallery. They send the city's coordinates and time zone, the
+  names of the symbols or the locale's country, nothing about the person. The
+  weather and the air come from [Open-Meteo](https://open-meteo.com/), the
+  indexes from [FRED](https://fred.stlouisfed.org/), the currencies from the
+  European Central Bank through [Frankfurter](https://frankfurter.dev/) and the
+  charts from [Apple](https://rss.marketingtools.apple.com/); a widget's menu
+  links to its source. What was downloaded stays in `~/.cache/malaysia` and is
+  shown without a network, a forecast for up to five days. A new weather widget
+  shows the city of the computer's time zone when it is in the list, and New
+  York otherwise. Temperatures are in Fahrenheit and the wind in miles where
+  the locale's country uses them.
 - `malaysia-shell widgets --edit` hides the windows and opens the gallery on
   every display. It calls `Edit` of `org.malaysia.Widgets` and returns at once.
   The gallery has a search field, All Widgets and a page for each app. A click
@@ -518,8 +557,8 @@ A click beside a widget goes to what lies under it.
   wider than the column and only goes on the desktop.
 - A widget is dragged at any time. It lines up with its neighbors and the
   screen's edges within 12 points and never lies on another; an outline shows
-  where it lands. Its context menu changes the size, the city of a clock or a
-  forecast and an album's folder, removes it and opens the gallery; the
+  where it lands. Its context menu changes the size, the city and what it
+  shows, removes it and opens the gallery; the
   gallery's edit mode also shows a minus button, and there the arrow keys move
   the focused widget, Delete removes it and Space opens the menu.
 - `widgets.domain` keeps Notification Center's widgets, and those of each
@@ -1160,7 +1199,7 @@ default. Every key is read live unless the table says otherwise.
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
 | `widgets` | `on-desktop` | `true`, `false` | `true` |
 | | `dim` | `automatically`, `always`, `never` | `automatically` |
-| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock or a forecast, `cities`, four time zones of which a single city is the first; for an album, `album`, a folder in Pictures | the small `calendar` |
+| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`, `uv-index`, `next-hour-rain`, `air-quality`, `symbol`, `watchlist`, `news`, `podcasts`, `now-playing`, `top-albums`, `movies`, `up-next`, `events`, `reminders`, `note`, `notes`, `quick-note`, `contact`, `journal`, `reading-list`, `shortcuts`, `screen-time`, `tips`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock or a forecast, `cities`, four time zones of which a single city is the first; `source`, what it shows: a folder in Pictures, a file's name, a news site, or symbols joined by commas | the small `calendar` |
 | | `displays` | tables by display identity, each such a list with `at` | none |
 | `energy` | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
 | `wifi` | `ask-to-join-networks`, `ask-to-join-hotspots` | `off`, `notify`, `ask`; `never`, `ask`, `automatic` | `notify`, `ask` (stored only) |

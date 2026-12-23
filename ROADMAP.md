@@ -806,14 +806,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   goes at once when the panel finishes closing. Its column, its margin and
   the gap between its widgets are macOS 27's, measured on public captures;
   the cards' other sizes come from the earlier Malaysia.
-- Widgets: of macOS 27's, these are missing for want of a service that holds
-  their data: Calendar's events (Up Next, List), Reminders, Notes, Contacts,
-  Find My, Home, Journal, Screen Time, Shortcuts, Safari's Reading List, Tips
-  and TV; Stocks, News and Podcasts would need another service on the network.
-  The Clock app's alarms are missing too. A city is chosen among 52, not
-  searched. The weather has no place of its own beyond them: it does not ask
-  GeoClue. Of macOS's weather widgets, next-hour rain, the UV index and the air
-  quality alone, and the extra large forecast are missing. The skies' colors,
+- Widgets: of macOS 27's, Home and Find My are missing, for want of a service
+  or an account that holds their data, and so are the Clock app's alarms, which
+  need something that wakes the computer. Stocks shows daily closes of six
+  indexes and ten currency pairs: no shares, no crypto and no prices of the
+  moment, which need a key. Calendar, Reminders, Notes, Contacts, Journal,
+  Reading List and Shortcuts read files in Documents, not accounts; a calendar's
+  rule with BYSETPOS, or by month or week number, is not followed. Screen Time
+  counts an app in front though nobody is at the computer, until the session
+  locks. TV shows Apple's movie chart, not what one was watching. A city is
+  chosen among 52, not searched. The weather has no place of its own beyond
+  them: it does not ask GeoClue. The skies' colors,
   the icons and the layout are Malaysia's, drawn after public captures and not
   measured, and a widget without colors shows the sky's words and drawings in
   one ink. An album is a folder of Pictures. Photos keep their colors when the
@@ -822,14 +825,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   people report of macOS 27; macOS also has an upright one, which is missing.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
-  and large Batteries were not seen there. It is opaque, not glass, stays above
-  the Dock, has no picture of the desktop atop All Widgets, and opens on every
-  display at once; the keys reach only one of them. Fushi's icons do not make
-  room for a widget. The distance at which a widget snaps is not measured. A
-  display without a serial number is known by its connector. Outside the
-  gallery the widgets take no keys, so Escape does not close a widget's menu
-  there: a click does. A long menu of cities opened low on the
-  desktop runs under the Dock. About This Mac, which is not in the list of
+  and large Batteries were not seen there. It is translucent as there, but how
+  much it blurs and tints is not measured, and in the clear and tinted styles
+  the glass of the widgets under it stays sharp; its app icons are Malaysia's
+  drawings, it stays above the Dock, has no picture of the desktop atop All
+  Widgets, and opens on every display at once; the keys reach only one of them.
+  Fushi's icons do not make room for a widget. The distance at which a widget
+  snaps is not measured. A display without a serial number is known by its
+  connector. Outside the gallery the widgets take no keys, so Escape does not
+  close a widget's menu there: a click does. A long menu of cities opened low on
+  the desktop runs under the Dock. About This Mac, which is not in the list of
   windows, does not dim them. Seen nested, with a second display unplugged and
   plugged back in, a stand-in for UPower with four devices, and thumbnails made
   beforehand, since that box cannot run the thumbnailer's sandbox; not run on

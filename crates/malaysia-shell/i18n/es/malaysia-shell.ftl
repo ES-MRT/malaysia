@@ -344,6 +344,8 @@ cc-add-to-menu-bar = Añadir a la barra de menús
 cc-remove-from-menu-bar = Quitar de la barra de menús
 cc-remove = Eliminar
 widgets-edit = Editar widgets…
+widgets-open-folder = Abrir carpeta
+widgets-credit = Datos de { $name }
 widgets-remove = Eliminar widget
 tomorrow = Mañana
 widget-city-hours = { $hours } H
@@ -380,8 +382,126 @@ widget-weather-details = Detalles
 widget-weather-details-about = Consulta la probabilidad de lluvia, el viento, el índice UV y más.
 widget-sun = Amanecer y atardecer
 widget-sun-about = Consulta el próximo amanecer y atardecer de una ciudad.
+widget-uv = Índice UV
+widget-uv-about = Consulta el índice UV de una ciudad.
+widget-next-hour-rain = Lluvia en la próxima hora
+widget-next-hour-rain-about = Consulta si va a llover en una ciudad en la próxima hora.
+widget-air-quality = Calidad del aire
+widget-air-quality-about = Consulta el índice de calidad del aire de una ciudad.
+widget-symbol = Símbolo
+widget-symbol-about = Sigue los cierres de un índice o una moneda.
+widget-watchlist = Lista de seguimiento
+widget-watchlist-about = Sigue los cierres de varios índices y monedas.
+widget-news = Noticias
+widget-news-about = Lee los titulares de un sitio de noticias.
+widget-podcasts = Podcasts
+widget-podcasts-about = Mira los programas más escuchados en tu país.
+widget-now-playing = Ahora suena
+widget-now-playing-about = Mira y controla lo que está sonando.
+widget-top-albums = Álbumes populares
+widget-top-albums-about = Mira los álbumes más escuchados en tu país.
+widget-movies = Películas populares
+widget-movies-about = Mira las películas más vistas en tu país.
+widget-up-next = A continuación
+widget-up-next-about = Mira los eventos de los próximos días.
+widget-events = Lista
+widget-events-about = Mira los eventos del próximo mes.
+widget-reminders = Recordatorios
+widget-reminders-about = Mira tus listas y marca lo que ya hiciste.
+widget-note = Nota
+widget-note-about = Mira una nota y ábrela.
+widget-notes = Notas
+widget-notes-about = Mira tus últimas notas.
+widget-quick-note = Nota rápida
+widget-quick-note-about = Empieza una nota nueva.
+widget-contact = Contacto
+widget-contact-about = Llama o escribe a alguien.
+widget-journal = Diario
+widget-journal-about = Escribe sobre tu día y mantén tu racha.
+widget-reading-list = Lista de lectura
+widget-reading-list-about = Abre los enlaces que guardaste para después.
+widget-shortcuts = Atajos
+widget-shortcuts-about = Ejecuta tus scripts.
+widget-screen-time = Tiempo de uso
+widget-screen-time-about = Mira cuánto usaste cada app hoy.
+widget-tips = Consejos
+widget-tips-about = Aprende algo de Malaysia cada día.
+widget-contacts = Contactos
+widget-music = Música
+widget-stocks = Bolsa
+widget-tv = TV
+widget-notes-empty = Las notas son los archivos de texto de Documentos/Notes. Haz clic para abrir la carpeta.
+widget-note-latest = Última nota
+widget-quick-note-write = Haz clic para escribir una nota.
+widget-journal-write = Haz clic para escribir sobre hoy.
+widget-journal-streak = { $days ->
+        [0] {""}
+        [one] 1 día
+       *[other] { $days } días
+    }
+widget-contacts-empty = Los contactos son las tarjetas .vcf de Documentos/Contacts. Haz clic para abrir la carpeta.
+widget-reading-list-empty = Guarda enlaces en Documentos/Reading List. Haz clic para abrir la carpeta.
+widget-shortcuts-empty = Los atajos son los scripts de Documentos/Shortcuts. Haz clic para abrir la carpeta.
+widget-shortcuts-all = Todos los atajos
+widget-reminders-empty = Los recordatorios son líneas como «- [ ] Comprar leche» en los textos de Documentos/Reminders. Haz clic para abrir la carpeta.
+widget-reminders-all = Todos los recordatorios
+widget-events-no-calendars = Pon tus calendarios .ics en Documentos/Calendars. Haz clic para abrir la carpeta.
+widget-events-empty = No hay eventos próximos.
+widget-all-day = Todo el día
+widget-tomorrow = Mañana
+widget-screen-time-empty = El tiempo cuenta desde que añades este widget.
+widget-duration = { $hours ->
+        [0] { $minutes } min
+       *[other] { $hours } h { $minutes } min
+    }
+widget-news-empty = Los titulares no están disponibles.
+widget-chart-empty = La lista no está disponible.
+widget-chart-top = Lo más popular
+widget-stocks-close = Cierre diario
+widget-tip = { $tip ->
+        [0] Pulsa Super+Tab para cambiar de app, Super+H para ocultar la de delante y Super+Q para cerrarla.
+        [1] Haz clic derecho en un widget para cambiar su tamaño o lo que muestra.
+        [2] Haz clic en el reloj para ver tus notificaciones y widgets.
+        [3] Mientras editas los widgets, arrástralos entre el escritorio y el Centro de notificaciones.
+        [4] En el menú de un icono del Dock, elige Abrir al iniciar sesión para que la app arranque contigo.
+        [5] Cada widget recuerda su lugar en cada pantalla y vuelve cuando la conectas otra vez.
+        [6] En Ajustes puedes cambiar cómo se ven los widgets cuando hay una ventana delante.
+       *[other] Los estilos de iconos también cambian los widgets: Transparente y Teñido los muestran en un solo color.
+    }
+weather-uv-level = { $level ->
+        [0] Bajo
+        [1] Moderado
+        [2] Alto
+        [3] Muy alto
+       *[other] Extremo
+    }
+weather-next-hour = Próxima hora
+weather-air-european = Aire (Europa)
+weather-air-american = Aire (EE. UU.)
+weather-air-level = { $scale ->
+        [european] { $level ->
+            [0] Buena
+            [1] Aceptable
+            [2] Moderada
+            [3] Mala
+            [4] Muy mala
+           *[other] Pésima
+        }
+       *[other] { $level ->
+            [0] Buena
+            [1] Moderada
+            [2] Dañina para algunos
+            [3] Dañina
+            [4] Muy dañina
+           *[other] Peligrosa
+        }
+    }
+weather-no-rain = Sin lluvia en la próxima hora.
+weather-rain-now = Está lloviendo.
+weather-rain-in = Lluvia en { $minutes } minutos.
+number-group = {","}
+number-decimal = {"."}
 weather-unavailable = El clima no está disponible.
-weather-source = Datos del clima de Open-Meteo.com
 weather-now = Ahora
 weather-high-low = Máx. { $high } Mín. { $low }
 weather-rain-chance = Lluvia

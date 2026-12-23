@@ -52,7 +52,7 @@ pub use wallpaper::{
     is_video, pick, system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window,
     wallpapers_in,
 };
-pub use widgets::{Album, Cities, City, DimWidgets, Widget, WidgetKind, WidgetSize, Widgets};
+pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 
 use std::collections::BTreeMap;

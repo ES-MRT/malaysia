@@ -29,14 +29,14 @@ use super::{
 };
 use crate::localize::tr;
 
-pub(crate) const RED: usize = 0;
+const RED: usize = 0;
 pub(crate) const ORANGE: usize = 1;
 const YELLOW: usize = 2;
 pub(crate) const GREEN: usize = 3;
 pub(crate) const BLUE: usize = 7;
 const INDIGO: usize = 8;
 pub(crate) const PINK: usize = 10;
-pub(crate) const GRAY: usize = 12;
+const GRAY: usize = 12;
 
 const BADGES: [(Symbol, usize); 17] = [
     (Symbol::MusicNote, RED),

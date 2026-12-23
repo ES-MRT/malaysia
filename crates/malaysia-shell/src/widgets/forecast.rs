@@ -1,5 +1,4 @@
 use std::f32::consts::TAU;
-use std::sync::LazyLock;
 use std::time::SystemTime;
 
 use bk::style::{continuous_corner, text};
@@ -17,13 +16,15 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
 use super::clock::city_name;
-use super::weather::{Day, Hour, Sky, Weather, use_weather};
+use super::net::TERRITORY;
+use super::weather::{Day, Hour, QUARTERS, Sky, Weather, is_european, use_air, use_weather};
 use super::{Tones, points};
 use crate::localize::tr;
 use crate::menubar::clock::{time, use_clock};
 
 const DAY_SECONDS: i64 = 86_400;
 const MILES_PER_KILOMETER: f32 = 0.621_371;
+const FEW_HOURS: usize = 6;
 const PATH_STEPS: usize = 48;
 const ICON_VIEW: f32 = 24.0;
 const FAHRENHEIT: [&str; 7] = ["US", "BS", "BZ", "KY", "LR", "PR", "PW"];
@@ -41,15 +42,6 @@ const DRIZZLE: &str = r#"<path fill="none" stroke="black" stroke-width="1.7" str
 const RAIN: &str = r#"<path fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" d="M8.2 17L6.6 21M12.6 17L11 21M17 17L15.4 21"/>"#;
 const SNOW: &str = r#"<path fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" d="M7.4 17.4h.01M12 17.4h.01M16.6 17.4h.01M9.7 20.8h.01M14.3 20.8h.01"/>"#;
 const BOLT: &str = r#"<path d="M13.4 15.6L9.2 20h3l-1 3.4L15.6 18.8h-3Z"/>"#;
-
-static TERRITORY: LazyLock<String> = LazyLock::new(|| {
-    ["LC_ALL", "LC_MEASUREMENT", "LANG"]
-        .into_iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|locale| !locale.is_empty())
-        .and_then(|locale| Some(locale.split_once('_')?.1.chars().take(2).collect()))
-        .unwrap_or_default()
-});
 
 fn degrees(celsius: f32) -> String {
     let shown = match FAHRENHEIT.contains(&TERRITORY.as_str()) {
@@ -85,7 +77,7 @@ fn hour_name(at: i64, full_day: bool) -> String {
     }
 }
 
-fn time_name(at: i64, full_day: bool) -> String {
+pub(super) fn time_name(at: i64, full_day: bool) -> String {
     let (hour, minute) = hour_and_minute(at);
     let time = time(hour, minute, full_day);
     match full_day {
@@ -94,7 +86,7 @@ fn time_name(at: i64, full_day: bool) -> String {
     }
 }
 
-fn weekday(at: i64) -> String {
+pub(super) fn weekday(at: i64) -> String {
     let weekday = (at.div_euclid(DAY_SECONDS) + 3).rem_euclid(7) + 1;
     tr!("clock-weekday", weekday = weekday)
 }
@@ -304,9 +296,11 @@ fn forecast(city: City, size: WidgetSize, weather: &Weather, inks: Inks) -> Rect
                 .child(sky())
                 .child(range()),
         );
-    let all = all
-        .child(header)
-        .child(hours_row(&weather.hours, full_day, inks));
+    let hours = match size {
+        WidgetSize::ExtraLarge => &weather.hours[..],
+        _ => &weather.hours[..FEW_HOURS],
+    };
+    let all = all.child(header).child(hours_row(hours, full_day, inks));
     if size == WidgetSize::Medium {
         return all;
     }
@@ -462,6 +456,137 @@ fn sunrise_and_sunset(weather: &Weather, inks: Inks) -> Rect {
         .child(text(other, CAPTION, inks.label).font_weight(600))
 }
 
+fn headed(city: City, title: &'static str, symbol: Element, inks: Inks) -> Rect {
+    rect().child(place(city, inks)).child(
+        row()
+            .spacing(WIDGET_DAY_BAR)
+            .child(symbol)
+            .child(text(title, CAPTION, inks.secondary).font_weight(600)),
+    )
+}
+
+const UV_LEVELS: [f32; 4] = [3.0, 6.0, 8.0, 11.0];
+const AMERICAN_AIR_LEVELS: [f32; 5] = [51.0, 101.0, 151.0, 201.0, 301.0];
+const EUROPEAN_AIR_LEVELS: [f32; 5] = [20.0, 40.0, 60.0, 80.0, 100.0];
+
+fn level(value: f32, levels: &[f32]) -> usize {
+    levels.partition_point(|&start| start <= value)
+}
+
+fn gauge(value: f32, most: f32, word: String, inks: Inks) -> Rect {
+    let share = (value / most).clamp(0.0, 1.0);
+    let width = WIDGET_SMALL - 2.0 * WIDGET_PADDING - 2.0 * WIDGET_DAY_BAR;
+    let bar = rect()
+        .width(Size::fill())
+        .height(Size::px(2.0 * WIDGET_DAY_BAR))
+        .main_align(Alignment::Center)
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(WIDGET_DAY_BAR))
+                .corner_radius(WIDGET_DAY_BAR)
+                .background(color(inks.line)),
+        )
+        .child(
+            rect()
+                .position(Position::new_absolute().left(share * width).top(0.0))
+                .width(Size::px(2.0 * WIDGET_DAY_BAR))
+                .height(Size::px(2.0 * WIDGET_DAY_BAR))
+                .corner_radius(WIDGET_DAY_BAR)
+                .background(color(inks.label)),
+        );
+    rect()
+        .width(Size::fill())
+        .child(text(format!("{value:.0}"), LARGE_TITLE, inks.label))
+        .child(text(word, CAPTION, inks.label).font_weight(600))
+        .child(rect().height(Size::px(2.0 * WIDGET_DAY_BAR)))
+        .child(bar)
+}
+
+fn spread() -> Rect {
+    rect().expanded().main_align(Alignment::SpaceBetween)
+}
+
+fn uv_index(city: City, weather: &Weather, inks: Inks) -> Rect {
+    let symbol = icon(Sky::Clear, true, inks).into_element();
+    let index = weather.hours[0].uv_index.unwrap_or_default();
+    let word = tr!("weather-uv-level", level = level(index, &UV_LEVELS));
+    spread()
+        .child(headed(city, tr!("weather-uv-index"), symbol, inks))
+        .child(gauge(index, UV_LEVELS[3], word, inks))
+}
+
+fn next_hour_rain(city: City, weather: &Weather, inks: Inks) -> Rect {
+    let symbol = icon(Sky::Rain, true, inks).into_element();
+    let heading = headed(city, tr!("weather-next-hour"), symbol, inks);
+    let Some(rain) = &weather.rain else {
+        return spread()
+            .child(heading)
+            .child(text(tr!("weather-unavailable"), CAPTION, inks.secondary).max_lines(3));
+    };
+    let wet = rain.iter().position(|&millimeters| millimeters > 0.0);
+    let words = match wet {
+        None => tr!("weather-no-rain").to_owned(),
+        Some(0) => tr!("weather-rain-now").to_owned(),
+        Some(quarter) => {
+            let minutes = quarter * 60 / QUARTERS;
+            tr!("weather-rain-in", minutes = minutes)
+        }
+    };
+    let most = rain.iter().copied().fold(1.0, f32::max);
+    let bars = row()
+        .height(Size::px(WIDGET_SUN_PATH))
+        .cross_align(Alignment::End)
+        .spacing(WIDGET_DAY_BAR)
+        .children(rain.iter().map(|&millimeters| {
+            let height = WIDGET_DAY_BAR + millimeters / most * (WIDGET_SUN_PATH - WIDGET_DAY_BAR);
+            rect()
+                .width(Size::flex(1.0))
+                .height(Size::px(height))
+                .corner_radius(WIDGET_DAY_BAR / 2.0)
+                .background(color(match millimeters > 0.0 {
+                    true => inks.rain,
+                    false => inks.line,
+                }))
+                .into_element()
+        }));
+    spread().child(heading).child(bars).child(
+        text(words, CAPTION, inks.label)
+            .font_weight(600)
+            .width(Size::fill())
+            .max_lines(2),
+    )
+}
+
+#[derive(PartialEq)]
+struct AirQuality {
+    city: City,
+    inks: Inks,
+}
+
+impl Component for AirQuality {
+    fn render(&self) -> impl IntoElement {
+        let Self { city, inks } = *self;
+        let air = use_air(city);
+        let (levels, scale, name) = match is_european(city) {
+            true => (EUROPEAN_AIR_LEVELS, "european", tr!("weather-air-european")),
+            false => (AMERICAN_AIR_LEVELS, "american", tr!("weather-air-american")),
+        };
+        let symbol = icon(Sky::Fog, true, inks).into_element();
+        spread()
+            .child(headed(city, name, symbol, inks))
+            .child(match *air.read() {
+                Some(index) => {
+                    let level = level(index, &levels);
+                    let word = tr!("weather-air-level", scale = scale, level = level);
+                    gauge(index, levels[4], word, inks)
+                }
+                None => rect()
+                    .child(text(tr!("weather-unavailable"), CAPTION, inks.secondary).max_lines(3)),
+            })
+    }
+}
+
 #[derive(PartialEq)]
 pub struct Forecast {
     pub kind: WidgetKind,
@@ -507,6 +632,12 @@ impl Component for Forecast {
                     WidgetKind::DailyForecast => daily(weather, inks),
                     WidgetKind::WeatherDetails => details(weather, inks),
                     WidgetKind::SunriseAndSunset => sunrise_and_sunset(weather, inks),
+                    WidgetKind::UvIndex => uv_index(self.city, weather, inks),
+                    WidgetKind::NextHourRain => next_hour_rain(self.city, weather, inks),
+                    WidgetKind::AirQuality => rect().expanded().child(AirQuality {
+                        city: self.city,
+                        inks,
+                    }),
                     _ => forecast(self.city, self.size, weather, inks),
                 },
                 None => rect()
