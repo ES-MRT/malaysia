@@ -20,7 +20,7 @@ use crate::protocols::gtk_shell::GtkMenus;
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 #[derive(Default)]
 struct Followers {
@@ -301,6 +301,12 @@ impl Dispatch2<LimitlessFocusSurfaceV1, State> for FocusSurface {
                     surface.and_then(|surface| state.window_for_surface(&surface).cloned());
                 if let Some(window) = window {
                     state.close_window(&window);
+                }
+            }
+            limitless_focus_surface_v1::Request::ClickWallpaper => {
+                let surface = self.surface.upgrade();
+                if surface.is_ok_and(|surface| state.is_desktop_layer(&surface)) {
+                    state.toggle_reveal();
                 }
             }
             _ => {}

@@ -1150,7 +1150,7 @@ what Linux reads from a Mac keyboard's F3.
 | Shift+Super+3 | Screenshot of every display, one file each, without the pointer, saved on the Desktop (`XDG_DESKTOP_DIR`) as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png». |
 | Ctrl+Shift+Super+3 | A screenshot of the display under the pointer, copied to the clipboard as `image/png`. |
 | Shift+Super+4, Ctrl+Shift+Super+4 | Every display dims; drag over an area to save it on the Desktop, or with Ctrl copy it, while all but the area stays dim. Space before the drag picks the window under the pointer instead, and a click takes it. Escape cancels. |
-| Super+F11, Alt+Mission Control key | Show Desktop: move every window off the display, or bring them back. |
+| Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Alt+Super+Escape | Force Quit. |
 | Ctrl+Super+Q | Lock Screen. |
@@ -1192,7 +1192,7 @@ Previous Size) and Full Screen Tile.
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
 | `zwlr_virtual_pointer_manager_v1` (2) | `wlrctl` and remote desktops move the pointer, click and scroll. |
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
-| `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (9), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
+| `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (10), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
 | `limitless_expansion_v1` (3) | `toggle` only from `malaysia-expansion`; `show_app_windows`, `hide_app` and `edit_controls` only from `malaysia-shell`. |
 

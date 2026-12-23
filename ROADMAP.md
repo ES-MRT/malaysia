@@ -340,7 +340,6 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   are measured, and the Space ring's corner (about 4 on macOS) stays square.
 - Show Desktop leaves `EXPANSION_REVEAL_EDGE` of each window in view; that
   token is 0 until macOS's edge is measured, and the motion is not measured.
-  A click on the desktop does not bring the windows back.
 - The layout is the fit of the Mac script: within 3 points for one to three
   windows, 11 to 33 off for a corner pair, far off for four or more cascaded
   windows (nine end at .513 where macOS gave .434). A slot can pass the margin
