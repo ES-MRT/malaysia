@@ -657,9 +657,14 @@
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
                   for component in ("dock", "haibara", "notifications", "switcher", "widgets"):
                       machine.fail(f"pgrep -u alice -f 'malaysia-shell {component}'")
+                  machine.succeed("su - alice -c 'mkdir -p ~/Downloads ~/.config/autostart && echo thumbnail >~/Downloads/note.txt'")
+                  machine.succeed("su - alice -c 'printf \"[Desktop Entry]\\nType=Application\\nName=Item\\nExec=sleep infinity\\n\" >~/.config/autostart/item.desktop'")
                   machine.succeed("su - alice -c 'mkdir -p ~/.local/state/malaysia && touch ~/.local/state/malaysia/greetings-done'")
+                  machine.succeed("pkill -u alice -f 'malaysia-shell greetings'")
                   for component in ("dock", "haibara", "notifications", "switcher", "widgets"):
                       machine.wait_until_succeeds(f"pgrep -u alice -f 'malaysia-shell {component}'", timeout=60)
+                  machine.wait_until_succeeds("grep -q /app-malaysia-item- /proc/$(pgrep -u alice -x sleep)/cgroup", timeout=60)
+                  machine.wait_until_succeeds("ls /home/alice/.cache/thumbnails/*/*.png", timeout=60)
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.succeed("grep -qz '^NIXOS_OZONE_WL=1$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   x11_display = machine.succeed(user % "show-environment | sed -n 's/^DISPLAY=//p'").strip()
@@ -717,7 +722,7 @@
                   machine.wait_until_succeeds(locked_hint + "yes", timeout=60)
                   machine.sleep(5)
                   machine.screenshot("locked")
-                  machine.send_chars("not-the-password\n")
+                  machine.send_chars("not-the-password\n", delay=0.3)
                   machine.sleep(10)
                   machine.fail("grep -q 'session unlocked' /run/user/1000/malaysia/session.log")
                   machine.send_chars("alice-lock-test\n", delay=0.3)
