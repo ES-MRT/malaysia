@@ -252,8 +252,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   in the app's own menu enters full screen too. One sent before the window
   shows is ignored, and the window opens at its normal size. GTK 3 hides its
   title bar in full screen and Text Editor hides its traffic lights, so both
-  leave with Ctrl+Alt+F and not with the green button. When frames are slow, a
-  libadwaita title bar can be a couple of pixels off the menu bar for one frame.
+  leave with Ctrl+Alt+F and not with the green button.
+- While a window enters or leaves full screen the wallpaper stays still behind
+  it. macOS shows black there until the window covers the screen.
   A GTK window can't be resized from its edges while maximized, as in GNOME;
   dragging it away gives its size back under the pointer.
 - That Ctrl+arrow carries a held window comes from macOS users, not Apple or a

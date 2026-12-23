@@ -7,7 +7,7 @@
   };
   inputs.crane.url = "github:ipetkov/crane";
   inputs.libadwaita = {
-    url = "github:ES-MRT/libadwaita/b72c97252505848f60a059580012fe6502cf4284";
+    url = "github:ES-MRT/libadwaita/10821a0b682408b7551409de6ba966fe1a41d309";
     flake = false;
   };
 

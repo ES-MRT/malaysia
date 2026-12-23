@@ -120,8 +120,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   ones that draw their own title bar (GTK, libadwaita). There, Option with the
   green button or a double click on the bar zooms the window instead, as on
   macOS, and a window of fixed width always zooms. In full screen those windows
-  move down with the menu bar, or draw their own bar under it; the menu bar
-  then keeps pace with the app's frames, so both move as one.
+  move down with the menu bar, or draw their own bar under it and tell the
+  compositor in each frame where it is (`limitless_focus_v1` version 8). The
+  menu bar's lower edge stays there, so both move as one piece.
 - **Work area.** Windows open, zoom and tile inside the area the menu bar and
   the Dock leave free, as macOS's `visibleFrame`: a Dock keeps its resting
   size (magnification does not count), an auto-hidden Dock keeps only its
@@ -1084,7 +1085,7 @@ what Linux reads from a Mac keyboard's F3.
 | Ctrl+Super+Q | Lock Screen. |
 | Shift+Super+Q, Alt+Shift+Super+Q | Log Out, with or without the alert. |
 | Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
-| Pointer held at the top edge | In full screen, show the menu bar. Holding a window there for 180 ms opens Expansion. |
+| Pointer held at the top edge | In full screen, show the menu bar, with the window's title bar right under it as one piece. Holding a window there for 180 ms opens Expansion. |
 | Ctrl+Alt+Backspace | Quit the compositor, except while locked. |
 | Ctrl+Alt+F1 to F12 | Switch VT, also while locked. Only directly on a display. |
 

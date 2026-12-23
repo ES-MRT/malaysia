@@ -82,6 +82,7 @@ pub struct BarReveal {
     shown: bool,
     armed_at: Option<Duration>,
     slide: Spring,
+    drawn: f64,
     notified: Option<WlSurface>,
     paced_by: Option<OwnBar>,
     pub over_full_screen: bool,
@@ -89,22 +90,12 @@ pub struct BarReveal {
 
 struct OwnBar {
     surface: WlSurface,
-    drawn_at: Option<Duration>,
+    top: i32,
     expires_at: Duration,
 }
 
-impl BarReveal {
-    fn clock(&self, now: Duration) -> Duration {
-        self.paced_by
-            .as_ref()
-            .map_or(now, |own_bar| own_bar.drawn_at.unwrap_or_default())
-    }
-
-    fn restart_slide(&mut self, now: Duration) {
-        let motion = self.slide.motion.as_ref();
-        let velocity = motion.map_or(0.0, |motion| motion.velocity);
-        self.slide = Spring::new(self.slide.value, velocity, now);
-    }
+fn share_under(top: i32, bottom: i32) -> f64 {
+    (f64::from(top) / f64::from(bottom.max(1))).clamp(0.0, 1.0)
 }
 
 pub struct Arrival(Cell<f64>);
@@ -341,7 +332,7 @@ impl State {
                 full_screen_window(&self.desktops[index]).is_none(),
             ))
         };
-        let revealed = is_desktop(self.current_desktop).max(self.bar_reveal.slide.value);
+        let revealed = is_desktop(self.current_desktop).max(self.bar_reveal.drawn);
         let Some(slide) = &self.slide else {
             return ShellShown {
                 bar: revealed,
@@ -356,7 +347,7 @@ impl State {
         let desktop_share =
             is_desktop(left as usize) * (1.0 - fraction) + is_desktop(right as usize) * fraction;
         ShellShown {
-            bar: desktop_share.max(self.bar_reveal.slide.value),
+            bar: desktop_share.max(self.bar_reveal.drawn),
             dock: desktop_share,
             bar_per_desktop: [
                 (left - sliding, is_desktop(left as usize)),
@@ -410,6 +401,7 @@ impl State {
         let progress = self.bar_reveal.slide.value.clamp(0.0, 1.0);
         let revealed = self.bar_reveal.shown || progress > 0.0;
         let bottom = bar_bottom(&layer_map_for_output(&self.output));
+        let mut drawn: Option<f64> = None;
         for window in windows.into_iter().flatten() {
             window.reveal_bar(true);
             let bar = window.bar();
@@ -421,7 +413,9 @@ impl State {
                 let free = output.size.h - window.geometry().size.h;
                 free / 2 + (progress * f64::from(bottom)).round() as i32
             } else if revealed {
-                (progress * f64::from(bottom + bar)).round() as i32 - bar
+                let top = (progress * f64::from(bottom + bar)).round() as i32 - bar;
+                drawn = Some(drawn.unwrap_or(0.0).max(share_under(top, bottom)));
+                top
             } else {
                 0
             };
@@ -433,6 +427,7 @@ impl State {
                 self.needs_redraw = true;
             }
         }
+        self.bar_reveal.drawn = drawn.unwrap_or(progress);
     }
 
     fn arm_bar(&mut self) {
@@ -474,19 +469,21 @@ impl State {
     }
 
     fn pace_by_own_bar(&mut self) {
-        self.bar_reveal.paced_by = self
-            .full_screen_surface()
-            .filter(|surface| self.bar_reveal.notified.as_ref() == Some(surface))
-            .filter(focus::places_own_bar)
-            .map(|surface| OwnBar {
+        let expires_at = self.start_time.elapsed() + OWN_BAR_PATIENCE;
+        let reveal = &mut self.bar_reveal;
+        reveal.paced_by = reveal.notified.clone().and_then(|surface| {
+            focus::own_bar_top(&surface).map(|top| OwnBar {
                 surface,
-                drawn_at: None,
-                expires_at: self.start_time.elapsed() + OWN_BAR_PATIENCE,
-            });
+                top,
+                expires_at,
+            })
+        });
+        if reveal.paced_by.is_some() {
+            reveal.slide = Spring::resting(reveal.slide.value);
+        }
     }
 
     pub fn own_bar_drawn(&mut self, surface: &WlSurface) {
-        let now = self.start_time.elapsed();
         let reveal = &mut self.bar_reveal;
         let Some(own_bar) = reveal
             .paced_by
@@ -495,18 +492,20 @@ impl State {
         else {
             return;
         };
-        own_bar.expires_at = now + OWN_BAR_PATIENCE;
-        if own_bar.drawn_at.replace(now).is_none() {
-            reveal.restart_slide(now);
-        }
+        let Some(top) = focus::own_bar_top(surface).filter(|top| *top != own_bar.top) else {
+            return;
+        };
+        own_bar.top = top;
+        own_bar.expires_at = self.start_time.elapsed() + OWN_BAR_PATIENCE;
+        let bottom = bar_bottom(&layer_map_for_output(&self.output));
+        reveal.slide = Spring::resting(share_under(top, bottom));
     }
 
     fn slide_bar(&mut self, shown: bool) {
         let now = self.start_time.elapsed();
         let reveal = &mut self.bar_reveal;
         let target = f64::from(u8::from(reveal.shown));
-        let (value, velocity) = reveal.slide.at(OMEGA, DAMPING, target, reveal.clock(now));
-        reveal.slide = Spring::new(value, velocity, now);
+        reveal.slide.retarget(OMEGA, DAMPING, target, now);
         reveal.shown = shown;
         self.needs_redraw = true;
     }
@@ -516,8 +515,10 @@ impl State {
         if current.is_none() {
             self.bar_reveal.armed_at = None;
         }
-        if current.is_some() != self.bar_reveal.over_full_screen {
-            self.bar_reveal.over_full_screen = current.is_some();
+        let was_over = self.bar_reveal.over_full_screen;
+        let over = current.is_some() && (was_over || self.slide.is_none());
+        if over != was_over {
+            self.bar_reveal.over_full_screen = over;
             self.send_shell_bar();
         }
         if (self.bar_reveal.shown || self.bar_reveal.notified.is_some())
@@ -530,15 +531,11 @@ impl State {
         let target = f64::from(u8::from(self.bar_reveal.shown));
         let reveal = &mut self.bar_reveal;
         let expired = reveal.paced_by.take_if(|own_bar| now >= own_bar.expires_at);
-        if expired.is_some_and(|own_bar| own_bar.drawn_at.is_none()) {
-            reveal.restart_slide(now);
+        if expired.is_some() {
+            reveal.slide = Spring::new(reveal.slide.value, 0.0, now);
         }
-        let clock = reveal.clock(now);
-        self.needs_redraw |= self
-            .bar_reveal
-            .slide
-            .advance(OMEGA, DAMPING, target, clock, stride)
-            == Some(true);
+        self.needs_redraw |= reveal.paced_by.is_some()
+            || reveal.slide.advance(OMEGA, DAMPING, target, now, stride) == Some(true);
         self.drop_title_bars();
     }
 

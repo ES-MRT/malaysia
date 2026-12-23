@@ -268,6 +268,15 @@ pub fn elements(
         let slot = index + usize::from(vacated.is_some_and(|vacated| index >= vacated));
         desktop_x(slot, position, stride)
     };
+    let entering = |desktop: &Space<Window>| {
+        growth.iter().any(|growth| {
+            growth.pace == Pace::FullScreen && desktop.elements().any(|w| *w == growth.window)
+        })
+    };
+    let shows_wallpaper = |index: &usize| full_screen_window(&desktops[*index]).is_none();
+    let still_wallpaper = (vacated.is_some() || desktops.iter().any(entering))
+        .then(|| (0..=current).rev().find(shows_wallpaper))
+        .flatten();
     let top = desktops[current].elements().next_back().filter(|_| focused);
     let sheeted_main = main_window(&desktops[current]).filter(|_| focused);
     let output_geometry = desktops[current].output_geometry(output);
@@ -410,8 +419,10 @@ pub fn elements(
                 let active = main_window(desktop) == Some(left);
                 effects.push_split_handle(tiles_apart, active, scale, frame);
             }
-            let area = Rectangle::new((strip_x, 0).into(), (width, height).into());
-            effects.push_backdrop(index, area, true, frame);
+            if !entering(desktop) {
+                let area = Rectangle::new((strip_x, 0).into(), (width, height).into());
+                effects.push_backdrop(index, area, true, frame);
+            }
         }
     }
     push_desktop(
@@ -424,15 +435,16 @@ pub fn elements(
         frame,
     );
     for (index, desktop) in desktops.iter().enumerate() {
-        let strip_x = strip_x_of(index);
-        if strip_x.abs() >= width
-            || desktop.outputs().next().is_none()
-            || full_screen_window(desktop).is_some()
-        {
+        let x = match still_wallpaper {
+            Some(still) if still == index => 0,
+            Some(_) => continue,
+            None => strip_x_of(index),
+        };
+        if x.abs() >= width || desktop.outputs().next().is_none() || !shows_wallpaper(&index) {
             continue;
         }
         let number = desktop_of(desktops, index);
-        push_wallpapers(renderer, layers, number, strip_x, 1.0, scale, frame);
+        push_wallpapers(renderer, layers, number, x, 1.0, scale, frame);
     }
     if let Some(vacated) = vacated
         && expansion.progress.value <= 0.0

@@ -10,8 +10,8 @@ use limitless::server::focus::limitless_focus_v1::limitless_focus_surface_v1::{
     self, LimitlessFocusSurfaceV1,
 };
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
-use smithay::wayland::compositor::{SurfaceData, with_states};
+use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource, Weak};
+use smithay::wayland::compositor::{Cacheable, SurfaceData, with_states};
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
@@ -20,7 +20,7 @@ use crate::protocols::gtk_shell::GtkMenus;
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 #[derive(Default)]
 struct Followers {
@@ -82,6 +82,25 @@ pub fn places_own_bar(surface: &WlSurface) -> bool {
             .data_map
             .get::<Followers>()
             .is_some_and(|followers| followers.resources.borrow().iter().any(overlays))
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+struct OwnBarTop(Option<i32>);
+
+impl Cacheable for OwnBarTop {
+    fn commit(&mut self, _dh: &DisplayHandle) -> Self {
+        *self
+    }
+
+    fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
+        *into = self;
+    }
+}
+
+pub fn own_bar_top(surface: &WlSurface) -> Option<i32> {
+    with_states(surface, |states| {
+        states.cached_state.get::<OwnBarTop>().current().0
     })
 }
 
@@ -191,8 +210,8 @@ impl State {
 
 pub struct FocusManager;
 
-#[derive(Default)]
 struct FocusSurface {
+    surface: Weak<WlSurface>,
     overlay: AtomicBool,
 }
 
@@ -220,7 +239,13 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
         data_init: &mut DataInit<'_, State>,
     ) {
         if let limitless_focus_manager_v1::Request::GetFocusSurface { id, surface } = request {
-            let resource = data_init.init(id, FocusSurface::default());
+            let resource = data_init.init(
+                id,
+                FocusSurface {
+                    surface: surface.downgrade(),
+                    overlay: AtomicBool::new(false),
+                },
+            );
             if resource.version() >= limitless_focus_surface_v1::EVT_MENU_SINCE
                 && sibling::runs_sibling(client, dhandle, "malaysia-shell")
             {
@@ -250,8 +275,18 @@ impl Dispatch2<LimitlessFocusSurfaceV1, State> for FocusSurface {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        if let limitless_focus_surface_v1::Request::SetOverlay = request {
-            self.overlay.store(true, Ordering::Relaxed);
+        match request {
+            limitless_focus_surface_v1::Request::SetOverlay => {
+                self.overlay.store(true, Ordering::Relaxed);
+            }
+            limitless_focus_surface_v1::Request::SetBarTop { top } => {
+                if let Ok(surface) = self.surface.upgrade() {
+                    with_states(&surface, |states| {
+                        states.cached_state.get::<OwnBarTop>().pending().0 = Some(top);
+                    });
+                }
+            }
+            _ => {}
         }
     }
 }
