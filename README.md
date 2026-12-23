@@ -367,7 +367,8 @@ it has no window).
   `org.freedesktop.Application`; any other runs its `Exec` argv without a
   shell and moves into a scope of its own
   (`app-malaysia-<app id>-<pid>.scope`), so a shell restart does not take it
-  down. Both get an xdg-activation token. Haibara opens apps the same way. A
+  down. Both get an xdg-activation token, good for ten seconds or until the
+  next click. Haibara opens apps the same way. A
   failed launch is logged and stops the bounce.
 - **Icons.** An app's Icon Composer document
   (`icons/hicolor/scalable/apps/<Icon>.icon`) is drawn per icon style, or its

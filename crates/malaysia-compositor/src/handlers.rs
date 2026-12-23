@@ -772,7 +772,7 @@ impl XdgActivationHandler for State {
     ) {
         self.xdg_activation_state.remove_token(&token);
         if data.timestamp.elapsed() >= ACTIVATION_TOKEN_LIFETIME
-            || !self.token_holds_focus(&data)
+            || self.pressed_since(&data)
             || self.exclusive_layer().is_some()
         {
             return;
@@ -820,6 +820,13 @@ impl State {
         Seat::from_resource(seat).as_ref() == Some(&self.seat)
             && serial.is_no_older_than(&last_enter)
             && surface.client() == focus.client()
+    }
+
+    fn pressed_since(&self, data: &XdgActivationTokenData) -> bool {
+        data.serial
+            .as_ref()
+            .zip(self.pointer_press.as_ref())
+            .is_some_and(|((token, _), (press, _))| !token.is_no_older_than(press))
     }
 }
 
