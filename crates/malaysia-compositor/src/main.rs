@@ -323,6 +323,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         swipe: None,
         growth: Vec::new(),
         last_press: None,
+        app_double_clicked: false,
         expansion: Expansion::default(),
         popups: PopupManager::default(),
         needs_redraw: true,

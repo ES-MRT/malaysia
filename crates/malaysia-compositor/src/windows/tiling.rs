@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use smithay::backend::input::InputTime;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::with_states;
@@ -9,7 +10,7 @@ use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::location;
 use crate::windows::window_grab::{WindowGrab, acked};
-use crate::workspaces::full_screen::{Pace, is_full_screen, zoom_length};
+use crate::workspaces::full_screen::{Pace, double_click, is_full_screen, zoom_length};
 
 const MARGIN: i32 = malaysia_design::WINDOW_TILE_MARGIN;
 
@@ -240,7 +241,7 @@ impl State {
         }
     }
 
-    pub fn tile_window(&mut self, window: &Window, frame: Rectangle<i32, Logical>, tile: Tile) {
+    fn tile_window(&mut self, window: &Window, frame: Rectangle<i32, Logical>, tile: Tile) {
         let Some(free) = self.work_area_of(&self.window_output(window)) else {
             return;
         };
@@ -264,7 +265,7 @@ impl State {
         }
     }
 
-    pub fn restore_window(&mut self, window: &Window) {
+    fn restore_window(&mut self, window: &Window) {
         let Some((saved, _)) = window.user_data().get::<SavedFrame>().and_then(Cell::take) else {
             return;
         };
@@ -276,6 +277,35 @@ impl State {
         if let Some((window, frame)) = self.tiling_target() {
             self.toggle_window_fill(&window, frame);
         }
+    }
+
+    pub fn remember_app_press(&mut self, time: InputTime) {
+        let location = self.seat.get_pointer().unwrap().current_location();
+        self.app_double_clicked = double_click(self.last_press.take(), time, location);
+        if !self.app_double_clicked {
+            self.last_press = Some((time, location));
+        }
+    }
+
+    pub fn zoom_or_full_screen(&mut self, toplevel: &ToplevelSurface, zoomed: bool) {
+        let Some(window) = self.window_for_surface(toplevel.wl_surface()).cloned() else {
+            return;
+        };
+        if is_full_screen(&window) {
+            return self.request_leave_full_screen(toplevel);
+        }
+        let Some(frame) = self.tiling_frame(&window) else {
+            return;
+        };
+        let option_held = self.seat.get_keyboard().unwrap().modifier_state().alt;
+        if !self.app_double_clicked && !option_held && !fixed_width(&window) {
+            return self.request_full_screen(toplevel);
+        }
+        match zoomed {
+            true => self.tile_window(&window, frame, Tile::Fill),
+            false => self.restore_window(&window),
+        }
+        self.animate_frame(&window, frame, true);
     }
 
     fn toggle_window_fill(&mut self, window: &Window, frame: Rectangle<i32, Logical>) {
@@ -294,7 +324,7 @@ impl State {
         self.animate_frame(window, frame, true);
     }
 
-    pub fn animate_frame(&mut self, window: &Window, from: Rectangle<i32, Logical>, zoom: bool) {
+    fn animate_frame(&mut self, window: &Window, from: Rectangle<i32, Logical>, zoom: bool) {
         let Some(to) = requested_frame(window)
             .or_else(|| self.desktops[self.current_desktop].element_geometry(window))
             .filter(|to| *to != from)
@@ -386,7 +416,7 @@ impl State {
         self.tiling_frame(&window).map(|frame| (window, frame))
     }
 
-    pub fn tiling_frame(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+    fn tiling_frame(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
         if self.dragging_window() || is_full_screen(window) {
             return None;
         }

@@ -677,6 +677,7 @@ pub struct State {
     pub swipe: Option<Swipe>,
     pub growth: Vec<Growth>,
     pub last_press: Option<(InputTime, Point<f64, Logical>)>,
+    pub app_double_clicked: bool,
     pub expansion: Expansion,
     pub popups: PopupManager,
     pub compositor_state: CompositorState,

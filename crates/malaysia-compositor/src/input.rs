@@ -415,7 +415,12 @@ impl State {
                                     serial,
                                 )
                             }
-                            Some((window, _)) => self.focus_window(&window, serial),
+                            Some((window, _)) => {
+                                if event.button() == Some(MouseButton::Left) {
+                                    self.remember_app_press(event.time());
+                                }
+                                self.focus_window(&window, serial)
+                            }
                             None if self.edit_space.editing => {}
                             None if self.is_desktop(self.current_desktop) => {
                                 self.clear_focus(serial)

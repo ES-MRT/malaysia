@@ -70,6 +70,21 @@ pub fn sent_wallpaper(surface: &WlSurface) -> Option<u32> {
     })
 }
 
+fn overlays(resource: &LimitlessFocusSurfaceV1) -> bool {
+    resource
+        .data::<FocusSurface>()
+        .is_some_and(|focus| focus.overlay.load(Ordering::Relaxed))
+}
+
+pub fn places_own_bar(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get::<Followers>()
+            .is_some_and(|followers| followers.resources.borrow().iter().any(overlays))
+    })
+}
+
 pub fn send_bar(surface: &WlSurface, revealed: bool, height: u32) {
     with_states(surface, |states| {
         let Some(followers) = states.data_map.get::<Followers>() else {
@@ -77,13 +92,8 @@ pub fn send_bar(surface: &WlSurface, revealed: bool, height: u32) {
         };
         let mut resources = followers.resources.borrow_mut();
         resources.retain(Resource::is_alive);
-        let overlays = resources.iter().filter(|resource| {
-            resource
-                .data::<FocusSurface>()
-                .is_some_and(|focus| focus.overlay.load(Ordering::Relaxed))
-        });
-        for resource in overlays {
-            if revealed {
+        for resource in resources.iter() {
+            if revealed && overlays(resource) {
                 resource.bar_height(height);
             }
             resource.bar(u32::from(revealed));

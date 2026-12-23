@@ -390,10 +390,13 @@ impl State {
             window.reveal_bar(true);
             let bar = window.bar();
             window.reveal_bar(revealed && bar > 0);
-            if bar == 0 {
+            if bar == 0 && focus::places_own_bar(window.toplevel().unwrap().wl_surface()) {
                 continue;
             }
-            let shown = if revealed {
+            let shown = if bar == 0 {
+                let free = output.size.h - window.geometry().size.h;
+                free / 2 + (progress * f64::from(bottom)).round() as i32
+            } else if revealed {
                 (progress * f64::from(bottom + bar)).round() as i32 - bar
             } else {
                 0

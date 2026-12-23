@@ -64,7 +64,6 @@ use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::{self, Window};
 use crate::windows::hide::name_unnamed;
 use crate::windows::sheet::{attached, main_window, system_window};
-use crate::windows::tiling::Tile;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
@@ -315,23 +314,11 @@ impl XdgShellHandler for State {
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
-        let Some(window) = self.window_for_surface(surface.wl_surface()).cloned() else {
-            return;
-        };
-        if let Some(frame) = self.tiling_frame(&window) {
-            self.tile_window(&window, frame, Tile::Fill);
-            self.animate_frame(&window, frame, true);
-        }
+        self.zoom_or_full_screen(&surface, true);
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
-        if let Some(window) = self.window_for_surface(surface.wl_surface()).cloned() {
-            let frame = self.tiling_frame(&window);
-            self.restore_window(&window);
-            if let Some(frame) = frame {
-                self.animate_frame(&window, frame, true);
-            }
-        }
+        self.zoom_or_full_screen(&surface, false);
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, serial: Serial) {

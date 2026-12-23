@@ -248,8 +248,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   minimum and maximum; what macOS does in both cases is not measured.
 - The line under a server-side bar is the bar's last row, where macOS draws it
   in the content's first row.
-- An app that asks to be maximized before its window shows opens at its normal
-  size. A GTK window can't be resized from its edges while maximized, as in
+- An app's request to maximize counts as its green button, so a Maximize item
+  in the app's own menu enters full screen too. One sent before the window
+  shows is ignored, and the window opens at its normal size. GTK 3 hides its
+  title bar in full screen and Text Editor runs its own, which stays under the
+  menu bar, so both leave with Ctrl+Alt+F and not with the green button. A GTK window can't be resized from its edges while maximized, as in
   GNOME; dragging it away gives its size back under the pointer.
 - That Ctrl+arrow carries a held window comes from macOS users, not Apple or a
   measurement. No «Assign To». A window on another Desktop is not activated.
