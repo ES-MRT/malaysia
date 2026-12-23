@@ -11,6 +11,8 @@ use super::{INK, Shapes};
 use crate::localize::tr;
 
 const FIELD: &str = "field";
+const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD_HEIGHT)
+    / (LOCK_DOT + LOCK_DOT_GAP)) as usize;
 
 #[derive(PartialEq)]
 pub(super) struct Field {
@@ -30,7 +32,7 @@ impl Component for Field {
             _ => rect()
                 .direction(Direction::Horizontal)
                 .spacing(LOCK_DOT_GAP)
-                .children((0..typed).map(|_| {
+                .children((0..typed.min(VISIBLE_DOTS)).map(|_| {
                     rect()
                         .width(Size::px(LOCK_DOT))
                         .height(Size::px(LOCK_DOT))
