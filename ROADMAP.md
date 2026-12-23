@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-22.
+Last update: 2026-12-23.
 
 ## Status
 
@@ -851,6 +851,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   (3.75 icons) is a shell constant until `ctdesign` has it. New Fushi Window
   does nothing when Fushi has windows and none is focused (BarrierKit turns it
   into Activate).
+- The app switcher: holding Tab does not repeat; Up and Down do not open App
+  Exposé; H on a hidden app does not show it again; the panel is on the main
+  display only; and while it is open the screenshot keys do nothing. An app
+  with only minimized windows gets the latest one back. Super+Q, Super+H and
+  Alt+Super+H act on the app the menu bar shows, and only the first display's
+  menu bar takes them, as with Shift+Super+?.
 
 ### Settings
 
@@ -1169,6 +1175,13 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- The app switcher, the key above Tab, Super+H, Alt+Super+H and Super+Q: seen
+  in the box only, nested at 1280x800 on llvmpipe, with foot, Mousepad,
+  Galculator and Fushi. Not compared with a Mac: the panel's look and sizes, the 150 ms
+  before it shows, and what macOS does when Command is released on an app just
+  hidden with H. Not seen: a second display, a list long enough to shrink the
+  icons, a real GPU, a layout where the key above Tab types another character,
+  and a real session where logind locks.
 - The polkit agent: seen nested only, against a fake polkit on a private
   system bus and a fake helper bound over `/run/polkit/agent-helper.socket`
   in a private mount namespace: it registers for the session, a wrong

@@ -335,6 +335,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         popup_return_focus: None,
         frames,
         suppressed_keys: Vec::new(),
+        app_switcher: Default::default(),
         cursor_status: CursorImageStatus::default_named(),
         cursors: Cursors::load(),
         shake: Shake::new(

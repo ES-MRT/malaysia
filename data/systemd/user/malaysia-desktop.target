@@ -1,4 +1,4 @@
 [Unit]
 Description=Malaysia desktop
 PartOf=malaysia-session.target
-Wants=malaysia-login-items.service malaysia-shell@dock.service malaysia-shell@haibara.service malaysia-shell@notifications.service malaysia-shell@widgets.service
+Wants=malaysia-login-items.service malaysia-shell@dock.service malaysia-shell@haibara.service malaysia-shell@notifications.service malaysia-shell@switcher.service malaysia-shell@widgets.service

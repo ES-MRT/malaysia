@@ -718,6 +718,7 @@ pub struct State {
     pub popup_return_focus: Option<(WlSurface, Option<WlSurface>)>,
     pub frames: Vec<Frames>,
     pub suppressed_keys: Vec<Keycode>,
+    pub app_switcher: crate::windows::app_switcher::AppSwitcher,
     pub cursor_status: CursorImageStatus,
     pub cursors: Cursors,
     pub shake: Shake,

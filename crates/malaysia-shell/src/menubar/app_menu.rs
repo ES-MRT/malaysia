@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use bk::menu::{MenuItem, normalize_separators, strip_mnemonic};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use i18n_embed::LanguageLoader;
 use i18n_embed::fluent::FluentLanguageLoader;
 
@@ -59,6 +60,41 @@ pub(super) const HIDE_APP: &str = "hide-app";
 pub(super) const HIDE_OTHERS: &str = "hide-others";
 pub(super) const SHOW_ALL: &str = "show-all";
 pub(super) const QUIT_APP: &str = "quit-app";
+
+static KEYED_ITEMS: OnceLock<UnboundedSender<&'static str>> = OnceLock::new();
+
+pub(super) fn keyed_items() -> UnboundedReceiver<&'static str> {
+    let (items, received) = unbounded();
+    let _ = KEYED_ITEMS.set(items);
+    received
+}
+
+pub(super) fn choose_by_key(item: &'static str) {
+    if let Some(items) = KEYED_ITEMS.get() {
+        let _ = items.unbounded_send(item);
+    }
+}
+
+pub(super) fn standard_items(menus: &[AppMenu]) -> HashMap<&'static str, String> {
+    let items = menus.first().map_or(&[][..], |menu| &menu.items);
+    let chosen = |item: &MenuItem| match item {
+        MenuItem::Action {
+            id, enabled: true, ..
+        } => Some(id.clone()),
+        _ => None,
+    };
+    let named = |wanted: &str| items.iter().filter_map(chosen).find(|id| id == wanted);
+    let hide = named(HIDE_APP);
+    let quit = hide.as_ref().and(items.last()).and_then(chosen);
+    [
+        (HIDE_APP, hide),
+        (HIDE_OTHERS, named(HIDE_OTHERS)),
+        (QUIT_APP, quit),
+    ]
+    .into_iter()
+    .filter_map(|(key, id)| Some((key, id?)))
+    .collect()
+}
 
 pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
     let name = app.name.as_str();
@@ -128,6 +164,10 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         quit.unwrap_or_else(|| MenuItem::action(QUIT_APP, "")),
         tr!("quit-app", app = name),
     );
+    let quit = match &quit {
+        MenuItem::Action { shortcut: None, .. } => quit.with_shortcut("Super+Q"),
+        _ => quit,
+    };
     let own = std::mem::take(&mut menus[0].items);
     let about = about.map(|about| relabelled(about, tr!("about-app", app = name)));
     let mut items: Vec<MenuItem> = about.or(standard_about).into_iter().collect();
@@ -140,8 +180,8 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             vec![MenuItem::placeholder(tr!("no-services"))],
         ),
         MenuItem::Separator,
-        MenuItem::action(HIDE_APP, tr!("hide-app", app = name)),
-        MenuItem::action(HIDE_OTHERS, tr!("hide-others")),
+        MenuItem::action(HIDE_APP, tr!("hide-app", app = name)).with_shortcut("Super+H"),
+        MenuItem::action(HIDE_OTHERS, tr!("hide-others")).with_shortcut("Alt+Super+H"),
         MenuItem::action(SHOW_ALL, tr!("show-all")),
         MenuItem::Separator,
         quit,
@@ -278,6 +318,10 @@ mod tests {
             Some(tr!("quit-app", app = "X").as_str())
         );
         assert_eq!(ids(&own[2].items), ["3"]);
+        assert_eq!(standard_items(&fallback)[QUIT_APP], QUIT_APP);
+        assert_eq!(standard_items(&own)[QUIT_APP], "2");
+        assert_eq!(standard_items(&own)[HIDE_APP], HIDE_APP);
+        assert!(standard_items(&[menu("Edit", vec![MenuItem::action("7", "Copy")])]).is_empty());
 
         let unlisted = ActiveApp {
             installed: false,

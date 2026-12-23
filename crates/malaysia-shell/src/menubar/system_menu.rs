@@ -8,6 +8,7 @@ use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
 use freya_core::prelude::*;
 
+use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use crate::about;
 use crate::apps::{App as DesktopApp, SETTINGS};
@@ -163,6 +164,18 @@ impl Shortcuts {
 
     fn search_help(&self) {
         super::help::request_help();
+    }
+
+    fn hide_app(&self) {
+        choose_by_key(HIDE_APP);
+    }
+
+    fn hide_others(&self) {
+        choose_by_key(HIDE_OTHERS);
+    }
+
+    fn quit_app(&self) {
+        choose_by_key(QUIT_APP);
     }
 }
 

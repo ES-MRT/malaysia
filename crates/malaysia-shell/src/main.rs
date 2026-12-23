@@ -25,6 +25,7 @@ mod notifications;
 mod pam;
 mod power;
 mod power_alert;
+mod switcher;
 mod thumbnails;
 mod tools;
 mod toplevels;
@@ -74,6 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("lock") => Ok(lock::run()?),
         Some("login-items") => Ok(login_items::run()?),
         Some("notifications") => Ok(notifications::run()?),
+        Some("switcher") => Ok(switcher::run()?),
         Some("widgets") => match std::env::args().nth(2).as_deref() {
             Some("--edit") => Ok(widgets::edit()?),
             _ => Ok(widgets::run()?),
@@ -102,7 +104,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

@@ -55,7 +55,8 @@ use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::layer::{self, Followed, Strip};
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 use app_menu::{
-    ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_id, app_named, titled,
+    ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_id, app_named, keyed_items,
+    standard_items, titled,
 };
 use bus::{Request, use_app_menus};
 use clock::use_clock;
@@ -196,6 +197,19 @@ impl App for Bar {
             } else {
                 choose_for_app(&id, &toplevels.peek(), expansion.as_ref(), &seat);
             }
+        });
+        let keyed = use_hook(|| Rc::new(RefCell::new((HashMap::new(), choose.clone()))));
+        keyed.replace((standard_items(&menus), choose.clone()));
+        use_hook(move || {
+            spawn(async move {
+                let mut wanted = keyed_items();
+                while let Some(item) = wanted.next().await {
+                    let (items, choose) = keyed.borrow().clone();
+                    if let Some(id) = items.get(item) {
+                        choose.call(id.clone());
+                    }
+                }
+            })
         });
         let mut title_widths = use_state(HashMap::<String, f32>::new);
         let mut room = use_state(|| (f32::INFINITY, Vec::<String>::new(), 0));

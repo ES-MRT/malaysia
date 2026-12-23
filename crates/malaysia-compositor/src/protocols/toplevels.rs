@@ -147,13 +147,17 @@ pub fn listed_windows<'a>(
 }
 
 impl State {
-    pub fn refresh_toplevels(&mut self) {
-        let active = app_window(
+    pub fn active_window(&self) -> Option<Window> {
+        app_window(
             self.global_menu.toplevel.clone(),
             |surface| self.window_for_surface(surface)?.toplevel()?.parent(),
             |surface| self.window_for_surface(surface).is_none_or(attached),
         )
-        .and_then(|surface| self.window_for_surface(&surface).cloned());
+        .and_then(|surface| self.window_for_surface(&surface).cloned())
+    }
+
+    pub fn refresh_toplevels(&mut self) {
+        let active = self.active_window();
         let windows = || listed_windows(&self.desktops, &self.minimized, &self.hidden);
         let hidden = |listed: &Listed| {
             listed.window.alive()
@@ -191,11 +195,14 @@ impl State {
         if self.expansion.open {
             return;
         }
+        let app_chosen = std::mem::take(&mut self.app_switcher.app_chosen);
         if self.is_minimized(window) {
             self.restore(window);
             return;
         }
         self.unhide(window);
+        let front = app_chosen.then(|| self.raise_app(window));
+        let window = front.as_ref().unwrap_or(window);
         match self.entry_holding(window) {
             Some(entry) if entry == self.current_desktop => {
                 self.focus_window(window, SERIAL_COUNTER.next_serial());

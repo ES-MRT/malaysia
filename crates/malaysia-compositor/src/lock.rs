@@ -256,6 +256,7 @@ impl State {
         self.end_swipe(true, InputTime::now());
         self.finish_pick(false);
         self.finish_selection(None);
+        self.cancel_switch();
         let pointer = self.seat.get_pointer().unwrap();
         if pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<State>>()) == Some(true) {
             pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), InputTime::now());

@@ -291,7 +291,7 @@ fn copy(answer: &str) -> bool {
     bk::pasteboard::Pasteboard::general().copy(&answer.to_owned())
 }
 
-fn edge(view: Rect, dark: bool) -> Rect {
+pub fn edge(view: Rect, dark: bool) -> Rect {
     let pick = |light, dark_one| if dark { dark_one } else { light };
     let line = |alignment, ink| {
         Border::new()

@@ -28,6 +28,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell menubar` | The [menu bar](#menu-bar), Control Center and the system menu. |
 | `malaysia-shell dock` | The [Dock](#dock). |
 | `malaysia-shell haibara` | [Haibara](#haibara), Malaysia's Spotlight window. `malaysia-shell haibara --apps` opens its Apps view; the desktop entry `org.malaysia.Apps` runs it. |
+| `malaysia-shell switcher` | The [app switcher](#app-switcher). |
 | `malaysia-shell notifications` | The [notification server and Notification Center](#notifications). |
 | `malaysia-shell widgets` | The [desktop widgets](#widgets). `malaysia-shell widgets --edit` opens their gallery. |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
@@ -411,6 +412,30 @@ unit conversions.
 - The bar drags from its magnifier and rim and keeps its place in
   `~/.config/malaysia/haibara-position`; the last 64 opened items and 16
   searches live in `~/.local/share/malaysia/haibara-history`.
+
+### App switcher
+
+Super+Tab opens a glass panel in the middle of the main display with the
+running apps, the most recently used first, and the previous one selected with
+its name under it. A press shorter than 150 ms switches without showing it.
+While Super stays down:
+
+- Tab and Right go on; Shift+Tab, Left and the key above Tab go back; both
+  ends join. Moving the pointer selects, and a click chooses.
+- Q quits the selected app and H hides it. Fushi is always listed, as in the
+  Dock, and Q does nothing on it.
+- Escape cancels, and releasing Super chooses the selected app.
+
+The chosen app comes to the front with all its windows on one Desktop, the
+current one if it has any there. An app that is hidden, minimized or running
+without windows comes back, and one on another Desktop or in full screen is
+slid to. Fushi opens a window when it has none. An app just hidden with H
+stays hidden if Super is released on it.
+
+The compositor reads the keys and calls `org.malaysia.Switcher` on the session
+bus; the panel holds no keyboard. It opens over full screen and closes Haibara
+or an open menu. It does nothing while locked, in Expansion, or while another
+panel or alert holds the keyboard.
 
 ### Notifications
 
@@ -1133,16 +1158,18 @@ The compositor publishes what each display offers in
 ### Keys and gestures
 
 Window keys put Super where macOS has fn and Alt where it has Command.
-Super+Space, Super+M, the system menu keys and the screenshot keys follow the
-key's place instead: on a Mac keyboard Super is the Command key. The
-screenshot keys go by the key, not the symbol, so Shift+3 works on layouts
-where it types another character. The Mission Control key is `XF86LaunchA`,
-what Linux reads from a Mac keyboard's F3.
+Super+Space, Super+Tab, Super+M, the app menu keys, the system menu keys and
+the screenshot keys follow the key's place instead: on a Mac keyboard Super is
+the Command key. The screenshot keys go by the key, not the symbol, so Shift+3
+works on layouts where it types another character. The Mission Control key is
+`XF86LaunchA`, what Linux reads from a Mac keyboard's F3.
 
 | Input | Action |
 |---|---|
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
 | Super+Space | Open or close Haibara, also over Expansion. |
+| Super+Tab, Shift+Super+Tab | Open the [app switcher](#app-switcher) and go on, or back. |
+| Super+key above Tab, with Shift | The next or previous window of the front app on this Desktop. |
 | Ctrl+Up, Mission Control key | Open or close Expansion. |
 | Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Expansion, close it. |
 | Escape | Close Expansion or App Exposé; cancel a drag. |
@@ -1159,6 +1186,8 @@ what Linux reads from a Mac keyboard's F3.
 | Shift+Super+4, Ctrl+Shift+Super+4 | Every display dims; drag over an area to save it on the Desktop, or with Ctrl copy it, while all but the area stays dim. Space before the drag picks the window under the pointer instead, and a click takes it. Escape cancels. |
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
+| Super+H, Alt+Super+H | Hide the front app, or the others. |
+| Super+Q | Quit the front app, through its own Quit item when it has one. |
 | Alt+Super+Escape | Force Quit. |
 | Ctrl+Super+Q | Lock Screen. |
 | Shift+Super+Q, Alt+Shift+Super+Q | Log Out, with or without the alert. |

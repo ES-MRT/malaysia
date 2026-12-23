@@ -19,6 +19,21 @@ pub const FOCUS_DOCK: ShellCall = ShellCall {
     member: "Focus",
 };
 
+pub const NEXT_APP: ShellCall = switcher("Next");
+pub const PREVIOUS_APP: ShellCall = switcher("Previous");
+pub const ACTIVATE_APP: ShellCall = switcher("Activate");
+pub const CANCEL_SWITCH: ShellCall = switcher("Cancel");
+pub const QUIT_APP: ShellCall = switcher("Quit");
+pub const HIDE_APP: ShellCall = switcher("Hide");
+
+const fn switcher(member: &'static str) -> ShellCall {
+    ShellCall {
+        name: "org.malaysia.Switcher",
+        path: "/org/malaysia/Switcher",
+        member,
+    }
+}
+
 const SYSTEM_MENU_NAME: &str = "org.malaysia.SystemMenu";
 const SYSTEM_MENU_PATH: &str = "/org/malaysia/SystemMenu";
 
@@ -27,6 +42,9 @@ pub const LOCK_SCREEN: ShellCall = system_menu("LockScreen");
 pub const LOG_OUT: ShellCall = system_menu("LogOut");
 pub const LOG_OUT_NOW: ShellCall = system_menu("LogOutNow");
 pub const SEARCH_HELP: ShellCall = system_menu("SearchHelp");
+pub const HIDE_FRONT_APP: ShellCall = system_menu("HideApp");
+pub const HIDE_OTHER_APPS: ShellCall = system_menu("HideOthers");
+pub const QUIT_FRONT_APP: ShellCall = system_menu("QuitApp");
 
 const fn system_menu(member: &'static str) -> ShellCall {
     ShellCall {

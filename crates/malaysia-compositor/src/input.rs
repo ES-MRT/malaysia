@@ -25,10 +25,11 @@ use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
-    FOCUS_DOCK, FORCE_QUIT, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, SEARCH_HELP, ShellCall,
-    TOGGLE_SEARCH,
+    FOCUS_DOCK, FORCE_QUIT, HIDE_FRONT_APP, HIDE_OTHER_APPS, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW,
+    NEXT_APP, PREVIOUS_APP, QUIT_FRONT_APP, SEARCH_HELP, ShellCall, TOGGLE_SEARCH,
 };
 use crate::state::{Backend, State};
+use crate::windows::app_switcher::{KEYCODE_ABOVE_TAB, switcher_call};
 use crate::windows::frame::Window;
 use crate::windows::sheet::{child_below, floating_below, main_window, modal_child};
 use crate::windows::tiling::{BOTTOM_TOP, LEFT_RIGHT, RIGHT_LEFT, TOP_BOTTOM, Tile};
@@ -61,9 +62,12 @@ enum KeyAction {
     CancelDrag,
     CancelPick,
     ToggleSearch,
+    SwitchApp(&'static ShellCall),
+    CycleWindows { backwards: bool },
     RevealDesktop,
     FocusDock,
     SystemMenu(&'static ShellCall),
+    AppMenu(&'static ShellCall),
     Screenshot { copy: bool },
     SelectScreenshot { copy: bool },
     CancelSelection,
@@ -127,6 +131,18 @@ fn key_action(
         keysyms::KEY_space if unmodified && expansion_open => Some(KeyAction::Preview),
         keysyms::KEY_space if super_only => Some(KeyAction::ToggleSearch),
         _ if expansion_open => None,
+        keysyms::KEY_h | keysyms::KEY_H if super_only => Some(KeyAction::AppMenu(&HIDE_FRONT_APP)),
+        keysyms::KEY_h | keysyms::KEY_H if alt_super => Some(KeyAction::AppMenu(&HIDE_OTHER_APPS)),
+        keysyms::KEY_q | keysyms::KEY_Q if super_only => Some(KeyAction::AppMenu(&QUIT_FRONT_APP)),
+        keysyms::KEY_Tab if super_only => Some(KeyAction::SwitchApp(&NEXT_APP)),
+        keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab if shift_super => {
+            Some(KeyAction::SwitchApp(&PREVIOUS_APP))
+        }
+        _ if keycode == KEYCODE_ABOVE_TAB && (super_only || shift_super) => {
+            Some(KeyAction::CycleWindows {
+                backwards: modifiers.shift,
+            })
+        }
         keysyms::KEY_Up if control_only => Some(KeyAction::OpenExpansion),
         keysyms::KEY_XF86LaunchA if unmodified => Some(KeyAction::OpenExpansion),
         keysyms::KEY_XF86LaunchA if alt_only => Some(KeyAction::RevealDesktop),
@@ -159,6 +175,7 @@ impl State {
         let keyboard = self.seat.get_keyboard().unwrap();
         keyboard.release_source(self, KeyboardSource::Physical);
         self.suppressed_keys.clear();
+        self.cancel_switch();
     }
 
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
@@ -190,6 +207,9 @@ impl State {
                         event.time(),
                         |state, modifiers, handle| {
                             if !pressed {
+                                if !modifiers.logo {
+                                    state.finish_switch();
+                                }
                                 return match state
                                     .suppressed_keys
                                     .iter()
@@ -202,12 +222,18 @@ impl State {
                                     None => FilterResult::Forward,
                                 };
                             }
-                            let escape = handle.modified_sym().raw() == keysyms::KEY_Escape;
+                            let keysym = handle.modified_sym();
+                            if state.app_switcher.held && !keysym.is_modifier_key() {
+                                state.suppressed_keys.push(keycode);
+                                let call = switcher_call(modifiers, keysym, keycode.raw());
+                                return FilterResult::Intercept(call.map(KeyAction::SwitchApp));
+                            }
+                            let escape = keysym.raw() == keysyms::KEY_Escape;
                             let action = if escape && state.pick.is_some() {
                                 Some(KeyAction::CancelPick)
                             } else if escape && state.selection.is_some() {
                                 Some(KeyAction::CancelSelection)
-                            } else if handle.modified_sym().raw() == keysyms::KEY_space
+                            } else if keysym.raw() == keysyms::KEY_space
                                 && state.selection.is_some()
                             {
                                 Some(KeyAction::ToggleWindowSelection)
@@ -234,6 +260,16 @@ impl State {
                                 })
                                 .filter(|action| {
                                     !state.lock.locked() || matches!(action, KeyAction::SwitchVt(_))
+                                })
+                                .filter(|action| {
+                                    !matches!(
+                                        action,
+                                        KeyAction::SwitchApp(_) | KeyAction::CycleWindows { .. }
+                                    ) || state.may_switch_apps()
+                                })
+                                .filter(|action| {
+                                    !matches!(action, KeyAction::AppMenu(_))
+                                        || state.exclusive_layer().is_none()
                                 })
                                 .filter(|action| {
                                     !state.edit_space.editing
@@ -308,7 +344,11 @@ impl State {
                     Some(KeyAction::RevealDesktop) => self.toggle_reveal(),
                     Some(KeyAction::FocusDock) => _ = self.shell_calls.send(&FOCUS_DOCK),
                     Some(KeyAction::ToggleSearch) => _ = self.shell_calls.send(&TOGGLE_SEARCH),
-                    Some(KeyAction::SystemMenu(call)) => _ = self.shell_calls.send(call),
+                    Some(KeyAction::SwitchApp(call)) => self.call_switcher(call),
+                    Some(KeyAction::CycleWindows { backwards }) => self.cycle_windows(backwards),
+                    Some(KeyAction::SystemMenu(call) | KeyAction::AppMenu(call)) => {
+                        _ = self.shell_calls.send(call)
+                    }
                     Some(KeyAction::Screenshot { copy }) => {
                         self.take_screenshot(destination(copy), None)
                     }
@@ -816,8 +856,41 @@ mod tests {
             action(held(false, false, true), keysyms::KEY_question),
             system_menu(&SEARCH_HELP)
         );
-        assert_eq!(action(held(false, false, false), keysyms::KEY_q), None);
         assert_eq!(action(held(true, true, false), keysyms::KEY_Escape), None);
+    }
+
+    #[test]
+    fn command_h_option_command_h_and_command_q_reach_the_app_menu_but_not_over_expansion() {
+        let command = ModifiersState {
+            logo: true,
+            ..Default::default()
+        };
+        let option_command = ModifiersState {
+            alt: true,
+            ..command
+        };
+        let action = |modifiers, keysym, expansion_open| {
+            key_action(&modifiers, Keysym::new(keysym), 0, expansion_open)
+        };
+        let app_menu = |call| Some(KeyAction::AppMenu(call));
+        assert_eq!(
+            action(command, keysyms::KEY_h, false),
+            app_menu(&HIDE_FRONT_APP)
+        );
+        assert_eq!(
+            action(option_command, keysyms::KEY_h, false),
+            app_menu(&HIDE_OTHER_APPS)
+        );
+        assert_eq!(
+            action(command, keysyms::KEY_q, false),
+            app_menu(&QUIT_FRONT_APP)
+        );
+        assert_eq!(action(command, keysyms::KEY_q, true), None);
+        assert_eq!(action(option_command, keysyms::KEY_q, false), None);
+        assert_eq!(
+            action(ModifiersState::default(), keysyms::KEY_h, false),
+            None
+        );
     }
 
     #[test]
@@ -1033,6 +1106,40 @@ mod tests {
             key_action(&ModifiersState::default(), middle_dot, KEYCODE_3, false),
             None
         );
+    }
+
+    #[test]
+    fn command_tab_switches_apps_and_command_with_the_key_above_tab_cycles_windows_but_not_in_expansion()
+     {
+        let command = ModifiersState {
+            logo: true,
+            ..Default::default()
+        };
+        let command_shift = ModifiersState {
+            shift: true,
+            ..command
+        };
+        let tab = Keysym::new(keysyms::KEY_Tab);
+        let back_tab = Keysym::new(keysyms::KEY_ISO_Left_Tab);
+        let grave = Keysym::new(keysyms::KEY_grave);
+        assert_eq!(
+            key_action(&command, tab, 23, false),
+            Some(KeyAction::SwitchApp(&NEXT_APP))
+        );
+        assert_eq!(
+            key_action(&command_shift, back_tab, 23, false),
+            Some(KeyAction::SwitchApp(&PREVIOUS_APP))
+        );
+        assert_eq!(
+            key_action(&command, grave, KEYCODE_ABOVE_TAB, false),
+            Some(KeyAction::CycleWindows { backwards: false })
+        );
+        assert_eq!(
+            key_action(&command_shift, grave, KEYCODE_ABOVE_TAB, false),
+            Some(KeyAction::CycleWindows { backwards: true })
+        );
+        assert_eq!(key_action(&command, tab, 23, true), None);
+        assert_eq!(key_action(&ModifiersState::default(), tab, 23, false), None);
     }
 
     #[test]

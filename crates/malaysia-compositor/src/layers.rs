@@ -625,6 +625,11 @@ impl State {
         })
     }
 
+    pub fn is_search(&self, surface: &WlSurface) -> bool {
+        self.shell_layer(surface)
+            .is_some_and(|layer| is_spotlight(&layer))
+    }
+
     fn summon_to_active_display(&mut self, root: &WlSurface) {
         let Some(from) = self.layer_output(root) else {
             return;

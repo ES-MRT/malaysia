@@ -1,3 +1,4 @@
+pub mod app_switcher;
 pub mod closing;
 pub mod edit_space;
 pub mod frame;

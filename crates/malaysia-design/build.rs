@@ -454,6 +454,14 @@ FORCE_QUIT_PADDING f32 shell.force-quit.padding
 FORCE_QUIT_GAP f32 shell.force-quit.gap
 FORCE_QUIT_ROW_HEIGHT f32 shell.force-quit.row-height
 FORCE_QUIT_ICON f32 shell.force-quit.icon
+SWITCHER_ICON f32 shell.switcher.icon
+SWITCHER_CELL_PADDING f32 shell.switcher.cell-padding
+SWITCHER_PADDING f32 shell.switcher.padding
+SWITCHER_MARGIN f32 shell.switcher.margin
+SWITCHER_RADIUS f32 shell.switcher.radius
+SWITCHER_SELECTION_RADIUS f32 shell.switcher.selection-radius
+SWITCHER_NAME_HEIGHT f32 shell.switcher.name-height
+SWITCHER_DELAY_MS u64 shell.switcher.delay-ms
 GREETINGS_WIDTH f32 shell.greetings.width
 GREETINGS_HEIGHT f32 shell.greetings.height
 GREETINGS_RADIUS f32 shell.greetings.radius
