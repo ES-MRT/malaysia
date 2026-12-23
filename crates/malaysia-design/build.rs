@@ -329,6 +329,7 @@ DOCK_LABEL_ARROW_FILLET f32 shell.dock.label-arrow-fillet
 DOCK_LABEL_PADDING_X f32 shell.dock.label-padding-x
 DOCK_LABEL_PADDING_Y f32 shell.dock.label-padding-y
 DOCK_LABEL_SUBTITLE_PADDING_Y f32 shell.dock.label-subtitle-padding-y
+DOCK_LABEL_GAP f32 shell.dock.label-gap
 DOCK_MENU_ARROW_TIP_RADIUS f32 shell.dock.menu-arrow-tip-radius
 DOCK_MENU_ARROW_FILLET f32 shell.dock.menu-arrow-fillet
 DOCK_MENU_GAP f32 shell.dock.menu-gap

@@ -52,7 +52,7 @@ use futures_util::StreamExt;
 use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackView};
 use malaysia_design::{
     DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
-    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH,
+    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_GAP,
     DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_RADIUS, DOCK_LABEL_SUBTITLE_PADDING_Y,
     DOCK_MENU_ARROW_FILLET, DOCK_MENU_ARROW_TIP_RADIUS, DOCK_MENU_RADIUS, shell_palette,
 };
@@ -768,7 +768,7 @@ impl App for Dock {
                     + slide
                     + (metrics.thickness - icon) / 2.0
                     + at.size
-                    + 6.0
+                    + DOCK_LABEL_GAP
                     + bounce_lift(order[index]);
                 let in_background = match order[index] {
                     Item::App(id) => {
