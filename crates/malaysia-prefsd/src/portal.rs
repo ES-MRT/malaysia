@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ctappearance::backdrop::{TintShift, WallpaperTinting};
 use ctappearance::traffic::ButtonLayout;
@@ -19,12 +20,15 @@ const APPEARANCE: &str = "org.freedesktop.appearance";
 const LIVE: &str = "org.malaysia.appearance";
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 const GNOME_WINDOWS: &str = "org.gnome.desktop.wm.preferences";
+const NO_BUTTONS: &str = ":";
 const BEHIND: &str = "--malaysia-behind";
 const ONE_WINDOW_LINE: &str =
     "@media (prefers-contrast: no-preference) {\n  window.csd { outline: none; }\n}\n";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
 const UNSET_ACCENT: (f64, f64, f64) = (-1.0, -1.0, -1.0);
+
+static WINDOW_BUTTONS_SHOWN: AtomicBool = AtomicBool::new(true);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Appearance {
@@ -207,7 +211,10 @@ pub fn settings() -> Settings {
         (
             GNOME_WINDOWS,
             vec![
-                ("button-layout", String::from(resolved.button_layout).into()),
+                (
+                    "button-layout",
+                    button_layout(resolved.button_layout).into(),
+                ),
                 (
                     "action-double-click-titlebar",
                     titlebar_double_click(Dock::load().action_on_double_click).into(),
@@ -215,6 +222,29 @@ pub fn settings() -> Settings {
             ],
         ),
     ]
+}
+
+fn button_layout(layout: ButtonLayout) -> String {
+    match WINDOW_BUTTONS_SHOWN.load(Ordering::Relaxed) {
+        true => layout.into(),
+        false => NO_BUTTONS.into(),
+    }
+}
+
+pub async fn show_window_buttons(connection: &zbus::Connection, shown: bool) -> zbus::Result<()> {
+    if WINDOW_BUTTONS_SHOWN.swap(shown, Ordering::Relaxed) == shown {
+        return Ok(());
+    }
+    let layout = button_layout(resolve(&load_appearance(), load_dominant(), false).button_layout);
+    connection
+        .emit_signal(
+            None::<BusName>,
+            PATH,
+            SETTINGS,
+            "SettingChanged",
+            &(GNOME_WINDOWS, "button-layout", Value::from(layout)),
+        )
+        .await
 }
 
 fn titlebar_double_click(action: DoubleClickAction) -> &'static str {

@@ -4,8 +4,8 @@ use ctappearance::traffic::{
     ButtonLayout, ButtonVisual, TrafficInput, button_rect, rounded, visual,
 };
 use ctdesign::{
-    ButtonKind, FocusPair, HAIRLINE, Rgba, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_MARGIN, TRAFFIC_PRESS,
-    TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
+    ButtonKind, FocusPair, HAIRLINE, Rgba, Segment, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_MARGIN,
+    TRAFFIC_PRESS, TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
 };
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::utils::CropRenderElement;
@@ -45,6 +45,7 @@ pub struct Bar {
     pub look: Look,
     light: GlesPixelProgram,
     close: Ink,
+    minimize: Ink,
     zoom: Ink,
 }
 
@@ -82,6 +83,16 @@ fn arc_centres(triangle: &Triangle) -> Corners {
             y + (enter_y + exit_y) * share,
         )
     })
+}
+
+fn strokes(segments: &[Segment]) -> Ink {
+    Ink {
+        shapes: std::array::from_fn(|index| {
+            let segment = segments[index % segments.len()];
+            [segment.a, segment.b, segment.b]
+        }),
+        radius: TRAFFIC_GLYPHS.stroke / 2.0,
+    }
 }
 
 fn straight(color: Rgba) -> [f32; 4] {
@@ -140,13 +151,8 @@ impl Bar {
         Ok(Bar {
             look: Look::new(&appearance),
             light,
-            close: Ink {
-                shapes: std::array::from_fn(|index| {
-                    let segment = TRAFFIC_GLYPHS.close[index];
-                    [segment.a, segment.b, segment.b]
-                }),
-                radius: TRAFFIC_GLYPHS.stroke / 2.0,
-            },
+            close: strokes(TRAFFIC_GLYPHS.close),
+            minimize: strokes(TRAFFIC_GLYPHS.minimize),
             zoom: Ink {
                 shapes: std::array::from_fn(|index| arc_centres(&TRAFFIC_GLYPHS.zoom[index])),
                 radius: TRAFFIC_GLYPHS.zoom_corner,
@@ -282,6 +288,7 @@ impl Effects {
             pressed: pointer.pressed_visual(),
             zoom_supported: window.resizable(),
             fullscreen: is_full_screen(window),
+            close_blocked: window.close_blocked().get(),
         };
         let mut drawn = window
             .user_data()
@@ -319,14 +326,17 @@ impl Effects {
             let area = Rectangle::new(bar.loc + corner.to_i32_round(), Size::from((side, side)));
             let ink = match kind {
                 ButtonKind::Maximize => &self.bar.zoom,
-                _ => &self.bar.close,
+                ButtonKind::Minimize => &self.bar.minimize,
+                ButtonKind::Close => &self.bar.close,
             };
             let light = self
                 .bar
                 .light(drawn.lights[slot].clone(), drawn.commit, area, visual, ink);
             frame.extend(CropRenderElement::from_element(light, scale, bar).map(Element::Light));
         }
-        self.push_bar_title(renderer, window, bar, cut, scale, frame);
+        if !is_full_screen(window) {
+            self.push_bar_title(renderer, window, bar, cut, scale, frame);
+        }
         let line = pixels(f64::from(HAIRLINE), point_size);
         frame.push(Element::Solid(SolidColorRenderElement::new(
             drawn.separator.clone(),

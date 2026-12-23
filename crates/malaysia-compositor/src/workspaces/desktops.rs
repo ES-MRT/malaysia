@@ -13,6 +13,7 @@ use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::sheet::modal_child;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::full_screen::reindex_origins;
 
@@ -95,6 +96,9 @@ pub fn move_window(window: &Window, from: &mut Space<Window>, to: &mut Space<Win
     let location = from.element_location(window).unwrap();
     from.unmap_elem(window);
     to.map_element(window.clone(), location, false);
+    while let Some(sheet) = modal_child(from, window) {
+        move_window(&sheet, from, to);
+    }
 }
 
 fn switch_target(direction: Direction, current: usize, last: usize) -> Option<usize> {

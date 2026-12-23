@@ -198,6 +198,17 @@ pub fn modal_child(desktop: &Space<Window>, parent: &Window) -> Option<Window> {
         .cloned()
 }
 
+pub fn center_sheets(desktop: &mut Space<Window>, window: &Window) {
+    let mut parent = window.clone();
+    while let Some(sheet) = modal_child(desktop, &parent) {
+        if let Some(frame) = desktop.element_geometry(&parent) {
+            let free = frame.size - sheet.geometry().size;
+            desktop.relocate_element(&sheet, frame.loc + free.downscale(2).to_point());
+        }
+        parent = sheet;
+    }
+}
+
 impl State {
     pub fn modal_motion_held(&self) -> bool {
         REDUCED_MOTION.load(Ordering::Relaxed)

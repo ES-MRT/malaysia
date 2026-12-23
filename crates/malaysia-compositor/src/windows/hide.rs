@@ -1,13 +1,15 @@
 use smithay::backend::input::InputTime;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
+use crate::protocols::toplevels::listed_windows;
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::workspaces::desktops::send_changed_state;
+use crate::workspaces::desktops::{send_changed_state, suspend};
 use crate::workspaces::full_screen::is_full_screen;
 
 pub struct Hidden {
@@ -56,7 +58,50 @@ fn unwrapped(name: &str) -> &str {
         .unwrap_or(name)
 }
 
+fn runs_without_windows(app_id: &str) -> bool {
+    let dirs =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".to_owned());
+    let home = std::env::var("XDG_DATA_HOME").ok().or_else(|| {
+        let home = std::env::var("HOME").ok()?;
+        Some(format!("{home}/.local/share"))
+    });
+    home.iter()
+        .map(String::as_str)
+        .chain(dirs.split(':'))
+        .find_map(|dir| {
+            std::fs::read_to_string(format!("{dir}/applications/{app_id}.desktop")).ok()
+        })
+        .is_some_and(|entry| stays_in_the_dock(&entry))
+}
+
+fn stays_in_the_dock(entry: &str) -> bool {
+    !entry
+        .lines()
+        .take_while(|line| !line.starts_with("[Desktop Action"))
+        .any(|line| line.replace(' ', "") == "NoDisplay=true")
+}
+
 impl State {
+    pub fn close_window(&mut self, window: &Window) {
+        let toplevel = window.toplevel().unwrap();
+        let last = |app_id: &String| {
+            listed_windows(&self.desktops, &self.minimized, &self.hidden)
+                .all(|(_, other, _)| other == window || app_id_of(other).as_ref() != Some(app_id))
+        };
+        let kept = app_id_of(window)
+            .filter(|_| toplevel.parent().is_none() && !window.close_blocked().get())
+            .filter(last)
+            .filter(|app_id| runs_without_windows(app_id));
+        match kept {
+            None => toplevel.send_close(),
+            Some(_) if is_full_screen(window) => {
+                self.leaving_to_close = Some(window.clone());
+                self.request_leave_full_screen(toplevel);
+            }
+            Some(app_id) => self.hide_app(&app_id),
+        }
+    }
+
     pub fn app_windows(&self, app_id: &str) -> Vec<(usize, Window)> {
         self.desktops
             .iter()
@@ -80,7 +125,7 @@ impl State {
             self.by_surface
                 .remove(window.toplevel().unwrap().wl_surface());
             window.set_activated(false);
-            send_changed_state(&window);
+            suspend(&window, &self.output);
             self.hidden.push(Hidden {
                 window,
                 entry,
@@ -107,6 +152,11 @@ impl State {
             let entry = self.restored_entry(hidden.entry);
             let surface = hidden.window.toplevel().unwrap().wl_surface().clone();
             let window = hidden.window;
+            window.toplevel().unwrap().with_pending_state(|state| {
+                state.states.unset(ToplevelState::Suspended);
+            });
+            send_changed_state(&window);
+            self.toplevels_changed = true;
             self.desktops[entry].map_element(window.clone(), hidden.location, false);
             self.by_surface.insert(surface, window);
         }
@@ -136,6 +186,15 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_app_the_dock_shows_keeps_running_without_windows() {
+        assert!(stays_in_the_dock("[Desktop Entry]\nName=Editor\n"));
+        assert!(!stays_in_the_dock("[Desktop Entry]\nNoDisplay=true\n"));
+        assert!(stays_in_the_dock(
+            "[Desktop Entry]\nName=Editor\n[Desktop Action new]\nNoDisplay=true\n"
+        ));
+    }
 
     #[test]
     fn a_nix_wrapped_program_is_named_as_the_program_it_wraps_and_others_keep_their_name() {

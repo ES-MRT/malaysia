@@ -24,7 +24,8 @@ use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
 use crate::windows::frame::{BAR, KdeServerSide, Part, Window};
-use crate::windows::sheet::eased;
+use crate::windows::sheet::{eased, modal_child};
+use crate::windows::tiling::{filled, fixed_width};
 use crate::windows::window_grab::Drag;
 use crate::workspaces::full_screen::{double_click, is_full_screen};
 
@@ -188,7 +189,7 @@ impl State {
     ) {
         if let Part::Lights(Some(kind)) = part {
             let enabled = match kind {
-                ButtonKind::Close => true,
+                ButtonKind::Close => !window.close_blocked().get(),
                 ButtonKind::Minimize => !is_full_screen(window),
                 ButtonKind::Maximize => window.resizable(),
             };
@@ -234,11 +235,15 @@ impl State {
 
     pub fn advance_lights(&mut self, now: Duration) {
         let mut moving = false;
-        for window in self.desktops.iter().flat_map(Space::elements) {
-            let motion = window.user_data().get_or_insert(LightsMotion::default);
-            let fade = advance(motion, window.lights().get(), now);
-            motion.drawn.set(fade);
-            moving |= fade != LightsFade::default();
+        for desktop in &self.desktops {
+            for window in desktop.elements() {
+                let motion = window.user_data().get_or_insert(LightsMotion::default);
+                let fade = advance(motion, window.lights().get(), now);
+                motion.drawn.set(fade);
+                moving |= fade != LightsFade::default();
+                let blocked = modal_child(desktop, window).is_some();
+                window.close_blocked().set(blocked);
+            }
         }
         self.needs_redraw |= moving;
     }
@@ -258,9 +263,12 @@ impl State {
         self.needs_redraw = true;
         let toplevel = window.toplevel().unwrap();
         match kind {
-            ButtonKind::Close => toplevel.send_close(),
+            ButtonKind::Close => self.close_window(&window),
             ButtonKind::Maximize if is_full_screen(&window) => {
                 self.request_leave_full_screen(toplevel)
+            }
+            ButtonKind::Maximize if fixed_width(&window) => {
+                self.zoom_or_full_screen(toplevel, !filled(&window))
             }
             ButtonKind::Maximize => self.request_full_screen(toplevel),
             ButtonKind::Minimize => self.minimize(&window),

@@ -60,6 +60,17 @@ impl Preferences {
         files::delete(&config_dir(), domain, key).map_err(failed)
     }
 
+    async fn show_window_buttons(
+        &self,
+        #[zbus(connection)] connection: &Connection,
+        #[zbus(header)] header: Header<'_>,
+        shown: bool,
+    ) -> fdo::Result<()> {
+        malaysia_tools::admits(connection, &header).await?;
+        portal::show_window_buttons(connection, shown).await?;
+        Ok(())
+    }
+
     fn domains(&self) -> Vec<String> {
         files::domains(&config_dir())
     }

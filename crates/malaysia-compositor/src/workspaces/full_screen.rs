@@ -7,14 +7,17 @@ use smithay::desktop::Space;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
-use smithay::wayland::shell::xdg::ToplevelSurface;
+use smithay::wayland::shell::xdg::{ToplevelStateSet, ToplevelSurface};
 
 use crate::displays::output_geometry;
+use crate::effects::{app_id, with_text};
+use crate::protocols::focus::{follows_focus, places_own_bar};
 use crate::spring::{REDUCED_MOTION, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::placed;
-use crate::windows::tiling::{fits, forget_size, size_limits};
+use crate::windows::sheet::{center_sheets, main_window};
+use crate::windows::tiling::{filled, fits, fixed_width, forget_size, size_limits};
 use crate::windows::window_grab::{Drag, send_if_all_acked};
 use crate::workspaces::desktops::{
     Direction, MAX_DESKTOPS, Slide, after_insertion, move_window, suspend,
@@ -23,6 +26,27 @@ use crate::workspaces::expansion::of_app;
 
 const OMEGA: f64 = malaysia_design::FULL_SCREEN_OMEGA as f64;
 const DAMPING: f64 = malaysia_design::FULL_SCREEN_DAMPING as f64;
+const BROWSERS: [&str; 19] = [
+    "firefox",
+    "firefox-esr",
+    "firefox-devedition",
+    "firefox-nightly",
+    "org.mozilla.firefox",
+    "librewolf",
+    "floorp",
+    "zen",
+    "waterfox",
+    "chromium-browser",
+    "chromium",
+    "org.chromium.Chromium",
+    "google-chrome",
+    "brave-browser",
+    "brave-origin-beta",
+    "com.brave.Browser",
+    "microsoft-edge",
+    "vivaldi-stable",
+    "opera",
+];
 const TILED: [ToplevelState; 4] = [
     ToplevelState::TiledLeft,
     ToplevelState::TiledRight,
@@ -149,13 +173,74 @@ fn waiting_partner<'a>(entry: &'a Space<Window>, window: &Window) -> Option<&'a 
         .find(|other| *other != window && waiting(other))
 }
 
-fn send_back(toplevel: &ToplevelSurface, saved: Option<Size<i32, Logical>>) {
+fn keeps_bar(states: &ToplevelStateSet) -> bool {
+    states.contains(ToplevelState::TiledTop) && !states.contains(ToplevelState::TiledLeft)
+}
+
+pub fn asks_full_screen(states: &ToplevelStateSet) -> bool {
+    states.contains(ToplevelState::Fullscreen) || keeps_bar(states)
+}
+
+fn clear_full_screen(states: &mut ToplevelStateSet, filled: bool) {
+    if states.contains(ToplevelState::TiledTop) && !filled {
+        states.unset(ToplevelState::Maximized);
+    }
+    states.unset(ToplevelState::Fullscreen);
+    for tiled in TILED {
+        states.unset(tiled);
+    }
+}
+
+pub fn is_browser(window: &Window) -> bool {
+    let surface = window.toplevel().unwrap().wl_surface();
+    window.draws_own_bar() && with_text(surface, app_id, |id| BROWSERS.contains(&id)) == Some(true)
+}
+
+pub fn borrows_bar(window: &Window, beside_browser: bool) -> bool {
+    let toplevel = window.toplevel().unwrap();
+    if is_browser(window) {
+        return !committed(toplevel, ToplevelState::Fullscreen);
+    }
+    let surface = toplevel.wl_surface();
+    beside_browser && window.draws_own_bar() && (!follows_focus(surface) || places_own_bar(surface))
+}
+
+fn hides_its_bar_in_full_screen(window: &Window) -> bool {
+    window.draws_own_bar()
+        && !is_browser(window)
+        && !follows_focus(window.toplevel().unwrap().wl_surface())
+}
+
+fn fill_screen(states: &mut ToplevelStateSet, keep_bar: bool, keep_tabs: bool) {
+    if !keep_tabs {
+        states.set(ToplevelState::Fullscreen);
+    }
+    if keep_bar || keep_tabs {
+        states.set(ToplevelState::Maximized);
+        states.set(ToplevelState::TiledTop);
+    }
+}
+
+pub fn show_own_bar(window: &Window, shown: bool) {
+    if !hides_its_bar_in_full_screen(window) {
+        return;
+    }
+    let toplevel = window.toplevel().unwrap();
     toplevel.with_pending_state(|state| {
-        state.states.unset(ToplevelState::Fullscreen);
-        state.states.unset(ToplevelState::Resizing);
-        for tiled in TILED {
-            state.states.unset(tiled);
+        if state.states.contains(ToplevelState::TiledTop) {
+            match shown {
+                true => state.states.unset(ToplevelState::Fullscreen),
+                false => state.states.set(ToplevelState::Fullscreen),
+            };
         }
+    });
+    toplevel.send_pending_configure();
+}
+
+fn send_back(toplevel: &ToplevelSurface, saved: Option<Size<i32, Logical>>, filled: bool) {
+    toplevel.with_pending_state(|state| {
+        clear_full_screen(&mut state.states, filled);
+        state.states.unset(ToplevelState::Resizing);
         state.size = saved;
     });
     if toplevel.is_initial_configure_sent() {
@@ -191,6 +276,9 @@ fn split_tiles<'a>(
     wanted: i32,
     output: Size<i32, Logical>,
 ) -> Option<[(&'a Window, Direction, i32); 2]> {
+    if fixed_width(left_window) || fixed_width(right_window) {
+        return None;
+    }
     let (left, right) = split_widths(
         output.w,
         wanted,
@@ -299,14 +387,23 @@ pub fn nth_desktop(
 
 fn abandon_split(window: &Window) {
     marker(window).side.set(None);
-    send_back(window.toplevel().unwrap(), marker(window).client_size.get());
+    send_back(
+        window.toplevel().unwrap(),
+        marker(window).client_size.get(),
+        filled(window),
+    );
 }
 
 fn tile(window: &Window, side: Direction, width: i32, height: i32) {
     marker(window).side.set(Some(side));
     let toplevel = window.toplevel().unwrap();
+    let keep_tabs = is_browser(window);
     toplevel.with_pending_state(|state| {
-        state.states.unset(ToplevelState::Fullscreen);
+        clear_full_screen(&mut state.states, filled(window));
+        state.states.set(match keep_tabs {
+            true => ToplevelState::Maximized,
+            false => ToplevelState::Fullscreen,
+        });
         for tiled in TILED {
             state.states.set(tiled);
         }
@@ -346,6 +443,49 @@ impl State {
     }
 
     pub fn request_full_screen(&mut self, toplevel: &ToplevelSurface) {
+        if self
+            .window_for_surface(toplevel.wl_surface())
+            .is_some_and(fixed_width)
+        {
+            return;
+        }
+        self.enter_from(toplevel, true);
+    }
+
+    pub fn app_requests_full_screen(&mut self, toplevel: &ToplevelSurface) {
+        let window = self.window_for_surface(toplevel.wl_surface());
+        let filled = window.is_some_and(filled);
+        if window.is_some_and(is_full_screen) {
+            let browser = window.is_some_and(is_browser);
+            toplevel.with_pending_state(|state| {
+                if browser {
+                    state.states.set(ToplevelState::Fullscreen);
+                } else if keeps_bar(&state.states) {
+                    clear_full_screen(&mut state.states, filled);
+                    state.states.set(ToplevelState::Fullscreen);
+                }
+            });
+        }
+        self.enter_from(toplevel, false);
+    }
+
+    pub fn app_leaves_full_screen(&mut self, toplevel: &ToplevelSurface) {
+        let browser = self
+            .window_for_surface(toplevel.wl_surface())
+            .is_some_and(|window| is_full_screen(window) && is_browser(window));
+        let returns_to_tabs = browser
+            && toplevel.with_pending_state(|state| {
+                state.states.contains(ToplevelState::TiledTop)
+                    && state.states.unset(ToplevelState::Fullscreen)
+            });
+        if returns_to_tabs {
+            toplevel.send_configure();
+        } else {
+            self.request_leave_full_screen(toplevel);
+        }
+    }
+
+    fn enter_from(&mut self, toplevel: &ToplevelSurface, keeps_bar: bool) {
         if let Some(window) = self
             .window_for_surface(toplevel.wl_surface())
             .filter(|window| !is_full_screen(window))
@@ -360,8 +500,10 @@ impl State {
             } else {
                 self.remember_frame(&window);
             }
+            let keep_bar = keeps_bar && hides_its_bar_in_full_screen(&window);
+            let keep_tabs = keeps_bar && is_browser(&window);
             toplevel.with_pending_state(|state| {
-                state.states.set(ToplevelState::Fullscreen);
+                fill_screen(&mut state.states, keep_bar, keep_tabs);
                 state.size = Some(output.size);
             });
         }
@@ -533,7 +675,7 @@ impl State {
     }
 
     pub fn toggle_full_screen(&mut self) {
-        let Some(window) = self.top_window() else {
+        let Some(window) = main_window(&self.desktops[self.current_desktop]).cloned() else {
             return;
         };
         let toplevel = window.toplevel().unwrap();
@@ -550,15 +692,14 @@ impl State {
             self.cancel_splits();
             return;
         }
+        let filled = window.is_some_and(filled);
         let saved = match window.filter(|window| is_full_screen(window)) {
             Some(window) => marker(window).client_size.get(),
             None => toplevel.with_pending_state(|state| {
-                state
-                    .size
-                    .filter(|_| !state.states.contains(ToplevelState::Fullscreen))
+                state.size.filter(|_| !asks_full_screen(&state.states))
             }),
         };
-        send_back(toplevel, saved);
+        send_back(toplevel, saved, filled);
     }
 
     pub fn reconcile_full_screen(&mut self, window: &Window) {
@@ -566,7 +707,9 @@ impl State {
             return;
         };
         let toplevel = window.toplevel().unwrap();
-        let full_screen = committed(toplevel, ToplevelState::Fullscreen);
+        let full_screen = toplevel.with_committed_state(|state| {
+            state.is_some_and(|state| asks_full_screen(&state.states))
+        });
         let tiled = committed(toplevel, ToplevelState::TiledLeft);
         match (is_full_screen(window), side(window)) {
             (false, None) if full_screen => self.enter_full_screen(window, own),
@@ -578,7 +721,16 @@ impl State {
                     self.join_drop(own);
                 }
             }
-            (true, _) => self.leave_full_screen(window, own),
+            (true, _) => {
+                self.leave_full_screen(window, own);
+                if self
+                    .leaving_to_close
+                    .take_if(|leaving| leaving == window)
+                    .is_some()
+                {
+                    self.close_window(window);
+                }
+            }
             _ => {}
         }
     }
@@ -806,6 +958,7 @@ impl State {
             Some(Direction::Right) => free.w,
         };
         self.desktops[index].relocate_element(window, output.loc + Point::from((x, free.h / 2)));
+        center_sheets(&mut self.desktops[index], window);
     }
 
     fn promote(&self, partner: &Window) {
@@ -814,12 +967,12 @@ impl State {
             return;
         };
         let toplevel = partner.toplevel().unwrap();
+        let keep_bar = hides_its_bar_in_full_screen(partner);
+        let keep_tabs = is_browser(partner);
         toplevel.with_pending_state(|state| {
-            state.states.set(ToplevelState::Fullscreen);
+            clear_full_screen(&mut state.states, filled(partner));
+            fill_screen(&mut state.states, keep_bar, keep_tabs);
             state.states.unset(ToplevelState::Resizing);
-            for tiled in TILED {
-                state.states.unset(tiled);
-            }
             state.size = Some(output.size);
         });
         toplevel.send_configure();
@@ -837,8 +990,10 @@ impl State {
             .map(|frame| frame.loc)
             .or_else(|| self.desktops[own].element_location(window))
             .unwrap_or_default();
-        self.desktops[own].unmap_elem(window);
-        self.desktops[origin].map_element(window.clone(), location, false);
+        let [from, to] = self.desktops.get_disjoint_mut([own, origin]).unwrap();
+        move_window(window, from, to);
+        to.relocate_element(window, location);
+        center_sheets(to, window);
         if own == self.current_desktop {
             self.show_desktop(origin, InputTime::now());
         }
@@ -846,7 +1001,7 @@ impl State {
     }
 
     fn leave_full_screen(&mut self, window: &Window, own: usize) {
-        window.reveal_bar(false);
+        window.reveal_bar(false, false);
         let partner = self.desktops[own]
             .elements()
             .find(|other| *other != window && is_full_screen(other))
@@ -866,6 +1021,7 @@ impl State {
         forget_size(window.toplevel().unwrap());
         if let Some(frame) = marker(window).frame.get() {
             self.desktops[own].relocate_element(window, frame.loc);
+            center_sheets(&mut self.desktops[own], window);
         }
         if marker(window).side.take().is_some() {
             self.cancel_splits();
@@ -914,6 +1070,19 @@ mod tests {
     use super::*;
 
     const ROW: [bool; 5] = [true, false, true, false, false];
+
+    #[test]
+    fn leaving_full_screen_unmaximizes_only_what_full_screen_maximized() {
+        for filled in [false, true] {
+            let mut states = ToplevelStateSet::default();
+            states.set(ToplevelState::Maximized);
+            states.set(ToplevelState::TiledTop);
+            assert!(asks_full_screen(&states));
+            clear_full_screen(&mut states, filled);
+            assert!(!asks_full_screen(&states));
+            assert_eq!(states.contains(ToplevelState::Maximized), filled);
+        }
+    }
 
     #[test]
     fn corners_round_off_with_the_growth_into_full_screen_and_back_and_snap_without_one() {

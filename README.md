@@ -119,10 +119,42 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Green button.** It enters and leaves full screen in every app, also in the
   ones that draw their own title bar (GTK, libadwaita). There, Option with the
   green button or a double click on the bar zooms the window instead, as on
-  macOS, and a window of fixed width always zooms. In full screen those windows
+  macOS, and a window of fixed width, such as Settings, always zooms and never
+  enters full screen or Split View. In full screen those windows
   move down with the menu bar, or draw their own bar under it and tell the
   compositor in each frame where it is (`limitless_focus_v1` version 8). The
-  menu bar's lower edge stays there, so both move as one piece.
+  menu bar's lower edge stays there, so both move as one piece. GTK 3 and plain
+  GTK 4 hide their bar in full screen; while the menu bar is shown Malaysia
+  tells them they are maximized, so the bar comes back with its lights. The
+  same happens in Split View.
+- **Browsers in full screen.** Firefox and the Chromium family keep their tabs
+  and address bar, as on macOS, without lights at rest. With the menu bar comes
+  Malaysia's own title bar, with the lights, and the tabs move down under it.
+  In full screen and Split View that bar never shows the window's title.
+  The browser's own lights go because `malaysia-prefsd` publishes an empty
+  `button-layout` while a browser fills the screen (`ShowWindowButtons` on
+  `org.malaysia.Preferences1`); a GTK app beside it in Split View gets
+  Malaysia's title bar too. A video or F11 hides everything, and leaving it
+  brings the tabs back.
+- **Red button.** Closing an app's last window leaves the app running, as on
+  macOS: the window goes off the screen, the Dock keeps its dot, and a click
+  there or opening the app in Haibara brings the window back as it was. Quit
+  ends the app, which can still ask to save. It holds for apps with an entry
+  the Dock can show; a dialog, or one window of several, closes for good. A
+  libadwaita app asks the compositor with `close_window` (`limitless_focus_v1`
+  version 9); BarrierKit apps follow their own
+  `should_terminate_after_last_window_closed`.
+- **A dialog blocks only the red button.** While a modal dialog is open over a
+  window its red light is grey and does nothing; yellow and green stay lit and
+  work, and the dialog minimizes, goes full screen and comes back with its
+  window. The compositor does it on its own title bars, the libadwaita fork in
+  its header bars, above the dimming, and BarrierKit in its own.
+- **Hidden apps nap.** An app whose windows are all closed this way or hidden
+  gets the `suspended` state and stops drawing. As App Nap does, it is slowed
+  down, never frozen: its systemd unit gets the idle share of the processor,
+  what is left when nobody else wants it, and after 30 seconds the kernel takes
+  back the memory it does not use, into swap when there is one. An app that is
+  playing (MPRIS) is left alone, and showing a window ends the nap at once.
 - **Work area.** Windows open, zoom and tile inside the area the menu bar and
   the Dock leave free, as macOS's `visibleFrame`: a Dock keeps its resting
   size (magnification does not count), an auto-hidden Dock keeps only its
@@ -1126,7 +1158,7 @@ Previous Size) and Full Screen Tile.
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
 | `zwlr_virtual_pointer_manager_v1` (2) | `wlrctl` and remote desktops move the pointer, click and scroll. |
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
-| `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (7), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
+| `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (9), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
 | `limitless_expansion_v1` (3) | `toggle` only from `malaysia-expansion`; `show_app_windows`, `hide_app` and `edit_controls` only from `malaysia-shell`. |
 
@@ -1159,6 +1191,8 @@ files](#configuration-files), as `cfprefsd` is on macOS. It owns
   table (`'"night-shift".schedule'`), and `value` a TOML value literal.
   `Delete(domain, key)` removes it. Writes are serialized and atomic
   (a lock, a temporary file, `fsync`, `rename`).
+- `ShowWindowButtons(shown)`: the compositor publishes an empty `button-layout`
+  with it while a browser fills the screen; nothing is written to a file.
 - `Changed(domain, keys)`: the top-level keys whose values changed, after a
   write or a hand edit, which it reads from inotify on the folder.
 - The `Appearance` property (`a{sv}`, with `PropertiesChanged`): `dark`,
@@ -1316,8 +1350,12 @@ compositor writes the number of the Desktop shown to
   and menu colors when they are tinted, and for each scheme the macOS traffic
   lights on `windowcontrols`: the colors of the resolved `traffic_lights`, the
   glyph on hover over the group, the pressed fill, the unlit gray in backdrop
-  and for a disabled button, and the inset of the title bar on the side
-  `button_layout` puts them, so they move with it. It also drops libadwaita's
+  and for a disabled button. Each light is a 14 px disc in plain CSS with one
+  layer at its edge, so the edge is smoothed once, and only its glyph is an
+  SVG: an app without an SVG loader shows the light without its glyph. The
+  lights stand 23 px apart, as far from the side as from the top of the bar, as
+  in BarrierKit, on the side `button_layout` puts them, so they move with it.
+  Firefox and GTK 3 get the same sizes. It also drops libadwaita's
   own window line, which doubled the compositor's, except with increased
   contrast. With wallpaper
   tinting the window and sidebar colors are OKLab relative colors of

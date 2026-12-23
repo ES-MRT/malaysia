@@ -250,13 +250,28 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   in the content's first row.
 - An app's request to maximize counts as its green button, so a Maximize item
   in the app's own menu enters full screen too. One sent before the window
-  shows is ignored, and the window opens at its normal size. GTK 3 hides its
-  title bar in full screen and Text Editor hides its traffic lights, so both
-  leave with Ctrl+Alt+F and not with the green button.
-- While a window enters or leaves full screen the wallpaper stays still behind
-  it. macOS shows black there until the window covers the screen.
+  shows is ignored, and the window opens at its normal size. Text Editor
+  hides its traffic lights in full screen, so it leaves with Ctrl+Alt+F and
+  not with the green button.
+- Browsers are known by a list of `app_id`s; only Firefox was looked at. On
+  macOS its page stays still while the tabs move down over it; here the whole
+  window moves. The Mac's Firefox was read in its code, not captured.
   A GTK window can't be resized from its edges while maximized, as in GNOME;
   dragging it away gives its size back under the pointer.
+- While a window enters or leaves full screen the wallpaper stays still behind
+  it. macOS shows black there until the window covers the screen.
+- The red button keeps an app running only where Malaysia sees the press: on
+  its own title bars and in libadwaita. GTK 3, plain GTK 4, Firefox and other
+  apps that draw their own button still close, and so does Ctrl+W.
+- With a dialog open the red light turns grey on Malaysia's title bars and in
+  libadwaita. GTK 3, plain GTK 4 and Firefox bars, and a libadwaita header bar
+  outside an `AdwWindow`, keep it red. The lights of GTK and Firefox were not
+  looked at on a display with a scale above 1.
+- A kept app comes back with the same window, where a macOS app may open a new
+  one, so nothing asks to save on closing. Log Out does not ask either.
+- A hidden app that starts playing after it was hidden keeps its low share of
+  the processor until a window opens, closes or hides. An app started without
+  systemd, or an X11 app, never naps.
 - That Ctrl+arrow carries a held window comes from macOS users, not Apple or a
   measurement. No «Assign To». A window on another Desktop is not activated.
 
@@ -518,7 +533,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   (off by default; turning it off gave back `userChrome.css` and `user.js`
   byte for byte in the box) and reads its stylesheet only at start: the scheme
   and `button_layout` change live, the style and colors of the lights at its
-  next start. Neither scales a pressed light or fades the glyphs in as the
+  next start. Its margin fits Firefox's normal density, not the compact one.
+  Neither scales a pressed light or fades the glyphs in as the
   compositor does. Apps on stock libadwaita and plain GTK 4 apps get no lights.
 - Settings › Appearance has no picture above the Liquid Glass slider, which
   would need the compositor's glass over an image inside the window. Sidebar

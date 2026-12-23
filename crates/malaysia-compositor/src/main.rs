@@ -18,6 +18,7 @@ mod logind;
 mod localize {
     ctappearance::localize!();
 }
+mod nap;
 mod pick;
 mod pointer_constraints;
 mod protocols;
@@ -32,6 +33,7 @@ mod tools;
 mod virtual_keyboard;
 mod virtual_pointer;
 mod wallpaper;
+mod window_buttons;
 mod windows;
 mod workspaces;
 mod xwayland;
@@ -370,6 +372,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lock,
         idle,
         shell_calls: shell_call::spawn(),
+        nap: nap::spawn(),
+        window_buttons: window_buttons::spawn(),
+        leaving_to_close: None,
         agent: Default::default(),
     };
     display_filter::follow_night_shift(&state.loop_handle);

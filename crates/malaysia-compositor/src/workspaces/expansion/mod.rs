@@ -8,7 +8,6 @@ use std::time::Duration;
 use smithay::backend::input::InputTime;
 use smithay::desktop::{Space, layer_map_for_output};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
@@ -20,7 +19,9 @@ use crate::windows::frame::Window;
 use crate::windows::sheet::system_window;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
-use crate::workspaces::full_screen::{full_screen_window, is_full_screen, waiting};
+use crate::workspaces::full_screen::{
+    asks_full_screen, full_screen_window, is_full_screen, waiting,
+};
 use layout::{arrange, grid, preview};
 use strip::{EXPANDED_HEIGHT, Hit, Strip, fitted, miniature, split_shares};
 
@@ -1200,9 +1201,7 @@ impl State {
                         .unwrap_or(self.expansion.desktop + 1);
                     let toplevel = flight.window.toplevel().unwrap();
                     self.request_full_screen(toplevel);
-                    if toplevel.with_pending_state(|state| {
-                        state.states.contains(ToplevelState::Fullscreen)
-                    }) {
+                    if toplevel.with_pending_state(|state| asks_full_screen(&state.states)) {
                         Landing::FullScreen(at)
                     } else {
                         Landing::Slot

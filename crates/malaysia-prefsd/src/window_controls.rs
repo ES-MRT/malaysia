@@ -1,12 +1,16 @@
-use ctappearance::traffic::{ButtonVisual, Glyph, TrafficInput, inset, rounded, visual};
+use ctappearance::traffic::{ButtonVisual, Glyph, TrafficInput, rounded, visual};
 use ctdesign::{
-    ButtonKind, Rgba, Segment, TITLEBAR, TITLEBAR_CLIENT_HEIGHT, TRAFFIC_GLYPHS,
-    TRAFFIC_RING_WIDTH, TrafficHalo, TrafficLooks,
+    ButtonKind, Rgba, Segment, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_RING_WIDTH, TrafficLooks,
 };
 
 use crate::portal::css_color;
 
+const CLEAR: &str = "image(transparent)";
+const UNLIT: &str = "light-unlit.svg";
+const RIM: f32 = 1.0;
+const ADWAITA_HEADERBAR_HEIGHT: u32 = 46;
 const ADWAITA_HEADERBAR_START: u32 = 6;
+const FIREFOX_TAB_BAR_HEIGHT: u32 = 44;
 const GTK3_HEADER_SPACING: u32 = 6;
 const GTK3_TITLEBUTTON_ICON: u32 = 16;
 const ADWAITA_BACKDROP_BARS: &str =
@@ -33,11 +37,12 @@ fn lights(
             pressed,
             zoom_supported: true,
             fullscreen: false,
+            close_blocked: false,
         },
     )
 }
 
-fn glyph_svg(index: usize, color: Rgba) -> String {
+fn glyph(index: usize, color: Rgba) -> String {
     let ink = css_color(color);
     let stroke = TRAFFIC_GLYPHS.stroke;
     let lines = |segments: &[Segment], cap: &str| -> String {
@@ -51,7 +56,7 @@ fn glyph_svg(index: usize, color: Rgba) -> String {
             })
             .collect()
     };
-    let body = match Glyph::of(index, false, false) {
+    match Glyph::of(index, false, false) {
         Glyph::Close => lines(TRAFFIC_GLYPHS.close, "round"),
         Glyph::Minimize => lines(TRAFFIC_GLYPHS.minimize, "butt"),
         _ => TRAFFIC_GLYPHS
@@ -79,11 +84,123 @@ fn glyph_svg(index: usize, color: Rgba) -> String {
                 )
             })
             .collect(),
-    };
+    }
+}
+
+fn svg_gradient(id: &str, colors: &[Rgba]) -> String {
+    let last = (colors.len() - 1) as f32;
+    let stops: String = colors
+        .iter()
+        .enumerate()
+        .map(|(index, color)| {
+            let opaque = css_color(Rgba { a: 1.0, ..*color });
+            format!(
+                "<stop offset='{}' stop-color='{opaque}' stop-opacity='{}'/>",
+                index as f32 / last,
+                color.a
+            )
+        })
+        .collect();
+    format!("<linearGradient id='{id}' x1='0' y1='0' x2='0' y2='1'>{stops}</linearGradient>")
+}
+
+fn svg(body: &str) -> String {
     let diameter = TITLEBAR.buttons.diameter;
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {diameter} {diameter}'>{body}</svg>"
     )
+}
+
+struct Light {
+    name: String,
+    index: usize,
+    visual: ButtonVisual,
+    backdrop: Rgba,
+}
+
+impl Light {
+    fn svg(&self) -> String {
+        let diameter = TITLEBAR.buttons.diameter;
+        let radius = diameter as f32 / 2.0;
+        let inner = radius - TRAFFIC_RING_WIDTH;
+        let across = inner * 2.0;
+        let fill = match self.visual.dodge > 0.0 {
+            true => pressed_fill(&self.visual, self.backdrop),
+            false => self.visual.fill,
+        };
+        svg(&format!(
+            "<defs>{}{}<mask id='disc'><circle cx='{radius}' cy='{radius}' r='{radius}' fill='white'/></mask></defs><g mask='url(#disc)'><rect width='{diameter}' height='{diameter}' fill='url(#fill)'/><path fill='url(#ring)' fill-rule='evenodd' d='M0 0 H{diameter} V{diameter} H0 Z M{TRAFFIC_RING_WIDTH} {radius} a{inner} {inner} 0 1 0 {across} 0 a{inner} {inner} 0 1 0 -{across} 0 Z'/>{}</g>",
+            svg_gradient("fill", &fill),
+            svg_gradient("ring", &self.visual.ring),
+            self.glyph(),
+        ))
+    }
+
+    fn glyph(&self) -> String {
+        self.visual
+            .glyph
+            .map(|color| glyph(self.index, color))
+            .unwrap_or_default()
+    }
+
+    fn glyph_svg(&self) -> String {
+        svg(&self.glyph())
+    }
+
+    fn css_layers(&self, glyph: &str) -> String {
+        let ring = self.visual.ring;
+        if !self.visual.lit {
+            let [first, second, third, last] = self.visual.fill;
+            let rimmed = [
+                over(ring[0], first),
+                first,
+                second,
+                third,
+                last,
+                over(ring[2], last),
+            ];
+            let rim = TRAFFIC_RING_WIDTH / TITLEBAR.buttons.diameter as f32;
+            let stops = [0.0, rim, 1.0 / 3.0, 2.0 / 3.0, 1.0 - rim, 1.0];
+            return format!(
+                "background-image: {}; background-clip: border-box;",
+                css_gradient(rimmed.into_iter().zip(stops))
+            );
+        }
+        let fill = pressed_fill(&self.visual, self.backdrop);
+        let beneath = [fill[0], fill[1].mix(fill[2], 0.5), fill[3]];
+        let rim = [0, 1, 2]
+            .map(|at| beneath[at].mix(over(ring[at], beneath[at]), TRAFFIC_RING_WIDTH / RIM));
+        let disc = format!(
+            "{}, {}",
+            css_gradient(fill.into_iter().zip([0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0])),
+            css_gradient(rim.into_iter().zip([0.0, 0.5, 1.0]))
+        );
+        let ink = match self.visual.glyph {
+            Some(_) => format!("{glyph}, {CLEAR}, "),
+            None => String::new(),
+        };
+        format!("background-image: {ink}{disc}; background-clip: content-box, border-box;")
+    }
+}
+
+fn over(color: Rgba, below: Rgba) -> Rgba {
+    let a = color.a + below.a * (1.0 - color.a);
+    let channel = |top: f32, bottom: f32| {
+        (top * color.a + bottom * below.a * (1.0 - color.a)) / a.max(f32::EPSILON)
+    };
+    Rgba {
+        r: channel(color.r, below.r),
+        g: channel(color.g, below.g),
+        b: channel(color.b, below.b),
+        a,
+    }
+}
+
+fn css_gradient(stops: impl Iterator<Item = (Rgba, f32)>) -> String {
+    let stops: Vec<String> = stops
+        .map(|(color, at)| format!("{} {:.2}%", css_color(color), at * 100.0))
+        .collect();
+    format!("linear-gradient(to bottom, {})", stops.join(", "))
 }
 
 fn data_url(svg: &str) -> String {
@@ -97,43 +214,50 @@ fn data_url(svg: &str) -> String {
     format!("url(\"data:image/svg+xml,{encoded}\")")
 }
 
-fn gradient(colors: &[Rgba]) -> String {
-    let last = (colors.len() - 1) as f32;
-    let stops: Vec<String> = colors
-        .iter()
-        .enumerate()
-        .map(|(index, color)| format!("{} {:.2}%", css_color(*color), index as f32 / last * 100.0))
-        .collect();
-    format!("linear-gradient(to bottom, {})", stops.join(", "))
+fn embedded(light: &Light) -> String {
+    format!("background-image: {};", data_url(&light.svg()))
 }
 
-fn embedded_glyph(index: usize, color: Rgba) -> String {
-    data_url(&glyph_svg(index, color))
+fn glyph_embedded(light: &Light) -> String {
+    light.css_layers(&data_url(&light.glyph_svg()))
 }
 
-fn glyph_file(index: usize, _: Rgba) -> String {
-    format!("url(\"{}\")", glyph_file_name(index))
+fn glyph_beside_the_theme(light: &Light) -> String {
+    light.css_layers(&format!("url(\"{}\")", light.name))
 }
 
-pub fn glyph_file_name(index: usize) -> String {
-    format!("glyph-{index}.svg")
+pub fn glyph_files(looks: &TrafficLooks) -> Vec<(String, String)> {
+    every_light(looks)
+        .into_iter()
+        .filter(|light| light.visual.glyph.is_some())
+        .map(|light| (light.name.clone(), light.glyph_svg()))
+        .collect()
 }
 
-pub fn gtk3_glyphs(looks: &TrafficLooks) -> [String; 3] {
-    let glyphs = [looks.close, looks.minimize, looks.zoom].map(|look| look.glyph);
-    std::array::from_fn(|index| glyph_svg(index, glyphs[index]))
-}
-
-fn images(
-    glyph: fn(usize, Rgba) -> String,
-    index: usize,
-    visual: &ButtonVisual,
-    fill: &[Rgba],
-) -> String {
-    match visual.glyph {
-        Some(color) => format!("{}, {}", glyph(index, color), gradient(fill)),
-        None => gradient(fill),
+fn every_light(looks: &TrafficLooks) -> Vec<Light> {
+    let light = |name: String, index: usize, visual: ButtonVisual| Light {
+        name,
+        index,
+        visual,
+        backdrop: looks.backdrop,
+    };
+    let unlit = lights(looks, false, false, None)[0];
+    let mut every = vec![light(UNLIT.into(), 0, unlit)];
+    for (index, button) in TITLEBAR.buttons.order.iter().enumerate() {
+        for (state, hovered, pressed) in [
+            ("lit", false, None),
+            ("hovered", true, None),
+            ("pressed", true, Some(button.kind)),
+        ] {
+            let visual = lights(looks, true, hovered, pressed)[index];
+            every.push(light(picture_name(index, state), index, visual));
+        }
     }
+    every
+}
+
+fn picture_name(index: usize, state: &str) -> String {
+    format!("light-{index}-{state}.svg")
 }
 
 fn pressed_fill(visual: &ButtonVisual, backdrop: Rgba) -> [Rgba; 4] {
@@ -150,22 +274,9 @@ fn pressed_fill(visual: &ButtonVisual, backdrop: Rgba) -> [Rgba; 4] {
     })
 }
 
-fn shadow(ring: &[Rgba; 3], halo: TrafficHalo) -> String {
-    let width = TRAFFIC_RING_WIDTH;
-    format!(
-        "inset 0 {width}px 0 0 {}, inset 0 -{width}px 0 0 {}, inset 0 0 0 {width}px {}, 0 {}px {}px {}",
-        css_color(ring[0]),
-        css_color(ring[2]),
-        css_color(ring[1]),
-        halo.dy,
-        halo.blur * 2.0,
-        css_color(halo.color)
-    )
-}
-
 struct Selectors {
     names: fn(ButtonKind) -> &'static [&'static str],
-    glyph: fn(usize, Rgba) -> String,
+    image: fn(&Light) -> String,
     light: &'static str,
     hovered: &'static str,
     pressed: &'static str,
@@ -175,32 +286,32 @@ struct Selectors {
 
 const GTK4: Selectors = Selectors {
     names: gtk_names,
-    glyph: embedded_glyph,
+    image: glyph_embedded,
     light: "windowcontrols > button.{} > image",
     hovered: "windowcontrols:hover > button.{}:not(:disabled) > image",
     pressed: "windowcontrols > button.{}:active:not(:disabled) > image",
     inactive: "windowcontrols > button:backdrop > image, windowcontrols > button:disabled > image",
-    disc: "-gtk-icon-size: {d}px; padding: 0; color: transparent; border: none;",
+    disc: "-gtk-icon-size: {i}px; min-width: {i}px; min-height: {i}px; padding: {w}px; color: transparent; border: none;",
 };
 
 const GTK3: Selectors = Selectors {
     names: gtk_names,
-    glyph: glyph_file,
+    image: glyph_beside_the_theme,
     light: "headerbar button.titlebutton.{}",
     hovered: "headerbar button.titlebutton.{}:hover:not(:disabled)",
     pressed: "headerbar button.titlebutton.{}:active:not(:disabled)",
     inactive: "headerbar button.titlebutton:backdrop, headerbar button.titlebutton:disabled",
-    disc: "padding: 0; margin: 0; border: none;",
+    disc: "min-width: {i}px; min-height: {i}px; padding: {w}px; margin: 0; border: none;",
 };
 
 const FIREFOX: Selectors = Selectors {
     names: firefox_names,
-    glyph: embedded_glyph,
+    image: embedded,
     light: ".{} > .toolbarbutton-icon",
     hovered: ".titlebar-buttonbox:hover .{}:not([disabled]) > .toolbarbutton-icon",
     pressed: ".titlebar-buttonbox .{}:hover:active:not([disabled]) > .toolbarbutton-icon",
     inactive: ".titlebar-button:-moz-window-inactive > .toolbarbutton-icon",
-    disc: "transition: none;",
+    disc: "min-width: {d}px; min-height: {d}px; transition: none;",
 };
 
 fn gtk_names(kind: ButtonKind) -> &'static [&'static str] {
@@ -221,8 +332,15 @@ fn firefox_names(kind: ButtonKind) -> &'static [&'static str] {
 
 fn push_lights(rule: &mut dyn FnMut(&str, String), looks: &TrafficLooks, selectors: &Selectors) {
     let diameter = TITLEBAR.buttons.diameter;
-    let focused = lights(looks, true, false, None);
-    let hovered = lights(looks, true, true, None);
+    let halo = looks.halo;
+    let every = every_light(looks);
+    let image = |name: &str| {
+        let light = every
+            .iter()
+            .find(|light| light.name == name)
+            .expect("every state has its light");
+        (selectors.image)(light)
+    };
     for (index, button) in TITLEBAR.buttons.order.iter().enumerate() {
         let selector = |template: &str| {
             (selectors.names)(button.kind)
@@ -231,56 +349,40 @@ fn push_lights(rule: &mut dyn FnMut(&str, String), looks: &TrafficLooks, selecto
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        let pressed = lights(looks, true, true, Some(button.kind))[index];
         rule(
             &selector(selectors.light),
             format!(
-                "{} min-width: {diameter}px; min-height: {diameter}px; border-radius: {}px; box-shadow: {}; background-image: {}; background-color: {}; background-position: center; background-repeat: no-repeat; background-size: {diameter}px {diameter}px;",
-                selectors.disc.replace("{d}", &diameter.to_string()),
+                "{} border-radius: {}px; box-shadow: 0 {}px {}px {}; {} background-color: transparent; background-position: center; background-repeat: no-repeat; background-size: {diameter}px {diameter}px;",
+                selectors
+                    .disc
+                    .replace("{d}", &diameter.to_string())
+                    .replace("{i}", &(diameter as f32 - 2.0 * RIM).to_string())
+                    .replace("{w}", &RIM.to_string()),
                 diameter as f32 / 2.0,
-                shadow(&focused[index].ring, looks.halo),
-                gradient(&focused[index].fill),
-                css_color(looks.backdrop)
+                halo.dy,
+                halo.blur * 2.0,
+                css_color(halo.color),
+                image(&picture_name(index, "lit")),
             ),
         );
         rule(
             &selector(selectors.hovered),
-            format!(
-                "background-image: {}; box-shadow: {};",
-                images(
-                    selectors.glyph,
-                    index,
-                    &hovered[index],
-                    &hovered[index].fill
-                ),
-                shadow(&hovered[index].ring, looks.halo)
-            ),
+            image(&picture_name(index, "hovered")),
         );
         rule(
             &selector(selectors.pressed),
-            format!(
-                "background-image: {};",
-                images(
-                    selectors.glyph,
-                    index,
-                    &pressed,
-                    &pressed_fill(&pressed, looks.backdrop)
-                )
-            ),
+            image(&picture_name(index, "pressed")),
         );
     }
-    rule(
-        selectors.inactive,
-        format!(
-            "background-image: {}; box-shadow: {};",
-            gradient(&looks.inactive.fill),
-            shadow(&looks.inactive.ring, looks.halo)
-        ),
-    );
+    rule(selectors.inactive, image(UNLIT));
+}
+
+fn margin(bar_height: u32) -> u32 {
+    (bar_height - TITLEBAR.buttons.diameter) / 2
 }
 
 fn edge() -> u32 {
-    (inset(TITLEBAR_CLIENT_HEIGHT) as u32).saturating_sub(ADWAITA_HEADERBAR_START)
+    margin(ADWAITA_HEADERBAR_HEIGHT) - ADWAITA_HEADERBAR_START
 }
 
 fn in_scheme(scheme: &str, rules: String) -> String {
@@ -330,7 +432,7 @@ pub fn gtk3_css(looks: &TrafficLooks) -> String {
             "headerbar button.titlebutton > image",
             format!(
                 "opacity: 0; margin: {}px;",
-                (f64::from(TITLEBAR.buttons.diameter) - f64::from(GTK3_TITLEBUTTON_ICON)) / 2.0
+                (TITLEBAR.buttons.diameter as f32 - GTK3_TITLEBUTTON_ICON as f32) / 2.0 - RIM
             ),
         );
         rule(
@@ -351,7 +453,7 @@ pub fn gtk3_css(looks: &TrafficLooks) -> String {
 
 pub fn firefox_css(light: &TrafficLooks, dark: &TrafficLooks) -> String {
     let half_gap = f64::from(TITLEBAR.buttons.spacing) / 2.0;
-    let edge = inset(TITLEBAR_CLIENT_HEIGHT) - half_gap;
+    let edge = f64::from(margin(FIREFOX_TAB_BAR_HEIGHT)) - half_gap;
     let scheme = |name: &str, looks: &TrafficLooks| {
         in_scheme(
             name,
@@ -392,13 +494,25 @@ mod tests {
     }
 
     #[test]
-    fn gtk3_reads_its_glyphs_from_files_beside_the_theme_and_its_colours_as_rgba() {
+    fn only_one_opaque_layer_reaches_the_edge_of_a_gtk4_light() {
+        let looks = resolve(&AppearanceConfig::default(), None, false).traffic_lights;
+        for light in every_light(&looks) {
+            let css = glyph_embedded(&light);
+            let (images, clip) = css.split_once("background-clip: ").unwrap();
+            let discs = images.matches("linear-gradient").count();
+            assert_eq!(discs, clip.split(", ").count(), "{}", light.name);
+            assert!(clip.ends_with("border-box;"));
+        }
+    }
+
+    #[test]
+    fn gtk3_reads_its_lights_from_files_beside_the_theme_and_its_colours_as_rgba() {
         let looks = resolve(&AppearanceConfig::default(), None, false).traffic_lights;
         let css = gtk3_css(&looks);
         assert!(!css.contains("data:"));
         assert!(!css.contains("rgb("));
-        for index in 0..3 {
-            assert_eq!(css.matches(&glyph_file_name(index)).count(), 2);
+        for (name, _) in glyph_files(&looks) {
+            assert_eq!(css.matches(&name).count(), 1, "{name}");
         }
     }
 }

@@ -753,6 +753,9 @@ pub struct State {
     pub lock: crate::lock::Lock,
     pub idle: crate::idle::Idle,
     pub shell_calls: std::sync::mpsc::Sender<&'static crate::shell_call::ShellCall>,
+    pub nap: crate::nap::Nap,
+    pub window_buttons: crate::window_buttons::WindowButtons,
+    pub leaving_to_close: Option<Window>,
     pub agent: crate::agent::Agent,
 }
 

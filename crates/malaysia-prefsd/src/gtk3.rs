@@ -18,16 +18,15 @@ pub fn theme(resolved: &Resolved) -> &'static str {
         if dark { "-dark" } else { "" },
         window_controls::gtk3_css(&resolved.traffic_lights)
     );
-    let glyphs = window_controls::gtk3_glyphs(&resolved.traffic_lights);
+    let glyphs = window_controls::glyph_files(&resolved.traffic_lights);
     let files = |dir: &Path| {
         let dir = dir.join("gtk-3.0");
         let mut files = vec![(dir.join("gtk.css"), css.as_str())];
-        for (index, svg) in glyphs.iter().enumerate() {
-            files.push((
-                dir.join(window_controls::glyph_file_name(index)),
-                svg.as_str(),
-            ));
-        }
+        files.extend(
+            glyphs
+                .iter()
+                .map(|(name, svg)| (dir.join(name), svg.as_str())),
+        );
         files
     };
     let Some(themes) = ctappearance::xdg::data_home().map(|data| data.join("themes")) else {

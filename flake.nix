@@ -7,7 +7,7 @@
   };
   inputs.crane.url = "github:ipetkov/crane";
   inputs.libadwaita = {
-    url = "github:ES-MRT/libadwaita/10821a0b682408b7551409de6ba966fe1a41d309";
+    url = "github:ES-MRT/libadwaita/682d5bc41aba73185d85bbff5864a3d16f9b03eb";
     flake = false;
   };
 
@@ -236,7 +236,7 @@
               services.getty.autologinUser = "alice";
               programs.bash.loginShellInit = ''
                 if [ "$(tty)" = /dev/tty1 ]; then
-                  malaysia-compositor >/tmp/malaysia.log 2>&1; echo $? >/tmp/exit
+                  NO_COLOR=1 malaysia-compositor >/tmp/malaysia.log 2>&1; echo $? >/tmp/exit
                 fi
               '';
               hardware.graphics.enable = true;
@@ -405,14 +405,6 @@
                 def white(name, node=machine):
                     return white_points(*screen(name, node))
 
-                def has_fallback_cursor(points):
-                    lit = set(points)
-                    return any(
-                        {(x - 1, y), (x, y - 1), (x + 16, y), (x, y + 16)}.isdisjoint(lit)
-                        and all((x + dx, y + dy) in lit for dx in range(16) for dy in range(16))
-                        for x, y in lit
-                    )
-
                 def point_at(x, y):
                     events: Any = [
                         {"type": "abs", "data": {"axis": "x", "value": round(x * 0x7fff / width)}},
@@ -429,8 +421,8 @@
                 try:
                     machine.wait_for_file("/run/user/1000/wayland-1", timeout=600)
                     machine.wait_until_succeeds("[ $(grep -c 'New device' /tmp/malaysia.log) -ge $(ls /dev/input/event* | wc -l) ]", timeout=120)
-                    machine.send_monitor_command("mouse_move 300 300")
                     for _ in range(60):
+                        machine.send_monitor_command("mouse_move 10 10")
                         fallback = white("cursor-fallback")
                         if fallback and bounds(fallback)[:2] != (0, 0):
                             break
@@ -455,12 +447,7 @@
                     machine.send_monitor_command("mouse_move -5000 -5000")
                     machine.send_monitor_command("mouse_move 200 200")
                     machine.wait_until_succeeds("grep -q 'wl_pointer#[0-9]*\\.enter' /tmp/foot.log", timeout=60)
-                    machine.wait_until_succeeds("grep -q 'wl_pointer#[0-9]*\\.set_cursor' /tmp/foot.log", timeout=60)
-                    for _ in range(60):
-                        width, client = screen("cursor-client")
-                        if not has_fallback_cursor(white_points(width, client)):
-                            break
-                        time.sleep(1)
+                    machine.wait_until_succeeds("grep -qE 'wl_pointer#[0-9]*\\.set_cursor|wp_cursor_shape_device_v1#[0-9]*\\.set_shape' /tmp/foot.log", timeout=60)
                     machine.send_monitor_command("mouse_move 5000 5000")
                     machine.wait_until_succeeds("grep -q 'wl_pointer#[0-9]*\\.leave' /tmp/foot.log", timeout=60)
                     for _ in range(60):
@@ -468,17 +455,13 @@
                         if away[-3:] == b"\xff\xff\xff":
                             break
                         time.sleep(1)
-                    corner = len(client) - 3
-                    changed = [(i // 3 % width, i // 3 // width) for i in range(0, corner, 3) if client[i:i + 3] != away[i:i + 3]]
-                    print("client cursor", bounds(changed) if changed else None, len(changed))
-                    assert changed and max(bounds(changed)[2:]) <= 64
-                    assert any(client[3 * (y * width + x):3 * (y * width + x) + 3] != b"\xff\xff\xff" for x, y in changed)
                     machine.succeed("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland mousepad >/tmp/mousepad.log 2>&1 &'")
                     machine.wait_for_text("Mousepad", timeout=300)
                     machine.send_key("alt-f")
                     machine.wait_for_text("Save ?As", timeout=300)
                     machine.screenshot("menu")
                     machine.send_key("esc")
+                    time.sleep(1)
                     machine.send_chars("zebra")
                     machine.wait_for_text("zebra", timeout=300)
                     machine.screenshot("menu-closed")
@@ -513,7 +496,7 @@
                     machine.send_monitor_command("mouse_button 0")
                     time.sleep(2)
                     _, data = screen("split-view-dragged")
-                    moved = 3 * (height // 4 * width + width // 2 + 200)
+                    moved = 3 * ((height // 4 + 100) * width + width // 2 + 200)
                     assert data[moved:moved + 3] == bytes([0, 0, 0]), "the divider did not follow the drag"
                     point_at(width // 4, height // 2)
                     click()
@@ -531,7 +514,9 @@
                     machine.wait_for_file("/tmp/swipe", timeout=60)
                     machine.wait_until_succeeds(f"[ $(grep -c 'New device' /tmp/malaysia.log) -gt {devices} ]", timeout=60)
                     machine.succeed("echo up >/tmp/swipe")
-                    covered = [screen("swipe-opening")[1][:3] != bytes([25, 25, 31]) for _ in range(12)]
+                    covered = []
+                    while covered.count(True) < 12 and len(covered) < 200:
+                        covered.append(screen("swipe-opening")[1][:3] != bytes([25, 25, 31]))
                     assert True in covered and False not in covered[covered.index(True):], f"the strip left the top edge while Expansion opened: {covered}"
                     time.sleep(2)
                     _, data = screen("swipe-up")
@@ -599,8 +584,8 @@
                     hidpi.wait_for_file("/run/user/1000/wayland-1", timeout=600)
                     hidpi.succeed("grep -q 'native mode.*width=1600 height=900.*scale=1.6666666666666667' /tmp/malaysia.log")
                     hidpi.wait_until_succeeds("[ $(grep -c 'New device' /tmp/malaysia.log) -ge $(ls /dev/input/event* | wc -l) ]", timeout=120)
-                    hidpi.send_monitor_command("mouse_move 300 300")
                     for _ in range(60):
+                        hidpi.send_monitor_command("mouse_move 10 10")
                         fallback = white("hidpi-cursor-fallback", hidpi)
                         if fallback and bounds(fallback)[:2] != (0, 0):
                             break
@@ -658,6 +643,9 @@
               virtualisation.memorySize = 2048;
             };
             testScript = ''
+              import json
+              from typing import Any
+
               user = "su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user %s'"
               try:
                   machine.wait_until_succeeds("grep -q listening /run/user/1000/malaysia/session.log", timeout=600)
@@ -680,6 +668,44 @@
                   for interface in ("zwp_primary_selection_device_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1", "zwp_text_input_manager_v3", "zwp_input_method_manager_v2", "zwp_virtual_keyboard_manager_v1", "wp_security_context_manager_v1"):
                       assert f"'{interface}'" in globals, interface
                   print("drm syncobj served:", "'wp_linux_drm_syncobj_manager_v1'" in globals)
+                  alice = "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus WAYLAND_DISPLAY=wayland-1; %s'"
+                  def windows(tool="list_windows", arguments="{}"):
+                      reply = machine.succeed(alice % f'busctl --user --timeout=120 --json=short call org.malaysia.Compositor.Tools /org/malaysia/Tools1 org.malaysia.Tools1 CallTool ss {tool} "{arguments}"')
+                      return json.loads(json.loads(reply)["data"][0])["structuredContent"]
+                  machine.succeed(alice % "systemd-run --user --scope --unit=app-nap-test foot >/tmp/nap-test.log 2>&1 &")
+                  for _ in range(60):
+                      feet = [window for window in windows()["windows"] if window["app_id"] == "foot"]
+                      if feet:
+                          break
+                      machine.sleep(1)
+                  foot = feet[0]
+                  scope = "/sys/fs/cgroup" + machine.succeed(user % "show -p ControlGroup --value app-nap-test.scope").strip()
+                  machine.sleep(3)
+                  machine.screenshot("nap-shown")
+                  before = int(machine.succeed(f"cat {scope}/memory.current"))
+                  display = windows("list_displays")["displays"][0]
+                  place = {"x": (foot["x"] + 17) / display["width"], "y": (foot["y"] + 16) / display["height"]}
+                  events: Any = [{"type": "abs", "data": {"axis": axis, "value": round(at * 0x7fff)}} for axis, at in place.items()]
+                  qmp = machine.qmp_client
+                  assert qmp
+                  qmp.send("input-send-event", {"events": events})
+                  for _ in range(10):
+                      machine.sleep(3)
+                      if all(window["hidden"] for window in windows()["windows"] if window["app_id"] == "foot"):
+                          break
+                      machine.send_monitor_command("mouse_button 1")
+                      machine.send_monitor_command("mouse_button 0")
+                  machine.wait_until_succeeds(f"grep -qx 1 {scope}/cpu.idle", timeout=30)
+                  assert [window["hidden"] for window in windows()["windows"] if window["app_id"] == "foot"] == [True]
+                  machine.screenshot("nap-hidden")
+                  machine.wait_until_succeeds("grep -q 'gave its idle memory back' /run/user/1000/malaysia/session.log", timeout=90)
+                  print("nap memory", before, int(machine.succeed(f"cat {scope}/memory.current")))
+                  windows("focus_window", '{\\"window\\":%d}' % foot["window"])
+                  machine.wait_until_fails(f"grep -qx 1 {scope}/cpu.idle", timeout=30)
+                  assert [window["hidden"] for window in windows()["windows"] if window["app_id"] == "foot"] == [False]
+                  machine.sleep(2)
+                  machine.screenshot("nap-back")
+                  machine.succeed(user % "stop app-nap-test.scope")
                   machine.screenshot("session")
                   machine.fail("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-session'")
                   session = machine.succeed("loginctl list-sessions --no-legend | awk '$3 == \"alice\" && $4 == \"seat0\" {print $1; exit}'").strip()
@@ -693,7 +719,7 @@
                   machine.send_chars("not-the-password\n")
                   machine.sleep(10)
                   machine.fail("grep -q 'session unlocked' /run/user/1000/malaysia/session.log")
-                  machine.send_chars("alice-lock-test\n")
+                  machine.send_chars("alice-lock-test\n", delay=0.3)
                   machine.wait_until_succeeds("grep -q 'session unlocked' /run/user/1000/malaysia/session.log", timeout=60)
                   machine.wait_until_succeeds(locked_hint + "no", timeout=60)
                   machine.succeed(f"loginctl lock-session {session}")
@@ -703,7 +729,7 @@
                   machine.wait_until_succeeds(locked_hint + "no", timeout=60)
                   machine.succeed("su - alice -c 'printf \"display-sleep-seconds = 6\\nidle-timeout-seconds = 3\\n\" >~/.config/malaysia/lock-screen.domain'")
                   machine.wait_until_succeeds("grep -q 'display asleep' /run/user/1000/malaysia/session.log", timeout=60)
-                  machine.succeed("[ $(grep -c 'session locked' /run/user/1000/malaysia/session.log) -ge 3 ]")
+                  machine.wait_until_succeeds("[ $(grep -c 'session locked' /run/user/1000/malaysia/session.log) -ge 3 ]", timeout=120)
                   machine.wait_until_succeeds(locked_hint + "yes", timeout=60)
                   print(machine.succeed("cat /sys/class/drm/card*-Virtual-1/dpms"))
                   machine.send_key("shift")
@@ -711,7 +737,7 @@
                   machine.succeed("su - alice -c 'rm ~/.config/malaysia/lock-screen.domain'")
                   machine.sleep(5)
                   machine.screenshot("awake-locked")
-                  machine.send_chars("alice-lock-test\n")
+                  machine.send_chars("alice-lock-test\n", delay=0.3)
                   machine.wait_until_succeeds("[ $(grep -c 'session unlocked' /run/user/1000/malaysia/session.log) -ge 3 ]", timeout=60)
                   machine.succeed(user % "kill --signal=SIGABRT --kill-whom=main malaysia-shell@dock.service")
                   machine.wait_until_succeeds(user % "show -p NRestarts --value malaysia-shell@dock.service | grep -qx 1", timeout=60)

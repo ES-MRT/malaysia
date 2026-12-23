@@ -50,6 +50,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use crate::apps::{App as DesktopApp, FUSHI};
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
+use crate::toplevels::app_windows;
 use apps_view::AppsView;
 use hits::{Highlight, Hit, Row, Target};
 use malaysia_design::SPOTLIGHT_APPS_COLUMNS as COLUMNS;
@@ -256,14 +257,20 @@ impl Session {
     }
 }
 
-fn launch(hit: &Hit, history: &mut State<History>, typed: &str) {
+fn launch(strip: &StripHandle, hit: &Hit, history: &mut State<History>, typed: &str) {
     if let Some(key) = hit.key() {
         let mut history = history.write();
         history.remember(&key, typed, rank::now());
         history.save();
     }
     match &hit.target {
-        Target::App(app) => app.open(&[]),
+        Target::App(app) => {
+            let toplevels = strip.toplevels.peek();
+            match app_windows(&toplevels, &app.id).max_by_key(|toplevel| toplevel.last_active) {
+                Some(toplevel) => toplevel.activate(&strip.seat),
+                None => app.open(&[]),
+            }
+        }
         Target::File { path, folder: true } => {
             if let Some(fushi) = DesktopApp::find(FUSHI) {
                 fushi.open(std::slice::from_ref(path));
@@ -797,7 +804,7 @@ impl App for Haibara {
                     let next = match (key, chosen) {
                         (NamedKey::Enter, _) => {
                             if let Some(path) = file_grid.get(if chosen { selected } else { 0 }) {
-                                launch(&file_hit(path), &mut history, "");
+                                launch(&strip, &file_hit(path), &mut history, "");
                                 session.close(&strip, SPOTLIGHT_CLOSE_MS);
                             }
                             return;
@@ -829,7 +836,7 @@ impl App for Haibara {
                                     subtitle: String::new(),
                                     target: Target::App(Box::new(app.clone())),
                                 };
-                                launch(&hit, &mut history, "");
+                                launch(&strip, &hit, &mut history, "");
                                 session.close(&strip, SPOTLIGHT_CLOSE_MS);
                             }
                             return;
@@ -906,7 +913,7 @@ impl App for Haibara {
                         } else if let Some(hit) = found.get(selected) {
                             match *session.command_held.peek() && hit.path().is_some() {
                                 true => show_in_fushi("ShowItems", hit),
-                                false => launch(hit, &mut history, &typed),
+                                false => launch(&strip, hit, &mut history, &typed),
                             }
                             session.close(&strip, SPOTLIGHT_CLOSE_MS);
                         }
@@ -1060,7 +1067,7 @@ impl App for Haibara {
                 highlight,
                 command_held,
                 on_press: Callback::new(move |_| {
-                    launch(&hit_now, &mut history, &typed);
+                    launch(&strip, &hit_now, &mut history, &typed);
                     session.close(&strip, SPOTLIGHT_CLOSE_MS);
                 }),
             }
@@ -1081,7 +1088,7 @@ impl App for Haibara {
                             subtitle: String::new(),
                             target: Target::App(Box::new(app)),
                         };
-                        launch(&hit, &mut history, "");
+                        launch(&strip, &hit, &mut history, "");
                         session.close(&strip, SPOTLIGHT_CLOSE_MS);
                     }
                 }),
@@ -1100,7 +1107,7 @@ impl App for Haibara {
                     on_open: Callback::new({
                         let strip = strip.clone();
                         move |path: PathBuf| {
-                            launch(&file_hit(&path), &mut history, "");
+                            launch(&strip, &file_hit(&path), &mut history, "");
                             session.close(&strip, SPOTLIGHT_CLOSE_MS);
                         }
                     }),

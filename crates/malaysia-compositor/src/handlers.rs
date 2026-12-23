@@ -301,7 +301,7 @@ impl XdgShellHandler for State {
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
-        self.request_full_screen(&surface);
+        self.app_requests_full_screen(&surface);
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
@@ -311,7 +311,7 @@ impl XdgShellHandler for State {
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
-        self.request_leave_full_screen(&surface);
+        self.app_leaves_full_screen(&surface);
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {

@@ -368,6 +368,11 @@ fn choose_for_app(
     let app = active.map_or("", |toplevel| toplevel.app_id.as_str());
     match id {
         "minimize" => active.into_iter().for_each(Toplevel::minimize),
+        CLOSE_WINDOW
+            if app_windows(toplevels, app).count() == 1 && DesktopApp::find(app).is_some() =>
+        {
+            hide_app(toplevels, expansion, app)
+        }
         CLOSE_WINDOW => active.into_iter().for_each(Toplevel::close),
         HIDE_APP => hide_app(toplevels, expansion, app),
         HIDE_OTHERS => hide_others(toplevels, expansion, app),

@@ -179,6 +179,10 @@ impl State {
                 );
             }
         }
+        let shown = self.desktops.iter().flat_map(Space::elements);
+        let shown = shown.chain(self.minimized.iter().map(|minimized| &minimized.window));
+        let hidden = self.hidden.iter().map(|hidden| &hidden.window);
+        self.nap.update(&self.display_handle, hidden, shown);
     }
 
     pub fn activate_toplevel(&mut self, window: &Window) {
@@ -277,6 +281,7 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for ToplevelHandle {
             Request::UnsetMinimized => state.restore(&self.0),
             Request::Close => {
                 if let Some(toplevel) = self.0.toplevel() {
+                    state.unhide(&self.0);
                     toplevel.send_close();
                 }
             }

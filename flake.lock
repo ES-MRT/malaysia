@@ -42,17 +42,17 @@
     "libadwaita": {
       "flake": false,
       "locked": {
-        "lastModified": 1797995643,
-        "narHash": "sha256-4APyVmsEEixcXDBQ0WcyxgGAV3WIPxd4tapG8Jc3xyE=",
+        "lastModified": 1797998933,
+        "narHash": "sha256-mD3jvZR4Sy9mf9tE2mfQHJai3/7KsM84RqxJUI1dmXQ=",
         "owner": "ES-MRT",
         "repo": "libadwaita",
-        "rev": "10821a0b682408b7551409de6ba966fe1a41d309",
+        "rev": "682d5bc41aba73185d85bbff5864a3d16f9b03eb",
         "type": "github"
       },
       "original": {
         "owner": "ES-MRT",
         "repo": "libadwaita",
-        "rev": "10821a0b682408b7551409de6ba966fe1a41d309",
+        "rev": "682d5bc41aba73185d85bbff5864a3d16f9b03eb",
         "type": "github"
       }
     },

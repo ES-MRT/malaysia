@@ -32,7 +32,10 @@ pub struct Window(desktop::Window);
 pub struct KdeServerSide(pub bool);
 
 #[derive(Default)]
-struct BarRevealed(Cell<bool>);
+struct BarRevealed {
+    shown: Cell<bool>,
+    lent: Cell<bool>,
+}
 
 impl Cacheable for KdeServerSide {
     fn commit(&mut self, _dh: &DisplayHandle) -> Self {
@@ -43,6 +46,9 @@ impl Cacheable for KdeServerSide {
         *into = self;
     }
 }
+
+#[derive(Default)]
+struct CloseBlocked(Cell<bool>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
@@ -97,17 +103,38 @@ impl Window {
         Window(desktop::Window::new_wayland_window(toplevel))
     }
 
-    pub fn reveal_bar(&self, revealed: bool) {
+    pub fn reveal_bar(&self, revealed: bool, lent: bool) {
         let flag = self.user_data().get_or_insert(BarRevealed::default);
-        flag.0.set(revealed);
+        flag.shown.set(revealed);
+        flag.lent.set(lent);
+    }
+
+    fn decorated_as(&self, mode: Option<Mode>) -> bool {
+        match mode {
+            Some(mode) => mode == Mode::ServerSide,
+            None => with_states(self.toplevel().unwrap().wl_surface(), |states| {
+                states.cached_state.get::<KdeServerSide>().current().0
+            }),
+        }
+    }
+
+    pub fn draws_own_bar(&self) -> bool {
+        let mode = self
+            .toplevel()
+            .unwrap()
+            .with_committed_state(|state| state.map(|state| state.decoration_mode));
+        mode.is_some_and(|mode| !self.decorated_as(mode))
     }
 
     pub fn bar(&self) -> i32 {
         let toplevel = self.toplevel().unwrap();
-        let revealed = self
+        let (revealed, lent) = self
             .user_data()
             .get::<BarRevealed>()
-            .is_some_and(|flag| flag.0.get());
+            .map_or((false, false), |flag| (flag.shown.get(), flag.lent.get()));
+        if revealed && lent {
+            return BAR;
+        }
         let decoration = toplevel.with_committed_state(|state| {
             state
                 .filter(|state| {
@@ -117,13 +144,7 @@ impl Window {
                 })
                 .map(|state| state.decoration_mode)
         });
-        let decorated = match decoration {
-            Some(Some(mode)) => mode == Mode::ServerSide,
-            Some(None) => with_states(toplevel.wl_surface(), |states| {
-                states.cached_state.get::<KdeServerSide>().current().0
-            }),
-            None => false,
-        };
+        let decorated = decoration.is_some_and(|mode| self.decorated_as(mode));
         if decorated && sheet_parent(self).is_none() {
             BAR
         } else {
@@ -154,6 +175,10 @@ impl Window {
 
     pub fn lights(&self) -> &Cell<TrafficPointer> {
         self.user_data().get_or_insert(Cell::default)
+    }
+
+    pub fn close_blocked(&self) -> &Cell<bool> {
+        &self.user_data().get_or_insert(CloseBlocked::default).0
     }
 
     pub fn part_at(&self, point: Point<f64, Logical>, layout: &ButtonLayout) -> Option<Part> {

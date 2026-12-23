@@ -20,7 +20,7 @@ use crate::protocols::gtk_shell::GtkMenus;
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 #[derive(Default)]
 struct Followers {
@@ -74,6 +74,15 @@ fn overlays(resource: &LimitlessFocusSurfaceV1) -> bool {
     resource
         .data::<FocusSurface>()
         .is_some_and(|focus| focus.overlay.load(Ordering::Relaxed))
+}
+
+pub fn follows_focus(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get::<Followers>()
+            .is_some_and(|followers| !followers.resources.borrow().is_empty())
+    })
 }
 
 pub fn places_own_bar(surface: &WlSurface) -> bool {
@@ -268,7 +277,7 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
 impl Dispatch2<LimitlessFocusSurfaceV1, State> for FocusSurface {
     fn request(
         &self,
-        _state: &mut State,
+        state: &mut State,
         _client: &Client,
         _resource: &LimitlessFocusSurfaceV1,
         request: limitless_focus_surface_v1::Request,
@@ -284,6 +293,14 @@ impl Dispatch2<LimitlessFocusSurfaceV1, State> for FocusSurface {
                     with_states(&surface, |states| {
                         states.cached_state.get::<OwnBarTop>().pending().0 = Some(top);
                     });
+                }
+            }
+            limitless_focus_surface_v1::Request::CloseWindow => {
+                let surface = self.surface.upgrade().ok();
+                let window =
+                    surface.and_then(|surface| state.window_for_surface(&surface).cloned());
+                if let Some(window) = window {
+                    state.close_window(&window);
                 }
             }
             _ => {}

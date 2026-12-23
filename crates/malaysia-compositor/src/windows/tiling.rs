@@ -151,7 +151,7 @@ fn kept_inside(
     Rectangle::new((x, y).into(), (w, h).into())
 }
 
-fn fixed_width(window: &Window) -> bool {
+pub fn fixed_width(window: &Window) -> bool {
     let (min, max) = size_limits(window);
     min.w > 0 && min.w == max.w
 }
@@ -176,6 +176,11 @@ pub fn size_limits(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) 
 pub fn fits(window: &Window, size: Size<i32, Logical>) -> bool {
     let (min, max) = size_limits(window);
     within_limits(size, min, max)
+}
+
+pub fn filled(window: &Window) -> bool {
+    let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
+    saved.is_some_and(|(_, tile)| tile == Tile::Fill)
 }
 
 fn mark_maximized(toplevel: &ToplevelSurface, maximized: bool) -> bool {
@@ -312,9 +317,7 @@ impl State {
         let filled = self
             .work_area_of(&self.window_output(window))
             .is_some_and(|free| {
-                let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
-                saved.is_some_and(|(_, tile)| tile == Tile::Fill)
-                    && filled_frame(free, frame, fixed_width(window)).loc == frame.loc
+                filled(window) && filled_frame(free, frame, fixed_width(window)).loc == frame.loc
             });
         if filled {
             self.restore_window(window);

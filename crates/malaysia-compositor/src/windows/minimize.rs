@@ -27,6 +27,7 @@ pub struct Minimized {
     location: Point<i32, Logical>,
     picture: GlesTexture,
     area: Rectangle<i32, Logical>,
+    sheets: Vec<(Window, Point<i32, Logical>)>,
     slot: Option<(WlSurface, Rectangle<i32, Logical>)>,
     effect: MinimizeEffect,
     pub restoring: bool,
@@ -180,9 +181,6 @@ impl State {
         let Some(entry) = self.entry_holding(window) else {
             return;
         };
-        if modal_child(&self.desktops[entry], window).is_some() {
-            return;
-        }
         let Some(geometry) = self.desktops[entry].element_geometry(window) else {
             return;
         };
@@ -195,12 +193,14 @@ impl State {
         window.set_activated(false);
         send_changed_state(window);
         self.release_popups(window);
+        let sheets = self.take_sheets(entry, window);
         self.minimized.push(Minimized {
             window: window.clone(),
             entry,
             location: geometry.loc,
             picture,
             area,
+            sheets,
             slot: None,
             effect: self.dock.minimize_effect,
             restoring: false,
@@ -211,6 +211,21 @@ impl State {
         self.focus_top_window(SERIAL_COUNTER.next_serial());
         self.toplevels_changed = true;
         self.needs_redraw = true;
+    }
+
+    fn take_sheets(&mut self, entry: usize, window: &Window) -> Vec<(Window, Point<i32, Logical>)> {
+        let mut sheets = Vec::new();
+        let mut parent = window.clone();
+        while let Some(sheet) = modal_child(&self.desktops[entry], &parent) {
+            let location = self.desktops[entry].element_location(&sheet).unwrap();
+            self.release_popups(&sheet);
+            self.desktops[entry].unmap_elem(&sheet);
+            self.by_surface
+                .remove(sheet.toplevel().unwrap().wl_surface());
+            sheets.push((sheet.clone(), location));
+            parent = sheet;
+        }
+        sheets
     }
 
     pub fn restore(&mut self, window: &Window) {
@@ -280,12 +295,17 @@ impl State {
             let entry = self.restored_entry(minimized.entry);
             let top = self.work_area().map_or(i32::MIN, |area| area.loc.y);
             let location = (minimized.location.x, minimized.location.y.max(top));
-            minimized.window.on_commit();
-            self.desktops[entry].map_element(minimized.window.clone(), location, false);
-            self.by_surface.insert(
-                minimized.window.toplevel().unwrap().wl_surface().clone(),
-                minimized.window.clone(),
-            );
+            let shown = [(minimized.window.clone(), Point::from(location))];
+            let sheets = minimized.sheets.into_iter();
+            for (window, location) in shown.into_iter().chain(sheets) {
+                if !window.alive() {
+                    continue;
+                }
+                window.on_commit();
+                self.desktops[entry].map_element(window.clone(), location, false);
+                self.by_surface
+                    .insert(window.toplevel().unwrap().wl_surface().clone(), window);
+            }
             self.toplevels_changed = true;
             if entry == self.current_desktop && !self.expansion.open {
                 self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());

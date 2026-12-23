@@ -23,9 +23,11 @@ use crate::effects::Effects;
 use crate::protocols::{focus, sibling};
 use crate::spring::Spring;
 use crate::state::{Element, State};
-use crate::windows::frame::Window;
+use crate::windows::frame::{BAR, Window};
 use crate::workspaces::expansion::Expansion;
-use crate::workspaces::full_screen::{full_screen_window, split_windows};
+use crate::workspaces::full_screen::{
+    borrows_bar, full_screen_window, is_browser, show_own_bar, split_windows,
+};
 
 struct Shell(&'static str);
 
@@ -83,7 +85,7 @@ pub struct BarReveal {
     armed_at: Option<Duration>,
     slide: Spring,
     drawn: f64,
-    notified: Option<WlSurface>,
+    notified: [Option<Window>; 2],
     paced_by: Option<OwnBar>,
     pub over_full_screen: bool,
 }
@@ -359,24 +361,35 @@ impl State {
         }
     }
 
-    fn full_screen_surface(&self) -> Option<WlSurface> {
-        full_screen_window(&self.desktops[self.current_desktop])
-            .filter(|_| !self.expansion.open)
-            .map(|window| window.toplevel().unwrap().wl_surface().clone())
+    fn full_screen_windows(&self) -> [Option<Window>; 2] {
+        let desktop = &self.desktops[self.current_desktop];
+        match split_windows(desktop) {
+            Some((left, right)) => [Some(left.clone()), Some(right.clone())],
+            None => [full_screen_window(desktop).cloned(), None],
+        }
+    }
+
+    fn uncovered_full_screen_windows(&self) -> [Option<Window>; 2] {
+        match self.expansion.open {
+            true => [None, None],
+            false => self.full_screen_windows(),
+        }
     }
 
     pub fn track_bar(&mut self, location: Point<f64, Logical>) {
         let Some(output) = self.output_geometry() else {
             return;
         };
-        if self.full_screen_surface().is_none() {
+        if self.uncovered_full_screen_windows()[0].is_none() {
             return;
         }
         let y = location.y - f64::from(output.loc.y);
         let bar = ctdesign::FULLSCREEN_BAR;
         if self.bar_reveal.shown {
             let layers = layer_map_for_output(&self.output);
-            let hide_line = f64::from(bar_bottom(&layers)) + f64::from(bar.hide_below);
+            let borrowed = self.bar_reveal.notified.iter().flatten().any(is_browser);
+            let hide_line = f64::from(bar_bottom(&layers) + i32::from(borrowed) * BAR)
+                + f64::from(bar.hide_below);
             let hidden = y > hide_line && !bar_menu_open(&layers);
             drop(layers);
             if hidden {
@@ -393,19 +406,18 @@ impl State {
         let Some(output) = self.output_geometry() else {
             return;
         };
-        let desktop = &self.desktops[self.current_desktop];
-        let windows: [Option<Window>; 2] = match split_windows(desktop) {
-            Some((left, right)) => [Some(left.clone()), Some(right.clone())],
-            None => [full_screen_window(desktop).cloned(), None],
-        };
+        let windows = self.full_screen_windows();
         let progress = self.bar_reveal.slide.value.clamp(0.0, 1.0);
         let revealed = self.bar_reveal.shown || progress > 0.0;
         let bottom = bar_bottom(&layer_map_for_output(&self.output));
+        let browser = windows.iter().flatten().any(is_browser);
+        self.window_buttons.show(!browser);
         let mut drawn: Option<f64> = None;
         for window in windows.into_iter().flatten() {
-            window.reveal_bar(true);
+            let lent = borrows_bar(&window, browser);
+            window.reveal_bar(true, lent);
             let bar = window.bar();
-            window.reveal_bar(revealed && bar > 0);
+            window.reveal_bar(revealed && bar > 0, lent);
             if bar == 0 && focus::places_own_bar(window.toplevel().unwrap().wl_surface()) {
                 continue;
             }
@@ -448,12 +460,21 @@ impl State {
     }
 
     fn reveal_bar(&mut self) {
-        let Some(surface) = self.full_screen_surface() else {
+        let windows = self.uncovered_full_screen_windows();
+        if windows[0].is_none() {
             return;
-        };
+        }
         let bottom = bar_bottom(&layer_map_for_output(&self.output));
-        focus::send_bar(&surface, true, bottom.max(0) as u32);
-        self.bar_reveal.notified = Some(surface);
+        let browser = windows.iter().flatten().any(is_browser);
+        for window in windows.iter().flatten() {
+            let covered = match borrows_bar(window, browser) {
+                true => 0,
+                false => bottom.max(0) as u32,
+            };
+            focus::send_bar(window.toplevel().unwrap().wl_surface(), true, covered);
+            show_own_bar(window, true);
+        }
+        self.bar_reveal.notified = windows;
         self.bar_reveal.armed_at = None;
         self.slide_bar(true);
         self.pace_by_own_bar();
@@ -462,8 +483,13 @@ impl State {
     fn hide_bar(&mut self) {
         self.slide_bar(false);
         self.pace_by_own_bar();
-        if let Some(surface) = self.bar_reveal.notified.take() {
-            focus::send_bar(&surface, false, 0);
+        for window in std::mem::take(&mut self.bar_reveal.notified)
+            .into_iter()
+            .flatten()
+            .filter(IsAlive::alive)
+        {
+            focus::send_bar(window.toplevel().unwrap().wl_surface(), false, 0);
+            show_own_bar(&window, false);
         }
         self.bar_reveal.armed_at = None;
     }
@@ -471,9 +497,12 @@ impl State {
     fn pace_by_own_bar(&mut self) {
         let expires_at = self.start_time.elapsed() + OWN_BAR_PATIENCE;
         let reveal = &mut self.bar_reveal;
-        reveal.paced_by = reveal.notified.clone().and_then(|surface| {
-            focus::own_bar_top(&surface).map(|top| OwnBar {
-                surface,
+        let windows = || reveal.notified.iter().flatten();
+        let browser = windows().any(is_browser);
+        reveal.paced_by = windows().filter(|_| !browser).find_map(|window| {
+            let surface = window.toplevel().unwrap().wl_surface();
+            focus::own_bar_top(surface).map(|top| OwnBar {
+                surface: surface.clone(),
                 top,
                 expires_at,
             })
@@ -511,17 +540,17 @@ impl State {
     }
 
     pub fn advance_bar(&mut self, now: Duration) {
-        let current = self.full_screen_surface();
-        if current.is_none() {
+        let current = self.uncovered_full_screen_windows();
+        if current[0].is_none() {
             self.bar_reveal.armed_at = None;
         }
         let was_over = self.bar_reveal.over_full_screen;
-        let over = current.is_some() && (was_over || self.slide.is_none());
+        let over = current[0].is_some() && (was_over || self.slide.is_none());
         if over != was_over {
             self.bar_reveal.over_full_screen = over;
             self.send_shell_bar();
         }
-        if (self.bar_reveal.shown || self.bar_reveal.notified.is_some())
+        if (self.bar_reveal.shown || self.bar_reveal.notified[0].is_some())
             && current != self.bar_reveal.notified
         {
             self.hide_bar();
