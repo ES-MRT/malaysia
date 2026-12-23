@@ -87,7 +87,7 @@ pub struct StripHandle {
 }
 
 #[derive(Clone)]
-struct Under {
+pub(crate) struct Under {
     surface: WlSurface,
     subsurface: WlSubsurface,
     viewport: WpViewport,
@@ -123,6 +123,34 @@ struct Back {
 impl PartialEq for Under {
     fn eq(&self, other: &Self) -> bool {
         self.surface == other.surface
+    }
+}
+
+impl Under {
+    pub(crate) fn glass(&self, shapes: &[([i32; 4], u32)]) {
+        let reach = |axis: usize| {
+            shapes
+                .iter()
+                .map(|(rect, _)| rect[axis] + rect[axis + 2])
+                .max()
+                .unwrap_or(1)
+                .max(1)
+        };
+        self.subsurface.set_position(0, 0);
+        self.surface.attach(Some(&self.clear), 0, 0);
+        self.viewport.set_destination(reach(0), reach(1));
+        let edges = shapes.iter().flat_map(|(rect, _)| rect);
+        let edges = edges.flat_map(|edge| edge.to_ne_bytes()).collect();
+        self.effect.set_shape(0, edges);
+        if let UnderEffect::Glass(glass) = &self.effect {
+            let radii = shapes.iter().flat_map(|(_, radius)| radius.to_ne_bytes());
+            glass.set_radii(radii.collect());
+        }
+    }
+
+    pub(crate) fn commit(&self) {
+        self.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
+        self.surface.commit();
     }
 }
 
@@ -243,19 +271,8 @@ impl StripHandle {
         let Some(under) = &self.under else {
             return;
         };
-        let reach = |axis: usize| {
-            rects
-                .iter()
-                .map(|rect| rect[axis] + rect[axis + 2])
-                .max()
-                .unwrap_or(1)
-                .max(1)
-        };
-        under.subsurface.set_position(0, 0);
-        under.surface.attach(Some(&under.clear), 0, 0);
-        under.viewport.set_destination(reach(0), reach(1));
-        let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
-        under.effect.set_shape(radius, edges.collect());
+        let shapes: Vec<_> = rects.iter().map(|rect| (*rect, radius)).collect();
+        under.glass(&shapes);
         self.show_under(under, None);
     }
 
@@ -311,8 +328,7 @@ impl StripHandle {
     }
 
     fn show_under(&self, under: &Under, buffer: Option<WlBuffer>) {
-        under.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
-        under.surface.commit();
+        under.commit();
         self.surface.commit();
         if let Some(old) = under.shown.replace(buffer) {
             old.destroy();
@@ -505,11 +521,7 @@ impl Opener {
                     window.set_material(Material::WindowBackground);
                     UnderEffect::Window(window)
                 });
-                let under = open_under(globals, &self.compositor, &surface, qh, |under| {
-                    let glass = effects.create_glass_effect(under, qh, ());
-                    glass.set_style(Style::Regular);
-                    UnderEffect::Glass(glass)
-                });
+                let under = open_glass_under(globals, &self.compositor, &effects, &surface, qh);
                 (Some(glass), under, paper, back)
             }
             None => (None, None, None, None),
@@ -586,6 +598,20 @@ fn open_back(
         surface,
         viewport,
         effect,
+    })
+}
+
+pub(crate) fn open_glass_under(
+    globals: &GlobalList,
+    compositor: &WlCompositor,
+    effects: &LimitlessEffectsV1,
+    parent: &WlSurface,
+    qh: &QueueHandle<Runtime>,
+) -> Option<Under> {
+    open_under(globals, compositor, parent, qh, |under| {
+        let glass = effects.create_glass_effect(under, qh, ());
+        glass.set_style(Style::Regular);
+        UnderEffect::Glass(glass)
     })
 }
 

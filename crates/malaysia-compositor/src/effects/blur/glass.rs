@@ -73,6 +73,22 @@ const UNLIT_RIM: GlassRim = GlassRim {
     distance_2: [0.0; RIM_BINS],
 };
 
+static LETTERS_RIM: LazyLock<GlassRim> = LazyLock::new(|| {
+    let [line, glow, power] = malaysia_design::LOCK_CLOCK_LIGHT;
+    let center = |bin: usize, step: f32| (bin as f32 + 0.5) * step;
+    GlassRim {
+        angle_1: std::array::from_fn(|bin| {
+            center(bin, RIM_ANGLE_BIN).to_radians().sin().powf(power)
+        }),
+        distance_1: std::array::from_fn(|bin| match -RIM_START - center(bin, RIM_FINE_STEP) {
+            depth if depth <= 0.0 => 0.0,
+            depth if depth <= 1.0 => line,
+            depth => glow * (-depth).exp2(),
+        }),
+        ..UNLIT_RIM
+    }
+});
+
 const UNIFORMS: [(&str, UniformType); FRAME_UNIFORMS + LOOK_VECTORS] = [
     ("texel", UniformType::_2f),
     ("valid", UniformType::_2f),
@@ -143,6 +159,7 @@ pub struct Mask {
     pub(in crate::effects) src: Rectangle<f64, Buffer>,
     pub(in crate::effects) commit: CommitCounter,
     pub(in crate::effects) program: GlesTexProgram,
+    pub(in crate::effects) tube: bool,
 }
 
 struct Field {
@@ -453,6 +470,25 @@ pub fn keep_whole_blur_fill(look: &mut Look, dark: bool, shorter: f32, tint_amou
     }
 }
 
+pub fn letters() -> Look {
+    let [white, black, saturation] = malaysia_design::LOCK_CLOCK_FACE;
+    let sigma = malaysia_design::LOCK_CLOCK_BLUR;
+    let [level, upright] = malaysia_design::LOCK_CLOCK_OUTLINE;
+    let mut letters = [[0.0; 4]; LOOK_VECTORS];
+    letters[0] = [0.0, 1.0, 0.0, 0.0];
+    letters[FACE] = [white, black, saturation, 1.0];
+    letters[BLUR] = [sigma, sigma, 0.0, 0.0];
+    letters[BLUR + 1] = [level - 1.0, 0.0, upright - 1.0, 0.0];
+    for (value, source) in letters[FILL + 1..BLUR]
+        .as_flattened_mut()
+        .iter_mut()
+        .zip(rim(&LETTERS_RIM))
+    {
+        *value = *source;
+    }
+    letters
+}
+
 pub fn knob(lens: [f32; 2], tint: [f32; 4]) -> Look {
     let mut knob = [[0.0; 4]; LOOK_VECTORS];
     knob[0] = [lens[0], lens[1], 0.0, 0.0];
@@ -643,6 +679,7 @@ impl RenderElement<GlesRenderer> for Glass {
             field.map_or(0.0, |_| self.field_sigma()).into(),
             field.map_or([0.0; 4], |(_, texels)| texels).into(),
             field
+                .filter(|_| self.mask.as_ref().is_some_and(|mask| mask.tube))
                 .map_or([0.0; 4], |_| {
                     [
                         self.shape.radius,
@@ -742,6 +779,21 @@ mod tests {
             let tone = black + (white - black) * saturated * (1.0 - (1.0 - max_luma) * luma);
             (tone + (fill[channel] - tone) * fill[3] + delta).clamp(0.0, 1.0)
         })
+    }
+
+    #[test]
+    fn the_lock_clock_takes_the_color_of_what_lies_behind_as_measured_on_macos() {
+        let behind = [144.2, 138.7, 148.8].map(|level| level / 255.0);
+        for (shown, expected) in faced(&letters(), behind)
+            .into_iter()
+            .zip([231.1, 222.7, 237.8])
+        {
+            assert!(
+                (shown * 255.0 - expected).abs() < 1.0,
+                "{} against {expected}",
+                shown * 255.0
+            );
+        }
     }
 
     #[test]

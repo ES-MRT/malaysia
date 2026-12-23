@@ -26,13 +26,16 @@ use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1:
 };
 use malaysia_config::MenuBar;
 use malaysia_design::{
-    LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_DATE_FONT, LOCK_DATE_INK,
+    LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_COLON_LIFT,
+    LOCK_CLOCK_COLON_MARGIN, LOCK_CLOCK_RADIUS, LOCK_CLOCK_TRACKING, LOCK_DATE_FONT, LOCK_DATE_INK,
     LOCK_DATE_TOP, LOCK_FIELD_BOTTOM, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE,
     LOCK_PICTURE_GAP, LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_FONT, LOCK_TIME_INK,
     NOTIFICATION_GAP,
 };
-use torin::prelude::{Area, Content, Gaps, Position};
+use torin::prelude::{Area, Content, Direction, Gaps, Position};
 use wayland_client::backend::ObjectId;
+use wayland_client::globals::GlobalList;
+use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::{
@@ -46,7 +49,8 @@ use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
 };
 use zeroize::Zeroizing;
 
-use crate::layer::NO_HOOKS;
+use crate::greetings::MASK;
+use crate::layer::{NO_HOOKS, Shell, Under, open_glass_under};
 use crate::localize::tr;
 use crate::menubar::fast_user::{self, Account};
 use crate::menubar::{clock, mpris};
@@ -62,7 +66,8 @@ struct Locking {
     lock: ExtSessionLockV1,
     connection: Connection,
     account: Account,
-    effects: Option<LimitlessEffectsV1>,
+    globals: GlobalList,
+    effects: Option<(LimitlessEffectsV1, WlCompositor)>,
     locked_outputs: Vec<ObjectId>,
 }
 
@@ -82,7 +87,8 @@ pub fn run() -> Result<(), RunError> {
         .bind(&qh, 1..=1, Locker)
         .map_err(|_| RunError::MissingGlobal("ext_session_lock_manager_v1"))?;
     let lock = manager.lock(&qh, Locker);
-    let effects: Option<LimitlessEffectsV1> = globals.bind(&qh, 7..=8, ()).ok();
+    let effects = globals.bind(&qh, 7..=8, ()).ok();
+    let effects = effects.zip(globals.bind(&qh, 1..=5, Shell).ok());
     rt.extension = Some(Extension {
         state: Box::new(()),
         hooks: ExtensionHooks {
@@ -95,6 +101,7 @@ pub fn run() -> Result<(), RunError> {
             lock,
             connection: conn.clone(),
             account: fast_user::own(),
+            globals,
             effects,
             locked_outputs: Vec::new(),
         })
@@ -117,10 +124,13 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
         locking.locked_outputs.push(output.id());
         let surface = rt.compositor.create_surface(qh);
         let lock_surface = locking.lock.get_lock_surface(&surface, output, qh, Locker);
-        let glass = locking.effects.as_ref().map(|effects| {
-            let glass = effects.create_glass_effect(&surface, qh, ());
-            glass.set_style(Style::Regular);
-            glass
+        let effects = locking.effects.as_ref();
+        let glass = effects.and_then(|(effects, compositor)| {
+            let under = open_glass_under(&locking.globals, compositor, effects, &surface, qh)?;
+            let clock = effects.create_glass_effect(&surface, qh, ());
+            clock.set_style(Style::Regular);
+            clock.set_mask(1);
+            Some(Glass { clock, under })
         });
         let screen = LockScreen {
             lock: locking.lock.clone(),
@@ -152,11 +162,17 @@ fn unlock(lock: &ExtSessionLockV1, connection: &Connection) -> ! {
 }
 
 #[derive(Clone)]
+struct Glass {
+    clock: LimitlessGlassEffectV1,
+    under: Under,
+}
+
+#[derive(Clone)]
 struct LockScreen {
     lock: ExtSessionLockV1,
     connection: Connection,
     account: Account,
-    glass: Option<LimitlessGlassEffectV1>,
+    glass: Option<Glass>,
 }
 
 impl PartialEq for LockScreen {
@@ -172,6 +188,12 @@ impl App for LockScreen {
             glass,
             placed: Rc::new(RefCell::new(BTreeMap::new())),
         });
+        let glassed = self.glass.as_ref().map(|glass| glass.clock.clone());
+        let time_ink = if glassed.is_some() {
+            MASK
+        } else {
+            LOCK_TIME_INK
+        };
         let clock = clock::use_clock();
         let field = use_state(PasswordField::default);
         let playing = use_live();
@@ -207,7 +229,17 @@ impl App for LockScreen {
                     .padding(Gaps::new(LOCK_DATE_TOP, 0.0, LOCK_FIELD_BOTTOM, 0.0))
                     .cross_align(Alignment::Center)
                     .child(text(date(), LOCK_DATE_FONT, LOCK_DATE_INK))
-                    .child(text(time_of(*clock.read()), LOCK_TIME_FONT, LOCK_TIME_INK))
+                    .child(
+                        rect()
+                            .on_sized(move |event: Event<SizedEventData>| {
+                                if let Some(glass) = &glassed {
+                                    let edges = outline(event.area).map(i32::to_ne_bytes);
+                                    glass.set_shape(LOCK_CLOCK_RADIUS, edges.concat());
+                                }
+                            })
+                            .direction(Direction::Horizontal)
+                            .children(digits(&time_of(*clock.read()), time_ink)),
+                    )
                     .child(rect().height(Size::flex(1.0)))
                     .child(
                         Image::system(Symbol::PersonCropCircle)
@@ -248,7 +280,7 @@ impl App for LockScreen {
 
 #[derive(Clone)]
 struct Shapes {
-    glass: Option<LimitlessGlassEffectV1>,
+    glass: Option<Glass>,
     placed: Rc<RefCell<BTreeMap<String, (Area, f32)>>>,
 }
 
@@ -267,14 +299,19 @@ impl Shapes {
         let Some(glass) = self.glass.as_ref().filter(|_| changed) else {
             return;
         };
-        let rects = placed.values().flat_map(|(area, _)| {
-            [area.min_x(), area.min_y(), area.width(), area.height()]
-                .map(|edge| edge.round() as i32)
+        let shapes = placed.values().map(|(area, radius)| {
+            let rect = [area.min_x(), area.min_y(), area.width(), area.height()];
+            (rect.map(|edge| edge.round() as i32), radius.round() as u32)
         });
-        let radii = placed.values().map(|(_, radius)| radius.round() as u32);
-        glass.set_shape(0, rects.flat_map(i32::to_ne_bytes).collect());
-        glass.set_radii(radii.flat_map(u32::to_ne_bytes).collect());
+        glass.under.glass(&shapes.collect::<Vec<_>>());
+        glass.under.commit();
     }
+}
+
+fn outline(area: Area) -> [i32; 4] {
+    let (left, top) = (area.min_x().floor(), area.min_y().floor());
+    let (right, bottom) = (area.max_x().ceil(), area.max_y().ceil());
+    [left, top, right - left, bottom - top].map(|edge| edge as i32)
 }
 
 pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
@@ -290,6 +327,20 @@ fn time_of(clock: Option<(u32, u32)>) -> String {
     clock.map_or_else(String::new, |(hour, minute)| {
         clock::time(hour, minute, MenuBar::load().clock_24_hour)
     })
+}
+
+fn digits(time: &str, ink: Rgba) -> Vec<Element> {
+    let part =
+        |part: &str| text(part.to_owned(), LOCK_TIME_FONT, ink).letter_spacing(LOCK_CLOCK_TRACKING);
+    match time.split_once(':') {
+        Some((hour, minute)) => {
+            // Set apart, the colon loses the lift the font gives it between digits.
+            let (lift, side) = (LOCK_CLOCK_COLON_LIFT, LOCK_CLOCK_COLON_MARGIN);
+            let colon = part(":").margin(Gaps::new(-lift, side, lift, side));
+            vec![part(hour).into(), colon.into(), part(minute).into()]
+        }
+        None => vec![part(time).into()],
+    }
 }
 
 fn date() -> String {

@@ -129,8 +129,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and the Now Playing pill measure within 2 pixels. It still draws a
   symbol instead of the account picture, has no help button, Wi‑Fi or input
   source items and no timer pills, its waveform is white rather than tinted
-  by the artwork, its clock is flat white rather than glass, and a wrong
-  password clears the field without macOS's shake. The Now Playing panel is
+  by the artwork, and a wrong password clears the field without macOS's
+  shake. The clock is glass in the shape of its digits, its color, edges and
+  spacing measured over one smooth sky at scale 1; how much macOS blurs a
+  busier wallpaper under it was not measured. The Now Playing panel is
   the menu bar's light one, not macOS's darker lock panel; a banner's bell
   (an app with no icon) sits low in its slot, as on the desktop banners.
   Dark mode and the expanded stack were not compared. Every PAM prompt is answered with the password, so a

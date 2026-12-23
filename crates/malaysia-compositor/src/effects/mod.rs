@@ -2013,6 +2013,9 @@ impl Effects {
                     look[blur::glass::FILL] = [fill.r, fill.g, fill.b, fill.a];
                 }
                 if masking.is_some() && !self.transparency_reduced {
+                    if style != Style::Clear {
+                        return blur::glass::letters();
+                    }
                     let sigma = malaysia_design::GREETINGS_TUBE_BLUR;
                     look[blur::glass::BLUR] = [sigma, sigma, 0.0, 0.0];
                 }
@@ -2058,6 +2061,7 @@ impl Effects {
                                 ),
                                 commit: *commit,
                                 program: programs.mask.clone(),
+                                tube: style == Style::Clear,
                             }),
                             probe: probe.clone().filter(|_| *id == regions.ids[0]),
                         })

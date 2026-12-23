@@ -244,6 +244,14 @@ LOCK_DATE_TOP f32 shell.lock.date-top
 LOCK_DATE_FONT Font shell.lock.date-font
 LOCK_DATE_INK Rgba shell.lock.date-ink
 LOCK_TIME_FONT Font shell.lock.time-font
+LOCK_CLOCK_TRACKING f32 shell.lock.clock-tracking
+LOCK_CLOCK_COLON_MARGIN f32 shell.lock.clock-colon-margin
+LOCK_CLOCK_COLON_LIFT f32 shell.lock.clock-colon-lift
+LOCK_CLOCK_RADIUS u32 shell.lock.clock-radius
+LOCK_CLOCK_BLUR f32 shell.lock.clock-blur
+LOCK_CLOCK_FACE [f32;3] shell.lock.clock-face
+LOCK_CLOCK_LIGHT [f32;3] shell.lock.clock-light
+LOCK_CLOCK_OUTLINE [f32;2] shell.lock.clock-outline
 LOCK_TIME_INK Rgba shell.lock.time-ink
 LOCK_PICTURE f32 shell.lock.picture
 LOCK_NAME_FONT Font shell.lock.name-font

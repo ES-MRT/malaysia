@@ -262,7 +262,7 @@ struct Greetings {
     strip: StripHandle,
 }
 
-const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
+pub(crate) const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
 
 #[derive(Clone, Copy)]
 struct Glassed(State<[[i32; 4]; SLOTS]>);

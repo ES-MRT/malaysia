@@ -142,7 +142,8 @@ void main() {
     vec3 backdrop = texture2D(tex, clamp(v_coords, 0.5 * texel, (valid - 0.5) * texel)).rgb;
     vec2 outlined = mix(outline.zw, outline.xy, folded / 90.0);
     float steep = tube.x > 0.0 ? 0.0 : min(2.0 * length(gradient), 1.0);
-    backdrop += steep * clamp(edge_distance + points + 0.5, 0.0, 1.0) * (outlined.x * backdrop + outlined.y);
+    float ring = clamp(edge_distance + points + 0.5, 0.0, 1.0) * clamp(1.5 - edge_distance, 0.0, 1.0);
+    backdrop += steep * ring * (outlined.x * backdrop + outlined.y);
     if (tube.x > 0.0) {
         float toward = dot(normal, normalize(tube_light.xy));
         float near = pow(across_tube, tube.w);
@@ -150,9 +151,11 @@ void main() {
         body = mix(body, vec3(tube_light.z), max(toward, 0.0) * (1.0 - smoothstep(0.5, 2.5, depth)));
         body = mix(body, vec3(1.0), tube.y * max(-toward, 0.0) * near);
     }
-    float covered = tube.x > 0.0
-        ? texture2D(silhouette, clamp(position, vec2(0.5), frame_size - 0.5) * field_texel.zw).r
-        : clamp(edge_distance + 0.5, 0.0, 1.0);
+    float covered = tube.x > 0.0 ? 1.0 : clamp(edge_distance + 0.5, 0.0, 1.0);
+    if (field_sigma > 0.0) {
+        vec2 at = clamp(position, vec2(0.5), frame_size - 0.5) * field_texel.zw;
+        covered = min(covered, texture2D(silhouette, at).r);
+    }
     vec3 shown = mix(backdrop, body, covered);
     float outward = -depth;
     float distance_bin = max(rim_layout.y * outward + rim_layout.z, 0.0);
