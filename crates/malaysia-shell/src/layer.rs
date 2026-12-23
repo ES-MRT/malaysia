@@ -86,6 +86,8 @@ pub struct StripHandle {
     input: WlRegion,
 }
 
+const GLASS_OUTLINE_ROOM: i32 = 2;
+
 #[derive(Clone)]
 pub(crate) struct Under {
     surface: WlSurface,
@@ -131,7 +133,7 @@ impl Under {
         let reach = |axis: usize| {
             shapes
                 .iter()
-                .map(|(rect, _)| rect[axis] + rect[axis + 2])
+                .map(|(rect, _)| rect[axis] + rect[axis + 2] + GLASS_OUTLINE_ROOM)
                 .max()
                 .unwrap_or(1)
                 .max(1)
