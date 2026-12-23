@@ -234,10 +234,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   next motion. A move started before a resize's last commit can leave the
   window displaced.
 - A tile and Zoom scale the window's picture between the two frames until the
-  client answers; there are no quarters by key; a tiled window dragged away
-  keeps its tiled size. A tile sends only a size, no `tiled` or `maximized`
-  state, and does not follow a display size change. `WINDOW_TILE_MARGIN` is 0
-  because macOS's margin is not measured.
+  client answers; there are no quarters by key; a window dragged away
+  keeps its tiled size, except after Fill or Zoom. Those two send `maximized`;
+  the other tiles send only a size, no `tiled` state. No tile follows a display
+  size change. `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.
 - Tiling quirks: an answer that arrives after a new move still lands the tile;
   a tile asked before a Return to Previous Size is answered saves the tiled
   frame; Return to Previous Size ignores later manual moves; a focus change
@@ -248,7 +248,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   minimum and maximum; what macOS does in both cases is not measured.
 - The line under a server-side bar is the bar's last row, where macOS draws it
   in the content's first row.
-- A maximize request gets a configure that changes nothing.
+- An app that asks to be maximized before its window shows opens at its normal
+  size. A GTK window can't be resized from its edges while maximized, as in
+  GNOME; dragging it away gives its size back under the pointer.
 - That Ctrl+arrow carries a held window comes from macOS users, not Apple or a
   measurement. No «Assign To». A window on another Desktop is not activated.
 

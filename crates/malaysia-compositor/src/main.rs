@@ -271,7 +271,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         compositor_state: CompositorState::new::<State>(&display_handle),
         xdg_shell_state: XdgShellState::new_with_capabilities::<State>(
             &display_handle,
-            [WmCapabilities::Fullscreen, WmCapabilities::Minimize],
+            [
+                WmCapabilities::Fullscreen,
+                WmCapabilities::Maximize,
+                WmCapabilities::Minimize,
+            ],
         ),
         kde_decoration_state: KdeDecorationState::new::<State>(
             &display_handle,

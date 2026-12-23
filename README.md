@@ -116,6 +116,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
+- **Maximize.** The green button of an app that draws its own title bar (GTK,
+  libadwaita, Firefox) fills the work area, and pressing it again brings the
+  window back.
 - **Work area.** Windows open, zoom and tile inside the area the menu bar and
   the Dock leave free, as macOS's `visibleFrame`: a Dock keeps its resting
   size (magnification does not count), an auto-hidden Dock keeps only its

@@ -1,8 +1,9 @@
 use std::cell::Cell;
 
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::with_states;
-use smithay::wayland::shell::xdg::SurfaceCachedState;
+use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface};
 
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -176,6 +177,29 @@ pub fn fits(window: &Window, size: Size<i32, Logical>) -> bool {
     within_limits(size, min, max)
 }
 
+fn mark_maximized(toplevel: &ToplevelSurface, maximized: bool) -> bool {
+    toplevel.with_pending_state(|state| match maximized {
+        true => state.states.set(ToplevelState::Maximized),
+        false => state.states.unset(ToplevelState::Maximized),
+    })
+}
+
+pub fn forget_size(toplevel: &ToplevelSurface) {
+    toplevel.with_pending_state(|state| {
+        if !state.states.contains(ToplevelState::Maximized) {
+            state.size = None;
+        }
+    });
+}
+
+pub fn leave_maximized(window: &Window) -> Option<Size<i32, Logical>> {
+    if !mark_maximized(window.toplevel().unwrap(), false) {
+        return None;
+    }
+    let (saved, _) = window.user_data().get::<SavedFrame>()?.take()?;
+    Some(saved.size)
+}
+
 impl State {
     pub fn tile(&mut self, tile: Tile) {
         if let Some((window, frame)) = self.tiling_target() {
@@ -216,7 +240,7 @@ impl State {
         }
     }
 
-    fn tile_window(&mut self, window: &Window, frame: Rectangle<i32, Logical>, tile: Tile) {
+    pub fn tile_window(&mut self, window: &Window, frame: Rectangle<i32, Logical>, tile: Tile) {
         let Some(free) = self.work_area_of(&self.window_output(window)) else {
             return;
         };
@@ -229,6 +253,7 @@ impl State {
             let untiled = saved.get().map_or(frame, |(untiled, _)| untiled);
             saved.set(Some((untiled, tile)));
         }
+        mark_maximized(window.toplevel().unwrap(), tile == Tile::Fill);
         self.move_resize(window, target);
     }
 
@@ -243,6 +268,7 @@ impl State {
         let Some((saved, _)) = window.user_data().get::<SavedFrame>().and_then(Cell::take) else {
             return;
         };
+        mark_maximized(window.toplevel().unwrap(), false);
         self.move_resize(window, saved);
     }
 
@@ -252,7 +278,7 @@ impl State {
         }
     }
 
-    pub fn toggle_window_fill(&mut self, window: &Window, frame: Rectangle<i32, Logical>) {
+    fn toggle_window_fill(&mut self, window: &Window, frame: Rectangle<i32, Logical>) {
         let filled = self
             .work_area_of(&self.window_output(window))
             .is_some_and(|free| {
@@ -373,14 +399,17 @@ impl State {
         let pending = window.user_data().get_or_insert(PendingMove::default);
         let toplevel = window.toplevel().unwrap();
         let in_flight = pending.get().map(|(serial, _)| serial);
-        if in_flight.is_some() || target.size != window.geometry().size {
+        if in_flight.is_some()
+            || target.size != window.geometry().size
+            || toplevel.has_pending_changes()
+        {
             let size = window.client_size(target.size);
             toplevel.with_pending_state(|state| state.size = Some(size));
             if let Some(serial) = toplevel.send_pending_configure().or(in_flight) {
                 pending.set(Some((serial, target.loc)));
                 return;
             }
-            toplevel.with_pending_state(|state| state.size = None);
+            forget_size(toplevel);
         }
         for desktop in &mut self.desktops {
             desktop.relocate_element(window, target.loc);
@@ -403,7 +432,7 @@ impl State {
             desktop.relocate_element(window, location);
         }
         pending.set(None);
-        toplevel.with_pending_state(|state| state.size = None);
+        forget_size(toplevel);
     }
 }
 

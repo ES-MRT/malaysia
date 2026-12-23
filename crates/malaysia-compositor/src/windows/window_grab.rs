@@ -15,7 +15,7 @@ use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::tiling::size_limits;
+use crate::windows::tiling::{forget_size, leave_maximized, size_limits};
 
 #[derive(Clone, Copy)]
 struct Resize {
@@ -123,7 +123,7 @@ impl State {
         };
         let finished = acked(toplevel, last);
         if finished {
-            toplevel.with_pending_state(|state| state.size = None);
+            forget_size(toplevel);
         }
         cell.set((!finished).then_some(resize));
     }
@@ -154,6 +154,25 @@ pub fn send_if_all_acked(toplevel: &ToplevelSurface) {
     }
 }
 
+fn left_under_pointer(left: i32, width: i32, restored: i32, pointer: f64) -> i32 {
+    let held = (pointer - f64::from(left)) / f64::from(width);
+    (pointer - held * f64::from(restored)).round() as i32
+}
+
+fn send_size(window: &Window, size: Size<i32, Logical>) {
+    let toplevel = window.toplevel().unwrap();
+    toplevel.with_pending_state(|state| state.size = Some(size));
+    let last = toplevel.send_configure();
+    window
+        .user_data()
+        .get_or_insert(|| Cell::new(None::<Resize>))
+        .set(Some(Resize {
+            direction: Point::default(),
+            size: window.client_geometry().size,
+            last: Some(last),
+        }));
+}
+
 fn room_above(data: &State, window: &Window) -> Option<i32> {
     let top = data.work_area_of(&data.window_output(window))?.loc.y;
     let location = data.desktops[data.current_desktop].element_location(window)?;
@@ -182,6 +201,19 @@ impl PointerGrab<State> for WindowGrab {
                 initial_location,
                 pinned_since,
             } => {
+                let moved: Point<i32, Logical> =
+                    (event.location - self.start_data.location).to_i32_round();
+                if moved != Point::default()
+                    && let Some(size) = leave_maximized(&self.window)
+                {
+                    initial_location.x = left_under_pointer(
+                        initial_location.x,
+                        self.window.geometry().size.w,
+                        size.w,
+                        self.start_data.location.x,
+                    );
+                    send_size(&self.window, self.window.client_size(size));
+                }
                 let mut location = (initial_location.to_f64()
                     + (event.location - self.start_data.location))
                     .to_i32_round::<i32>();
@@ -224,6 +256,7 @@ impl PointerGrab<State> for WindowGrab {
                 *requested = size;
                 toplevel.with_pending_state(|state| {
                     state.states.set(xdg_toplevel::State::Resizing);
+                    state.states.unset(xdg_toplevel::State::Maximized);
                     state.size = Some(size);
                 });
                 send_if_all_acked(toplevel);
@@ -392,6 +425,11 @@ mod tests {
     #[test]
     fn an_axis_the_edge_does_not_drag_keeps_its_length() {
         assert_eq!(resized_length(300, 0, 80, 0, 0), 300);
+    }
+
+    #[test]
+    fn a_dragged_maximized_window_regains_its_width_under_the_pointer() {
+        assert_eq!(left_under_pointer(0, 1920, 800, 1440.0), 1440 - 600);
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::spring::{REDUCED_MOTION, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::placed;
-use crate::windows::tiling::{fits, size_limits};
+use crate::windows::tiling::{fits, forget_size, size_limits};
 use crate::windows::window_grab::{Drag, send_if_all_acked};
 use crate::workspaces::desktops::{
     Direction, MAX_DESKTOPS, Slide, after_insertion, move_window, suspend,
@@ -550,9 +550,14 @@ impl State {
             self.cancel_splits();
             return;
         }
-        let saved = window
-            .filter(|window| is_full_screen(window))
-            .and_then(|window| marker(window).client_size.get());
+        let saved = match window.filter(|window| is_full_screen(window)) {
+            Some(window) => marker(window).client_size.get(),
+            None => toplevel.with_pending_state(|state| {
+                state
+                    .size
+                    .filter(|_| !state.states.contains(ToplevelState::Fullscreen))
+            }),
+        };
         send_back(toplevel, saved);
     }
 
@@ -825,10 +830,7 @@ impl State {
         self.promote(partner);
         marker(window).entered.set(false);
         marker(window).side.set(None);
-        window
-            .toplevel()
-            .unwrap()
-            .with_pending_state(|state| state.size = None);
+        forget_size(window.toplevel().unwrap());
         let location = marker(window)
             .frame
             .get()
@@ -861,8 +863,7 @@ impl State {
         let now = self.start_time.elapsed();
         let row = self.strip(now);
         marker(window).entered.set(false);
-        let toplevel = window.toplevel().unwrap();
-        toplevel.with_pending_state(|state| state.size = None);
+        forget_size(window.toplevel().unwrap());
         if let Some(frame) = marker(window).frame.get() {
             self.desktops[own].relocate_element(window, frame.loc);
         }
