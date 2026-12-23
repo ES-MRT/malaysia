@@ -19,7 +19,9 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 
 use super::desktop::{BADGE_LAYER, Edit, GALLERY_LAYER};
-use super::{Editing, WidgetView, description, flowed, points, size_title, title};
+use super::{
+    Editing, WidgetView, description, fits_notification_center, flowed, points, size_title, title,
+};
 use crate::localize::tr;
 use crate::menubar::control_center::{GRAY, GREEN, ORANGE, PINK, RED, badge, row_style, tint};
 
@@ -42,7 +44,7 @@ impl App {
             | WidgetKind::City
             | WidgetKind::CityDigital
             | WidgetKind::WorldClock => App::Clock,
-            WidgetKind::Photos => App::Photos,
+            WidgetKind::Photos | WidgetKind::Album => App::Photos,
         }
     }
 
@@ -94,6 +96,9 @@ impl Component for Gallery {
         };
         let offers: Vec<(WidgetKind, WidgetSize)> = kinds()
             .flat_map(|kind| kind.sizes().iter().map(move |&size| (kind, size)))
+            .filter(|&(_, size)| {
+                self.editing != Editing::NotificationCenter || fits_notification_center(size)
+            })
             .collect();
         let described = chosen.is_some();
         let previews = offers.iter().map(|&(kind, size)| Preview {

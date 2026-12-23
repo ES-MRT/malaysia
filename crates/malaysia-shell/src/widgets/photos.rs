@@ -5,11 +5,12 @@ use bk::prelude::Bytes;
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
 use ctdesign::CAPTION;
+use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
-use malaysia_config::WidgetSize;
+use freya_engine::prelude::{SkData, SkImage};
+use malaysia_config::{Album, WidgetSize};
 use malaysia_design::WIDGET_INSET;
-use simple::thumbnailing::declared::declared_size;
-use torin::prelude::{Position, Size, Size2D};
+use torin::prelude::Size;
 
 use super::{Tones, points};
 use crate::localize::tr;
@@ -47,8 +48,20 @@ fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
         .map(|entry| entry.path())
 }
 
-fn photo(turn: usize) -> Option<PathBuf> {
-    let mut photos: Vec<PathBuf> = entries(&folder()?)
+pub fn albums() -> Vec<Album> {
+    let mut names: Vec<String> = folder()
+        .iter()
+        .flat_map(|folder| entries(folder))
+        .filter(|path| path.is_dir())
+        .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.into_iter().map(Album::from).collect()
+}
+
+fn photo(album: Album, turn: usize) -> Option<PathBuf> {
+    let mut photos: Vec<PathBuf> = entries(&folder()?.join(album.folder()))
         .flat_map(|path| match path.is_dir() {
             true => entries(&path).collect(),
             false => vec![path],
@@ -60,63 +73,59 @@ fn photo(turn: usize) -> Option<PathBuf> {
     Some(photos.swap_remove(chosen))
 }
 
-fn filling(picture: Bytes, room: Size2D) -> Rect {
-    let (width, height) = declared_size(&picture).unwrap_or((1, 1));
-    let (width, height) = (width.max(1) as f32, height.max(1) as f32);
-    let scale = (room.width / width).max(room.height / height);
-    let (width, height) = (width * scale, height * scale);
-    rect()
-        .position(
-            Position::new_absolute()
-                .left((room.width - width) / 2.0)
-                .top((room.height - height) / 2.0),
-        )
-        .child(Image::data(picture).frame(width, height))
-}
-
 #[derive(PartialEq)]
 pub struct Photos {
     pub size: WidgetSize,
+    pub album: Album,
     pub radius: f32,
     pub tones: Tones,
 }
 
 impl Component for Photos {
     fn render_key(&self) -> DiffKey {
-        DiffKey::U64(self.size as u64)
+        (&(self.size as u8, self.album)).into()
     }
 
     fn render(&self) -> impl IntoElement {
-        let (size, tones) = (self.size, self.tones);
+        let (size, album, tones) = (self.size, self.album, self.tones);
         let clock = use_clock();
         let made = use_made(|| {});
         let hour = use_memo(move || {
             clock.read();
             hours()
         });
-        let photo = use_memo(move || photo(*hour.read() + size as usize));
+        let photo = use_memo(move || photo(album, *hour.read() + size as usize));
         let picture = use_memo(move || {
             made.read();
-            thumbnail(photo.read().as_ref()?, PIXELS).map(Bytes::from)
+            let bytes = Bytes::from(thumbnail(photo.read().as_ref()?, PIXELS)?);
+            let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
+            Some(ImageHandle::new(decoded, bytes))
         });
         let room = points(size);
-        let frame = rect()
-            .width(Size::px(room.width))
-            .height(Size::px(room.height))
-            .corner_radius(continuous_corner(self.radius))
-            .overflow(Overflow::Clip)
-            .center();
         if let Some(picture) = &*picture.read() {
-            return frame.child(filling(picture.clone(), room));
+            return image(picture.clone())
+                .width(Size::px(room.width))
+                .height(Size::px(room.height))
+                .aspect_ratio(AspectRatio::Max)
+                .image_cover(ImageCover::Center)
+                .corner_radius(continuous_corner(self.radius))
+                .into_element();
         }
-        frame
+        rect()
+            .expanded()
+            .center()
             .spacing(WIDGET_INSET)
             .child(Image::system(Symbol::Photo).color(tones.secondary))
             .maybe_child(photo.read().is_none().then(|| {
-                text(tr!("widget-photos-empty"), CAPTION, tones.secondary)
+                let empty = match album.is_every_photo() {
+                    true => tr!("widget-photos-empty"),
+                    false => tr!("widget-album-empty"),
+                };
+                text(empty, CAPTION, tones.secondary)
                     .width(Size::px(room.width - 2.0 * WIDGET_INSET))
                     .text_align(TextAlign::Center)
                     .max_lines(3)
             }))
+            .into_element()
     }
 }

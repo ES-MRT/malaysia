@@ -579,7 +579,7 @@ fn widget_column(session: &Session, widgets: &[Widget]) -> Element {
                         let at = mouse.global_location;
                         let session = menu.clone();
                         let chosen = move |choice| choose(&session, index, choice);
-                        widget_menu(widget, false, (at.x as f32, at.y as f32), chosen);
+                        widget_menu(widget, true, false, (at.x as f32, at.y as f32), chosen);
                     }
                 })
                 .child(WidgetView {

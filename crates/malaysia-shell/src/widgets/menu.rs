@@ -4,16 +4,19 @@ use bk::gesture::Point;
 use bk::menu::{CheckState, MenuItem, pop_up_tracking};
 use bk::platform::{PopupId, Popups};
 use freya_core::prelude::*;
-use malaysia_config::{City, Widget};
+use malaysia_config::{Album, City, Widget, WidgetKind};
 use torin::prelude::{Area, Point2D, Size2D};
 
 use super::clock::city_name;
-use super::size_title;
+use super::photos::albums;
+use super::{fits_notification_center, size_title};
 use crate::localize::tr;
 
 thread_local! {
     static OPEN: Cell<Option<(PopupId, Point)>> = const { Cell::new(None) };
 }
+
+const ALBUM: &str = "album/";
 
 pub(crate) enum Choice {
     Edit,
@@ -36,12 +39,30 @@ fn regions(slot: usize, shown: City) -> Vec<MenuItem> {
         .collect()
 }
 
-fn items(widget: Widget, editing: bool) -> Vec<MenuItem> {
+fn album_items(shown: Album) -> impl Iterator<Item = MenuItem> {
+    std::iter::once(Album::default())
+        .chain(albums())
+        .map(move |album| {
+            let name = match album.is_every_photo() {
+                true => tr!("widget-album-every-photo").to_owned(),
+                false => album.folder().to_owned(),
+            };
+            MenuItem::action(format!("{ALBUM}{}", album.folder()), name)
+                .with_check(CheckState::Checkbox(album == shown))
+        })
+}
+
+fn items(widget: Widget, in_column: bool, editing: bool) -> Vec<MenuItem> {
     let mut items = vec![MenuItem::header(tr!("widgets-size"))];
-    items.extend(widget.kind.sizes().iter().map(|&size| {
-        MenuItem::action(format!("{size:?}"), size_title(size))
-            .with_check(CheckState::Checkbox(size == widget.size))
-    }));
+    let sizes = widget.kind.sizes().iter().copied();
+    items.extend(
+        sizes
+            .filter(|&size| !in_column || fits_notification_center(size))
+            .map(|size| {
+                MenuItem::action(format!("{size:?}"), size_title(size))
+                    .with_check(CheckState::Checkbox(size == widget.size))
+            }),
+    );
     let cities = &widget.cities.0[..widget.kind.cities()];
     if !cities.is_empty() {
         items.push(MenuItem::Separator);
@@ -52,6 +73,11 @@ fn items(widget: Widget, editing: bool) -> Vec<MenuItem> {
                 .enumerate()
                 .map(|(slot, &city)| MenuItem::submenu(city_name(city), regions(slot, city))),
         );
+    }
+    if widget.kind == WidgetKind::Album {
+        items.push(MenuItem::Separator);
+        items.push(MenuItem::header(tr!("widget-album")));
+        items.extend(album_items(widget.album));
     }
     items.push(MenuItem::Separator);
     items.push(MenuItem::action("remove", tr!("widgets-remove")));
@@ -69,6 +95,10 @@ fn choice(widget: Widget, id: &str) -> Option<Choice> {
         _ => {}
     }
     let mut changed = widget;
+    if let Some(folder) = id.strip_prefix(ALBUM) {
+        changed.album = folder.to_owned().into();
+        return Some(Choice::Change(changed));
+    }
     match id.split_once(' ') {
         Some((slot, zone)) => {
             let city = City::all().find(|city| city.zone() == zone)?;
@@ -87,6 +117,7 @@ fn choice(widget: Widget, id: &str) -> Option<Choice> {
 
 pub(crate) fn widget_menu(
     widget: Widget,
+    in_column: bool,
     editing: bool,
     at: Point,
     mut chosen: impl FnMut(Choice) + 'static,
@@ -97,7 +128,9 @@ pub(crate) fn widget_menu(
             chosen(choice);
         }
     };
-    let menu = pop_up_tracking(items(widget, editing), pointer, chosen, || OPEN.set(None));
+    let menu = pop_up_tracking(items(widget, in_column, editing), pointer, chosen, || {
+        OPEN.set(None)
+    });
     OPEN.set(Some((menu, at)));
 }
 
@@ -125,5 +158,14 @@ mod tests {
         assert_eq!(changed.cities.0[2].zone(), "Asia/Seoul");
         assert_eq!(changed.cities.0[..2], widget.cities.0[..2]);
         assert!(choice(widget, "9 Asia/Seoul").is_none());
+    }
+
+    #[test]
+    fn an_album_named_with_spaces_is_not_read_as_a_city() {
+        let widget = Widget::new(WidgetKind::Album, WidgetSize::Small);
+        let Some(Choice::Change(changed)) = choice(widget, "album/2 Asia/Seoul") else {
+            panic!("the album is in the menu");
+        };
+        assert_eq!(changed.album.folder(), "2 Asia/Seoul");
     }
 }

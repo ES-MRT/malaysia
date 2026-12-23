@@ -805,10 +805,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   their data: Calendar's events (Up Next, List), Reminders, Notes, Contacts,
   Find My, Home, Journal, Screen Time, Shortcuts, Safari's Reading List, Tips
   and TV; Weather, Stocks, News and Podcasts would need the network, which
-  Malaysia's widgets do not use. The Clock app's alarms and the extra large
-  sizes are missing too. A city is chosen among 52, not searched. Photos
-  shuffles the Pictures folder, without albums, and keeps its colors when the
-  others lose theirs.
+  Malaysia's widgets do not use. The Clock app's alarms are missing too. A city
+  is chosen among 52, not searched. An album is a folder of Pictures. Photos
+  keep their colors when the other widgets lose theirs. The extra large size is
+  two large ones and the gap, not measured, and does not go in Notification
+  Center; Apple's guidelines and reviews disagree on whether it does there.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. It is opaque, not glass, stays above

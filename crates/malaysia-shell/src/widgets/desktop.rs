@@ -31,7 +31,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use super::gallery::Gallery;
 use super::menu::{Choice, close_menu_unless_opened_by, widget_menu};
 use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
-use super::{WidgetView, keeps_one_color, points, size_title, title};
+use super::{WidgetView, fits_notification_center, keeps_one_color, points, size_title, title};
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::control_center::badge;
@@ -242,6 +242,7 @@ impl Edit {
     fn landing(self, drag: &Drag) -> Option<(Spot, Widget)> {
         let area = area_of(&drag.widget);
         let over_column = *self.editing.peek() == Editing::NotificationCenter
+            && fits_notification_center(drag.widget.size)
             && area.center().x > self.column_left() - NOTIFICATION_MARGIN;
         if !over_column {
             let index = match drag.from {
@@ -426,7 +427,8 @@ fn context_menu(edit: Edit, spot: Spot, widget: Widget, at: Point) {
         Choice::Change(widget) => edit.change(spot, widget),
     };
     let edited = *editing.peek() != Editing::Off;
-    widget_menu(widget, edited, at, chosen);
+    let in_column = matches!(spot, Spot::Column(_));
+    widget_menu(widget, in_column, edited, at, chosen);
 }
 
 fn edges(area: Area) -> [i32; 4] {

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::io;
+use std::sync::Mutex;
 
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -38,7 +39,7 @@ impl Widgets {
         Setting::new(
             "displays",
             ValueKind::Table,
-            "Widgets of each display, by display id, each {kind, size: small, medium or large, at: [x, y] in points, cities: time zones of a clock}; the widget gallery changes them.",
+            "Widgets of each display, by display id, each {kind, size: small, medium, large or extra-large, at: [x, y] in points, cities: time zones of a clock, album: a folder in Pictures}; the widget gallery changes them.",
         )
         .read_only(),
     ];
@@ -89,6 +90,8 @@ pub struct Widget {
     pub at: (f32, f32),
     #[serde(default, skip_serializing_if = "Cities::are_usual")]
     pub cities: Cities,
+    #[serde(default, skip_serializing_if = "Album::is_every_photo")]
+    pub album: Album,
 }
 
 impl Widget {
@@ -98,6 +101,7 @@ impl Widget {
             size,
             at: (0.0, 0.0),
             cities: Cities::default(),
+            album: Album::default(),
         }
     }
 }
@@ -152,6 +156,43 @@ impl TryFrom<String> for City {
 impl From<City> for &'static str {
     fn from(city: City) -> &'static str {
         city.zone()
+    }
+}
+
+type Folder = &'static str;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(from = "String", into = "Folder")]
+pub struct Album(Folder);
+
+impl Album {
+    pub fn is_every_photo(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn folder(self) -> Folder {
+        self.0
+    }
+}
+
+impl From<String> for Album {
+    fn from(folder: String) -> Album {
+        static FOLDERS: Mutex<Vec<Folder>> = Mutex::new(Vec::new());
+        let mut folders = FOLDERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let known = folders.iter().find(|known| **known == folder).copied();
+        Album(known.unwrap_or_else(|| {
+            let folder = String::leak(folder);
+            folders.push(folder);
+            folder
+        }))
+    }
+}
+
+impl From<Album> for Folder {
+    fn from(album: Album) -> Folder {
+        album.0
     }
 }
 
@@ -225,6 +266,7 @@ pub enum WidgetKind {
     CityDigital,
     WorldClock,
     Photos,
+    Album,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -233,10 +275,11 @@ pub enum WidgetSize {
     Small,
     Medium,
     Large,
+    ExtraLarge,
 }
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 8] = [
+    pub const ALL: [WidgetKind; 9] = [
         WidgetKind::Battery,
         WidgetKind::Calendar,
         WidgetKind::Date,
@@ -245,16 +288,18 @@ impl WidgetKind {
         WidgetKind::CityDigital,
         WidgetKind::WorldClock,
         WidgetKind::Photos,
+        WidgetKind::Album,
     ];
 
     pub fn sizes(self) -> &'static [WidgetSize] {
-        use WidgetSize::{Large, Medium, Small};
+        use WidgetSize::{ExtraLarge, Large, Medium, Small};
         match self {
             WidgetKind::Date | WidgetKind::Clock | WidgetKind::City | WidgetKind::CityDigital => {
                 &[Small]
             }
             WidgetKind::Calendar | WidgetKind::WorldClock => &[Small, Medium],
-            WidgetKind::Battery | WidgetKind::Photos => &[Small, Medium, Large],
+            WidgetKind::Battery => &[Small, Medium, Large],
+            WidgetKind::Photos | WidgetKind::Album => &[Small, Medium, Large, ExtraLarge],
         }
     }
 
@@ -301,6 +346,7 @@ mod tests {
              { kind = \"city\", size = \"small\", cities = [\"Mars/Base\"] }]\n\
              [displays]\n\"DEL U27 @DP-1\" = [\
              { kind = \"clock\", size = \"small\", at = [16.0, 16.0] },\
+             { kind = \"album\", size = \"extra-large\", album = \"Trips\" },\
              { kind = \"stocks\", size = \"small\", at = [0.0, 0.0] }]\nHDMI-A-1 = 3\n",
         )
         .unwrap();
@@ -308,10 +354,16 @@ mod tests {
             read.displays,
             BTreeMap::from([(
                 "DEL U27 @DP-1".to_owned(),
-                vec![Widget {
-                    at: (16.0, 16.0),
-                    ..Widget::new(WidgetKind::Clock, WidgetSize::Small)
-                }]
+                vec![
+                    Widget {
+                        at: (16.0, 16.0),
+                        ..Widget::new(WidgetKind::Clock, WidgetSize::Small)
+                    },
+                    Widget {
+                        album: "Trips".to_owned().into(),
+                        ..Widget::new(WidgetKind::Album, WidgetSize::ExtraLarge)
+                    }
+                ]
             )])
         );
         let [world_clock] = read.notification_center[..] else {

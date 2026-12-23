@@ -143,7 +143,7 @@ impl Component for Battery {
                         .child(text(charge, TITLE_3, tones.label))
                         .into_element()
                 })),
-            WidgetSize::Large => rect()
+            WidgetSize::Large | WidgetSize::ExtraLarge => rect()
                 .expanded()
                 .main_align(Alignment::SpaceBetween)
                 .children(slots.map(|device| {

@@ -20,7 +20,8 @@ use ctdesign::Rgba;
 use freya_core::prelude::*;
 use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
-    WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET, WIDGET_PADDING, WIDGET_SMALL,
+    NOTIFICATION_WIDTH, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET,
+    WIDGET_PADDING, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
@@ -33,7 +34,12 @@ pub(crate) fn points(size: WidgetSize) -> Size2D {
         WidgetSize::Small => Size2D::new(WIDGET_SMALL, WIDGET_SMALL),
         WidgetSize::Medium => Size2D::new(double, WIDGET_SMALL),
         WidgetSize::Large => Size2D::new(double, double),
+        WidgetSize::ExtraLarge => Size2D::new(2.0 * double + WIDGET_GAP, double),
     }
+}
+
+fn fits_notification_center(size: WidgetSize) -> bool {
+    points(size).width <= NOTIFICATION_WIDTH
 }
 
 fn title(kind: WidgetKind) -> &'static str {
@@ -45,7 +51,8 @@ fn title(kind: WidgetKind) -> &'static str {
         WidgetKind::City => tr!("widget-city"),
         WidgetKind::CityDigital => tr!("widget-city-digital"),
         WidgetKind::WorldClock => tr!("widget-world-clock"),
-        WidgetKind::Photos => tr!("widget-photos"),
+        WidgetKind::Photos => tr!("widget-featured"),
+        WidgetKind::Album => tr!("widget-album"),
     }
 }
 
@@ -57,7 +64,8 @@ fn description(kind: WidgetKind) -> &'static str {
         WidgetKind::Clock => tr!("widget-clock-about"),
         WidgetKind::City | WidgetKind::CityDigital => tr!("widget-city-about"),
         WidgetKind::WorldClock => tr!("widget-world-clock-about"),
-        WidgetKind::Photos => tr!("widget-photos-about"),
+        WidgetKind::Photos => tr!("widget-featured-about"),
+        WidgetKind::Album => tr!("widget-album-about"),
     }
 }
 
@@ -66,6 +74,7 @@ fn size_title(size: WidgetSize) -> &'static str {
         WidgetSize::Small => tr!("cc-size-small"),
         WidgetSize::Medium => tr!("cc-size-medium"),
         WidgetSize::Large => tr!("cc-size-large"),
+        WidgetSize::ExtraLarge => tr!("widget-size-extra-large"),
     }
 }
 
@@ -184,7 +193,11 @@ impl Component for WidgetView {
         let dimmed = if one_color { 1.0 } else { self.dimmed };
         let tones = Tones::full().toward(Tones::one_color(), dimmed);
         let Widget {
-            kind, size, cities, ..
+            kind,
+            size,
+            cities,
+            album,
+            ..
         } = self.widget;
         let [city, ..] = cities.0;
         let seconds = dimmed < 1.0;
@@ -196,7 +209,7 @@ impl Component for WidgetView {
             .height(Size::px(points.height))
             .padding(match kind {
                 WidgetKind::Calendar | WidgetKind::Date | WidgetKind::CityDigital => WIDGET_PADDING,
-                WidgetKind::Photos => 0.0,
+                WidgetKind::Photos | WidgetKind::Album => 0.0,
                 _ => WIDGET_INSET,
             })
             .corner_radius(continuous_corner(self.radius))
@@ -221,8 +234,9 @@ impl Component for WidgetView {
                     tones,
                 }
                 .into_element(),
-                WidgetKind::Photos => photos::Photos {
+                WidgetKind::Photos | WidgetKind::Album => photos::Photos {
                     size,
+                    album,
                     radius: self.radius,
                     tones,
                 }
