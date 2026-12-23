@@ -23,8 +23,8 @@ use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
 use crate::apps::App as DesktopApp;
 use crate::haibara::hits::file_icon;
-use crate::haibara::views::thumbnail;
 use crate::localize::tr;
+use crate::thumbnails::{fitted, thumbnail, use_made};
 
 const STACK_ITEMS: usize = 30;
 const PILE_TILTS: [f32; 3] = [0.0, -7.0, 6.0];
@@ -71,7 +71,7 @@ pub fn opened(folder: &Path, settings: &Settings) -> Opened {
 }
 
 pub fn entries(folder: &Path, sort: StackSort) -> Vec<PathBuf> {
-    PICTURES.with_borrow_mut(HashMap::clear);
+    forget_pictures();
     let mut entries: Vec<(Metadata, PathBuf)> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
@@ -209,7 +209,7 @@ pub fn pile(icons: &[Bytes], size: f32) -> Element {
             .height(Size::px(side))
             .rotate(tilt)
             .center()
-            .child(Image::data(icon.clone()).size(side))
+            .child(fitted(icon.clone(), side))
             .into()
     };
     rect()
@@ -252,6 +252,10 @@ thread_local! {
     static PICTURES: RefCell<HashMap<PathBuf, (u32, Picture)>> = RefCell::default();
 }
 
+pub fn forget_pictures() {
+    PICTURES.with_borrow_mut(HashMap::clear);
+}
+
 fn read_picture(path: &Path, pixels: u32) -> Picture {
     if let Some(document) = launcher(path).and_then(|app| app.icon_document()) {
         return Picture::Document(Image::contents_of_file(document));
@@ -279,7 +283,7 @@ fn picture(path: &Path, size: f32, ink: ctdesign::Rgba) -> Element {
     });
     match picture {
         Picture::Document(image) => image.size(size).app_icon().into(),
-        Picture::Data(bytes) => Image::data(bytes).size(size).into(),
+        Picture::Data(bytes) => fitted(bytes, size).into(),
         Picture::System(symbol) => Image::system(symbol).size(size * 0.7).color(ink).into(),
     }
 }
@@ -534,6 +538,7 @@ impl App for Content {
         let ink = palette.fg;
         let hovered = use_state(|| None::<usize>);
         let inside = use_state(Vec::<Opened>::new);
+        use_made(forget_pictures).read();
         let (choose, path) = (self.choose.clone(), self.path.clone());
         let shown: Element = match &self.look {
             Look::Name(name) => text(name.clone(), BODY, ink).into(),

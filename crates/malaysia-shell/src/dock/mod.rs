@@ -68,6 +68,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use crate::apps::{App as DesktopApp, FUSHI, generic_icon, themed_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
+use crate::thumbnails::use_made;
 use crate::toplevels::Toplevel;
 use arrange::{Landing, Load};
 use badges::Badges;
@@ -385,6 +386,7 @@ impl App for Dock {
         let label_text = use_state(LabelText::default);
         let stack_popups = use_hook(|| Rc::new(stack::Shown::default()));
         use_hook(|| focus::follow(focused));
+        use_made(stack::forget_pictures).read();
         let now = Instant::now();
 
         let current = settings.read().clone();
@@ -1192,9 +1194,10 @@ impl Component for Picture {
             Item::Folder(folder) => folder_options(&self.settings.read(), folder),
             _ => Default::default(),
         };
-        use_side_effect_with_deps(&(item.clone(), sort), {
+        let made = *use_made(|| {}).read();
+        use_side_effect_with_deps(&(item.clone(), sort, made), {
             let size = self.size;
-            move |(item, sort)| {
+            move |(item, sort, _)| {
                 if let Item::Folder(folder) = item {
                     let mut pile = pile;
                     pile.set(stack::pile_icons(folder, *sort, size));

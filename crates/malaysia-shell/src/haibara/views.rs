@@ -17,6 +17,7 @@ use super::hits::{self, Hit, name};
 use super::rank::History;
 use super::scope::FileKind;
 use crate::localize::tr;
+use crate::thumbnails::{fitted, thumbnail};
 
 const RECENTS_KEPT: usize = 20;
 const THUMBNAIL: f32 = (SPOTLIGHT_WIDTH - 2.0 * INSET) / COLUMNS as f32 - INSET / 2.0;
@@ -258,28 +259,9 @@ impl Component for FileCell {
     }
 }
 
-pub fn thumbnail(path: &Path, pixels: u32) -> Option<Vec<u8>> {
-    let modified = std::fs::metadata(path)
-        .ok()?
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs()
-        .to_string();
-    let uri = ctappearance::file_uri(path);
-    let cache = ctappearance::xdg::cache_home()?;
-    simple::thumbnailing::cache::candidates(&cache, &uri, pixels)
-        .into_iter()
-        .find_map(|file| {
-            let png = std::fs::read(file).ok()?;
-            simple::thumbnailing::cache::is_current(&png, &uri, &modified).then_some(png)
-        })
-}
-
 pub fn picture(path: &Path, size: f32) -> Element {
     match thumbnail(path, (size * 2.0) as u32) {
-        Some(png) => Image::data(png).size(size).into(),
+        Some(png) => fitted(png.into(), size).into(),
         None => hits::icon(
             &hits::Target::File {
                 path: path.to_path_buf(),

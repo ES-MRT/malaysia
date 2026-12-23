@@ -348,7 +348,9 @@ it has no window).
 - **Folders.** A kept folder (`persistent-others`, a folder dropped on the
   Dock's right side, or one sent to `org.malaysia.Dock.AddFolder`) shows its
   newest items piled, or its own icon with Display as ▸ Folder, and a "?"
-  when the folder is gone. It opens as a fan, a grid or a list. Its menu lists
+  when the folder is gone. It opens as a fan, a grid or a list. A file shows
+  its thumbnail, which the shell makes in a `bwrap` sandbox and keeps in the
+  freedesktop cache; without `bwrap` only cached ones show. Its menu lists
   Sort by, Display as and View content as in sections, and each folder has its
   own. A folder renamed or moved within the home folder's disk while the Dock
   runs is followed. Files dropped on it move into it (copied across volumes,

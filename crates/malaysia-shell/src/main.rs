@@ -24,6 +24,7 @@ mod notifications;
 mod pam;
 mod power;
 mod power_alert;
+mod thumbnails;
 mod tools;
 mod toplevels;
 mod tray_item;
@@ -33,6 +34,7 @@ use std::error::Error;
 
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use malaysia_config::Change;
+use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
 
 fn domain_changes(domain: &'static str) -> UnboundedReceiver<()> {
     let (changed, changes) = unbounded();
@@ -75,6 +77,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Ok(widgets::run()?),
         },
         Some("tools") => Ok(tools::run()?),
+        Some(RENDER) => std::process::exit(render(&std::env::args().skip(2).collect::<Vec<_>>())),
+        Some(RENDER_PDF) => {
+            std::process::exit(render_pdf(&std::env::args().skip(2).collect::<Vec<_>>()))
+        }
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
             .nth(2)

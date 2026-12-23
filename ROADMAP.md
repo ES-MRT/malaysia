@@ -1282,7 +1282,9 @@ scale, on a rotated output, or in the NixOS machine check.
   sizes are not measured on macOS (no capture); a hovered name in the last
   visible row of a scrolling grid is clipped by the scroll view.
   The pile's three tilted icons and the bare folder tile are not measured on
-  macOS.
+  macOS. Haibara shows a thumbnail made while it is open from the next search
+  on. Thumbnails were seen with a stand-in for `bwrap`, which the box cannot
+  run.
 - The Dock animates on frame callbacks and the compositor arranges a layer
   only when its placement changes: seen nested at 60 Hz in a debug build, not
   at 120 or 144 Hz, not on DRM.

@@ -170,6 +170,7 @@
               pkgs.foot
               pkgs.xwayland-satellite
               pkgs.pulseaudio
+              pkgs.bubblewrap
               pkgs.kdePackages.breeze-icons
               appmenu
               (qtPlatformTheme pkgs.qt6)
