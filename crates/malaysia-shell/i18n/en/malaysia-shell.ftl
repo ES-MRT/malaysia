@@ -343,10 +343,99 @@ cc-size-wide = Wide
 cc-add-to-menu-bar = Add to Menu Bar
 cc-remove-from-menu-bar = Remove from Menu Bar
 cc-remove = Remove
-widget-clock = Clock
 widgets-edit = Edit Widgets…
 widgets-remove = Remove Widget
-widgets-hint = Click a widget to add it, or drag it to its place on the desktop…
+tomorrow = Tomorrow
+widget-city-hours = { $hours }HRS
+widget-battery = Batteries
+widget-battery-about = View the status of your computer and its connected accessories.
+widget-battery-computer = This Computer
+widget-battery-charging = Charging
+widget-month = Month
+widget-month-about = Track the current date.
+widget-date = Date
+widget-date-about = Track the day of the month.
+widget-clock = Clock
+widget-clock-about = View the time on this computer.
+widget-city = City
+widget-city-digital = City Digital
+widget-city-about = Add a clock for a city to check the time at that location.
+widget-world-clock = World Clock
+widget-world-clock-about = View the time in multiple cities around the world.
+widget-photos = Photos
+widget-photos-about = Shuffles the photos in your Pictures folder throughout the day.
+widget-photos-empty = Your Pictures folder has no photos.
+widgets-all = All Widgets
+widgets-suggestions = Suggestions
+widgets-search = Search Widgets
+widgets-size = Size
+widgets-cities = Cities
+widgets-edit-button = Edit Widgets
+widgets-hint = Drag a widget to place it on the desktop…
+widgets-hint-notification-center = Drag a widget to place it on Notification Center…
+widgets-drag-to-notification-center = Drag widgets here to add them to Notification Center
+city = { $city ->
+        [Cairo] Cairo
+        [Casablanca] Casablanca
+        [Johannesburg] Johannesburg
+        [Lagos] Lagos
+        [Nairobi] Nairobi
+        [Anchorage] Anchorage
+        [Bogota] Bogotá
+        [Buenos_Aires] Buenos Aires
+        [Caracas] Caracas
+        [Chicago] Chicago
+        [Denver] Denver
+        [Guatemala] Guatemala
+        [Halifax] Halifax
+        [Havana] Havana
+        [Lima] Lima
+        [Los_Angeles] Los Angeles
+        [Mexico_City] Mexico City
+        [Montevideo] Montevideo
+        [New_York] New York
+        [Panama] Panama
+        [Santiago] Santiago
+        [Sao_Paulo] São Paulo
+        [Tijuana] Tijuana
+        [Toronto] Toronto
+        [Vancouver] Vancouver
+        [Bangkok] Bangkok
+        [Dubai] Dubai
+        [Hong_Kong] Hong Kong
+        [Jakarta] Jakarta
+        [Jerusalem] Jerusalem
+        [Karachi] Karachi
+        [Kolkata] Kolkata
+        [Kuala_Lumpur] Kuala Lumpur
+        [Manila] Manila
+        [Seoul] Seoul
+        [Shanghai] Shanghai
+        [Singapore] Singapore
+        [Taipei] Taipei
+        [Tokyo] Tokyo
+        [Perth] Perth
+        [Sydney] Sydney
+        [Athens] Athens
+        [Berlin] Berlin
+        [Istanbul] Istanbul
+        [Lisbon] Lisbon
+        [London] London
+        [Madrid] Madrid
+        [Moscow] Moscow
+        [Paris] Paris
+        [Rome] Rome
+        [Auckland] Auckland
+       *[Honolulu] Honolulu
+    }
+city-region = { $region ->
+        [Africa] Africa
+        [America] Americas
+        [Asia] Asia
+        [Australia] Australia
+        [Europe] Europe
+       *[Pacific] Pacific
+    }
 cc-page = Control Center { $page }
 cc-add-page = Add Page
 cc-module-place = { $control }, { $size }, row { $row }, column { $column }

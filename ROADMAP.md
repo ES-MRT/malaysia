@@ -798,20 +798,32 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. The soft blur behind the open panel takes Control
   Center's panel blur and feather, not the earlier Malaysia's wider veil; it
-  goes at once when the panel finishes closing. Its only widget is Calendar,
-  which cannot be changed there. Sizes come from the earlier
-  measured Malaysia; macOS 27's are not measured.
-- Widgets: Calendar shows no events (no calendar service) and Clock has no
-  seconds hand. The gallery has no search or list of apps, which three kinds do
-  not need, and opens on every display at once; the keys reach only one of
-  them. Fushi's icons do not make room
-  for a widget. The distance at which a widget snaps and the gallery's size are
-  not measured on macOS. A display without a serial number is known by its
-  connector. Outside the gallery the widgets take no keys, so Escape does not
-  close a widget's menu there: a click does. About This Mac, which is not in
-  the list of windows, does not dim them. Seen nested, with a second display
-  unplugged and plugged back in, and Battery with a stand-in for UPower; not
-  run on DRM or with a real battery, nor the session check with this component.
+  goes at once when the panel finishes closing. Its column, its margin and
+  the gap between its widgets are macOS 27's, measured on public captures;
+  the cards' other sizes come from the earlier Malaysia.
+- Widgets: of macOS 27's, these are missing for want of a service that holds
+  their data: Calendar's events (Up Next, List), Reminders, Notes, Contacts,
+  Find My, Home, Journal, Screen Time, Shortcuts, Safari's Reading List, Tips
+  and TV; Weather, Stocks, News and Podcasts would need the network, which
+  Malaysia's widgets do not use. The Clock app's alarms and the extra large
+  sizes are missing too. A city is chosen among 52, not searched. Photos
+  shuffles the Pictures folder, without albums, and keeps its colors when the
+  others lose theirs.
+- Widget gallery: its size, list, previews, dial and rings are measured on
+  public captures of macOS 27; City Digital, World Clock, Date and the medium
+  and large Batteries were not seen there. It is opaque, not glass, stays above
+  the Dock, has no picture of the desktop atop All Widgets, and opens on every
+  display at once; the keys reach only one of them. Fushi's icons do not make
+  room for a widget. The distance at which a widget snaps is not measured. A
+  display without a serial number is known by its connector. Outside the
+  gallery the widgets take no keys, so Escape does not close a widget's menu
+  there: a click does, and on the gallery or Notification Center that click
+  also acts on what is under it. A long menu of cities opened low on the
+  desktop runs under the Dock. About This Mac, which is not in the list of
+  windows, does not dim them. Seen nested, with a second display unplugged and
+  plugged back in, a stand-in for UPower with four devices, and thumbnails made
+  beforehand, since that box cannot run the thumbnailer's sandbox; not run on
+  DRM, with a real battery or with the session check.
 - Menu bar: menus fill only when their app comes to the front. An X11 app
   that registers its menu by window id hides its own menu bar and shows
   none in ours: windows of `xwayland-satellite` have no X11 id or process of

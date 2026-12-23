@@ -343,10 +343,99 @@ cc-size-wide = Ancho
 cc-add-to-menu-bar = Añadir a la barra de menús
 cc-remove-from-menu-bar = Quitar de la barra de menús
 cc-remove = Eliminar
-widget-clock = Reloj
 widgets-edit = Editar widgets…
 widgets-remove = Eliminar widget
-widgets-hint = Haz clic en un widget para añadirlo o arrástralo a su lugar en el escritorio…
+tomorrow = Mañana
+widget-city-hours = { $hours } H
+widget-battery = Baterías
+widget-battery-about = Consulta el estado de tu computadora y de sus accesorios conectados.
+widget-battery-computer = Esta computadora
+widget-battery-charging = Cargando
+widget-month = Mes
+widget-month-about = Consulta la fecha actual.
+widget-date = Fecha
+widget-date-about = Consulta el día del mes.
+widget-clock = Reloj
+widget-clock-about = Consulta la hora de esta computadora.
+widget-city = Ciudad
+widget-city-digital = Ciudad digital
+widget-city-about = Añade el reloj de una ciudad para consultar la hora allí.
+widget-world-clock = Reloj mundial
+widget-world-clock-about = Consulta la hora en varias ciudades del mundo.
+widget-photos = Fotos
+widget-photos-about = Alterna las fotos de tu carpeta Imágenes a lo largo del día.
+widget-photos-empty = Tu carpeta Imágenes no tiene fotos.
+widgets-all = Todos los widgets
+widgets-suggestions = Sugerencias
+widgets-search = Buscar widgets
+widgets-size = Tamaño
+widgets-cities = Ciudades
+widgets-edit-button = Editar widgets
+widgets-hint = Arrastra un widget para colocarlo en el escritorio…
+widgets-hint-notification-center = Arrastra un widget para colocarlo en el centro de notificaciones…
+widgets-drag-to-notification-center = Arrastra widgets aquí para añadirlos al centro de notificaciones
+city = { $city ->
+        [Cairo] El Cairo
+        [Casablanca] Casablanca
+        [Johannesburg] Johannesburgo
+        [Lagos] Lagos
+        [Nairobi] Nairobi
+        [Anchorage] Anchorage
+        [Bogota] Bogotá
+        [Buenos_Aires] Buenos Aires
+        [Caracas] Caracas
+        [Chicago] Chicago
+        [Denver] Denver
+        [Guatemala] Guatemala
+        [Halifax] Halifax
+        [Havana] La Habana
+        [Lima] Lima
+        [Los_Angeles] Los Ángeles
+        [Mexico_City] Ciudad de México
+        [Montevideo] Montevideo
+        [New_York] Nueva York
+        [Panama] Panamá
+        [Santiago] Santiago
+        [Sao_Paulo] São Paulo
+        [Tijuana] Tijuana
+        [Toronto] Toronto
+        [Vancouver] Vancouver
+        [Bangkok] Bangkok
+        [Dubai] Dubái
+        [Hong_Kong] Hong Kong
+        [Jakarta] Yakarta
+        [Jerusalem] Jerusalén
+        [Karachi] Karachi
+        [Kolkata] Calcuta
+        [Kuala_Lumpur] Kuala Lumpur
+        [Manila] Manila
+        [Seoul] Seúl
+        [Shanghai] Shanghái
+        [Singapore] Singapur
+        [Taipei] Taipéi
+        [Tokyo] Tokio
+        [Perth] Perth
+        [Sydney] Sídney
+        [Athens] Atenas
+        [Berlin] Berlín
+        [Istanbul] Estambul
+        [Lisbon] Lisboa
+        [London] Londres
+        [Madrid] Madrid
+        [Moscow] Moscú
+        [Paris] París
+        [Rome] Roma
+        [Auckland] Auckland
+       *[Honolulu] Honolulu
+    }
+city-region = { $region ->
+        [Africa] África
+        [America] América
+        [Asia] Asia
+        [Australia] Australia
+        [Europe] Europa
+       *[Pacific] Pacífico
+    }
 cc-page = Centro de control { $page }
 cc-add-page = Añadir página
 cc-module-place = { $control }, { $size }, fila { $row }, columna { $column }

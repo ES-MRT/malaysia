@@ -1,10 +1,10 @@
 use bk::date::CivilDate;
 use bk::style::text;
 use bk::theme::color;
-use ctdesign::{CAPTION, CAPTION_2, LARGE_TITLE, Rgba};
+use ctdesign::{CAPTION, CAPTION_2, HEADLINE, LARGE_TITLE, Rgba};
 use freya_core::prelude::*;
 use malaysia_config::WidgetSize;
-use malaysia_design::{WIDGET_PADDING, WIDGET_SMALL};
+use malaysia_design::{WIDGET_DATE_DIGITS, WIDGET_PADDING, WIDGET_SMALL};
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::Tones;
@@ -109,19 +109,11 @@ impl Component for Calendar {
                     .child(header)
                     .children(weeks),
             );
-        let weekday: u32 = today.weekday_from_monday() + 1;
         let day = (self.size == WidgetSize::Medium).then(|| {
             rect()
                 .width(Size::flex(1.0))
                 .height(Size::fill())
-                .child(
-                    text(
-                        tr!("clock-weekday", weekday = weekday),
-                        CAPTION,
-                        tones.accent,
-                    )
-                    .font_weight(700),
-                )
+                .child(text(weekday(today), CAPTION, tones.accent).font_weight(700))
                 .child(text(today.day.to_string(), LARGE_TITLE, tones.label))
         });
         rect()
@@ -130,5 +122,32 @@ impl Component for Calendar {
             .content(Content::flex())
             .maybe_child(day)
             .child(month)
+    }
+}
+
+fn weekday(day: CivilDate) -> String {
+    let weekday: u32 = day.weekday_from_monday() + 1;
+    tr!("clock-weekday", weekday = weekday)
+}
+
+#[derive(PartialEq)]
+pub struct Date {
+    pub tones: Tones,
+}
+
+impl Component for Date {
+    fn render(&self) -> impl IntoElement {
+        let today = use_today();
+        rect()
+            .expanded()
+            .center()
+            .child(
+                text(weekday(today).to_uppercase(), HEADLINE, self.tones.accent).font_weight(700),
+            )
+            .child(text(
+                today.day.to_string(),
+                LARGE_TITLE.scaled(WIDGET_DATE_DIGITS),
+                self.tones.label,
+            ))
     }
 }

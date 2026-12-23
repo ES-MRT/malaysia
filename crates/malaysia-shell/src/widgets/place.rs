@@ -72,6 +72,11 @@ pub fn settled(area: Area, others: &[Area], screen: Size2D) -> Option<Area> {
     if free(&wanted) {
         return Some(wanted);
     }
+    let crowded = |area: &Area| {
+        let reach = WIDGET_GAP - 1.0;
+        let around = area.inflate(reach, reach);
+        others.iter().any(|other| other.intersects(&around))
+    };
     let rows: Vec<f32> = others
         .iter()
         .flat_map(|other| stops(down(other), area.height()))
@@ -87,8 +92,9 @@ pub fn settled(area: Area, others: &[Area], screen: Size2D) -> Option<Area> {
         .filter(|place| inside(*place, screen) == *place && free(place))
         .min_by(|a, b| {
             let distance = |place: &Area| (place.origin - wanted.origin).square_length();
-            distance(a)
-                .total_cmp(&distance(b))
+            crowded(a)
+                .cmp(&crowded(b))
+                .then(distance(a).total_cmp(&distance(b)))
                 .then(a.min_x().total_cmp(&b.min_x()))
         })
 }
@@ -129,6 +135,33 @@ pub fn laid_out(wanted: impl Iterator<Item = Area>, screen: Size2D) -> Vec<Area>
     placed
 }
 
+pub fn flowed(sizes: &[Size2D], width: f32) -> Vec<Area> {
+    let (mut left, mut top, mut bottom) = (0.0, 0.0, 0.0);
+    sizes
+        .iter()
+        .map(|size| {
+            if left > 0.0 && left + size.width > width {
+                (left, top) = (0.0, bottom + WIDGET_GAP);
+            }
+            let area = at((left, top), *size);
+            left = area.max_x() + WIDGET_GAP;
+            bottom = area.max_y().max(bottom);
+            area
+        })
+        .collect()
+}
+
+pub fn index_in_flow(dragged: Area, others: &[Size2D], width: f32) -> usize {
+    let distance = |index: usize| {
+        let mut sizes = others.to_vec();
+        sizes.insert(index, dragged.size);
+        (flowed(&sizes, width)[index].center() - dragged.center()).square_length()
+    };
+    (0..=others.len())
+        .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +196,14 @@ mod tests {
         let calendar = small(16.0, 16.0);
         let dropped = settled(small(120.0, 20.0), &[calendar], SCREEN);
         assert_eq!(origin(dropped), Some((196.0, 16.0)));
+    }
+
+    #[test]
+    fn a_free_place_leaves_the_gap_to_every_neighbor() {
+        let others = [small(16.0, 16.0), small(196.0, 16.0), small(210.0, 366.0)];
+        let medium = at((196.0, 16.0), Size2D::new(344.0, 164.0));
+        let added = settled(medium, &others, SCREEN);
+        assert_eq!(origin(added), Some((376.0, 16.0)));
     }
 
     #[test]
@@ -201,5 +242,33 @@ mod tests {
         assert_eq!(placed[0], small(16.0, 16.0));
         assert_eq!(placed[1], small(636.0, 16.0));
         assert_eq!(placed[2], small(456.0, 16.0));
+    }
+
+    #[test]
+    fn a_column_pairs_small_widgets_and_gives_a_wide_one_its_own_row() {
+        let (small, medium) = (Size2D::new(164.0, 164.0), Size2D::new(344.0, 164.0));
+        let areas = flowed(&[small, small, small, medium, small], 344.0);
+        assert_eq!(
+            areas
+                .iter()
+                .map(|area| area.origin.to_tuple())
+                .collect::<Vec<_>>(),
+            [
+                (0.0, 0.0),
+                (180.0, 0.0),
+                (0.0, 180.0),
+                (0.0, 360.0),
+                (0.0, 540.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_widget_dragged_over_the_column_goes_to_the_nearest_place_in_it() {
+        let others = [Size2D::new(344.0, 164.0); 2];
+        let over = |x, y| index_in_flow(small(x, y), &others, 344.0);
+        assert_eq!(over(0.0, 10.0), 0);
+        assert_eq!(over(60.0, 170.0), 1);
+        assert_eq!(over(0.0, 600.0), 2);
     }
 }

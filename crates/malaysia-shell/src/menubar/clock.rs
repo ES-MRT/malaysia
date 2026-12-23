@@ -8,6 +8,9 @@ use malaysia_config::MenuBar;
 
 use crate::localize::tr;
 
+const SECOND: u128 = 1_000;
+const MINUTE: u128 = 60 * SECOND;
+
 pub(crate) fn use_clock() -> State<Option<(u32, u32)>> {
     let clock = use_state(ctappearance::local_clock);
     use_hook(|| tick(Timers::get(), clock));
@@ -21,16 +24,35 @@ fn tick(timers: Timers, mut clock: State<Option<(u32, u32)>>) {
     *shown = ctappearance::local_clock();
     drop(shown);
     let next = timers.clone();
-    next.after(until_next_minute(), move || tick(timers.clone(), clock));
+    next.after(until_next(MINUTE), move || tick(timers.clone(), clock));
 }
 
-fn until_next_minute() -> Duration {
-    let into_minute = SystemTime::now()
+pub(crate) fn use_second() -> State<u64> {
+    let second = use_state(|| since_epoch().as_secs() % 60);
+    use_hook(|| tick_second(Timers::get(), second));
+    second
+}
+
+fn tick_second(timers: Timers, mut second: State<u64>) {
+    let Some(mut shown) = second.try_write() else {
+        return;
+    };
+    *shown = since_epoch().as_secs() % 60;
+    drop(shown);
+    let next = timers.clone();
+    next.after(until_next(SECOND), move || {
+        tick_second(timers.clone(), second)
+    });
+}
+
+fn since_epoch() -> Duration {
+    SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_millis()
-        % 60_000;
-    Duration::from_millis(60_000 - into_minute as u64)
+}
+
+fn until_next(period: u128) -> Duration {
+    Duration::from_millis((period - since_epoch().as_millis() % period) as u64)
 }
 
 pub(super) fn label(clock: Option<(u32, u32)>, shows: &MenuBar) -> String {

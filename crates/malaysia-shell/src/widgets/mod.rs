@@ -3,9 +3,12 @@ mod calendar;
 mod clock;
 mod desktop;
 mod gallery;
+pub(crate) mod menu;
+mod photos;
 mod place;
 
-pub use desktop::{edit, run};
+pub use desktop::{Editing, ask, edit, run};
+pub(crate) use place::flowed;
 
 use bk::prelude::Palette;
 use bk::style::continuous_corner;
@@ -15,26 +18,46 @@ use ctappearance::icon_style::IconStyle;
 use ctappearance::{AppearanceConfig, ColorScheme, Resolved};
 use ctdesign::Rgba;
 use freya_core::prelude::*;
-use malaysia_config::{WidgetKind, WidgetSize};
-use malaysia_design::{WIDGET_GAP, WIDGET_PADDING, WIDGET_SMALL};
+use malaysia_config::{Widget, WidgetKind, WidgetSize};
+use malaysia_design::{
+    WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET, WIDGET_PADDING, WIDGET_SMALL,
+};
 use torin::prelude::{Size, Size2D};
 
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, tint};
 
-fn points(size: WidgetSize) -> Size2D {
-    let width = match size {
-        WidgetSize::Small => WIDGET_SMALL,
-        WidgetSize::Medium => 2.0 * WIDGET_SMALL + WIDGET_GAP,
-    };
-    Size2D::new(width, WIDGET_SMALL)
+pub(crate) fn points(size: WidgetSize) -> Size2D {
+    let double = 2.0 * WIDGET_SMALL + WIDGET_GAP;
+    match size {
+        WidgetSize::Small => Size2D::new(WIDGET_SMALL, WIDGET_SMALL),
+        WidgetSize::Medium => Size2D::new(double, WIDGET_SMALL),
+        WidgetSize::Large => Size2D::new(double, double),
+    }
 }
 
 fn title(kind: WidgetKind) -> &'static str {
     match kind {
-        WidgetKind::Calendar => tr!("calendar"),
+        WidgetKind::Battery => tr!("widget-battery"),
+        WidgetKind::Calendar => tr!("widget-month"),
+        WidgetKind::Date => tr!("widget-date"),
         WidgetKind::Clock => tr!("widget-clock"),
-        WidgetKind::Battery => tr!("battery"),
+        WidgetKind::City => tr!("widget-city"),
+        WidgetKind::CityDigital => tr!("widget-city-digital"),
+        WidgetKind::WorldClock => tr!("widget-world-clock"),
+        WidgetKind::Photos => tr!("widget-photos"),
+    }
+}
+
+fn description(kind: WidgetKind) -> &'static str {
+    match kind {
+        WidgetKind::Battery => tr!("widget-battery-about"),
+        WidgetKind::Calendar => tr!("widget-month-about"),
+        WidgetKind::Date => tr!("widget-date-about"),
+        WidgetKind::Clock => tr!("widget-clock-about"),
+        WidgetKind::City | WidgetKind::CityDigital => tr!("widget-city-about"),
+        WidgetKind::WorldClock => tr!("widget-world-clock-about"),
+        WidgetKind::Photos => tr!("widget-photos-about"),
     }
 }
 
@@ -42,6 +65,7 @@ fn size_title(size: WidgetSize) -> &'static str {
     match size {
         WidgetSize::Small => tr!("cc-size-small"),
         WidgetSize::Medium => tr!("cc-size-medium"),
+        WidgetSize::Large => tr!("cc-size-large"),
     }
 }
 
@@ -63,12 +87,14 @@ fn follow_icon_style(config: &mut AppearanceConfig) {
 #[derive(Clone, Copy, PartialEq)]
 struct Tones {
     background: Rgba,
+    behind_dial: Rgba,
     label: Rgba,
     secondary: Rgba,
     fill: Rgba,
     good: Rgba,
     accent: Rgba,
     on_accent: Rgba,
+    faces: [(Rgba, Rgba); 2],
 }
 
 impl Tones {
@@ -76,12 +102,19 @@ impl Tones {
         let palette = Palette::system();
         Tones {
             background: palette.content_background,
+            behind_dial: palette
+                .content_background
+                .mix(palette.label, palette.system_fill.a),
             label: palette.label,
             secondary: palette.secondary_label,
             fill: palette.system_fill,
             good: tint(GREEN),
             accent: palette.destructive,
             on_accent: palette.on_accent,
+            faces: [
+                (WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT),
+                (WIDGET_CLOCK_NIGHT, WIDGET_CLOCK_DAY),
+            ],
         }
     }
 
@@ -96,37 +129,44 @@ impl Tones {
             IconStyle::Tinted => current.icon_tint,
             _ => current.menu.glass_fg,
         };
+        let background = match opaque {
+            true => current.surfaces.content,
+            false => Rgba::TRANSPARENT,
+        };
         Tones {
-            background: match opaque {
-                true => current.surfaces.content,
-                false => Rgba::TRANSPARENT,
-            },
+            background,
+            behind_dial: background,
             label: ink,
             secondary: current.menu.glass_shortcut_color,
             fill: Palette::system().system_fill,
             good: ink,
             accent: ink,
             on_accent: ink_on(ink),
+            faces: [(Palette::system().system_fill, ink); 2],
         }
     }
 
     fn toward(self, other: Tones, amount: f32) -> Tones {
         Tones {
             background: self.background.blend(other.background, amount),
+            behind_dial: self.behind_dial.blend(other.behind_dial, amount),
             label: self.label.blend(other.label, amount),
             secondary: self.secondary.blend(other.secondary, amount),
             fill: self.fill.blend(other.fill, amount),
             good: self.good.blend(other.good, amount),
             accent: self.accent.blend(other.accent, amount),
             on_accent: self.on_accent.blend(other.on_accent, amount),
+            faces: [0, 1].map(|face| {
+                let ((dial, ink), (other_dial, other_ink)) = (self.faces[face], other.faces[face]);
+                (dial.blend(other_dial, amount), ink.blend(other_ink, amount))
+            }),
         }
     }
 }
 
 #[derive(PartialEq)]
 pub struct WidgetView {
-    pub kind: WidgetKind,
-    pub size: WidgetSize,
+    pub widget: Widget,
     pub dimmed: f32,
     pub plate: Option<Rgba>,
     pub radius: f32,
@@ -143,20 +183,50 @@ impl Component for WidgetView {
         let one_color = !on_plate && keeps_one_color(resolved().icon_style);
         let dimmed = if one_color { 1.0 } else { self.dimmed };
         let tones = Tones::full().toward(Tones::one_color(), dimmed);
-        let size = self.size;
+        let Widget {
+            kind, size, cities, ..
+        } = self.widget;
+        let [city, ..] = cities.0;
+        let seconds = dimmed < 1.0;
         let points = points(size);
         rect()
             .a11y_role(AccessibilityRole::Group)
-            .a11y_alt(title(self.kind))
+            .a11y_alt(title(kind))
             .width(Size::px(points.width))
             .height(Size::px(points.height))
-            .padding(WIDGET_PADDING)
+            .padding(match kind {
+                WidgetKind::Calendar | WidgetKind::Date | WidgetKind::CityDigital => WIDGET_PADDING,
+                WidgetKind::Photos => 0.0,
+                _ => WIDGET_INSET,
+            })
             .corner_radius(continuous_corner(self.radius))
-            .background(color(self.plate.unwrap_or(tones.background)))
-            .child(match self.kind {
-                WidgetKind::Calendar => calendar::Calendar { size, tones }.into_element(),
-                WidgetKind::Clock => clock::Clock { tones }.into_element(),
+            .background(color(self.plate.unwrap_or(match kind {
+                WidgetKind::Clock | WidgetKind::City | WidgetKind::WorldClock => tones.behind_dial,
+                _ => tones.background,
+            })))
+            .child(match kind {
                 WidgetKind::Battery => battery::Battery { size, tones }.into_element(),
+                WidgetKind::Calendar => calendar::Calendar { size, tones }.into_element(),
+                WidgetKind::Date => calendar::Date { tones }.into_element(),
+                WidgetKind::Clock | WidgetKind::City => clock::Clock {
+                    city: (kind == WidgetKind::City).then_some(city),
+                    tones,
+                    seconds,
+                }
+                .into_element(),
+                WidgetKind::CityDigital => clock::Digital { city, tones }.into_element(),
+                WidgetKind::WorldClock => clock::WorldClock {
+                    cities: cities.0,
+                    size,
+                    tones,
+                }
+                .into_element(),
+                WidgetKind::Photos => photos::Photos {
+                    size,
+                    radius: self.radius,
+                    tones,
+                }
+                .into_element(),
             })
     }
 }

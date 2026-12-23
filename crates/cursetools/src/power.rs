@@ -4,12 +4,21 @@ use zbus::zvariant::OwnedObjectPath;
 
 use malaysia_config::{Energy, LowPowerMode};
 
-use crate::bus::{Feed, follow, get, properties, set};
+use crate::bus::{Feed, Properties, follow, get, properties, set};
 
 const UPOWER: &str = "org.freedesktop.UPower";
 const UPOWER_PATH: &str = "/org/freedesktop/UPower";
 const UPOWER_DEVICE: &str = "org.freedesktop.UPower.Device";
+const LINE_POWER_TYPE: u32 = 1;
 const BATTERY_TYPE: u32 = 2;
+const MOUSE_TYPE: u32 = 5;
+const KEYBOARD_TYPE: u32 = 6;
+const PHONE_TYPE: u32 = 8;
+const TOUCHPAD_TYPE: u32 = 14;
+const HEADSET_TYPE: u32 = 17;
+const HEADPHONES_TYPE: u32 = 19;
+pub const CHARGING: u32 = 1;
+pub const FULLY_CHARGED: u32 = 4;
 const PROFILES: &str = "net.hadess.PowerProfiles";
 const PROFILES_PATH: &str = "/net/hadess/PowerProfiles";
 pub const POWER_SAVER: &str = "power-saver";
@@ -28,6 +37,24 @@ pub struct Battery {
 pub struct Supply {
     pub on_battery: bool,
     pub battery: Option<Battery>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DeviceKind {
+    Computer,
+    Mouse,
+    Keyboard,
+    Phone,
+    Headphones,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    pub kind: DeviceKind,
+    pub name: String,
+    pub percentage: f64,
+    pub charging: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -52,7 +79,7 @@ pub fn watch_supply(sender: UnboundedSender<Feed<Supply>>) {
     follow(UPOWER, |bus, _| read_supply(bus), sender);
 }
 
-pub fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
+fn present_devices(bus: &Connection) -> zbus::Result<Vec<Properties>> {
     let devices: Vec<OwnedObjectPath> = bus
         .call_method(
             Some(UPOWER),
@@ -63,14 +90,22 @@ pub fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
         )?
         .body()
         .deserialize()?;
-    let battery = devices
+    Ok(devices
         .iter()
         .filter_map(|path| properties(bus, UPOWER, path, UPOWER_DEVICE).ok())
-        .find(|device| {
-            get::<u32>(device, "Type") == Some(BATTERY_TYPE)
-                && get::<bool>(device, "PowerSupply") == Some(true)
-                && get::<bool>(device, "IsPresent") == Some(true)
-        })
+        .filter(|device| get::<bool>(device, "IsPresent") == Some(true))
+        .collect())
+}
+
+fn powers_the_computer(device: &Properties) -> bool {
+    get::<u32>(device, "Type") == Some(BATTERY_TYPE)
+        && get::<bool>(device, "PowerSupply") == Some(true)
+}
+
+pub fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
+    let battery = present_devices(bus)?
+        .into_iter()
+        .find(powers_the_computer)
         .map(|device| Battery {
             percentage: get(&device, "Percentage").unwrap_or_default(),
             capacity: get(&device, "Capacity").unwrap_or_default(),
@@ -83,6 +118,32 @@ pub fn read_supply(bus: &Connection) -> zbus::Result<Supply> {
             .unwrap_or_default(),
         battery,
     })
+}
+
+pub fn watch_devices(sender: UnboundedSender<Feed<Vec<Device>>>) {
+    follow(UPOWER, |bus, _| read_devices(bus), sender);
+}
+
+fn read_devices(bus: &Connection) -> zbus::Result<Vec<Device>> {
+    let mut devices: Vec<Device> = present_devices(bus)?
+        .iter()
+        .filter(|device| get(device, "Type") != Some(LINE_POWER_TYPE))
+        .map(|device| Device {
+            kind: match get(device, "Type") {
+                Some(BATTERY_TYPE) if powers_the_computer(device) => DeviceKind::Computer,
+                Some(MOUSE_TYPE | TOUCHPAD_TYPE) => DeviceKind::Mouse,
+                Some(KEYBOARD_TYPE) => DeviceKind::Keyboard,
+                Some(PHONE_TYPE) => DeviceKind::Phone,
+                Some(HEADSET_TYPE | HEADPHONES_TYPE) => DeviceKind::Headphones,
+                _ => DeviceKind::Other,
+            },
+            name: get(device, "Model").unwrap_or_default(),
+            percentage: get(device, "Percentage").unwrap_or_default(),
+            charging: matches!(get(device, "State"), Some(CHARGING | FULLY_CHARGED)),
+        })
+        .collect();
+    devices.sort_by_key(|device| device.kind != DeviceKind::Computer);
+    Ok(devices)
 }
 
 pub fn watch_profiles(sender: UnboundedSender<Feed<Profiles>>) {

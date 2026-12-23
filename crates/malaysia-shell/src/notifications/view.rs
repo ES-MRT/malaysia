@@ -336,18 +336,6 @@ pub struct StackHeader {
 impl Component for StackHeader {
     fn render(&self) -> impl IntoElement {
         let palette = Palette::current();
-        let pill = |label: &'static str, on_press: Callback<(), ()>| {
-            rect()
-                .a11y_role(AccessibilityRole::Button)
-                .a11y_alt(label)
-                .height(Size::px(NOTIFICATION_CLOSE + NOTIFICATION_PADDING / 2.0))
-                .padding(Gaps::new_symmetric(0.0, NOTIFICATION_PADDING))
-                .corner_radius(NOTIFICATION_CLOSE)
-                .background(color(veil()))
-                .center()
-                .on_press(move |_| on_press.call(()))
-                .child(text(label, CAPTION, palette.label))
-        };
         let on_measured = self.on_measured.clone();
         rect()
             .width(Size::fill())
@@ -368,6 +356,19 @@ impl Component for StackHeader {
             ))
             .child(pill(tr!("notifications-clear-all"), self.on_clear.clone()))
     }
+}
+
+pub fn pill(label: &'static str, on_press: Callback<(), ()>) -> Rect {
+    rect()
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(label)
+        .height(Size::px(NOTIFICATION_CLOSE + NOTIFICATION_PADDING / 2.0))
+        .padding(Gaps::new_symmetric(0.0, NOTIFICATION_PADDING))
+        .corner_radius(NOTIFICATION_CLOSE)
+        .background(color(veil()))
+        .center()
+        .on_press(move |_| on_press.call(()))
+        .child(text(label, CAPTION, Palette::current().label))
 }
 
 fn age_label(age: Age) -> String {

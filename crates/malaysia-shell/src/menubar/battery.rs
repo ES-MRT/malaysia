@@ -3,7 +3,7 @@ use std::fmt::Write;
 use bk::style::Palette;
 use ctdesign::{ACCENT_SWATCHES, Rgba};
 use cursetools::bus::{Feed, Live, report, run, system};
-use cursetools::power::{self, POWER_SAVER, Profiles, Supply};
+use cursetools::power::{self, CHARGING, FULLY_CHARGED, POWER_SAVER, Profiles, Supply};
 use freya_core::prelude::{Effect, State, WritableUtils};
 use malaysia_config::{Energy, LowPowerMode};
 use malaysia_design::{
@@ -18,8 +18,6 @@ use super::status_menu::Row;
 use crate::localize::tr;
 
 const LOW_POWER: Rgba = ACCENT_SWATCHES[5].1;
-const CHARGING: u32 = 1;
-const FULLY_CHARGED: u32 = 4;
 
 const BODY: &str = "M4 0h16a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z";
 const NUB: &str = "M25 4h.6a1.4 1.4 0 0 1 1.4 1.4v1.2a1.4 1.4 0 0 1-1.4 1.4H25z";
@@ -232,7 +230,7 @@ pub(super) fn bar_svg(
     ))
 }
 
-pub(crate) fn source(supply: &Supply) -> &'static str {
+fn source(supply: &Supply) -> &'static str {
     match supply.on_battery {
         true => tr!("power-source-battery"),
         false => tr!("power-source-adapter"),

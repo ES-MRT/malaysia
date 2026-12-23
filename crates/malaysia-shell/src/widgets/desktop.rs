@@ -1,58 +1,79 @@
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
-use std::sync::{LazyLock, Mutex, Once};
+use std::sync::{Mutex, Once};
 
 use bk::animation::use_animated;
 use bk::extension::connection;
 use bk::gesture::{DragGesture, DragValue, Point};
 use bk::interaction::use_interaction;
-use bk::menu::{CheckState, MenuItem, pop_up_tracking};
 use bk::modifiers::ViewModifiers;
 use bk::platform::RunError;
-use bk::prelude::Palette;
-use bk::style::continuous_corner;
-use bk::styles::Animation;
+use bk::prelude::{Button, Palette};
+use bk::style::{continuous_corner, text};
+use bk::styles::{Animation, ButtonStyle};
 use bk::symbol::Symbol;
 use bk::theme::{color, resolved};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use malaysia_config::{DimWidgets, Widget, WidgetKind, WidgetSize, Widgets, display_identity};
+use malaysia_config::{DimWidgets, Widget, Widgets, display_identity};
 use malaysia_design::{
-    CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
+    CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
+    NOTIFICATION_WIDTH, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
 };
-use torin::prelude::{Area, Point2D, Position, Size, Size2D};
+use torin::prelude::{Alignment, Area, Point2D, Position, Size, Size2D, Vector2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer as Shelf;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
 use super::gallery::Gallery;
-use super::place::{laid_out, nudged, settled};
+use super::menu::{Choice, close_menu_unless_opened_by, widget_menu};
+use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
 use super::{WidgetView, keeps_one_color, points, size_title, title};
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::control_center::badge;
+use crate::notifications::view::veil;
 use crate::toplevels::Toplevel;
 
 const DOMAIN: &str = "widgets";
-const BADGE_LAYER: i16 = 8;
+pub(super) const BADGE_LAYER: i16 = 8;
 pub(super) const GALLERY_LAYER: i16 = 2 * BADGE_LAYER;
 const NAME: &str = "org.malaysia.Widgets";
 const PATH: &str = "/org/malaysia/Widgets";
 
-static EDITORS: Mutex<Vec<UnboundedSender<()>>> = Mutex::new(Vec::new());
+#[derive(Clone, Copy, PartialEq)]
+pub enum Editing {
+    Off,
+    Desktop,
+    NotificationCenter,
+}
+
+static EDITORS: Mutex<Vec<UnboundedSender<Editing>>> = Mutex::new(Vec::new());
+
+fn ask_editors(editing: Editing) {
+    EDITORS
+        .lock()
+        .unwrap()
+        .retain(|editor| editor.unbounded_send(editing).is_ok());
+}
 
 struct Service;
 
 #[zbus::interface(name = "org.malaysia.Widgets")]
 impl Service {
     fn edit(&self) {
-        EDITORS
-            .lock()
-            .unwrap()
-            .retain(|editor| editor.unbounded_send(()).is_ok());
+        ask_editors(Editing::Desktop);
+    }
+
+    fn edit_notification_center(&self) {
+        ask_editors(Editing::NotificationCenter);
+    }
+
+    fn stop_editing(&self) {
+        ask_editors(Editing::Off);
     }
 }
 
@@ -64,16 +85,25 @@ async fn serve() -> zbus::Result<()> {
 }
 
 pub fn edit() -> zbus::Result<()> {
+    ask(Editing::Desktop)
+}
+
+pub fn ask(editing: Editing) -> zbus::Result<()> {
+    let member = match editing {
+        Editing::Off => "StopEditing",
+        Editing::Desktop => "Edit",
+        Editing::NotificationCenter => "EditNotificationCenter",
+    };
     async_io::block_on(async {
         connection()
             .await?
-            .call_method(Some(NAME), PATH, Some(NAME), "Edit", &())
+            .call_method(Some(NAME), PATH, Some(NAME), member, &())
             .await
             .map(drop)
     })
 }
 
-fn edit_requests() -> UnboundedReceiver<()> {
+fn edit_requests() -> UnboundedReceiver<Editing> {
     static SERVED: Once = Once::new();
     let (editor, requests) = unbounded();
     EDITORS.lock().unwrap().push(editor);
@@ -103,7 +133,7 @@ pub fn run() -> Result<(), RunError> {
         let (widgets, editing) = *shared.get_or_init(|| {
             (
                 State::create_global(Widgets::load()),
-                State::create_global(false),
+                State::create_global(Editing::Off),
             )
         });
         AppComponent::new(Desktop {
@@ -116,18 +146,25 @@ pub fn run() -> Result<(), RunError> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
+pub(super) enum Spot {
+    Desktop(usize),
+    Column(usize),
+}
+
+#[derive(Clone, Copy, PartialEq)]
 struct Drag {
-    index: Option<usize>,
-    from: Point,
+    from: Option<Spot>,
+    start: Point,
     widget: Widget,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Edit {
     widgets: State<Widgets>,
-    editing: State<bool>,
+    editing: State<Editing>,
     display: State<String>,
     screen: State<Size2D>,
+    scrolled: State<f32>,
     drag: State<Option<Drag>>,
 }
 
@@ -137,21 +174,15 @@ fn area_of(widget: &Widget) -> Area {
 
 fn moved_to(place: Area, widget: &Widget) -> Widget {
     Widget {
-        at: (place.min_x(), place.min_y()),
+        at: place.origin.to_tuple(),
         ..*widget
     }
 }
 
-fn offered(kind: WidgetKind) -> bool {
-    static HAS_BATTERY: LazyLock<bool> = LazyLock::new(cursetools::power::has_battery);
-    kind != WidgetKind::Battery || *HAS_BATTERY
-}
-
-pub(super) fn offers() -> impl Iterator<Item = (WidgetKind, WidgetSize)> {
-    WidgetKind::ALL
-        .into_iter()
-        .filter(|kind| offered(*kind))
-        .flat_map(|kind| kind.sizes().iter().map(move |size| (kind, *size)))
+fn report(saved: std::io::Result<()>) {
+    if let Err(error) = saved {
+        eprintln!("the widgets were not saved: {error}");
+    }
 }
 
 impl Edit {
@@ -164,24 +195,39 @@ impl Edit {
             .unwrap_or_default()
     }
 
-    fn shown(self) -> Vec<(usize, Widget)> {
-        let (indexes, widgets): (Vec<usize>, Vec<Widget>) = self
-            .list()
+    fn column(self) -> Vec<Widget> {
+        self.widgets.peek().notification_center.clone()
+    }
+
+    fn column_left(self) -> f32 {
+        self.screen.peek().width - NOTIFICATION_MARGIN - NOTIFICATION_WIDTH
+    }
+
+    fn in_column(self, widgets: &[Widget]) -> Vec<Widget> {
+        let sizes: Vec<Size2D> = widgets.iter().map(|widget| points(widget.size)).collect();
+        let top = NOTIFICATION_MARGIN - *self.scrolled.peek();
+        let corner = Vector2D::new(self.column_left(), top);
+        flowed(&sizes, NOTIFICATION_WIDTH)
             .into_iter()
-            .enumerate()
-            .filter(|(_, widget)| offered(widget.kind))
-            .unzip();
+            .zip(widgets)
+            .map(|(area, widget)| moved_to(area.translate(corner), widget))
+            .collect()
+    }
+
+    fn shown(self) -> Vec<Widget> {
+        let widgets = self.list();
         let areas = laid_out(widgets.iter().map(area_of), *self.screen.peek());
-        let placed = widgets
+        widgets
             .iter()
             .zip(areas)
-            .map(|(widget, area)| moved_to(area, widget));
-        indexes.into_iter().zip(placed).collect()
+            .map(|(widget, area)| moved_to(area, widget))
+            .collect()
     }
 
     fn others(self, index: Option<usize>) -> Vec<Area> {
         self.shown()
             .iter()
+            .enumerate()
             .filter(|(other, _)| Some(*other) != index)
             .map(|(_, other)| area_of(other))
             .collect()
@@ -193,48 +239,106 @@ impl Edit {
         Some(moved_to(place, widget))
     }
 
-    fn nudge(self, index: usize, widget: &Widget, toward: (f32, f32)) {
-        let others = self.others(Some(index));
-        if let Some(place) = nudged(area_of(widget), &others, toward, *self.screen.peek()) {
-            self.keep(Some(index), moved_to(place, widget));
+    fn landing(self, drag: &Drag) -> Option<(Spot, Widget)> {
+        let area = area_of(&drag.widget);
+        let over_column = *self.editing.peek() == Editing::NotificationCenter
+            && area.center().x > self.column_left() - NOTIFICATION_MARGIN;
+        if !over_column {
+            let index = match drag.from {
+                Some(Spot::Desktop(index)) => index,
+                _ => self.list().len(),
+            };
+            let place = self.settle(Some(index), &drag.widget)?;
+            return Some((Spot::Desktop(index), place));
+        }
+        let mut column = self.column();
+        if let Some(Spot::Column(index)) = drag.from
+            && index < column.len()
+        {
+            column.remove(index);
+        }
+        let sizes: Vec<Size2D> = column.iter().map(|widget| points(widget.size)).collect();
+        let top = NOTIFICATION_MARGIN - *self.scrolled.peek();
+        let inside = area.translate(Vector2D::new(-self.column_left(), -top));
+        let index = index_in_flow(inside, &sizes, NOTIFICATION_WIDTH);
+        column.insert(index, drag.widget);
+        Some((Spot::Column(index), self.in_column(&column)[index]))
+    }
+
+    fn nudge(self, spot: Spot, widget: &Widget, toward: (f32, f32)) {
+        match spot {
+            Spot::Desktop(index) => {
+                let others = self.others(Some(index));
+                let place = nudged(area_of(widget), &others, toward, *self.screen.peek());
+                if let Some(place) = place {
+                    self.keep(index, moved_to(place, widget));
+                }
+            }
+            Spot::Column(index) => {
+                let mut column = self.column();
+                let next = index.saturating_add_signed((toward.0 + toward.1) as isize);
+                if next < column.len() {
+                    column.swap(index, next);
+                    self.store_column(column);
+                }
+            }
         }
     }
 
     fn store(mut self, list: Vec<Widget>) {
         let display = self.display.peek().clone();
-        if let Err(error) = Widgets::store_display(&display, &list) {
-            eprintln!("the desktop's widgets were not saved: {error}");
-        }
+        report(Widgets::store_display(&display, &list));
         self.widgets.write().displays.insert(display, list);
     }
 
-    fn put(self, index: Option<usize>, widget: Widget) {
-        if let Some(widget) = self.settle(index, &widget) {
-            self.keep(index, widget);
+    fn store_column(mut self, mut column: Vec<Widget>) {
+        for widget in &mut column {
+            widget.at = (0.0, 0.0);
         }
+        report(Widgets::store_notification_center(&column));
+        self.widgets.write().notification_center = column;
     }
 
-    fn keep(self, index: Option<usize>, widget: Widget) {
+    fn keep(self, index: usize, widget: Widget) {
         let mut list = self.list();
-        match index {
-            Some(index) => match list.get_mut(index) {
-                Some(kept) => *kept = widget,
-                None => return,
-            },
+        match list.get_mut(index) {
+            Some(kept) => *kept = widget,
             None => list.push(widget),
         }
         self.store(list);
     }
 
-    pub(super) fn add(mut self, kind: WidgetKind, size: WidgetSize) {
-        self.put(
-            None,
-            Widget {
-                kind,
-                size,
-                at: (WIDGET_GAP, WIDGET_GAP),
-            },
-        );
+    fn change(self, spot: Spot, widget: Widget) {
+        match spot {
+            Spot::Desktop(index) => {
+                if let Some(widget) = self.settle(Some(index), &widget) {
+                    self.keep(index, widget);
+                }
+            }
+            Spot::Column(index) => {
+                let mut column = self.column();
+                if let Some(kept) = column.get_mut(index) {
+                    *kept = widget;
+                    self.store_column(column);
+                }
+            }
+        }
+    }
+
+    pub(super) fn add(mut self, widget: Widget) {
+        if *self.editing.peek() == Editing::NotificationCenter {
+            let mut column = self.column();
+            column.push(widget);
+            self.store_column(column);
+            return;
+        }
+        let corner = Widget {
+            at: (WIDGET_GAP, WIDGET_GAP),
+            ..widget
+        };
+        if let Some(widget) = self.settle(None, &corner) {
+            self.keep(self.list().len(), widget);
+        }
         self.show_on_desktop();
     }
 
@@ -242,27 +346,33 @@ impl Edit {
         if self.widgets.peek().on_desktop {
             return;
         }
-        if let Err(error) = malaysia_config::store(DOMAIN, "on-desktop", true) {
-            eprintln!("the widgets setting was not saved: {error}");
-        }
+        report(malaysia_config::store(DOMAIN, "on-desktop", true));
         self.widgets.write().on_desktop = true;
     }
 
-    fn remove(self, index: usize) {
-        let mut list = self.list();
-        if index < list.len() {
-            list.remove(index);
-            self.store(list);
+    fn remove(self, spot: Spot) {
+        let (Spot::Desktop(index) | Spot::Column(index)) = spot;
+        let mut list = match spot {
+            Spot::Desktop(_) => self.list(),
+            Spot::Column(_) => self.column(),
+        };
+        if index >= list.len() {
+            return;
+        }
+        list.remove(index);
+        match spot {
+            Spot::Desktop(_) => self.store(list),
+            Spot::Column(_) => self.store_column(list),
         }
     }
 
-    pub(super) fn hold(mut self, index: Option<usize>, widget: Widget, by: Point) {
-        let from = self.drag.peek().map_or(widget.at, |drag| drag.from);
+    pub(super) fn hold(mut self, from: Option<Spot>, widget: Widget, by: Point) {
+        let start = self.drag.peek().map_or(widget.at, |drag| drag.start);
         self.drag.set(Some(Drag {
-            index,
             from,
+            start,
             widget: Widget {
-                at: (from.0 + by.0, from.1 + by.1),
+                at: (start.0 + by.0, start.1 + by.1),
                 ..widget
             },
         }));
@@ -270,50 +380,53 @@ impl Edit {
 
     pub(super) fn drop(mut self) {
         let drag = *self.drag.peek();
+        let landing = drag.and_then(|drag| Some((drag.from, self.landing(&drag)?)));
         self.drag.set(None);
-        if let Some(drag) = drag {
-            self.put(drag.index, drag.widget);
-            self.show_on_desktop();
+        let Some((from, (spot, widget))) = landing else {
+            return;
+        };
+        let stays = matches!((from, spot), (Some(Spot::Desktop(_)), Spot::Desktop(_)));
+        if let Some(from) = from.filter(|_| !stays) {
+            self.remove(from);
         }
+        match spot {
+            Spot::Desktop(index) => {
+                self.keep(index, widget);
+                self.show_on_desktop();
+            }
+            Spot::Column(index) => {
+                let mut column = self.column();
+                column.insert(index, widget);
+                self.store_column(column);
+            }
+        }
+    }
+
+    fn scroll(mut self, by: f32) {
+        let bottom = self.in_column(&self.column());
+        let bottom = bottom.last().map_or(0.0, |last| area_of(last).max_y());
+        let scrolled = *self.scrolled.peek();
+        let hidden = bottom + scrolled + 4.0 * WIDGET_GAP - self.screen.peek().height;
+        self.scrolled
+            .set_if_modified((scrolled - by).clamp(0.0, hidden.max(0.0)));
     }
 
     pub(super) fn leave(mut self) {
         if self.drag.peek().is_none() {
-            self.editing.set(false);
+            self.editing.set(Editing::Off);
         }
     }
 }
 
-fn context_menu(mut edit: Edit, index: usize, widget: Widget, at: Point) {
-    let mut items: Vec<MenuItem> = widget
-        .kind
-        .sizes()
-        .iter()
-        .map(|&size| {
-            MenuItem::action(format!("{size:?}"), size_title(size))
-                .with_check(CheckState::Checkbox(size == widget.size))
-        })
-        .collect();
-    items.push(MenuItem::Separator);
-    if !*edit.editing.peek() {
-        items.push(MenuItem::action("edit", tr!("widgets-edit")));
-    }
-    items.push(MenuItem::action("remove", tr!("widgets-remove")));
-    let pointer = Area::new(Point2D::from(at), Size2D::new(1.0, 1.0));
-    let chosen = move |id: String| match id.as_str() {
-        "edit" => edit.editing.set(true),
-        "remove" => edit.remove(index),
-        id => {
-            let sizes = widget.kind.sizes().iter();
-            if let Some(&size) = sizes.into_iter().find(|size| format!("{size:?}") == id) {
-                edit.put(Some(index), Widget { size, ..widget });
-            }
-        }
+fn context_menu(edit: Edit, spot: Spot, widget: Widget, at: Point) {
+    let mut editing = edit.editing;
+    let chosen = move |choice| match choice {
+        Choice::Edit => editing.set(Editing::Desktop),
+        Choice::Remove => edit.remove(spot),
+        Choice::Change(widget) => edit.change(spot, widget),
     };
-    pop_up_tracking(items, pointer, chosen, move || {
-        let mut drag = edit.drag;
-        drag.set(None);
-    });
+    let edited = *editing.peek() != Editing::Off;
+    widget_menu(widget, edited, at, chosen);
 }
 
 fn edges(area: Area) -> [i32; 4] {
@@ -339,7 +452,7 @@ fn show(strip: &StripHandle, full: bool, editing: bool, was_editing: bool) {
 #[derive(PartialEq)]
 struct Desktop {
     widgets: State<Widgets>,
-    editing: State<bool>,
+    editing: State<Editing>,
     toplevels: State<Vec<Toplevel>>,
     strip: StripHandle,
 }
@@ -351,6 +464,7 @@ impl App for Desktop {
             editing: self.editing,
             display: use_state(|| display_identity(&self.strip.display)),
             screen: use_state(Size2D::default),
+            scrolled: use_state(|| 0.0),
             drag: use_state(|| None),
         };
         let (mut widgets, mut editing) = (self.widgets, self.editing);
@@ -363,14 +477,16 @@ impl App for Desktop {
             });
             spawn(async move {
                 let mut requests = edit_requests();
-                while requests.next().await.is_some() {
-                    editing.set_if_modified(true);
+                while let Some(asked) = requests.next().await {
+                    editing.set_if_modified(asked);
                 }
             })
         });
         let toplevels = self.toplevels;
         let window_focused = use_memo(move || toplevels.read().iter().any(|window| window.active));
-        let editing = *editing.read();
+        let mode = *editing.read();
+        let editing = mode != Editing::Off;
+        edit.scrolled.read();
         let drag = *edit.drag.read();
         let screen = *edit.screen.read();
         let (on_desktop, dim) = {
@@ -410,60 +526,125 @@ impl App for Desktop {
             move |(full, editing)| show(&strip, *full, *editing, edited.replace(*editing))
         });
         let ready = full && screen.width > WIDGET_GAP;
-        let held = |index: usize| drag.filter(|drag| drag.index == Some(index));
-        let placed: Vec<(Option<usize>, Widget)> = shown
+        let landing = drag.and_then(|drag| edit.landing(&drag));
+        let column = match mode {
+            Editing::NotificationCenter => edit.column(),
+            _ => Vec::new(),
+        };
+        let held = |spot: Spot| drag.filter(|drag| drag.from == Some(spot));
+        let mut flow: Vec<(Option<Spot>, Widget)> = column
+            .iter()
+            .enumerate()
+            .map(|(index, widget)| (Some(Spot::Column(index)), *widget))
+            .filter(|(spot, _)| spot.and_then(held).is_none())
+            .collect();
+        if let Some((Spot::Column(index), place)) = landing {
+            flow.insert(index, (None, place));
+        }
+        let (spots, widgets): (Vec<Option<Spot>>, Vec<Widget>) = flow.into_iter().unzip();
+        let column = edit.in_column(&widgets);
+        let column_bottom = column.last().map_or(0.0, |last| area_of(last).max_y());
+        let in_column = spots
             .into_iter()
-            .map(|(index, widget)| {
-                let widget = held(index).map_or(widget, |drag| drag.widget);
-                (Some(index), widget)
-            })
-            .chain(
-                drag.filter(|drag| drag.index.is_none())
-                    .map(|drag| (None, drag.widget)),
-            )
+            .zip(column)
+            .filter_map(|(spot, widget)| Some((Some(spot?), widget)));
+        let placed: Vec<(Option<Spot>, Widget)> = shown
+            .into_iter()
+            .enumerate()
+            .map(|(index, widget)| (Some(Spot::Desktop(index)), widget))
+            .filter(|(spot, _)| spot.and_then(held).is_none())
+            .chain(in_column)
+            .chain(drag.map(|drag| (drag.from, drag.widget)))
             .filter(|_| ready)
             .collect();
-        let rects: Vec<[i32; 4]> = placed
+        let rects: Vec<([i32; 4], bool)> = placed
             .iter()
-            .map(|(_, widget)| edges(area_of(widget)))
+            .map(|(spot, widget)| {
+                let on_veil = matches!(spot, Some(Spot::Column(_)));
+                (edges(area_of(widget)), on_veil)
+            })
             .collect();
-        use_side_effect_with_deps(&(rects, glass, editing, edges(Area::from(screen))), {
+        let veiled = !current.reduce_transparency;
+        let whole = edges(Area::from(screen));
+        use_side_effect_with_deps(&(rects, glass, veiled, editing, whole), {
             let strip = self.strip.clone();
-            move |(rects, glass, editing, whole)| {
+            move |(rects, glass, veiled, editing, whole)| {
                 let shapes: Vec<([i32; 4], u32)> = rects
                     .iter()
-                    .filter(|_| *glass)
-                    .map(|rect| (*rect, WIDGET_RADIUS as u32))
+                    .filter_map(|&(rect, on_veil)| match on_veil {
+                        true => veiled.then_some((rect, NOTIFICATION_RADIUS as u32)),
+                        false => glass.then_some((rect, WIDGET_RADIUS as u32)),
+                    })
                     .collect();
                 strip.tinted_glass(-1.0, &shapes);
+                let touched: Vec<[i32; 4]> = rects.iter().map(|(rect, _)| *rect).collect();
                 strip.input(match editing {
                     true => std::slice::from_ref(whole),
-                    false => rects,
+                    false => &touched,
                 });
             }
         });
-        let outline = drag
-            .and_then(|drag| edit.settle(drag.index, &drag.widget))
-            .map(|place| {
-                let Size2D { width, height, .. } = points(place.size);
-                rect()
-                    .position(Position::new_absolute().left(place.at.0).top(place.at.1))
-                    .width(Size::px(width))
-                    .height(Size::px(height))
-                    .corner_radius(continuous_corner(WIDGET_RADIUS))
-                    .border(
-                        Border::new()
-                            .width(WIDGET_OUTLINE)
-                            .alignment(BorderAlignment::Inner)
-                            .fill(color(Palette::system().on_accent)),
-                    )
-            });
+        let outline = landing.map(|(spot, place)| {
+            let Size2D { width, height, .. } = points(place.size);
+            rect()
+                .position(Position::new_absolute().left(place.at.0).top(place.at.1))
+                .width(Size::px(width))
+                .height(Size::px(height))
+                .corner_radius(continuous_corner(radius_at(Some(spot))))
+                .border(
+                    Border::new()
+                        .width(WIDGET_OUTLINE)
+                        .alignment(BorderAlignment::Inner)
+                        .fill(color(Palette::system().on_accent)),
+                )
+        });
+        let column = (ready && mode == Editing::NotificationCenter).then(|| {
+            let left = edit.column_left() - NOTIFICATION_MARGIN;
+            rect()
+                .position(Position::new_absolute().left(left).top(0.0))
+                .width(Size::px(screen.width - left))
+                .height(Size::px(screen.height))
+                .on_wheel(move |event: Event<WheelEventData>| edit.scroll(event.delta_y as f32))
+                .child(
+                    rect()
+                        .position(
+                            Position::new_absolute()
+                                .left(0.0)
+                                .top(column_bottom + WIDGET_GAP),
+                        )
+                        .width(Size::px(screen.width - left))
+                        .cross_align(Alignment::Center)
+                        .spacing(WIDGET_GAP)
+                        .child(
+                            text(
+                                tr!("widgets-drag-to-notification-center"),
+                                ctdesign::HEADLINE,
+                                Palette::system().on_accent,
+                            )
+                            .width(Size::px(NOTIFICATION_WIDTH))
+                            .text_align(TextAlign::Center)
+                            .max_lines(2),
+                        )
+                        .child(
+                            Button::new(tr!("cc-done"))
+                                .style(ButtonStyle::glass_prominent)
+                                .on_press(move |_| edit.leave()),
+                        ),
+                )
+        });
+        let gallery_room = match mode {
+            Editing::NotificationCenter => {
+                Size2D::new(edit.column_left() - NOTIFICATION_MARGIN, screen.height)
+            }
+            _ => screen,
+        };
         let mut measured = edit.screen;
         rect()
             .expanded()
             .on_sized(move |event: Event<SizedEventData>| {
                 measured.set_if_modified(event.area.size);
             })
+            .on_global_pointer_down(|event| close_menu_unless_opened_by(&event))
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 if editing && event.key == Key::Named(NamedKey::Escape) {
                     edit.leave();
@@ -472,16 +653,17 @@ impl App for Desktop {
             .maybe_child(editing.then(|| {
                 rect()
                     .position(Position::new_absolute().left(0.0).top(0.0))
-                    .width(Size::px(screen.width))
+                    .width(Size::px(gallery_room.width))
                     .height(Size::px(screen.height))
                     .on_pointer_down(move |_| edit.leave())
             }))
+            .maybe_child(column)
             .maybe_child(outline)
-            .children(placed.into_iter().map(|(index, widget)| {
+            .children(placed.into_iter().map(|(spot, widget)| {
                 Slot {
-                    index,
+                    spot,
                     widget,
-                    lifted: drag.is_some_and(|drag| drag.index == index),
+                    lifted: drag.is_some_and(|drag| drag.from == spot),
                     editing,
                     dimmed,
                     edit,
@@ -491,14 +673,22 @@ impl App for Desktop {
             .maybe_child((ready && (editing || gallery > 0.0)).then_some(Gallery {
                 edit,
                 shown: gallery,
-                screen,
+                room: gallery_room,
+                editing: mode,
             }))
+    }
+}
+
+fn radius_at(spot: Option<Spot>) -> f32 {
+    match spot {
+        Some(Spot::Column(_)) => NOTIFICATION_RADIUS,
+        _ => WIDGET_RADIUS,
     }
 }
 
 #[derive(PartialEq)]
 struct Slot {
-    index: Option<usize>,
+    spot: Option<Spot>,
     widget: Widget,
     lifted: bool,
     editing: bool,
@@ -508,51 +698,55 @@ struct Slot {
 
 impl Component for Slot {
     fn render_key(&self) -> DiffKey {
-        DiffKey::U64(self.index.map_or(u64::MAX, |index| index as u64))
+        DiffKey::U64(match self.spot {
+            Some(Spot::Desktop(index)) => 2 * index as u64,
+            Some(Spot::Column(index)) => 2 * index as u64 + 1,
+            None => u64::MAX,
+        })
     }
 
     fn render(&self) -> impl IntoElement {
         let (edit, widget) = (self.edit, self.widget);
         let interaction = use_interaction();
         let (left, top) = widget.at;
+        let radius = radius_at(self.spot);
         let Size2D { width, height, .. } = points(widget.size);
         let slot = rect()
             .position(Position::new_absolute().left(left).top(top))
             .width(Size::px(width))
             .height(Size::px(height))
-            .corner_radius(continuous_corner(WIDGET_RADIUS))
+            .corner_radius(continuous_corner(radius))
             .maybe(self.lifted, |slot| slot.layer(Layer::Overlay));
         let view = WidgetView {
-            kind: widget.kind,
-            size: widget.size,
+            widget,
             dimmed: self.dimmed,
-            plate: None,
-            radius: WIDGET_RADIUS,
+            plate: matches!(self.spot, Some(Spot::Column(_))).then(veil),
+            radius,
         };
-        let Some(index) = self.index else {
+        let Some(spot) = self.spot else {
             return slot.child(view);
         };
         let center = (left + width / 2.0, top + height / 2.0);
-        let nudge = move |x: f32, y: f32| edit.nudge(index, &widget, (x, y));
+        let nudge = move |x: f32, y: f32| edit.nudge(spot, &widget, (x, y));
         let keys = move |event: Event<KeyboardEventData>| match &event.key {
             Key::Named(NamedKey::ArrowLeft) => nudge(-1.0, 0.0),
             Key::Named(NamedKey::ArrowRight) => nudge(1.0, 0.0),
             Key::Named(NamedKey::ArrowUp) => nudge(0.0, -1.0),
             Key::Named(NamedKey::ArrowDown) => nudge(0.0, 1.0),
-            Key::Named(NamedKey::Delete | NamedKey::Backspace) => edit.remove(index),
-            Key::Named(NamedKey::ContextMenu) => context_menu(edit, index, widget, center),
-            Key::Character(typed) if typed == " " => context_menu(edit, index, widget, center),
+            Key::Named(NamedKey::Delete | NamedKey::Backspace) => edit.remove(spot),
+            Key::Named(NamedKey::ContextMenu) => context_menu(edit, spot, widget, center),
+            Key::Character(typed) if typed == " " => context_menu(edit, spot, widget, center),
             _ => {}
         };
         let drag = DragGesture::new()
-            .on_changed(move |value: DragValue| edit.hold(Some(index), widget, value.translation))
+            .on_changed(move |value: DragValue| edit.hold(Some(spot), widget, value.translation))
             .on_ended(move |_| edit.drop());
         let slot = slot.child(
             rect()
                 .on_secondary_down(move |event: Event<PressEventData>| {
                     if let PressEventData::Mouse(mouse) = event.data() {
                         let at = mouse.global_location;
-                        context_menu(edit, index, widget, (at.x as f32, at.y as f32));
+                        context_menu(edit, spot, widget, (at.x as f32, at.y as f32));
                     }
                 })
                 .child(rect().gesture(drag).child(view)),
@@ -573,8 +767,8 @@ impl Component for Slot {
                 badge(CONTROL_CENTER_BADGE_FILL, Symbol::Minus)
                     .layer(BADGE_LAYER)
                     .a11y_alt(tr!("widgets-remove"))
-                    .on_press(move |_| edit.remove(index))
+                    .on_press(move |_| edit.remove(spot))
             }));
-        interaction.focus_ring(slot, WIDGET_RADIUS)
+        interaction.focus_ring(slot, radius)
     }
 }

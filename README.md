@@ -448,9 +448,10 @@ panel or alert holds the keyboard.
   Persistent one, a critical one or one with an `expire_timeout` of 0 stays
   until acted on.
 - The menu bar's clock opens and closes the panel
-  (`org.malaysia.Notifications.Toggle`); a click beside it or Escape closes
-  it. Each app's notifications stack; a click expands a stack. Under the list
-  sits the Calendar widget. While the panel is open, the windows behind its
+  (`org.malaysia.Notifications.Toggle`); a click beside it or Escape closes it.
+  Each app's notifications stack; a click expands a stack. Under the list sit
+  its own [widgets](#widgets), two small ones side by side, and Edit Widgets,
+  which opens their gallery. While the panel is open, the windows behind its
   column are blurred softly, as behind Control Center's modules.
 - A click invokes the `default` action or opens the app. The pointer on a
   card shows its clear button (Clear All on a stack or with Option) and its
@@ -471,23 +472,39 @@ panel or alert holds the keyboard.
 own per display, above the wallpaper and Fushi's icons and under every window.
 A click beside a widget goes to what lies under it.
 
-- The kinds are Calendar (small and medium), Clock (small) and, on a machine
-  with a battery, Battery (small and medium). They read the clock and UPower,
-  nothing else, and redraw when what they show changes: the clock once a
-  minute, the calendar once a day.
+- The kinds are those of macOS whose data Malaysia has:
+
+  | Widget | Sizes | Shows |
+  | --- | --- | --- |
+  | Batteries | small, medium, large | the computer and up to three accessories, from UPower |
+  | Month | small, medium | the month, with today marked |
+  | Date | small | the weekday and the day |
+  | Clock | small | this computer's time |
+  | City, City Digital | small | a city's time; the dial is dark from 18:00 to 6:00 |
+  | World Clock | small, medium | the time of four cities |
+  | Photos | small, medium, large | a photo of the Pictures folder and its subfolders, another each hour |
+
+  They read the clock, the time zone database, UPower and the Pictures folder,
+  nothing on the network, and redraw when what they show changes. Clock and
+  City move their second hand once a second, in full color only.
 - `malaysia-shell widgets --edit` hides the windows and opens the gallery on
   every display. It calls `Edit` of `org.malaysia.Widgets` and returns at once.
-  A click on a widget of the gallery adds it at the top left, going down; a
-  drag places it. Done, Escape or a click on the desktop leaves.
+  The gallery has a search field, All Widgets and a page for each app. A click
+  on a widget adds it at the top left, going down; a drag places it. Done,
+  Escape or a click on the desktop leaves.
+- Edit Widgets in Notification Center (`EditNotificationCenter`) opens the
+  same gallery beside the panel's column. There a click adds the widget to the
+  column, and a drag takes it to the column or the desktop, or from one to the
+  other; the column makes room where it would land.
 - A widget is dragged at any time. It lines up with its neighbors and the
   screen's edges within 12 points and never lies on another; an outline shows
-  where it lands. Its context menu changes the size, opens the gallery and
-  removes it; the gallery's edit mode also shows a minus button, and there the
-  arrow keys move the focused widget, Delete removes it and Space opens the
-  menu.
-- `widgets.domain` keeps the widgets of each display by the display's
-  identity, so they come back with it. On a smaller display they are drawn
-  inside it and apart, without changing what is stored.
+  where it lands. Its context menu changes the size and a clock's cities,
+  removes it and opens the gallery; the gallery's edit mode also shows a minus
+  button, and there the arrow keys move the focused widget, Delete removes it
+  and Space opens the menu.
+- `widgets.domain` keeps Notification Center's widgets, and those of each
+  display by the display's identity, so they come back with it. On a smaller
+  display they are drawn inside it and apart, without changing what is stored.
 - They show full color on the bare desktop and one color on Liquid Glass while
   a window is focused, or always, or never. The Clear and Tinted icon styles
   always show one color; Dark draws them dark.
@@ -1123,7 +1140,8 @@ default. Every key is read live unless the table says otherwise.
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
 | `widgets` | `on-desktop` | `true`, `false` | `true` |
 | | `dim` | `automatically`, `always`, `never` | `automatically` |
-| | `displays` | tables by display identity, each a list of `kind` (`calendar`, `clock`, `battery`), `size` (`small`, `medium`) and `at` | none |
+| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`), `size` (`small`, `medium`, `large`) and, for a city's clock, `cities`, four time zones | the small `calendar` |
+| | `displays` | tables by display identity, each such a list with `at` | none |
 | `energy` | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
 | `wifi` | `ask-to-join-networks`, `ask-to-join-hotspots` | `off`, `notify`, `ask`; `never`, `ask`, `automatic` | `notify`, `ask` (stored only) |
 | `keyboard` | `repeat-delay`, `repeat-rate` | milliseconds; keys per second | `200`, `25` |

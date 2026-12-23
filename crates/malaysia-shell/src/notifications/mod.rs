@@ -17,9 +17,9 @@ use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use malaysia_design::{
     NOTIFICATION_CLOSE, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
-    NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH,
+    NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH, WIDGET_GAP,
 };
-use torin::prelude::{Area, Gaps, Point2D, Position, Size, Size2D};
+use torin::prelude::{Alignment, Area, Gaps, Point2D, Position, Size, Size2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -27,8 +27,10 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 use crate::apps::App as DesktopApp;
 use crate::layer::{self, Strip, StripHandle};
-use crate::widgets::WidgetView;
-use malaysia_config::{AppNotifications, Notifications, WidgetKind, WidgetSize, store_app};
+use crate::localize::tr;
+use crate::widgets::menu::{Choice, close_menu_unless_opened_by, widget_menu};
+use crate::widgets::{self, Editing, WidgetView, flowed, points};
+use malaysia_config::{AppNotifications, Notifications, Widget, Widgets, store_app};
 use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
 pub use server::{FDO_NAME, FDO_PATH, Listed, NAME, PATH};
 use store::{DEFAULT_ACTION, Notification, Store, alert};
@@ -37,6 +39,7 @@ use view::{Card, Shown, StackHeader};
 const COLUMN: f32 = NOTIFICATION_WIDTH + 2.0 * NOTIFICATION_MARGIN;
 const MAX_PLATES: usize = 16;
 const HEADER: &str = "header-";
+const EDIT_WIDGETS: &str = "edit-widgets";
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -86,6 +89,7 @@ struct Session {
     strip: StripHandle,
     glasses: Glasses,
     screen: State<(f32, f32)>,
+    widgets: State<Vec<Widget>>,
 }
 
 impl Session {
@@ -94,6 +98,7 @@ impl Session {
         store.write().set_center_open(true);
         phase.set(Phase::Open);
         self.strip.show(true);
+        ask_widgets(Editing::Off);
     }
 
     fn close(&self) {
@@ -320,6 +325,7 @@ impl App for Center {
             strip: self.strip.clone(),
             glasses: use_hook(Glasses::default),
             screen: use_state(|| (0.0f32, 0.0f32)),
+            widgets: use_state(|| Widgets::load().notification_center),
         };
         use_hook(|| {
             let session = session.clone();
@@ -332,6 +338,15 @@ impl App for Center {
                     session.receive(incoming);
                 }
             });
+        });
+        let mut widgets = session.widgets;
+        use_hook(|| {
+            spawn(async move {
+                let mut changes = crate::domain_changes("widgets");
+                while changes.next().await.is_some() {
+                    widgets.set_if_modified(Widgets::load().notification_center);
+                }
+            })
         });
         let mut screen = session.screen;
         let phase = *session.phase.read();
@@ -440,19 +455,10 @@ impl App for Center {
             }
         }
         if !banner {
-            alive.push("widget-calendar".to_owned());
-            column.push(
-                rect()
-                    .on_sized(session.measure("widget-calendar".to_owned()))
-                    .child(WidgetView {
-                        kind: WidgetKind::Calendar,
-                        size: WidgetSize::Small,
-                        dimmed: 0.0,
-                        plate: Some(view::veil()),
-                        radius: NOTIFICATION_RADIUS,
-                    })
-                    .into_element(),
-            );
+            let shown = widgets.read().clone();
+            alive.extend((0..shown.len()).map(widget_key));
+            alive.push(EDIT_WIDGETS.to_owned());
+            column.push(widget_column(&session, &shown));
         }
         let stale = {
             let mut glasses = session.glasses.borrow_mut();
@@ -493,6 +499,7 @@ impl App for Center {
         let press = {
             let session = session.clone();
             move |event: Event<PointerEventData>| {
+                close_menu_unless_opened_by(&event);
                 if (event.global_location().x as f32) < screen_width - COLUMN {
                     session.close();
                 }
@@ -503,7 +510,7 @@ impl App for Center {
             .padding(Gaps::new(
                 match phase {
                     Phase::Closed => 0.0,
-                    _ => NOTIFICATION_GAP,
+                    _ => NOTIFICATION_MARGIN,
                 },
                 NOTIFICATION_MARGIN,
                 NOTIFICATION_GAP,
@@ -538,6 +545,96 @@ impl App for Center {
                     }),
             )
     }
+}
+
+fn widget_key(index: usize) -> String {
+    format!("widget-{index}")
+}
+
+fn widget_column(session: &Session, widgets: &[Widget]) -> Element {
+    let sizes: Vec<Size2D> = widgets.iter().map(|widget| points(widget.size)).collect();
+    let areas = flowed(&sizes, NOTIFICATION_WIDTH);
+    let height = areas.last().map_or(0.0, Area::max_y);
+    let session = session.clone();
+    let edit = {
+        let session = session.clone();
+        move |_| edit_widgets(&session)
+    };
+    let cards = widgets
+        .iter()
+        .zip(areas)
+        .enumerate()
+        .map(|(index, (&widget, area))| {
+            let menu = session.clone();
+            rect()
+                .key(index)
+                .position(
+                    Position::new_absolute()
+                        .left(area.min_x())
+                        .top(area.min_y()),
+                )
+                .on_sized(session.measure(widget_key(index)))
+                .on_secondary_down(move |event: Event<PressEventData>| {
+                    if let PressEventData::Mouse(mouse) = event.data() {
+                        let at = mouse.global_location;
+                        let session = menu.clone();
+                        let chosen = move |choice| choose(&session, index, choice);
+                        widget_menu(widget, false, (at.x as f32, at.y as f32), chosen);
+                    }
+                })
+                .child(WidgetView {
+                    widget,
+                    dimmed: 0.0,
+                    plate: Some(view::veil()),
+                    radius: NOTIFICATION_RADIUS,
+                })
+                .into_element()
+        });
+    rect()
+        .width(Size::fill())
+        .cross_align(Alignment::Center)
+        .spacing(WIDGET_GAP)
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(height))
+                .children(cards),
+        )
+        .child(
+            view::pill(tr!("widgets-edit-button"), Callback::new(edit))
+                .on_sized(session.measure(EDIT_WIDGETS.to_owned())),
+        )
+        .into_element()
+}
+
+fn edit_widgets(session: &Session) {
+    session.close();
+    ask_widgets(Editing::NotificationCenter);
+}
+
+fn ask_widgets(editing: Editing) {
+    std::thread::spawn(move || {
+        if let Err(error) = widgets::ask(editing) {
+            eprintln!("the widgets do not answer: {error}");
+        }
+    });
+}
+
+fn choose(session: &Session, index: usize, choice: Choice) {
+    let mut kept = session.widgets;
+    let mut widgets = kept.peek().clone();
+    match choice {
+        Choice::Edit => return edit_widgets(session),
+        Choice::Remove if index < widgets.len() => {
+            widgets.remove(index);
+        }
+        Choice::Change(widget) if index < widgets.len() => widgets[index] = widget,
+        _ => return,
+    }
+    if let Err(error) = Widgets::store_notification_center(&widgets) {
+        eprintln!("the widgets were not saved: {error}");
+    }
+    kept.set(widgets);
 }
 
 fn activator(session: &Session, notification: &Notification) -> Callback<(), ()> {

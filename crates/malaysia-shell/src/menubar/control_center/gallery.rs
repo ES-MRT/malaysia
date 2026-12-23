@@ -29,14 +29,14 @@ use super::{
 };
 use crate::localize::tr;
 
-const RED: usize = 0;
-const ORANGE: usize = 1;
+pub(crate) const RED: usize = 0;
+pub(crate) const ORANGE: usize = 1;
 const YELLOW: usize = 2;
 pub(crate) const GREEN: usize = 3;
 const BLUE: usize = 7;
 const INDIGO: usize = 8;
-const PINK: usize = 10;
-const GRAY: usize = 12;
+pub(crate) const PINK: usize = 10;
+pub(crate) const GRAY: usize = 12;
 
 const BADGES: [(Symbol, usize); 17] = [
     (Symbol::MusicNote, RED),
@@ -62,7 +62,7 @@ pub(crate) fn tint(index: usize) -> ctdesign::Rgba {
     scheme(SYSTEM_COLORS[index], SYSTEM_COLORS_DARK[index])
 }
 
-fn row_style(style: SidebarItemStyle) -> SidebarItemStyle {
+pub(crate) fn row_style(style: SidebarItemStyle) -> SidebarItemStyle {
     SidebarItemStyle {
         height: CONTROLS_GALLERY_ROW,
         tile_size: CONTROLS_GALLERY_ICON,
