@@ -726,8 +726,10 @@ impl State {
             }
         }
         let pointer = self.seat.get_pointer().unwrap();
-        if moved && pointer.current_focus().is_none() && !pointer.is_grabbed() {
-            self.move_pointer(pointer.current_location(), InputTime::now());
+        let location = pointer.current_location();
+        let under = self.surface_under(location).map(|(surface, _)| surface);
+        if pointer.current_focus() != under && !pointer.is_grabbed() {
+            self.move_pointer(location, InputTime::now());
         }
     }
 }
