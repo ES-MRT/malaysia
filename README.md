@@ -294,7 +294,8 @@ it has no window).
 
 - **Menus.** A right click opens a menu beside the icon, as macOS 27's. An
   app's menu lists its windows, its desktop entry's `Actions` while it runs,
-  its last 10 files from `recently-used.xbel`, Options ▸ Keep in Dock or
+  its last 10 files from `recently-used.xbel` (for Fushi, its last 10 folders
+  by name), Options ▸ Keep in Dock or
   Remove from Dock and Show in Fushi, then Show All Windows, Hide and Quit
   (Hide Others and Force Quit under Alt), or Open when it is not running.
   Apps has only Remove from Dock and Show Apps. The separator's menu turns

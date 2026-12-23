@@ -261,12 +261,18 @@ fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuI
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
         });
-    let recents: Vec<PathBuf> = program
+    let mut recents: Vec<PathBuf> = program
         .map(|program| recent_files(Some(&program), ""))
         .unwrap_or_default()
         .into_iter()
         .take(DOCK_RECENTS)
         .collect();
+    if id == FUSHI {
+        recents.sort_by_key(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().to_lowercase())
+        });
+    }
     let actions = app.map(|app| app.entry.actions).unwrap_or_default();
     app_menu(windows, &actions, &recents, kept, id == FUSHI)
 }

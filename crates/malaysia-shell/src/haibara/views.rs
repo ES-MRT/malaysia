@@ -36,7 +36,11 @@ pub fn recent_files(opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
         .unwrap_or_default();
     used_after(&text, opened_by, after)
         .into_iter()
-        .filter(|path| path.exists())
+        .filter(|path| match opened_by {
+            None => path.is_file(),
+            Some("fushi") => path.is_dir(),
+            Some(_) => path.exists(),
+        })
         .take(RECENTS_KEPT)
         .collect()
 }
