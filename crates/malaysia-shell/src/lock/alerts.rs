@@ -10,12 +10,12 @@ use futures_util::StreamExt;
 use malaysia_config::{Notifications, Previews};
 use malaysia_design::{
     LOCK_BANNER_ICON, LOCK_BANNER_PADDING, LOCK_STACK_INSET, LOCK_STACK_PEEK,
-    NOTIFICATION_BODY_LINES, NOTIFICATION_RADIUS, NOTIFICATION_TEXT_GAP,
+    NOTIFICATION_BODY_LINES, NOTIFICATION_GAP, NOTIFICATION_RADIUS, NOTIFICATION_TEXT_GAP,
 };
 use torin::prelude::{Direction, Gaps};
 use zbus::{MatchRule, MessageStream};
 
-use super::Shapes;
+use super::{Piece, Shapes};
 use crate::localize::tr;
 use crate::notifications::view::veil;
 use crate::notifications::{NAME, PATH};
@@ -102,6 +102,7 @@ impl Component for Banners {
         }
         rect()
             .width(Size::fill())
+            .spacing(NOTIFICATION_GAP)
             .children(shown.into_iter().map(|alerted| {
                 let previews = match settings.app(&alerted.app_id).previews {
                     Previews::Default => settings.previews,
@@ -165,7 +166,7 @@ impl Component for Banner {
             .direction(Direction::Horizontal)
             .cross_align(Alignment::Center)
             .spacing(NOTIFICATION_TEXT_GAP)
-            .on_sized(shapes.measure(app_id, NOTIFICATION_RADIUS))
+            .on_sized(shapes.measure(Piece::Banner(app_id.clone()), NOTIFICATION_RADIUS))
             .child(
                 rect()
                     .width(Size::px(LOCK_BANNER_ICON))
@@ -203,7 +204,7 @@ impl Component for Banner {
                             bottom
                         })
                         .background(color(veil()))
-                        .on_sized(shapes.measure(&format!("{app_id} behind"), LOCK_STACK_PEEK)),
+                        .on_sized(shapes.measure(Piece::Behind(app_id.clone()), LOCK_STACK_PEEK)),
                 )
         });
         rect().width(Size::fill()).child(card).maybe_child(peek)

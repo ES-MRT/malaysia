@@ -1,5 +1,5 @@
 use bk::app::Shortcut;
-use bk::canvas::{Canvas, CanvasContext};
+use bk::canvas::Canvas;
 use bk::gesture::{Attachable, DragGesture, DragValue, TapGesture};
 use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
@@ -10,7 +10,6 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::color;
 use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, SIDEBAR, TITLE_3};
 use freya_core::prelude::*;
-use freya_engine::prelude::{BlendMode, Paint, RRect, Rect, SaveLayerRec, blur};
 use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
     CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
@@ -26,7 +25,7 @@ use super::{
 };
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, badge, row_style, tint};
-use crate::notifications::view::veil;
+use crate::notifications::view::{blur_beneath, veil};
 
 const ICON_OVERHANG: f32 = (CONTROLS_GALLERY_ICON - SIDEBAR.app_icon as f32) / 2.0;
 
@@ -168,21 +167,6 @@ fn app_row(style: SidebarItemStyle) -> SidebarItemStyle {
     SidebarItemStyle {
         symbol_size: 0.0,
         ..gallery_row(style)
-    }
-}
-
-fn blur_beneath(context: &mut CanvasContext) {
-    let bounds = Rect::from_wh(context.width, context.height);
-    let shape = RRect::new_rect_xy(bounds, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_CORNER);
-    let blurred = blur((WIDGET_GALLERY_BLUR, WIDGET_GALLERY_BLUR), None, None, None);
-    let mut replacing = Paint::default();
-    replacing.set_blend_mode(BlendMode::Src);
-    if let Some(blurred) = blurred {
-        context.canvas.clip_rrect(shape, None, true);
-        context
-            .canvas
-            .save_layer(&SaveLayerRec::default().backdrop(&blurred).paint(&replacing));
-        context.canvas.restore();
     }
 }
 
@@ -386,7 +370,10 @@ impl Component for Gallery {
                     .position(Position::new_absolute().left(0.0).top(0.0))
                     .width(Size::fill())
                     .height(Size::fill())
-                    .child(Canvas::new(0, blur_beneath)),
+                    .child(Canvas::new(
+                        0,
+                        blur_beneath(WIDGET_GALLERY_CORNER, WIDGET_GALLERY_BLUR),
+                    )),
             )
             .child(panel)
     }

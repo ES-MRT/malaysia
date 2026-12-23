@@ -1,20 +1,18 @@
+use bk::canvas::Canvas;
 use bk::prelude::*;
 use bk::style::continuous_corner;
 use cursetools::bus::{Feed, Live};
 use malaysia_design::{
-    LOCK_BUTTON_INK, LOCK_PANEL_GAP, LOCK_PANEL_RADIUS, LOCK_PILL_ARTWORK,
+    LOCK_BUTTON_INK, LOCK_PANEL_BLUR, LOCK_PANEL_GAP, LOCK_PANEL_RADIUS, LOCK_PILL_ARTWORK,
     LOCK_PILL_ARTWORK_RADIUS, LOCK_PILL_HEIGHT, LOCK_PILL_PADDING, LOCK_PILL_VEIL, LOCK_STATUS_GAP,
 };
-use torin::prelude::{Direction, Gaps};
+use torin::prelude::{Direction, Gaps, Position};
 
-use super::{INK, Shapes};
+use super::{INK, Piece, Shapes};
 use crate::localize::tr;
 use crate::menubar::mpris::Playing;
 use crate::menubar::now_playing::{Playback, artwork, panel_size};
-use crate::notifications::view::veil;
-
-const PILL: &str = "now playing";
-const PANEL: &str = "now playing panel";
+use crate::notifications::view::{blur_beneath, veil};
 
 #[derive(PartialEq)]
 pub(super) struct NowPlaying {
@@ -26,8 +24,8 @@ impl Component for NowPlaying {
         let shapes = use_consume::<Shapes>();
         let mut open = use_state(|| false);
         let Feed::Ready(playing) = self.live.feed.read().clone() else {
-            shapes.place(PILL, None);
-            shapes.place(PANEL, None);
+            shapes.place(Piece::Pill, None);
+            shapes.place(Piece::Panel, None);
             return rect().into_element();
         };
         let (symbol, ink) = match playing.playing {
@@ -36,7 +34,7 @@ impl Component for NowPlaying {
         };
         let shown = *open.read();
         if !shown {
-            shapes.place(PANEL, None);
+            shapes.place(Piece::Panel, None);
         }
         let pill = rect()
             .a11y_role(AccessibilityRole::Button)
@@ -53,7 +51,7 @@ impl Component for NowPlaying {
             .direction(Direction::Horizontal)
             .cross_align(Alignment::Center)
             .spacing(LOCK_STATUS_GAP)
-            .on_sized(shapes.measure(PILL, LOCK_PILL_HEIGHT / 2.0))
+            .on_sized(shapes.measure(Piece::Pill, LOCK_PILL_HEIGHT / 2.0))
             .on_press(move |_| {
                 let opened = !*open.peek();
                 open.set(opened);
@@ -73,10 +71,25 @@ impl Component for NowPlaying {
                 rect()
                     .width(Size::px(width))
                     .height(Size::px(height))
-                    .corner_radius(continuous_corner(LOCK_PANEL_RADIUS))
-                    .background(color(veil()))
-                    .on_sized(shapes.measure(PANEL, LOCK_PANEL_RADIUS))
-                    .child(Playback { live: self.live })
+                    .layer(Layer::Overlay)
+                    .child(
+                        rect()
+                            .position(Position::new_absolute().left(0.0).top(0.0))
+                            .expanded()
+                            .child(Canvas::new(
+                                0,
+                                blur_beneath(LOCK_PANEL_RADIUS, LOCK_PANEL_BLUR),
+                            )),
+                    )
+                    .child(
+                        rect()
+                            .expanded()
+                            .layer(1)
+                            .corner_radius(continuous_corner(LOCK_PANEL_RADIUS))
+                            .background(color(veil()))
+                            .on_sized(shapes.measure(Piece::Panel, LOCK_PANEL_RADIUS))
+                            .child(Playback { live: self.live }),
+                    )
             }))
             .into_element()
     }

@@ -7,10 +7,9 @@ use malaysia_design::{
 use torin::prelude::{Content, Direction, Gaps};
 use zeroize::Zeroizing;
 
-use super::{INK, Shapes};
+use super::{INK, Piece, Shapes};
 use crate::localize::tr;
 
-const FIELD: &str = "field";
 const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD_HEIGHT)
     / (LOCK_DOT + LOCK_DOT_GAP)) as usize;
 
@@ -54,7 +53,7 @@ impl Component for Field {
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
-            .on_sized(shapes.measure(FIELD, LOCK_FIELD_HEIGHT / 2.0))
+            .on_sized(shapes.measure(Piece::Field, LOCK_FIELD_HEIGHT / 2.0))
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 if let Some(secret) = field.write().handle_key(&event.key, event.modifiers) {
                     on_key.call(secret);

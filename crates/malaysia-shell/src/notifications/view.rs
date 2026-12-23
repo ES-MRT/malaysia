@@ -1,4 +1,5 @@
 use bk::buttons::MenuButton;
+use bk::canvas::CanvasContext;
 use bk::menu::MenuItem;
 use bk::prelude::{Animation, Button, ControlSize, Palette, TextField, use_animated};
 use bk::style::{continuous_corner, text};
@@ -6,6 +7,7 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{BODY, CAPTION, HEADLINE, Rgba, TITLE_3};
 use freya_core::prelude::*;
+use freya_engine::prelude::{BlendMode, Paint, RRect, SaveLayerRec, SkRect, blur};
 use malaysia_design::{
     NOTIFICATION_BODY_LINES, NOTIFICATION_CLOSE, NOTIFICATION_ICON, NOTIFICATION_PADDING,
     NOTIFICATION_RADIUS, NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_STACK_INSET,
@@ -29,6 +31,22 @@ pub fn veil() -> Rgba {
         (true, _) => Palette::current().content_background,
         (false, true) => NOTIFICATION_VEIL_DARK,
         (false, false) => NOTIFICATION_VEIL_LIGHT,
+    }
+}
+
+pub fn blur_beneath(corner: f32, radius: f32) -> impl Fn(&mut CanvasContext) + 'static {
+    move |context| {
+        let bounds = SkRect::from_wh(context.width, context.height);
+        let shape = RRect::new_rect_xy(bounds, corner, corner);
+        let mut replacing = Paint::default();
+        replacing.set_blend_mode(BlendMode::Src);
+        if let Some(blurred) = blur((radius, radius), None, None, None) {
+            context.canvas.clip_rrect(shape, None, true);
+            context
+                .canvas
+                .save_layer(&SaveLayerRec::default().backdrop(&blurred).paint(&replacing));
+            context.canvas.restore();
+        }
     }
 }
 

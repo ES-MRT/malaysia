@@ -30,7 +30,6 @@ use malaysia_design::{
     LOCK_CLOCK_COLON_MARGIN, LOCK_CLOCK_RADIUS, LOCK_CLOCK_TRACKING, LOCK_DATE_FONT, LOCK_DATE_INK,
     LOCK_DATE_TOP, LOCK_FIELD_BOTTOM, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE,
     LOCK_PICTURE_GAP, LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_FONT, LOCK_TIME_INK,
-    NOTIFICATION_GAP,
 };
 use torin::prelude::{Area, Content, Direction, Gaps, Position};
 use wayland_client::backend::ObjectId;
@@ -272,29 +271,37 @@ impl App for LockScreen {
                             .top(LOCK_BANNER_TOP),
                     )
                     .width(Size::px(LOCK_BANNER_WIDTH))
-                    .spacing(NOTIFICATION_GAP)
                     .child(alerts::Banners { live: alerted }),
             )
     }
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Piece {
+    Panel,
+    Pill,
+    Field,
+    Banner(String),
+    Behind(String),
+}
+
 #[derive(Clone)]
 struct Shapes {
     glass: Option<Glass>,
-    placed: Rc<RefCell<BTreeMap<String, (Area, f32)>>>,
+    placed: Rc<RefCell<BTreeMap<Piece, (Area, f32)>>>,
 }
 
 impl Shapes {
-    fn measure(&self, key: &str, radius: f32) -> impl Fn(Event<SizedEventData>) + use<> {
-        let (shapes, key) = (self.clone(), key.to_owned());
-        move |event| shapes.place(&key, Some((event.area, radius)))
+    fn measure(&self, piece: Piece, radius: f32) -> impl Fn(Event<SizedEventData>) + use<> {
+        let shapes = self.clone();
+        move |event| shapes.place(piece.clone(), Some((event.area, radius)))
     }
 
-    fn place(&self, key: &str, shape: Option<(Area, f32)>) {
+    fn place(&self, piece: Piece, shape: Option<(Area, f32)>) {
         let mut placed = self.placed.borrow_mut();
         let changed = match shape {
-            Some(shape) => placed.insert(key.to_owned(), shape) != Some(shape),
-            None => placed.remove(key).is_some(),
+            Some(shape) => placed.insert(piece, shape) != Some(shape),
+            None => placed.remove(&piece).is_some(),
         };
         let Some(glass) = self.glass.as_ref().filter(|_| changed) else {
             return;
