@@ -334,7 +334,7 @@ it has no window).
   Apps has only Remove from Dock and Show Apps. The separator's menu turns
   hiding and magnification on or off, sets the position and the minimize
   effect, and opens Desktop & Dock in Settings. Empty Trash is done by Fushi,
-  which asks first.
+  which asks first. A click on the Dock while a menu is open only closes it.
 - **Icons.** An open app without an icon shows a generic one, here and in
   Apps. The "?" is for a kept app or folder that is gone.
 - **Dragging.** Dragging an icon reorders the kept apps, or the kept folders

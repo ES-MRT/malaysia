@@ -391,7 +391,7 @@ pub fn pop_up(
     area: Area,
     toplevels: State<Vec<Toplevel>>,
     strip: StripHandle,
-    mut menu_open: State<bool>,
+    mut open_menu: State<Option<PopupId>>,
 ) {
     let settings = Settings::load();
     let items = match item {
@@ -407,20 +407,20 @@ pub fn pop_up(
         Item::Gap => return,
     };
     let item = item.clone();
-    menu_open.set(true);
     strip.take_keys(true);
-    pop_up_beside(
+    let menu = pop_up_beside(
         items,
         area,
         settings.orientation,
         move |choice: String| choose(&item, &choice, &toplevels.peek(), &strip),
         move || {
-            let mut menu_open = menu_open;
-            if let Some(mut open) = menu_open.try_write() {
-                *open = false;
+            let mut open_menu = open_menu;
+            if let Some(mut open) = open_menu.try_write() {
+                *open = None;
             }
         },
     );
+    open_menu.set(Some(menu));
 }
 
 fn pop_up_beside(
@@ -429,7 +429,7 @@ fn pop_up_beside(
     orientation: Orientation,
     on_activate: impl Fn(String) + 'static,
     did_close: impl Fn() + 'static,
-) {
+) -> PopupId {
     let side = match orientation {
         Orientation::Bottom => {
             area.origin.y -= DOCK_MENU_GAP;
@@ -446,7 +446,7 @@ fn pop_up_beside(
             PopupAnchor::Left
         }
     };
-    pop_up_pointing(items, area, side, on_activate, did_close);
+    pop_up_pointing(items, area, side, on_activate, did_close)
 }
 
 fn pop_up_pointing(
@@ -772,7 +772,7 @@ pub fn open_stack(
     }: &Opened,
     area: Area,
     strip: StripHandle,
-    mut menu_open: State<bool>,
+    mut open_menu: State<Option<PopupId>>,
 ) {
     let mut items: Vec<MenuItem> = entries
         .iter()
@@ -786,9 +786,8 @@ pub fn open_stack(
             .with_icon(MenuIcon::System(Symbol::ArrowshapeTurnUpRightFill)),
     );
     let folder = folder.to_owned();
-    menu_open.set(true);
     strip.take_keys(true);
-    pop_up_beside(
+    let menu = pop_up_beside(
         items,
         area,
         Settings::load().orientation,
@@ -797,12 +796,13 @@ pub fn open_stack(
             path => open_from_stack(&folder, Path::new(path)),
         },
         move || {
-            let mut menu_open = menu_open;
-            if let Some(mut open) = menu_open.try_write() {
-                *open = false;
+            let mut open_menu = open_menu;
+            if let Some(mut open) = open_menu.try_write() {
+                *open = None;
             }
         },
     );
+    open_menu.set(Some(menu));
 }
 
 const DOCK_RECENTS: usize = 10;

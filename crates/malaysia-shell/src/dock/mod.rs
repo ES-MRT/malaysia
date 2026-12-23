@@ -373,7 +373,7 @@ impl App for Dock {
         let mut dropped = use_state(|| false);
         let mut poof = use_state(|| None::<((f32, f32), Instant)>);
         let mut armed = use_state(|| false);
-        let menu_open = use_state(|| false);
+        let open_menu = use_state(|| None::<PopupId>);
         let bounces = use_state(Bounces::default);
         let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
         let mut incoming = use_state(|| None::<(f32, Load)>);
@@ -427,16 +427,16 @@ impl App for Dock {
             orientation: current.orientation,
             depth,
         };
-        let hovering = (pointer.read().is_some() || *menu_open.read() || stack_shown)
+        let hovering = (pointer.read().is_some() || open_menu.read().is_some() || stack_shown)
             && drag.read().as_ref().is_none_or(|drag| !drag.moving);
         let shown_target = !current.autohide
             || *armed.read()
-            || *menu_open.read()
+            || open_menu.read().is_some()
             || drag.read().is_some()
             || incoming.read().is_some()
             || focused.read().is_some();
         let hide_time = motion::hide_time(current.autohide_time_modifier);
-        match *menu_open.read() {
+        match open_menu.read().is_some() {
             true => {
                 motion::hold(&mut reveal, now, hide_time);
                 motion::hold(&mut magnify, now, motion::MAGNIFY);
@@ -520,11 +520,9 @@ impl App for Dock {
             (true, true) => EDGE_GAP + metrics.thickness + largesize - icon,
             (true, false) => EDGE_GAP + metrics.thickness,
         };
-        let input = match (*menu_open.read(), drag.read().is_some()) {
-            _ if stack_shown => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
-            (true, _) => [0; 4],
-            (false, true) => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
-            (false, false) => whole(frame.place(bar_start, 0.0, bar_length, reach)),
+        let input = match stack_shown || drag.read().is_some() {
+            true => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
+            false => whole(frame.place(bar_start, 0.0, bar_length, reach)),
         };
         let shape = (
             metrics.radius.round() as u32,
@@ -616,13 +614,14 @@ impl App for Dock {
                             .on_pointer_down(move |event: Event<PointerEventData>| {
                                 if let PointerEventData::Mouse(mouse) = &*event
                                     && mouse.button == Some(MouseButton::Right)
+                                    && open_menu.peek().is_none()
                                 {
                                     menu::pop_up(
                                         &Item::Separator,
                                         hit,
                                         toplevels,
                                         strip.clone(),
-                                        menu_open,
+                                        open_menu,
                                     );
                                 }
                             })
@@ -667,7 +666,7 @@ impl App for Dock {
                             bounces,
                             drag,
                             dropped,
-                            menu_open,
+                            open_menu,
                             stack,
                             takes_drop: onto == Some(index),
                             running,
@@ -749,7 +748,7 @@ impl App for Dock {
         }
         stack::show(&stack_popups, wanted_stack, choose_in_stack);
         let stack_open = opened.is_some();
-        let keys_wanted = stack_open || *menu_open.read() || focused.read().is_some();
+        let keys_wanted = stack_open || open_menu.read().is_some() || focused.read().is_some();
         use_side_effect_with_deps(&keys_wanted, {
             let strip = self.strip.clone();
             move |wanted| strip.take_keys(*wanted)
@@ -772,7 +771,7 @@ impl App for Dock {
             );
         }
         let wanted_label = hovered
-            .filter(|_| !*menu_open.read() && !stack_open)
+            .filter(|_| open_menu.read().is_none() && !stack_open)
             .and_then(|index| {
                 let name = remembered_label(&label_name, order[index])?;
                 let at = placed[index];
@@ -801,6 +800,7 @@ impl App for Dock {
                 })
             });
         show_label(&label_popup, label_text, wanted_label, frame.orientation);
+        let drawn_with_menu = *open_menu.read();
 
         rect()
             .a11y_role(AccessibilityRole::Toolbar)
@@ -832,6 +832,12 @@ impl App for Dock {
                 if drag.peek().is_none() {
                     pointer.set(None);
                     armed.set(false);
+                }
+            })
+            .on_global_pointer_down(move |_| {
+                if let Some(menu) = drawn_with_menu {
+                    dropped.set(true);
+                    Popups::get().close(menu);
                 }
             })
             .on_global_pointer_move(move |event: Event<PointerEventData>| {
@@ -1320,7 +1326,7 @@ struct Tile {
     bounces: State<Bounces>,
     drag: State<Option<Drag>>,
     dropped: State<bool>,
-    menu_open: State<bool>,
+    open_menu: State<Option<PopupId>>,
     stack: State<Option<stack::Opened>>,
     takes_drop: bool,
     running: bool,
@@ -1347,8 +1353,8 @@ impl Component for Tile {
             .or_else(|| label_of(&item))
             .unwrap_or_default();
         let (toplevels, seat) = (self.toplevels, self.strip.seat.clone());
-        let (settings, bounces, mut drag, menu_open) =
-            (self.settings, self.bounces, self.drag, self.menu_open);
+        let (settings, bounces, mut drag, open_menu) =
+            (self.settings, self.bounces, self.drag, self.open_menu);
         let mut dropped = self.dropped;
         let pressed = item.clone();
         let strip = self.strip.clone();
@@ -1369,9 +1375,12 @@ impl Component for Tile {
                 let PointerEventData::Mouse(mouse) = &*event else {
                     return;
                 };
+                if open_menu.peek().is_some() {
+                    return;
+                }
                 match (mouse.button, &item) {
                     (Some(MouseButton::Right), _) => {
-                        menu::pop_up(&item, area, toplevels, strip.clone(), menu_open)
+                        menu::pop_up(&item, area, toplevels, strip.clone(), open_menu)
                     }
                     (Some(MouseButton::Left), _) => {
                         dropped.set(false);
@@ -1403,7 +1412,7 @@ impl Component for Tile {
                     let opened = stack::opened(folder, &settings.peek());
                     match opened.view {
                         StackView::List => {
-                            menu::open_stack(&opened, area, stacked.clone(), menu_open)
+                            menu::open_stack(&opened, area, stacked.clone(), open_menu)
                         }
                         _ => stack.set(Some(opened)),
                     }
