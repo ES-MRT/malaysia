@@ -34,6 +34,7 @@ use crate::haibara::ask_fushi;
 use crate::haibara::views::recent_files;
 use crate::layer::StripHandle;
 use crate::localize::tr;
+use crate::login_items::{open_at_login, opens_at_login};
 use crate::menubar::settings_pane;
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 
@@ -274,7 +275,14 @@ fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuI
         });
     }
     let actions = app.map(|app| app.entry.actions).unwrap_or_default();
-    app_menu(windows, &actions, &recents, kept, id == FUSHI)
+    app_menu(
+        windows,
+        &actions,
+        &recents,
+        kept,
+        opens_at_login(id),
+        id == FUSHI,
+    )
 }
 
 fn app_menu(
@@ -282,6 +290,7 @@ fn app_menu(
     actions: &[DesktopAction],
     recents: &[PathBuf],
     kept: bool,
+    at_login: bool,
     fushi: bool,
 ) -> Vec<MenuItem> {
     let running = fushi || !windows.is_empty();
@@ -310,7 +319,12 @@ fn app_menu(
         true => Vec::new(),
         false => vec![MenuItem::submenu(
             tr!("options"),
-            vec![keep, MenuItem::action("show", tr!("show-in-fushi"))],
+            vec![
+                keep,
+                MenuItem::action("login", tr!("open-at-login"))
+                    .with_check(CheckState::Checkbox(at_login)),
+                MenuItem::action("show", tr!("show-in-fushi")),
+            ],
         )],
     };
     let hide = [
@@ -688,6 +702,11 @@ fn choose_for_app(
                 eprintln!("the Dock's apps are not saved: {error}");
             }
         }
+        "login" => {
+            if let Some(Err(error)) = app.map(|app| open_at_login(&app, !opens_at_login(id))) {
+                eprintln!("the login items are not saved: {error}");
+            }
+        }
         "show" => {
             if let (Some(fushi), Some(app)) = (DesktopApp::find(FUSHI), app) {
                 fushi.open(&[app.entry.path]);
@@ -886,6 +905,7 @@ mod tests {
             &actions,
             &[PathBuf::from("/a.txt")],
             true,
+            true,
             false,
         );
         assert_eq!(
@@ -897,7 +917,7 @@ mod tests {
                 "-",
                 "recent:/a.txt",
                 "-",
-                "[keep show]",
+                "[keep login show]",
                 "-",
                 "all-windows",
                 "hide",
@@ -911,22 +931,39 @@ mod tests {
     #[test]
     fn a_kept_app_that_is_not_running_offers_options_recents_and_open_but_not_its_actions() {
         let actions = [DesktopAction::default()];
-        let menu = app_menu(Vec::new(), &actions, &[PathBuf::from("/a")], true, false);
-        assert_eq!(ids(&menu), ["recent:/a", "-", "[keep show]", "-", "open"]);
+        let menu = app_menu(
+            Vec::new(),
+            &actions,
+            &[PathBuf::from("/a")],
+            true,
+            false,
+            false,
+        );
+        assert_eq!(
+            ids(&menu),
+            ["recent:/a", "-", "[keep login show]", "-", "open"]
+        );
         let MenuItem::Submenu { items, .. } = &menu[2] else {
             panic!("Options is a submenu");
         };
         assert_eq!(items[0].label(), Some(tr!("remove-from-dock")));
-        let recent = app_menu(Vec::new(), &[], &[], false, false);
+        let recent = app_menu(Vec::new(), &[], &[], false, true, false);
         let MenuItem::Submenu { items, .. } = &recent[0] else {
             panic!("Options is a submenu");
         };
         assert_eq!(items[0].label(), Some(tr!("keep-in-dock")));
+        assert!(matches!(
+            items[1],
+            MenuItem::Action {
+                check: CheckState::Checkbox(true),
+                ..
+            }
+        ));
     }
 
     #[test]
     fn fushi_has_no_options_and_no_quit_and_runs_without_windows_as_finder() {
-        let menu = app_menu(Vec::new(), &[], &[], true, true);
+        let menu = app_menu(Vec::new(), &[], &[], true, false, true);
         assert_eq!(ids(&menu), ["all-windows", "hide", "hide-others"]);
     }
 }

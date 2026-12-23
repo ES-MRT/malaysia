@@ -840,8 +840,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   another disk (following it there would keep the disk from being ejected); it
   shows "?". The gap, the dark plate over the icon that takes a drop and
   Haibara closing as an app is dragged out are not compared with a Mac.
-  Options ▸ Open at Login needs the session to run autostart entries
-  (`xdg-desktop-autostart.target`), which would also start those of the system.
+  Login items have no page in Settings, and their service was not seen
+  starting in a real login.
   Options ▸ Assign To needs the compositor to keep a desktop per app: a stable
   id for each desktop, the desktop chosen when a window opens and, for All
   Desktops, windows that belong to no single one. A recent file belongs to an

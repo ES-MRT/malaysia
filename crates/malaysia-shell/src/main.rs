@@ -19,6 +19,7 @@ mod localize {
         )
     }
 }
+mod login_items;
 mod menubar;
 mod notifications;
 mod pam;
@@ -71,6 +72,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("force-quit") => Ok(force_quit::run()?),
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
+        Some("login-items") => Ok(login_items::run()?),
         Some("notifications") => Ok(notifications::run()?),
         Some("widgets") => match std::env::args().nth(2).as_deref() {
             Some("--edit") => Ok(widgets::edit()?),

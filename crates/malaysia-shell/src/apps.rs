@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{LazyLock, Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use bk::extension::connection;
 use ctappearance::desktop_entry::{self, DesktopAction, DesktopEntry};
@@ -25,6 +26,16 @@ pub struct App {
     pub entry: DesktopEntry,
 }
 
+impl From<DesktopEntry> for App {
+    fn from(entry: DesktopEntry) -> App {
+        App {
+            name: entry.name.clone(),
+            id: entry.id.trim_end_matches(".desktop").to_owned(),
+            entry,
+        }
+    }
+}
+
 impl App {
     pub fn find(id: &str) -> Option<App> {
         if id.contains('/') {
@@ -37,11 +48,7 @@ impl App {
         })?;
         let languages = language::requested_languages(None, language::locale_languages);
         let entry = DesktopEntry::parse(format!("{id}.desktop"), path, &text, &languages)?;
-        Some(App {
-            name: entry.name.clone(),
-            id: id.to_owned(),
-            entry,
-        })
+        Some(entry.into())
     }
 
     pub fn installed() -> Vec<App> {
@@ -51,11 +58,7 @@ impl App {
         let data_dirs: Vec<PathBuf> = data_dirs().collect();
         desktop_entry::installed(&data_dirs, &languages, &desktops)
             .into_iter()
-            .map(|entry| App {
-                name: entry.name.clone(),
-                id: entry.id.trim_end_matches(".desktop").to_owned(),
-                entry,
-            })
+            .map(App::from)
             .collect()
     }
 
@@ -95,8 +98,8 @@ impl App {
         app.launch(&[], Some(action.id.clone()), || {});
     }
 
-    pub fn open_without_token(&self, files: &[PathBuf]) {
-        self.start(files, None, std::future::ready(None), || {});
+    pub fn open_without_token(&self, files: &[PathBuf]) -> JoinHandle<()> {
+        self.start(files, None, std::future::ready(None), || {})
     }
 
     fn launch(
@@ -114,7 +117,7 @@ impl App {
         action: Option<String>,
         token: impl Future<Output = Option<String>> + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
-    ) {
+    ) -> JoinHandle<()> {
         let (app, files) = (self.clone(), files.to_vec());
         std::thread::spawn(move || {
             let token = async_io::block_on(token);
@@ -140,7 +143,7 @@ impl App {
                     ended();
                 }
             }
-        });
+        })
     }
 
     async fn activate(

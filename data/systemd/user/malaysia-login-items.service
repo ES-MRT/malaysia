@@ -1,0 +1,8 @@
+[Unit]
+Description=Malaysia login items
+PartOf=malaysia-session.target
+
+[Service]
+Type=exec
+ExecStart=@bindir@/malaysia-shell login-items
+RemainAfterExit=yes

@@ -329,7 +329,8 @@ it has no window).
   app's menu lists its windows, its desktop entry's `Actions` while it runs,
   its last 10 files from `recently-used.xbel` (for Fushi, its last 10 folders
   by name), Options ▸ Keep in Dock or
-  Remove from Dock and Show in Fushi, then Show All Windows, Hide and Quit
+  Remove from Dock, Open at Login and Show in Fushi, then Show All Windows,
+  Hide and Quit
   (Hide Others and Force Quit under Alt), or Open when it is not running.
   Apps has only Remove from Dock and Show Apps. The separator's menu turns
   hiding and magnification on or off, sets the position and the minimize
@@ -973,7 +974,10 @@ starts `malaysia-session.target`, which brings up `graphical-session.target`
 `malaysia-wallpaper.service` and one `malaysia-shell@<component>.service` for
 the menu bar, Greetings and the authentication agent; `malaysia-desktop.path` starts
 `malaysia-desktop.target`, with the Dock, Haibara, the notifications and the widgets, once
-`greetings-done` exists. The wallpaper gets `MALAYSIA_WALLPAPER` when set; one
+`greetings-done` exists. Its `malaysia-login-items.service` opens once the apps with an entry
+in `~/.config/autostart`, where Open at Login links them, unless `Hidden`,
+`X-GNOME-Autostart-enabled=false`, `OnlyShowIn` or `NotShowIn` leaves them out; those of
+`/etc/xdg/autostart` are not opened. The wallpaper gets `MALAYSIA_WALLPAPER` when set; one
 that fails to start does not end the login. systemd restarts a component that crashes. When the
 compositor ends, the script stops the target and puts back the user manager's
 values. The log is `$XDG_RUNTIME_DIR/malaysia/session.log`, and the previous

@@ -150,6 +150,7 @@ close = Close
 dock = Dock
 options = Options
 keep-in-dock = Keep in Dock
+open-at-login = Open at Login
 show-all-windows = Show All Windows
 hide = Hide
 quit = Quit
