@@ -334,7 +334,6 @@ fn digits(time: &str, ink: Rgba) -> Vec<Element> {
         |part: &str| text(part.to_owned(), LOCK_TIME_FONT, ink).letter_spacing(LOCK_CLOCK_TRACKING);
     match time.split_once(':') {
         Some((hour, minute)) => {
-            // Set apart, the colon loses the lift the font gives it between digits.
             let (lift, side) = (LOCK_CLOCK_COLON_LIFT, LOCK_CLOCK_COLON_MARGIN);
             let colon = part(":").margin(Gaps::new(-lift, side, lift, side));
             vec![part(hour).into(), colon.into(), part(minute).into()]
