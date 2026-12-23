@@ -826,8 +826,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   room for a widget. The distance at which a widget snaps is not measured. A
   display without a serial number is known by its connector. Outside the
   gallery the widgets take no keys, so Escape does not close a widget's menu
-  there: a click does, and on the gallery or Notification Center that click
-  also acts on what is under it. A long menu of cities opened low on the
+  there: a click does. A long menu of cities opened low on the
   desktop runs under the Dock. About This Mac, which is not in the list of
   windows, does not dim them. Seen nested, with a second display unplugged and
   plugged back in, a stand-in for UPower with four devices, and thumbnails made

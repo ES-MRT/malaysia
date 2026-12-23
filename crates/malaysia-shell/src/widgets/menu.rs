@@ -1,9 +1,6 @@
-use std::cell::Cell;
-
 use bk::gesture::Point;
-use bk::menu::{CheckState, MenuItem, pop_up_tracking};
-use bk::platform::{PopupId, Popups};
-use freya_core::prelude::*;
+use bk::menu::{CheckState, MenuItem, pop_up};
+use freya_core::prelude::spawn;
 use malaysia_config::{Album, City, Widget, WidgetKind};
 use torin::prelude::{Area, Point2D, Size2D};
 
@@ -12,10 +9,6 @@ use super::photos::albums;
 use super::weather::SERVICE;
 use super::{fits_notification_center, size_title};
 use crate::localize::tr;
-
-thread_local! {
-    static OPEN: Cell<Option<(PopupId, Point)>> = const { Cell::new(None) };
-}
 
 const ALBUM: &str = "album/";
 
@@ -137,19 +130,7 @@ pub(crate) fn widget_menu(
             chosen(choice);
         }
     };
-    let menu = pop_up_tracking(items(widget, in_column, editing), pointer, chosen, || {
-        OPEN.set(None)
-    });
-    OPEN.set(Some((menu, at)));
-}
-
-pub(crate) fn close_menu_unless_opened_by(press: &Event<PointerEventData>) {
-    let pressed = press.global_location();
-    if let Some((menu, at)) = OPEN.get()
-        && at != (pressed.x as f32, pressed.y as f32)
-    {
-        Popups::get().close(menu);
-    }
+    pop_up(items(widget, in_column, editing), pointer, chosen);
 }
 
 #[cfg(test)]

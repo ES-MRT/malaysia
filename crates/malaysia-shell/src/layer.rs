@@ -545,6 +545,7 @@ impl Opener {
             |_| {},
         );
         let role = LayerRole {
+            is_menu_bar: strip.namespace == "menubar",
             layer,
             surface: surface.clone(),
             no_input,
@@ -649,6 +650,7 @@ no_shell_events!(
 
 #[derive(Debug)]
 struct LayerRole {
+    is_menu_bar: bool,
     layer: ZwlrLayerSurfaceV1,
     surface: WlSurface,
     no_input: WlRegion,
@@ -672,6 +674,10 @@ impl ExtensionRole for LayerRole {
     fn parent_popup(&self, popup: &XdgPopup) -> bool {
         self.layer.get_popup(popup);
         true
+    }
+
+    fn keeps_popups_on_click(&self) -> bool {
+        self.is_menu_bar
     }
 }
 

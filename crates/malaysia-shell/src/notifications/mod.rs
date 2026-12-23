@@ -28,7 +28,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use crate::apps::App as DesktopApp;
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
-use crate::widgets::menu::{Choice, close_menu_unless_opened_by, widget_menu};
+use crate::widgets::menu::{Choice, widget_menu};
 use crate::widgets::{self, Editing, WidgetView, flowed, points};
 use malaysia_config::{AppNotifications, Notifications, Widget, Widgets, store_app};
 use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
@@ -499,7 +499,6 @@ impl App for Center {
         let press = {
             let session = session.clone();
             move |event: Event<PointerEventData>| {
-                close_menu_unless_opened_by(&event);
                 if (event.global_location().x as f32) < screen_width - COLUMN {
                     session.close();
                 }

@@ -29,7 +29,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use super::gallery::Gallery;
-use super::menu::{Choice, close_menu_unless_opened_by, widget_menu};
+use super::menu::{Choice, widget_menu};
 use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
 use super::{WidgetView, fits_notification_center, keeps_one_color, points, size_title, title};
 use crate::layer::{self, Strip, StripHandle};
@@ -646,7 +646,6 @@ impl App for Desktop {
             .on_sized(move |event: Event<SizedEventData>| {
                 measured.set_if_modified(event.area.size);
             })
-            .on_global_pointer_down(|event| close_menu_unless_opened_by(&event))
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 if editing && event.key == Key::Named(NamedKey::Escape) {
                     edit.leave();
