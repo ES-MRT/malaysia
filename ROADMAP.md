@@ -839,9 +839,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Dock: no fan on a side edge. A kept folder is not followed when a folder
   above it is renamed, when it moves while the Dock is not running, or on
   another disk (following it there would keep the disk from being ejected); it
-  shows "?". The gap and the dark plate over the icon that takes a drop are not
-  compared with a Mac. BarrierKit tells what is dragged only at the drop, so a
-  document opens the gap too. An app cannot be dragged out of Haibara's Apps.
+  shows "?". The gap, the dark plate over the icon that takes a drop and
+  Haibara closing as an app is dragged out are not compared with a Mac.
   Options ▸ Open at Login needs the session to run autostart entries
   (`xdg-desktop-autostart.target`), which would also start those of the system.
   Options ▸ Assign To needs the compositor to keep a desktop per app: a stable

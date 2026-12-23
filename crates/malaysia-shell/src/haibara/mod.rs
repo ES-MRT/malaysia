@@ -1269,6 +1269,17 @@ impl App for Haibara {
                     )));
                 }
             })
+            .on_global_file_hover({
+                let strip = strip.clone();
+                move |event: Event<FileEventData>| {
+                    let (left, top) = (event.cursor.x as f32 - x, event.cursor.y as f32 - y);
+                    let inside =
+                        (0.0..shown_width).contains(&left) && (0.0..shown_height).contains(&top);
+                    if !inside {
+                        session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                    }
+                }
+            })
             .on_global_pointer_up(move |_| {
                 let dragged = *drag.peek();
                 if let Some((_, from)) = dragged {

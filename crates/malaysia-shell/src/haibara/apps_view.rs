@@ -1,3 +1,4 @@
+use bk::drag::{DragPayload, use_drag_source};
 use bk::prelude::{Palette, ScrollView};
 use bk::symbol::Image;
 use bk::theme::color;
@@ -11,7 +12,7 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Direction, Gaps, Size};
 
 use super::rank::History;
-use crate::apps::App as DesktopApp;
+use crate::apps::{App as DesktopApp, generic_icon};
 use crate::localize::tr;
 
 type Label = fn() -> &'static str;
@@ -175,7 +176,8 @@ impl Component for Cell {
         let palette = Palette::current();
         let icon = use_hook(|| self.app.picture());
         let (on_open, opened) = (self.on_open.clone(), self.app.clone());
-        rect()
+        let entry = self.app.entry.path.clone();
+        let cell = rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(self.app.name.clone())
             .width(Size::px(CELL_WIDTH))
@@ -201,7 +203,17 @@ impl Component for Cell {
                     .text_overflow(TextOverflow::Ellipsis)
                     .text_align(TextAlign::Center)
                     .width(Size::fill()),
-            )
+            );
+        let dragged = self.app.clone();
+        use_drag_source().attach_with_image(
+            cell,
+            move || DragPayload::Files(vec![entry.clone()]),
+            move || {
+                let icon = dragged.icon().or_else(generic_icon)?;
+                std::fs::read(icon).ok().map(Into::into)
+            },
+            ICON,
+        )
     }
 
     fn render_key(&self) -> DiffKey {

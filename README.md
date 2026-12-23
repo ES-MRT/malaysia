@@ -339,10 +339,12 @@ it has no window).
   Apps. The "?" is for a kept app or folder that is gone.
 - **Dragging.** Dragging an icon reorders the kept apps, or the kept folders
   among themselves; an open app dropped among the kept ones is kept, and an
-  app or folder dragged off is removed. While files are dragged over the Dock,
-  the icons part where a drop would keep an app or a folder, and an app, a
-  folder or the Trash that would take them darkens and shows its name. Files
-  dropped on an app open with it, and on the Trash go to the Trash.
+  app or folder dragged off is removed. An app dragged out of Haibara's Apps
+  is kept where it is dropped; Haibara closes as the drag leaves it. While
+  files are dragged over the Dock, the icons part where a drop would keep an
+  app or a folder, and an app, a folder or the Trash that would take them
+  darkens and shows its name. Files dropped on an app open with it, and on the
+  Trash go to the Trash.
 - **Folders.** A kept folder (`persistent-others`, a folder dropped on the
   Dock's right side, or one sent to `org.malaysia.Dock.AddFolder`) shows its
   newest items piled, or its own icon with Display as ▸ Folder, and a "?"
