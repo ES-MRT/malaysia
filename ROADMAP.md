@@ -436,7 +436,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A panel that takes the keyboard is drawn active while its app's main window
   keeps its active lights, as AppKit's key and main windows; the color panel
   becomes key when shown. Not checked on screen with Fushi's panels.
-- A light alert uses the sheet's material, as its tint is not measured.
+- An alert's glass was measured against macOS only in front, with the Liquid
+  Glass slider at the tinted end. Not in front, or with Reduce Transparency, it
+  is a flat fill; macOS's look there is not measured. Not seen on a real GPU or
+  at scale 2.
 - The alert's settle curve is not measured. Fushi dims a sheet's parent
   itself; the compositor adds none.
 
@@ -475,8 +478,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and curve are not measured against macOS; a large glass with a corner radius
   fading was not seen, as no app draws one. Small glass
   does not blur the last point inside the edge, as the reference does. While a
-  popover grows or Expansion is open, glass is a flat veil. A 64-point glass
-  takes the full tone delta with no blur.
+  popover grows or Expansion is open, glass is a flat veil, except an alert's.
+  A 64-point glass takes the full tone delta with no blur.
 - Toolbar place: drawn only in dark; light, Reduce Transparency and a large
   not-main glass use the generic glass. Not measured, drawn as the protocol
   reads: the outline between top and ends, the toolbar lens, clear glass with a
