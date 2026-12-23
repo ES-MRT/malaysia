@@ -63,7 +63,7 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::{self, Window};
 use crate::windows::hide::name_unnamed;
-use crate::windows::sheet::{attached, main_window, system_window};
+use crate::windows::sheet::{attached, main_window, modal_child, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
@@ -420,6 +420,13 @@ impl XdgShellHandler for State {
             } else {
                 self.clear_focus(serial);
             }
+        }
+        let covered = keyboard
+            .current_focus()
+            .and_then(|focus| self.window_for_surface(&focus).cloned())
+            .filter(|window| modal_child(&self.desktops[self.current_desktop], window).is_some());
+        if let Some(window) = covered {
+            self.focus_window(&window, SERIAL_COUNTER.next_serial());
         }
         self.needs_redraw = true;
     }
