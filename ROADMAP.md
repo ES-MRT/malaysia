@@ -643,9 +643,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   password field has no placeholder, as BarrierKit's `SecureField` draws
   none; there is no Touch ID (fprintd) and no password hint; two requests
   at once show two alerts.
-- Greetings: the Hello and Welcome are written in Malaysia's own cursive with
-  drawn glass (rim, core, shine and shadow strokes), not the compositor's Liquid
-  Glass, which only shapes rounded frames; the steps after Language keep a menu bar or Dock
+- Greetings: the Hello and Welcome are written in Malaysia's own letters, as a
+  tube of frosted glass that the compositor lights from below, with the
+  proportions of macOS's and the same sharp corners where strokes meet. No
+  macOS capture of the Korean, Greek and Hindi words was compared, and it was
+  not seen on a real GPU. The steps after Language keep a menu bar or Dock
   already running in the old language until they restart; the time zone step
   has no map and no city menu, and its automatic switch is only kept; the
   Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;

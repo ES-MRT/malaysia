@@ -1986,6 +1986,10 @@ impl Effects {
                     let fill = tinting.tint_part(part, ctdesign::Rgba { r, g, b, a });
                     look[blur::glass::FILL] = [fill.r, fill.g, fill.b, fill.a];
                 }
+                if masking.is_some() && !self.transparency_reduced {
+                    let sigma = malaysia_design::GREETINGS_TUBE_BLUR;
+                    look[blur::glass::BLUR] = [sigma, sigma, 0.0, 0.0];
+                }
                 look
             };
             let (inactive, active) = (looked(false), looked(true));

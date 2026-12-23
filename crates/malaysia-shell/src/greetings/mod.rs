@@ -54,8 +54,8 @@ use malaysia_design::{
     GREETINGS_THUMBNAIL_WINDOW, GREETINGS_THUMBNAIL_WINDOW_RADIUS, GREETINGS_THUMBNAIL_WINDOW_TOP,
     GREETINGS_THUMBNAIL_ZOOM, GREETINGS_TIME_ZONE_LIST_HEIGHT, GREETINGS_TIME_ZONE_WIDTH,
     GREETINGS_TITLE_GAP, GREETINGS_WELCOME_LINE_GAP, GREETINGS_WELCOME_LINE_WIDTH,
-    GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH, MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK,
-    MENUBAR_INK_OVER_LIGHT,
+    GREETINGS_WELCOME_LOWER, GREETINGS_WELCOME_X_HEIGHT, GREETINGS_WIDTH, MENUBAR_DARK_INK_ABOVE,
+    MENUBAR_INK_OVER_DARK, MENUBAR_INK_OVER_LIGHT,
 };
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -326,6 +326,13 @@ impl Glassed {
             }
         }
     }
+}
+
+fn union(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
+    let start = |axis: usize| one[axis].min(other[axis]);
+    let length =
+        |axis: usize| (one[axis] + one[axis + 2]).max(other[axis] + other[axis + 2]) - start(axis);
+    [start(0), start(1), length(0), length(1)]
 }
 
 fn glass_tint(amount: f32) -> f32 {
@@ -626,7 +633,8 @@ impl App for Greetings {
                     return;
                 }
             };
-            strip.glass((line_width / 2.0).round() as u32, &shown(&[0, 1]));
+            let words = shown(&[0, 1]).into_iter().reduce(union);
+            strip.glass((line_width / 2.0).round() as u32, words.as_slice());
             let radius = (GREETINGS_START_HEIGHT / 2.0).round() as u32;
             strip.glass_under(radius, &shown(&[BUTTON]));
         });
@@ -794,7 +802,7 @@ fn welcome(advance: impl Fn() + 'static, glassed: Glassed) -> impl IntoElement {
             VStack::new()
                 .width(Size::fill())
                 .spacing(GREETINGS_WELCOME_LINE_GAP)
-                .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
+                .padding(Gaps::new(GREETINGS_WELCOME_LOWER, 0.0, 0.0, 0.0))
                 .child(line(tr!("greetings-welcome-first"), 0, 0))
                 .child(line(
                     tr!("greetings-welcome-second"),

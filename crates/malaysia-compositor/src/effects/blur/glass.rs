@@ -27,8 +27,8 @@ use crate::effects::Shape;
 
 const PACKED_BINS: usize = ((RIM_SHADOW_FROM - RIM_START) / RIM_FINE_STEP - 0.5) as usize;
 const SENT_BINS: usize = PACKED_BINS.next_multiple_of(4);
-const FRAME_UNIFORMS: usize = 18;
-const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
+const FRAME_UNIFORMS: usize = 19;
+pub const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
 const LOOK_VECTORS: usize = BLUR + 5;
 pub const FACE: usize = 1;
 pub const FILL: usize = 2;
@@ -87,8 +87,9 @@ const UNIFORMS: [(&str, UniformType); FRAME_UNIFORMS + LOOK_VECTORS] = [
     ("level", UniformType::_2f),
     ("rim_layout", UniformType::_4f),
     ("field", UniformType::_1i),
+    ("silhouette", UniformType::_1i),
     ("field_sigma", UniformType::_1f),
-    ("field_texel", UniformType::_2f),
+    ("field_texel", UniformType::_4f),
     ("tube", UniformType::_4f),
     ("tube_light", UniformType::_4f),
     ("tube_body", UniformType::_2f),
@@ -191,22 +192,7 @@ fn field(
     kept.size = size;
     let field = slot.insert(kept);
     let whole = Rectangle::from_size(size);
-    let held = field.texture.size();
-    let mut target = renderer.bind(&mut field.texture)?;
-    let mut pass = renderer.render(&mut target, Size::from((held.w, held.h)), Transform::Normal)?;
-    pass.render_texture_from_to(
-        &mask.texture,
-        mask.src,
-        whole,
-        &[whole],
-        &[],
-        Transform::Normal,
-        1.0,
-        Some(&mask.program),
-        &[Uniform::new("gain", 1.0 / ctdesign::GLASS_MASK_ALPHA)],
-    )?;
-    pass.finish().map(drop)?;
-    drop(target);
+    cover(renderer, mask, &mut field.texture, whole)?;
     blur_pass(
         renderer,
         &field.texture,
@@ -224,21 +210,50 @@ fn field(
         [0.0, 1.0],
         sigma,
         blur,
-    )
+    )?;
+    cover(renderer, mask, &mut field.across, whole)
 }
 
-fn bound(frame: &mut GlesFrame<'_, '_>, texture: ffi::types::GLuint) -> Result<(), GlesError> {
+fn cover(
+    renderer: &mut GlesRenderer,
+    mask: &Mask,
+    into: &mut GlesTexture,
+    whole: Rectangle<i32, Physical>,
+) -> Result<(), GlesError> {
+    let held = into.size();
+    let mut target = renderer.bind(into)?;
+    let mut pass = renderer.render(&mut target, Size::from((held.w, held.h)), Transform::Normal)?;
+    pass.render_texture_from_to(
+        &mask.texture,
+        mask.src,
+        whole,
+        &[whole],
+        &[],
+        Transform::Normal,
+        1.0,
+        Some(&mask.program),
+        &[Uniform::new("gain", 1.0 / ctdesign::GLASS_MASK_ALPHA)],
+    )?;
+    pass.finish().map(drop)
+}
+
+fn bound(
+    frame: &mut GlesFrame<'_, '_>,
+    textures: [ffi::types::GLuint; 2],
+) -> Result<(), GlesError> {
     frame.with_context(|gl| unsafe {
-        gl.ActiveTexture(ffi::TEXTURE1);
-        gl.BindTexture(ffi::TEXTURE_2D, texture);
-        if texture != 0 {
-            for (name, value) in [
-                (ffi::TEXTURE_MIN_FILTER, ffi::LINEAR),
-                (ffi::TEXTURE_MAG_FILTER, ffi::LINEAR),
-                (ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE),
-                (ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE),
-            ] {
-                gl.TexParameteri(ffi::TEXTURE_2D, name, value as i32);
+        for (unit, texture) in [ffi::TEXTURE1, ffi::TEXTURE2].into_iter().zip(textures) {
+            gl.ActiveTexture(unit);
+            gl.BindTexture(ffi::TEXTURE_2D, texture);
+            if texture != 0 {
+                for (name, value) in [
+                    (ffi::TEXTURE_MIN_FILTER, ffi::LINEAR),
+                    (ffi::TEXTURE_MAG_FILTER, ffi::LINEAR),
+                    (ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE),
+                    (ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE),
+                ] {
+                    gl.TexParameteri(ffi::TEXTURE_2D, name, value as i32);
+                }
             }
         }
         gl.ActiveTexture(ffi::TEXTURE0);
@@ -438,7 +453,7 @@ pub fn knob(lens: [f32; 2], tint: [f32; 4]) -> Look {
 
 impl Glass {
     fn field_sigma(&self) -> f32 {
-        (self.shape.radius / 2.0).min(WIDEST_SIGMA)
+        (self.shape.radius / 4.0).min(WIDEST_SIGMA)
     }
 
     fn halvings(&self) -> Option<usize> {
@@ -594,7 +609,9 @@ impl RenderElement<GlesRenderer> for Glass {
         let field = self.mask.as_ref().and(fields).and_then(|slot| {
             let slot = slot.borrow();
             let field = slot.as_ref()?;
-            Some((field.texture.tex_id(), texel(&field.texture)))
+            let ([x, y], [z, w]) = (texel(&field.texture), texel(&field.across));
+            let textures = [field.texture.tex_id(), field.across.tex_id()];
+            Some((textures, [x, y, z, w]))
         });
         let level = self
             .halvings()
@@ -613,25 +630,27 @@ impl RenderElement<GlesRenderer> for Glass {
             [level.w as f32, level.h as f32].into(),
             RIM_LAYOUT.into(),
             UniformValue::_1i(1),
+            UniformValue::_1i(2),
             field.map_or(0.0, |_| self.field_sigma()).into(),
-            field.map_or([0.0; 2], |(_, texel)| texel).into(),
+            field.map_or([0.0; 4], |(_, texels)| texels).into(),
             field
                 .map_or([0.0; 4], |_| {
                     [
                         self.shape.radius,
-                        malaysia_design::GREETINGS_TUBE_SHINE,
-                        malaysia_design::GREETINGS_TUBE_POWER,
+                        malaysia_design::GREETINGS_TUBE_GLOW,
                         malaysia_design::GREETINGS_TUBE_SHADE,
+                        malaysia_design::GREETINGS_TUBE_REACH,
                     ]
                 })
                 .into(),
             {
-                let [x, y, z] = malaysia_design::GREETINGS_TUBE_LIGHT;
-                [x, y, z, malaysia_design::GREETINGS_TUBE_BEND].into()
+                let [x, y] = malaysia_design::GREETINGS_TUBE_LIGHT;
+                let line = malaysia_design::GREETINGS_TUBE_LINE;
+                [x, y, line, malaysia_design::GREETINGS_TUBE_BEND].into()
             },
             [
-                malaysia_design::GREETINGS_TUBE_TONE,
-                malaysia_design::GREETINGS_TUBE_MILK,
+                malaysia_design::GREETINGS_TUBE_GAIN,
+                malaysia_design::GREETINGS_TUBE_LIFT,
             ]
             .into(),
         ];
@@ -643,8 +662,8 @@ impl RenderElement<GlesRenderer> for Glass {
             Uniform::new(UNIFORMS[index].0, value)
         });
         let transform = frame.transformation();
-        if let Some((texture, _)) = field {
-            bound(frame, texture)?;
+        if let Some((textures, _)) = field {
+            bound(frame, textures)?;
         }
         let drawn = frame.render_texture_from_to(
             captured,
@@ -658,7 +677,7 @@ impl RenderElement<GlesRenderer> for Glass {
             &uniforms,
         );
         if field.is_some() {
-            bound(frame, 0)?;
+            bound(frame, [0; 2])?;
         }
         drawn
     }
