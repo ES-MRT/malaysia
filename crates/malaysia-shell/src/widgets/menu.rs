@@ -9,6 +9,7 @@ use torin::prelude::{Area, Point2D, Size2D};
 
 use super::clock::city_name;
 use super::photos::albums;
+use super::weather::SERVICE;
 use super::{fits_notification_center, size_title};
 use crate::localize::tr;
 
@@ -79,6 +80,10 @@ fn items(widget: Widget, in_column: bool, editing: bool) -> Vec<MenuItem> {
         items.push(MenuItem::header(tr!("widget-album")));
         items.extend(album_items(widget.album));
     }
+    if widget.kind.is_weather() {
+        items.push(MenuItem::Separator);
+        items.push(MenuItem::action(SERVICE, tr!("weather-source")));
+    }
     items.push(MenuItem::Separator);
     items.push(MenuItem::action("remove", tr!("widgets-remove")));
     if !editing {
@@ -124,6 +129,10 @@ pub(crate) fn widget_menu(
 ) {
     let pointer = Area::new(Point2D::from(at), Size2D::new(1.0, 1.0));
     let chosen = move |id: String| {
+        if id == SERVICE {
+            spawn(async { bk::portal::open_uri(SERVICE, false).await });
+            return;
+        }
         if let Some(choice) = choice(widget, &id) {
             chosen(choice);
         }

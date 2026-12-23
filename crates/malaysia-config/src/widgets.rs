@@ -39,7 +39,7 @@ impl Widgets {
         Setting::new(
             "displays",
             ValueKind::Table,
-            "Widgets of each display, by display id, each {kind, size: small, medium, large or extra-large, at: [x, y] in points, cities: time zones of a clock, album: a folder in Pictures}; the widget gallery changes them.",
+            "Widgets of each display, by display id, each {kind, size: small, medium, large or extra-large, at: [x, y] in points, cities: time zones of a clock or a forecast, album: a folder in Pictures}; the widget gallery changes them.",
         )
         .read_only(),
     ];
@@ -96,11 +96,17 @@ pub struct Widget {
 
 impl Widget {
     pub fn new(kind: WidgetKind, size: WidgetSize) -> Widget {
+        let mut cities = Cities::default();
+        if kind.is_weather()
+            && let Some(here) = City::of_this_computer()
+        {
+            cities.0[0] = here;
+        }
         Widget {
             kind,
             size,
             at: (0.0, 0.0),
-            cities: Cities::default(),
+            cities,
             album: Album::default(),
         }
     }
@@ -121,7 +127,7 @@ impl Default for Cities {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "&'static str")]
 pub struct City(usize);
 
@@ -131,7 +137,18 @@ impl City {
     }
 
     pub fn zone(self) -> &'static str {
-        CITIES[self.0]
+        CITIES[self.0].0
+    }
+
+    pub fn coordinates(self) -> (f32, f32) {
+        let (_, latitude, longitude) = CITIES[self.0];
+        (latitude, longitude)
+    }
+
+    fn of_this_computer() -> Option<City> {
+        let zone = std::fs::read_link("/etc/localtime").ok()?;
+        let (_, zone) = zone.to_str()?.split_once("zoneinfo/")?;
+        City::all().find(|city| city.zone() == zone)
     }
 
     pub fn region(self) -> &'static str {
@@ -200,59 +217,59 @@ const NEW_YORK: usize = 18;
 const TOKYO: usize = 38;
 const SYDNEY: usize = 40;
 const PARIS: usize = 48;
-const CITIES: [&str; 52] = [
-    "Africa/Cairo",
-    "Africa/Casablanca",
-    "Africa/Johannesburg",
-    "Africa/Lagos",
-    "Africa/Nairobi",
-    "America/Anchorage",
-    "America/Bogota",
-    "America/Buenos_Aires",
-    "America/Caracas",
-    "America/Chicago",
-    "America/Denver",
-    "America/Guatemala",
-    "America/Halifax",
-    "America/Havana",
-    "America/Lima",
-    "America/Los_Angeles",
-    "America/Mexico_City",
-    "America/Montevideo",
-    "America/New_York",
-    "America/Panama",
-    "America/Santiago",
-    "America/Sao_Paulo",
-    "America/Tijuana",
-    "America/Toronto",
-    "America/Vancouver",
-    "Asia/Bangkok",
-    "Asia/Dubai",
-    "Asia/Hong_Kong",
-    "Asia/Jakarta",
-    "Asia/Jerusalem",
-    "Asia/Karachi",
-    "Asia/Kolkata",
-    "Asia/Kuala_Lumpur",
-    "Asia/Manila",
-    "Asia/Seoul",
-    "Asia/Shanghai",
-    "Asia/Singapore",
-    "Asia/Taipei",
-    "Asia/Tokyo",
-    "Australia/Perth",
-    "Australia/Sydney",
-    "Europe/Athens",
-    "Europe/Berlin",
-    "Europe/Istanbul",
-    "Europe/Lisbon",
-    "Europe/London",
-    "Europe/Madrid",
-    "Europe/Moscow",
-    "Europe/Paris",
-    "Europe/Rome",
-    "Pacific/Auckland",
-    "Pacific/Honolulu",
+const CITIES: [(&str, f32, f32); 52] = [
+    ("Africa/Cairo", 30.05, 31.25),
+    ("Africa/Casablanca", 33.65, -7.58),
+    ("Africa/Johannesburg", -26.25, 28.00),
+    ("Africa/Lagos", 6.45, 3.40),
+    ("Africa/Nairobi", -1.28, 36.82),
+    ("America/Anchorage", 61.22, -149.90),
+    ("America/Bogota", 4.60, -74.08),
+    ("America/Buenos_Aires", -34.60, -58.45),
+    ("America/Caracas", 10.50, -66.93),
+    ("America/Chicago", 41.85, -87.65),
+    ("America/Denver", 39.74, -104.98),
+    ("America/Guatemala", 14.63, -90.52),
+    ("America/Halifax", 44.65, -63.60),
+    ("America/Havana", 23.13, -82.37),
+    ("America/Lima", -12.05, -77.05),
+    ("America/Los_Angeles", 34.05, -118.24),
+    ("America/Mexico_City", 19.40, -99.15),
+    ("America/Montevideo", -34.91, -56.21),
+    ("America/New_York", 40.71, -74.01),
+    ("America/Panama", 8.97, -79.53),
+    ("America/Santiago", -33.45, -70.67),
+    ("America/Sao_Paulo", -23.53, -46.62),
+    ("America/Tijuana", 32.53, -117.02),
+    ("America/Toronto", 43.65, -79.38),
+    ("America/Vancouver", 49.27, -123.12),
+    ("Asia/Bangkok", 13.75, 100.52),
+    ("Asia/Dubai", 25.30, 55.30),
+    ("Asia/Hong_Kong", 22.28, 114.15),
+    ("Asia/Jakarta", -6.17, 106.80),
+    ("Asia/Jerusalem", 31.78, 35.22),
+    ("Asia/Karachi", 24.87, 67.05),
+    ("Asia/Kolkata", 22.53, 88.37),
+    ("Asia/Kuala_Lumpur", 3.17, 101.70),
+    ("Asia/Manila", 14.59, 120.97),
+    ("Asia/Seoul", 37.55, 126.97),
+    ("Asia/Shanghai", 31.23, 121.47),
+    ("Asia/Singapore", 1.28, 103.85),
+    ("Asia/Taipei", 25.05, 121.50),
+    ("Asia/Tokyo", 35.65, 139.74),
+    ("Australia/Perth", -31.95, 115.85),
+    ("Australia/Sydney", -33.87, 151.22),
+    ("Europe/Athens", 37.97, 23.72),
+    ("Europe/Berlin", 52.50, 13.37),
+    ("Europe/Istanbul", 41.02, 28.97),
+    ("Europe/Lisbon", 38.72, -9.13),
+    ("Europe/London", 51.51, -0.13),
+    ("Europe/Madrid", 40.40, -3.68),
+    ("Europe/Moscow", 55.76, 37.62),
+    ("Europe/Paris", 48.87, 2.33),
+    ("Europe/Rome", 41.90, 12.48),
+    ("Pacific/Auckland", -36.87, 174.77),
+    ("Pacific/Honolulu", 21.31, -157.86),
 ];
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -267,6 +284,10 @@ pub enum WidgetKind {
     WorldClock,
     Photos,
     Album,
+    Forecast,
+    DailyForecast,
+    WeatherDetails,
+    SunriseAndSunset,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -279,7 +300,7 @@ pub enum WidgetSize {
 }
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 9] = [
+    pub const ALL: [WidgetKind; 13] = [
         WidgetKind::Battery,
         WidgetKind::Calendar,
         WidgetKind::Date,
@@ -289,16 +310,24 @@ impl WidgetKind {
         WidgetKind::WorldClock,
         WidgetKind::Photos,
         WidgetKind::Album,
+        WidgetKind::Forecast,
+        WidgetKind::DailyForecast,
+        WidgetKind::WeatherDetails,
+        WidgetKind::SunriseAndSunset,
     ];
 
     pub fn sizes(self) -> &'static [WidgetSize] {
         use WidgetSize::{ExtraLarge, Large, Medium, Small};
         match self {
-            WidgetKind::Date | WidgetKind::Clock | WidgetKind::City | WidgetKind::CityDigital => {
-                &[Small]
-            }
+            WidgetKind::Date
+            | WidgetKind::Clock
+            | WidgetKind::City
+            | WidgetKind::CityDigital
+            | WidgetKind::DailyForecast
+            | WidgetKind::WeatherDetails
+            | WidgetKind::SunriseAndSunset => &[Small],
             WidgetKind::Calendar | WidgetKind::WorldClock => &[Small, Medium],
-            WidgetKind::Battery => &[Small, Medium, Large],
+            WidgetKind::Battery | WidgetKind::Forecast => &[Small, Medium, Large],
             WidgetKind::Photos | WidgetKind::Album => &[Small, Medium, Large, ExtraLarge],
         }
     }
@@ -307,8 +336,19 @@ impl WidgetKind {
         match self {
             WidgetKind::City | WidgetKind::CityDigital => 1,
             WidgetKind::WorldClock => 4,
+            weather if weather.is_weather() => 1,
             _ => 0,
         }
+    }
+
+    pub fn is_weather(self) -> bool {
+        matches!(
+            self,
+            WidgetKind::Forecast
+                | WidgetKind::DailyForecast
+                | WidgetKind::WeatherDetails
+                | WidgetKind::SunriseAndSunset
+        )
     }
 }
 

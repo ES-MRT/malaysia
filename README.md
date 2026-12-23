@@ -484,10 +484,24 @@ A click beside a widget goes to what lies under it.
   | World Clock | small, medium | the time of four cities |
   | Featured | small, medium, large, extra large | a photo of the Pictures folder and its subfolders, another each hour |
   | Album | small, medium, large, extra large | the same, from one folder of Pictures |
+  | Forecast | small, medium, large | a city's weather now and today's extremes; the next hours from medium, the next days in large |
+  | Daily Forecast | small | the weather now and the next three days |
+  | Details | small | the chance of rain, the wind, the UV index and what it feels like |
+  | Sunrise and Sunset | small | the next one and the sun's place in the day |
 
   They read the clock, the time zone database, UPower and the Pictures folder,
-  nothing on the network, and redraw when what they show changes. Clock and
-  City move their second hand once a second, in full color only.
+  and redraw when what they show changes. Clock and City move their second hand
+  once a second, in full color only.
+- The weather widgets are the only ones that use the network. `curl` asks
+  [Open-Meteo](https://open-meteo.com/) for the forecast of the chosen city
+  every half hour while one is on the desktop, in Notification Center or in the
+  open gallery, and sends the city's coordinates and time zone, nothing about
+  the person. A new one shows the city of the computer's time zone when it is
+  in the list, and New York otherwise. The last forecast of each city stays in
+  `~/.cache/malaysia/weather` and is shown without a network for up to five
+  days. Temperatures are in Fahrenheit and the wind in miles where the locale's
+  country uses them. The data is CC BY 4.0, and the widget's menu links to its
+  source.
 - `malaysia-shell widgets --edit` hides the windows and opens the gallery on
   every display. It calls `Edit` of `org.malaysia.Widgets` and returns at once.
   The gallery has a search field, All Widgets and a page for each app. A click
@@ -500,10 +514,10 @@ A click beside a widget goes to what lies under it.
   wider than the column and only goes on the desktop.
 - A widget is dragged at any time. It lines up with its neighbors and the
   screen's edges within 12 points and never lies on another; an outline shows
-  where it lands. Its context menu changes the size, a clock's cities and an
-  album's folder, removes it and opens the gallery; the gallery's edit mode
-  also shows a minus button, and there the arrow keys move the focused widget,
-  Delete removes it and Space opens the menu.
+  where it lands. Its context menu changes the size, the city of a clock or a
+  forecast and an album's folder, removes it and opens the gallery; the
+  gallery's edit mode also shows a minus button, and there the arrow keys move
+  the focused widget, Delete removes it and Space opens the menu.
 - `widgets.domain` keeps Notification Center's widgets, and those of each
   display by the display's identity, so they come back with it. On a smaller
   display they are drawn inside it and apart, without changing what is stored.
@@ -1142,7 +1156,7 @@ default. Every key is read live unless the table says otherwise.
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
 | `widgets` | `on-desktop` | `true`, `false` | `true` |
 | | `dim` | `automatically`, `always`, `never` | `automatically` |
-| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock, `cities`, four time zones; for an album, `album`, a folder in Pictures | the small `calendar` |
+| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock or a forecast, `cities`, four time zones of which a single city is the first; for an album, `album`, a folder in Pictures | the small `calendar` |
 | | `displays` | tables by display identity, each such a list with `at` | none |
 | `energy` | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
 | `wifi` | `ask-to-join-networks`, `ask-to-join-hotspots` | `off`, `notify`, `ask`; `never`, `ask`, `automatic` | `notify`, `ask` (stored only) |

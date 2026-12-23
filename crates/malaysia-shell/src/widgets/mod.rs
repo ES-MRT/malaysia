@@ -2,10 +2,12 @@ mod battery;
 mod calendar;
 mod clock;
 mod desktop;
+mod forecast;
 mod gallery;
 pub(crate) mod menu;
 mod photos;
 mod place;
+mod weather;
 
 pub use desktop::{Editing, ask, edit, run};
 pub(crate) use place::flowed;
@@ -53,6 +55,10 @@ fn title(kind: WidgetKind) -> &'static str {
         WidgetKind::WorldClock => tr!("widget-world-clock"),
         WidgetKind::Photos => tr!("widget-featured"),
         WidgetKind::Album => tr!("widget-album"),
+        WidgetKind::Forecast => tr!("widget-forecast"),
+        WidgetKind::DailyForecast => tr!("widget-daily-forecast"),
+        WidgetKind::WeatherDetails => tr!("widget-weather-details"),
+        WidgetKind::SunriseAndSunset => tr!("widget-sun"),
     }
 }
 
@@ -66,6 +72,10 @@ fn description(kind: WidgetKind) -> &'static str {
         WidgetKind::WorldClock => tr!("widget-world-clock-about"),
         WidgetKind::Photos => tr!("widget-featured-about"),
         WidgetKind::Album => tr!("widget-album-about"),
+        WidgetKind::Forecast => tr!("widget-forecast-about"),
+        WidgetKind::DailyForecast => tr!("widget-daily-forecast-about"),
+        WidgetKind::WeatherDetails => tr!("widget-weather-details-about"),
+        WidgetKind::SunriseAndSunset => tr!("widget-sun-about"),
     }
 }
 
@@ -210,11 +220,13 @@ impl Component for WidgetView {
             .padding(match kind {
                 WidgetKind::Calendar | WidgetKind::Date | WidgetKind::CityDigital => WIDGET_PADDING,
                 WidgetKind::Photos | WidgetKind::Album => 0.0,
+                weather if weather.is_weather() => 0.0,
                 _ => WIDGET_INSET,
             })
             .corner_radius(continuous_corner(self.radius))
             .background(color(self.plate.unwrap_or(match kind {
                 WidgetKind::Clock | WidgetKind::City | WidgetKind::WorldClock => tones.behind_dial,
+                weather if weather.is_weather() => Rgba::TRANSPARENT,
                 _ => tones.background,
             })))
             .child(match kind {
@@ -239,6 +251,19 @@ impl Component for WidgetView {
                     album,
                     radius: self.radius,
                     tones,
+                }
+                .into_element(),
+                WidgetKind::Forecast
+                | WidgetKind::DailyForecast
+                | WidgetKind::WeatherDetails
+                | WidgetKind::SunriseAndSunset => forecast::Forecast {
+                    kind,
+                    size,
+                    city,
+                    radius: self.radius,
+                    tones,
+                    faded: if on_plate { 1.0 } else { dimmed },
+                    on_plate,
                 }
                 .into_element(),
             })

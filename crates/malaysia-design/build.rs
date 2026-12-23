@@ -333,6 +333,18 @@ WIDGET_CLOCK_HAND_NECK [f32;2] shell.widget.clock-hand-neck
 WIDGET_CLOCK_SECOND_HAND [f32;2] shell.widget.clock-second-hand
 WIDGET_CLOCK_SECOND_WIDTH f32 shell.widget.clock-second-width
 WIDGET_CLOCK_HUB [f32;3] shell.widget.clock-hub
+WIDGET_SKY_CLEAR_DAY [Rgba;2] shell.widget.sky-clear-day
+WIDGET_SKY_CLEAR_NIGHT [Rgba;2] shell.widget.sky-clear-night
+WIDGET_SKY_CLOUDY_DAY [Rgba;2] shell.widget.sky-cloudy-day
+WIDGET_SKY_CLOUDY_NIGHT [Rgba;2] shell.widget.sky-cloudy-night
+WIDGET_SKY_INK Rgba shell.widget.sky-ink
+WIDGET_SKY_SECONDARY_OPACITY f32 shell.widget.sky-secondary-opacity
+WIDGET_SKY_LINE_OPACITY f32 shell.widget.sky-line-opacity
+WIDGET_SUN Rgba shell.widget.sun
+WIDGET_RAIN Rgba shell.widget.rain
+WIDGET_WEATHER_ICON f32 shell.widget.weather-icon
+WIDGET_DAY_BAR f32 shell.widget.day-bar
+WIDGET_SUN_PATH f32 shell.widget.sun-path
 DOCK_MINIMIZE_MS u64 shell.dock.minimize-ms
 DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch
 DOCK_BOUNCE_MS u64 shell.dock.bounce-ms
@@ -675,12 +687,13 @@ fn literal(ty: &str, value: &Value) -> String {
             float(number("y-offset")),
             float(number("opacity")),
         ),
-        _ if ty.starts_with("[f32;") => {
+        _ if ty.starts_with('[') => {
+            let (item_type, _) = ty[1..].split_once(';').expect("malaysia-design: a length");
             let items: Vec<String> = value
                 .as_array()
-                .expect("malaysia-design: a list of numbers")
+                .expect("malaysia-design: a list")
                 .iter()
-                .map(|item| float(item.as_f64().expect("malaysia-design: a number")))
+                .map(|item| literal(item_type, item))
                 .collect();
             format!("[{}]", items.join(", "))
         }

@@ -23,7 +23,9 @@ use super::{
     Editing, WidgetView, description, fits_notification_center, flowed, points, size_title, title,
 };
 use crate::localize::tr;
-use crate::menubar::control_center::{GRAY, GREEN, ORANGE, PINK, RED, badge, row_style, tint};
+use crate::menubar::control_center::{
+    BLUE, GRAY, GREEN, ORANGE, PINK, RED, badge, row_style, tint,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum App {
@@ -31,10 +33,17 @@ enum App {
     Calendar,
     Clock,
     Photos,
+    Weather,
 }
 
 impl App {
-    const ALL: [App; 4] = [App::Batteries, App::Calendar, App::Clock, App::Photos];
+    const ALL: [App; 5] = [
+        App::Batteries,
+        App::Calendar,
+        App::Clock,
+        App::Photos,
+        App::Weather,
+    ];
 
     fn of(kind: WidgetKind) -> App {
         match kind {
@@ -45,6 +54,10 @@ impl App {
             | WidgetKind::CityDigital
             | WidgetKind::WorldClock => App::Clock,
             WidgetKind::Photos | WidgetKind::Album => App::Photos,
+            WidgetKind::Forecast
+            | WidgetKind::DailyForecast
+            | WidgetKind::WeatherDetails
+            | WidgetKind::SunriseAndSunset => App::Weather,
         }
     }
 
@@ -54,6 +67,7 @@ impl App {
             App::Calendar => tr!("calendar"),
             App::Clock => tr!("widget-clock"),
             App::Photos => tr!("widget-photos"),
+            App::Weather => tr!("widget-weather"),
         }
     }
 
@@ -63,6 +77,7 @@ impl App {
             App::Calendar => (Symbol::Calendar, RED),
             App::Clock => (Symbol::Clock, ORANGE),
             App::Photos => (Symbol::Photo, PINK),
+            App::Weather => (Symbol::ICloud, BLUE),
         }
     }
 }

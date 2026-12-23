@@ -371,6 +371,38 @@ widget-album-about = Elige una carpeta de Imágenes para alternar sus fotos a lo
 widget-album-every-photo = Todas las fotos
 widget-album-empty = Este álbum no tiene fotos.
 widget-size-extra-large = Extragrande
+widget-weather = Clima
+widget-forecast = Pronóstico
+widget-forecast-about = Consulta el clima actual y el pronóstico de una ciudad.
+widget-daily-forecast = Pronóstico diario
+widget-daily-forecast-about = Consulta el clima actual y los próximos días de una ciudad.
+widget-weather-details = Detalles
+widget-weather-details-about = Consulta la probabilidad de lluvia, el viento, el índice UV y más.
+widget-sun = Amanecer y atardecer
+widget-sun-about = Consulta el próximo amanecer y atardecer de una ciudad.
+weather-unavailable = El clima no está disponible.
+weather-source = Datos del clima de Open-Meteo.com
+weather-now = Ahora
+weather-high-low = Máx. { $high } Mín. { $low }
+weather-rain-chance = Lluvia
+weather-wind = Viento
+weather-uv-index = Índice UV
+weather-feels-like = Sensación
+weather-sunrise = Amanecer
+weather-sunset = Atardecer
+weather-sunrise-at = Amanecer: { $time }
+weather-sunset-at = Atardecer: { $time }
+weather-sky = { $sky ->
+        [sunny] Soleado
+        [clear] Despejado
+        [partly-cloudy] Parcialmente nublado
+        [fog] Niebla
+        [drizzle] Llovizna
+        [rain] Lluvia
+        [snow] Nieve
+        [storm] Tormenta
+       *[cloudy] Nublado
+    }
 widgets-all = Todos los widgets
 widgets-suggestions = Sugerencias
 widgets-search = Buscar widgets

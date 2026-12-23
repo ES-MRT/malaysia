@@ -371,6 +371,38 @@ widget-album-about = Choose a folder in Pictures to shuffle throughout the day.
 widget-album-every-photo = All Photos
 widget-album-empty = This album has no photos.
 widget-size-extra-large = Extra Large
+widget-weather = Weather
+widget-forecast = Forecast
+widget-forecast-about = See the current weather and the forecast for a city.
+widget-daily-forecast = Daily Forecast
+widget-daily-forecast-about = See the current weather and the next days for a city.
+widget-weather-details = Details
+widget-weather-details-about = See the chance of rain, wind, UV index and more.
+widget-sun = Sunrise and Sunset
+widget-sun-about = See the upcoming sunrise and sunset for a city.
+weather-unavailable = The weather is not available.
+weather-source = Weather data by Open-Meteo.com
+weather-now = Now
+weather-high-low = H:{ $high } L:{ $low }
+weather-rain-chance = Rain
+weather-wind = Wind
+weather-uv-index = UV Index
+weather-feels-like = Feels Like
+weather-sunrise = Sunrise
+weather-sunset = Sunset
+weather-sunrise-at = Sunrise: { $time }
+weather-sunset-at = Sunset: { $time }
+weather-sky = { $sky ->
+        [sunny] Sunny
+        [clear] Clear
+        [partly-cloudy] Partly Cloudy
+        [fog] Fog
+        [drizzle] Drizzle
+        [rain] Rain
+        [snow] Snow
+        [storm] Thunderstorm
+       *[cloudy] Cloudy
+    }
 widgets-all = All Widgets
 widgets-suggestions = Suggestions
 widgets-search = Search Widgets
