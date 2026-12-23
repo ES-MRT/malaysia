@@ -120,7 +120,8 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   ones that draw their own title bar (GTK, libadwaita). There, Option with the
   green button or a double click on the bar zooms the window instead, as on
   macOS, and a window of fixed width always zooms. In full screen those windows
-  move down with the menu bar, or draw their own bar under it.
+  move down with the menu bar, or draw their own bar under it; the menu bar
+  then keeps pace with the app's frames, so both move as one.
 - **Work area.** Windows open, zoom and tile inside the area the menu bar and
   the Dock leave free, as macOS's `visibleFrame`: a Dock keeps its resting
   size (magnification does not count), an auto-hidden Dock keeps only its
@@ -1310,7 +1311,9 @@ compositor writes the number of the Desktop shown to
   lights on `windowcontrols`: the colors of the resolved `traffic_lights`, the
   glyph on hover over the group, the pressed fill, the unlit gray in backdrop
   and for a disabled button, and the inset of the title bar on the side
-  `button_layout` puts them, so they move with it. With wallpaper
+  `button_layout` puts them, so they move with it. It also drops libadwaita's
+  own window line, which doubled the compositor's, except with increased
+  contrast. With wallpaper
   tinting the window and sidebar colors are OKLab relative colors of
   `--malaysia-behind`, which the fork sets on each window to the wallpaper
   behind it (`limitless_focus_v1` 3) and fades over 220 ms; a window without

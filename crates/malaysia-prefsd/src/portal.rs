@@ -20,6 +20,8 @@ const LIVE: &str = "org.malaysia.appearance";
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 const GNOME_WINDOWS: &str = "org.gnome.desktop.wm.preferences";
 const BEHIND: &str = "--malaysia-behind";
+const ONE_WINDOW_LINE: &str =
+    "@media (prefers-contrast: no-preference) {\n  window.csd { outline: none; }\n}\n";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
 const UNSET_ACCENT: (f64, f64, f64) = (-1.0, -1.0, -1.0);
@@ -115,6 +117,7 @@ impl Live {
         };
         Self {
             css: tints
+                + ONE_WINDOW_LINE
                 + &window_controls::gtk4_css("light", &light.traffic_lights)
                 + &window_controls::gtk4_css("dark", &dark.traffic_lights),
             accent: (accent.r.into(), accent.g.into(), accent.b.into()),

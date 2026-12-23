@@ -74,13 +74,37 @@ const GREETINGS_POLL: Duration = Duration::from_millis(malaysia_design::GREETING
 const OMEGA: f64 = ctdesign::FULLSCREEN_BAR.omega as f64;
 const DAMPING: f64 = ctdesign::FULLSCREEN_BAR.damping as f64;
 
+const OWN_BAR_PATIENCE: Duration =
+    Duration::from_millis(ctdesign::FULLSCREEN_BAR.reveal_delay_ms as u64);
+
 #[derive(Default)]
 pub struct BarReveal {
     shown: bool,
     armed_at: Option<Duration>,
     slide: Spring,
     notified: Option<WlSurface>,
+    paced_by: Option<OwnBar>,
     pub over_full_screen: bool,
+}
+
+struct OwnBar {
+    surface: WlSurface,
+    drawn_at: Option<Duration>,
+    expires_at: Duration,
+}
+
+impl BarReveal {
+    fn clock(&self, now: Duration) -> Duration {
+        self.paced_by
+            .as_ref()
+            .map_or(now, |own_bar| own_bar.drawn_at.unwrap_or_default())
+    }
+
+    fn restart_slide(&mut self, now: Duration) {
+        let motion = self.slide.motion.as_ref();
+        let velocity = motion.map_or(0.0, |motion| motion.velocity);
+        self.slide = Spring::new(self.slide.value, velocity, now);
+    }
 }
 
 pub struct Arrival(Cell<f64>);
@@ -437,21 +461,52 @@ impl State {
         self.bar_reveal.notified = Some(surface);
         self.bar_reveal.armed_at = None;
         self.slide_bar(true);
+        self.pace_by_own_bar();
     }
 
     fn hide_bar(&mut self) {
+        self.slide_bar(false);
+        self.pace_by_own_bar();
         if let Some(surface) = self.bar_reveal.notified.take() {
             focus::send_bar(&surface, false, 0);
         }
         self.bar_reveal.armed_at = None;
-        self.slide_bar(false);
+    }
+
+    fn pace_by_own_bar(&mut self) {
+        self.bar_reveal.paced_by = self
+            .full_screen_surface()
+            .filter(|surface| self.bar_reveal.notified.as_ref() == Some(surface))
+            .filter(focus::places_own_bar)
+            .map(|surface| OwnBar {
+                surface,
+                drawn_at: None,
+                expires_at: self.start_time.elapsed() + OWN_BAR_PATIENCE,
+            });
+    }
+
+    pub fn own_bar_drawn(&mut self, surface: &WlSurface) {
+        let now = self.start_time.elapsed();
+        let reveal = &mut self.bar_reveal;
+        let Some(own_bar) = reveal
+            .paced_by
+            .as_mut()
+            .filter(|own_bar| own_bar.surface == *surface)
+        else {
+            return;
+        };
+        own_bar.expires_at = now + OWN_BAR_PATIENCE;
+        if own_bar.drawn_at.replace(now).is_none() {
+            reveal.restart_slide(now);
+        }
     }
 
     fn slide_bar(&mut self, shown: bool) {
         let now = self.start_time.elapsed();
         let reveal = &mut self.bar_reveal;
         let target = f64::from(u8::from(reveal.shown));
-        reveal.slide.retarget(OMEGA, DAMPING, target, now);
+        let (value, velocity) = reveal.slide.at(OMEGA, DAMPING, target, reveal.clock(now));
+        reveal.slide = Spring::new(value, velocity, now);
         reveal.shown = shown;
         self.needs_redraw = true;
     }
@@ -473,10 +528,16 @@ impl State {
         let scale = self.output.current_scale().fractional_scale();
         let stride = f64::from(bar_bottom(&layer_map_for_output(&self.output))) * scale;
         let target = f64::from(u8::from(self.bar_reveal.shown));
+        let reveal = &mut self.bar_reveal;
+        let expired = reveal.paced_by.take_if(|own_bar| now >= own_bar.expires_at);
+        if expired.is_some_and(|own_bar| own_bar.drawn_at.is_none()) {
+            reveal.restart_slide(now);
+        }
+        let clock = reveal.clock(now);
         self.needs_redraw |= self
             .bar_reveal
             .slide
-            .advance(OMEGA, DAMPING, target, now, stride)
+            .advance(OMEGA, DAMPING, target, clock, stride)
             == Some(true);
         self.drop_title_bars();
     }

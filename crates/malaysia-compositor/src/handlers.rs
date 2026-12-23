@@ -168,6 +168,7 @@ impl CompositorHandler for State {
         if is_sync_subsurface(surface) {
             return;
         }
+        self.own_bar_drawn(surface);
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
             root = parent;
