@@ -309,8 +309,8 @@ pub fn generic_icon() -> Option<PathBuf> {
 
 async fn own_scope(id: &str, pid: u32) -> zbus::Result<()> {
     let unit = format!("app-malaysia-{}-{pid}.scope", unit_name_escape(id));
-    let properties = [("PIDs", Value::from(vec![pid]))];
-    let auxiliary: [(&str, [(&str, Value); 0]); 0] = [];
+    let properties = vec![("PIDs", Value::from(vec![pid]))];
+    let auxiliary: Vec<(&str, Vec<(&str, Value)>)> = Vec::new();
     connection()
         .await?
         .call_method(
