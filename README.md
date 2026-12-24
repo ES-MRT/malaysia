@@ -50,7 +50,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
-| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2 and GeoClue, each following its service's signals on a thread of its own; Settings and the menu bar use it. |
+| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2 and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
 
@@ -240,7 +240,8 @@ shows or hides each one live; by default, as on macOS 27, Wi‑Fi, Battery and
 Haibara show, Focus, Display, Sound, Now Playing and Timer show only while
 active, and the rest are off. A click toggles an item's menu; moving along
 the bar with a menu open opens the next one; each Settings… row opens
-Settings at that pane.
+Settings at that pane. In an open menu Tab moves along the rows and Return
+or Space presses the one in focus.
 
 - **Tray:** StatusNotifierItem apps (it serves `org.kde.StatusNotifierWatcher`)
   with their dbusmenu menus, or `Activate` when they have none. The newest
@@ -257,7 +258,12 @@ Settings at that pane.
   Power Mode (power-profiles-daemon) and Battery Settings….
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
 - **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`).
-- **Sound:** a volume slider (`pactl`).
+- **Sound:** the volume slider, the output devices (a click selects one),
+  Sound Enhancements and Sound Settings… (`pactl`). On PipeWire the Sound
+  Enhancements row shows the preset in use, or Off, and slides the panel to a
+  second, larger page: the switch with the output's name, the presets, Bass
+  and Treble, the preamp and the ten bands, and Sound Enhancements Settings….
+  The chevron at its top left, or Escape, slides back.
 - **Focus:** a moon, or the glyph of the Focus that is on; its menu turns each
   Focus on, for an hour, until this evening or until turned off.
 - **Game Mode,** only while it is on.
@@ -302,9 +308,10 @@ work (NetworkManager, BlueZ, MPRIS, `SetBrightness`, `pactl`,
 power-profiles-daemon, UPower, Do Not Disturb, the Dock's autohide, an
 in-shell Timer and Stopwatch, Haibara's Apps view, the Screenshot toolbar) and the rest are dimmed.
 A click on a module's label expands it in place: Wi‑Fi's networks,
-Bluetooth's devices, Focus, Display (brightness, Dark Mode), Sound (volume
-and output device, `pactl set-default-sink`), Now Playing, Battery or Fast
-User Switching. Escape or a click outside goes back. Sizes follow macOS
+Bluetooth's devices, Focus, Display (brightness, Dark Mode), Sound (volume,
+output device, `pactl set-default-sink`, and the same Sound Enhancements row
+and page as the menu bar's Sound item), Now Playing, Battery or Fast
+User Switching. Escape or a click outside goes back, one page at a time. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
 in a 1×1 module, a title over a subtitle of up to two lines (the network,
 On or Off; Off also when the backend is missing), Display and Sound as
@@ -990,7 +997,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Moving the preamp or a band leaves no preset chosen (`custom` in the
   settings). Apps keep playing to the real output and no new device shows in
   any list. It needs PipeWire with WirePlumber 0.5 or later; on PulseAudio
-  the page says so.
+  the page says so. The same controls are a page of the menu bar's Sound
+  panel and of Control Center's Sound.
 - **General:** About, Storage, Date & Time, Language & Region and Login Items,
   over hostnamed, timedated and localed.
 - **Haibara:** which results it shows, Clear Search

@@ -15,7 +15,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
 use futures_util::future::select;
-use malaysia_config::MenuBar;
+use malaysia_config::{Enhancements, MenuBar};
 use malaysia_design::{
     MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT, MENUBAR_CAPSULE_COUNT_GAP,
     MENUBAR_CAPSULE_GAP, MENUBAR_CAPSULE_INK, MENUBAR_CAPSULE_PADDING_X, MENUBAR_STATUS_ITEM_WIDTH,
@@ -27,7 +27,10 @@ use super::agent::{self, AgentControl};
 use super::battery;
 use super::capsule;
 use super::capture::{self, Capturing};
-use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
+use super::control_center::{
+    self, ControlCenter, Feeds, Module, ModulePanel, SoundPanel, module_panel_size,
+    sound_panel_size,
+};
 use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::mpris::{self, Playing};
@@ -39,7 +42,7 @@ use super::status::{
 };
 use super::status_menu::{Row, StatusMenu, menu_size};
 use super::tray::{self, TrayItem, Twin};
-use super::{fast_user, vpn, wifi};
+use super::{fast_user, sound_enhancements, vpn, wifi};
 use crate::haibara;
 use crate::localize::tr;
 
@@ -96,6 +99,7 @@ impl Component for Extras {
         let agents = use_live::<Vec<Agent>>();
         let capturing = use_live::<Capturing>();
         let game_mode = use_live::<GameState>();
+        let enhancements = use_live::<Enhancements>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -141,7 +145,20 @@ impl Component for Extras {
             agents.start(activity::watch);
             capturing.start(capture::watch);
             game_mode.start(game_mode::watch);
+            enhancements.start(sound_enhancements::watch);
         });
+        let feeds = Feeds {
+            nm,
+            bluetooth,
+            playing,
+            volume,
+            focus,
+            supply,
+            profiles,
+            recording,
+            capturing,
+            enhancements,
+        };
         let Extras {
             menu_bar,
             opened,
@@ -362,7 +379,16 @@ impl Component for Extras {
                 Some(Glyph::Bar(speaker_glyph(*level).into_bytes().into())),
                 None,
                 tr!("sound"),
-                module(move || Some(Module::Sound(volume))),
+                Callback::new(move |(area, dismissed): (Area, Dismissed)| {
+                    let outputs = sound::outputs();
+                    let size = sound_panel_size(feeds, &outputs);
+                    let content = AppComponent::new(SoundPanel {
+                        area,
+                        feeds,
+                        outputs,
+                    });
+                    Some(panel(area, size, dismissed, content, true))
+                }),
             ));
         }
         if let Feed::Ready(FocusOn(on)) = *focus.feed.read()
@@ -483,17 +509,6 @@ impl Component for Extras {
         if shows.haibara {
             items.push(haibara(opened, ink, pill).into_element());
         }
-        let feeds = Feeds {
-            nm,
-            bluetooth,
-            playing,
-            volume,
-            focus,
-            supply,
-            profiles,
-            recording,
-            capturing,
-        };
         let page_item = |page: usize| {
             let id = page_id(page);
             let summoned_here = id.clone();

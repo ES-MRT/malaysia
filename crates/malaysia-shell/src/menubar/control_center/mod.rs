@@ -25,12 +25,14 @@ use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live};
 use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
-use cursetools::sound::{self, Volume};
+use cursetools::sound::{self, Output, Volume};
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedReceiver;
 use futures_util::StreamExt;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
-use malaysia_config::{ControlCenter as ControlCenterLayout, Module as Placement, ModuleSize};
+use malaysia_config::{
+    ControlCenter as ControlCenterLayout, Enhancements, Module as Placement, ModuleSize,
+};
 use malaysia_design::{
     CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
@@ -71,6 +73,7 @@ pub(super) struct Feeds {
     pub(super) profiles: Live<Profiles>,
     pub(super) recording: Live<Vec<String>>,
     pub(super) capturing: Live<Capturing>,
+    pub(super) enhancements: Live<Enhancements>,
 }
 
 pub(super) fn recording(feeds: Feeds) -> Option<String> {
@@ -383,7 +386,7 @@ pub(super) struct ControlCenter {
 impl App for ControlCenter {
     fn render(&self) -> impl IntoElement {
         let layout = use_layout();
-        let expanded = expanded::use_expanded(self.feeds);
+        let expanded = expanded::use_expanded(self.feeds, &[]);
         let recording = recording(self.feeds);
         let capturing = capturing(self.feeds);
         let recorded = recorded(self.feeds);
@@ -450,7 +453,7 @@ impl App for ControlCenter {
             glasses.measure(CARD),
         );
         let animated = (
-            use_animated(shown.0, edit::reflow()).round(),
+            shown.0.round(),
             use_animated(shown.1, edit::reflow()).round(),
         );
         let size = match is_editing {
@@ -532,7 +535,10 @@ impl App for ControlCenter {
             .maybe_child(gallery)
             .child(
                 rect()
-                    .width(Size::px(panel_width()))
+                    .width(Size::px(match is_editing {
+                        true => panel_width(),
+                        false => size.0,
+                    }))
                     .height(column_height)
                     .on_sized(glasses.measure(COLUMN))
                     .corner_radius(CORNER_CONTROL_CENTER.fitted)
@@ -595,7 +601,6 @@ fn privacy_band(apps: Option<String>, capturing: bool, glasses: Glasses) -> Rect
 pub(super) enum Module {
     Display(Backlight),
     Keyboard(Backlight),
-    Sound(Live<Volume>),
 }
 
 pub(super) fn module_panel_size() -> (f32, f32) {
@@ -628,27 +633,50 @@ impl App for ModulePanel {
                 }
                 .into_element(),
             ),
-            Module::Sound(volume) => match &*volume.feed.read() {
-                Feed::Ready(volume) => Some(
-                    SoundSlider {
-                        volume: *volume,
-                        output: None,
-                    }
-                    .into_element(),
-                ),
-                _ => None,
-            },
         };
-        rect()
-            .expanded()
-            .corner_radius(CORNER_CONTROL_CENTER.fitted)
-            .background(color(scheme(
-                CONTROL_CENTER_TINT_LIGHT,
-                CONTROL_CENTER_TINT_DARK,
-            )))
+        module_panel()
             .on_global_key_down(closes_on_escape)
-            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
             .maybe_child(slider)
+    }
+}
+
+fn module_panel() -> Rect {
+    rect()
+        .expanded()
+        .corner_radius(CORNER_CONTROL_CENTER.fitted)
+        .background(color(scheme(
+            CONTROL_CENTER_TINT_LIGHT,
+            CONTROL_CENTER_TINT_DARK,
+        )))
+        .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+}
+
+fn padded(size: (f32, f32)) -> (f32, f32) {
+    (
+        (size.0 + 2.0 * CONTROL_CENTER_PADDING).round(),
+        (size.1 + 2.0 * CONTROL_CENTER_PADDING).round(),
+    )
+}
+
+pub(super) fn sound_panel_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
+    padded(expanded::sound_size(feeds, outputs))
+}
+
+pub(super) struct SoundPanel {
+    pub(super) area: Area,
+    pub(super) feeds: Feeds,
+    pub(super) outputs: Vec<Output>,
+}
+
+impl App for SoundPanel {
+    fn render(&self) -> impl IntoElement {
+        let expanded = expanded::use_expanded(self.feeds, &self.outputs);
+        let page = expanded.use_sound_page();
+        let (size, pages) = expanded.detail(Control::Sound, &None, page);
+        use_fitted(self.area, padded(size));
+        module_panel()
+            .on_global_key_down(move |event| expanded.escape(event))
+            .child(pages)
     }
 }
 

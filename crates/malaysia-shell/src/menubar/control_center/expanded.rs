@@ -6,20 +6,29 @@ use cursetools::bus::{Feed, report, run};
 use cursetools::nm;
 use cursetools::sound::{self, Output};
 use freya_core::prelude::*;
-use malaysia_config::ModuleSize;
+use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
     CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
 };
-use torin::prelude::{Gaps, Position, Size};
+use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
 use super::super::now_playing::{self, Playback};
 use super::super::status::{Glyph, closes_on_escape};
 use super::super::status_menu::{MenuRow, Row, Trailing};
-use super::super::{battery, bluetooth, fast_user, focuses, settings_pane, wifi};
+use super::super::{
+    battery, bluetooth, fast_user, focuses, settings_pane, sound_enhancements, wifi,
+};
 use super::catalog::Control;
-use super::tiles::look;
+use super::edit::reflow;
+use super::tiles::{WAVEFORM, look};
 use super::{DisplaySlider, Feeds, Placed, SoundSlider, panel_width, pitch, span};
 use crate::localize::tr;
+
+#[derive(Clone, Copy, PartialEq)]
+enum SoundPage {
+    Outputs { returned: bool },
+    Enhancements,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Expanded {
@@ -27,17 +36,75 @@ pub(super) struct Expanded {
     shown: State<Option<Control>>,
     others_shown: State<bool>,
     outputs: State<Vec<Output>>,
+    sound_page: State<SoundPage>,
     feeds: Feeds,
 }
 
-pub(super) fn use_expanded(feeds: Feeds) -> Expanded {
+pub(super) fn use_expanded(feeds: Feeds, outputs: &[Output]) -> Expanded {
     Expanded {
         target: use_state(|| None),
         shown: use_state(|| None),
         others_shown: use_state(|| false),
-        outputs: use_state(Vec::new),
+        outputs: use_state(|| outputs.to_vec()),
+        sound_page: use_state(|| SoundPage::Outputs { returned: false }),
         feeds,
     }
+}
+
+pub(super) fn sound_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
+    let rows = sound_rows(
+        feeds,
+        outputs,
+        false,
+        Callback::new(|_| {}),
+        Callback::new(|_| {}),
+    );
+    let top = match &*feeds.volume.feed.read() {
+        Feed::Ready(_) => CONTROL_CENTER_MODULE + CONTROL_CENTER_GAP,
+        _ => 0.0,
+    };
+    (
+        panel_width() - 2.0 * CONTROL_CENTER_PADDING,
+        top + rows.iter().map(Row::height).sum::<f32>(),
+    )
+}
+
+fn sound_rows(
+    feeds: Feeds,
+    outputs: &[Output],
+    returned: bool,
+    chosen: Callback<String, ()>,
+    enhance: Callback<(), ()>,
+) -> Vec<Row> {
+    let mut rows = vec![Row::Header(tr!("sound-output").to_owned())];
+    rows.extend(outputs.iter().map(|output| {
+        let (name, chosen) = (output.name.clone(), chosen.clone());
+        Row::Item {
+            leading: Some((Glyph::Symbol(Symbol::SpeakerWave), output.current)),
+            label: output.label.clone(),
+            trailing: Trailing::None,
+            enabled: true,
+            press: Callback::new(move |_| chosen.call(name.clone())),
+        }
+    }));
+    rows.push(Row::Separator);
+    if let Feed::Ready(settings) = &*feeds.enhancements.feed.read() {
+        rows.push(Row::Item {
+            leading: Some((Glyph::Svg(WAVEFORM), settings.enabled)),
+            label: tr!("sound-enhancements").to_owned(),
+            trailing: Trailing::Page {
+                state: sound_enhancements::state(settings).to_owned(),
+                returned,
+            },
+            enabled: true,
+            press: enhance,
+        });
+        rows.push(Row::Separator);
+    }
+    rows.push(Row::action(tr!("sound-settings"), || {
+        settings_pane("sound")
+    }));
+    rows
 }
 
 impl Expanded {
@@ -67,7 +134,10 @@ impl Expanded {
                     run(move |bus| nm::scan(bus, &device), report("Wi-Fi scan"));
                 }
             }
-            Control::Sound => self.outputs.set(sound::outputs()),
+            Control::Sound => {
+                self.outputs.set(sound::outputs());
+                self.sound_page.set(SoundPage::Outputs { returned: false });
+            }
             _ => {}
         }
         self.shown.set(Some(control));
@@ -78,21 +148,34 @@ impl Expanded {
         self.target.read().is_some()
     }
 
-    pub(super) fn escape(mut self, event: Event<KeyboardEventData>) {
-        match self.target.peek().is_some() && event.key == Key::Named(NamedKey::Escape) {
-            true => self.target.set(None),
-            false => closes_on_escape(event),
+    fn back(mut self) -> bool {
+        if *self.sound_page.peek() == SoundPage::Enhancements {
+            self.sound_page.set(SoundPage::Outputs { returned: true });
+        } else if self.target.peek().is_some() {
+            self.target.set(None);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn escape(self, event: Event<KeyboardEventData>) {
+        if event.key != Key::Named(NamedKey::Escape) || !self.back() {
+            closes_on_escape(event)
         }
     }
 
     pub(super) fn collapse(self) -> impl Fn(Event<PressEventData>) {
-        let open = self.target.peek().is_some();
         move |_| {
-            if open {
-                let mut target = self.target;
-                target.set(None)
-            }
+            self.back();
         }
+    }
+
+    pub(super) fn use_sound_page(self) -> f32 {
+        use_animated(
+            f32::from(u8::from(*self.sound_page.read() == SoundPage::Enhancements)),
+            reflow(),
+        )
     }
 
     pub(super) fn around(
@@ -110,20 +193,20 @@ impl Expanded {
                 bounce: 0.0,
             },
         );
+        let page = self.use_sound_page();
         let grid = rect()
-            .width(Size::fill())
+            .width(Size::px(panel_width() - 2.0 * CONTROL_CENTER_PADDING))
             .opacity(1.0 - progress)
             .maybe_child((progress < 1.0).then_some(grid));
-        let content = rect().width(Size::fill()).height(Size::fill()).child(grid);
+        let content = rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .cross_align(Alignment::End)
+            .child(grid);
         let Some(control) = self.shown.read().filter(|_| progress > 0.0) else {
             return (grid_size, content.into_element());
         };
-        let (top, rows) = self.content(control, backlight);
-        let top_height = top
-            .as_ref()
-            .map_or(0.0, |(_, height)| height + CONTROL_CENTER_GAP);
-        let width = panel_width() - 2.0 * CONTROL_CENTER_PADDING;
-        let height = top_height + rows.iter().map(Row::height).sum::<f32>();
+        let ((width, height), pages) = self.detail(control, backlight, page);
         let from = placed
             .modules
             .iter()
@@ -140,7 +223,7 @@ impl Expanded {
             });
         let between = |from: f32, to: f32| from + (to - from) * progress;
         let size = (
-            grid_size.0,
+            between(grid_size.0, width + 2.0 * CONTROL_CENTER_PADDING),
             between(grid_size.1, height + 2.0 * CONTROL_CENTER_PADDING),
         );
         let detail = rect()
@@ -155,25 +238,74 @@ impl Expanded {
             .on_sized(measure)
             .opacity(progress)
             .on_press(|event: Event<PressEventData>| event.stop_propagation())
-            .child(
-                rect()
-                    .width(Size::px(width))
-                    .maybe_child(top.map(|(top, height)| {
-                        rect()
-                            .width(Size::fill())
-                            .height(Size::px(height))
-                            .margin(Gaps::new(0.0, 0.0, CONTROL_CENTER_GAP, 0.0))
-                            .child(top)
-                    }))
-                    .children(rows.into_iter().map(|row| {
-                        MenuRow {
-                            row,
-                            stays_open: true,
-                        }
-                        .into_element()
-                    })),
-            );
+            .child(pages);
         (size, content.child(detail).into_element())
+    }
+
+    pub(super) fn detail(
+        self,
+        control: Control,
+        backlight: &Option<Backlight>,
+        page: f32,
+    ) -> ((f32, f32), Element) {
+        let (top, rows) = self.content(control, backlight);
+        let top_height = top
+            .as_ref()
+            .map_or(0.0, |(_, height)| height + CONTROL_CENTER_GAP);
+        let width = panel_width() - 2.0 * CONTROL_CENTER_PADDING;
+        let height = top_height + rows.iter().map(Row::height).sum::<f32>();
+        let first = rect()
+            .width(Size::px(width))
+            .maybe_child(top.map(|(top, height)| {
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(height))
+                    .margin(Gaps::new(0.0, 0.0, CONTROL_CENTER_GAP, 0.0))
+                    .child(top)
+            }))
+            .children(rows.into_iter().map(|row| {
+                MenuRow {
+                    row,
+                    stays_open: true,
+                }
+                .into_element()
+            }));
+        if control != Control::Sound {
+            return ((width, height), first.into_element());
+        }
+        let second = sound_enhancements::page_size();
+        let between = |from: f32, to: f32| from + (to - from) * page;
+        let size = (between(width, second.0), between(height, second.1));
+        let pages = rect()
+            .width(Size::px(size.0))
+            .height(Size::px(size.1))
+            .overflow(Overflow::Clip)
+            .direction(Direction::Horizontal)
+            .offset_x(match page < 1.0 {
+                true => -page * width,
+                false => 0.0,
+            })
+            .maybe_child((page < 1.0).then_some(first))
+            .maybe_child((page > 0.0).then(|| self.enhancements_page()));
+        (size, pages.into_element())
+    }
+
+    fn enhancements_page(self) -> sound_enhancements::Page {
+        let mut sound_page = self.sound_page;
+        sound_enhancements::Page {
+            settings: match &*self.feeds.enhancements.feed.read() {
+                Feed::Ready(settings) => settings.clone(),
+                _ => Enhancements::default(),
+            },
+            output: self
+                .outputs
+                .read()
+                .iter()
+                .find(|output| output.current)
+                .map(|output| output.label.clone())
+                .unwrap_or_default(),
+            back: Callback::new(move |_| sound_page.set(SoundPage::Outputs { returned: true })),
+        }
     }
 
     fn content(
@@ -252,37 +384,22 @@ impl Expanded {
                     )),
                     _ => None,
                 };
-                let mut rows = vec![Row::Header(tr!("sound-output").to_owned())];
-                rows.extend(
-                    self.outputs
-                        .read()
-                        .iter()
-                        .map(|output| self.output_row(output)),
+                let (mut outputs, mut sound_page) = (self.outputs, self.sound_page);
+                let rows = sound_rows(
+                    feeds,
+                    &self.outputs.read(),
+                    *sound_page.read() == SoundPage::Outputs { returned: true },
+                    Callback::new(move |name: String| {
+                        sound::set_default(sound::SINK, name.clone());
+                        for output in outputs.write().iter_mut() {
+                            output.current = output.name == name;
+                        }
+                    }),
+                    Callback::new(move |_| sound_page.set(SoundPage::Enhancements)),
                 );
-                rows.push(Row::Separator);
-                rows.push(Row::action(tr!("sound-settings"), || {
-                    settings_pane("sound")
-                }));
                 (top, rows)
             }
             _ => (None, Vec::new()),
-        }
-    }
-
-    fn output_row(self, output: &Output) -> Row {
-        let name = output.name.clone();
-        let mut outputs = self.outputs;
-        Row::Item {
-            leading: Some((Glyph::Symbol(Symbol::SpeakerWave), output.current)),
-            label: output.label.clone(),
-            trailing: Trailing::None,
-            enabled: true,
-            press: Callback::new(move |_| {
-                sound::set_default(sound::SINK, name.clone());
-                for output in outputs.write().iter_mut() {
-                    output.current = output.name == name;
-                }
-            }),
         }
     }
 }

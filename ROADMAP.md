@@ -968,8 +968,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and the Equalizer; Amplification, the Effects group (headphone surround,
   Ambience, Clarity, Night mode) and Volume per app are not built, so Cinema
   and Night are their curves alone. There is no limiter yet, so a boost can
-  clip a signal that is already loud; no import of presets; no item in the
-  menu bar; and one setting for every output. Its chain is stereo. An app that
+  clip a signal that is already loud; no import of presets; and one setting
+  for every output. Its page in the menu bar's Sound panel and in Control
+  Center has no Reset and shows no scale. Its chain is stereo. An app that
   asks for one device by name plays around it, and an app that records what
   plays gets the sound from before the effects. The preset curves come from
   the design's sketch, not tuned by ear. Its row in the Sound pane opens the
@@ -1459,9 +1460,19 @@ scale, on a rotated output, or in the NixOS machine check.
   speakers or headphones and how it sounds, Bluetooth and a device plugged in
   or out while it runs, suspend and resume, a 5.1 stream or a surround
   output, PipeWire restarted by systemd, the user unit in a NixOS session,
-  the page's notice on PulseAudio, the menu bar's Sound panel and Control
-  Center while the engine runs, its CPU use, and the level check on a machine
-  with real audio devices.
+  the page's notice on PulseAudio, its CPU use, and the level check on a
+  machine with real audio devices. Its row and page in the Sound panel, from
+  the menu bar's Sound item and from Control Center, in light Spanish and
+  dark English, against the same engine: the row's state (Off, a preset,
+  Custom), the slide to the larger page and back with the chevron and with
+  Escape, no slide with Reduce Motion, the switch, a preset, Bass or Treble,
+  the preamp and a band dragged and a double click, each read back from the
+  engine, and the last row opening the page in Settings. With the keyboard:
+  Tab reaches the rows, the chevron and every control, the arrow keys choose
+  a preset and move a slider, and the focus goes to the chevron and comes
+  back to the row. Not checked: over a wallpaper, and on a real display,
+  where the panel's glass and its content may be a frame apart while it
+  changes size, as seen in the box.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

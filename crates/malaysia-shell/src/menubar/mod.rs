@@ -23,6 +23,7 @@ pub(crate) mod now_playing;
 mod recents;
 mod registrar;
 pub(crate) mod sound;
+mod sound_enhancements;
 mod status;
 mod status_menu;
 pub(crate) mod system_menu;

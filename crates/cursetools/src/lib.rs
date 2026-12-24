@@ -5,6 +5,7 @@ pub mod bluez;
 pub mod bus;
 pub mod computer;
 pub mod cups;
+pub mod equalizer;
 pub mod fprint;
 pub mod gamepads;
 pub mod geoclue;

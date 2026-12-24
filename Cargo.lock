@@ -934,6 +934,7 @@ name = "cursetools"
 version = "0.1.0"
 dependencies = [
  "async-io",
+ "bk",
  "ctappearance",
  "freya-core",
  "futures-channel",

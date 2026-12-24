@@ -202,6 +202,10 @@ MENUBAR_CLOCK_LIFT f32 shell.menubar.clock.lift
 MENUBAR_STATUS_MENU_WIDTH f32 shell.menubar.status-menu.width
 MENUBAR_STATUS_MENU_ROW f32 shell.menubar.status-menu.row
 MENUBAR_STATUS_MENU_ICON f32 shell.menubar.status-menu.icon
+MENUBAR_SOUND_ENHANCEMENTS_WIDTH f32 shell.menubar.sound-enhancements.width
+MENUBAR_SOUND_ENHANCEMENTS_FADER f32 shell.menubar.sound-enhancements.fader
+MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL f32 shell.menubar.sound-enhancements.tone-label
+MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE f32 shell.menubar.sound-enhancements.tone-value
 CONTROL_CENTER_COLUMNS f32 shell.menubar.control-center.columns
 CONTROL_CENTER_MODULE f32 shell.menubar.control-center.module
 CONTROL_CENTER_GAP f32 shell.menubar.control-center.gap

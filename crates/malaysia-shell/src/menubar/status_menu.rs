@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use bk::controls::Switch;
+use bk::interaction::use_interaction;
 use bk::platform::PopupHandle;
 use bk::prelude::ControlSize;
 use bk::style::text;
@@ -21,6 +22,7 @@ pub(super) enum Trailing {
     Battery(u8),
     Lock,
     Disclosure(bool),
+    Page { state: String, returned: bool },
 }
 
 #[derive(Clone, PartialEq)]
@@ -102,7 +104,19 @@ pub(super) struct MenuRow {
 
 impl Component for MenuRow {
     fn render(&self) -> impl IntoElement {
-        let mut hovered = use_state(|| false);
+        let interaction = use_interaction();
+        let returned = matches!(
+            &self.row,
+            Row::Item {
+                trailing: Trailing::Page { returned: true, .. },
+                ..
+            }
+        );
+        use_hook(move || {
+            if returned {
+                interaction.request_focus()
+            }
+        });
         let switch_on = match &self.row {
             Row::Title { on, toggle, .. } => use_mirror(*on, toggle.clone()),
             _ => use_mirror(false, Callback::new(|_| {})),
@@ -151,20 +165,22 @@ impl Component for MenuRow {
                 press,
             } => {
                 let ink = if *enabled { menu.fg } else { menu.disabled_fg };
-                let closes = !matches!(trailing, Trailing::Disclosure(_))
+                let closes = !matches!(trailing, Trailing::Disclosure(_) | Trailing::Page { .. })
                     && !(self.stays_open && leading.is_some());
                 let press = press.clone();
                 let enabled = *enabled;
                 let leading = leading
                     .as_ref()
                     .map(|(glyph, lit)| circle(glyph, *lit, ink));
-                row.corner_radius(MENU_POPOVER.item_radius)
-                    .background(color(match *hovered.read() && enabled {
+                let row = interaction
+                    .attach(row, enabled)
+                    .a11y_role(AccessibilityRole::Button)
+                    .a11y_alt(label.clone())
+                    .corner_radius(MENU_POPOVER.item_radius)
+                    .background(color(match interaction.hovered() && enabled {
                         true => shell_palette(&resolved()).tile,
                         false => ctdesign::Rgba::TRANSPARENT,
                     }))
-                    .on_pointer_enter(move |_| hovered.set(true))
-                    .on_pointer_leave(move |_| hovered.set(false))
                     .on_press(move |_| {
                         if !enabled {
                             return;
@@ -177,8 +193,8 @@ impl Component for MenuRow {
                     .maybe_child(leading)
                     .child(text(label.clone(), BODY, ink))
                     .child(rect().width(Size::flex(1.0)))
-                    .maybe_child(trailing_element(trailing, menu.shortcut_color))
-                    .into_element()
+                    .maybe_child(trailing_element(trailing, menu.shortcut_color));
+                interaction.inner_focus_ring(row).into_element()
             }
         }
     }
@@ -208,6 +224,15 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
         Trailing::Lock => Some(symbol(Symbol::Lock)),
         Trailing::Disclosure(false) => Some(symbol(Symbol::ChevronRight)),
         Trailing::Disclosure(true) => Some(symbol(Symbol::ChevronDown)),
+        Trailing::Page { state, .. } => Some(
+            rect()
+                .direction(Direction::Horizontal)
+                .cross_align(Alignment::Center)
+                .spacing(MENU_POPOVER.padding)
+                .child(text(state.clone(), BODY, ink))
+                .child(Glyph::Symbol(Symbol::ChevronRight).image(ink, CALLOUT))
+                .into_element(),
+        ),
         Trailing::Battery(level) => Some(
             rect()
                 .direction(Direction::Horizontal)

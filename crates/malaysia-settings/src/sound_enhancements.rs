@@ -5,6 +5,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::HAIRLINE;
 use cursetools::bus::{Feed, Live, run_in_background};
+use cursetools::equalizer::{Knob, decibels, fader, gain_slider, use_zero_on_double_click};
 use cursetools::sound::{self, Devices};
 use malaysia_config::{
     EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Sound, domain_path,
@@ -58,76 +59,35 @@ fn kept(settings: Enhancements) -> std::io::Result<()> {
     saved("sound enhancements", settings.store())
 }
 
-fn decibels(gain: f32) -> String {
-    match gain == 0.0 {
-        true => "0".to_owned(),
-        false => format!("{gain:+}").replace('-', "−"),
-    }
-}
-
 fn caption(text: impl Into<Cow<'static, str>>) -> Text {
     Text::new(text)
         .font(CAPTION)
         .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Knob {
-    Bass,
-    Treble,
-    Preamp,
-    Band(usize),
+fn knob_label(knob: Knob) -> String {
+    match knob {
+        Knob::Bass => tr!("bass").to_owned(),
+        Knob::Treble => tr!("treble").to_owned(),
+        Knob::Preamp => tr!("equalizer-preamp").to_owned(),
+        Knob::Band(band) => match EQUALIZER_BANDS[band] {
+            hertz if hertz >= 1000.0 => {
+                tr!("kilohertz", frequency = (hertz / 1000.0).to_string())
+            }
+            hertz => tr!("hertz", frequency = hertz.to_string()),
+        },
+    }
 }
 
-impl Knob {
-    fn gain(self, settings: &Enhancements) -> f32 {
-        match self {
-            Knob::Bass => settings.bass,
-            Knob::Treble => settings.treble,
-            Knob::Preamp => settings.preamp_gain(),
-            Knob::Band(band) => settings.band_gains()[band],
-        }
-    }
-
-    fn moved(self, settings: &Enhancements, gain: f32) -> Enhancements {
-        match self {
-            Knob::Bass => Enhancements {
-                bass: gain,
-                ..settings.clone()
-            },
-            Knob::Treble => Enhancements {
-                treble: gain,
-                ..settings.clone()
-            },
-            Knob::Preamp => settings.with_preamp(gain),
-            Knob::Band(band) => settings.with_band(band, gain),
-        }
-    }
-
-    fn label(self) -> String {
-        match self {
-            Knob::Bass => tr!("bass").to_owned(),
-            Knob::Treble => tr!("treble").to_owned(),
-            Knob::Preamp => tr!("equalizer-preamp").to_owned(),
-            Knob::Band(band) => match EQUALIZER_BANDS[band] {
-                hertz if hertz >= 1000.0 => {
-                    tr!("kilohertz", frequency = (hertz / 1000.0).to_string())
-                }
-                hertz => tr!("hertz", frequency = hertz.to_string()),
-            },
-        }
-    }
-
-    fn caption(self) -> String {
-        match self {
-            Knob::Band(band) => match EQUALIZER_BANDS[band] {
-                hertz if hertz >= 1000.0 => {
-                    tr!("kilohertz-short", frequency = (hertz / 1000.0).to_string())
-                }
-                hertz => hertz.to_string(),
-            },
-            knob => knob.label(),
-        }
+fn knob_caption(knob: Knob) -> String {
+    match knob {
+        Knob::Band(band) => match EQUALIZER_BANDS[band] {
+            hertz if hertz >= 1000.0 => {
+                tr!("kilohertz-short", frequency = (hertz / 1000.0).to_string())
+            }
+            hertz => hertz.to_string(),
+        },
+        knob => knob_label(knob),
     }
 }
 
@@ -140,41 +100,21 @@ struct Gain {
 impl Component for Gain {
     fn render(&self) -> impl IntoElement {
         let (knob, settings) = (self.knob, self.settings.clone());
-        let (low, high) = (*EQUALIZER_GAIN.start(), *EQUALIZER_GAIN.end());
-        let mut step = use_synced(knob.gain(&settings) - low, move |step: f32| {
+        let low = *EQUALIZER_GAIN.start();
+        let step = use_synced(knob.gain(&settings) - low, move |step: f32| {
             kept(knob.moved(&settings, step + low))
         });
-        let mut returning = use_state(|| false);
         let gain = *step.read() + low;
-        let fader = matches!(knob, Knob::Preamp | Knob::Band(_));
-        let slider = Slider::stepped(knob.label(), (high - low) as usize + 1, step)
-            .number_of_tick_marks(0)
-            .style(move |style| match fader {
-                true => SliderStyle {
-                    axis: Axis::Vertical,
-                    width: SETTINGS_EQUALIZER_FADER,
-                    fill: style.track.clone(),
-                    ..style
-                },
-                false => SliderStyle {
-                    width: style.width - SETTINGS_EQUALIZER_VALUE - SPACE_2,
-                    ..style
-                },
-            });
-        let slider = rect()
-            .on_mouse_down(move |event: Event<MouseEventData>| {
-                if EventsCombos::<()>::pressed(event.global_location).is_double() {
-                    returning.set(true);
-                }
-            })
-            .on_global_pointer_up(move |_| {
-                if returning() {
-                    returning.set(false);
-                    step.set(-low);
-                }
-            })
-            .child(slider);
-        match fader {
+        let upright = matches!(knob, Knob::Preamp | Knob::Band(_));
+        let slider = match upright {
+            true => fader(knob_label(knob), step, SETTINGS_EQUALIZER_FADER),
+            false => gain_slider(knob_label(knob), step).style(|style| SliderStyle {
+                width: style.width - SETTINGS_EQUALIZER_VALUE - SPACE_2,
+                ..style
+            }),
+        };
+        let slider = use_zero_on_double_click(step, slider);
+        match upright {
             true => VStack::new()
                 .width(match knob {
                     Knob::Band(_) => Size::px(SETTINGS_EQUALIZER_BAND),
@@ -183,7 +123,7 @@ impl Component for Gain {
                 .spacing(SPACE_2)
                 .cross_align(Alignment::Center)
                 .child(slider)
-                .child(caption(knob.caption()))
+                .child(caption(knob_caption(knob)))
                 .into_element(),
             false => HStack::new()
                 .spacing(SPACE_2)
