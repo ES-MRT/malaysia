@@ -200,13 +200,17 @@ pub(super) fn toggle(path: &Path, line: &str) -> io::Result<()> {
     ctappearance::replace_file(&path.canonicalize()?, text.as_bytes(), mode)
 }
 
-fn written_day(path: &Path) -> String {
+pub(super) fn day_written(path: &Path) -> (i64, i64, i64) {
     let since = fs::metadata(path)
         .and_then(|file| file.modified())
         .ok()
         .and_then(|written| written.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map_or(0, |since| since.as_secs() as i64);
-    let (year, month, day) = civil((since + offset("", since)).div_euclid(DAY));
+    civil((since + offset("", since)).div_euclid(DAY))
+}
+
+fn written_day(path: &Path) -> String {
+    let (year, month, day) = day_written(path);
     tr!(
         "widget-day-in-digits",
         year = format!("{:02}", year % 100),

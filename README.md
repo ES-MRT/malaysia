@@ -659,8 +659,9 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   Podcasts, Top Albums and Top Movies show the first of the chart in large.
   Stocks draws the last weeks' closes filled down to a dotted line, and the
   large Weather lists the five days after today, their bars colored by warmth.
-  Shortcuts are colored tiles, one that fills the small card when it is the only
-  one, and Contacts round initials.
+  Featured and Album write the folder and the year of the photo's file over it,
+  and their button opens the photo. Shortcuts are colored tiles, one that fills
+  the small card when it is the only one, and Contacts round initials.
 
   They redraw when what they show changes, and look again every minute. Clock,
   City and World Clock move their second hand once a second, in full color only.

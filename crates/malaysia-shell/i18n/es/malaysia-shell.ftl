@@ -406,6 +406,7 @@ widget-city-about = Añade el reloj de una ciudad para consultar la hora allí.
 widget-world-clock = Reloj mundial
 widget-world-clock-about = Consulta la hora en varias ciudades del mundo.
 widget-photos = Fotos
+widget-photos-open = Abrir foto
 widget-photos-empty = Tu carpeta Imágenes no tiene fotos.
 widget-featured = Destacadas
 widget-featured-about = Alterna las fotos de tu carpeta Imágenes a lo largo del día.

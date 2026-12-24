@@ -1,19 +1,25 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use bk::prelude::Bytes;
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
-use ctdesign::CAPTION;
+use bk::theme::color;
+use ctdesign::{CAPTION, Font, Rgba, TITLE, TITLE_3};
 use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use freya_engine::prelude::{SkData, SkImage};
 use malaysia_config::{Source, WidgetSize};
-use malaysia_design::{WIDGET_INSET, WIDGET_RADIUS};
-use torin::prelude::Size;
+use malaysia_design::{
+    WIDGET_AVATAR_SHADOW, WIDGET_INSET, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PHOTO_SHADE,
+    WIDGET_PLAY, WIDGET_PLAY_OPACITY, WIDGET_RADIUS, WIDGET_SKY_INK,
+};
+use torin::prelude::{Alignment, Position, Size};
 
-use super::files::{entries, has_extension, user_folder};
-use super::light::edge_light;
+use super::cards::across;
+use super::files::{day_written, entries, has_extension, user_folder};
+use super::light::{OVER_PICTURES, edge_light};
+use super::listing::Tap;
 use super::{Tones, points};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
@@ -48,6 +54,75 @@ pub fn albums() -> Vec<String> {
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
     names
+}
+
+fn title(photo: &Path) -> String {
+    let album = photo
+        .parent()
+        .filter(|album| Some(*album) != folder().as_deref());
+    match album.and_then(Path::file_name) {
+        Some(name) => name.to_string_lossy().into_owned(),
+        None => tr!("widget-photos").to_owned(),
+    }
+}
+
+fn caption(photo: PathBuf, size: WidgetSize) -> Rect {
+    let small = size == WidgetSize::Small;
+    let (inset, font, side) = match small {
+        true => (WIDGET_INSET, TITLE_3, WIDGET_PLAY[0]),
+        false => (WIDGET_PADDING, TITLE, WIDGET_PLAY[1]),
+    };
+    let [below, blur] = WIDGET_AVATAR_SHADOW;
+    let words = |words: String, font: Font| {
+        text(words, font, WIDGET_SKY_INK)
+            .font_weight(700)
+            .width(Size::fill())
+            .max_lines(2)
+            .text_overflow(TextOverflow::Ellipsis)
+            .text_shadow(TextShadow::new(
+                color(WIDGET_PHOTO_SHADE),
+                (0.0, below),
+                f64::from(blur) / 2.0,
+            ))
+    };
+    let title = title(&photo);
+    let (year, ..) = day_written(&photo);
+    let play = Tap {
+        shown: rect()
+            .width(Size::px(side))
+            .height(Size::px(side))
+            .corner_radius(side / 2.0)
+            .background(color(Rgba {
+                a: WIDGET_PLAY_OPACITY,
+                ..WIDGET_SKY_INK
+            }))
+            .center()
+            .child(
+                Image::system(Symbol::Play)
+                    .size(side / 2.0)
+                    .color(WIDGET_SKY_INK),
+            )
+            .into_element(),
+        room: (Size::Inner, Size::Inner),
+        name: tr!("widget-photos-open").to_owned(),
+        tapped: (move |()| {
+            spawn(bk::portal::open_file(photo.clone(), false));
+        })
+        .into(),
+    };
+    across()
+        .position(Position::new_absolute().left(0.0).bottom(0.0))
+        .layer(OVER_PICTURES + 1)
+        .cross_align(Alignment::End)
+        .padding(inset)
+        .spacing(WIDGET_LIST_GAP)
+        .child(
+            rect()
+                .width(Size::flex(1.0))
+                .child(words(title, font))
+                .child(words(year.to_string(), CAPTION)),
+        )
+        .child(play)
 }
 
 fn photo(album: Source, turn: usize) -> Option<PathBuf> {
@@ -99,6 +174,7 @@ impl Component for Photos {
             return rect()
                 .expanded()
                 .child(picture)
+                .maybe_child(photo.read().clone().map(|photo| caption(photo, size)))
                 .child(edge_light(1.0 - tones.edge_light))
                 .into_element();
         }

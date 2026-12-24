@@ -11,7 +11,7 @@ use malaysia_design::{
 use torin::prelude::{Position, Size};
 
 const CORNER_STOPS: usize = 8;
-const OVER_PICTURES: i16 = 2;
+pub(super) const OVER_PICTURES: i16 = 2;
 
 fn corner_stops(height: f32, amount: f32) -> (Vec<Color4f>, Vec<f32>) {
     let above = (0..=CORNER_STOPS).map(|stop| {

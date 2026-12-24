@@ -486,6 +486,9 @@ WIDGET_LIST_GAP f32 shell.widget.list-gap
 WIDGET_BADGE f32 shell.widget.badge
 WIDGET_AVATAR_TOP f32 shell.widget.avatar-top
 WIDGET_AVATAR_SHADOW [f32;2] shell.widget.avatar-shadow
+WIDGET_PHOTO_SHADE Rgba shell.widget.photo-shade
+WIDGET_PLAY [f32;2] shell.widget.play
+WIDGET_PLAY_OPACITY f32 shell.widget.play-opacity
 WIDGET_CHARGE [f32;2] shell.widget.charge
 WIDGET_AVATAR_SHADE [Rgba;2] shell.widget.avatar-shade
 WIDGET_APP [f32;2] shell.widget.app

@@ -406,6 +406,7 @@ widget-city-about = Add a clock for a city to check the time at that location.
 widget-world-clock = World Clock
 widget-world-clock-about = View the time in multiple cities around the world.
 widget-photos = Photos
+widget-photos-open = Open Photo
 widget-photos-empty = Your Pictures folder has no photos.
 widget-featured = Featured
 widget-featured-about = Shuffles the photos in your Pictures folder throughout the day.

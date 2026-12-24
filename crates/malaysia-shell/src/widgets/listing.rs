@@ -111,8 +111,7 @@ pub(super) fn open_folder(kind: WidgetKind) {
         return;
     };
     report(std::fs::create_dir_all(&folder));
-    let uri = ctappearance::file_uri(&folder);
-    spawn(async move { bk::portal::open_uri(&uri, false).await });
+    spawn(bk::portal::open_file(folder, false));
 }
 
 pub(super) fn act(action: Action, mut changes: State<u32>) {
