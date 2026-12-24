@@ -652,17 +652,8 @@ impl App for ModulePanel {
             Module::Keyboard(backlight) => (tr!("keyboard-brightness"), backlight, None),
         };
         let below = feeds.map(|feeds| {
-            let toggles = rect()
-                .width(Size::fill())
-                .height(Size::px(CONTROL_CENTER_DISPLAY_TOGGLES))
-                .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_PADDING))
-                .direction(Direction::Horizontal)
-                .content(Content::flex())
-                .spacing(CONTROL_CENTER_DISPLAY_TOGGLES_GAP)
-                .children(
-                    [Control::DarkMode, Control::NightShift]
-                        .map(|control| LookToggle { control, feeds }.into_element()),
-                );
+            let toggles =
+                display_toggles(feeds).padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_PADDING));
             let rows = rect()
                 .width(Size::fill())
                 .padding(Gaps::new(
@@ -696,6 +687,19 @@ impl App for ModulePanel {
             )
             .maybe_child(below)
     }
+}
+
+fn display_toggles(feeds: Feeds) -> Rect {
+    rect()
+        .width(Size::fill())
+        .height(Size::px(CONTROL_CENTER_DISPLAY_TOGGLES))
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .spacing(CONTROL_CENTER_DISPLAY_TOGGLES_GAP)
+        .children(
+            [Control::DarkMode, Control::NightShift]
+                .map(|control| LookToggle { control, feeds }.into_element()),
+        )
 }
 
 #[derive(PartialEq)]

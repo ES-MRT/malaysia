@@ -9,8 +9,9 @@ use cursetools::sound::{self, Output};
 use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
-    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_REFLOW_MS, MENUBAR_STATUS_MENU_WIDTH,
+    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISPLAY_TOGGLES, CONTROL_CENTER_GAP,
+    CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
+    MENUBAR_STATUS_MENU_WIDTH,
 };
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
@@ -22,10 +23,10 @@ use super::super::{
 };
 use super::catalog::Control;
 use super::edit::reflow;
-use super::tiles::{WAVEFORM, look};
+use super::tiles::WAVEFORM;
 use super::{
-    BarVolume, DisplaySlider, Feeds, Placed, SoundSlider, bar_volume_height, panel_width, pitch,
-    span,
+    BarVolume, DisplaySlider, Feeds, Placed, SoundSlider, bar_volume_height, display_rows,
+    display_toggles, panel_width, pitch, span,
 };
 use crate::localize::tr;
 
@@ -396,24 +397,26 @@ impl Expanded {
                 )),
                 Vec::new(),
             ),
-            Control::Display => (
-                backlight.clone().map(|backlight| {
-                    (
-                        DisplaySlider {
+            Control::Display => {
+                let slider = backlight.clone().map(|backlight| {
+                    rect()
+                        .width(Size::fill())
+                        .height(Size::px(CONTROL_CENTER_MODULE))
+                        .child(DisplaySlider {
                             title: tr!("display"),
                             backlight,
-                        }
-                        .into_element(),
-                        CONTROL_CENTER_MODULE,
-                    )
-                }),
-                vec![
-                    look_row(Control::DarkMode, feeds),
-                    look_row(Control::NightShift, feeds),
-                    Row::Separator,
-                    Row::action(tr!("display-settings"), || settings_pane("displays")),
-                ],
-            ),
+                        })
+                });
+                let height = match slider {
+                    Some(_) => CONTROL_CENTER_MODULE + CONTROL_CENTER_DISPLAY_TOGGLES,
+                    None => CONTROL_CENTER_DISPLAY_TOGGLES,
+                };
+                let top = rect()
+                    .width(Size::fill())
+                    .maybe_child(slider)
+                    .child(display_toggles(feeds));
+                (Some((top.into_element(), height)), display_rows().into())
+            }
             Control::Sound => {
                 let top = match &*feeds.volume.feed.read() {
                     Feed::Ready(volume) => Some((
@@ -443,16 +446,5 @@ impl Expanded {
             }
             _ => (None, Vec::new()),
         }
-    }
-}
-
-fn look_row(control: Control, feeds: Feeds) -> Row {
-    let look = look(control, feeds, &None);
-    Row::Item {
-        leading: Some((look.glyph, look.lit)),
-        label: control.title().to_owned(),
-        trailing: Trailing::None,
-        enabled: look.enabled,
-        press: look.press.unwrap_or_else(|| Callback::new(|_| {})),
     }
 }

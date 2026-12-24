@@ -329,7 +329,8 @@ power-profiles-daemon, UPower, Do Not Disturb, the Dock's autohide, an
 in-shell Timer and Stopwatch, Haibara's Apps view, the Screenshot toolbar) and the rest are dimmed.
 A click on a module's label expands it in place into a card as wide as the
 panel, where a slider is drawn flat over its rows: Wi‑Fi's networks,
-Bluetooth's devices, Focus, Display (brightness, Dark Mode), Sound (volume,
+Bluetooth's devices, Focus, Display (brightness and the same Dark Mode and
+Night Shift toggles as the menu bar's Display item), Sound (volume,
 output device, `pactl set-default-sink`, and the same Sound Enhancements row
 and page as the menu bar's Sound item), Now Playing, Battery or Fast
 User Switching. Escape goes back, one page at a time. Sizes follow macOS
