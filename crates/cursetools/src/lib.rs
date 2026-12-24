@@ -6,6 +6,7 @@ pub mod bus;
 pub mod computer;
 pub mod cups;
 pub mod fprint;
+pub mod gamepads;
 pub mod geoclue;
 pub mod goa;
 pub mod hostname;

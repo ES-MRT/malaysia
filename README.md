@@ -905,6 +905,10 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 - **Mouse** and **Trackpad,** each shown while such a device is connected:
   tracking and scrolling speed, natural scrolling, secondary click, and
   pointer acceleration for a mouse or the gestures for a trackpad.
+- **Game Controllers,** shown while a controller is connected: each
+  controller's name, its battery level when it reports one, and a drawing
+  whose buttons, sticks, triggers and D-pad follow what you press. If the
+  session has no permission to read the controller, the pane says so.
 - **Printers & Scanners** on CUPS: printers, their queues and the ones nearby.
 
 Its search field lists pane, row and section titles; focused and empty it

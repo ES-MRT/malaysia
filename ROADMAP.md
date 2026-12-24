@@ -929,6 +929,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is drawn in the accent color over the accent selection. Print and
   Shift+Super+5 call `org.malaysia.Screenshot`, which the screenshot tool
   serves.
+- Game Controllers: not seen with a controller, the box has no input
+  devices: the button places and axes of Xbox, PlayStation and Nintendo
+  controllers, the battery path in sysfs and the case without permission are
+  untested. A controller that reports a battery level name and no percentage
+  shows no battery row. Its sidebar icon is a die until BarrierKit draws a
+  game controller. Buttons cannot be remapped: Linux has no remapping that
+  games honour, SDL and Steam Input remap inside each game.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   nobody can reset another user's password, automatic login needs GDM, the
   sidebar shows initials and not the account's picture, and Never does not stop

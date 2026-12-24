@@ -13,6 +13,7 @@ mod displays;
 mod energy;
 mod focus;
 mod freedesktop;
+mod game_controllers;
 mod game_mode;
 mod general;
 mod input_sources;
@@ -47,6 +48,7 @@ use bk::prelude::*;
 use bk::views::navigation::{GO_BACK, GO_FORWARD};
 use ctdesign::SETTINGS;
 use cursetools::bus::use_live;
+use cursetools::gamepads::use_gamepads;
 use cursetools::pointers::use_pointers;
 use cursetools::power;
 
@@ -133,12 +135,17 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(internet_accounts::pane(use_live()))
         .pane(game_mode::pane(power.profiles));
     let pointers = *use_pointers().read();
+    let gamepads = use_gamepads();
     let mut input = PaneGroup::new(None).pane(keyboard::pane());
     if pointers.mouse {
         input = input.pane(pointers::mouse_pane());
     }
     if pointers.trackpad {
         input = input.pane(pointers::trackpad_pane());
+    }
+    let gamepads = gamepads.read().clone();
+    if !gamepads.is_empty() {
+        input = input.pane(game_controllers::pane(gamepads));
     }
     let input = input.pane(printers::pane());
     SettingsWindow::new()
