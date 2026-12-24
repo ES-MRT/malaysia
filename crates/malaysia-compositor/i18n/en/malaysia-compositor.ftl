@@ -6,3 +6,8 @@ screenshot = Screenshot { $date } at { $time }{ $evening ->
         [no] {" "}AM
        *[none] {""}
     }
+screen-recording = Screen Recording { $date } at { $time }{ $evening ->
+        [yes] {" "}PM
+        [no] {" "}AM
+       *[none] {""}
+    }

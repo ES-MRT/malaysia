@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
-use smithay::backend::renderer::gles::{GlesMapping, GlesRenderer, GlesTexture};
+use smithay::backend::renderer::gles::{GlesError, GlesMapping, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Bind, ExportMem, Offscreen, Texture};
 use smithay::output::{Output, WeakOutput};
 use smithay::reexports::wayland_server::protocol::wl_shm;
@@ -20,7 +20,10 @@ use smithay::wayland::shm::{with_buffer_contents, with_buffer_contents_mut};
 
 use crate::frames::monotonic_now;
 use crate::screenshot::{Destination, Picture, Shot, deliver};
+use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
+use crate::windows::frame::Window;
+use crate::windows::sheet::main_window;
 
 const SHM_FORMATS: [(wl_shm::Format, Fourcc); 2] = [
     (wl_shm::Format::Xrgb8888, Fourcc::Xrgb8888),
@@ -88,6 +91,15 @@ fn draw_picture(
         (area.size.w, area.size.h).into(),
     );
     Ok(renderer.copy_framebuffer(&framebuffer, area, Fourcc::Abgr8888)?)
+}
+
+fn read_texture(
+    renderer: &mut GlesRenderer,
+    texture: &mut GlesTexture,
+) -> Result<GlesMapping, GlesError> {
+    let whole = Rectangle::from_size(texture.size());
+    let framebuffer = renderer.bind(texture)?;
+    renderer.copy_framebuffer(&framebuffer, whole, Fourcc::Abgr8888)
 }
 
 fn shm_fourcc(frame: &Frame) -> Option<Fourcc> {
@@ -184,8 +196,10 @@ fn copy_into_shm(frame: &Frame, pixels: &[u8], mapping_width: usize) -> Result<(
 
 impl State {
     pub fn render_captures(&mut self, output: &Output, cursor_elements: usize) {
+        let locked = self.lock.locked();
         let captured = |capture: &Capture| {
-            capture.frame.is_some()
+            !locked
+                && capture.frame.is_some()
                 && capture
                     .session
                     .source()
@@ -219,12 +233,18 @@ impl State {
                 }
             }
         }
-        let picture_elements = &self.frame_elements[cursor_elements..];
         for Shot {
-            destination, area, ..
+            destination,
+            area,
+            pointer,
+            ..
         } in self.shots.extract_if(.., |held| held.output == *output)
         {
-            match draw_picture(renderer, picture_elements, size, scale, area) {
+            let elements = match pointer {
+                true => &self.frame_elements[..],
+                false => &self.frame_elements[cursor_elements..],
+            };
+            match draw_picture(renderer, elements, size, scale, area) {
                 Ok(mapping) => self.readbacks.push(Readback {
                     mapping,
                     target: Target::Picture(destination),
@@ -236,6 +256,34 @@ impl State {
             self.loop_handle
                 .insert_idle(|state| state.finish_readbacks());
         }
+    }
+
+    pub fn shoot_window(&mut self, destination: Destination, window: &Window, shadowed: bool) {
+        let desktop = &self.desktops[self.current_desktop];
+        let main = main_window(desktop) == Some(window);
+        let Some(geometry) = desktop.element_geometry(window) else {
+            return;
+        };
+        let Some((mut texture, ..)) = self.picture(window, geometry, main, shadowed) else {
+            return;
+        };
+        match read_texture(self.backend.renderer(), &mut texture) {
+            Ok(mapping) => {
+                let _ = self.shell_calls.send(&PLAY_SHUTTER);
+                self.readbacks.push(Readback {
+                    mapping,
+                    target: Target::Picture(destination),
+                });
+                self.loop_handle
+                    .insert_idle(|state| state.finish_readbacks());
+            }
+            Err(error) => tracing::warn!(%error, "a window could not be read for its screenshot"),
+        }
+    }
+
+    pub fn stop_captures(&mut self) {
+        self.captures.clear();
+        self.publish_capturing();
     }
 
     fn finish_readbacks(&mut self) {
@@ -262,6 +310,7 @@ impl State {
                     Picture::new(mapping.size(), pixels.to_vec()),
                     &self.display_handle,
                     &self.seat,
+                    self.capture_bus.clone(),
                 ),
             }
         }
@@ -301,6 +350,7 @@ impl ImageCopyCaptureHandler for State {
             frame: None,
             screen: None,
         });
+        self.publish_capturing();
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {
@@ -338,5 +388,6 @@ impl ImageCopyCaptureHandler for State {
     fn session_destroyed(&mut self, session: SessionRef) {
         self.captures.retain(|capture| capture.session != session);
         self.image_copy_capture_state.cleanup();
+        self.publish_capturing();
     }
 }

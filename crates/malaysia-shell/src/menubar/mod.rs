@@ -3,6 +3,7 @@ mod app_menu;
 pub(crate) mod battery;
 mod bluetooth;
 pub(crate) mod bus;
+mod capture;
 pub(crate) mod clock;
 pub(crate) mod control_center;
 mod extras;

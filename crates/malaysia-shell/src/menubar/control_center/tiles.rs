@@ -19,7 +19,7 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::super::now_playing::{artwork, transport};
-use super::super::{battery, fast_user, focuses};
+use super::super::{battery, capture, fast_user, focuses};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{
@@ -33,7 +33,7 @@ const DOCK: &[u8] = include_bytes!("../symbols/cc-dock.svg");
 const STAGE_MANAGER: &[u8] = include_bytes!("../symbols/cc-stage-manager.svg");
 const AIRDROP: &[u8] = include_bytes!("../symbols/cc-airdrop.svg");
 const HEARING: &[u8] = include_bytes!("../symbols/cc-hearing.svg");
-const RECORD: &[u8] = include_bytes!("../symbols/cc-record.svg");
+pub(super) const RECORD: &[u8] = include_bytes!("../symbols/cc-record.svg");
 const STOPWATCH: &[u8] = include_bytes!("../symbols/cc-stopwatch.svg");
 const TIMER: &[u8] = include_bytes!("../symbols/cc-timer.svg");
 const ALARM: &[u8] = include_bytes!("../symbols/cc-alarm.svg");
@@ -231,6 +231,14 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
                 }
             });
         }),
+        Control::Screenshot => Look::toggle(glyph(control), false, None, capture::open_toolbar),
+        Control::ScreenRecording => {
+            let capturing = super::capturing(feeds);
+            Look::toggle(glyph(control), capturing, None, move || match capturing {
+                true => capture::stop(),
+                false => capture::open_toolbar(),
+            })
+        }
         Control::FastUserSwitching => shown(glyph(control), fast_user::own().name),
         Control::AirDrop => Look::switched_off(glyph(control)),
         _ => Look::off(glyph(control)),

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility"]
+members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-record", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,6 +25,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
 ferricast-core = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false }
 ferricast-player = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false, features = ["vaapi"] }
+ferricast-codec = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false }
+ferricast-encoder = { git = "https://github.com/SergioRibera/ferricast", rev = "a8b6041973b7c4454d4204901b689c073e80d6fb", default-features = false, features = ["opus-rs", "vaapi"] }
 libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
 sctk = { package = "smithay-client-toolkit", version = "0.21.1", default-features = false, features = ["calloop", "system"] }
 zbus = "5"
@@ -34,6 +36,12 @@ wgpu = { version = "30.0.1", default-features = false, features = ["std", "vulka
 debug = false
 
 [profile.dev.package.openh264-sys2]
+opt-level = 1
+
+[profile.dev.package.opus-rs]
+opt-level = 1
+
+[profile.dev.package.yuv]
 opt-level = 1
 
 [profile.dev.package.rusty_vp9]

@@ -5,8 +5,8 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     Accessibility, ControlCenter, Displays, Dock, Energy, Focuses, GameMode, Haibara, Keyboard,
-    LockScreen, MenuBar, Mouse, Notifications, OtherDesktops, ScreenTime, Sound, Trackpad,
-    Wallpaper, Widgets, Wifi,
+    LockScreen, MenuBar, Mouse, Notifications, OtherDesktops, ScreenTime, Screenshot, Sound,
+    Trackpad, Wallpaper, Widgets, Wifi,
 };
 
 pub struct Domain {
@@ -16,7 +16,7 @@ pub struct Domain {
     fits: fn(toml::Table) -> bool,
 }
 
-pub const DOMAINS: [Domain; 21] = [
+pub const DOMAINS: [Domain; 22] = [
     domain::<Accessibility>("accessibility", Accessibility::SETTINGS),
     domain::<AppearanceConfig>("appearance", AppearanceConfig::SETTINGS),
     domain::<ControlCenter>("control-center", ControlCenter::SETTINGS),
@@ -33,6 +33,7 @@ pub const DOMAINS: [Domain; 21] = [
     domain::<Notifications>("notifications", Notifications::SETTINGS),
     domain::<OtherDesktops>(OtherDesktops::DOMAIN, OtherDesktops::SETTINGS),
     domain::<ScreenTime>("screen-time", ScreenTime::SETTINGS),
+    domain::<Screenshot>(Screenshot::DOMAIN, Screenshot::SETTINGS),
     domain::<Sound>("sound", Sound::SETTINGS),
     domain::<Trackpad>("trackpad", Trackpad::SETTINGS),
     domain::<Wallpaper>("wallpaper", Wallpaper::SETTINGS),

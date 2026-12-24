@@ -90,7 +90,7 @@ impl AgentInput {
     }
 }
 
-async fn caller(bus: &zbus::Connection, header: &Header<'_>) -> Option<String> {
+pub async fn caller(bus: &zbus::Connection, header: &Header<'_>) -> Option<String> {
     let sender = header.sender()?.to_owned();
     let pid = fdo::DBusProxy::new(bus)
         .await

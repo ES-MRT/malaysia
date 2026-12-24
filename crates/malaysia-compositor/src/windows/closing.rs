@@ -160,7 +160,7 @@ impl State {
             None => return,
         };
         settle_presenting(&window);
-        let Some((texture, area, glass)) = self.picture(&window, geometry) else {
+        let Some((texture, area, glass)) = self.picture(&window, geometry, false, true) else {
             return;
         };
         let scale = self.output.current_scale().fractional_scale();
@@ -180,8 +180,11 @@ impl State {
         &mut self,
         window: &Window,
         geometry: Rectangle<i32, Logical>,
+        main: bool,
+        shadowed: bool,
     ) -> Option<(GlesTexture, Rectangle<i32, Logical>, Option<Glass>)> {
         let scale = self.output.current_scale().fractional_scale();
+        let kept = |element: &Element| shadowed || !matches!(element, Element::Shadow(_));
         let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();
         let placement = |desktop_offset| Placement {
@@ -197,9 +200,10 @@ impl State {
             window,
             placement(Point::default()),
             scale,
-            false,
+            main,
             &mut elements,
         );
+        elements.retain(kept);
         let drawn = elements
             .iter()
             .map(|element| element.geometry(scale.into()))
@@ -216,7 +220,8 @@ impl State {
             _ => None,
         });
         let at_origin = placement(texels.loc.upscale(-1));
-        effects.push_window(renderer, window, at_origin, scale, false, &mut elements);
+        effects.push_window(renderer, window, at_origin, scale, main, &mut elements);
+        elements.retain(kept);
         if glass.is_some() {
             elements.retain(|element| !matches!(element, Element::Glass(_)));
         }

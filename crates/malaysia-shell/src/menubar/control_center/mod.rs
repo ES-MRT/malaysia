@@ -46,6 +46,7 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
+use super::capture::Capturing;
 use super::focuses::FocusOn;
 use super::mpris::Playing;
 use super::status::{Glyph, closes_on_escape, use_fitted};
@@ -53,7 +54,7 @@ use super::status_menu::use_mirror;
 use crate::localize::tr;
 use catalog::Control;
 use grid::{COLUMNS, Cell};
-use tiles::WAVEFORM;
+use tiles::{RECORD, WAVEFORM};
 
 const SUN: &[u8] = include_bytes!("../symbols/sun.svg");
 const AIRPLAY_AUDIO: &[u8] = include_bytes!("../symbols/cc-airplay-audio.svg");
@@ -68,6 +69,7 @@ pub(super) struct Feeds {
     pub(super) supply: Live<Supply>,
     pub(super) profiles: Live<Profiles>,
     pub(super) recording: Live<Vec<String>>,
+    pub(super) capturing: Live<Capturing>,
 }
 
 pub(super) fn recording(feeds: Feeds) -> Option<String> {
@@ -75,6 +77,14 @@ pub(super) fn recording(feeds: Feeds) -> Option<String> {
         Feed::Ready(apps) if !apps.is_empty() => Some(apps.join(", ")),
         _ => None,
     }
+}
+
+pub(super) fn capturing(feeds: Feeds) -> bool {
+    matches!(&*feeds.capturing.feed.read(), Feed::Ready(Capturing(true)))
+}
+
+pub(super) fn recorded(feeds: Feeds) -> bool {
+    recording(feeds).is_some() || capturing(feeds)
 }
 
 fn span(cells: f32) -> f32 {
@@ -378,7 +388,8 @@ impl App for ControlCenter {
         let layout = use_layout();
         let expanded = expanded::use_expanded(self.feeds);
         let recording = recording(self.feeds);
-        let recorded = recording.is_some();
+        let capturing = capturing(self.feeds);
+        let recorded = recorded(self.feeds);
         let list = use_state(Vec::new);
         let glasses = use_provide_context(|| Glasses(list));
         let mut editing = use_state(|| false);
@@ -415,7 +426,7 @@ impl App for ControlCenter {
         });
         let column = rect()
             .width(Size::fill())
-            .maybe_child(recording.map(|apps| privacy_band(apps, glasses)))
+            .maybe_child(recorded.then(|| privacy_band(recording, capturing, glasses)))
             .child(edit::Grid {
                 edit,
                 feeds: self.feeds,
@@ -538,16 +549,21 @@ impl App for ControlCenter {
     }
 }
 
-fn privacy_band(apps: String, glasses: Glasses) -> Rect {
+fn privacy_band(apps: Option<String>, capturing: bool, glasses: Glasses) -> Rect {
     let menu = over_glass(resolved().menu);
     let side = CONTROL_CENTER_PILL_HEIGHT - CONTROL_CENTER_LABEL_GAP;
-    let microphone = rect()
-        .width(Size::px(side))
-        .height(Size::px(side))
-        .corner_radius(side / 2.0)
-        .background(color(ACCENT_SWATCHES[1].1))
-        .center()
-        .child(Glyph::Svg(WAVEFORM).image(menu.fg, CAPTION));
+    let mark = |glyph: &'static [u8]| {
+        rect()
+            .width(Size::px(side))
+            .height(Size::px(side))
+            .corner_radius(side / 2.0)
+            .background(color(ACCENT_SWATCHES[1].1))
+            .center()
+            .child(Glyph::Svg(glyph).image(menu.fg, CAPTION))
+    };
+    let screen = capturing.then(|| tr!("cc-screen-recording"));
+    let named = screen.into_iter().chain(apps.as_deref());
+    let named = named.collect::<Vec<_>>().join(", ");
     let pill = rect()
         .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
         .padding(Gaps::new(
@@ -562,9 +578,11 @@ fn privacy_band(apps: String, glasses: Glasses) -> Rect {
         .direction(Direction::Horizontal)
         .cross_align(Alignment::Center)
         .spacing(CONTROL_CENTER_LABEL_GAP)
-        .a11y_alt(apps.clone())
-        .child(microphone)
-        .child(text(apps, CAPTION, menu.fg));
+        .a11y_alt(named)
+        .maybe_child(screen.map(|_| mark(RECORD)))
+        .maybe_child(screen.map(|screen| text(screen, CAPTION, menu.fg)))
+        .maybe_child(apps.as_ref().map(|_| mark(WAVEFORM)))
+        .maybe_child(apps.map(|apps| text(apps, CAPTION, menu.fg)));
     rect()
         .width(Size::fill())
         .height(Size::px(CONTROL_CENTER_PRIVACY_BAND))

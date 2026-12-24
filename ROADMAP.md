@@ -640,13 +640,31 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.
 - Color picking: the loupe samples one display.
-- Screenshots: Shift+Super+4's window mode (Space) takes the window's area
-  of the screen, so a window over it shows too, without the shadow; it has no
-  camera pointer, no size readout and no constrained drag (Shift, Option); Shift+Super+5 is not rebuilt; no
-  floating thumbnail. A picture copied with
+- Screenshots: Shift+Super+4 keeps the compositor's own selection, with no
+  camera pointer, no size readout and no constrained drag (Shift, Option); the
+  toolbar's selection has them. A picture copied with
   Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
-- Screen capture: open to every unsandboxed client, with no indicator that the
-  screen is being captured. Only the whole display, no window source (it needs
+- Screenshot toolbar: it shows on the main display only, so a portion or a
+  window of another display cannot be picked. No Markup: a click on the thumbnail opens the file with
+  its app. The thumbnail has no slide, the file is saved at once instead of
+  when the thumbnail leaves, a thumbnail dragged into an app stays until its
+  five seconds end, and a recording's thumbnail is a film symbol. The tint
+  over a window has square corners, the pointer is not a camera or a
+  crosshair, and the countdown is a number on the button. Save to has no
+  Mail, Messages or Preview, and Options has no Show Mouse Clicks. A portal
+  screenshot that asks is never answered when the toolbar is not running.
+  Opened by `--open` while Control Center is open, the panel stays and keeps
+  the keys.
+- Screen recording: the recorder gets `wl_shm` buffers, so the compositor
+  draws each recorded picture again and reads it back, which costs frames
+  (see [Not verified](#shell-and-wallpaper)); recording from dmabuf waits for
+  dmabuf capture. Without VA-API the software encoder takes a display of at
+  most 3840×2160. The sound is the microphone only, as Opus, which AVFoundation
+  plays; AAC needs an encoder that is not free. The thumbnail and the menu
+  bar's stop item are in the recording. The stop item ends every capture,
+  another client's too, shows no elapsed time and does not name the client.
+- Screen capture: open to every unsandboxed client; the menu bar and Control
+  Center show that the screen is captured. Only the whole display, no window source (it needs
   `ext-foreign-toplevel-list`), no dmabuf buffers and no wlr-screencopy. A
   frame is drawn again from the scene after the display's frame, so each
   capturing session costs one more render. Nested, the pointer is the host's
@@ -697,8 +715,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   open pill.
 - Control Center: the controls without a Linux backend in Malaysia are drawn
   dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home, Quick
-  Note, Voice Memo, Music Recognition, Hearing, Voice Control, Screenshot and
-  Screen Recording (not tied to Shift+Super+3 yet), Alarm (no time picker),
+  Note, Voice Memo, Music Recognition, Hearing, Voice Control, Alarm (no time picker),
   Text Size, Accessibility Shortcuts, Calculator, Camera, Night Shift (no
   gamma in the compositor) and Lock Screen. The 1×1 glyph beside Dark Mode is
   taken as Automatically Hide and Show the Dock, not checked on the Mac. Extra
@@ -1129,7 +1146,7 @@ scale, on a rotated output, or in the NixOS machine check.
   for damage (a screencast) are untested.
 - Screenshots: the Desktop file, the clipboard (`wl-paste`) and the portal's
   `Screenshot` were checked nested by calling the backend on D-Bus, before the
-  portal started a selection; the keys themselves only by a unit test, and
+  portal opened the toolbar; the keys themselves only by a unit test, and
   the portal only without xdg-desktop-portal in front. Shift+Super+4's
   outline and its crop were checked from a selection started in code. Nested,
   with virtual keys and pointer: the dim before a drag, the dim around a
@@ -1239,6 +1256,30 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- Screenshot toolbar and recording: seen in the box only, nested at 1280x800
+  on llvmpipe, in light and dark, with foot. Seen: the three captures, a
+  capture saved in Documents, the window alone under another window with and
+  without its shadow, the selection's handles, move and new drag, the timer
+  and its cancel, the thumbnail and its drag into foot, both Control Center
+  controls, the stop item and the privacy pill, and recordings of the display
+  and of a portion, stopped from the menu bar and from Control Center.
+  AVFoundation plays their files with the length recorded (11.9 s of 11.9;
+  24.0 s with the test tone of a stand-in `parec`). Not checked: VA-API (the
+  box has no GPU), a real microphone, Shift, Option and Space on a selection
+  (unit tests only), what a capture to the Clipboard holds (the box has no
+  `wl-paste`), Other Location, a click on the thumbnail (no portal in the
+  box), the portal's `interactive` end to end, the lock screen during a
+  recording, and QuickTime Player's own reading of Opus in MP4. Nothing was
+  measured on a Mac: the toolbar's sizes, glass, symbols and place, the
+  selection's handles and dim, the thumbnail's size and time, and the menu
+  bar item are from memory of macOS.
+- Recording cost: measured only in the box, on llvmpipe, in a debug build
+  with a terminal printing without pause, two windows of 15 s each: 33.9 and
+  47.2 frames a second without recording, 15.1 and 28.4 while recording at
+  1280x800 (mean draw 19.1 and 12.2 ms against 52.1 and 24.0 ms). The
+  recorder itself took 5 to 17 % of one core and 60 MB. So here a recording
+  about halves the compositor's frames, because each recorded picture is
+  drawn a second time and read back; on a real GPU it is not measured.
 - The app switcher, the key above Tab, Super+H, Alt+Super+H and Super+Q: seen
   in the box only, nested at 1280x800 on llvmpipe, with foot, Mousepad,
   Galculator and Fushi. Not compared with a Mac: the panel's look and sizes, the 150 ms

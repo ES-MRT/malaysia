@@ -6,3 +6,8 @@ screenshot = Captura de pantalla { $date } a las { $time }{ $evening ->
         [no] {" "}am
        *[none] {""}
     }
+screen-recording = Grabación de pantalla { $date } a las { $time }{ $evening ->
+        [yes] {" "}pm
+        [no] {" "}am
+       *[none] {""}
+    }

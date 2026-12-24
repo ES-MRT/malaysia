@@ -26,6 +26,7 @@ mod notifications;
 mod pam;
 mod power;
 mod power_alert;
+mod screenshot;
 mod switcher;
 mod thumbnails;
 mod tools;
@@ -85,6 +86,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("login-items") => Ok(login_items::run()?),
         Some("media-keys") => Ok(media_keys::run()?),
         Some("notifications") => Ok(notifications::run()?),
+        Some("screenshot") => match std::env::args().nth(2).as_deref() {
+            Some("--open") => Ok(screenshot::open()?),
+            _ => Ok(screenshot::run()?),
+        },
         Some("switcher") => Ok(switcher::run()?),
         Some("widgets") => match std::env::args().nth(2).as_deref() {
             Some("--edit") => Ok(widgets::edit()?),
@@ -114,7 +119,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|media-keys|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|media-keys|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

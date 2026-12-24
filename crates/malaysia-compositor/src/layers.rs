@@ -30,6 +30,7 @@ use crate::workspaces::full_screen::{
 };
 
 const WIDGETS: &str = "widgets";
+const SCREENSHOT: &str = "screenshot";
 
 struct Shell(&'static str);
 
@@ -115,6 +116,7 @@ pub struct ShellShown {
     dock: f64,
     desktop: f32,
     bar_per_desktop: [(f64, f64); 2],
+    pictured: bool,
 }
 
 fn shown<'a>(
@@ -135,7 +137,9 @@ fn shown<'a>(
                 .rev()
                 .map(move |surface| (surface, if is_dock(surface) { 1.0 } else { alpha }))
         })
-        .filter(|(_, alpha)| *alpha > 0.0)
+        .filter(move |(surface, alpha)| {
+            *alpha > 0.0 && !(shell.pictured && surface.namespace() == SCREENSHOT)
+        })
 }
 
 pub fn is_dock(surface: &LayerSurface) -> bool {
@@ -356,9 +360,11 @@ impl State {
         };
         let revealed = is_desktop(self.current_desktop).max(self.bar_reveal.drawn);
         let desktop = self.edit_space.desktop_shown();
+        let pictured = !self.shots.is_empty();
         let Some(slide) = &self.slide else {
             return ShellShown {
                 desktop,
+                pictured,
                 bar: revealed,
                 dock: is_desktop(self.current_desktop),
                 bar_per_desktop: [(0.0, revealed), (0.0, 0.0)],
@@ -372,6 +378,7 @@ impl State {
             is_desktop(left as usize) * (1.0 - fraction) + is_desktop(right as usize) * fraction;
         ShellShown {
             desktop,
+            pictured,
             bar: desktop_share.max(self.bar_reveal.drawn),
             dock: desktop_share,
             bar_per_desktop: [

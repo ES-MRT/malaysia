@@ -3,7 +3,9 @@ use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ctappearance::xdg::{home, user_dirs};
 use futures_channel::oneshot;
+use malaysia_config::Screenshot;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::utils::CommitCounter;
@@ -15,6 +17,7 @@ use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::selection::data_device::set_data_device_selection;
 
 use crate::capture::transformed_size;
+use crate::capture_bus;
 use crate::localize::tr;
 use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
@@ -26,6 +29,7 @@ pub struct Shot {
     pub destination: Destination,
     pub area: Option<Rectangle<f64, Logical>>,
     pub output: Output,
+    pub pointer: bool,
 }
 
 pub struct Selection {
@@ -41,7 +45,7 @@ pub struct Picture {
 }
 
 pub enum Destination {
-    Desktop,
+    Folder,
     Clipboard,
     Portal(oneshot::Sender<Option<PathBuf>>),
     Tool(oneshot::Sender<serde_json::Value>),
@@ -58,23 +62,20 @@ impl Picture {
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header()?.write_image_data(&self.rgba)
     }
+}
 
-    fn save(&self, folder: &Path, name: &str) -> io::Result<PathBuf> {
-        let mut copy = 1;
-        loop {
-            let path = match copy {
-                1 => folder.join(format!("{name}.png")),
-                _ => folder.join(format!("{name} ({copy}).png")),
-            };
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(file) => {
-                    self.write_png(BufWriter::new(file))
-                        .map_err(io::Error::other)?;
-                    return Ok(path);
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => copy += 1,
-                Err(error) => return Err(error),
-            }
+fn create_named(folder: &Path, name: &str, extension: &str) -> io::Result<(File, PathBuf)> {
+    std::fs::create_dir_all(folder)?;
+    let mut copy = 1;
+    loop {
+        let path = match copy {
+            1 => folder.join(format!("{name}.{extension}")),
+            _ => folder.join(format!("{name} ({copy}).{extension}")),
+        };
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((file, path)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => copy += 1,
+            Err(error) => return Err(error),
         }
     }
 }
@@ -125,9 +126,9 @@ impl Selection {
 }
 
 pub fn destination(copy: bool) -> Destination {
-    match copy {
+    match copy || Screenshot::load().copies() {
         true => Destination::Clipboard,
-        false => Destination::Desktop,
+        false => Destination::Folder,
     }
 }
 
@@ -170,30 +171,28 @@ fn around(
     ]
 }
 
-fn desktop_in(user_dirs: &str, home: &str) -> Option<PathBuf> {
-    user_dirs
-        .lines()
-        .find_map(|line| line.strip_prefix("XDG_DESKTOP_DIR="))
-        .map(|value| PathBuf::from(value.trim_matches('"').replacen("$HOME", home, 1)))
+fn user_folder(name: &str, usual: &str) -> Option<PathBuf> {
+    let named = user_dirs().into_iter().find(|(key, _)| key == name);
+    named
+        .map(|(_, folder)| folder)
+        .or_else(|| Some(home()?.join(usual)))
 }
 
-fn desktop_folder() -> Option<PathBuf> {
-    let home = std::env::var("HOME").ok()?;
-    let config = std::env::var("XDG_CONFIG_HOME").unwrap_or_else(|_| format!("{home}/.config"));
-    let user_dirs = std::fs::read_to_string(Path::new(&config).join("user-dirs.dirs"));
-    Some(
-        user_dirs
-            .ok()
-            .and_then(|user_dirs| desktop_in(&user_dirs, &home))
-            .unwrap_or_else(|| Path::new(&home).join("Desktop")),
-    )
+fn save_folder() -> Option<PathBuf> {
+    match Screenshot::load().location.as_str() {
+        Screenshot::DOCUMENTS => user_folder("DOCUMENTS", "Documents"),
+        folder if folder.starts_with('/') => Some(PathBuf::from(folder)),
+        _ => user_folder("DESKTOP", "Desktop"),
+    }
 }
 
 fn local_now() -> libc::tm {
     malaysia_config::local_time(unsafe { libc::time(std::ptr::null_mut()) })
 }
 
-fn picture_name(now: &libc::tm, full_day: bool) -> String {
+fn file_name(recording: bool) -> String {
+    let now = local_now();
+    let full_day = malaysia_config::MenuBar::load().clock_24_hour;
     let date = format!(
         "{}-{:02}-{:02}",
         now.tm_year + 1900,
@@ -210,14 +209,36 @@ fn picture_name(now: &libc::tm, full_day: bool) -> String {
         (false, true) => "yes",
         (false, false) => "no",
     };
-    tr!("screenshot", date = date, time = time, evening = evening)
+    match recording {
+        true => tr!(
+            "screen-recording",
+            date = date,
+            time = time,
+            evening = evening
+        ),
+        false => tr!("screenshot", date = date, time = time, evening = evening),
+    }
+}
+
+fn create_dated(
+    folder: Option<PathBuf>,
+    recording: bool,
+    extension: &str,
+) -> io::Result<(File, PathBuf)> {
+    let folder = folder.ok_or_else(|| io::Error::other("no folder to save the capture in"))?;
+    create_named(&folder, &file_name(recording), extension)
+}
+
+pub fn new_recording() -> io::Result<PathBuf> {
+    create_dated(save_folder(), true, "mp4").map(|(_, path)| path)
 }
 
 fn save_named(picture: &Picture, folder: Option<PathBuf>) -> io::Result<PathBuf> {
-    let folder = folder.ok_or_else(|| io::Error::other("no folder to save the screenshot in"))?;
-    std::fs::create_dir_all(&folder)?;
-    let full_day = malaysia_config::MenuBar::load().clock_24_hour;
-    picture.save(&folder, &picture_name(&local_now(), full_day))
+    let (file, path) = create_dated(folder, false, "png")?;
+    picture
+        .write_png(BufWriter::new(file))
+        .map_err(io::Error::other)?;
+    Ok(path)
 }
 
 pub fn deliver(
@@ -225,14 +246,18 @@ pub fn deliver(
     picture: Picture,
     display: &DisplayHandle,
     seat: &Seat<State>,
+    bus: Option<zbus::blocking::Connection>,
 ) {
     match destination {
         Destination::Clipboard => {
             set_data_device_selection(display, seat, vec![PNG.to_owned()], Arc::new(picture))
         }
-        Destination::Desktop => {
-            std::thread::spawn(move || match save_named(&picture, desktop_folder()) {
-                Ok(path) => tracing::info!(path = %path.display(), "screenshot saved"),
+        Destination::Folder => {
+            std::thread::spawn(move || match save_named(&picture, save_folder()) {
+                Ok(path) => {
+                    tracing::info!(path = %path.display(), "screenshot saved");
+                    capture_bus::announce(bus.as_ref(), &path);
+                }
                 Err(error) => tracing::warn!(%error, "the screenshot could not be saved"),
             });
         }
@@ -265,15 +290,17 @@ impl State {
         destination: Destination,
         area: Option<Rectangle<f64, Logical>>,
     ) {
-        if matches!(destination, Destination::Desktop | Destination::Clipboard) {
+        let kept = matches!(destination, Destination::Folder | Destination::Clipboard);
+        if kept {
             let _ = self.shell_calls.send(&PLAY_SHUTTER);
         }
+        let pointer_shown = kept && Screenshot::load().show_pointer;
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let at = area.map_or(pointer, |area| {
             area.loc + area.size.downscale(2.0).to_point()
         });
         let held = self.output_at(at).unwrap_or(&self.output).clone();
-        if area.is_none() && matches!(destination, Destination::Desktop) {
+        if area.is_none() && matches!(destination, Destination::Folder) {
             let every: Vec<Output> = self
                 .outputs()
                 .filter(|output| self.mirror_source(output).is_none())
@@ -281,9 +308,10 @@ impl State {
                 .collect();
             for output in every {
                 self.shots.push(Shot {
-                    destination: Destination::Desktop,
+                    destination: Destination::Folder,
                     area: None,
                     output,
+                    pointer: pointer_shown,
                 });
             }
         } else {
@@ -293,6 +321,7 @@ impl State {
                 destination,
                 area,
                 output: held,
+                pointer: pointer_shown,
             });
         }
         self.needs_redraw = true;
@@ -332,7 +361,16 @@ impl State {
     pub fn press_selection(&mut self, at: Point<f64, Logical>) {
         match &mut self.selection {
             Some(selection) if !selection.windows => selection.start = Some(at),
-            Some(_) => self.end_selection(self.chosen_area(at)),
+            Some(_) => {
+                let pointed = self.desktops[self.current_desktop].element_under(at);
+                let window = pointed.map(|(window, _)| window.clone());
+                let selection = self.selection.take();
+                self.needs_redraw = true;
+                if let Some((selection, window)) = selection.zip(window) {
+                    let shadowed = !self.seat.get_keyboard().unwrap().modifier_state().alt;
+                    self.shoot_window(selection.destination, &window, shadowed);
+                }
+            }
             None => {}
         }
     }
@@ -398,18 +436,5 @@ mod tests {
         assert_eq!(bottom, Rectangle::new((0, 80).into(), (100, 0).into()));
         assert_eq!(left, Rectangle::new((0, 70).into(), (0, 10).into()));
         assert_eq!(right, Rectangle::new((20, 70).into(), (80, 10).into()));
-    }
-
-    #[test]
-    fn the_desktop_folder_comes_from_user_dirs_with_home_expanded_and_falls_back_to_nothing() {
-        let user_dirs = "# comment\nXDG_DOWNLOAD_DIR=\"$HOME/Descargas\"\nXDG_DESKTOP_DIR=\"$HOME/Escritorio\"\n";
-        assert_eq!(
-            desktop_in(user_dirs, "/home/ana"),
-            Some(PathBuf::from("/home/ana/Escritorio"))
-        );
-        assert_eq!(
-            desktop_in("XDG_MUSIC_DIR=\"$HOME/Music\"", "/home/ana"),
-            None
-        );
     }
 }

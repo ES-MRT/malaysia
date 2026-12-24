@@ -30,6 +30,8 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell haibara` | [Haibara](#haibara), Malaysia's Spotlight window. `malaysia-shell haibara --apps` opens its Apps view; the desktop entry `org.malaysia.Apps` runs it. |
 | `malaysia-shell switcher` | The [app switcher](#app-switcher). |
 | `malaysia-shell media-keys` | Acts on the [volume, brightness and track keys](#keys-and-gestures) and shows their indicator. |
+| `malaysia-shell screenshot` | The [Screenshot toolbar](#screenshot-toolbar) and the floating thumbnail. `malaysia-shell screenshot --open` opens the toolbar. |
+| `malaysia-record` | The screen recorder the Screenshot toolbar starts: it records a display, or a part of it, into an MP4 file until its capture is stopped. |
 | `malaysia-shell notifications` | The [notification server and Notification Center](#notifications). |
 | `malaysia-shell widgets` | The [desktop widgets](#widgets). `malaysia-shell widgets --edit` opens their gallery. |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
@@ -268,13 +270,14 @@ Settings at that pane.
 **Control Center** is macOS 27's panel: a grid of four 64-point columns laid
 out from `control-center.domain`, where each module is 1×1, 2×1, 2×2 or 4×1
 and packs first-fit in reading order. The apps recording from the microphone
-(`pactl` source outputs) show in a pill on top. With transparency on each
+(`pactl` source outputs) show in a pill on top, and so does Screen Recording
+while a client captures the screen. With transparency on each
 module floats as its own clear Liquid Glass, the same in Light and Dark, and
 its labels turn white or black by the brightness behind it, as the menu bar's
 do; under Reduce Transparency the panel is solid. Its 34 controls follow macOS 27's categories; those with a backend
 work (NetworkManager, BlueZ, MPRIS, `SetBrightness`, `pactl`,
 power-profiles-daemon, UPower, Do Not Disturb, the Dock's autohide, an
-in-shell Timer and Stopwatch, Haibara's Apps view) and the rest are dimmed.
+in-shell Timer and Stopwatch, Haibara's Apps view, the Screenshot toolbar) and the rest are dimmed.
 A click on a module's label expands it in place: Wi‑Fi's networks,
 Bluetooth's devices, Focus, Display (brightness, Dark Mode), Sound (volume
 and output device, `pactl set-default-sink`), Now Playing, Battery or Fast
@@ -444,6 +447,59 @@ The compositor reads the keys and calls `org.malaysia.Switcher` on the session
 bus; the panel holds no keyboard. It opens over full screen and closes Haibara
 or an open menu. It does nothing while locked, in Expansion, or while another
 panel or alert holds the keyboard.
+
+### Screenshot toolbar
+
+`malaysia-shell screenshot` is macOS's Screenshot toolbar: a glass bar near
+the bottom of the main display. `malaysia-shell screenshot --open`, Control
+Center's Screenshot and Screen Recording controls and a portal screenshot
+that asks open it, through `Open` on `org.malaysia.Screenshot`. From the left
+it holds close; Capture Entire Screen, Capture Selected Window and Capture
+Selected Portion; Record Entire Screen and Record Selected Portion; Options;
+and Capture or Record. It starts in the mode used last.
+
+- **Entire screen:** a click anywhere, the button or Return takes every
+  display, one file each.
+- **Window:** the window under the pointer is tinted with the accent color
+  and a click takes it alone, with its shadow on a transparent background,
+  whatever covers it; with Option held, without the shadow.
+- **Portion:** the rest of the display dims around a selection with eight
+  handles, and a drag shows its size. A drag outside it draws a new one, a
+  drag inside moves it and a handle resizes it. Shift on a corner keeps the
+  shape, Option resizes around the middle and Space moves the selection
+  while it is resized.
+- **Options:** Save to Desktop, Documents, Clipboard or a folder chosen in
+  the file dialog; a timer of 5 or 10 seconds, counted on the button, which a
+  click or Escape cancels; Show Floating Thumbnail; Remember Last Selection;
+  Show Mouse Pointer; and, for a recording, the microphone. They are the
+  `screenshot` domain of [Preferences](#preferences), and the screenshot
+  keys follow them too.
+- Escape closes the toolbar.
+
+When a screenshot or a recording is saved, by the toolbar or by the keys, its
+thumbnail floats at the bottom right corner for five seconds. A click opens
+the file and a drag takes it into an app.
+
+The compositor takes the pictures. The toolbar calls `org.malaysia.Capture1`
+on the session bus (`TakeScreen`, `TakeArea`, `TakeWindow`, `Windows`,
+`NewRecording`, `Cancel`, `Stop`, the `Capturing` property and the `Saved`
+signal), which answers only Malaysia's own programs and does nothing while
+the screen is locked. The toolbar and the thumbnail are left out of every
+picture.
+
+Record starts `malaysia-record`, a client of `ext-image-copy-capture` that
+writes H.264 in an MP4 file named as macOS names it, «Screen Recording
+2026-12-23 at 9.04.50 PM.mp4». It encodes on the GPU through VA-API with
+[ferricast](https://github.com/SergioRibera/ferricast) and, where no encoder
+opens, in software with OpenH264. It asks for at most 30 pictures a second
+and gets one only when the screen changed, so a still screen costs nothing.
+With the microphone on, `parec` gives the sound, written as an Opus track.
+SIGTERM, SIGINT and the end of its capture all finish the file.
+
+While any client captures the screen, the menu bar shows a stop item that
+ends every capture, and Control Center shows Screen Recording in its privacy
+pill and lights the Screen Recording control. Captures get no picture while
+the screen is locked.
 
 ### Notifications
 
@@ -928,7 +984,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 | Secrets | `oo7-daemon` with `pam_oo7`; `gnome-keyring` as fallback. |
 | Audio | The `pipewire` crate; `pipewire-pulse` as fallback. |
 | Portal | Own backend. Its picker is the permission to capture. |
-| Screenshots | The compositor serves `ext-image-copy-capture` and the Screenshot portal. |
+| Screenshots | The compositor takes the pictures and serves `ext-image-copy-capture` and the Screenshot portal; the toolbar is a shell component and the recorder, `malaysia-record`, a client of its own. |
 | Lock screen | The `lock` client on `ext-session-lock`, with PAM. If it dies, the screen stays locked. |
 | Clipboard | The compositor serves data control; history lives in Haibara, off by default. |
 | Privileged protocols | Hidden from clients that come through the security context, such as Flatpak. |
@@ -1309,6 +1365,11 @@ default. Every key is read live unless the table says otherwise.
 | | `display-sleep-battery-seconds` | `display-sleep-seconds` on battery | the same |
 | | `show-user`, `show-message`, `message`, `show-power-buttons` | what the lock screen shows | `true`, `false`, empty, `false` |
 | | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
+| `screenshot` | `location` | `desktop`, `documents`, `clipboard` (screenshots only) or the path of a folder | `desktop` |
+| | `timer` | `0`, `5` or `10` seconds before a capture or a recording | `0` |
+| | `floating-thumbnail`, `remember-selection` | `true`, `false` | `true` |
+| | `show-pointer`, `microphone` | `true`, `false` | `false` |
+| | `mode`, `selection` | what the toolbar did last and the portion selected, `[x, y, width, height]`; the toolbar keeps them | `screen`, none |
 | `privacy` | `location-services` | `true`, `false` | `false` |
 | | `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
 | | `agent-changes-without-asking` | `true`, `false`: tools that may destroy run without the alert | `false` |
@@ -1374,10 +1435,10 @@ with its printed feature; it never writes `/sys`.
 | Ctrl+Alt+F | Enter or leave full screen. |
 | Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
 | Super+M | Minimize into the Dock. |
-| Shift+Super+3 | Screenshot of every display, one file each, without the pointer, saved on the Desktop (`XDG_DESKTOP_DIR`) as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png». |
+| Shift+Super+3 | Screenshot of every display, one file each, without the pointer unless the [Screenshot toolbar](#screenshot-toolbar)'s Options show it, saved where they say, the Desktop (`XDG_DESKTOP_DIR`) at first, as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png». |
 | Ctrl+Shift+Super+3 | A screenshot of the display under the pointer, copied to the clipboard as `image/png`. |
-| Shift+Super+4, Ctrl+Shift+Super+4 | Every display dims; drag over an area to save it on the Desktop, or with Ctrl copy it, while all but the area stays dim. Space before the drag picks the window under the pointer instead, and a click takes it. Escape cancels. |
-| Shift+Super+5, Print | Open the screenshot and recording tool (`org.malaysia.Screenshot`). |
+| Shift+Super+4, Ctrl+Shift+Super+4 | Every display dims; drag over an area to save it on the Desktop, or with Ctrl copy it, while all but the area stays dim. Space before the drag picks the window under the pointer instead, and a click takes it alone with its shadow, or without the shadow with Alt held. Escape cancels. |
+| Shift+Super+5, Print | Open the [Screenshot toolbar](#screenshot-toolbar). |
 | Shift+Print, Ctrl+Shift+Print | As Shift+Super+3 and Ctrl+Shift+Super+3. |
 | Alt+Print, Ctrl+Alt+Print | Pick a window, as Space does after Shift+Super+4, to save or to copy it. |
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
@@ -1505,7 +1566,7 @@ and answers only unsandboxed callers, as `org.malaysia.Preferences1` does.
 | The compositor (`org.malaysia.Expansion.provider`) | `org.malaysia.Compositor.Tools` | `list_windows`, `focus_window`, `close_window` (asks the app, as the close button does), `minimize_window`, `zoom_window`, `fullscreen_window`, `tile_window`, `move_window` (to a display or a Space), `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` and `take_screenshot` (a PNG of a window or a display, described as the last resort). While the screen is locked it answers every call with an error. |
 | App Control (`org.malaysia.Accessibility.provider`) | `org.malaysia.Accessibility` | Through the AT-SPI accessibility bus: `ui_tree` (one window's elements, one line each with role, name, states, actions, place and id), `find_element`, `do_action` (presses a button by its id, without the pointer), `set_text`, `get_text` and `focus_element`. Through [agent input](#agent-input): `pointer_move`, `click`, `scroll`, `type_text` and `press_keys`. GTK, Qt and BarrierKit apps are read; places are in desktop pixels, from `list_windows`. |
 | Haibara (`org.malaysia.Haibara.provider`) | `org.malaysia.Haibara`, at `/org/malaysia/Haibara` | `search` (apps, files, Settings panes, actions and the calculator's answer, as structured results) and `run_action` (an action by its id from `search`). It answers neither while `agent-control` is off or Haibara is not allowed. |
-| Settings (`org.malaysia.Settings.provider`), served by `malaysia-prefsd`, which D-Bus starts | `org.malaysia.Settings.Tools` | `list_settings` (every key of each domain with its type, range or choices, default, current value, whether it is writable and a one-line description), `get_setting`, `set_setting` (checked against the key's type and range and the domain's own types, then saved, and every part of the desktop applies it at once; `null` restores the default) and `open_settings_pane`. `privacy.domain` is left out, so no agent can turn `agent-control` on for itself, and the keys the desktop keeps for itself (the displays' modes, the Dock's recent apps, the last wallpaper shuffle, the power profile to restore, the lock screen's idle timeout) are listed but not writable. |
+| Settings (`org.malaysia.Settings.provider`), served by `malaysia-prefsd`, which D-Bus starts | `org.malaysia.Settings.Tools` | `list_settings` (every key of each domain with its type, range or choices, default, current value, whether it is writable and a one-line description), `get_setting`, `set_setting` (checked against the key's type and range and the domain's own types, then saved, and every part of the desktop applies it at once; `null` restores the default) and `open_settings_pane`. `privacy.domain` is left out, so no agent can turn `agent-control` on for itself, and the keys the desktop keeps for itself (the displays' modes, the Dock's recent apps, the last wallpaper shuffle, the power profile to restore, the lock screen's idle timeout, the Screenshot toolbar's last mode and selection) are listed but not writable. |
 | The shell (`org.malaysia.Shell.provider`), `malaysia-shell tools`, which D-Bus starts as `malaysia-shell@tools.service` | `org.malaysia.Shell.Tools` | `list_apps` (each app's id, name, description, keywords, categories, the file types it opens and whether it is running), `launch_app` (with files to open), `quit_app` (asks every window to close), `get_modes` and `set_mode` (appearance, accent, Do Not Disturb, Low Power Mode, Night Shift, Reduce motion and Reduce transparency), `get_services` and `set_service` (Wi-Fi, Bluetooth, volume, mute and brightness, with the code Control Center uses), `list_notifications`, `dismiss_notification`, `post_notification` (from «AI App»), `open_control_center` and `open_notification_center`. Each set tool answers with the new state. |
 | System (`org.malaysia.System.provider`), served by the same `malaysia-shell tools` process | `org.malaysia.System.Tools` | `list_backlights` and `set_backlight` (each display's and the keyboard's, through logind), `list_audio_devices` and `set_audio_device` (each output's and input's volume and mute, and the default one, through `pactl`), `list_media_players` and `control_media_player` (MPRIS: play, pause, stop, next, previous and seek), `get_power` (battery, time left, AC and the power profile) and `set_power_profile`, `list_networks`, `connect_wifi` (a network joined before) and `set_vpn` (NetworkManager), `list_bluetooth_devices` and `set_bluetooth_device` (connects a paired device), `list_disks`, `mount_disk`, `unmount_disk` and `eject_disk` (UDisks2, removable disks only), `list_printers` (CUPS, read only), and `list_services`, `service_status` (with the last lines of its log), `start_service`, `stop_service`, `restart_service`, `enable_service` and `disable_service` (systemd, for the person's services or the computer's). The power and sleep services, logind, the display managers, D-Bus, polkit, `user@` and the desktop's own services are refused, and no tool locks, logs out, restarts, shuts down or sleeps. |
 
@@ -1669,7 +1730,8 @@ compositor writes the number of the Desktop shown to
   served by the compositor on the session bus it finds at start; the name
   cannot be taken over). `PickColor` shows a loupe over the pixels under the
   pointer; a click picks the middle one and Escape cancels. `Screenshot`
-  starts the drag selection, Escape cancelling, unless the request has
+  opens the [Screenshot toolbar](#screenshot-toolbar), whose next picture
+  answers the request and whose closing cancels it, unless the request has
   `permission_store_checked` and is not `interactive`, in which case it takes
   the display under the pointer. The picture is saved in `$XDG_RUNTIME_DIR/malaysia` and
   answered as a `file://` URI.

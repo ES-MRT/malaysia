@@ -56,7 +56,7 @@ use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell, shell_layer
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
-use crate::screenshot::{CROSSHAIR, Selection, Shot};
+use crate::screenshot::{CROSSHAIR, Destination, Selection, Shot};
 use crate::shake::Shake;
 use crate::spring::Spring;
 use crate::theme_fade::ThemeFade;
@@ -707,6 +707,8 @@ pub struct State {
     pub captures: Vec<Capture>,
     pub readbacks: Vec<Readback>,
     pub shots: Vec<Shot>,
+    pub capture_bus: Option<zbus::blocking::Connection>,
+    pub portal_shot: Option<Destination>,
     pub selection: Option<Selection>,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,

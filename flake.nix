@@ -680,13 +680,13 @@
                   machine.sleep(10)
                   for component in ("menubar", "greetings"):
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
-                  for component in ("dock", "haibara", "media-keys", "notifications", "switcher", "widgets"):
+                  for component in ("dock", "haibara", "media-keys", "notifications", "screenshot", "switcher", "widgets"):
                       machine.fail(f"pgrep -u alice -f 'malaysia-shell {component}'")
                   machine.succeed("su - alice -c 'mkdir -p ~/Downloads ~/.config/autostart && echo thumbnail >~/Downloads/note.txt'")
                   machine.succeed("su - alice -c 'printf \"[Desktop Entry]\\nType=Application\\nName=Item\\nExec=sleep infinity\\n\" >~/.config/autostart/item.desktop'")
                   machine.succeed("su - alice -c 'mkdir -p ~/.local/state/malaysia && touch ~/.local/state/malaysia/greetings-done'")
                   machine.succeed("pkill -u alice -f 'malaysia-shell greetings'")
-                  for component in ("dock", "haibara", "media-keys", "notifications", "switcher", "widgets"):
+                  for component in ("dock", "haibara", "media-keys", "notifications", "screenshot", "switcher", "widgets"):
                       machine.wait_until_succeeds(f"pgrep -u alice -f 'malaysia-shell {component}'", timeout=60)
                   machine.wait_until_succeeds("grep -q /app-malaysia-item- /proc/$(pgrep -u alice -x sleep)/cgroup", timeout=60)
                   machine.wait_until_succeeds("ls /home/alice/.cache/thumbnails/*/*.png", timeout=60)

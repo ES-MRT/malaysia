@@ -19,6 +19,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 use crate::capture::transformed_size;
 use crate::effects::Effects;
 use crate::screenshot::Destination;
+use crate::shell_call::OPEN_SCREENSHOT;
 use crate::state::{Element, State};
 
 const LOUPE_PIXELS: i32 = 15;
@@ -304,7 +305,10 @@ impl State {
                 }
             }
             Request::Screenshot(..) if self.lock.locked() => {}
-            Request::Screenshot(reply, true) => self.start_selection(Destination::Portal(reply)),
+            Request::Screenshot(reply, true) => {
+                self.portal_shot = Some(Destination::Portal(reply));
+                let _ = self.shell_calls.send(&OPEN_SCREENSHOT);
+            }
             Request::Screenshot(reply, false) => {
                 self.take_screenshot(Destination::Portal(reply), None)
             }

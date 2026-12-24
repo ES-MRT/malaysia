@@ -1,6 +1,7 @@
 mod agent;
 mod backend;
 mod capture;
+mod capture_bus;
 mod clamshell;
 mod config;
 mod cursor;
@@ -302,6 +303,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         captures: Vec::new(),
         readbacks: Vec::new(),
         shots: Vec::new(),
+        capture_bus: None,
+        portal_shot: None,
         selection: None,
         data_device_state: DataDeviceState::new::<State>(&display_handle),
         primary_selection_state: PrimarySelectionState::new::<State>(&display_handle),
@@ -437,6 +440,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
     state.agent.bus = agent::serve(agent_requests)
         .inspect_err(|error| tracing::warn!(%error, "agents cannot control input"))
+        .ok();
+    let (capture_requests, capture_calls) = channel::channel();
+    state
+        .loop_handle
+        .insert_source(capture_calls, |event, _, state| {
+            if let channel::Event::Msg(request) = event {
+                state.serve_capture(request);
+            }
+        })?;
+    state.capture_bus = capture_bus::serve(capture_requests)
+        .inspect_err(|error| tracing::warn!(%error, "the Screenshot toolbar cannot capture"))
         .ok();
     event_loop.run(None, &mut state, |state| {
         for desktop in &mut state.desktops {

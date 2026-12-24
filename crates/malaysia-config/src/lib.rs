@@ -15,6 +15,7 @@ mod notifications;
 mod other_desktops;
 mod privacy;
 mod screen_time;
+mod screenshot;
 mod settings;
 mod shortcuts;
 mod sound;
@@ -58,6 +59,7 @@ pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use screen_time::{
     Day, Notice, ScreenTime, delete_usage, record_usage, today, usage_path, week_of_usage,
 };
+pub use screenshot::Screenshot;
 pub use settings::{DOMAINS, Domain, value_at};
 pub use shortcuts::{Action, Chord, Held, SHORTCUTS, Shortcut, ShortcutGroup, pressed_keys};
 pub use sound::Sound;

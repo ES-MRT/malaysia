@@ -414,7 +414,7 @@ impl State {
         Ok(output_geometry(output).to_f64())
     }
 
-    fn output_named(&self, name: &str) -> Result<&Output, String> {
+    pub fn output_named(&self, name: &str) -> Result<&Output, String> {
         self.outputs()
             .find(|output| output.name() == name)
             .ok_or_else(|| format!("there is no display {name}; list_displays gives the names"))

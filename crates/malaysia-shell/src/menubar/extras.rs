@@ -19,6 +19,7 @@ use torin::prelude::{Area, Direction, Size};
 
 use super::agent::{self, AgentControl};
 use super::battery;
+use super::capture::{self, Capturing};
 use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
 use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
@@ -44,6 +45,7 @@ const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
 const ADD_PAGE: &[u8] = include_bytes!("symbols/bar-add-page.svg");
 const AGENT: &[u8] = include_bytes!("symbols/bar-agent.svg");
+const RECORDING: &[u8] = include_bytes!("symbols/bar-recording.svg");
 const TICK: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -82,6 +84,7 @@ impl Component for Extras {
         let trayed = use_live::<Vec<TrayItem>>();
         let focus = use_live::<FocusOn>();
         let agent_control = use_live::<AgentControl>();
+        let capturing = use_live::<Capturing>();
         let game_mode = use_live::<GameState>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
@@ -117,6 +120,7 @@ impl Component for Extras {
             trayed.start(tray::watch);
             focus.start(focuses::watch);
             agent_control.start(agent::watch);
+            capturing.start(capture::watch);
             game_mode.start(game_mode::watch);
         });
         let Extras {
@@ -382,6 +386,7 @@ impl Component for Extras {
             supply,
             profiles,
             recording,
+            capturing,
         };
         let page_item = |page: usize| {
             let id = page_id(page);
@@ -407,7 +412,7 @@ impl Component for Extras {
                     let area = control_center::anchored(item, bar_width);
                     let size = control_center::panel_size(
                         malaysia_config::ControlCenter::load().page(page),
-                        control_center::recording(feeds).is_some(),
+                        control_center::recorded(feeds),
                     );
                     let content = AppComponent::new(ControlCenter {
                         area,
@@ -441,6 +446,18 @@ impl Component for Extras {
                 tr!("agent-control"),
                 Callback::new(|_| {
                     agent::release();
+                    None
+                }),
+            ));
+        }
+        if control_center::capturing(feeds) {
+            items.push(item(
+                "screen-recording",
+                bar(RECORDING),
+                None,
+                tr!("stop-recording"),
+                Callback::new(|_| {
+                    capture::stop();
                     None
                 }),
             ));
