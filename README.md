@@ -651,6 +651,8 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   current time. Month writes Saturday and Sunday in gray. Notes writes each
   note's day and first words under its title, Reminders how many are left, and
   Podcasts, Top Albums and Top Movies show the first of the chart in large.
+  Stocks draws the last weeks' closes filled down to a dotted line, and the
+  large Weather lists the five days after today, their bars colored by warmth.
 
   They redraw when what they show changes, and look again every minute. Clock,
   City and World Clock move their second hand once a second, in full color only.

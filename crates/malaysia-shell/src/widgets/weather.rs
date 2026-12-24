@@ -10,11 +10,11 @@ const FORECAST: &str = "https://api.open-meteo.com/v1/forecast";
 const AIR: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const HOURLY: &str = "temperature_2m,apparent_temperature,precipitation_probability,weather_code,is_day,wind_speed_10m,uv_index";
 const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset";
-const FORECAST_DAYS: usize = 10;
+const FORECAST_DAYS: usize = 11;
 const QUARTERS_ASKED: usize = 24;
 pub(super) const QUARTERS: usize = 4;
 pub(super) const HOURS: usize = 12;
-pub(super) const DAYS: usize = 5;
+pub(super) const DAYS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Sky {
@@ -230,7 +230,7 @@ mod tests {
 
     fn report() -> Vec<u8> {
         let hours: Vec<i64> = (0..10 * 24).map(|hour| hour * HOUR).collect();
-        let days: Vec<i64> = (0..10).map(|day| day * DAY).collect();
+        let days: Vec<i64> = (0..FORECAST_DAYS as i64).map(|day| day * DAY).collect();
         let counted = |count: usize| (0..count).collect::<Vec<_>>();
         serde_json::json!({
             "utc_offset_seconds": 0,
@@ -246,9 +246,9 @@ mod tests {
             },
             "daily": {
                 "time": days,
-                "weather_code": vec![0; 10],
-                "temperature_2m_max": counted(10),
-                "temperature_2m_min": counted(10),
+                "weather_code": vec![0; FORECAST_DAYS],
+                "temperature_2m_max": counted(FORECAST_DAYS),
+                "temperature_2m_min": counted(FORECAST_DAYS),
                 "sunrise": days,
                 "sunset": days,
             },

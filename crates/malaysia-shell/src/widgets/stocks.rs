@@ -2,13 +2,15 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use bk::style::text;
-use ctdesign::{BODY, CAPTION, CAPTION_2, HEADLINE, Rgba, TITLE_2};
+use bk::symbol::{Image, Symbol};
+use ctdesign::{CAPTION, HAIRLINE, HEADLINE, Rgba, TITLE_3};
 use freya_core::prelude::*;
 use malaysia_config::{Source, WidgetKind, WidgetSize};
-use malaysia_design::{WIDGET_CHART, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING};
+use malaysia_design::{WIDGET_CHART, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_SMALL};
 use serde::Deserialize;
 use torin::prelude::{Alignment, Content, Direction, Size};
 
+use super::cards::separator;
 use super::net::{FRESH, fetched, use_refreshed};
 use super::{Tones, points, strip};
 use crate::localize::tr;
@@ -18,16 +20,16 @@ const FRANKFURTER: &str = "https://api.frankfurter.dev/v1";
 const DAYS_BACK: i64 = 45;
 const LINE: f32 = 1.5;
 
-pub(super) struct Symbol {
+pub(super) struct Quoted {
     pub(super) name: &'static str,
     code: &'static str,
 }
 
-const fn symbol(name: &'static str, code: &'static str) -> Symbol {
-    Symbol { name, code }
+const fn symbol(name: &'static str, code: &'static str) -> Quoted {
+    Quoted { name, code }
 }
 
-pub(super) const SYMBOLS: [Symbol; 16] = [
+pub(super) const SYMBOLS: [Quoted; 16] = [
     symbol("Dow Jones", "DJIA"),
     symbol("S&P 500", "SP500"),
     symbol("NASDAQ", "NASDAQCOM"),
@@ -47,7 +49,7 @@ pub(super) const SYMBOLS: [Symbol; 16] = [
 ];
 const USUAL: &str = "Dow Jones,S&P 500,NASDAQ,Nikkei 225,EUR/USD,USD/JPY,USD/MXN,GBP/USD";
 
-pub(super) fn watched(source: Source) -> Vec<&'static Symbol> {
+pub(super) fn watched(source: Source) -> Vec<&'static Quoted> {
     let names = match source.is_usual() {
         true => USUAL,
         false => source.name(),
@@ -70,7 +72,7 @@ pub(super) fn with_toggled(source: Source, name: &str) -> Source {
     names.join(",").into()
 }
 
-pub(super) fn symbol_named(source: Source) -> &'static Symbol {
+pub(super) fn symbol_named(source: Source) -> &'static Quoted {
     let named = SYMBOLS.iter().find(|symbol| symbol.name == source.name());
     named.unwrap_or(&SYMBOLS[0])
 }
@@ -78,6 +80,7 @@ pub(super) fn symbol_named(source: Source) -> &'static Symbol {
 #[derive(Clone, Debug, PartialEq)]
 struct Quote {
     name: &'static str,
+    code: &'static str,
     closes: Vec<f32>,
 }
 
@@ -121,7 +124,7 @@ fn day_before(days: i64) -> String {
     })
 }
 
-fn quote(symbol: &Symbol) -> Quote {
+fn quote(symbol: &Quoted) -> Quote {
     let since = day_before(DAYS_BACK);
     let file = format!("stocks/{}", symbol.name.replace('/', "-"));
     let closes = match symbol.name.split_once('/') {
@@ -143,6 +146,7 @@ fn quote(symbol: &Symbol) -> Quote {
     };
     Quote {
         name: symbol.name,
+        code: symbol.code,
         closes: closes.unwrap_or_default(),
     }
 }
@@ -197,12 +201,12 @@ fn chart(quote: &Quote, (width, height): (f32, f32), tones: Tones) -> Rect {
             format!("{}{x:.1} {y:.1}", if index == 0 { "M" } else { "L" })
         })
         .collect();
-    let path = match quote.closes.len() {
-        0 | 1 => String::new(),
-        _ => path,
-    };
+    if quote.closes.len() < 2 {
+        return rect().width(Size::px(width)).height(Size::px(height));
+    }
+    let floor = height - LINE;
     let line = format!(
-        r#"<path d="{path}" fill="none" stroke="black" stroke-width="{LINE}" stroke-linecap="round" stroke-linejoin="round"/>"#
+        r#"<linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop stop-opacity="0.5"/><stop offset="1" stop-opacity="0.1"/></linearGradient><path d="{path}V{floor}H{LINE}Z" fill="url(#a)"/><path d="{path}" fill="none" stroke="black" stroke-width="{LINE}" stroke-linecap="round" stroke-linejoin="round"/><path d="M{LINE} {floor}H{width}" stroke="black" stroke-opacity="0.5" stroke-dasharray="2 2"/>"#
     );
     strip(&line, (width, height), ink(quote, tones))
 }
@@ -215,55 +219,105 @@ fn numbers(quote: &Quote) -> (String, String) {
     )
 }
 
+fn full_name(quote: &Quote) -> String {
+    match quote.name.split_once('/') {
+        Some((base, quoted)) => {
+            let [base, quoted] = [base, quoted].map(|code| tr!("widget-currency", code = code));
+            format!("{base} / {quoted}")
+        }
+        None => tr!("widget-index", index = quote.code),
+    }
+}
+
+fn named(quote: &Quote, tones: Tones) -> Rect {
+    let falls = quote.change().is_some_and(|change| change < 0.0);
+    let arrow = match falls {
+        true => Symbol::TriangleDown,
+        false => Symbol::TriangleUp,
+    };
+    rect()
+        .width(Size::flex(1.0))
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .spacing(WIDGET_LIST_GAP / 2.0)
+        .child(
+            Image::system(arrow)
+                .size(TITLE_3.size as f32)
+                .color(ink(quote, tones)),
+        )
+        .child(
+            text(quote.name, HEADLINE, tones.label)
+                .width(Size::flex(1.0))
+                .text_overflow(TextOverflow::Ellipsis),
+        )
+}
+
+fn row(quote: &Quote, tones: Tones) -> Rect {
+    let (price, change) = numbers(quote);
+    let line = || {
+        rect()
+            .width(Size::fill())
+            .direction(Direction::Horizontal)
+            .content(Content::flex())
+            .cross_align(Alignment::Center)
+    };
+    line()
+        .spacing(WIDGET_LIST_GAP)
+        .child(
+            rect()
+                .width(Size::flex(1.0))
+                .child(line().child(named(quote, tones)))
+                .child(
+                    text(full_name(quote), CAPTION, tones.secondary)
+                        .width(Size::fill())
+                        .text_overflow(TextOverflow::Ellipsis),
+                ),
+        )
+        .child(chart(quote, (WIDGET_CHART[0], WIDGET_CHART[1]), tones))
+        .child(
+            rect()
+                .width(Size::px(WIDGET_CHART[0]))
+                .cross_align(Alignment::End)
+                .child(text(price, HEADLINE, tones.label))
+                .child(text(change, CAPTION, ink(quote, tones)).font_weight(600)),
+        )
+}
+
 fn single(quote: &Quote, size: WidgetSize, tones: Tones) -> Rect {
-    let room = points(size);
+    let width = points(size).width - 2.0 * WIDGET_PADDING;
+    if size != WidgetSize::Small {
+        let taken = row_height() + 2.0 * WIDGET_PADDING + 2.0 * WIDGET_LIST_GAP;
+        return rect()
+            .expanded()
+            .spacing(WIDGET_LIST_GAP)
+            .child(row(quote, tones))
+            .child(separator(tones))
+            .child(chart(quote, (width, WIDGET_SMALL - taken), tones));
+    }
     let (price, change) = numbers(quote);
     rect()
         .expanded()
         .main_align(Alignment::SpaceBetween)
         .child(
             rect()
-                .child(text(quote.name, HEADLINE, tones.label))
-                .child(text(tr!("widget-stocks-close"), CAPTION, tones.secondary)),
+                .width(Size::fill())
+                .direction(Direction::Horizontal)
+                .content(Content::flex())
+                .cross_align(Alignment::Center)
+                .child(named(quote, tones))
+                .child(text(price, HEADLINE, tones.label)),
         )
-        .child(chart(
-            quote,
-            (room.width - 2.0 * WIDGET_PADDING, WIDGET_CHART[1]),
-            tones,
-        ))
+        .child(chart(quote, (width, 2.0 * WIDGET_CHART[1]), tones))
         .child(
             rect()
-                .child(text(price, TITLE_2, tones.label))
-                .child(text(change, CAPTION, ink(quote, tones)).font_weight(600)),
+                .child(text(tr!("widget-stocks-close"), CAPTION, tones.secondary))
+                .child(text(change, TITLE_3, ink(quote, tones)).font_weight(700)),
         )
 }
 
-fn row(quote: &Quote, tones: Tones) -> Element {
-    let (price, change) = numbers(quote);
-    rect()
-        .width(Size::fill())
-        .direction(Direction::Horizontal)
-        .content(Content::flex())
-        .cross_align(Alignment::Center)
-        .spacing(WIDGET_LIST_GAP)
-        .child(
-            text(quote.name, HEADLINE, tones.label)
-                .width(Size::flex(1.0))
-                .text_overflow(TextOverflow::Ellipsis),
-        )
-        .child(chart(
-            quote,
-            (WIDGET_CHART[0], BODY.line_height as f32),
-            tones,
-        ))
-        .child(
-            rect()
-                .width(Size::px(WIDGET_CHART[0]))
-                .cross_align(Alignment::End)
-                .child(text(price, BODY, tones.label))
-                .child(text(change, CAPTION_2, ink(quote, tones)).font_weight(600)),
-        )
-        .into_element()
+fn row_height() -> f32 {
+    (HEADLINE.line_height + CAPTION.line_height) as f32
 }
 
 #[derive(PartialEq)]
@@ -287,24 +341,31 @@ impl Component for Stocks {
         });
         let quotes = quotes.read();
         if kind == WidgetKind::Symbol {
+            let Quoted { name, code } = *symbol_named(source);
             let waiting = Quote {
-                name: symbol_named(source).name,
+                name,
+                code,
                 closes: Vec::new(),
             };
             return single(quotes.first().unwrap_or(&waiting), self.size, tones);
         }
+        let (shown, columns) = match self.size {
+            WidgetSize::Medium => (3, 1),
+            WidgetSize::ExtraLarge => (6, 2),
+            _ => (6, 1),
+        };
+        let room = points(self.size).height - 2.0 * WIDGET_PADDING;
+        let lines = (shown - 1) as f32;
+        let gap = (room - shown as f32 * row_height() - lines * HAIRLINE) / (2.0 * lines);
         let column = |quotes: &[Quote]| {
             rect()
                 .width(Size::flex(1.0))
-                .height(Size::fill())
-                .main_align(Alignment::SpaceBetween)
-                .children(quotes.iter().map(|quote| row(quote, tones)))
+                .spacing(gap)
+                .children(quotes.iter().enumerate().flat_map(|(index, quote)| {
+                    let line = (index > 0).then(|| separator(tones).into_element());
+                    line.into_iter().chain([row(quote, tones).into_element()])
+                }))
                 .into_element()
-        };
-        let (shown, columns) = match self.size {
-            WidgetSize::Medium => (3, 1),
-            WidgetSize::ExtraLarge => (quotes.len().div_ceil(2).max(4), 2),
-            _ => (8, 1),
         };
         rect()
             .expanded()
@@ -324,6 +385,7 @@ mod tests {
         let table = "observation_date,SP500\n2026-12-21,7349.16\n2026-12-22,\n2026-12-23,7318.07\n";
         let quote = Quote {
             name: "S&P 500",
+            code: "SP500",
             closes: closes_in_table(table),
         };
         assert_eq!(quote.closes, [7349.16, 7318.07]);

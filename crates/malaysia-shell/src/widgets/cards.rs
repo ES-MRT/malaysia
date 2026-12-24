@@ -30,7 +30,7 @@ fn across() -> Rect {
         .cross_align(Alignment::Center)
 }
 
-fn separator(tones: Tones) -> Rect {
+pub(super) fn separator(tones: Tones) -> Rect {
     rect()
         .width(Size::fill())
         .height(Size::px(HAIRLINE))

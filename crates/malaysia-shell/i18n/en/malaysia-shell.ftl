@@ -525,6 +525,26 @@ widget-duration = { $hours ->
 widget-news-empty = The headlines are not available.
 widget-chart-empty = The chart is not available.
 widget-chart-top = Top
+widget-currency = { $code ->
+        [EUR] Euro
+        [GBP] Pound
+        [JPY] Yen
+        [MXN] Mexican peso
+        [BRL] Real
+        [CAD] Canadian dollar
+        [CHF] Swiss franc
+        [CNY] Yuan
+        [AUD] Australian dollar
+       *[USD] US dollar
+    }
+widget-index = { $index ->
+        [DJIA] Dow Jones Industrial Average
+        [SP500] Standard & Poor’s 500
+        [NASDAQCOM] NASDAQ Composite
+        [NIKKEI225] Nikkei Stock Average
+        [VIXCLS] Volatility Index
+       *[DCOILWTICO] West Texas crude oil
+    }
 widget-stocks-close = Daily close
 widget-tip = { $tip ->
         [0] Press Super+Tab to switch apps, Super+H to hide the front one and Super+Q to quit it.
@@ -570,7 +590,6 @@ weather-rain-in = Rain in { $minutes } minutes.
 number-group = {","}
 number-decimal = {"."}
 weather-unavailable = The weather is not available.
-weather-now = Now
 weather-high-low = H:{ $high } L:{ $low }
 weather-rain-chance = Rain
 weather-wind = Wind

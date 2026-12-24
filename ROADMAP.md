@@ -889,7 +889,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   background, for want of a capture. Of the skies only the cloudy day is
   macOS's. Tips is written in dark, where macOS writes in white, which reads badly on
   yellow. Top Albums and Top Movies take the layout of Podcasts, not seen on a
-  Mac. Podcasts has a microphone and Reading List a globe where macOS has its
+  Mac. Stocks has a headline under
+  its chart on a Mac, and Malaysia the day's change or a larger chart. Of the
+  small Weather widgets only the top of two was seen. Podcasts has a microphone and Reading List a globe where macOS has its
   own marks. Calendar's widgets are
   measured in macOS's own gallery; an event with hours, List and the lower half
   of Date were not seen there. What the cards hold still differs in most:

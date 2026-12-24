@@ -4,14 +4,14 @@ use std::time::SystemTime;
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, TemplateRenderingMode};
 use bk::theme::color;
-use ctdesign::{BODY, CAPTION, CAPTION_2, HAIRLINE, HEADLINE, LARGE_TITLE, Rgba};
+use ctdesign::{BODY, CALLOUT, CAPTION, HAIRLINE, HEADLINE, LARGE_TITLE, Rgba, TITLE_3};
 use freya_core::prelude::*;
 use malaysia_config::{City, MenuBar, WidgetKind, WidgetSize};
 use malaysia_design::{
-    WIDGET_DAY_BAR, WIDGET_DIGITS, WIDGET_PADDING, WIDGET_RADIUS, WIDGET_RAIN,
-    WIDGET_SKY_CLEAR_DAY, WIDGET_SKY_CLEAR_NIGHT, WIDGET_SKY_CLOUDY_DAY, WIDGET_SKY_CLOUDY_NIGHT,
-    WIDGET_SKY_INK, WIDGET_SKY_LINE_OPACITY, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
-    WIDGET_SUN, WIDGET_SUN_PATH, WIDGET_WEATHER_ICON,
+    WIDGET_DAY_BAR, WIDGET_DAY_DIGITS, WIDGET_DAY_TRACK, WIDGET_DAY_WARMTH, WIDGET_DIGITS,
+    WIDGET_PADDING, WIDGET_RADIUS, WIDGET_RAIN, WIDGET_SKY_CLEAR_DAY, WIDGET_SKY_CLEAR_NIGHT,
+    WIDGET_SKY_CLOUDY_DAY, WIDGET_SKY_CLOUDY_NIGHT, WIDGET_SKY_INK, WIDGET_SKY_LINE_OPACITY,
+    WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL, WIDGET_SUN, WIDGET_SUN_PATH, WIDGET_WEATHER_ICON,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
@@ -112,6 +112,8 @@ struct Inks {
     secondary: Rgba,
     line: Rgba,
     sun: Rgba,
+    mild: Rgba,
+    warm: Rgba,
     rain: Rgba,
 }
 
@@ -127,6 +129,8 @@ impl Inks {
             secondary: fainter(WIDGET_SKY_SECONDARY_OPACITY),
             line: fainter(WIDGET_SKY_LINE_OPACITY),
             sun: WIDGET_SUN.blend(tones.label, faded),
+            mild: WIDGET_DAY_WARMTH[0].blend(tones.label, faded),
+            warm: WIDGET_DAY_WARMTH[1].blend(tones.label, faded),
             rain: WIDGET_RAIN.blend(tones.label, faded),
         }
     }
@@ -184,52 +188,52 @@ fn highest_and_lowest(day: &Day) -> String {
 }
 
 fn temperature(now: &Hour, inks: Inks) -> Label {
-    text(
-        degrees(now.celsius),
-        LARGE_TITLE.scaled(WIDGET_DIGITS),
-        inks.label,
-    )
-    .font_weight(300)
+    let digits = LARGE_TITLE.scaled(WIDGET_DIGITS);
+    text(degrees(now.celsius), digits, inks.label)
+        .font_weight(300)
+        .line_height(1.0)
 }
 
 fn place(city: City, inks: Inks) -> Label {
-    text(city_name(city), HEADLINE, inks.label).text_overflow(TextOverflow::Ellipsis)
+    text(city_name(city), TITLE_3, inks.label)
+        .font_weight(600)
+        .text_overflow(TextOverflow::Ellipsis)
 }
 
 fn hours_row(hours: &[Hour], full_day: bool, inks: Inks) -> Rect {
-    row().children(hours.iter().enumerate().map(|(index, hour)| {
-        let name = match index {
-            0 => tr!("weather-now").to_owned(),
-            _ => hour_name(hour.at, full_day),
-        };
+    row().children(hours.iter().map(|hour| {
+        let name = hour_name(hour.at, full_day);
         rect()
             .width(Size::flex(1.0))
             .cross_align(Alignment::Center)
             .spacing(WIDGET_DAY_BAR)
-            .child(text(name, CAPTION_2, inks.secondary).font_weight(600))
+            .child(text(name, CALLOUT, inks.secondary).font_weight(600))
             .child(icon(hour.sky, hour.is_day, inks))
-            .child(text(degrees(hour.celsius), CAPTION, inks.label).font_weight(600))
+            .child(text(degrees(hour.celsius), BODY, inks.label).font_weight(600))
             .into_element()
     }))
 }
 
 fn temperatures_bar(day: &Day, (coldest, hottest): (f32, f32), inks: Inks) -> Rect {
     let span = (hottest - coldest).max(1.0);
-    let part = |share: f32, ink: Rgba| {
+    let part = |share: f32| {
         rect()
             .width(Size::flex(share.max(f32::EPSILON)))
             .height(Size::px(WIDGET_DAY_BAR))
             .corner_radius(WIDGET_DAY_BAR)
-            .background(color(ink))
     };
+    let warmth = LinearGradient::new()
+        .angle(270.0)
+        .stop((color(inks.mild), 0.0))
+        .stop((color(inks.warm), 100.0));
     row()
         .width(Size::flex(1.0))
         .height(Size::px(WIDGET_DAY_BAR))
         .corner_radius(WIDGET_DAY_BAR)
-        .background(color(inks.line))
-        .child(part((day.low - coldest) / span, Rgba::TRANSPARENT))
-        .child(part((day.high - day.low) / span, inks.sun))
-        .child(part((hottest - day.high) / span, Rgba::TRANSPARENT))
+        .background(color(WIDGET_DAY_TRACK))
+        .child(part((day.low - coldest) / span))
+        .child(part((day.high - day.low) / span).background(warmth))
+        .child(part((hottest - day.high) / span))
 }
 
 fn day_row(day: &Day, name: String, range: Option<(f32, f32)>, inks: Inks) -> Element {
@@ -264,8 +268,8 @@ fn day_row(day: &Day, name: String, range: Option<(f32, f32)>, inks: Inks) -> El
 fn forecast(city: City, size: WidgetSize, weather: &Weather, inks: Inks) -> Rect {
     let (now, today) = (&weather.hours[0], &weather.days[0]);
     let full_day = MenuBar::load().clock_24_hour;
-    let sky = || text(sky_name(now), CAPTION, inks.label).font_weight(600);
-    let range = || text(highest_and_lowest(today), CAPTION, inks.label).font_weight(600);
+    let sky = || text(sky_name(now), HEADLINE, inks.label).font_weight(600);
+    let range = || text(highest_and_lowest(today), HEADLINE, inks.label).font_weight(600);
     let all = rect().expanded().main_align(Alignment::SpaceBetween);
     if size == WidgetSize::Small {
         return all
@@ -300,49 +304,59 @@ fn forecast(city: City, size: WidgetSize, weather: &Weather, inks: Inks) -> Rect
         WidgetSize::ExtraLarge => &weather.hours[..],
         _ => &weather.hours[..FEW_HOURS],
     };
-    let all = all.child(header).child(hours_row(hours, full_day, inks));
+    let hours = hours_row(hours, full_day, inks);
     if size == WidgetSize::Medium {
-        return all;
+        return all.child(header).child(hours);
     }
+    let line = || {
+        rect()
+            .width(Size::fill())
+            .height(Size::px(HAIRLINE))
+            .background(color(inks.line))
+    };
+    let all = all.child(header).child(line());
     let days = &weather.days;
     let coldest = days.iter().map(|day| day.low).fold(f32::MAX, f32::min);
     let hottest = days.iter().map(|day| day.high).fold(f32::MIN, f32::max);
-    let line = rect()
-        .width(Size::fill())
-        .height(Size::px(HAIRLINE))
-        .background(color(inks.line));
-    all.child(line)
-        .children(days.iter().enumerate().map(|(index, day)| {
-            let name = match index {
-                0 => tr!("today").to_owned(),
-                _ => weekday(day.at),
-            };
-            day_row(day, name, Some((coldest, hottest)), inks)
-        }))
+    all.child(hours).child(line()).children(
+        days[1..]
+            .iter()
+            .map(|day| day_row(day, weekday(day.at), Some((coldest, hottest)), inks)),
+    )
 }
 
-fn summary(weather: &Weather, inks: Inks) -> Rect {
+fn summary(city: City, weather: &Weather, inks: Inks) -> Rect {
     let (now, today) = (&weather.hours[0], &weather.days[0]);
-    let extreme = |content: String| text(content, CAPTION, inks.label).font_weight(600);
+    let extreme = |arrow: char, celsius: f32| {
+        text(format!("{arrow}{}", degrees(celsius)), HEADLINE, inks.label).font_weight(600)
+    };
+    let digits = LARGE_TITLE.scaled(WIDGET_DAY_DIGITS);
     row()
+        .cross_align(Alignment::Start)
         .child(
-            text(degrees(now.celsius), LARGE_TITLE, inks.label)
-                .font_weight(300)
-                .width(Size::flex(1.0)),
+            rect()
+                .width(Size::flex(1.0))
+                .child(place(city, inks).width(Size::fill()))
+                .child(
+                    text(degrees(now.celsius), digits, inks.label)
+                        .font_weight(300)
+                        .line_height(1.0),
+                ),
         )
         .child(
             rect()
                 .cross_align(Alignment::End)
                 .child(icon(now.sky, now.is_day, inks))
-                .child(extreme(highest_and_lowest(today))),
+                .child(extreme('↑', today.high))
+                .child(extreme('↓', today.low)),
         )
 }
 
-fn daily(weather: &Weather, inks: Inks) -> Rect {
+fn daily(city: City, weather: &Weather, inks: Inks) -> Rect {
     rect()
         .expanded()
         .main_align(Alignment::SpaceBetween)
-        .child(summary(weather, inks))
+        .child(summary(city, weather, inks))
         .children(
             weather.days[1..]
                 .iter()
@@ -351,7 +365,7 @@ fn daily(weather: &Weather, inks: Inks) -> Rect {
         )
 }
 
-fn details(weather: &Weather, inks: Inks) -> Rect {
+fn details(city: City, weather: &Weather, inks: Inks) -> Rect {
     let now = &weather.hours[0];
     let unknown = || "–".to_owned();
     let rows = [
@@ -371,7 +385,7 @@ fn details(weather: &Weather, inks: Inks) -> Rect {
     rect()
         .expanded()
         .main_align(Alignment::SpaceBetween)
-        .child(summary(weather, inks))
+        .child(summary(city, weather, inks))
         .children(rows.map(|(name, value)| {
             row()
                 .child(
@@ -624,8 +638,8 @@ impl Component for Forecast {
             .background(shaded(blended(sky, self.tones.background, self.faded)))
             .child(match &*weather {
                 Some(weather) => match self.kind {
-                    WidgetKind::DailyForecast => daily(weather, inks),
-                    WidgetKind::WeatherDetails => details(weather, inks),
+                    WidgetKind::DailyForecast => daily(self.city, weather, inks),
+                    WidgetKind::WeatherDetails => details(self.city, weather, inks),
                     WidgetKind::SunriseAndSunset => sunrise_and_sunset(weather, inks),
                     WidgetKind::UvIndex => uv_index(self.city, weather, inks),
                     WidgetKind::NextHourRain => next_hour_rain(self.city, weather, inks),

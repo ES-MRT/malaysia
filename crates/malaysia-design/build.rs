@@ -477,6 +477,8 @@ WIDGET_SUN Rgba shell.widget.sun
 WIDGET_RAIN Rgba shell.widget.rain
 WIDGET_WEATHER_ICON f32 shell.widget.weather-icon
 WIDGET_DAY_BAR f32 shell.widget.day-bar
+WIDGET_DAY_WARMTH [Rgba;2] shell.widget.day-warmth
+WIDGET_DAY_TRACK Rgba shell.widget.day-track
 WIDGET_SUN_PATH f32 shell.widget.sun-path
 WIDGET_PICTURE f32 shell.widget.picture
 WIDGET_AVATAR f32 shell.widget.avatar
