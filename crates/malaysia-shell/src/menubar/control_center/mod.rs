@@ -50,8 +50,8 @@ use malaysia_design::{
     CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
     CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
     CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP,
-    DOCK_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER,
-    MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
+    DOCK_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
+    MENUBAR_STATUS_MENU_SLIDER, MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
     MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
@@ -796,13 +796,19 @@ fn slider_module(
 ) -> Element {
     let menu = over_glass(resolved().menu);
     let fill = menu.fg;
-    let (tile, radius, inset) = match try_consume_context::<OnGlass>() {
+    let (tile, radius, inset, slider_inset) = match try_consume_context::<OnGlass>() {
         Some(_) => (
             module_fill(),
             CONTROL_CENTER_SLIDER_RADIUS,
             2.0 * CONTROL_CENTER_PADDING,
+            0.0,
         ),
-        None => (Rgba::TRANSPARENT, 0.0, MENU_POPOVER.separator_inset),
+        None => (
+            Rgba::TRANSPARENT,
+            0.0,
+            MENUBAR_STATUS_MENU_INSET,
+            MENU_POPOVER.separator_inset - MENUBAR_STATUS_MENU_INSET,
+        ),
     };
     let slider = LevelSlider::new(title, value).style(move |style| LevelSliderStyle {
         height: SLIDER.mini.track,
@@ -827,6 +833,7 @@ fn slider_module(
             rect()
                 .width(Size::fill())
                 .height(Size::flex(1.0))
+                .padding(Gaps::new_symmetric(0.0, slider_inset))
                 .direction(Direction::Horizontal)
                 .content(Content::flex())
                 .cross_align(Alignment::Center)
@@ -891,9 +898,9 @@ impl Component for BarVolume {
             .width(Size::fill())
             .padding(Gaps::new(
                 0.0,
-                MENU_POPOVER.separator_inset,
+                MENUBAR_STATUS_MENU_INSET,
                 MENUBAR_STATUS_MENU_SLIDER_GAP,
-                MENU_POPOVER.separator_inset,
+                MENUBAR_STATUS_MENU_INSET,
             ))
             .child(
                 rect()
@@ -905,6 +912,10 @@ impl Component for BarVolume {
                 rect()
                     .width(Size::fill())
                     .height(Size::px(MENUBAR_STATUS_MENU_SLIDER_ROW))
+                    .padding(Gaps::new_symmetric(
+                        0.0,
+                        MENU_POPOVER.separator_inset - MENUBAR_STATUS_MENU_INSET,
+                    ))
                     .direction(Direction::Horizontal)
                     .main_align(Alignment::SpaceBetween)
                     .cross_align(Alignment::Center)

@@ -204,6 +204,7 @@ MENUBAR_BATTERY_LEVEL_MIN f32 shell.menubar.battery.level-min
 MENUBAR_CLOCK_TRACKING f32 shell.menubar.clock.tracking
 MENUBAR_CLOCK_LIFT f32 shell.menubar.clock.lift
 MENUBAR_STATUS_MENU_WIDTH f32 shell.menubar.status-menu.width
+MENUBAR_STATUS_MENU_INSET f32 shell.menubar.status-menu.inset
 MENUBAR_STATUS_MENU_ROW f32 shell.menubar.status-menu.row
 MENUBAR_STATUS_MENU_ICON f32 shell.menubar.status-menu.icon
 MENUBAR_STATUS_MENU_ICON_FILL_LIGHT Rgba shell.menubar.status-menu.icon-fill-light

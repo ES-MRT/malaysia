@@ -17,7 +17,7 @@ use malaysia_config::{Change, EQUALIZER_BANDS, Enhancements, EqualizerPreset, So
 use malaysia_design::{
     MENUBAR_SOUND_ENHANCEMENTS_FADER, MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL,
     MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE, MENUBAR_SOUND_ENHANCEMENTS_WIDTH,
-    MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ROW, shell_palette,
+    MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
@@ -131,7 +131,7 @@ fn row(height: f32) -> Rect {
         .direction(Direction::Horizontal)
         .content(Content::flex())
         .cross_align(Alignment::Center)
-        .padding(Gaps::new_symmetric(0.0, MENU_POPOVER.separator_inset))
+        .padding(Gaps::new_symmetric(0.0, MENUBAR_STATUS_MENU_INSET))
 }
 
 #[derive(PartialEq)]
@@ -158,7 +158,7 @@ impl Component for Gain {
                 .slider(knob_label(knob), step)
                 .style(|style| SliderStyle {
                     width: MENUBAR_SOUND_ENHANCEMENTS_WIDTH
-                        - 2.0 * (MENU_POPOVER.separator_inset + MENU_POPOVER.padding)
+                        - 2.0 * (MENUBAR_STATUS_MENU_INSET + MENU_POPOVER.padding)
                         - MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL
                         - MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE,
                     ..style

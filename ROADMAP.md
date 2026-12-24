@@ -744,9 +744,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Note, Voice Memo, Music Recognition, Hearing, Voice Control, Alarm (no time picker),
   Text Size, Accessibility Shortcuts, Calculator, Camera and Lock Screen. In
   the bar's Display panel the two toggles were captured off only: lit, they
-  take Control Center's colors, and their hover is not drawn. A card's rules,
-  like every status menu's, run from 16 to 291 where the Mac's run from 14 to
-  293: the rows take the kit's menu inset of 11 points where the Mac shows 9.
+  take Control Center's colors, and their hover is not drawn. A status menu
+  is 310 points wide where the Mac's panel measures 308, so its rules are 282
+  points long where the Mac's are 280.
   Sound's card keeps the grid's slider over its rows, so its Output heading
   sits 5 points lower than the Mac's, which draws the menu bar panel's slider
   and a rule there, and it ends 2 points taller. In Now Playing's idle card
