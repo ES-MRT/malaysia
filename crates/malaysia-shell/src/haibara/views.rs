@@ -49,7 +49,8 @@ pub fn recent_files(opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
 fn used_after(xbel: &str, opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
     let attribute = |tag: &str, key: &str| {
         let start = tag.find(&format!("{key}=\""))? + key.len() + 2;
-        tag[start..].split('"').next().map(str::to_owned)
+        let value = quick_xml::escape::unescape(tag[start..].split('"').next()?).ok()?;
+        Some(value.into_owned())
     };
     let mut marks: Vec<(String, PathBuf)> = xbel
         .split("<bookmark ")
@@ -450,10 +451,12 @@ mod tests {
   <bookmark href="file:///home/ana/Informe%20anual.pdf" added="2026-12-01T10:00:00Z" modified="2026-12-01T10:00:00.5Z" visited="2026-12-01T10:00:00Z"></bookmark>
   <bookmark href="file:///home/ana/notas.txt" added="2026-12-03T09:00:00Z" modified="2026-12-03T09:00:00Z" visited="2026-12-03T09:00:00Z"/>
   <bookmark href="https://example.org/" added="2026-12-04T10:00:00Z" modified="2026-12-04T10:00:00Z" visited="2026-12-04T10:00:00Z"/>
+  <bookmark href="file:///home/ana/Q&amp;A%20d&apos;Ana.pdf" added="2026-11-30T10:00:00Z" modified="2026-11-30T10:00:00Z" visited="2026-11-30T10:00:00Z"/>
 </xbel>"#;
         let notes = PathBuf::from("/home/ana/notas.txt");
         let report = PathBuf::from("/home/ana/Informe anual.pdf");
-        assert_eq!(used_after(xbel, None, ""), [notes.clone(), report]);
+        let answers = PathBuf::from("/home/ana/Q&A d'Ana.pdf");
+        assert_eq!(used_after(xbel, None, ""), [notes.clone(), report, answers]);
         assert_eq!(used_after(xbel, None, "2026-12-02T00:00:00Z"), [notes]);
     }
 }

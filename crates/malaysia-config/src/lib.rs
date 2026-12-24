@@ -151,15 +151,8 @@ fn write_changes(
 }
 
 fn toml_key(key: &str) -> String {
-    let bare = !key.is_empty()
-        && key
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character));
-    if bare {
-        key.to_owned()
-    } else {
-        toml::Value::from(key).to_string()
-    }
+    let entry = toml::Table::from_iter([(key.to_owned(), toml::Value::Integer(0))]).to_string();
+    entry.strip_suffix(" = 0\n").unwrap_or(&entry).to_owned()
 }
 
 fn set(table: &mut toml::Table, path: &[&str], value: toml::Value) {
@@ -234,5 +227,13 @@ mod tests {
         assert_eq!(toml_key("night-shift"), "night-shift");
         assert_eq!(toml_key("org.gnome.Nautilus"), "\"org.gnome.Nautilus\"");
         assert_eq!(toml_key("HDMI-A-1 2560x1440"), "\"HDMI-A-1 2560x1440\"");
+    }
+
+    #[test]
+    fn a_key_with_both_quote_kinds_or_a_newline_reads_back_as_itself() {
+        for key in ["Bob's \"Player\"", "two\nlines", "'''\"\"\"\n = 0\n"] {
+            let entry: toml::Table = format!("{} = 0", toml_key(key)).parse().unwrap();
+            assert_eq!(entry.keys().collect::<Vec<_>>(), [key]);
+        }
     }
 }

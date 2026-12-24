@@ -13,15 +13,13 @@ use smithay::backend::renderer::gles::{
     UniformName, UniformType, UniformValue, ffi,
 };
 use smithay::backend::renderer::utils::CommitCounter;
-use smithay::backend::renderer::{
-    Bind, BlitFrame, Frame, FrameContext, Renderer, Texture, TextureFilter,
-};
+use smithay::backend::renderer::{Bind, Frame, FrameContext, Renderer, Texture};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
 use super::{
-    Atlas, Probe, Textures, WIDEST_SIGMA, blur_pass, halve, on_framebuffer, reduced, sampled,
-    spare, texel, texture,
+    Atlas, Pass, Probe, Textures, WIDEST_SIGMA, blur_pass, copy, halve, levels, on_framebuffer,
+    reduced, roomy, sampled, spare, texel, texture,
 };
 use crate::effects::Shape;
 
@@ -142,12 +140,11 @@ pub struct Glass {
     pub(in crate::effects) id: Id,
     pub(in crate::effects) commit: CommitCounter,
     pub(in crate::effects) area: Rectangle<i32, Physical>,
-    pub(in crate::effects) capacity: Size<i32, Physical>,
     pub(in crate::effects) shape: Shape,
     pub(in crate::effects) scale: f64,
     pub(in crate::effects) look: Look,
     pub(in crate::effects) program: GlesTexProgram,
-    pub(in crate::effects) blur: GlesTexProgram,
+    pub(in crate::effects) blur: Pass,
     pub(in crate::effects) opacity: f32,
     pub(in crate::effects) mask: Option<Mask>,
     pub(in crate::effects) probe: Option<Rc<Probe>>,
@@ -180,7 +177,7 @@ fn field(
     mask: &Mask,
     size: Size<i32, Physical>,
     sigma: f32,
-    blur: &GlesTexProgram,
+    blur: &Pass,
     cache: &UserDataMap,
 ) -> Result<(), GlesError> {
     let mut slot = cache
@@ -210,24 +207,28 @@ fn field(
     let field = slot.insert(kept);
     let whole = Rectangle::from_size(size);
     cover(renderer, mask, &mut field.texture, whole)?;
-    blur_pass(
-        renderer,
-        &field.texture,
-        &mut field.across,
-        whole,
-        [1.0, 0.0],
-        sigma,
-        blur,
-    )?;
-    blur_pass(
-        renderer,
-        &field.across,
-        &mut field.texture,
-        whole,
-        [0.0, 1.0],
-        sigma,
-        blur,
-    )?;
+    renderer.with_context(|gl| {
+        blur.within(gl, || {
+            blur_pass(
+                gl,
+                &field.texture,
+                &field.across,
+                whole,
+                [1.0, 0.0],
+                sigma,
+                blur,
+            );
+            blur_pass(
+                gl,
+                &field.across,
+                &field.texture,
+                whole,
+                [0.0, 1.0],
+                sigma,
+                blur,
+            );
+        })
+    })?;
     cover(renderer, mask, &mut field.across, whole)
 }
 
@@ -530,7 +531,10 @@ impl RenderElement<GlesRenderer> for Glass {
         let Some((visible, _)) = on_framebuffer(frame, dst) else {
             return Ok(());
         };
-        if let Some(mask) = &self.mask {
+        let (bounds, output) = (self.shape.bounds.size, frame.output_size());
+        if let Some(mask) = &self.mask
+            && bounds.w.max(bounds.h) <= output.w.max(output.h)
+        {
             field(
                 frame.renderer().as_mut(),
                 mask,
@@ -549,28 +553,28 @@ impl RenderElement<GlesRenderer> for Glass {
             let size = kept.0.size();
             size.w >= visible.size.w.max(2 * level.w) && size.h >= visible.size.h + level.h
         };
-        let atlas = halvings.map_or(self.capacity, |halvings| {
-            Size::from((
-                self.capacity.w,
-                self.capacity.h + reduced(self.capacity, halvings).h,
-            ))
+        let roomy = roomy(visible.size);
+        let atlas = halvings.map_or(roomy, |halvings| {
+            Size::from((roomy.w, roomy.h + reduced(roomy, halvings).h))
         });
         let captured = match slot.take().filter(holds) {
             Some(kept) => kept,
             None => Atlas(texture(frame.renderer().as_mut(), atlas)?),
         };
-        let captured = &mut slot.insert(captured).0;
-        let mut target = frame.renderer().as_mut().bind(captured)?;
-        frame
-            .blit_to(
-                &mut target,
+        let captured = &slot.insert(captured).0;
+        let blur = &self.blur;
+        let capture = |gl: &ffi::Gles2| {
+            copy(
+                gl,
+                blur.framebuffers[0],
                 visible,
-                Rectangle::from_size(visible.size),
-                TextureFilter::Nearest,
+                captured,
+                visible.size,
+                ffi::NEAREST,
             )
-            .map(drop)?;
-        drop(target);
+        };
         let Some(halvings) = halvings else {
+            frame.with_context(|gl| blur.within(gl, || capture(gl)))?;
             if let Some(probe) = &self.probe {
                 probe.sample(frame.renderer().as_mut(), captured, visible.size);
             }
@@ -579,35 +583,43 @@ impl RenderElement<GlesRenderer> for Glass {
         let mut chain = cache
             .get_or_insert(|| RefCell::new(None::<Textures>))
             .borrow_mut();
-        let Some(textures) = halve(frame, visible, &mut chain, self.capacity, halvings)? else {
+        let Some(textures) = levels(frame, visible, &mut chain, halvings)? else {
             return Ok(());
         };
-        let mut guard = frame.renderer();
-        let renderer = guard.as_mut();
-        if let Some(probe) = &self.probe {
-            probe.sample(renderer, &textures.levels[halvings - 1], level);
-        }
         let [inner, deep, ..] = self.look[BLUR];
-        for (sigma, column) in [(inner, 0), (deep, level.w)] {
-            let sigma = sigma * self.scale as f32 / (1 << halvings) as f32;
-            blur_pass(
-                renderer,
+        frame.with_context(|gl| {
+            blur.within(gl, || {
+                capture(gl);
+                halve(gl, blur, visible, &textures.levels);
+                for (sigma, column) in [(inner, 0), (deep, level.w)] {
+                    let sigma = sigma * self.scale as f32 / (1 << halvings) as f32;
+                    blur_pass(
+                        gl,
+                        &textures.levels[halvings - 1],
+                        &textures.across,
+                        Rectangle::from_size(level),
+                        [1.0, 0.0],
+                        sigma,
+                        blur,
+                    );
+                    blur_pass(
+                        gl,
+                        &textures.across,
+                        captured,
+                        Rectangle::new((column, visible.size.h).into(), level),
+                        [0.0, 1.0],
+                        sigma,
+                        blur,
+                    );
+                }
+            })
+        })?;
+        if let Some(probe) = &self.probe {
+            probe.sample(
+                frame.renderer().as_mut(),
                 &textures.levels[halvings - 1],
-                &mut textures.across,
-                Rectangle::from_size(level),
-                [1.0, 0.0],
-                sigma,
-                &self.blur,
-            )?;
-            blur_pass(
-                renderer,
-                &textures.across,
-                captured,
-                Rectangle::new((column, visible.size.h).into(), level),
-                [0.0, 1.0],
-                sigma,
-                &self.blur,
-            )?;
+                level,
+            );
         }
         Ok(())
     }

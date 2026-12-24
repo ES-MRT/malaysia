@@ -34,6 +34,7 @@ pub struct Route {
     pub app_name: String,
     pub title: String,
     pub destructive: bool,
+    pub arguments: Vec<String>,
     bus_name: String,
     object_path: String,
     tool: String,
@@ -261,6 +262,11 @@ fn aggregated(provider: &Provider, mut tool: Value) -> Option<Offered> {
             app_id: provider.app_id.clone(),
             app_name: app.clone(),
             destructive: destructive(&tool),
+            arguments: tool["inputSchema"]["properties"]
+                .as_object()
+                .into_iter()
+                .flat_map(|properties| properties.keys().cloned())
+                .collect(),
             title,
             bus_name: provider.bus_name.clone(),
             object_path: provider.object_path.clone(),
@@ -399,6 +405,7 @@ mod tests {
                 app_name: app.to_owned(),
                 title: String::new(),
                 destructive: false,
+                arguments: Vec::new(),
                 bus_name: String::new(),
                 object_path: String::new(),
                 tool: "search".to_owned(),

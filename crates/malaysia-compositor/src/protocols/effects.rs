@@ -118,12 +118,15 @@ pub fn committed_scroll_edge(states: &SurfaceData) -> ScrollEdgeState {
     *states.cached_state.get::<ScrollEdgeState>().current()
 }
 
+const FARTHEST: i32 = i16::MAX as i32;
+
 pub fn parsed(bytes: &[u8]) -> Rects {
     let mut rects = Rects::default();
     let (words, _) = bytes.as_chunks::<4>();
     let (quads, _) = words.as_chunks::<4>();
     for (rect, quad) in rects.iter_mut().zip(quads) {
-        let [x, y, width, height] = quad.map(i32::from_ne_bytes);
+        let [x, y, width, height] =
+            quad.map(|word| i32::from_ne_bytes(word).clamp(-FARTHEST, FARTHEST));
         if width > 0 && height > 0 {
             *rect = Rectangle::new((x, y).into(), (width, height).into());
         }
@@ -294,7 +297,7 @@ impl Dispatch2<LimitlessScrollEdgeEffectV1, State> for EffectSurface {
                     style.into_result().ok() == Some(limitless_scroll_edge_effect_v1::Style::Soft);
             }
             limitless_scroll_edge_effect_v1::Request::SetDepth { depth } => {
-                pending.depth = i32::try_from(depth).unwrap_or(i32::MAX);
+                pending.depth = i32::try_from(depth).map_or(FARTHEST, |depth| depth.min(FARTHEST));
             }
             limitless_scroll_edge_effect_v1::Request::Destroy => {
                 *pending = ScrollEdgeState::default();
@@ -314,5 +317,21 @@ impl<I: Resource> Dispatch2<I, State> for Ignored {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rect_from_a_client_stays_within_what_a_surface_can_measure() {
+        let words = [i32::MIN, i32::MAX, i32::MAX, 7];
+        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_ne_bytes()).collect();
+        let rect = parsed(&bytes)[0];
+        assert_eq!(
+            (rect.loc.x, rect.loc.y, rect.size.w, rect.size.h),
+            (-FARTHEST, FARTHEST, FARTHEST, 7)
+        );
     }
 }

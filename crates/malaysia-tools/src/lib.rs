@@ -2,6 +2,7 @@ use std::io;
 
 use base64::Engine;
 use futures_channel::oneshot;
+use malaysia_config::Privacy;
 use serde_json::{Map, Value, json};
 use zbus::message::Header;
 use zbus::names::BusName;
@@ -11,6 +12,7 @@ use zbus::{Connection, fdo};
 pub const PATH: &str = "/org/malaysia/Tools1";
 pub const INTERFACE: &str = "org.malaysia.Tools1";
 pub const COMPOSITOR: &str = "org.malaysia.Compositor.Tools";
+pub const SETTINGS_APP: &str = "org.malaysia.Settings";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Effect {
@@ -36,6 +38,7 @@ pub struct Call {
 }
 
 pub struct Provider {
+    app_id: &'static str,
     tools: &'static [Tool],
     listing: String,
     call: Box<dyn Fn(Call) + Send + Sync>,
@@ -81,9 +84,14 @@ impl Tool {
 }
 
 impl Provider {
-    pub fn new(tools: &'static [Tool], call: impl Fn(Call) + Send + Sync + 'static) -> Provider {
+    pub fn new(
+        app_id: &'static str,
+        tools: &'static [Tool],
+        call: impl Fn(Call) + Send + Sync + 'static,
+    ) -> Provider {
         let listing = Value::from_iter(tools.iter().map(Tool::listed)).to_string();
         Provider {
+            app_id,
             tools,
             listing,
             call: Box::new(call),
@@ -104,10 +112,14 @@ impl Provider {
         name: &str,
         arguments_json: &str,
     ) -> fdo::Result<String> {
-        admits(connection, &header).await?;
+        let pid = admits(connection, &header).await?;
         let Some(tool) = self.tools.iter().find(|tool| tool.name == name) else {
             return Ok(answer(Err(format!("there is no tool named {name}"))).to_string());
         };
+        if own_program(pid).is_none() {
+            permitted(&Privacy::load(), self.app_id, tool.effect)
+                .map_err(|refused| fdo::Error::AccessDenied(refused.to_owned()))?;
+        }
         let arguments = match arguments_json.trim() {
             "" => json!({}),
             given => serde_json::from_str(given)
@@ -136,7 +148,26 @@ fn sandboxed(pid: u32) -> bool {
     }
 }
 
-pub async fn admits(connection: &Connection, header: &Header<'_>) -> fdo::Result<()> {
+pub fn own_program(pid: u32) -> Option<String> {
+    let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let ours = std::env::current_exe().ok()?;
+    (program.parent() == ours.parent()).then_some(())?;
+    Some(program.file_name()?.to_string_lossy().into_owned())
+}
+
+fn permitted(privacy: &Privacy, app_id: &str, effect: Effect) -> Result<(), &'static str> {
+    if !privacy.agent_control {
+        Err("the person has not turned on the Assistant in Settings › Assistant")
+    } else if !privacy.agent_app(app_id).allowed {
+        Err("the person has not allowed this app in Settings › Assistant")
+    } else if effect == Effect::Destroys && !privacy.agent_changes_without_asking {
+        Err("the person is asked before this tool runs, and only malaysia-mcp asks them")
+    } else {
+        Ok(())
+    }
+}
+
+pub async fn admits(connection: &Connection, header: &Header<'_>) -> fdo::Result<u32> {
     let sender = header
         .sender()
         .ok_or_else(|| fdo::Error::AccessDenied("no sender".into()))?;
@@ -145,7 +176,7 @@ pub async fn admits(connection: &Connection, header: &Header<'_>) -> fdo::Result
         .get_connection_credentials(BusName::from(sender.to_owned()))
         .await?;
     match credentials.process_id() {
-        Some(pid) if !sandboxed(pid) => Ok(()),
+        Some(pid) if !sandboxed(pid) => Ok(pid),
         _ => Err(fdo::Error::AccessDenied(
             "only unsandboxed processes may do this".into(),
         )),
@@ -212,5 +243,26 @@ mod tests {
         assert_eq!(answered["structuredContent"], json!({"result": [1, 2]}));
         assert_eq!(answered["content"][0]["text"], "[1,2]");
         assert_eq!(answer(Err("no".into()))["isError"], true);
+    }
+
+    #[test]
+    fn a_caller_from_outside_the_desktop_needs_the_assistant_on_and_the_app_allowed_and_destroys_nothing_unasked()
+     {
+        let app = |allowed| malaysia_config::AgentApp {
+            allowed,
+            ..Default::default()
+        };
+        let mut privacy = Privacy {
+            agent_apps: [("org.lab.Mail".to_owned(), app(true))].into(),
+            ..Default::default()
+        };
+        assert!(permitted(&privacy, "org.lab.Mail", Effect::Reads).is_err());
+        privacy.agent_control = true;
+        assert!(permitted(&privacy, "org.lab.Mail", Effect::Acts).is_ok());
+        assert!(permitted(&privacy, "org.lab.Chat", Effect::Reads).is_err());
+        assert!(permitted(&privacy, "org.lab.Mail", Effect::Destroys).is_err());
+        privacy.agent_changes_without_asking = true;
+        assert!(permitted(&privacy, "org.lab.Mail", Effect::Destroys).is_ok());
+        assert!(permitted(&privacy, "org.lab.Chat", Effect::Destroys).is_err());
     }
 }

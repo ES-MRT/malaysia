@@ -1,10 +1,13 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use bk::choices::ChoiceCards;
 use bk::patterns::settings::Pane;
 use bk::platform::Timers;
 use bk::prelude::*;
+use bk::views::feedback::Alert;
 use ctdesign::{SETTINGS, TABLE};
 use cursetools::backlight::{self, Backlight};
 use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
@@ -18,6 +21,7 @@ const MILLIHERTZ: u32 = 1000;
 const THUMBNAILS: usize = 5;
 const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
 const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
+const KEEP_SECONDS: u32 = 15;
 
 pub fn pane() -> Pane {
     let stored = Displays::load();
@@ -314,6 +318,89 @@ fn used_as(mut layout: Layout, display: &str, main: bool, source: Option<String>
     layout
 }
 
+fn tried(trial: Option<usize>, before: usize, chosen: usize) -> Option<usize> {
+    let previous = trial.unwrap_or(before);
+    (previous != chosen).then_some(previous)
+}
+
+fn tick(seconds_left: u32) -> (u32, bool) {
+    (seconds_left.saturating_sub(1), seconds_left == 1)
+}
+
+fn use_trial(
+    current: usize,
+    store: impl Fn(usize) -> std::io::Result<()> + 'static,
+) -> (State<usize>, Trial) {
+    let trial = use_state(|| None::<usize>);
+    let stored = use_hook(|| Rc::new(Cell::new(current)));
+    let selection = use_synced(current, move |chosen| {
+        store(chosen)?;
+        let mut trial = trial;
+        let previous = tried(*trial.peek(), stored.replace(chosen), chosen);
+        trial.set(previous);
+        Ok(())
+    });
+    (
+        selection,
+        Trial {
+            selection,
+            previous: trial,
+        },
+    )
+}
+
+#[derive(PartialEq)]
+struct Trial {
+    selection: State<usize>,
+    previous: State<Option<usize>>,
+}
+
+impl Component for Trial {
+    fn render(&self) -> impl IntoElement {
+        let (selection, trial) = (self.selection, self.previous);
+        let previous = *trial.read();
+        rect().maybe_child(previous.map(|previous| KeepAlert {
+            selection,
+            trial,
+            previous,
+        }))
+    }
+}
+
+#[derive(PartialEq)]
+struct KeepAlert {
+    selection: State<usize>,
+    trial: State<Option<usize>>,
+    previous: usize,
+}
+
+impl Component for KeepAlert {
+    fn render(&self) -> impl IntoElement {
+        let (mut selection, mut trial, previous) = (self.selection, self.trial, self.previous);
+        let seconds_left = use_state(|| KEEP_SECONDS);
+        let ticks = use_hook(|| {
+            Timers::get().every(Duration::from_secs(1), move || {
+                let mut seconds_left = seconds_left;
+                let (next, due) = tick(*seconds_left.peek());
+                seconds_left.set(next);
+                if due {
+                    let mut selection = selection;
+                    selection.set(previous);
+                }
+            })
+        });
+        use_drop(move || ticks.invalidate());
+        let seconds: u32 = *seconds_left.read();
+        Alert::new(
+            tr!("display-keep-question"),
+            tr!("display-keep-countdown", seconds = seconds),
+        )
+        .no_default_button()
+        .confirm(tr!("display-keep"), move |_| trial.set(None))
+        .cancel(tr!("display-revert"), move |_| selection.set(previous))
+    }
+}
+
 #[derive(PartialEq)]
 struct UseAs {
     display: String,
@@ -446,16 +533,17 @@ impl Component for RotationChoice {
 
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
-        let selection = use_synced(self.chosen, move |chosen| {
+        let (selection, trial) = use_trial(self.chosen, move |chosen| {
             saved(
                 "the rotation",
                 Displays::store_rotation(&display, ROTATIONS[chosen]),
             )
         });
-        ROTATIONS.iter().skip(1).fold(
+        let popup = ROTATIONS.iter().skip(1).fold(
             PopUpButton::new(tr!("rotation"), selection).item(tr!("rotation-standard")),
             |popup, degrees: &u16| popup.item(tr!("rotation-degrees", degrees = degrees)),
-        )
+        );
+        rect().child(popup).child(trial)
     }
 }
 
@@ -474,16 +562,17 @@ impl Component for RefreshChoice {
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let rates: Vec<RefreshRate> = self.choices.iter().map(|(rate, _)| *rate).collect();
-        let selection = use_synced(self.chosen, move |chosen| {
+        let (selection, trial) = use_trial(self.chosen, move |chosen| {
             saved(
                 "the refresh rate",
                 Displays::store_refresh(&display, rates[chosen]),
             )
         });
-        self.choices.iter().fold(
+        let popup = self.choices.iter().fold(
             PopUpButton::new(tr!("refresh-rate"), selection),
             |popup, (_, label)| popup.item(label.clone()),
-        )
+        );
+        rect().child(popup).child(trial)
     }
 }
 
@@ -567,7 +656,7 @@ impl Component for ScalePicker {
             .unwrap_or_default();
         let display = self.display.clone();
         let scales = self.scales.clone();
-        let selection = use_synced(start, move |index| {
+        let (selection, trial) = use_trial(start, move |index| {
             let mut current = current;
             current.set(shown[index]);
             saved(
@@ -576,7 +665,7 @@ impl Component for ScalePicker {
             )
         });
         let largest = self.scales.first().copied().unwrap_or(1.0);
-        match self.listed {
+        let picker = match self.listed {
             false => self
                 .shown
                 .iter()
@@ -600,7 +689,8 @@ impl Component for ScalePicker {
                 selection,
             }
             .into_element(),
-        }
+        };
+        rect().child(picker).child(trial)
     }
 }
 
@@ -620,6 +710,13 @@ impl Component for ResolutionList {
                 && last.saturating_sub(row) != *chosen.peek()
             {
                 chosen.set(last.saturating_sub(row));
+            }
+        });
+        use_side_effect(move || {
+            let mut rows = rows;
+            let row = last.saturating_sub(*chosen.read());
+            if rows.peek().first() != Some(&row) {
+                rows.set(vec![row]);
             }
         });
         let height = self.labels.len() as f32 * TABLE.row_height + TABLE.row_inset;
@@ -664,18 +761,19 @@ impl Component for ModeChoice {
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
         let sizes = self.sizes.clone();
-        let selection = use_synced(self.chosen, move |chosen| {
+        let (selection, trial) = use_trial(self.chosen, move |chosen| {
             saved(
                 "the resolution",
                 Displays::store_mode(&display, sizes[chosen]),
             )
         });
-        self.sizes.iter().fold(
+        let popup = self.sizes.iter().fold(
             PopUpButton::new(tr!("display-mode"), selection),
             |popup, (width, height)| {
                 popup.item(tr!("display-mode-size", width = width, height = height))
             },
-        )
+        );
+        rect().child(popup).child(trial)
     }
 }
 
@@ -715,6 +813,19 @@ mod tests {
             used_as(layout("A", &[("B", "A")]), "A", false, None),
             layout("A", &[])
         );
+    }
+
+    #[test]
+    fn a_display_change_is_on_trial_for_fifteen_seconds_and_the_trial_ends_when_the_choice_before_it_is_stored_again()
+     {
+        assert_eq!(tried(None, 2, 4), Some(2));
+        assert_eq!(tried(Some(2), 4, 5), Some(2));
+        assert_eq!(tried(Some(2), 5, 2), None);
+        assert_eq!(tried(None, 2, 2), None);
+        assert_eq!(KEEP_SECONDS, 15);
+        assert_eq!(tick(KEEP_SECONDS), (14, false));
+        assert_eq!(tick(1), (0, true));
+        assert_eq!(tick(0), (0, false));
     }
 
     #[test]

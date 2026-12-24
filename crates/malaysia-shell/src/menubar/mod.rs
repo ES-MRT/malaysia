@@ -27,7 +27,7 @@ mod status;
 mod status_menu;
 pub(crate) mod system_menu;
 mod title;
-mod tray;
+pub(crate) mod tray;
 mod vpn;
 pub(crate) mod wifi;
 mod window;
@@ -35,6 +35,7 @@ mod window;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Mutex, PoisonError};
 
 use bk::menu::{MenuItem, measure_text_weight};
 use bk::platform::RunError;
@@ -67,6 +68,7 @@ use clock::use_clock;
 use cursetools::bus::{Feed, use_live};
 use extras::Extras;
 pub use focus::{GtkAddress, MenuAddress};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use greeting::{Greeting, Minimal};
 use gtk::GTK_ACTION;
@@ -81,6 +83,37 @@ use wayland_client::protocol::wl_seat::WlSeat;
 use window::{BRING_ALL_TO_FRONT, CLOSE_WINDOW, WINDOW};
 
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
+
+struct Requests<T>(Mutex<Vec<UnboundedSender<T>>>);
+
+impl<T> Requests<T> {
+    const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    fn receiver(&self) -> UnboundedReceiver<T> {
+        let (sender, receiver) = unbounded();
+        let mut senders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        senders.push(sender);
+        receiver
+    }
+
+    fn send(&self, request: T) {
+        let mut senders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        senders.retain(|sender| !sender.is_closed());
+        if let Some(newest) = senders.last() {
+            let _ = newest.unbounded_send(request);
+        }
+    }
+
+    fn send_all(&self, request: T)
+    where
+        T: Clone,
+    {
+        let mut senders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        senders.retain(|sender| sender.unbounded_send(request.clone()).is_ok());
+    }
+}
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -280,7 +313,14 @@ impl App for Bar {
             });
         let time = clock::label(*clock.read(), &menu_bar.read());
         let allowed = use_allowed();
-        if matches!(&*greeting.feed.read(), Feed::Ready(Greeting(true))) {
+        let greets = matches!(&*greeting.feed.read(), Feed::Ready(Greeting(true)));
+        let greeted = use_hook(|| Rc::new(Cell::new(false)));
+        let left_open = opened.peek().clone().filter(|_| greets && !greeted.get());
+        greeted.set(greets);
+        if let Some((_, popup)) = left_open {
+            status::close(opened, popup);
+        }
+        if greets {
             let (ink, pill) = ink_over_wallpaper(ctappearance::load_bar_luma())
                 .unwrap_or((palette.text, solid_pill));
             let shows = MenuBar {

@@ -1,5 +1,6 @@
 [Unit]
 Description=Malaysia preferences
+PartOf=malaysia-session.target
 
 [Service]
 Type=dbus

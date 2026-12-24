@@ -2,7 +2,9 @@ use std::any::TypeId;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
+use futures_channel::oneshot;
 use malaysia_config::Privacy;
+use malaysia_tools::SETTINGS_APP;
 use smithay::backend::input::{
     AbsolutePositionEvent, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
 };
@@ -13,7 +15,10 @@ use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::calloop::channel::Sender;
 use smithay::reexports::reis::eis;
 use smithay::reexports::reis::request::KeyboardKey;
+use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point};
+use smithay::wayland::compositor::with_states;
+use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::text_input::TextInputSeat;
 use zbus::fdo;
 use zbus::message::Header;
@@ -21,15 +26,17 @@ use zbus::zvariant::OwnedFd;
 
 use crate::displays::output_geometry;
 use crate::state::State;
+use crate::windows::sheet::asks_the_person;
 
 const NAME: &str = "org.malaysia.AgentInput";
 const PATH: &str = "/org/malaysia/AgentInput";
-const PERSON_ONLY: [&str; 2] = ["agent-alert", "power"];
+const PERSON_ONLY: &str = "power";
 const ESCAPE: Keycode = Keycode::new(9);
 const SECOND_ESCAPE: Duration = Duration::from_millis(malaysia_design::CURSOR_AGENT_RELEASE_MS);
+const KEPT_OUT: Duration = Duration::from_secs(5);
 
 pub enum Request {
-    Connect(UnixStream, String),
+    Connect(UnixStream, String, oneshot::Sender<bool>),
     Release,
 }
 
@@ -40,6 +47,7 @@ pub struct Agent {
     next_link: u64,
     pub at: Option<Point<f64, Logical>>,
     escaped_at: Option<Duration>,
+    taken_back_at: Option<Duration>,
 }
 
 struct Link {
@@ -74,9 +82,16 @@ impl AgentInput {
         }
         let (ours, theirs) =
             UnixStream::pair().map_err(|error| fdo::Error::IOError(error.to_string()))?;
+        let (admitted, answered) = oneshot::channel();
         self.requests
-            .send(Request::Connect(ours, client))
+            .send(Request::Connect(ours, client, admitted))
             .map_err(|error| fdo::Error::Failed(error.to_string()))?;
+        if answered.await != Ok(true) {
+            return Err(fdo::Error::AccessDenied(
+                "the person took the pointer and keyboard back: ask them before acting again"
+                    .to_owned(),
+            ));
+        }
         Ok(std::os::fd::OwnedFd::from(theirs).into())
     }
 
@@ -98,10 +113,11 @@ pub async fn caller(bus: &zbus::Connection, header: &Header<'_>) -> Option<Strin
         .get_connection_unix_process_id(sender.into())
         .await
         .ok()?;
-    let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    let ours = std::env::current_exe().ok()?;
-    (program.parent() == ours.parent()).then_some(())?;
-    Some(program.file_name()?.to_string_lossy().into_owned())
+    malaysia_tools::own_program(pid)
+}
+
+fn kept_out(taken_back_at: Option<Duration>, now: Duration) -> bool {
+    taken_back_at.is_some_and(|at| now - at < KEPT_OUT)
 }
 
 fn allowed(privacy: &Privacy, client: &str) -> bool {
@@ -124,7 +140,13 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
 impl State {
     pub fn serve_agent(&mut self, request: Request) {
         match request {
-            Request::Connect(stream, client) => self.link_agent(stream, client),
+            Request::Connect(stream, client, admitted) => {
+                let admit = !kept_out(self.agent.taken_back_at, self.start_time.elapsed());
+                let _ = admitted.send(admit);
+                if admit {
+                    self.link_agent(stream, client);
+                }
+            }
             Request::Release => self.release_agent(),
         }
     }
@@ -227,7 +249,7 @@ impl State {
     }
 
     fn agent_input(&mut self, event: InputEvent<EiInput>) {
-        if self.person_must_answer() {
+        if self.person_must_answer() || self.aims_at_settings(&event) {
             self.loop_handle.insert_idle(|state| state.release_agent());
             return;
         }
@@ -264,33 +286,83 @@ impl State {
         self.agent.at = Some(self.seat.get_pointer().unwrap().current_location());
     }
 
-    fn person_must_answer(&self) -> bool {
+    fn aims_at_settings(&self, event: &InputEvent<EiInput>) -> bool {
+        let aimed = match event {
+            InputEvent::PointerButton { .. } | InputEvent::PointerAxis { .. } => {
+                self.seat.get_pointer().unwrap().current_focus()
+            }
+            InputEvent::Keyboard { .. } | InputEvent::Special(_) => {
+                self.seat.get_keyboard().unwrap().current_focus()
+            }
+            _ => None,
+        };
+        let client = aimed.and_then(|surface| surface.client());
+        client.is_some()
+            && self.by_surface.keys().any(|toplevel| {
+                toplevel.client() == client
+                    && with_states(toplevel, |states| {
+                        states
+                            .data_map
+                            .get::<XdgToplevelSurfaceData>()
+                            .and_then(|role| role.lock().ok())
+                            .is_some_and(|role| role.app_id.as_deref() == Some(SETTINGS_APP))
+                    })
+            })
+    }
+
+    pub fn person_must_answer(&self) -> bool {
         self.lock.locked()
             || self.frames.iter().any(|frames| {
                 layer_map_for_output(&frames.output)
                     .layers()
-                    .any(|layer| PERSON_ONLY.contains(&layer.namespace()))
+                    .any(|layer| layer.namespace() == PERSON_ONLY)
             })
+            || self
+                .desktops
+                .iter()
+                .any(|desktop| desktop.elements().any(asks_the_person))
     }
 
     pub fn takes_control_back<I: InputBackend + 'static>(&mut self, event: &InputEvent<I>) -> bool {
-        if self.agent.links.is_empty() || TypeId::of::<I>() == TypeId::of::<EiInput>() {
+        if TypeId::of::<I>() == TypeId::of::<EiInput>() {
             return false;
         }
-        match event {
-            InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } => true,
-            InputEvent::Keyboard { event }
-                if event.key_code() == ESCAPE && event.state() == KeyState::Pressed =>
-            {
-                let now = self.start_time.elapsed();
-                let twice = self
-                    .agent
-                    .escaped_at
-                    .is_some_and(|before| now - before < SECOND_ESCAPE);
-                self.agent.escaped_at = Some(now);
-                twice
-            }
-            _ => false,
+        let now = self.start_time.elapsed();
+        let taken = !self.agent.links.is_empty()
+            && match event {
+                InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } => true,
+                InputEvent::Keyboard { event }
+                    if event.key_code() == ESCAPE && event.state() == KeyState::Pressed =>
+                {
+                    let twice = self
+                        .agent
+                        .escaped_at
+                        .is_some_and(|before| now - before < SECOND_ESCAPE);
+                    self.agent.escaped_at = Some(now);
+                    twice
+                }
+                _ => false,
+            };
+        if taken || kept_out(self.agent.taken_back_at, now) {
+            self.agent.taken_back_at = Some(now);
         }
+        taken
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_stays_out_for_a_while_after_the_person_takes_control_back_and_not_before() {
+        let taken_back_at = Some(Duration::from_secs(60));
+        assert!(!kept_out(None, Duration::from_secs(60)));
+        assert!(kept_out(taken_back_at, Duration::from_secs(60)));
+        assert!(kept_out(
+            taken_back_at,
+            Duration::from_secs(60) + KEPT_OUT - Duration::from_millis(1)
+        ));
+        assert!(!kept_out(taken_back_at, Duration::from_secs(60) + KEPT_OUT));
     }
 }

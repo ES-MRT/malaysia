@@ -8,6 +8,8 @@ use std::os::unix::net::{SocketAddr, UnixListener};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const DISPLAYS: Range<u32> = 0..33;
@@ -16,10 +18,12 @@ const STEADY: Duration = Duration::from_secs(5);
 pub struct Xwayland {
     lock: PathBuf,
     socket: PathBuf,
+    ended: Arc<AtomicBool>,
 }
 
 impl Drop for Xwayland {
     fn drop(&mut self) {
+        self.ended.store(true, Ordering::Relaxed);
         let _ = fs::remove_file(&self.socket);
         let _ = fs::remove_file(&self.lock);
     }
@@ -37,15 +41,25 @@ pub fn start(wayland_display: OsString) -> io::Result<Xwayland> {
             continue;
         };
         let _ = fs::remove_file(&socket);
-        let xwayland = Xwayland { lock, socket };
+        let ended = Arc::new(AtomicBool::new(false));
+        let xwayland = Xwayland {
+            lock,
+            socket,
+            ended: ended.clone(),
+        };
         let listeners = [UnixListener::bind(&xwayland.socket)?, hidden];
         let x11_display = format!(":{number}");
-        let mut child = spawn(&x11_display, &wayland_display, &listeners)?;
         tracing::info!(display = %x11_display, "X11 display ready");
         std::thread::spawn(move || {
             loop {
+                let asked = await_client(&listeners);
                 let started = Instant::now();
-                let status = child.wait();
+                let status = asked
+                    .and_then(|()| spawn(&x11_display, &wayland_display, &listeners))
+                    .and_then(|mut child| child.wait());
+                if ended.load(Ordering::Relaxed) {
+                    return;
+                }
                 if started.elapsed() < STEADY {
                     tracing::error!(
                         ?status,
@@ -53,13 +67,10 @@ pub fn start(wayland_display: OsString) -> io::Result<Xwayland> {
                     );
                     return;
                 }
-                tracing::warn!(?status, "xwayland-satellite ended; starting it again");
-                child = match spawn(&x11_display, &wayland_display, &listeners) {
-                    Ok(child) => child,
-                    Err(error) => {
-                        return tracing::error!(%error, "xwayland-satellite did not start again");
-                    }
-                };
+                tracing::warn!(
+                    ?status,
+                    "xwayland-satellite ended; the next X11 app starts it"
+                );
             }
         });
         return Ok(xwayland);
@@ -89,6 +100,35 @@ fn is_stale(lock: &Path) -> bool {
         .is_some_and(|pid| !Path::new(&format!("/proc/{pid}")).exists())
 }
 
+fn await_client(listeners: &[UnixListener; 2]) -> io::Result<()> {
+    let mut sockets = listeners.each_ref().map(|listener| libc::pollfd {
+        fd: listener.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    });
+    loop {
+        if unsafe { libc::poll(sockets.as_mut_ptr(), 2, -1) } != -1 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+pub fn hear_every_signal() -> io::Result<()> {
+    let unblocked = unsafe {
+        let mut none = std::mem::zeroed();
+        libc::sigemptyset(&mut none);
+        libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut())
+    };
+    match unblocked {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 fn spawn(
     display: &str,
     wayland_display: &OsStr,
@@ -105,6 +145,7 @@ fn spawn(
     }
     unsafe {
         command.pre_exec(move || {
+            hear_every_signal()?;
             for fd in fds {
                 if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
                     return Err(io::Error::last_os_error());

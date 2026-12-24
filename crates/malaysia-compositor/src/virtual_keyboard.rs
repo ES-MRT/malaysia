@@ -40,7 +40,8 @@ impl VirtualKeyboardHandler for State {
             }) => keyboard.with_xkb_state(self, |mut context| {
                 context.set_modifier_mask(mods_depressed, mods_latched, mods_locked, group)
             }),
-            event => self.process_input_event(event),
+            event if !self.person_must_answer() => self.process_input_event(event),
+            _ => {}
         }
     }
 }

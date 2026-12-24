@@ -449,7 +449,10 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
     Chosen {
         color: selection.color.or(path.is_none().then_some([0, 0, 0])),
         path,
-        ink: selection.fluid_ink.shown.then_some(selection.fluid_ink),
+        ink: selection
+            .ink()
+            .filter(|ink| ink.shown || fallback.is_none())
+            .cloned(),
         dark,
         scale: selection.scale,
         crop: selection.crop,
@@ -821,6 +824,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         make_all_thumbnails(&gpu);
         make_ink_thumbnail(&gpu);
     }
+    let mut event_loop = EventLoop::try_new()?;
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
@@ -848,7 +852,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         own_desktops: Vec::new(),
     };
     app.select(&qh);
-    let mut event_loop = EventLoop::try_new()?;
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|error| error.error)?;

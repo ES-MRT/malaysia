@@ -5,7 +5,7 @@ use malaysia_config::{Dock, Orientation};
 use malaysia_design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, HAIBARA_APPS_HEIGHT};
 
 fn file() -> Option<PathBuf> {
-    Some(ctappearance::xdg::config_home()?.join("malaysia/haibara-position"))
+    Some(ctappearance::config_dir().join("haibara-position"))
 }
 
 pub type Spot = ((f32, f32), (f32, f32));

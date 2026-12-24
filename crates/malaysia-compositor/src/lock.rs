@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
@@ -126,21 +127,26 @@ impl Lock {
         self.owner.as_ref().is_some_and(Resource::is_alive)
     }
 
-    fn start_client(&mut self) {
-        if self
-            .client
+    fn client_runs(&mut self) -> bool {
+        self.client
             .as_mut()
             .is_some_and(|client| client.try_wait().is_ok_and(|ended| ended.is_none()))
-        {
+    }
+
+    fn start_client(&mut self) {
+        if self.client_runs() {
             return;
         }
         let Some(dir) = INSTALL_DIR.as_deref() else {
             return;
         };
-        self.client = Command::new(dir.join("malaysia-shell"))
+        let mut lock_screen = Command::new(dir.join("malaysia-shell"));
+        lock_screen
             .arg("lock")
             .env("WAYLAND_DISPLAY", &self.socket)
-            .env_remove("DISPLAY")
+            .env_remove("DISPLAY");
+        unsafe { lock_screen.pre_exec(crate::xwayland::hear_every_signal) };
+        self.client = lock_screen
             .spawn()
             .inspect_err(|error| tracing::error!(%error, "the lock screen did not start"))
             .ok();
@@ -275,10 +281,10 @@ impl State {
         let watched = self.loop_handle.insert_source(
             Timer::from_duration(LOCK_CLIENT_CHECK),
             |_, _, state| {
-                if !state.lock.locked() {
+                if !state.lock.locked() && !state.lock.client_runs() {
                     return TimeoutAction::Drop;
                 }
-                if !state.lock.owned() {
+                if state.lock.locked() && !state.lock.owned() {
                     state.lock.start_client();
                 }
                 TimeoutAction::ToDuration(LOCK_CLIENT_CHECK)

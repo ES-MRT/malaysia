@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use smithay::backend::input::InputTime;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New};
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
@@ -16,6 +18,7 @@ pub struct ExpansionToggle;
 struct Granted {
     expansion: bool,
     shell: bool,
+    editing: AtomicBool,
 }
 
 impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
@@ -30,6 +33,7 @@ impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
         let granted = Granted {
             expansion: sibling::runs_sibling(client, handle, "malaysia-expansion"),
             shell: sibling::runs_sibling(client, handle, "malaysia-shell"),
+            editing: AtomicBool::new(false),
         };
         data_init.init(resource, granted);
     }
@@ -66,6 +70,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
                 state.hide_app(&app_id)
             }
             limitless_expansion_v1::Request::EditControls { editing } if self.shell => {
+                self.editing.store(editing != 0, Ordering::Relaxed);
                 state.edit_controls(editing != 0, state.shows_widgets(client))
             }
             _ => {}
@@ -78,7 +83,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
         _client: smithay::reexports::wayland_server::backend::ClientId,
         _resource: &LimitlessExpansionV1,
     ) {
-        if self.shell {
+        if self.editing.load(Ordering::Relaxed) {
             state.edit_controls(false, false);
         }
     }

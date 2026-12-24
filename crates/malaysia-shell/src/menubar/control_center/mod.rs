@@ -27,7 +27,7 @@ use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
 use cursetools::sound::{self, Volume};
 use freya_core::prelude::*;
-use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_channel::mpsc::UnboundedReceiver;
 use futures_util::StreamExt;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use malaysia_config::{ControlCenter as ControlCenterLayout, Module as Placement, ModuleSize};
@@ -46,6 +46,7 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
+use super::Requests;
 use super::capture::Capturing;
 use super::focuses::FocusOn;
 use super::mpris::Playing;
@@ -333,23 +334,19 @@ async fn follow_layout(mut layout: State<ControlCenterLayout>) {
 
 pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
 
-static EDIT_REQUESTS: OnceLock<UnboundedSender<bool>> = OnceLock::new();
+static EDIT_REQUESTS: Requests<bool> = Requests::new();
 
 pub(crate) use controls::notify;
-pub(super) use controls::{timer_left, toggle_timer};
+pub(super) use controls::{timer_left, timer_toggles, toggle_timer};
 pub(crate) use edit::badge;
 pub(crate) use gallery::{BLUE, GREEN, ORANGE, PINK, row_style, tint};
 
 pub(super) fn edit_requests() -> UnboundedReceiver<bool> {
-    let (requests, received) = unbounded();
-    let _ = EDIT_REQUESTS.set(requests);
-    received
+    EDIT_REQUESTS.receiver()
 }
 
 pub(super) fn request(editing: bool) {
-    if let Some(requests) = EDIT_REQUESTS.get() {
-        let _ = requests.unbounded_send(editing);
-    }
+    EDIT_REQUESTS.send(editing);
 }
 
 fn use_edit_space(editing: bool) {
@@ -405,7 +402,10 @@ impl App for ControlCenter {
         let mut edited = self.edited;
         use_side_effect(move || edited.set_if_modified(editing.read().then_some(page)));
         use_drop(move || {
-            if *edited.peek() == Some(page) {
+            if edited
+                .try_peek()
+                .is_some_and(|edited| *edited == Some(page))
+            {
                 edited.set(None);
             }
         });

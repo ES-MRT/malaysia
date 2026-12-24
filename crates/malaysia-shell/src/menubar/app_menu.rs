@@ -1,14 +1,15 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::{LazyLock, OnceLock};
+use std::sync::LazyLock;
 
 use bk::menu::{MenuItem, normalize_separators, strip_mnemonic};
-use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_channel::mpsc::UnboundedReceiver;
 use i18n_embed::LanguageLoader;
 use i18n_embed::fluent::FluentLanguageLoader;
 use malaysia_config::Action;
 
+use super::Requests;
 use super::items::AppMenu;
 use super::with_keys;
 use crate::apps::App as DesktopApp;
@@ -63,18 +64,14 @@ pub(super) const HIDE_OTHERS: &str = "hide-others";
 pub(super) const SHOW_ALL: &str = "show-all";
 pub(super) const QUIT_APP: &str = "quit-app";
 
-static KEYED_ITEMS: OnceLock<UnboundedSender<&'static str>> = OnceLock::new();
+static KEYED_ITEMS: Requests<&'static str> = Requests::new();
 
 pub(super) fn keyed_items() -> UnboundedReceiver<&'static str> {
-    let (items, received) = unbounded();
-    let _ = KEYED_ITEMS.set(items);
-    received
+    KEYED_ITEMS.receiver()
 }
 
 pub(super) fn choose_by_key(item: &'static str) {
-    if let Some(items) = KEYED_ITEMS.get() {
-        let _ = items.unbounded_send(item);
-    }
+    KEYED_ITEMS.send(item);
 }
 
 pub(super) fn standard_items(menus: &[AppMenu]) -> HashMap<&'static str, String> {

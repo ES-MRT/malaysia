@@ -311,6 +311,7 @@ LOCK_FIELD_HEIGHT f32 shell.lock.field-height
 LOCK_FIELD_BOTTOM f32 shell.lock.field-bottom
 LOCK_FIELD_PADDING f32 shell.lock.field-padding
 LOCK_FIELD_VEIL Rgba shell.lock.field-veil
+LOCK_FIELD_CHECKING_OPACITY f32 shell.lock.field-checking-opacity
 LOCK_FIELD_FONT Font shell.lock.field-font
 LOCK_PLACEHOLDER_INK Rgba shell.lock.placeholder-ink
 LOCK_DOT f32 shell.lock.dot
@@ -346,6 +347,18 @@ LOCK_POWER_SYMBOL f32 shell.lock.power-symbol
 LOCK_POWER_GAP f32 shell.lock.power-gap
 LOCK_POWER_WIDTH f32 shell.lock.power-width
 AUTH_FIELD_GAP f32 shell.auth.field-gap
+AUTH_PANEL_INSET f32 shell.auth.panel-inset
+AUTH_PANEL_TEXT_GAP f32 shell.auth.panel-text-gap
+AUTH_PANEL_FIELDS_TOP f32 shell.auth.panel-fields-top
+AUTH_PANEL_FIELD_GAP f32 shell.auth.panel-field-gap
+AUTH_PANEL_BUTTONS_TOP f32 shell.auth.panel-buttons-top
+AUTH_PANEL_BUTTON_GAP f32 shell.auth.panel-button-gap
+AUTH_LOCK_CIRCLE f32 shell.auth.lock-circle
+AUTH_LOCK_GLYPH f32 shell.auth.lock-glyph
+AUTH_LOCK_BADGE f32 shell.auth.lock-badge
+AUTH_LOCK_BADGE_OVERHANG f32 shell.auth.lock-badge-overhang
+AUTH_LOCK_CIRCLE_FILL Rgba shell.auth.lock-circle-fill
+AUTH_LOCK_INK Rgba shell.auth.lock-ink
 AUTH_SHAKE_DISTANCE f32 shell.auth.shake-distance
 AUTH_SHAKE_MS u64 shell.auth.shake-ms
 AUTH_SHAKES u32 shell.auth.shakes

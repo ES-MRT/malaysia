@@ -63,7 +63,7 @@ use crate::state::{Element, State};
 use crate::windows::closing;
 use crate::windows::frame::{self, Window, shown};
 use crate::windows::popover::appearing;
-use crate::windows::sheet::{Presented, panel_effect, presenting, sheet_parent};
+use crate::windows::sheet::{Presented, asks_the_person, panel_effect, presenting, sheet_parent};
 use bar::Bar;
 use corner::Curve;
 use focus_fade::FocusFade;
@@ -183,6 +183,8 @@ const ALERT_SHADOW: [ctdesign::BoxShadow; 2] = [
     ctdesign::GLASS_ALERT_SHEET_DARK_SHADOW,
 ];
 
+const ALERT_WINDOW_RADIUS: u32 = ctdesign::CORNER_ALERT.fitted as u32;
+
 const MENU_OUTLINE_DARK: [f32; 4] = ctdesign::GLASS_MENU_OUTLINE_DARK;
 
 const MENU_LINING_DARK: Lining = Lining {
@@ -261,6 +263,7 @@ struct Cut {
     commit: CommitCounter,
     arrow: Option<(Rectangle<i32, Logical>, Arrow)>,
     wallpaper: Option<u32>,
+    alert: bool,
 }
 
 struct HaibaraFade(Cell<(f32, bool)>);
@@ -740,8 +743,12 @@ impl Effects {
         bounds.size = bounds.size.to_f64().upscale(expansion).to_i32_round();
         let sheet = sheet_parent(window).is_some();
         let panel = sheet.then(|| panel_effect(window)).flatten();
-        let radius =
-            panel.map_or_else(|| corner_radius(surface), |panel| panel.radius as f32) * roundness;
+        let alert = asks_the_person(window);
+        let own_radius = match alert {
+            true => ALERT_WINDOW_RADIUS as f32,
+            false => corner_radius(surface),
+        };
+        let radius = panel.map_or(own_radius, |panel| panel.radius as f32) * roundness;
         let shape = self.shape(bounds, radius * (scale * expansion) as f32);
         let width = pixels(f64::from(ctdesign::FRAME_LINE_WIDTH), scale);
         let window_shadow = match (panel.and_then(|panel| panel.kind), sheet, main) {
@@ -778,6 +785,7 @@ impl Effects {
                 .wallpaper_tinted
                 .then(|| sent_wallpaper(surface))
                 .flatten(),
+            alert: false,
         };
         self.push_popups(
             renderer,
@@ -843,6 +851,7 @@ impl Effects {
                 .wallpaper_tinted
                 .then(|| sent_wallpaper(surface))
                 .flatten(),
+            alert,
         };
         self.push_bar(renderer, window, location, &cut, scale, frame);
         self.push_knobs(surface, location, shape.bounds, &cut, scale, frame);
@@ -875,6 +884,7 @@ impl Effects {
             commit: self.style,
             arrow: None,
             wallpaper: None,
+            alert: false,
         }
     }
 
@@ -1067,7 +1077,6 @@ impl Effects {
                         id: id.clone(),
                         commit: plate.commit,
                         area,
-                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                         shape,
                         material: blur::HAIBARA[tone],
                         trim: blur::NO_TRIM,
@@ -1105,7 +1114,6 @@ impl Effects {
                         id: id.clone(),
                         commit: plate.commit,
                         area,
-                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                         shape,
                         scale,
                         look,
@@ -1127,7 +1135,6 @@ impl Effects {
                     id: id.clone(),
                     commit: plate.commit,
                     area,
-                    capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                     shape,
                     material: match (
                         self.transparency_reduced,
@@ -1219,7 +1226,6 @@ impl Effects {
                 id: veil.id.clone(),
                 commit: veil.commit,
                 area,
-                capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                 shape: self.shape(shown, blur::PANEL_TRIM.feather * scale as f32),
                 material: blur::PANEL,
                 trim: blur::PANEL_TRIM,
@@ -1307,6 +1313,7 @@ impl Effects {
                 commit: base.commit,
                 arrow: arrow.map(|arrow| (geometry, arrow)),
                 wallpaper: base.wallpaper,
+                alert: false,
             };
             self.push_popup(renderer, &popup, location + offset, &cut, scale, frame);
         }
@@ -1374,6 +1381,7 @@ impl Effects {
             commit: self.style,
             arrow: None,
             wallpaper: None,
+            alert: false,
         };
         let mut elements = Vec::new();
         self.push_popup(
@@ -1471,7 +1479,6 @@ impl Effects {
                 id: panel.id.clone(),
                 commit: panel.commit,
                 area,
-                capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                 shape,
                 material: blur::PANEL,
                 trim: blur::PANEL_TRIM,
@@ -1712,7 +1719,6 @@ impl Effects {
                         id: id.clone(),
                         commit: knobs.commit,
                         area,
-                        capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                         shape,
                         scale,
                         look,
@@ -1748,6 +1754,17 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         let effect = effects::committed(states);
+        let effect = match cut.alert && effect.kind.is_some() {
+            true => effects::EffectState {
+                kind: Some(effects::Kind::Material(Wire::Alert)),
+                radius: ALERT_WINDOW_RADIUS,
+                radii: [ALERT_WINDOW_RADIUS; effects::MAX_RECTS],
+                styles: [None; effects::MAX_RECTS],
+                tint: None,
+                ..effect
+            },
+            false => effect,
+        };
         let scroll_edge = effects::committed_scroll_edge(states);
         let strip_edge = scroll_edge.edge.filter(|_| scroll_edge.depth > 0);
         let window = effect.kind == Some(effects::Kind::Material(Wire::WindowBackground));
@@ -1908,7 +1925,6 @@ impl Effects {
                     id: id.clone(),
                     commit,
                     area,
-                    capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                     shape,
                     material,
                     trim: blur::NO_TRIM,
@@ -2047,7 +2063,6 @@ impl Effects {
                             id: id.clone(),
                             commit,
                             area,
-                            capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                             shape,
                             scale: glass_scale,
                             look,

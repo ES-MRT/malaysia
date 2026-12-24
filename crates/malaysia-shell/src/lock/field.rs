@@ -1,13 +1,18 @@
-use bk::password::PasswordField;
+use std::time::{Duration, Instant};
+
+use bk::app::use_animation_timeline;
+use bk::password::{PasswordField, PasswordState};
 use bk::prelude::*;
 use malaysia_design::{
-    LOCK_BUTTON, LOCK_BUTTON_INK, LOCK_BUTTON_STROKE, LOCK_DOT, LOCK_DOT_GAP, LOCK_FIELD_FONT,
-    LOCK_FIELD_HEIGHT, LOCK_FIELD_PADDING, LOCK_FIELD_VEIL, LOCK_FIELD_WIDTH, LOCK_PLACEHOLDER_INK,
+    AUTH_SHAKE_MS, LOCK_BUTTON, LOCK_BUTTON_INK, LOCK_BUTTON_STROKE, LOCK_DOT, LOCK_DOT_GAP,
+    LOCK_FIELD_CHECKING_OPACITY, LOCK_FIELD_FONT, LOCK_FIELD_HEIGHT, LOCK_FIELD_PADDING,
+    LOCK_FIELD_VEIL, LOCK_FIELD_WIDTH, LOCK_PLACEHOLDER_INK,
 };
 use torin::prelude::{Content, Direction, Gaps};
 use zeroize::Zeroizing;
 
 use super::{INK, Piece, Shapes};
+use crate::auth::shake_offset;
 use crate::localize::tr;
 
 const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD_HEIGHT)
@@ -16,6 +21,7 @@ const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD
 #[derive(PartialEq)]
 pub(super) struct Field {
     pub(super) field: State<PasswordField>,
+    pub(super) shaken: State<Option<Instant>>,
     pub(super) on_submit: Callback<Zeroizing<String>, ()>,
 }
 
@@ -24,6 +30,13 @@ impl Component for Field {
         let shapes = use_consume::<Shapes>();
         let mut field = self.field;
         let typed = field.read().masked().chars().count();
+        let opacity = match field.read().state() {
+            PasswordState::Verifying => LOCK_FIELD_CHECKING_OPACITY,
+            _ => 1.0,
+        };
+        let elapsed = (*self.shaken.read()).map(|at| at.elapsed());
+        let shaking = elapsed.is_some_and(|elapsed| elapsed < Duration::from_millis(AUTH_SHAKE_MS));
+        use_animation_timeline(shaking);
         let (on_key, on_press) = (self.on_submit.clone(), self.on_submit.clone());
         let inset = (LOCK_FIELD_HEIGHT - LOCK_BUTTON) / 2.0;
         let shown: Element = match typed {
@@ -49,6 +62,8 @@ impl Component for Field {
             .padding(Gaps::new(0.0, inset, 0.0, LOCK_FIELD_PADDING))
             .corner_radius(LOCK_FIELD_HEIGHT / 2.0)
             .background(color(LOCK_FIELD_VEIL))
+            .opacity(opacity)
+            .offset_x(elapsed.map_or(0.0, shake_offset))
             .overflow(Overflow::Clip)
             .direction(Direction::Horizontal)
             .content(Content::flex())

@@ -126,7 +126,7 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn run() -> zbus::Result<()> {
-    let provider = Provider::new(TOOLS, |call| {
+    let provider = Provider::new("org.malaysia.Shell", TOOLS, |call| {
         std::thread::spawn(move || {
             let _ = call.answer.send(answer(called(call.tool, &call.arguments)));
         });

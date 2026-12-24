@@ -10,7 +10,7 @@ use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{FrameExtents, Physical, Point, Rectangle, Size};
+use smithay::utils::{FrameExtents, Physical, Point, Rectangle};
 use smithay::wayland::compositor::with_states;
 
 use super::label::{Name, centred};
@@ -313,13 +313,6 @@ impl Effects {
                 id: self.strip.bar.clone(),
                 commit: CommitCounter::default(),
                 area: strip,
-                capacity: Size::from((
-                    strip.size.w,
-                    pixels(
-                        f64::from(malaysia_design::SPACES_STRIP_EXPANDED_HEIGHT),
-                        scale,
-                    ) + 1,
-                )),
                 shape: self.shape(strip, 0.0),
                 material: blur::STRIP,
                 trim: blur::NO_TRIM,

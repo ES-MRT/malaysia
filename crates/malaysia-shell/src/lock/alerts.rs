@@ -44,6 +44,7 @@ async fn follow(sender: &UnboundedSender<Feed<Vec<Alerted>>>) -> zbus::Result<()
     let bus = connection().await?;
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
+        .sender(NAME)?
         .path(PATH)?
         .interface(NAME)?
         .member(ALERTED)?
@@ -51,8 +52,13 @@ async fn follow(sender: &UnboundedSender<Feed<Vec<Alerted>>>) -> zbus::Result<()
     let mut signals = MessageStream::for_match_rule(rule, &bus, None).await?;
     let mut shown = Vec::new();
     while let Some(message) = signals.next().await {
-        let (app_id, app_name, icon, summary, body): (String, String, String, String, String) =
-            message?.body().deserialize()?;
+        let Ok((app_id, app_name, icon, summary, body)) =
+            message?
+                .body()
+                .deserialize::<(String, String, String, String, String)>()
+        else {
+            continue;
+        };
         let icon = (!icon.is_empty()).then(|| PathBuf::from(icon));
         arrive(
             &mut shown,

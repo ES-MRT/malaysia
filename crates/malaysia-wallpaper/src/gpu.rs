@@ -5,7 +5,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
 use ferricast_core::{YuvColour, YuvMatrix};
-use ferricast_player::RawFrame;
+use ferricast_player::{PixelFormat, RawFrame};
 use libheif_rs::Plane;
 use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
@@ -14,6 +14,8 @@ use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, Wayland
 use malaysia_config::{FluidInk, WallpaperScale, uv_window};
 
 use crate::ink::{Ink, THUMBNAIL_ROWS};
+
+type YuvToRgb = [[f32; 4]; 3];
 
 pub enum Picture<'a> {
     Still(&'a Plane<&'a [u8]>),
@@ -90,6 +92,7 @@ impl Gpu {
         let info = adapter.get_info();
         tracing::info!(adapter = %info.name, driver = %info.driver, "vulkan adapter");
         let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: adapter.features() & wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
@@ -249,8 +252,9 @@ impl Gpu {
     pub fn show(&mut self, frame: &RawFrame) {
         if let Source::Video { luma, .. } = &self.source
             && (luma.width(), luma.height()) != (frame.width, frame.height)
+            && let Ok(resized) = planes(&self.device, frame)
         {
-            self.source = planes(&self.device, frame);
+            self.source = resized;
             self.bind_group = None;
         }
         let Source::Video { luma, chroma } = &self.source else {
@@ -398,7 +402,7 @@ fn source(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     picture: &Picture,
-) -> Result<(Source, Option<YuvColour>), Box<dyn Error>> {
+) -> Result<(Source, Option<YuvToRgb>), Box<dyn Error>> {
     let (width, height) = match picture {
         Picture::Still(plane) => (plane.width, plane.height),
         Picture::Video { frame, .. } => (frame.width, frame.height),
@@ -417,7 +421,10 @@ fn source(
             write(queue, &still, plane.data, plane.stride as u32);
             (Source::Still(still), None)
         }
-        Picture::Video { frame, color } => (planes(device, frame), Some(*color)),
+        Picture::Video { frame, color } => (
+            planes(device, frame)?,
+            Some(yuv_to_rgb(*color, frame.format)),
+        ),
     })
 }
 
@@ -524,11 +531,11 @@ fn write_frame(
     queue.write_buffer(frame, 0, values.map(f32::to_ne_bytes).as_flattened());
 }
 
-fn write_color(queue: &wgpu::Queue, uniforms: &wgpu::Buffer, color: Option<YuvColour>) {
+fn write_color(queue: &wgpu::Queue, uniforms: &wgpu::Buffer, color: Option<YuvToRgb>) {
     let Some(color) = color else {
         return;
     };
-    for (column, values) in (1..).zip(yuv_to_rgb(color)) {
+    for (column, values) in (1..).zip(color) {
         queue.write_buffer(
             uniforms,
             column * size_of::<[f32; 4]>() as u64,
@@ -546,9 +553,17 @@ fn ready<T>(future: impl Future<Output = T>) -> Option<T> {
 
 pub fn video_rgba(frame: &RawFrame, color: YuvColour) -> (Vec<u8>, u32, u32) {
     let step = (frame.width.max(frame.height) / 256).max(1);
-    let (stride, matrix) = (frame.stride as usize, yuv_to_rgb(color));
+    let (stride, matrix) = (frame.stride as usize, yuv_to_rgb(color, frame.format));
     let chroma = stride * frame.height as usize;
-    let byte = |at: usize| f32::from(frame.data.get(at).copied().unwrap_or(0)) / 255.0;
+    let bytes = match frame.format {
+        PixelFormat::P010 => 2,
+        _ => 1,
+    };
+    let sample = |at: usize| match frame.data.get(at..at + bytes) {
+        Some(&[low, high]) => f32::from(u16::from_le_bytes([low, high])) / f32::from(u16::MAX),
+        Some(&[byte]) => f32::from(byte) / 255.0,
+        _ => 0.0,
+    };
     let rgba = (0..frame.height as usize)
         .step_by(step as usize)
         .flat_map(|row| {
@@ -557,8 +572,13 @@ pub fn video_rgba(frame: &RawFrame, color: YuvColour) -> (Vec<u8>, u32, u32) {
                 .map(move |x| (row, x))
         })
         .flat_map(|(row, x)| {
-            let uv = chroma + row / 2 * stride + x / 2 * 2;
-            let yuv = [byte(row * stride + x), byte(uv), byte(uv + 1), 1.0];
+            let uv = chroma + row / 2 * stride + x / 2 * 2 * bytes;
+            let yuv = [
+                sample(row * stride + x * bytes),
+                sample(uv),
+                sample(uv + bytes),
+                1.0,
+            ];
             let channel = |row: [f32; 4]| {
                 let value: f32 = row
                     .iter()
@@ -578,7 +598,7 @@ pub fn video_rgba(frame: &RawFrame, color: YuvColour) -> (Vec<u8>, u32, u32) {
     )
 }
 
-fn yuv_to_rgb(color: YuvColour) -> [[f32; 4]; 3] {
+fn yuv_to_rgb(color: YuvColour, format: PixelFormat) -> YuvToRgb {
     let (kr, kb) = match color.matrix {
         YuvMatrix::Bt601 => (0.299, 0.114),
         YuvMatrix::Bt709 => (0.2126, 0.0722),
@@ -590,6 +610,10 @@ fn yuv_to_rgb(color: YuvColour) -> [[f32; 4]; 3] {
         (255.0 / 219.0, 255.0 / 224.0, 16.0 / 255.0)
     };
     let kg = 1.0 - kr - kb;
+    let depth = match format {
+        PixelFormat::P010 => 257.0 / 256.0,
+        _ => 1.0,
+    };
     [
         (0.0, 2.0 * (1.0 - kr)),
         (-2.0 * kb * (1.0 - kb) / kg, -2.0 * kr * (1.0 - kr) / kg),
@@ -597,7 +621,8 @@ fn yuv_to_rgb(color: YuvColour) -> [[f32; 4]; 3] {
     ]
     .map(|(cb, cr)| {
         let (cb, cr) = (cb * chroma, cr * chroma);
-        [luma, cb, cr, -luma * black - (cb + cr) * 128.0 / 255.0]
+        let offset = -luma * black - (cb + cr) * 128.0 / 255.0;
+        [luma * depth, cb * depth, cr * depth, offset]
     })
 }
 
@@ -623,17 +648,23 @@ fn texture(
     })
 }
 
-fn planes(device: &wgpu::Device, frame: &RawFrame) -> Source {
-    let (width, height) = (frame.width, frame.height);
-    Source::Video {
-        luma: texture(device, wgpu::TextureFormat::R8Unorm, width, height),
-        chroma: texture(
-            device,
-            wgpu::TextureFormat::Rg8Unorm,
-            width.div_ceil(2),
-            height.div_ceil(2),
+fn planes(device: &wgpu::Device, frame: &RawFrame) -> Result<Source, Box<dyn Error>> {
+    let (luma, chroma) = match frame.format {
+        PixelFormat::Nv12 => (wgpu::TextureFormat::R8Unorm, wgpu::TextureFormat::Rg8Unorm),
+        PixelFormat::P010 => (
+            wgpu::TextureFormat::R16Unorm,
+            wgpu::TextureFormat::Rg16Unorm,
         ),
+        other => return Err(format!("a {other:?} video cannot be shown").into()),
+    };
+    if !device.features().contains(luma.required_features()) {
+        return Err("this GPU cannot show a 10-bit video".into());
     }
+    let (width, height) = (frame.width, frame.height);
+    Ok(Source::Video {
+        luma: texture(device, luma, width, height),
+        chroma: texture(device, chroma, width.div_ceil(2), height.div_ceil(2)),
+    })
 }
 
 fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, data: &[u8], stride: u32) {
@@ -738,7 +769,8 @@ mod tests {
     use super::{video_rgba, yuv_to_rgb};
 
     fn rgb(color: YuvColour, yuv: [f32; 3]) -> [f32; 3] {
-        yuv_to_rgb(color).map(|row| row[0] * yuv[0] + row[1] * yuv[1] + row[2] * yuv[2] + row[3])
+        yuv_to_rgb(color, PixelFormat::Nv12)
+            .map(|row| row[0] * yuv[0] + row[1] * yuv[1] + row[2] * yuv[2] + row[3])
     }
 
     #[test]
@@ -759,6 +791,26 @@ mod tests {
             stride: 2,
             format: PixelFormat::Nv12,
             data: vec![235, 235, 235, 235, 128, 128].into(),
+            timestamp_us: 0,
+            colour: None,
+            hdr: None,
+            damage: Damage::Full,
+        };
+        assert_eq!(
+            video_rgba(&frame, YuvColour::guess(2)),
+            (vec![255; 16], 2, 2)
+        );
+    }
+
+    #[test]
+    fn a_ten_bit_white_video_frame_samples_as_opaque_white() {
+        let (white, grey) = ((940u16 << 6).to_le_bytes(), (512u16 << 6).to_le_bytes());
+        let frame = RawFrame {
+            width: 2,
+            height: 2,
+            stride: 4,
+            format: PixelFormat::P010,
+            data: [white, white, white, white, grey, grey].concat().into(),
             timestamp_us: 0,
             colour: None,
             hdr: None,

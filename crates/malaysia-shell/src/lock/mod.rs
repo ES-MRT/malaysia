@@ -5,8 +5,10 @@ mod status;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use bk::date::CivilDate;
 use bk::extension::{
@@ -149,7 +151,8 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
             |_| {},
         );
         let role = LockRole { lock_surface };
-        let window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
+        let mut window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
+        window.output = Some(output.id());
         rt.surfaces.push(window);
     });
 }
@@ -199,6 +202,7 @@ impl App for LockScreen {
         let extras = foot::use_extras(&settings);
         let clock = clock::use_clock();
         let field = use_state(PasswordField::default);
+        let shaken = use_state(|| None::<Instant>);
         let playing = use_live();
         let alerted = use_live();
         use_hook(move || {
@@ -219,8 +223,9 @@ impl App for LockScreen {
                 if answered.await.unwrap_or(false) {
                     unlock(&lock, &connection);
                 }
-                let mut field = field;
+                let (mut field, mut shaken) = (field, shaken);
                 field.write().reset();
+                shaken.set(Some(Instant::now()));
             });
         };
         rect()
@@ -254,6 +259,7 @@ impl App for LockScreen {
                     }))
                     .child(field::Field {
                         field,
+                        shaken,
                         on_submit: Callback::new(submit),
                     })
                     .child(foot::Foot { settings, extras }),
@@ -353,9 +359,16 @@ fn outline(area: Area) -> [i32; 4] {
 }
 
 pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
-    let path = malaysia_config::Wallpaper::load()
-        .picture
-        .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER").map(Into::into))?;
+    let wallpaper = malaysia_config::Wallpaper::load();
+    let fallback = std::env::var_os("MALAYSIA_WALLPAPER").map(PathBuf::from);
+    let dark = malaysia_config::appearance().scheme.is_dark();
+    let path = match wallpaper
+        .ink()
+        .filter(|ink| ink.shown || fallback.is_none())
+    {
+        Some(ink) => malaysia_config::fluid_ink_thumbnail(ink, ink.dark(dark))?,
+        None => wallpaper.picture.clone().or(fallback)?,
+    };
     let bytes = Bytes::from(std::fs::read(path).ok()?);
     let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
     Some(ImageHandle::new(decoded, bytes))

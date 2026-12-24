@@ -5,6 +5,8 @@ use crate::state::State;
 
 impl VirtualPointerHandler for State {
     fn process_virtual_pointer_event(&mut self, event: InputEvent<VirtualPointerBackend>) {
-        self.process_input_event(event);
+        if !self.person_must_answer() {
+            self.process_input_event(event);
+        }
     }
 }

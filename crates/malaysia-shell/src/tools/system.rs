@@ -251,7 +251,7 @@ pub(super) fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
 }
 
 pub(super) fn provider() -> Provider {
-    Provider::new(TOOLS, |call| {
+    Provider::new("org.malaysia.System", TOOLS, |call| {
         std::thread::spawn(move || {
             let _ = call.answer.send(answer(called(call.tool, &call.arguments)));
         });

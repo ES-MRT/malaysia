@@ -17,7 +17,13 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
 
-const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
+const PASSWORD_PANELS: [&str; 2] = ["org.malaysia.AgentAlert", "org.malaysia.Authenticate"];
+const SYSTEM_WINDOWS: [&str; 4] = [
+    "org.malaysia.About",
+    "org.malaysia.ForceQuit",
+    PASSWORD_PANELS[0],
+    PASSWORD_PANELS[1],
+];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct Presenting {
@@ -152,6 +158,15 @@ pub fn system_window(window: &Window) -> bool {
     })
 }
 
+pub fn asks_the_person(window: &Window) -> bool {
+    window.toplevel().is_some_and(|toplevel| {
+        with_text(toplevel.wl_surface(), app_id, |id| {
+            PASSWORD_PANELS.contains(&id)
+        })
+        .unwrap_or(false)
+    })
+}
+
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {
     let mut main = desktop
         .elements()
@@ -185,7 +200,7 @@ pub fn floating_below(desktop: &Space<Window>, raised: &Window) -> Option<Window
             window
                 .panel()
                 .is_some_and(|flags| flags.contains(Panel::Floating))
-                && window.toplevel().unwrap().client() == client
+                && (window.toplevel().unwrap().client() == client || asks_the_person(window))
         })
         .cloned()
 }

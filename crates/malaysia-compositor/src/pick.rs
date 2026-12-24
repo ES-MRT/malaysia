@@ -14,6 +14,9 @@ use smithay::backend::renderer::{Bind, ExportMem, Frame, Offscreen, Renderer, Te
 use smithay::output::Output;
 use smithay::reexports::calloop::channel::Sender;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
+use zbus::fdo;
+use zbus::message::Header;
+use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
 use crate::capture::transformed_size;
@@ -29,8 +32,12 @@ const LOUPE_RIM_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(255, 255, 255, 1.0
 const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(0, 0, 0, 0.15);
 const LOUPE_GRID_LINES: usize = 2 * (LOUPE_PIXELS as usize - 1);
 
+const FRONTEND: WellKnownName<'static> =
+    WellKnownName::from_static_str_unchecked("org.freedesktop.portal.Desktop");
+
 const SUCCESS: u32 = 0;
 const CANCELLED: u32 = 1;
+const ASKS_THE_PERMISSION_STORE: u32 = 2;
 
 pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 
@@ -55,10 +62,29 @@ struct Portal(Sender<Request>);
 
 struct Interaction(Sender<Request>, OwnedObjectPath);
 
+async fn from_the_frontend(bus: &zbus::Connection, header: &Header<'_>) -> fdo::Result<()> {
+    let frontend = fdo::DBusProxy::new(bus)
+        .await?
+        .get_name_owner(FRONTEND.into())
+        .await?;
+    match header.sender() == Some(frontend.inner()) {
+        true => Ok(()),
+        false => Err(fdo::Error::AccessDenied(
+            "only the desktop portal may ask".to_owned(),
+        )),
+    }
+}
+
 #[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
 impl Interaction {
-    fn close(&self) {
+    async fn close(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<()> {
+        from_the_frontend(bus, &header).await?;
         let _ = self.0.send(Request::Close(self.1.clone()));
+        Ok(())
     }
 }
 
@@ -66,12 +92,15 @@ impl Interaction {
 impl Portal {
     async fn pick_color(
         &self,
-        #[zbus(object_server)] server: &zbus::ObjectServer,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
         handle: OwnedObjectPath,
         _app_id: &str,
         _parent_window: &str,
         _options: HashMap<String, OwnedValue>,
-    ) -> (u32, HashMap<String, OwnedValue>) {
+    ) -> fdo::Result<(u32, HashMap<String, OwnedValue>)> {
+        from_the_frontend(bus, &header).await?;
+        let server = bus.object_server();
         let (reply, picked) = oneshot::channel();
         let served = server
             .at(&handle, Interaction(self.0.clone(), handle.clone()))
@@ -83,16 +112,23 @@ impl Portal {
         if let Ok(true) = served {
             let _ = server.remove::<Interaction, _>(&handle).await;
         }
-        response(color)
+        Ok(response(color))
     }
 
     async fn screenshot(
         &self,
-        _handle: OwnedObjectPath,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+        handle: OwnedObjectPath,
         _app_id: &str,
         _parent_window: &str,
         options: HashMap<String, OwnedValue>,
-    ) -> (u32, HashMap<String, OwnedValue>) {
+    ) -> fdo::Result<(u32, HashMap<String, OwnedValue>)> {
+        from_the_frontend(bus, &header).await?;
+        let server = bus.object_server();
+        let served = server
+            .at(&handle, Interaction(self.0.clone(), handle.clone()))
+            .await;
         let option = |key| {
             options
                 .get(key)
@@ -104,10 +140,18 @@ impl Portal {
             Ok(()) => saved.await.ok().flatten(),
             Err(_) => None,
         };
-        match saved.and_then(|path| Value::from(file_uri(&path)).try_to_owned().ok()) {
-            Some(uri) => (SUCCESS, HashMap::from([("uri".to_owned(), uri)])),
-            None => (CANCELLED, HashMap::new()),
+        if let Ok(true) = served {
+            let _ = server.remove::<Interaction, _>(&handle).await;
         }
+        match saved.and_then(|path| Value::from(file_uri(&path)).try_to_owned().ok()) {
+            Some(uri) => Ok((SUCCESS, HashMap::from([("uri".to_owned(), uri)]))),
+            None => Ok((CANCELLED, HashMap::new())),
+        }
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        ASKS_THE_PERMISSION_STORE
     }
 }
 
@@ -300,8 +344,9 @@ impl State {
         match request {
             Request::Start(handle, reply) => self.start_pick(handle, reply),
             Request::Close(handle) => {
-                if self.pick.as_ref().is_some_and(|pick| pick.handle == handle) {
-                    self.finish_pick(false);
+                match self.pick.as_ref().is_some_and(|pick| pick.handle == handle) {
+                    true => self.finish_pick(false),
+                    false => self.portal_shot = None,
                 }
             }
             Request::Screenshot(..) if self.lock.locked() => {}

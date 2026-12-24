@@ -250,6 +250,13 @@ refresh-rate = Refresh rate
 refresh-variable = Variable
 refresh-variable-range = Variable ({ $minimum }–{ $maximum } Hertz)
 refresh-hertz = { $rate } Hertz
+display-keep-question = Keep this display setting?
+display-keep-countdown = { $seconds ->
+    [one] If you do nothing, the display will return to its previous setting in 1 second.
+   *[other] If you do nothing, the display will return to its previous setting in { $seconds } seconds.
+}
+display-keep = Keep
+display-revert = Revert
 notifications = Notifications
 notifications-description = Choose when and how notifications show, whether they play a sound, and which apps can send them.
 notification-center = Notification Center

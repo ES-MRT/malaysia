@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde::Serialize;
 use zbus::Message;
 use zbus::blocking::Connection;
@@ -16,6 +18,7 @@ const COMPONENT: &str = "org.a11y.atspi.Component";
 const TEXT: &str = "org.a11y.atspi.Text";
 const EDITABLE_TEXT: &str = "org.a11y.atspi.EditableText";
 const WINDOW_COORDINATES: u32 = 1;
+const APP_ANSWERS_WITHIN: Duration = Duration::from_secs(5);
 
 pub const ACTIVE: u64 = 1 << 1;
 pub const DEFUNCT: u64 = 1 << 6;
@@ -113,7 +116,9 @@ impl Atspi {
                 .deserialize()?,
         };
         Ok(Atspi(
-            zbus::blocking::connection::Builder::address(address.as_str())?.build()?,
+            zbus::blocking::connection::Builder::address(address.as_str())?
+                .method_timeout(APP_ANSWERS_WITHIN)
+                .build()?,
         ))
     }
 

@@ -26,6 +26,8 @@ const SHORTEST_STEP: f32 = 1.0 / 240.0;
 const EXPOSURE: f32 = 1.35;
 const REPEATED_CHANCE: u64 = 0x9E37_79B9_7F4A_7C15;
 const FIELD: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const FLOW: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+const SCALAR: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
 struct Look {
     inks: [[f32; 3]; MOST_INKS],
@@ -186,12 +188,36 @@ struct Pass {
     target: wgpu::TextureView,
 }
 
+struct Inked {
+    advect: Pass,
+    shrink: Pass,
+    pictures: [wgpu::BindGroup; 2],
+}
+
 struct Fields {
     aspect: f32,
     step: Vec<Pass>,
+    inked: [Inked; 2],
     spill: [Pass; 5],
-    pictures: [wgpu::BindGroup; 2],
     spill_fresh: bool,
+}
+
+fn refill(encoder: &mut wgpu::CommandEncoder, pass: &Pass) {
+    let mut drawn = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &pass.target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    drawn.set_pipeline(&pass.pipeline);
+    drawn.set_bind_group(0, &pass.sources, &[]);
+    drawn.draw(0..3, 0..1);
 }
 
 pub struct Ink {
@@ -344,7 +370,7 @@ impl Ink {
         let columns = ((aspect * 12.0).round() as u32).clamp(4, 40);
         let coarse = (columns * rows / 12, rows);
         let fine = (coarse.0 * PIGMENT_CELLS, rows * PIGMENT_CELLS);
-        let field = |(width, height): (u32, u32)| {
+        let field = |(width, height): (u32, u32), format| {
             self.device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: None,
@@ -356,19 +382,22 @@ impl Ink {
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
-                    format: FIELD,
+                    format,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                         | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
                 .create_view(&Default::default())
         };
-        let [flow, back_flow, pressure, back_pressure] = std::array::from_fn(|_| field(coarse));
-        let [curl, divergence, small, scratch, tight, wide] =
-            std::array::from_fn(|_| field(coarse));
-        let [pigment, back_pigment] = std::array::from_fn(|_| field(fine));
+        let coarser = (coarse.0 / PIGMENT_CELLS, rows / PIGMENT_CELLS);
+        let [flow, back_flow] = std::array::from_fn(|_| field(coarse, FLOW));
+        let [pressure, back_pressure, curl, divergence] =
+            std::array::from_fn(|_| field(coarse, SCALAR));
+        let [small, scratch, tight] = std::array::from_fn(|_| field(coarse, FIELD));
+        let [tiny, tiny_scratch, wide] = std::array::from_fn(|_| field(coarser, FIELD));
+        let [pigment, back_pigment] = std::array::from_fn(|_| field(fine, FIELD));
         let pass = |fragment: &str, fields, target: &wgpu::TextureView| Pass {
-            pipeline: self.pipeline(fragment, FIELD),
+            pipeline: self.pipeline(fragment, target.texture().format()),
             sources: self.bound(fields),
             target: target.clone(),
         };
@@ -394,26 +423,21 @@ impl Ink {
         step.extend([
             pass("project", [&flow, &pressure, &pressure], &back_flow),
             pass("advect_flow", [&back_flow; 3], &flow),
-            pass("splat_ink", [&pigment; 3], &back_pigment),
-            pass(
-                "advect_ink",
-                [&flow, &back_pigment, &back_pigment],
-                &pigment,
-            ),
         ]);
         self.fields = Some(Fields {
             aspect: columns as f32 / 12.0,
             step,
+            inked: [(&pigment, &back_pigment), (&back_pigment, &pigment)].map(|(ink, old)| Inked {
+                advect: pass("advect_ink", [&flow, old, old], ink),
+                shrink: pass("shrink", [ink; 3], &small),
+                pictures: [self.bound([ink; 3]), self.bound([ink, &tight, &wide])],
+            }),
             spill: [
-                pass("shrink", [&pigment; 3], &small),
                 pass("tight_across", [&small; 3], &scratch),
                 pass("tight_down", [&scratch; 3], &tight),
-                pass("wide_across", [&small; 3], &scratch),
-                pass("wide_down", [&scratch; 3], &wide),
-            ],
-            pictures: [
-                self.bound([&pigment; 3]),
-                self.bound([&pigment, &tight, &wide]),
+                pass("shrink", [&tight; 3], &tiny),
+                pass("wide_across", [&tiny; 3], &tiny_scratch),
+                pass("wide_down", [&tiny_scratch; 3], &wide),
             ],
             spill_fresh: false,
         });
@@ -445,8 +469,9 @@ impl Ink {
             values.map(f32::to_ne_bytes).as_flattened(),
         );
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        for pass in &fields.step {
-            encode(&mut encoder, &pass.target, &pass.pipeline, &pass.sources);
+        fields.inked.swap(0, 1);
+        for pass in fields.step.iter().chain([&fields.inked[0].advect]) {
+            refill(&mut encoder, pass);
         }
         self.queue.submit([encoder.finish()]);
         fields.spill_fresh = false;
@@ -483,14 +508,15 @@ impl Ink {
         values[8..].copy_from_slice(&[width as f32, height as f32]);
         self.queue
             .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
+        let inked = &fields.inked[0];
         if self.dark && !fields.spill_fresh {
-            for pass in &fields.spill {
-                encode(encoder, &pass.target, &pass.pipeline, &pass.sources);
+            for pass in [&inked.shrink].into_iter().chain(&fields.spill) {
+                refill(encoder, pass);
             }
             fields.spill_fresh = true;
         }
         let look = usize::from(self.dark);
-        encode(encoder, view, &pictures[look], &fields.pictures[look]);
+        encode(encoder, view, &pictures[look], &inked.pictures[look]);
     }
 }
 

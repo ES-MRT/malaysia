@@ -2,28 +2,21 @@ use std::io::BufRead;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use bk::app::use_animation_timeline;
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use bk::views::feedback::Alert;
-use ctdesign::{DIALOG_ALERT_BADGE, DIALOG_ALERT_ICON};
-use freya_core::integration::AppComponent;
 use futures_channel::oneshot;
-use malaysia_design::{AUTH_FIELD_GAP, AUTH_SHAKE_DISTANCE, AUTH_SHAKE_MS, AUTH_SHAKES};
+use malaysia_design::{AUTH_SHAKE_DISTANCE, AUTH_SHAKE_MS, AUTH_SHAKES};
 use nix::unistd::{Uid, User, getuid};
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
-    Anchor, KeyboardInteractivity,
-};
-
-use torin::prelude::Position;
+use zeroize::Zeroizing;
 
 use super::helper::{self, Answer};
+use super::panel::{self, Panel};
 use crate::apps::themed_icon;
-use crate::layer::{self, Strip};
 use crate::localize::tr;
 use crate::menubar::fast_user::{Account, login};
+
+const APP_ID: &str = "org.malaysia.Authenticate";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Request {
@@ -38,21 +31,7 @@ pub fn run() -> Result<(), RunError> {
     let Some(request) = read_request(&mut std::io::stdin().lock()) else {
         std::process::exit(1);
     };
-    std::thread::spawn(|| {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-        std::process::exit(1);
-    });
-    let strip = Strip {
-        namespace: "authenticate",
-        layer: Layer::Overlay,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        size: (0, 0),
-        exclusive_zone: -1,
-        keyboard: KeyboardInteractivity::Exclusive,
-        plate: None,
-        glass: false,
-    };
-    layer::run(strip, move |_, _| AppComponent::new(Authenticate(request)))
+    panel::run(APP_ID, request.message.clone(), move || ask(&request))
 }
 
 fn read_request(input: &mut impl BufRead) -> Option<Request> {
@@ -94,7 +73,7 @@ fn accounts(mut uids: Vec<u32>) -> Vec<Account> {
         .collect()
 }
 
-fn shake_offset(elapsed: Duration) -> f32 {
+pub fn shake_offset(elapsed: Duration) -> f32 {
     let fraction = elapsed.as_secs_f32() / Duration::from_millis(AUTH_SHAKE_MS).as_secs_f32();
     if fraction >= 1.0 {
         return 0.0;
@@ -103,87 +82,58 @@ fn shake_offset(elapsed: Duration) -> f32 {
     AUTH_SHAKE_DISTANCE * (1.0 - fraction) * (turns * std::f32::consts::TAU).sin()
 }
 
-struct Authenticate(Request);
-
-impl App for Authenticate {
-    fn render(&self) -> impl IntoElement {
-        let request = &self.0;
-        let mut field = use_state(PasswordField::default);
-        let chosen = use_state(|| 0usize);
-        let shaken = use_state(|| None::<Instant>);
-        let told = use_state(|| None::<String>);
-        let elapsed = (*shaken.read()).map(|at| at.elapsed());
-        let shaking = elapsed.is_some_and(|elapsed| elapsed < Duration::from_millis(AUTH_SHAKE_MS));
-        use_animation_timeline(shaking);
-        let offset = elapsed.map_or(0.0, shake_offset);
-        let badge = request.badge.clone().map(|icon| {
-            rect()
-                .position(
-                    Position::new_absolute()
-                        .left(DIALOG_ALERT_ICON - DIALOG_ALERT_BADGE)
-                        .top(DIALOG_ALERT_ICON - DIALOG_ALERT_BADGE),
-                )
-                .child(
-                    Image::contents_of_file(icon)
-                        .app_icon()
-                        .frame(DIALOG_ALERT_BADGE, DIALOG_ALERT_BADGE),
-                )
-        });
-        let icon = rect()
-            .width(Size::px(DIALOG_ALERT_ICON))
-            .height(Size::px(DIALOG_ALERT_ICON))
-            .child(Image::system(Symbol::LockFill).size(DIALOG_ALERT_ICON))
-            .maybe_child(badge);
-        let chosen_login = request
-            .accounts
-            .get(*chosen.read())
-            .map(|account| account.login.clone());
-        let cookie = request.cookie.clone();
-        let confirm = move |_| {
-            let (Some(login), Some(password)) = (chosen_login.clone(), field.write().take()) else {
-                return;
-            };
-            let (answer, answered) = oneshot::channel();
-            let cookie = cookie.clone();
-            std::thread::spawn(move || {
-                answer.send(helper::authenticate(&login, &cookie, password))
-            });
-            spawn(async move {
-                let (mut field, mut shaken, mut told) = (field, shaken, told);
-                match answered.await.unwrap_or(Answer::Failed(None)) {
-                    Answer::Authenticated => std::process::exit(0),
-                    Answer::Failed(said) => {
-                        field.write().reset();
-                        told.set(Some(
-                            said.unwrap_or_else(|| tr!("auth-incorrect").to_owned()),
-                        ));
-                        shaken.set(Some(Instant::now()));
-                    }
+fn ask(request: &Request) -> impl IntoElement + use<> {
+    let field = use_state(PasswordField::default);
+    let chosen = use_state(|| 0usize);
+    let refused = use_state(|| None::<Instant>);
+    let told = use_state(|| None::<String>);
+    let chosen_login = request
+        .accounts
+        .get(*chosen.read())
+        .map(|account| account.login.clone());
+    let cookie = request.cookie.clone();
+    let submit = move |password: Zeroizing<String>| {
+        let Some(login) = chosen_login.clone() else {
+            return;
+        };
+        let (answer, answered) = oneshot::channel();
+        let cookie = cookie.clone();
+        std::thread::spawn(move || answer.send(helper::authenticate(&login, &cookie, password)));
+        spawn(async move {
+            let (mut field, mut refused, mut told) = (field, refused, told);
+            match answered.await.unwrap_or(Answer::Failed(None)) {
+                Answer::Authenticated => std::process::exit(0),
+                Answer::Failed(said) => {
+                    field.write().reset();
+                    told.set(Some(
+                        said.unwrap_or_else(|| tr!("auth-incorrect").to_owned()),
+                    ));
+                    refused.set(Some(Instant::now()));
                 }
-            });
-        };
-        let users = request.accounts.iter().fold(
-            PopUpButton::new(tr!("auth-user-name"), chosen).width(Size::fill()),
-            |picker, account| picker.item(account.name.clone()),
-        );
-        let message = match (&*told.read(), request.own_offered) {
-            (Some(said), _) => said.clone(),
-            (None, true) => tr!("auth-message").to_owned(),
-            (None, false) => tr!("auth-message-administrator").to_owned(),
-        };
-        rect().expanded().center().offset_x(offset).child(
-            Alert::new(request.message.clone(), message)
-                .icon(icon)
-                .accessory_view(
-                    VStack::new()
-                        .spacing(AUTH_FIELD_GAP)
-                        .child(users)
-                        .child(SecureField::new(field, tr!("auth-password")).auto_focus(true)),
-                )
-                .confirm(tr!("auth-ok"), confirm)
-                .cancel(tr!("cancel"), |_| std::process::exit(1)),
-        )
-    }
+            }
+        });
+    };
+    let users = request.accounts.iter().fold(
+        PopUpButton::new(tr!("auth-user-name"), chosen).width(Size::fill()),
+        |picker, account| picker.item(account.name.clone()),
+    );
+    let prompt = match (&*told.read(), request.own_offered) {
+        (Some(said), _) => said.clone(),
+        (None, true) => tr!("auth-message").to_owned(),
+        (None, false) => tr!("auth-message-administrator").to_owned(),
+    };
+    panel::panel(
+        Panel {
+            badge: request.badge.clone(),
+            title: request.message.clone(),
+            message: None,
+            prompt,
+            who: users.into(),
+            field,
+            refused: *refused.read(),
+        },
+        submit,
+    )
 }
 
 #[cfg(test)]

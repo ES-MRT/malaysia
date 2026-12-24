@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 use freya_core::prelude::Bytes;
@@ -5,6 +6,7 @@ use malaysia_config::AlertStyle;
 use malaysia_design::{
     NOTIFICATION_BANNER_MS, NOTIFICATION_KEPT, NOTIFICATION_KEPT_PER_APP, NOTIFICATION_MAX_BANNERS,
 };
+use quick_xml::escape::unescape;
 
 pub const DEFAULT_ACTION: &str = "default";
 pub const INLINE_REPLY: &str = "inline-reply";
@@ -253,20 +255,26 @@ pub fn age(posted: u64, now: u64) -> Age {
 
 pub fn plain_text(markup: &str) -> String {
     let mut text = String::with_capacity(markup.len());
-    let mut in_tag = false;
-    for character in markup.chars() {
-        match character {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => text.push(character),
-            _ => {}
-        }
+    let mut rest = markup;
+    while let Some(start) = rest.find(['<', '&']) {
+        text.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let read = if rest.starts_with('&') {
+            rest.find(';')
+                .and_then(|end| Some((unescape(&rest[..=end]).ok()?, end + 1)))
+        } else {
+            let named =
+                rest[1..].starts_with(|next: char| next == '/' || next.is_ascii_alphabetic());
+            rest.find('>')
+                .filter(|_| named)
+                .map(|end| (Cow::Borrowed(""), end + 1))
+        };
+        let (read, length) = read.unwrap_or((Cow::Borrowed(&rest[..1]), 1));
+        text.push_str(&read);
+        rest = &rest[length..];
     }
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    text.push_str(rest);
+    text
 }
 
 #[cfg(test)]
@@ -446,6 +454,15 @@ mod tests {
         assert_eq!(
             plain_text("<b>Hi</b> &amp; <i>bye</i> &lt;3"),
             "Hi & bye <3"
+        );
+    }
+
+    #[test]
+    fn a_less_than_sign_that_opens_no_tag_and_an_ampersand_that_opens_no_entity_stay_in_the_text() {
+        assert_eq!(plain_text("usage < 10% free"), "usage < 10% free");
+        assert_eq!(
+            plain_text("AT&T; &#39;&#x41;&#60;i&#62; 1 <b"),
+            "AT&T; 'A<i> 1 <b"
         );
     }
 

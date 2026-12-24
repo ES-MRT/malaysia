@@ -169,6 +169,10 @@ impl Accessibility {
     }
 }
 
+pub(crate) fn read(stored: toml::Table) -> toml::Table {
+    crate::settings::read::<Accessibility>(with_moved_keys(stored, crate::table("appearance")))
+}
+
 fn with_moved_keys(mut accessibility: toml::Table, appearance: toml::Table) -> toml::Table {
     for (key, value) in appearance {
         if MOVED_FROM_APPEARANCE.contains(&key.as_str()) {

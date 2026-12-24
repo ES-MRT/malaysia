@@ -14,10 +14,14 @@ pub struct Domain {
     pub settings: &'static [Setting],
     defaults: fn() -> toml::Table,
     fits: fn(toml::Table) -> bool,
+    read: fn(toml::Table) -> toml::Table,
 }
 
 pub const DOMAINS: [Domain; 22] = [
-    domain::<Accessibility>("accessibility", Accessibility::SETTINGS),
+    Domain {
+        read: crate::accessibility::read,
+        ..domain::<Accessibility>("accessibility", Accessibility::SETTINGS)
+    },
     domain::<AppearanceConfig>("appearance", AppearanceConfig::SETTINGS),
     domain::<ControlCenter>("control-center", ControlCenter::SETTINGS),
     domain::<Displays>("displays", Displays::SETTINGS),
@@ -50,11 +54,37 @@ const fn domain<T: Default + Serialize + DeserializeOwned>(
         settings,
         defaults: defaults::<T>,
         fits: fits::<T>,
+        read: read::<T>,
     }
 }
 
 fn defaults<T: Default + Serialize>() -> toml::Table {
-    toml::Table::try_from(T::default()).unwrap_or_default()
+    written(T::default())
+}
+
+pub(crate) fn read<T: Default + Serialize + DeserializeOwned>(stored: toml::Table) -> toml::Table {
+    written(crate::tolerant::<T>(stored))
+}
+
+fn written(settings: impl Serialize) -> toml::Table {
+    let mut written = toml::Table::try_from(settings).unwrap_or_default();
+    for (_, value) in &mut written {
+        shorten_widened_f32(value);
+    }
+    written
+}
+
+fn shorten_widened_f32(value: &mut toml::Value) {
+    match value {
+        toml::Value::Float(number) if f64::from(*number as f32) == *number => {
+            *number = (*number as f32).to_string().parse().unwrap_or(*number)
+        }
+        toml::Value::Array(values) => values.iter_mut().for_each(shorten_widened_f32),
+        toml::Value::Table(table) => table
+            .iter_mut()
+            .for_each(|(_, value)| shorten_widened_f32(value)),
+        _ => {}
+    }
 }
 
 fn fits<T: DeserializeOwned>(table: toml::Table) -> bool {
@@ -84,14 +114,19 @@ impl Domain {
         (self.defaults)()
     }
 
+    pub fn read(&self, stored: toml::Table) -> toml::Table {
+        (self.read)(stored)
+    }
+
     pub fn current(
         &self,
         setting: &Setting,
+        read: &toml::Table,
         stored: &toml::Table,
         defaults: &toml::Table,
     ) -> Option<toml::Value> {
-        value_at(stored, setting.key)
-            .filter(|value| setting.kind.accepts(value))
+        value_at(read, setting.key)
+            .or_else(|| value_at(stored, setting.key).filter(|value| self.accepts(setting, value)))
             .or_else(|| value_at(defaults, setting.key))
             .cloned()
     }
@@ -104,19 +139,23 @@ impl Domain {
         let Some(value) = value else {
             return Ok(());
         };
-        let mut candidate = self.defaults();
-        crate::set(
-            &mut candidate,
-            &key.split('.').collect::<Vec<_>>(),
-            value.clone(),
-        );
-        match setting.kind.accepts(value) && (self.fits)(candidate) {
+        match self.accepts(setting, value) {
             true => Ok(()),
             false => Err(format!(
                 "{value} is not a valid value for {}.{key}",
                 self.name
             )),
         }
+    }
+
+    fn accepts(&self, setting: &Setting, value: &toml::Value) -> bool {
+        let mut candidate = self.defaults();
+        crate::set(
+            &mut candidate,
+            &setting.key.split('.').collect::<Vec<_>>(),
+            value.clone(),
+        );
+        setting.kind.accepts(value) && (self.fits)(candidate)
     }
 }
 
@@ -160,6 +199,28 @@ mod tests {
             };
             assert!(defaults.keys().all(described), "{}", domain.name);
         }
+    }
+
+    #[test]
+    fn the_current_value_is_the_one_the_desktop_reads_and_never_one_its_type_refuses() {
+        let current = |domain: &str, stored: &str, key: &str| {
+            let domain = Domain::named(domain).unwrap();
+            let stored: toml::Table = stored.parse().unwrap();
+            let read = domain.read(stored.clone());
+            let setting = domain.setting(key).unwrap();
+            domain.current(setting, &read, &stored, &domain.defaults())
+        };
+        let dock = "tilesize = 200\nautohide-delay = 0.3\nautohide = \"yes\"";
+        assert_eq!(current("dock", dock, "tilesize"), Some(128.0.into()));
+        assert_eq!(current("dock", dock, "autohide-delay"), Some(0.3.into()));
+        assert_eq!(current("dock", dock, "autohide"), Some(false.into()));
+        assert_eq!(current("dock", "", "autohide-delay"), Some(0.2.into()));
+        let accent: toml::Table = "accent_color = [0.2, 0.4, 1.0]".parse().unwrap();
+        assert_eq!(
+            current("appearance", &accent.to_string(), "accent_color").as_ref(),
+            accent.get("accent_color")
+        );
+        assert_eq!(current("wallpaper", "crop = [0, 0, 0, 0]", "crop"), None);
     }
 
     #[test]

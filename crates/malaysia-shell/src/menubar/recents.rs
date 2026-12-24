@@ -30,7 +30,7 @@ struct FushiServers {
 }
 
 fn file() -> Option<PathBuf> {
-    Some(ctappearance::xdg::data_home()?.join("malaysia/recent-items"))
+    Some(ctappearance::data_dir().join("recent-items"))
 }
 
 impl Recents {

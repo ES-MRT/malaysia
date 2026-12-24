@@ -21,6 +21,7 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 use super::capsule::{self, palette};
 use super::mpris::{self, Playing};
 use super::status::use_fitted;
+use super::tray::{MAX_PICTURE_BYTES, file_within};
 use crate::localize::tr;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -143,7 +144,10 @@ fn tick(timers: Timers, mut now: State<Instant>) {
 }
 
 pub(super) fn picture(playing: &Playing) -> Option<&PathBuf> {
-    playing.artwork.as_ref().filter(|path| path.exists())
+    playing
+        .artwork
+        .as_ref()
+        .filter(|path| file_within(path, MAX_PICTURE_BYTES))
 }
 
 pub(crate) fn artwork(playing: &Playing, side: f32, radius: f32) -> Element {

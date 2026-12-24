@@ -55,7 +55,7 @@ impl Haibara {
     }
 
     pub fn history_path() -> Option<PathBuf> {
-        Some(ctappearance::xdg::data_home()?.join("malaysia/haibara-history"))
+        Some(ctappearance::data_dir().join("haibara-history"))
     }
 }
 

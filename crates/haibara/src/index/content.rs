@@ -10,7 +10,7 @@ const DATA: u8 = 1;
 const FOLDER: u8 = 5;
 const SYMLINK: u8 = 6;
 
-const TYPES: [(&str, &[&str], &[&str]); 62] = [
+const TYPES: [(&str, &[&str], &[&str]); 63] = [
     ("public.item", &[], &[]),
     ("public.data", &["public.item"], &[]),
     ("public.content", &["public.item"], &[]),
@@ -19,11 +19,8 @@ const TYPES: [(&str, &[&str], &[&str]); 62] = [
     ("public.folder", &["public.directory"], &[]),
     ("public.symlink", &["public.item"], &[]),
     ("public.text", &["public.data", "public.content"], &[]),
-    (
-        "public.plain-text",
-        &["public.text"],
-        &["txt", "text", "log"],
-    ),
+    ("public.plain-text", &["public.text"], &["txt", "text"]),
+    ("com.apple.log", &["public.text"], &["log"]),
     (
         "net.daringfireball.markdown",
         &["public.plain-text"],
@@ -249,10 +246,9 @@ pub fn tree(id: u8) -> u128 {
     TREES[usize::from(id)]
 }
 
-const FORMATS: [(&str, Format); 13] = [
+const FORMATS: [(&str, Format); 12] = [
     ("net.daringfireball.markdown", Format::Markdown),
     ("public.plain-text", Format::Text),
-    ("public.json", Format::Text),
     ("public.html", Format::Html),
     ("public.rtf", Format::Rtf),
     ("com.adobe.pdf", Format::Pdf),
@@ -274,7 +270,7 @@ const FORMATS: [(&str, Format); 13] = [
     ("org.idpf.epub-container", Format::Epub),
 ];
 
-static FORMAT_TREES: LazyLock<Vec<(u8, Format)>> = LazyLock::new(|| {
+static FORMAT_TYPES: LazyLock<Vec<(u8, Format)>> = LazyLock::new(|| {
     FORMATS
         .iter()
         .filter_map(|(name, format)| {
@@ -285,8 +281,32 @@ static FORMAT_TREES: LazyLock<Vec<(u8, Format)>> = LazyLock::new(|| {
 });
 
 pub fn format(id: u8) -> Option<Format> {
-    FORMAT_TREES
+    FORMAT_TYPES
         .iter()
-        .find(|(at, _)| tree(id) & 1 << at != 0)
+        .find(|(at, _)| *at == id)
         .map(|(_, format)| *format)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_document_has_text_to_extract_and_source_code_data_and_logs_have_none() {
+        let format = |name: &str| format(of(Kind::File, name.as_bytes()));
+        assert_eq!(format("contrato.pdf"), Some(Format::Pdf));
+        assert_eq!(format("notas.txt"), Some(Format::Text));
+        assert_eq!(format("LÉEME.MD"), Some(Format::Markdown));
+        for name in [
+            "main.rs",
+            "index.js",
+            "run.sh",
+            "package.json",
+            "rows.csv",
+            "build.log",
+            "flake.nix",
+        ] {
+            assert_eq!(format(name), None, "{name}");
+        }
+    }
 }

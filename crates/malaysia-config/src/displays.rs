@@ -338,7 +338,12 @@ pub fn setup(identities: &[String]) -> String {
 }
 
 fn runtime_path(name: &str) -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("malaysia").join(name))
+    std::env::var_os("MALAYSIA_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("malaysia"))
+        })
+        .map(|dir| dir.join(name))
 }
 
 fn offers_path() -> Option<PathBuf> {

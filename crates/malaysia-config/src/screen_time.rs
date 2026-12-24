@@ -112,7 +112,7 @@ impl ScreenTime {
 }
 
 pub fn usage_path() -> Option<PathBuf> {
-    Some(ctappearance::xdg::data_home()?.join("malaysia/screen-time.toml"))
+    Some(ctappearance::data_dir().join("screen-time.toml"))
 }
 
 fn day(days_ago: i32) -> String {

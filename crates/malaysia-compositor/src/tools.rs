@@ -169,7 +169,7 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn serve(calls: Sender<Call>) -> zbus::Result<zbus::blocking::Connection> {
-    let provider = Provider::new(TOOLS, move |call| {
+    let provider = Provider::new("org.malaysia.Expansion", TOOLS, move |call| {
         let _ = calls.send(call);
     });
     zbus::blocking::connection::Builder::session()?

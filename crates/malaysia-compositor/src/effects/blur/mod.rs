@@ -1,19 +1,17 @@
 use std::cell::RefCell;
+use std::ffi::CStr;
 use std::rc::Rc;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
 use smithay::backend::renderer::gles::{
     Capability, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
-    UniformName, UniformType, ffi,
+    UniformName, UniformType, ffi, link_program,
 };
 use smithay::backend::renderer::utils::CommitCounter;
-use smithay::backend::renderer::{
-    Bind, Blit, BlitFrame, Color32F, Frame, FrameContext, Offscreen, Renderer, Texture,
-    TextureFilter,
-};
+use smithay::backend::renderer::{Frame, FrameContext, Offscreen, Texture};
 use smithay::utils::user_data::UserDataMap;
-use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
+use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size};
 
 use super::Shape;
 
@@ -29,11 +27,24 @@ pub use probe::Probe;
 
 #[derive(Clone)]
 pub struct Programs {
-    pub(in crate::effects) blur: GlesTexProgram,
-    content: GlesTexProgram,
+    pub(in crate::effects) blur: Pass,
+    content: Pass,
     finish: GlesTexProgram,
     pub(in crate::effects) mask: GlesTexProgram,
 }
+
+#[derive(Clone)]
+pub struct Pass {
+    program: ffi::types::GLuint,
+    framebuffers: [ffi::types::GLuint; 2],
+    vert: ffi::types::GLuint,
+    texel: ffi::types::GLint,
+    valid: ffi::types::GLint,
+    direction: ffi::types::GLint,
+    sigma: ffi::types::GLint,
+}
+
+static CORNERS: [f32; 8] = [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0];
 
 pub const WIDEST_SIGMA: f32 = 10.5;
 
@@ -49,24 +60,8 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
         return Ok(None);
     }
     Ok(Some(Programs {
-        blur: renderer.compile_custom_texture_shader(
-            include_str!("blur.frag"),
-            &[
-                UniformName::new("texel", UniformType::_2f),
-                UniformName::new("valid", UniformType::_2f),
-                UniformName::new("direction", UniformType::_2f),
-                UniformName::new("sigma", UniformType::_1f),
-            ],
-        )?,
-        content: renderer.compile_custom_texture_shader(
-            with_alpha(include_str!("blur.frag")),
-            &[
-                UniformName::new("texel", UniformType::_2f),
-                UniformName::new("valid", UniformType::_2f),
-                UniformName::new("direction", UniformType::_2f),
-                UniformName::new("sigma", UniformType::_1f),
-            ],
-        )?,
+        blur: Pass::link(renderer, include_str!("blur.frag"))?,
+        content: Pass::link(renderer, &with_alpha(include_str!("blur.frag")))?,
         mask: renderer.compile_custom_texture_shader(
             include_str!("mask.frag"),
             &[UniformName::new("gain", UniformType::_1f)],
@@ -110,12 +105,67 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
     }))
 }
 
+impl Pass {
+    fn link(renderer: &mut GlesRenderer, fragment: &str) -> Result<Pass, GlesError> {
+        renderer.with_context(|gl| unsafe {
+            let program = link_program(gl, include_str!("blur.vert"), fragment)?;
+            let uniform = |name: &CStr| gl.GetUniformLocation(program, name.as_ptr());
+            let mut framebuffers = [0; 2];
+            gl.GenFramebuffers(2, framebuffers.as_mut_ptr());
+            Ok(Pass {
+                program,
+                framebuffers,
+                vert: gl.GetAttribLocation(program, c"vert".as_ptr()) as u32,
+                texel: uniform(c"texel"),
+                valid: uniform(c"valid"),
+                direction: uniform(c"direction"),
+                sigma: uniform(c"sigma"),
+            })
+        })?
+    }
+
+    fn within(&self, gl: &ffi::Gles2, passes: impl FnOnce()) {
+        let mut framebuffer = 0;
+        let mut viewport = [0; 4];
+        unsafe {
+            gl.GetIntegerv(ffi::FRAMEBUFFER_BINDING, &mut framebuffer);
+            gl.GetIntegerv(ffi::VIEWPORT, viewport.as_mut_ptr());
+            let tests = [ffi::SCISSOR_TEST, ffi::BLEND].map(|test| (test, gl.IsEnabled(test)));
+            for (test, _) in tests {
+                gl.Disable(test);
+            }
+            gl.UseProgram(self.program);
+            gl.ActiveTexture(ffi::TEXTURE0);
+            gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+            gl.EnableVertexAttribArray(self.vert);
+            gl.VertexAttribDivisor(self.vert, 0);
+            gl.VertexAttribPointer(
+                self.vert,
+                2,
+                ffi::FLOAT,
+                ffi::FALSE,
+                0,
+                CORNERS.as_ptr().cast(),
+            );
+            passes();
+            gl.DisableVertexAttribArray(self.vert);
+            gl.BindTexture(ffi::TEXTURE_2D, 0);
+            gl.BindFramebuffer(ffi::FRAMEBUFFER, framebuffer as u32);
+            gl.Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            for (test, enabled) in tests {
+                if enabled == ffi::TRUE {
+                    gl.Enable(test);
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Backdrop {
     pub(in crate::effects) id: Id,
     pub(in crate::effects) commit: CommitCounter,
     pub(in crate::effects) area: Rectangle<i32, Physical>,
-    pub(in crate::effects) capacity: Size<i32, Physical>,
     pub(in crate::effects) shape: Shape,
     pub(in crate::effects) material: Material,
     pub(in crate::effects) trim: Trim,
@@ -294,13 +344,16 @@ fn texel(texture: &GlesTexture) -> [f32; 2] {
     [1.0 / size.w as f32, 1.0 / size.h as f32]
 }
 
-fn halve<'t>(
+fn roomy(visible: Size<i32, Physical>) -> Size<i32, Physical> {
+    Size::from((super::stepped(visible.w), super::stepped(visible.h)))
+}
+
+fn levels<'t>(
     frame: &mut GlesFrame<'_, '_>,
     visible: Rectangle<i32, Physical>,
     slot: &'t mut Option<Textures>,
-    capacity: Size<i32, Physical>,
     halvings: usize,
-) -> Result<Option<&'t mut Textures>, GlesError> {
+) -> Result<Option<&'t Textures>, GlesError> {
     let holds = |kept: &Textures| {
         kept.capacity.w >= visible.size.w
             && kept.capacity.h >= visible.size.h
@@ -308,86 +361,84 @@ fn halve<'t>(
     };
     let textures = match slot.take().filter(holds) {
         Some(kept) => kept,
-        None => Textures::new(frame.renderer().as_mut(), capacity, halvings)?,
+        None => Textures::new(frame.renderer().as_mut(), roomy(visible.size), halvings)?,
     };
-    let textures = slot.insert(textures);
-    let Some((first, rest)) = textures.levels.split_first_mut() else {
-        return Ok(None);
-    };
-    let mut size = halved(visible.size);
-    let mut source = frame.renderer().as_mut().bind(first)?;
-    frame
-        .blit_to(
-            &mut source,
-            visible,
-            Rectangle::from_size(size),
-            TextureFilter::Linear,
-        )
-        .map(drop)?;
-    let mut guard = frame.renderer();
-    let renderer = guard.as_mut();
-    for level in rest.iter_mut() {
-        let next = halved(size);
-        let mut target = renderer.bind(level)?;
-        renderer
-            .blit(
-                &source,
-                &mut target,
-                Rectangle::from_size(size),
-                Rectangle::from_size(next),
-                TextureFilter::Linear,
-            )
-            .map(drop)?;
-        source = target;
-        size = next;
+    Ok(Some(&*slot.insert(textures)).filter(|textures| !textures.levels.is_empty()))
+}
+
+fn copy(
+    gl: &ffi::Gles2,
+    framebuffer: ffi::types::GLuint,
+    from: Rectangle<i32, Physical>,
+    into: &GlesTexture,
+    size: Size<i32, Physical>,
+    filter: ffi::types::GLenum,
+) {
+    unsafe {
+        gl.BindFramebuffer(ffi::DRAW_FRAMEBUFFER, framebuffer);
+        gl.FramebufferTexture2D(
+            ffi::DRAW_FRAMEBUFFER,
+            ffi::COLOR_ATTACHMENT0,
+            ffi::TEXTURE_2D,
+            into.tex_id(),
+            0,
+        );
+        gl.BlitFramebuffer(
+            from.loc.x,
+            from.loc.y,
+            from.loc.x + from.size.w,
+            from.loc.y + from.size.h,
+            0,
+            0,
+            size.w,
+            size.h,
+            ffi::COLOR_BUFFER_BIT,
+            filter,
+        );
     }
-    drop(source);
-    Ok(Some(textures))
+}
+
+fn halve(gl: &ffi::Gles2, blur: &Pass, visible: Rectangle<i32, Physical>, levels: &[GlesTexture]) {
+    let mut source = visible;
+    for (level, framebuffer) in levels.iter().zip(blur.framebuffers.into_iter().cycle()) {
+        let size = halved(source.size);
+        copy(gl, framebuffer, source, level, size, ffi::LINEAR);
+        unsafe { gl.BindFramebuffer(ffi::READ_FRAMEBUFFER, framebuffer) };
+        source = Rectangle::from_size(size);
+    }
 }
 
 fn blur_pass(
-    renderer: &mut GlesRenderer,
+    gl: &ffi::Gles2,
     source: &GlesTexture,
-    target: &mut GlesTexture,
+    target: &GlesTexture,
     area: Rectangle<i32, Physical>,
     direction: [f32; 2],
     sigma: f32,
-    program: &GlesTexProgram,
-) -> Result<(), GlesError> {
-    let size = target.size();
-    let mut framebuffer = renderer.bind(target)?;
-    let mut pass = renderer.render(
-        &mut framebuffer,
-        Size::from((size.w, size.h)),
-        Transform::Normal,
-    )?;
+    blur: &Pass,
+) {
+    let [across, down] = texel(source);
     let valid = area.size;
-    pass.render_texture_from_to(
-        source,
-        Rectangle::from_size((f64::from(valid.w), f64::from(valid.h)).into()),
-        area,
-        &[Rectangle::from_size(valid)],
-        &[],
-        Transform::Normal,
-        1.0,
-        Some(program),
-        &[
-            Uniform::new("texel", texel(source)),
-            Uniform::new("valid", [valid.w as f32, valid.h as f32]),
-            Uniform::new("direction", direction),
-            Uniform::new("sigma", sigma),
-        ],
-    )?;
-    pass.finish().map(drop)
-}
-
-fn clear(renderer: &mut GlesRenderer, texture: &mut GlesTexture) -> Result<(), GlesError> {
-    let size = texture.size();
-    let whole = Rectangle::from_size(Size::from((size.w, size.h)));
-    let mut framebuffer = renderer.bind(texture)?;
-    let mut frame = renderer.render(&mut framebuffer, whole.size, Transform::Normal)?;
-    frame.clear(Color32F::TRANSPARENT, &[whole])?;
-    frame.finish().map(drop)
+    unsafe {
+        gl.BindFramebuffer(ffi::FRAMEBUFFER, blur.framebuffers[0]);
+        gl.FramebufferTexture2D(
+            ffi::FRAMEBUFFER,
+            ffi::COLOR_ATTACHMENT0,
+            ffi::TEXTURE_2D,
+            target.tex_id(),
+            0,
+        );
+        gl.Viewport(area.loc.x, area.loc.y, valid.w, valid.h);
+        gl.BindTexture(ffi::TEXTURE_2D, source.tex_id());
+        for filter in [ffi::TEXTURE_MIN_FILTER, ffi::TEXTURE_MAG_FILTER] {
+            gl.TexParameteri(ffi::TEXTURE_2D, filter, ffi::LINEAR as i32);
+        }
+        gl.Uniform2f(blur.texel, across, down);
+        gl.Uniform2f(blur.valid, valid.w as f32, valid.h as f32);
+        gl.Uniform2f(blur.direction, direction[0], direction[1]);
+        gl.Uniform1f(blur.sigma, sigma);
+        gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
+    }
 }
 
 pub fn blur_into(
@@ -400,26 +451,13 @@ pub fn blur_into(
 ) -> Result<(), GlesError> {
     let size = picture.size();
     let area = Rectangle::from_size(Size::from((size.w, size.h)));
-    clear(renderer, across)?;
-    blur_pass(
-        renderer,
-        picture,
-        across,
-        area,
-        [1.0, 0.0],
-        sigma,
-        &programs.content,
-    )?;
-    clear(renderer, down)?;
-    blur_pass(
-        renderer,
-        across,
-        down,
-        area,
-        [0.0, 1.0],
-        sigma,
-        &programs.content,
-    )
+    let blur = &programs.content;
+    renderer.with_context(|gl| {
+        blur.within(gl, || {
+            blur_pass(gl, picture, across, area, [1.0, 0.0], sigma, blur);
+            blur_pass(gl, across, down, area, [0.0, 1.0], sigma, blur);
+        })
+    })
 }
 
 impl Element for Backdrop {
@@ -463,34 +501,38 @@ impl RenderElement<GlesRenderer> for Backdrop {
             .get_or_insert(|| RefCell::new(None::<Textures>))
             .borrow_mut();
         let halvings = self.material.halvings;
-        let Some(textures) = halve(frame, visible, &mut slot, self.capacity, halvings)? else {
+        let Some(textures) = levels(frame, visible, &mut slot, halvings)? else {
             return Ok(());
         };
         let size = reduced(visible.size, halvings);
-        let mut guard = frame.renderer();
-        let renderer = guard.as_mut();
         let sigma = self.material.blur * self.scale as f32 / (1 << halvings) as f32;
-        let blurred = &mut textures.levels[halvings - 1];
-        blur_pass(
-            renderer,
-            blurred,
-            &mut textures.across,
-            Rectangle::from_size(size),
-            [1.0, 0.0],
-            sigma,
-            &self.programs.blur,
-        )?;
-        blur_pass(
-            renderer,
-            &textures.across,
-            blurred,
-            Rectangle::from_size(size),
-            [0.0, 1.0],
-            sigma,
-            &self.programs.blur,
-        )?;
+        let blurred = &textures.levels[halvings - 1];
+        let blur = &self.programs.blur;
+        frame.with_context(|gl| {
+            blur.within(gl, || {
+                halve(gl, blur, visible, &textures.levels);
+                blur_pass(
+                    gl,
+                    blurred,
+                    &textures.across,
+                    Rectangle::from_size(size),
+                    [1.0, 0.0],
+                    sigma,
+                    blur,
+                );
+                blur_pass(
+                    gl,
+                    &textures.across,
+                    blurred,
+                    Rectangle::from_size(size),
+                    [0.0, 1.0],
+                    sigma,
+                    blur,
+                );
+            })
+        })?;
         if let Some(probe) = &self.probe {
-            probe.sample(renderer, blurred, size);
+            probe.sample(frame.renderer().as_mut(), blurred, size);
         }
         Ok(())
     }

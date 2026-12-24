@@ -1,6 +1,6 @@
 use std::sync::mpsc::channel;
 
-use malaysia_tools::{COMPOSITOR, Effect, INTERFACE, Tool, number, text};
+use malaysia_tools::{COMPOSITOR, Effect, INTERFACE, SETTINGS_APP, Tool, number, text};
 use serde_json::{Value, json};
 
 use crate::atspi::{Atspi, DEFUNCT, Element, Reference, Window};
@@ -228,6 +228,7 @@ impl Agent {
 
     fn accessible(&mut self, tool: &str, arguments: &Value) -> Result<Value, String> {
         let bus = self.bus.clone();
+        let open = compositor_tool(&bus, "list_windows", &json!({}))?;
         let atspi = self.atspi()?;
         match tool {
             "ui_tree" | "find_element" => {
@@ -254,6 +255,13 @@ impl Agent {
             }
             _ => {
                 let element = element(atspi, arguments)?;
+                if tool != "get_text" && of_settings(&open, atspi.pid(&element.at).map_err(failed)?)
+                {
+                    return Err(
+                        "System Settings is the person's alone: read it, and ask them to act in it"
+                            .to_owned(),
+                    );
+                }
                 let listed = atspi
                     .window_of(&element.at)
                     .ok()
@@ -373,6 +381,16 @@ fn matches(atspi: &Atspi, element: &Element, arguments: &Value) -> bool {
         })
 }
 
+fn of_settings(open: &Value, pid: u32) -> bool {
+    open["windows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|window| {
+            window["pid"].as_u64() == Some(pid.into()) && window["app_id"] == SETTINGS_APP
+        })
+}
+
 fn chosen_action(element: &Element, wanted: Option<&str>) -> Result<usize, String> {
     let pressing = |name: &str| {
         PRESSING
@@ -468,4 +486,20 @@ fn content_origin(listed: &Value, content: Option<(i32, i32, i32, i32)>) -> Opti
         (listed["height"].as_i64().unwrap_or(0) - i64::from(height)).max(0)
     });
     Some((x as i32, (y + title_bar) as i32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_element_is_out_of_reach_only_when_its_app_is_system_settings() {
+        let open = json!({"windows": [
+            {"pid": 7, "app_id": SETTINGS_APP},
+            {"pid": 8, "app_id": "org.gnome.TextEditor"},
+        ]});
+        assert!(of_settings(&open, 7));
+        assert!(!of_settings(&open, 8));
+        assert!(!of_settings(&open, 9));
+    }
 }

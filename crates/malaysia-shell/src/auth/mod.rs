@@ -1,5 +1,6 @@
 mod dialog;
 mod helper;
+mod panel;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -10,6 +11,8 @@ use futures_channel::oneshot;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 pub use dialog::run as authenticate;
+pub use dialog::shake_offset;
+pub use panel::{Panel, panel, run as run_panel};
 
 const POLKIT: &str = "org.freedesktop.PolicyKit1";
 const AUTHORITY_PATH: &str = "/org/freedesktop/PolicyKit1/Authority";

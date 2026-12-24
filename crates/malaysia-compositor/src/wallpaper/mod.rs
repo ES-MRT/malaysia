@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use smithay::backend::renderer::element::{RenderElementState, RenderElementStates};
@@ -16,6 +17,7 @@ use crate::protocols::window_style::wallpaper_desktop;
 pub mod tint;
 
 pub const HIDDEN_FRAME_INTERVAL: Duration = Duration::from_secs(1);
+const BARELY_SHOWN_PARTS: usize = 5;
 
 pub fn wallpapers(
     layers: &LayerMap,
@@ -34,14 +36,25 @@ pub fn wallpapers(
 }
 
 pub fn update_wallpaper_scanout(layers: &LayerMap, output: &Output, states: &RenderElementStates) {
+    let smallest_shown_area = output.current_mode().map_or(0, |mode| {
+        (mode.size.w * mode.size.h) as usize / BARELY_SHOWN_PARTS
+    });
+    let hidden = RenderElementStates {
+        states: HashMap::new(),
+    };
     for layer in layers.layers() {
+        let wallpaper = layer.layer() == Layer::Background;
         layer.with_surfaces(|surface, data| {
+            let barely_shown = wallpaper
+                && states
+                    .element_render_state(surface)
+                    .is_some_and(|state| state.visible_area < smallest_shown_area);
             update_surface_primary_scanout_output(
                 surface,
                 output,
                 data,
                 None,
-                states,
+                if barely_shown { &hidden } else { states },
                 the_output_it_is_drawn_on,
             );
         });

@@ -24,6 +24,7 @@ mod nap;
 mod pick;
 mod pointer_constraints;
 mod protocols;
+mod screensaver;
 mod screenshot;
 mod security;
 mod shake;
@@ -197,7 +198,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.loop_signal.stop();
     })?;
 
-    let _xwayland = xwayland::start(socket_name.clone())
+    let xwayland = xwayland::start(socket_name.clone())
         .inspect_err(|error| tracing::warn!(%error, "X11 apps are unavailable"));
     tracing::info!(socket = %socket_name.to_string_lossy(), "listening");
 
@@ -419,6 +420,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _pick_portal = pick::serve(picks)
         .inspect_err(|error| tracing::warn!(%error, "no color picking portal"))
         .ok();
+    let _screensaver = screensaver::serve(&state.loop_handle)
+        .inspect_err(|error| tracing::warn!(%error, "apps cannot keep the display awake"))
+        .ok();
     let (tool_calls, called_tools) = channel::channel();
     state
         .loop_handle
@@ -465,6 +469,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing::warn!(%error, "client flush failed");
         }
     })?;
+    drop(xwayland);
     if let Backend::Drm(drm) = &mut state.backend {
         drm.pause();
     }

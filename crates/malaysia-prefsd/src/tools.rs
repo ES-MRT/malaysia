@@ -42,7 +42,7 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn provider() -> Provider {
-    Provider::new(TOOLS, |call| {
+    Provider::new(malaysia_tools::SETTINGS_APP, TOOLS, |call| {
         let _ = call.answer.send(answer(called(call.tool, &call.arguments)));
     })
 }
@@ -55,7 +55,7 @@ fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
             Ok(described(
                 domain,
                 setting,
-                &stored(domain),
+                &read_and_stored(domain),
                 &domain.defaults(),
             ))
         }
@@ -65,8 +65,9 @@ fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
     }
 }
 
-fn stored(domain: &Domain) -> toml::Table {
-    files::table(&config_dir(), domain.name).unwrap_or_default()
+fn read_and_stored(domain: &Domain) -> [toml::Table; 2] {
+    let stored = files::table(&config_dir(), domain.name).unwrap_or_default();
+    [domain.read(stored.clone()), stored]
 }
 
 fn list(arguments: &Value) -> Result<Value, String> {
@@ -81,11 +82,11 @@ fn list(arguments: &Value) -> Result<Value, String> {
         .iter()
         .filter(|domain| only.is_none_or(|name| domain.name == name))
         .flat_map(|domain| {
-            let (stored, defaults) = (stored(domain), domain.defaults());
+            let (tables, defaults) = (read_and_stored(domain), domain.defaults());
             domain
                 .settings
                 .iter()
-                .map(move |setting| described(domain, setting, &stored, &defaults))
+                .map(move |setting| described(domain, setting, &tables, &defaults))
         })
         .collect();
     Ok(json!({"settings": settings}))
@@ -94,7 +95,7 @@ fn list(arguments: &Value) -> Result<Value, String> {
 fn described(
     domain: &Domain,
     setting: &Setting,
-    stored: &toml::Table,
+    [read, stored]: &[toml::Table; 2],
     defaults: &toml::Table,
 ) -> Value {
     let mut described = json!({
@@ -102,7 +103,7 @@ fn described(
         "key": setting.key,
         "type": kind_name(setting.kind),
         "default": value_at(defaults, setting.key),
-        "value": domain.current(setting, stored, defaults),
+        "value": domain.current(setting, read, stored, defaults),
         "writable": setting.writable,
         "description": setting.summary,
     });
@@ -162,13 +163,21 @@ fn set(arguments: &Value) -> Result<Value, String> {
     Ok(described(
         domain,
         setting,
-        &stored(domain),
+        &read_and_stored(domain),
         &domain.defaults(),
     ))
 }
 
 fn open_pane(pane: &str) -> Result<Value, String> {
-    let mut opened = std::process::Command::new("malaysia-settings")
+    let mut settings = match std::env::var_os("WAYLAND_DISPLAY") {
+        Some(_) => std::process::Command::new("malaysia-settings"),
+        None => {
+            let mut in_the_session = std::process::Command::new("systemd-run");
+            in_the_session.args(["--user", "--collect", "--quiet", "--", "malaysia-settings"]);
+            in_the_session
+        }
+    };
+    let mut opened = settings
         .arg(format!("x-malaysia-settings:{pane}"))
         .spawn()
         .map_err(|error| format!("System Settings did not open: {error}"))?;

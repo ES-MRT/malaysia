@@ -425,13 +425,16 @@ struct Haibara {
     strip: StripHandle,
 }
 
-fn installed_apps() -> (Vec<DesktopApp>, Vec<bool>) {
+type Installed = (Vec<DesktopApp>, Vec<bool>, Vec<Hit>);
+
+fn installed_apps() -> Installed {
     let apps = DesktopApp::installed();
     let present = apps_view::present(&apps);
-    (apps, present)
+    let all_actions = actions::all(&apps);
+    (apps, present, all_actions)
 }
 
-fn reread_apps(mut installed: State<Rc<(Vec<DesktopApp>, Vec<bool>)>>) {
+fn reread_apps(mut installed: State<Rc<Installed>>) {
     let (found, reread) = futures_channel::oneshot::channel();
     std::thread::spawn(move || found.send(installed_apps()));
     spawn(async move {
@@ -465,7 +468,7 @@ impl App for Haibara {
         let mut settings = use_state(malaysia_config::Haibara::load);
         let installed = use_state(|| Rc::new(installed_apps()));
         let found = installed.read().clone();
-        let (apps, present) = (&found.0, &found.1);
+        let (apps, present, all_actions) = (&found.0, &found.1, &found.2);
         let mut screen = use_state(|| (0.0f32, 0.0f32));
         let mut spot = use_state(place::load);
         let dock = use_hook(place::dock_edges);
@@ -565,15 +568,17 @@ impl App for Haibara {
         let found = match view {
             View::Search => hits::gather(
                 apps,
+                all_actions,
                 &files.read(),
                 &searched,
                 !scoped,
                 &history.read(),
                 &settings.read(),
             ),
-            View::Actions => actions::all(apps)
-                .into_iter()
+            View::Actions => all_actions
+                .iter()
                 .filter(|hit| rank::fit(&hit.title, &typed) != rank::Fit::Content)
+                .cloned()
                 .collect(),
             _ => Vec::new(),
         };

@@ -250,6 +250,13 @@ refresh-rate = Frecuencia de actualización
 refresh-variable = Variable
 refresh-variable-range = Variable ({ $minimum }–{ $maximum } Hertz)
 refresh-hertz = { $rate } Hertz
+display-keep-question = ¿Conservar este ajuste de pantalla?
+display-keep-countdown = { $seconds ->
+    [one] Si no haces nada, la pantalla volverá a su ajuste anterior en 1 segundo.
+   *[other] Si no haces nada, la pantalla volverá a su ajuste anterior en { $seconds } segundos.
+}
+display-keep = Conservar
+display-revert = Restaurar
 notifications = Notificaciones
 notifications-description = Personaliza cuándo y cómo se mostrarán las notificaciones, si reproducirán un sonido y qué apps las pueden enviar.
 notification-center = Centro de notificaciones

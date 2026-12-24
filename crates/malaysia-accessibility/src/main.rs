@@ -24,7 +24,7 @@ fn main() -> zbus::Result<()> {
         .name(NAME)?
         .serve_at(
             malaysia_tools::PATH,
-            Provider::new(tools::TOOLS, move |call| {
+            Provider::new(NAME, tools::TOOLS, move |call| {
                 let _ = calls.send(call);
             }),
         )?

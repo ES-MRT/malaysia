@@ -23,7 +23,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 
 | Program | Role |
 |---|---|
-| `malaysia-compositor` | Runs directly on DRM/KMS (libseat, udev, libinput) or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion, the window effects, screen capture, the screen lock and the color picking and Screenshot portals. Starts `xwayland-satellite` and, when the session locks, `malaysia-shell lock`. |
+| `malaysia-compositor` | Runs directly on DRM/KMS (libseat, udev, libinput) or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion, the window effects, screen capture, the screen lock and the color picking and Screenshot portals. Starts `xwayland-satellite` when the first X11 app connects and, when the session locks, `malaysia-shell lock`. |
 | `malaysia-expansion` | Opens or closes Expansion, Malaysia's Mission Control, through `limitless_expansion_v1`. Installed with the desktop entry and icon `org.malaysia.Expansion`. |
 | `malaysia-shell menubar` | The [menu bar](#menu-bar), Control Center and the system menu. |
 | `malaysia-shell dock` | The [Dock](#dock). |
@@ -673,7 +673,8 @@ compositor keeps drawing under the lock surface (pictures, HEIC and video
 alike), the short date and the large time at the top, and the account's
 symbol, full name and a Liquid Glass password field at the bottom. The field
 shows Password until a key is typed, then a dot per character and a round
-arrow button that unlocks. The field, banners and Now Playing are the
+arrow button that unlocks; it dims while the password is checked and shakes
+at a wrong one. The field, banners and Now Playing are the
 compositor's limitless glass, shaped by the lock client with per-shape radii.
 It locks through `ext-session-lock-v1` and checks the password with PAM (the
 `malaysia-lock` service) for the user of its uid.
@@ -704,7 +705,11 @@ session (`loginctl lock-session`, the menu bar's Lock Screen), keeps the
 session's `LockedHint`, and holds a logind delay inhibitor so that the
 screen is locked before the system sleeps. After `lock-screen.domain`'s idle
 times it locks the screen and turns the display off (DPMS through KMS); any
-input turns it back on, and an app's idle inhibitor holds both off.
+input turns it back on, and an app's idle inhibitor, or a cookie from
+`Inhibit` on `org.freedesktop.ScreenSaver`, holds both off. The compositor
+owns that name at `/org/freedesktop/ScreenSaver` and `/ScreenSaver`; a cookie
+ends with `UnInhibit` from the client that took it or when that client leaves
+the bus. The gtk Inhibit portal uses it.
 
 ### About, Force Quit and power
 
@@ -738,15 +743,21 @@ UDisks mounts, `pkexec`, a time zone or a hostname) fails with «interactive
 authentication required».
 
 For each request polkit sends, it starts `malaysia-shell authenticate`, the
-alert of macOS's SecurityAgent: a padlock, badged with the action's icon when
-polkit names one, polkit's message as the title, «Enter your password to allow
-this.» (or an administrator's name and password, when the person's own
-account cannot answer), a pop-up of the accounts polkit allows (the
-person's own first, then `root`), the password field, Cancel and OK. The
+window of macOS's SecurityAgent: a black padlock in a white circle, badged
+with the action's icon when polkit names one, polkit's message as the title,
+«Enter your password to allow this.» (or an administrator's name and
+password, when the person's own account cannot answer), a pop-up of the
+accounts polkit allows (the person's own first, then `root`), the password
+field, Allow and Don't Allow, one above the other. It is the window the
+[assistant's alert](#assistant) uses: glass and corner of an alert, shadow
+and lines of a window, as wide as an alert and as tall as its content, no
+title bar, moved by dragging, above the other windows and not listed among
+them, the desktop behind it not dimmed, and no pointer or keys for agents
+while it shows. The
 password goes only to polkit's helper, through
 `/run/polkit/agent-helper.socket` (polkit 127 and later), and is zeroed after
-use; a wrong one clears the field, shakes the alert and tells why, and the
-next try starts a new helper. Cancel, Escape or polkit's
+use; a wrong one clears the field, shakes the window and tells why, and the
+next try starts a new helper. Don't Allow, Escape or polkit's
 `CancelAuthentication` close it and answer `Cancelled`.
 
 ### Greetings
@@ -935,7 +946,10 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Resolution lists the sizes the display looks like at each scale it
   supports, the automatic one marked Default; Refresh rate lists Variable
   when the display has adaptive sync and the rates of its native mode,
-  fastest first. A display with a kernel backlight also has Brightness, set
+  fastest first. A new resolution, refresh rate, scale or rotation applies
+  at once and an alert asks “Keep this display setting?”: Revert, Escape or
+  15 seconds without an answer bring the previous one back, as macOS, GNOME
+  and KDE do. A display with a kernel backlight also has Brightness, set
   through logind.
 - **Menu Bar:** Recent documents, applications and servers, then under Menu
   Bar Options Clock Options… (day of the week, date, 24-hour time, AM/PM) and
@@ -1069,7 +1083,14 @@ menu bar, [Greetings](#greetings) until it is done and then the Dock, Haibara,
 the notifications and the widgets, `malaysia-sound`, `foot` and, when given a
 picture, the wallpaper, with the built binaries on `PATH`. It serves
 `haibarad` and `malaysia-prefsd` by D-Bus activation, the desktop entries and the Malaysia icons,
-and Fushi when its D-Bus service file is installed. The log is
+and Fushi when its D-Bus service file is installed. Its bus starts without
+the host's `WAYLAND_DISPLAY` and `DISPLAY` and gets the nested ones, and its
+document portal mounts in `$XDG_RUNTIME_DIR/malaysia/demo`, not over the
+host's. It works on copies of the configuration and data folders, made in
+that folder at each start unless `MALAYSIA_CONFIG_DIR` or `MALAYSIA_DATA_DIR`
+is set, and keeps its display files there (`MALAYSIA_RUNTIME_DIR`), so a
+running Malaysia session keeps its own. When it ends it stops every process
+on its bus. The log is
 `$XDG_RUNTIME_DIR/malaysia/demo.log`.
 
 `MALAYSIA_NESTED_SECOND_OUTPUT=1600x900` adds a second display of that size
@@ -1252,7 +1273,8 @@ the menu bar, Greetings and the authentication agent; `malaysia-desktop.path` st
 in `~/.config/autostart`, where Open at Login links them, unless `Hidden`,
 `X-GNOME-Autostart-enabled=false`, `OnlyShowIn` or `NotShowIn` leaves them out; those of
 `/etc/xdg/autostart` are not opened. The wallpaper gets `MALAYSIA_WALLPAPER` when set; one
-that fails to start does not end the login. systemd restarts a component that crashes. When the
+that fails to start does not end the login. systemd restarts a component that crashes, after one second at first and
+up to thirty between tries. When the
 compositor ends, the script stops the target and puts back the user manager's
 values. The log is `$XDG_RUNTIME_DIR/malaysia/session.log`, and the previous
 session's `session.log.old`.
@@ -1566,14 +1588,16 @@ one installed beside the compositor.
 | Variable | Effect |
 |---|---|
 | `WAYLAND_DISPLAY` | When set and no device is given, the compositor runs nested. |
-| `DISPLAY` | Set by the compositor for X11 apps: it claims the first free display (`/tmp/.X<n>-lock`), listens on `/tmp/.X11-unix/X<n>` and its abstract twin, and runs `xwayland-satellite :<n>` on those sockets; `malaysia-session` exports it. Without `xwayland-satellite` in `PATH` there are no X11 apps. |
+| `DISPLAY` | Set by the compositor for X11 apps: it claims the first free display (`/tmp/.X<n>-lock`), listens on `/tmp/.X11-unix/X<n>` and its abstract twin, and starts `xwayland-satellite :<n>` on those sockets when the first X11 client connects; `malaysia-session` exports it. Without `xwayland-satellite` in `PATH` there are no X11 apps. |
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
+| `MALAYSIA_DATA_DIR` | Moves the data folder, `~/.local/share/malaysia` when unset. |
+| `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop` and `wallpaper.png`, the files the compositor and the wallpaper write for the shell, from `$XDG_RUNTIME_DIR/malaysia`. |
 | `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. When it is unset, `malaysia-session` and `dev.sh` take localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
-| `MALAYSIA_WALLPAPER` | The picture or video `malaysia-wallpaper` shows while no wallpaper is chosen in Settings. Unset, it fills the displays with black. |
+| `MALAYSIA_WALLPAPER` | The picture or video `malaysia-wallpaper` shows while no wallpaper is chosen in Settings. Unset, Fluid Ink shows with its first palette. |
 
 ### Preferences
 
@@ -1622,6 +1646,11 @@ Parts of Malaysia offer tools an AI agent can call without a screenshot.
 Each is a provider of the [tools protocol](#tools-protocol) built on
 `malaysia-tools`, which serves `org.malaysia.Tools1` from a table of tools
 and answers only unsandboxed callers, as `org.malaysia.Preferences1` does.
+A caller that is not one of Malaysia's own programs, whose executables sit
+beside the provider's, is answered only while `agent-control` is on and the
+provider's app is allowed in `agent-apps`, and never for a tool that
+destroys while Ask Before Changing Anything is on: only `malaysia-mcp` shows
+that alert.
 `malaysia-mcp` hands their tools to AI apps.
 
 | Provider | Bus name | Tools |
@@ -1661,7 +1690,12 @@ While an agent holds the input, a halo in the accent color
 bar's Activity capsule lists the AI app with a button that stops it. Moving the real mouse,
 pressing Esc twice within `cursor.agent-release-ms`, turning either setting
 off, locking the screen or showing an `agent-alert` or a power alert give the pointer and
-keyboard back to the person; the property `Controlled` follows it. The
+keyboard back to the person; the property `Controlled` follows it. After
+the person takes them back, `ConnectToEIS()` is refused until five seconds
+pass without input from the person. A button, the wheel, a key or text aimed
+at System Settings is dropped and ends the agent's hold, and `do_action`,
+`set_text` and `focus_element` refuse its elements: an agent reads Settings
+and changes settings with `set_setting`. The
 NixOS module turns on the accessibility bus
 (`services.gnome.at-spi2-core.enable`), which GTK, Qt and AccessKit need.
 
@@ -1669,18 +1703,20 @@ NixOS module turns on the accessibility bus
 
 `malaysia-wallpaper [file]` fills each display with a HEIC still (libheif), a
 PNG or JPEG, or a looping MP4, MOV, MKV or WebM video (ferricast; H.264 on the
-GPU with VA-API, other codecs on the CPU). Covered by a full-screen window, a
-video drops to one frame a second. A HEIC with light and dark pictures shows
+GPU with VA-API, other codecs on the CPU; 8-bit and 10-bit, an HDR video
+without tone mapping). Covered by a full-screen window, or
+with less than a fifth of the display left in view by opaque windows, a video
+or an animated wallpaper drops to one frame a second. A HEIC with light and dark pictures shows
 the one of the current appearance and changes with it, whether it marks them in
 an appearance, time-of-day or solar entry. Each picture it shows, and a video's
 first frame, is also written 320 px wide to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, the miniature Settings › Displays
 draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
 `~/.config/malaysia/wallpaper.domain`, else the file it is given, else
-`MALAYSIA_WALLPAPER`, else black, framed by `scale` (`fill`, `fit`,
+`MALAYSIA_WALLPAPER`, else Fluid Ink with its first palette, framed by `scale` (`fill`, `fit`,
 `stretch`, `center` or `custom` with `crop`, the part of the picture shown as
 `[x, y, width, height]` fractions). A table `fluid-ink` with `shown = true`
-shows Fluid Ink instead, with its `palette` (`lagoon`, `ember`, `orchard`,
+shows Fluid Ink over all of them, with its `palette` (`lagoon`, `ember`, `orchard`,
 `dusk` or `custom`) and `swirl` (0 to 1); `custom` reads `inks`, one to six
 `[red, green, blue]` colors (more are dropped, none shows Lagoon), and
 `background`, one such color that takes the place of the paper when it is
@@ -1717,7 +1753,8 @@ compositor writes the number of the Desktop shown to
 `malaysia-portals.conf` from that folder.
 
 - **Wallpaper** (`org.freedesktop.impl.portal.desktop.malaysia`, served by
-  `malaysia-wallpaper`). The first request shows the portal's access dialog,
+  `malaysia-wallpaper`). Only the owner of `org.freedesktop.portal.Desktop`
+  is answered. The first request shows the portal's access dialog,
   which needs `xdg-permission-store` and the gtk Access backend.
 - **Settings** (`org.freedesktop.impl.portal.desktop.malaysia.prefs`, served
   by `malaysia-prefsd`) serves `org.freedesktop.appearance`
@@ -1804,13 +1841,17 @@ compositor writes the number of the Desktop shown to
   themes folder, and turns `firefox-traffic-lights` on or off.
 - **Screenshot** (`org.freedesktop.impl.portal.desktop.malaysia.compositor`,
   served by the compositor on the session bus it finds at start; the name
-  cannot be taken over). `PickColor` shows a loupe over the pixels under the
+  cannot be taken over). Only the owner of `org.freedesktop.portal.Desktop`
+  is answered; any other caller gets `AccessDenied`. `PickColor` shows a loupe over the pixels under the
   pointer; a click picks the middle one and Escape cancels. `Screenshot`
   opens the [Screenshot toolbar](#screenshot-toolbar), whose next picture
   answers the request and whose closing cancels it, unless the request has
   `permission_store_checked` and is not `interactive`, in which case it takes
   the display under the pointer. The picture is saved in `$XDG_RUNTIME_DIR/malaysia` and
-  answered as a `file://` URI.
+  answered as a `file://` URI. The backend's `version` is 2, so the portal
+  shows its access dialog the first time an app asks for a picture without
+  the toolbar and keeps the answer. A request the portal closes ends: the
+  loupe goes away, and the toolbar's next picture is no longer its answer.
 
 ### Search
 
@@ -1846,7 +1887,8 @@ calls, writes to stdout and stderr, and no executable memory. Without one of
 the two the extractor runs and `Sandbox` says it is degraded; without both it
 does not run. A document that crashes the child or runs out its time twice is
 quarantined until its size or modification time changes (CVE-2025-31199,
-Sploitlight). Plain text and source code, Markdown, HTML, RTF, PDF
+Sploitlight). Nothing inside a repository (a folder under the crawl root
+that holds `.git` or `.hg`) is read. Plain text (`.txt`), Markdown, HTML, RTF, PDF
 (BarrierKit's `simple`), docx, xlsx, pptx, odt, ods, odp and EPUB are read;
 packages inflate at most 16 MiB per part and 64 MiB per file, and XML and RTF
 stop at 256 levels. The words, folded for case and accents, go in a second
@@ -1952,10 +1994,18 @@ sees.
 - Permissions: nothing runs while `agent-control` is off. An app's tools are
   listed and its service started only once the person allows the app in
   Settings › Assistant. Unless `agent-changes-without-asking` is on, before a
-  destructive tool runs `malaysia-shell agent-alert` asks the person in an
-  alert that names the AI app (the `clientInfo` of MCP's `initialize`), the
-  app, the action and its arguments: Don't Allow, the default for Enter and
-  Escape, or Allow.
+  destructive tool runs `malaysia-shell agent-alert` asks the person in a
+  window that names the AI app (the `clientInfo` of MCP's `initialize`), the
+  app, the action and its arguments, and asks for the person's name and
+  password, checked with PAM as the lock screen's: Allow needs the name or
+  the login of the session's own account and its password, Don't Allow and
+  Escape refuse. The window has the glass and the corner of an alert and the
+  shadow and lines of a window, is as wide as an alert and as tall as its
+  content, has no title bar, moves by dragging where it has no control, does
+  not zoom, stays above the other windows and is not listed among them. It
+  shows a black lock in a white circle with the app's icon as its badge. The
+  desktop behind it is not dimmed. While it shows, agents get no pointer and
+  no keys.
 - Two apps with a tool of the same name that open a common type: the one that
   is the default for it in `mimeapps.list` is marked preferred in both
   descriptions.

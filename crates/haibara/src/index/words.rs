@@ -7,7 +7,7 @@ use super::format::{Reader, put, unzigzag, zigzag};
 use super::volume::Volume;
 
 const MAGIC: &[u8; 8] = b"MALAYTXT";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const HEADER: usize = 8 + 4 + 4;
 pub const MAX_WORDS_PER_FILE: usize = 20_000;
 pub const MAX_PAIRS: usize = 8_000_000;

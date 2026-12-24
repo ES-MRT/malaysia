@@ -29,7 +29,7 @@ use crate::system::{self, lock};
 use extraction::Ran;
 use journal::Record;
 pub use predicate::Prepared;
-use volume::{Child, ROOT, Volume};
+use volume::{Child, ROOT, Volume, shortest, unchanged};
 pub use volume::{Hit, Kind, Match, Query};
 use words::{Seen, Words};
 
@@ -47,6 +47,7 @@ const BATCH_BYTES: u64 = 32 << 20;
 const EXTRACTOR_STARTS: u8 = 3;
 const HIDDEN_BYTES: u64 = 64 << 10;
 const CACHEDIR_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
+const REPOSITORY_MARKS: [&str; 2] = [".git", ".hg"];
 const OPENED: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,6 +300,17 @@ fn is_cache_dir(dir: &Path) -> bool {
         .is_ok_and(|()| signature == CACHEDIR_SIGNATURE)
 }
 
+fn in_repository(top: &Path, file: &Path) -> bool {
+    file.ancestors()
+        .skip(1)
+        .take_while(|folder| *folder != top)
+        .any(|folder| {
+            REPOSITORY_MARKS
+                .iter()
+                .any(|mark| folder.join(mark).exists())
+        })
+}
+
 fn list(dir: &Path, device: u64, excluded: &[PathBuf]) -> io::Result<Vec<Child>> {
     if is_cache_dir(dir) {
         return Ok(Vec::new());
@@ -364,7 +376,7 @@ fn visit(work: &Work) -> io::Result<Outcome> {
         Err(error) => return Err(error),
     };
     let stamp = stamp(&metadata);
-    if work.check == Some(stamp) {
+    if work.check.is_some_and(|stored| unchanged(stored, stamp)) {
         return Ok(Outcome::Same);
     }
     let children = list(&work.path, work.device, &work.excluded)?;
@@ -661,15 +673,16 @@ impl Index {
             };
             let Some(scope) = scope else { continue };
             let matched = prepared.matched(&read(&root.words));
-            let ids = volume.find(prepared, &root.path, scope, SEARCH_THREADS, &matched);
-            let room = limit.saturating_sub(hits.len());
+            let mut ids = volume.find(prepared, &root.path, scope, SEARCH_THREADS, &matched);
+            let length = |&id: &u32| volume.folded_name(id).len();
+            shortest(&mut ids, limit, length);
             hits.extend(
                 ids.into_iter()
-                    .take(room)
-                    .map(|id| volume.hit(&root.path, id)),
+                    .map(|id| (length(&id), volume.hit(&root.path, id))),
             );
         }
-        (hits, complete)
+        shortest(&mut hits, limit, |hit| hit.0);
+        (hits.into_iter().map(|(_, hit)| hit).collect(), complete)
     }
 
     pub fn known_tags(&self) -> Vec<String> {
@@ -805,7 +818,7 @@ impl Engine {
     }
 
     fn held(&mut self) -> bool {
-        self.settings.paused || self.on_battery()
+        self.settings.paused || !cfg!(test) && self.on_battery()
     }
 
     fn quiet(&mut self) -> bool {
@@ -1089,6 +1102,9 @@ impl Engine {
         }
         if now >= self.rescan_at {
             self.rescan_at = now + self.config.rescan;
+            for full in &mut self.words_full {
+                self.content_scan |= std::mem::take(full);
+            }
             let unwatched: Vec<(usize, u32)> = self.unwatched.iter().copied().collect();
             for (root, folder) in unwatched {
                 self.queue(root, folder, Job::Read { verify: false }, false);
@@ -1153,13 +1169,21 @@ impl Engine {
         self.publish_content(ContentState::Extracting);
         self.extracting = true;
         let generation = self.generation[root];
+        let top = self.root(root).path.clone();
         let outbox = self.outbox.clone();
         std::thread::spawn(move || {
-            let (files, listed): (Vec<_>, Vec<_>) = picked
+            let (code, documents): (Vec<Picked>, Vec<Picked>) = picked
+                .into_iter()
+                .partition(|(.., path)| in_repository(&top, path));
+            let (mut files, listed): (Vec<_>, Vec<_>) = documents
                 .into_iter()
                 .map(|(id, seen, format, path)| ((id, seen), (format, path)))
                 .unzip();
-            let ran = extraction::run(&program, &listed);
+            let mut ran = extraction::run(&program, &listed);
+            for (id, seen, ..) in code {
+                files.push((id, seen));
+                ran.outcomes.push(extraction::Outcome::Text(String::new()));
+            }
             let _ = outbox.send(Message::Extracted(Batch {
                 root,
                 generation,
@@ -1274,8 +1298,7 @@ impl Engine {
                 extraction::Outcome::Skipped => {}
             }
         }
-        self.dirty[index] = true;
-        self.notify = true;
+        self.touch(index);
         if self.journaled[index].is_none() {
             self.save_root(index, false);
         }
@@ -1691,6 +1714,18 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_in_a_repository_when_a_folder_between_it_and_the_crawl_root_holds_one() {
+        let scratch = Scratch::new("repository");
+        let root = scratch.0.join("root");
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("project/.git")).unwrap();
+        assert!(in_repository(&root, &root.join("project/README.md")));
+        assert!(in_repository(&root, &root.join("project/docs/guide.md")));
+        assert!(!in_repository(&root, &root.join("Docs/contrato.pdf")));
+        assert!(!in_repository(&root, &root.join("notas.txt")));
+    }
+
+    #[test]
     fn a_restart_reads_only_folders_whose_stamp_changed() {
         let scratch = Scratch::new("resume");
         let root = scratch.0.join("root");
@@ -1754,6 +1789,73 @@ mod tests {
         index.flush();
         let saved = format::decode(&fs::read(&file).unwrap()).unwrap();
         assert_eq!((saved.id, saved.root), ((7, 1), root));
+    }
+
+    #[test]
+    fn a_batch_of_extracted_text_does_not_rewrite_the_index_before_the_quiet_period_has_passed() {
+        let scratch = Scratch::new("quiet");
+        let root = scratch.0.join("root");
+        tree(&root);
+        let quiet = Duration::from_millis(500);
+        let index = Index::new(
+            Some(scratch.0.join("cache")),
+            Config {
+                save_after: Duration::ZERO,
+                merge_after: quiet,
+                rescan: Duration::from_secs(3600),
+            },
+            Haibara::default(),
+            Box::new(|| {}),
+        );
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert_eq!(index.counters.saved.load(Ordering::Relaxed), 1);
+        std::thread::sleep(quiet);
+        let readme = read(&read(&index.roots)[0].volume)
+            .lookup(Path::new("readme.md"))
+            .unwrap();
+        let seen = Seen { stamp: 1, size: 1 };
+        let batch = Batch {
+            root: 0,
+            generation: 0,
+            files: vec![(readme, seen)],
+            ran: Ran {
+                confinement: None,
+                outcomes: vec![extraction::Outcome::Text("quarterly".into())],
+            },
+        };
+        index.engine.send(Message::Extracted(batch)).unwrap();
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert!(!read(&read(&index.roots)[0].words).needs(readme, seen));
+        assert_eq!(index.counters.saved.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_limit_keeps_the_shortest_names_of_all_volumes() {
+        let scratch = Scratch::new("limit");
+        let (first, second) = (scratch.0.join("first"), scratch.0.join("second"));
+        for (root, name) in [
+            (&first, "notes-archive.txt"),
+            (&first, "notes-backup.txt"),
+            (&first, "notes.txt"),
+            (&second, "note"),
+        ] {
+            fs::create_dir_all(root).unwrap();
+            fs::write(root.join(name), "").unwrap();
+        }
+        let index = index(&scratch.0.join("cache"));
+        index.add(first.clone(), local(&first));
+        let other = Fs {
+            id: (7, 2),
+            ..local(&second)
+        };
+        index.add(second.clone(), other);
+        index.wait_idle();
+        let (hits, _) = index.hits(&Prepared::new(&text("note")).unwrap(), None, 2);
+        let mut paths: Vec<PathBuf> = hits.into_iter().map(|hit| hit.path).collect();
+        paths.sort();
+        assert_eq!(paths, [first.join("notes.txt"), second.join("note")]);
     }
 
     #[test]

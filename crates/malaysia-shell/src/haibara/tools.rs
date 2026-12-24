@@ -39,7 +39,7 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn provider(performs: UnboundedSender<Action>) -> Provider {
-    Provider::new(TOOLS, move |call: Call| {
+    Provider::new(APP_ID, TOOLS, move |call: Call| {
         let performs = performs.clone();
         std::thread::spawn(move || {
             let privacy = malaysia_config::Privacy::load();
@@ -93,7 +93,9 @@ fn search(arguments: &Value) -> Result<Value, String> {
                 true => files(text)?,
                 false => Vec::new(),
             };
-            hits::gather(&apps, &files, text, true, &History::load(), &settings)
+            let all_actions = actions::all(&apps);
+            let history = History::load();
+            hits::gather(&apps, &all_actions, &files, text, true, &history, &settings)
         }
     };
     let every_kind = kinds.len() == KINDS.len();

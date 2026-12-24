@@ -461,7 +461,7 @@ fn backdrop(miniature: Option<Vec<u8>>, dark: bool) -> Option<Vec<u8>> {
     let has_variants =
         |file: &PathBuf| thumbnail_path(file, true).is_some_and(|path| path.exists());
     let wallpaper = Wallpaper::load();
-    let variant = match wallpaper.fluid_ink.shown {
+    let variant = match wallpaper.ink().is_some() {
         true => fluid_ink_thumbnail(&wallpaper.fluid_ink, wallpaper.fluid_ink.dark(dark)),
         false => wallpaper
             .picture

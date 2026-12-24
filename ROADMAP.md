@@ -55,7 +55,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `auth` component, whose polkit agent is built: next the NetworkManager
   secret agent, then the BlueZ agent and the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
   `pactl`), output management and night light, data control and clipboard
-  history, logind's idle hint, `org.freedesktop.ScreenSaver` and the
+  history, logind's idle hint and the
   `cursetools` proxies to logind, localed and accountsservice.
 
 ### Session, hardware and output
@@ -104,7 +104,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the main display when its display is unplugged; one that asked for that
   display is closed.
 - A mode other than the preferred one, chosen under Show all resolutions,
-  is tried only nested so far, where the display has one mode. Adaptive sync is on for the whole
+  is tried only nested so far, where the display has one mode. The
+  keep-or-revert alert of Settings › Displays is checked nested for the
+  scale; for the mode, the refresh rate and the rotation only what Settings
+  stores and restores is checked. The countdown runs in Settings, so a change
+  is not reverted if Settings dies before it ends. Adaptive sync is on for the whole
   desktop, not only full screen as KWin's default, and its range comes only
   from an EDID range-limits descriptor. Rates read with a point (59.94), not
   the locale's comma. `wp_fifo` and `wp_commit_timing` are not served.
@@ -144,9 +148,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Desktop, where mutter counts only visible ones. Display sleep turns off the
   KMS output and is checked only on the virtual GPU of the session check, not
   on a real panel.
-- `xwayland-satellite` runs from the start, not on the first X11 client as
-  niri starts it, and is started again when it ends unless it lived less
-  than 5 seconds. X11 apps are checked only with `xeyes` nested and
+- `xwayland-satellite` starts on the first X11 client, as niri starts it,
+  and after it ends the next client starts it again unless it lived less
+  than 5 seconds; this is checked nested through the window list with a
+  GTK 4 dialog on X11, not in the login session. `org.freedesktop.ScreenSaver`
+  serves only `Inhibit` and `UnInhibit`, not `GetActive` or `ActiveChanged`;
+  it is checked nested against the idle lock and the gtk Inhibit portal, not
+  against display sleep on DRM. X11 apps are checked only with `xeyes` nested and
   `xdpyinfo` in the session check.
 - Settings › Displays › Resolution's thumbnails draw a window that grows
   with the scale, not macOS's pictures of the desktop. The monitors at the
@@ -1066,6 +1074,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
 - Agents: `malaysia-mcp` keeps no activity log and serves no MCP resources.
+  The alert shows every declared argument as JSON, each cut at 120
+  characters, one alert at a time; a tool that asks first refuses an argument
+  it does not declare. A call whose click lands on System Settings answers as
+  done and the next one reports it; all of System Settings is out of an
+  agent's reach, not only its Assistant pane. Fushi's provider checks nothing
+  for a direct D-Bus caller. A process of the same user outside a sandbox can
+  still write `privacy.domain` or bind the virtual pointer and keyboard.
   The alert asks per call or always, with no «Allow for this session»; the AI
   app's name in it is the one it gives itself. An app's icon is kept as the
   path found the first time. Codex does not follow
@@ -1128,6 +1143,40 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Hardware and session
 
+- The audit of 2026-12-24: seen nested on the development laptop's AMD GPU
+  were the blur drawn with GL calls of its own (about 40 % less compositor
+  CPU with a window open, the same pixels), a 10-bit HEVC wallpaper with the
+  colors of its 8-bit twin, the wallpaper ending without a crash when the
+  compositor dies, `xwayland-satellite` and the lock screen ending at
+  SIGTERM and started again, the lock screen refusing the tools' pointer,
+  keys, window list and screenshot, banners with markup and entities in
+  their text, and the menu bar idle at two wake-ups a second. Not checked:
+  all of it directly on DRM and in a release build, the lock field's dimming
+  and shake at a wrong password, virtual pointer and keyboard clients while
+  locked, the AT-SPI tools while locked and their five-second limit, the
+  restart delays of the shell units, the Secret portal, Settings opened from
+  the tools when its service has no display, the Haibara and widget fixes,
+  the index fixes on a real disk, and an HDR video. From the second round
+  of that audit, seen nested: the first X11 client starting
+  `xwayland-satellite`, a `ScreenSaver` cookie, a direct call to a tool that
+  destroys refused, a screenshot through the tools with everything allowed,
+  and `open_settings_pane` opening Settings inside the nested session. Not
+  checked: the alert being allowed by a person, an empty password at the
+  lock screen (BarrierKit's fix is not pinned yet), and Fluid Ink's new cost
+  directly on DRM. From the third round, seen nested beside a running
+  Malaysia session: `dev.sh` leaving that session's display files, settings
+  and data as they were and no process behind, the portal's access dialog
+  for a picture asked without the toolbar, a request closed five seconds
+  after it was made ending without an error, the Dock laid out against
+  its surface's real size while a folder's stack closes, and the
+  assistant's alert as a glass window that asks for the password, stays
+  above a window opened after it and refuses an agent's click, text typed
+  in its two fields under another app id, and Fluid Ink on the desktop and
+  behind Greetings with no wallpaper chosen. Not checked: a real password
+  in that alert, right or wrong, dragging it, the
+  lock client being reaped after an unlock, a request closed in the same
+  millisecond it is made (its `Close` still finds no object), and whether
+  the Dock's glass can show one frame early when its surface shrinks.
 - The login session ran only in the session check, through GDM's automatic
   login on QEMU's virtio GPU. Choosing Malaysia in GDM on a real machine,
   logging out, Fushi and the Malaysia icon theme through the module, and
@@ -1343,7 +1392,10 @@ scale, on a rotated output, or in the NixOS machine check.
   password shakes the alert and says so, a right one answers polkit, and
   Cancel, Escape and `CancelAuthentication` answer `Cancelled`. It has not
   yet registered with the real polkit nor talked to the real helper, nor
-  registered again after a polkitd restart.
+  registered again after a polkitd restart. Its dialog as the glass window
+  of the assistant's alert was seen nested with a request written by hand,
+  an agent's click on it refused; no password was typed in it and the fake
+  polkit was not run again.
 - `malaysia-accessibility`'s user unit, and Settings opened from the shell
   in a scope of its own, have not run under a systemd session.
 - Agent input and App Control: seen nested on the laptop with `busctl` on
@@ -1352,8 +1404,8 @@ scale, on a rotated output, or in the NixOS machine check.
   clicks on an element's centre, scrolling, `type_text` in GTK and
   `press_keys` everywhere, the accent halo, the menu bar symbol and its click,
   and taking control back by moving the mouse, pressing Esc twice and turning
-  `agent-control` off. Not seen: the release on the lock screen and on an
-  `agent-alert` or power alert, a second display, Chromium, Electron and
+  `agent-control` off. Not seen: the release on the lock screen and on a
+  power alert, a second display, Chromium, Electron and
   LibreOffice, or the real session with the NixOS module's accessibility bus.
   One menu bar started at the beginning of a nested session did not show the
   symbol until it was started again.
@@ -1489,10 +1541,13 @@ scale, on a rotated output, or in the NixOS machine check.
   kept; Custom… opening its sheet, Edit… opening it again, its Background and
   Colors picked by clicks in the color panel, + up to six and − back, a light
   and a dark background, the preview going from dots to a still of the new
-  colors, another palette and back, and a start with it stored. Not checked:
-  a real GPU, its frame rate and power use there, how long a still takes
-  there, more than one display, a Desktop with its own wallpaper, its pause
-  under a full-screen window, a display much wider or taller than 16:10, a
+  colors, another palette and back, and a start with it stored. On a Ryzen 5
+  PRO 5650U at 1920x1080 it draws 60 frames a second and takes about a sixth
+  of the GPU's time (17 % in dark, 15 % in light, measured nested), and the glass of the menu bar and the Dock, blurred again
+  on each of its frames, a tenth of a percent more. Not checked: its power use in
+  watts, how long a still takes on a real GPU, more than one display, a
+  Desktop with its own wallpaper, its pause under a full-screen window, its
+  one frame a second under a zoomed window on DRM (seen only nested), a display much wider or taller than 16:10, a
   drag in the color panel, and Custom's texts in Spanish on screen.
 - Store (steps 41, 42): the light scheme over Expansion.
 - Appearance portal: seen live in the box with gnome-text-editor (libadwaita
@@ -1511,7 +1566,10 @@ scale, on a rotated output, or in the NixOS machine check.
 - Contents (step 92): a document that really crashes the extractor (the
   quarantine was checked in tests only), a kernel without Landlock or
   seccomp, and real Office, OpenDocument and EPUB files (generated ones were
-  read).
+  read). The rule that reads nothing inside a repository, and a full index
+  trying again every 15 minutes, are not seen in a running `haibarad`; a
+  dependency tree outside any repository still gives the text of its
+  documents.
 - Idle cost: measured in the box (release build, llvmpipe, nested in a
   headless sway at 1280x800, every shell element, mocked services, no input
   for two minutes). The hidden Haibara drew no frames: before, its search

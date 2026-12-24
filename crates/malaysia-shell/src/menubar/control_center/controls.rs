@@ -4,8 +4,10 @@ use std::time::{Duration, Instant};
 
 use bk::platform::Timers;
 use freya_core::prelude::*;
+use futures_channel::mpsc::UnboundedReceiver;
 use zbus::zvariant::Value;
 
+use super::super::Requests;
 use super::super::status::Glyph;
 use super::tiles::{Look, Tile, look, module};
 use crate::localize::tr;
@@ -46,7 +48,14 @@ pub(super) fn timer(glyph: Glyph) -> Look {
     Look::toggle(glyph, value.is_some(), value, toggle_timer)
 }
 
+static TIMER_TOGGLES: Requests<()> = Requests::new();
+
+pub(in crate::menubar) fn timer_toggles() -> UnboundedReceiver<()> {
+    TIMER_TOGGLES.receiver()
+}
+
 pub(in crate::menubar) fn toggle_timer() {
+    TIMER_TOGGLES.send_all(());
     let mut running = clocks();
     if running.timer_ends.take().is_some() {
         return;

@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, Read};
 
 use ctappearance::{Resolved, load_appearance, load_dominant, resolve};
 use ctdesign::{BODY, Font, MONO, Rgba};
@@ -9,6 +11,7 @@ pub const NAMESPACE: &str = "org.malaysia.qt";
 const GROUPS: [&str; 3] = ["active-colors", "inactive-colors", "disabled-colors"];
 const QT_LIGHT: u32 = 1;
 const QT_DARK: u32 = 2;
+const PALETTE_FILE_LIMIT: u64 = 64 * 1024;
 
 pub fn values() -> Vec<(&'static str, Value<'static>)> {
     vec![("theme", theme(None).into())]
@@ -39,7 +42,7 @@ fn theme(behind: Option<Rgba>) -> HashMap<&'static str, Value<'static>> {
     let (style, palette) = match desktops.own_themes {
         true => (
             or(&desktops.qt_style, "Fusion").to_string(),
-            std::fs::read_to_string(&desktops.qt_palette)
+            small_regular_file(&desktops.qt_palette)
                 .map(|text| palette_file(&text))
                 .unwrap_or_default(),
         ),
@@ -66,6 +69,16 @@ fn theme(behind: Option<Rgba>) -> HashMap<&'static str, Value<'static>> {
 
 fn or<'a>(value: &'a str, default: &'a str) -> &'a str {
     if value.is_empty() { default } else { value }
+}
+
+fn small_regular_file(path: &str) -> io::Result<String> {
+    let mut text = String::new();
+    if fs::metadata(path)?.is_file() {
+        File::open(path)?
+            .take(PALETTE_FILE_LIMIT)
+            .read_to_string(&mut text)?;
+    }
+    Ok(text)
 }
 
 fn palette_file(text: &str) -> [Vec<String>; 3] {

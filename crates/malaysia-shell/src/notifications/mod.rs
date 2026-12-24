@@ -133,6 +133,14 @@ impl Session {
         }
         let mut store = self.store;
         store.write().remove(&ids);
+        self.unhover(&ids);
+    }
+
+    fn unhover(&self, ids: &[u32]) {
+        let mut hovered = self.hovered;
+        if hovered.peek().is_some_and(|id| ids.contains(&id)) {
+            hovered.set(None);
+        }
     }
 
     fn dismiss(&self, ids: Vec<u32>) {
@@ -141,6 +149,7 @@ impl Session {
             let post = store.peek().find(id).map(|kept| kept.post);
             if post.is_some_and(|post| store.write().dismiss_banner(id, post)) {
                 let _ = self.replies.unbounded_send(Reply::Closed(id, DISMISSED));
+                self.unhover(&[id]);
             }
         }
     }
@@ -253,6 +262,7 @@ impl Session {
                     let _ = self.replies.unbounded_send(closed_by_call(id));
                 }
                 store.write().remove(&[id]);
+                self.unhover(&[id]);
             }
             Incoming::Cleared(id) => self.clear(vec![id]),
             Incoming::Toggle if *self.phase.peek() == Phase::Open => self.close(),

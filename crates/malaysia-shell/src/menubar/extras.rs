@@ -2,7 +2,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use bk::menu::pop_up_tracking;
-use bk::platform::Timers;
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use ctdesign::{HEADLINE, Rgba};
@@ -15,6 +14,7 @@ use cursetools::sound::{self, Volume};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
+use futures_util::future::select;
 use malaysia_config::MenuBar;
 use malaysia_design::{
     MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT, MENUBAR_CAPSULE_COUNT_GAP,
@@ -112,13 +112,21 @@ impl Component for Extras {
                 }
             })
         });
-        let ticks = use_hook(move || {
-            Timers::get().every(TICK, move || {
+        use_hook(move || {
+            spawn(async move {
+                let mut toggles = control_center::timer_toggles();
                 let mut timer_left = timer_left;
-                timer_left.set_if_modified(control_center::timer_left());
+                loop {
+                    let left = control_center::timer_left();
+                    let tick = match left {
+                        Some(_) => async_io::Timer::after(TICK),
+                        None => async_io::Timer::never(),
+                    };
+                    timer_left.set_if_modified(left);
+                    select(toggles.next(), tick).await;
+                }
             })
         });
-        use_drop(move || ticks.invalidate());
         use_hook(move || {
             nm.start(nm::watch);
             bluetooth.start(bluez::watch);

@@ -29,6 +29,7 @@ const DBUSMENU: &str = "com.canonical.dbusmenu";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const TEMPLATE_SUFFIXES: [&str; 2] = ["-symbolic", "-panel"];
 const MAX_ICON_BYTES: u64 = 1 << 20;
+pub(crate) const MAX_PICTURE_BYTES: u64 = 32 << 20;
 const MAX_PIXMAP_PIXELS: u64 = 256 * 256;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -302,6 +303,10 @@ pub(super) fn twin(id: &str, category: &str) -> Option<Twin> {
     }
 }
 
+pub(crate) fn file_within(path: &Path, largest: u64) -> bool {
+    metadata(path).is_ok_and(|file| file.is_file() && file.len() <= largest)
+}
+
 fn glyph(properties: &Properties) -> Option<Glyph> {
     let name: String = get(properties, "IconName").unwrap_or_default();
     let theme_path: String = get(properties, "IconThemePath").unwrap_or_default();
@@ -322,9 +327,7 @@ fn glyph(properties: &Properties) -> Option<Glyph> {
                     && rooted(&named))
                 .then(|| Path::new(&theme_path).join(named))
             })
-            .find(|path| {
-                metadata(path).is_ok_and(|icon| icon.is_file() && icon.len() <= MAX_ICON_BYTES)
-            })
+            .find(|path| file_within(path, MAX_ICON_BYTES))
     };
     let named = (!name.is_empty())
         .then(|| {

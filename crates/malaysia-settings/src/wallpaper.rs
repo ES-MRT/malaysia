@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -370,7 +371,7 @@ impl Gallery {
 
     fn shown(&self) -> Option<Source> {
         let picture = self.selection.picture.clone().map(Source::File);
-        let ink = self.selection.fluid_ink.shown.then_some(Source::FluidInk);
+        let ink = self.selection.ink().map(|_| Source::FluidInk);
         ink.or(self.selection.color.map(Source::Color)).or(picture)
     }
 
@@ -913,11 +914,17 @@ impl Component for ColorRow {
         .a11y_alt(tr!("wallpaper-custom-color"))
         .on_press(move |_| {
             let [red, green, blue] = initial;
-            ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), |chosen: Rgba| {
+            let added_by_panel = Cell::new(None);
+            ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), move |chosen: Rgba| {
                 let [red, green, blue, _] = chosen.to_rgba8();
+                let color = [red, green, blue];
+                let kept_before = Wallpaper::load().custom_colors.contains(&color);
+                if let Some(passed) = added_by_panel.replace((!kept_before).then_some(color)) {
+                    let _ = Wallpaper::remove_custom_color(passed);
+                }
                 let _ = saved(
                     "the wallpaper color",
-                    Wallpaper::store_color(edited_desktop(), [red, green, blue], true),
+                    Wallpaper::store_color(edited_desktop(), color, true),
                 );
             });
         });

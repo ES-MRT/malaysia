@@ -57,8 +57,12 @@ pub(super) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
 }
 
 pub(super) fn text_of(path: &Path) -> Option<String> {
+    text_within(path, LONGEST)
+}
+
+pub(super) fn text_within(path: &Path, longest: u64) -> Option<String> {
     let size = fs::metadata(path).ok().filter(fs::Metadata::is_file)?.len();
-    let bytes = (size <= LONGEST).then(|| fs::read(path))?.ok()?;
+    let bytes = (size <= longest).then(|| fs::read(path))?.ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 

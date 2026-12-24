@@ -2513,6 +2513,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "futures-channel",
+ "malaysia-config",
  "serde_json",
  "zbus",
 ]

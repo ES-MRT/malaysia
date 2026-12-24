@@ -15,6 +15,7 @@ use malaysia_design::NOTIFICATION_ICON;
 
 use super::store::{Alert, Notification, Picture, Raw, plain_text};
 use crate::apps::{App, themed_icon};
+use crate::menubar::tray::{MAX_PICTURE_BYTES, file_within};
 
 pub const FDO_NAME: &str = "org.freedesktop.Notifications";
 pub const FDO_PATH: &str = "/org/freedesktop/Notifications";
@@ -35,6 +36,9 @@ const PICTURE_HINTS: [&str; 3] = ["image-data", "image_data", "icon_data"];
 const PICTURE_PATH_HINTS: [&str; 2] = ["image-path", "image_path"];
 const PICTURE_SIDE: usize = 2 * NOTIFICATION_ICON as usize;
 const CRITICAL: u8 = 2;
+const LONGEST_LINE: usize = 512;
+const LONGEST_BODY: usize = 4096;
+const MOST_ACTIONS: usize = 16;
 
 pub type Listed = (u32, String, String, String, String, u64);
 
@@ -74,9 +78,10 @@ impl Freedesktop {
         expire_timeout: i32,
     ) -> u32 {
         let id = match replaces_id {
-            0 => self.next_id.fetch_add(1, Ordering::Relaxed),
-            replaced => replaced,
+            issued if (1..self.next_id.load(Ordering::Relaxed)).contains(&issued) => issued,
+            _ => self.next_id.fetch_add(1, Ordering::Relaxed),
         };
+        let app_name = shortened(app_name, LONGEST_LINE);
         let app = text(&hints, "desktop-entry")
             .and_then(|id| App::find(id.trim_end_matches(".desktop")))
             .or_else(|| App::find(&app_name));
@@ -93,9 +98,13 @@ impl Freedesktop {
             app_name: app.as_ref().map_or(app_name, |app| app.name.clone()),
             icon: icon.or(sent),
             picture,
-            summary,
-            body: plain_text(&body),
-            actions,
+            summary: shortened(summary, LONGEST_LINE),
+            body: plain_text(&shortened(body, LONGEST_BODY)),
+            actions: actions
+                .into_iter()
+                .take(MOST_ACTIONS)
+                .map(|action| shortened(action, LONGEST_LINE))
+                .collect(),
             posted: now(),
             post: 0,
             critical: hints
@@ -103,7 +112,10 @@ impl Freedesktop {
                 .and_then(|value| u8::try_from(value).ok())
                 == Some(CRITICAL),
             resident: flag(&hints, "resident"),
-            reply_placeholder: text(&hints, "x-kde-reply-placeholder-text").unwrap_or_default(),
+            reply_placeholder: shortened(
+                text(&hints, "x-kde-reply-placeholder-text").unwrap_or_default(),
+                LONGEST_LINE,
+            ),
             alert: Alert::Temporary,
             kept: !flag(&hints, "transient"),
             grouped: true,
@@ -241,6 +253,11 @@ fn text(hints: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
         .and_then(|value| String::try_from(value.clone()).ok())
 }
 
+fn shortened(mut text: String, longest: usize) -> String {
+    text.truncate(text.floor_char_boundary(longest));
+    text
+}
+
 fn flag(hints: &HashMap<String, OwnedValue>, key: &str) -> bool {
     hints
         .get(key)
@@ -280,7 +297,7 @@ fn pixels(value: &OwnedValue) -> Option<Picture> {
 fn icon_file(icon: &str) -> Option<PathBuf> {
     let path = PathBuf::from(icon.strip_prefix("file://").unwrap_or(icon));
     match path.is_absolute() {
-        true => path.is_file().then_some(path),
+        true => file_within(&path, MAX_PICTURE_BYTES).then_some(path),
         false => themed_icon(icon),
     }
 }

@@ -493,7 +493,8 @@ fn iso(text: &str) -> Option<i64> {
         ("Z", "") => 0,
         (sign @ ("+" | "-"), rest) => {
             let (hours, minutes) = rest.split_once(':').unwrap_or((rest, "0"));
-            let shift = number(hours)? * 3600 + number(minutes)? * 60;
+            let below = |text, limit| number(text).filter(|value| (0..limit).contains(value));
+            let shift = below(hours, 24)? * 3600 + below(minutes, 60)? * 60;
             if sign == "+" { shift } else { -shift }
         }
         _ => return None,
@@ -677,5 +678,15 @@ mod tests {
             error("kMDItemFSContentChangeDate > $time.iso(2026-13-01)"),
             "kMDItemFSContentChangeDate: unreadable date $time.iso(2026-13-01)"
         );
+        assert_eq!(
+            error("kMDItemFSContentChangeDate > $time.iso(2026-01-01T00:00:00+999999999)"),
+            "kMDItemFSContentChangeDate: unreadable date $time.iso(2026-01-01T00:00:00+999999999)"
+        );
+        assert_eq!(
+            iso("2026-01-01T00:00:00+23:59"),
+            iso("2025-12-31T00:01:00Z")
+        );
+        assert_eq!(iso("2026-01-01T00:00:00+24"), None);
+        assert_eq!(iso("2026-01-01T00:00:00+01:60"), None);
     }
 }

@@ -9,6 +9,7 @@ use smithay::wayland::compositor::add_destruction_hook;
 use smithay::wayland::idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState};
 use smithay::wayland::idle_notify::{IdleNotifierHandler, IdleNotifierState};
 
+use crate::screensaver::{Hold, Request};
 use crate::state::{Backend, State};
 
 const RETRY: Duration = Duration::from_millis(100);
@@ -16,6 +17,7 @@ const RETRY: Duration = Duration::from_millis(100);
 pub struct Idle {
     notifier: IdleNotifierState<State>,
     inhibitors: Vec<WlSurface>,
+    holds: Vec<Hold>,
     last_activity: Instant,
     locked_by_idle: bool,
     lock_once_asleep: Option<Duration>,
@@ -29,12 +31,29 @@ impl Idle {
         Idle {
             notifier: IdleNotifierState::new(display, loop_handle),
             inhibitors: Vec::new(),
+            holds: Vec::new(),
             last_activity: Instant::now(),
             locked_by_idle: false,
             lock_once_asleep: None,
             settings: LockScreen::load(),
             timer: None,
         }
+    }
+
+    fn inhibited(&self) -> bool {
+        !self.inhibitors.is_empty() || !self.holds.is_empty()
+    }
+}
+
+fn settle(holds: &mut Vec<Hold>, request: Request) {
+    match request {
+        Request::Inhibit(hold) => holds.push(hold),
+        Request::UnInhibit(hold) => {
+            if let Some(given_back) = holds.iter().position(|held| held == &hold) {
+                holds.swap_remove(given_back);
+            }
+        }
+        Request::Left(client) => holds.retain(|(_, holder)| holder != &client),
     }
 }
 
@@ -79,6 +98,12 @@ impl State {
             .ok();
     }
 
+    pub fn serve_screensaver(&mut self, request: Request) {
+        settle(&mut self.idle.holds, request);
+        let inhibited = self.idle.inhibited();
+        self.idle.notifier.set_is_inhibited(inhibited);
+    }
+
     fn idle_wait(&self) -> Option<Duration> {
         let idle = self.idle.last_activity.elapsed();
         self.pending_timeouts()
@@ -103,7 +128,7 @@ impl State {
     }
 
     fn idle_elapsed(&mut self) {
-        if !self.idle.inhibitors.is_empty() && !self.display_asleep() {
+        if self.idle.inhibited() && !self.display_asleep() {
             self.idle.last_activity = Instant::now();
             return;
         }
@@ -155,10 +180,45 @@ impl IdleInhibitHandler for State {
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
-        self.idle
+        if let Some(ended) = self
+            .idle
             .inhibitors
-            .retain(|inhibitor| inhibitor != &surface);
-        let inhibited = !self.idle.inhibitors.is_empty();
+            .iter()
+            .position(|inhibitor| inhibitor == &surface)
+        {
+            self.idle.inhibitors.swap_remove(ended);
+        }
+        let inhibited = self.idle.inhibited();
         self.idle.notifier.set_is_inhibited(inhibited);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cookie_is_given_back_once_by_its_own_client_and_a_client_that_leaves_gives_back_all_its_own()
+     {
+        let client =
+            |name: &'static str| zbus::names::UniqueName::from_static_str_unchecked(name).into();
+        let hold = |cookie, name| -> Hold { (cookie, client(name)) };
+        let mut holds = Vec::new();
+        for taken in [
+            hold(1, ":1.5"),
+            hold(1, ":1.5"),
+            hold(2, ":1.5"),
+            hold(3, ":1.9"),
+        ] {
+            settle(&mut holds, Request::Inhibit(taken));
+        }
+        settle(&mut holds, Request::UnInhibit(hold(3, ":1.5")));
+        assert_eq!(holds.len(), 4);
+        settle(&mut holds, Request::UnInhibit(hold(1, ":1.5")));
+        assert_eq!(holds.len(), 3);
+        settle(&mut holds, Request::Left(client(":1.5")));
+        assert_eq!(holds, [hold(3, ":1.9")]);
+        settle(&mut holds, Request::UnInhibit(hold(3, ":1.9")));
+        assert!(holds.is_empty());
     }
 }

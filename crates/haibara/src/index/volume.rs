@@ -96,6 +96,17 @@ pub struct Volume {
     pub(super) dead: usize,
 }
 
+pub(super) fn unchanged(stored: i64, stamp: i64) -> bool {
+    stamp != 0 && stored == stamp
+}
+
+pub(super) fn shortest<T>(found: &mut Vec<T>, limit: usize, length: impl FnMut(&T) -> usize) {
+    if found.len() > limit {
+        found.select_nth_unstable_by_key(limit, length);
+        found.truncate(limit);
+    }
+}
+
 impl Default for Volume {
     fn default() -> Self {
         let mut volume = Self {
@@ -291,7 +302,9 @@ impl Volume {
             };
             self.set_tags(id, &child.tags);
             if flags == Kind::Folder as u8 {
-                applied.subfolders.push((id, self.stamp(id) != child.stamp));
+                applied
+                    .subfolders
+                    .push((id, !unchanged(self.stamp(id), child.stamp)));
             }
             kids.push(id);
         }
@@ -608,6 +621,14 @@ pub(super) mod tests {
         let deep = applied.subfolders[0].0;
         volume.apply(deep, 16, vec![child("report.pdf", Kind::File, 17)]);
         volume
+    }
+
+    #[test]
+    fn a_stamp_of_zero_never_counts_as_unchanged() {
+        assert!(unchanged(7, 7));
+        assert!(!unchanged(0, 0));
+        let applied = Volume::default().apply(ROOT, 0, vec![child("EFI", Kind::Folder, 0)]);
+        assert_eq!(applied.subfolders, [(1, true)]);
     }
 
     #[test]

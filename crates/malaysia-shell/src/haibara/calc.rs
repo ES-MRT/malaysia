@@ -235,7 +235,7 @@ const UNITS: &[Unit] = &[
         &["ml", "milliliter", "milliliters", "mililitros"],
         Dimension::Volume,
         0.001,
-        "oz",
+        "l",
     ),
     unit(
         &["gal", "gallon", "gallons", "galón", "galones"],
@@ -353,6 +353,7 @@ mod tests {
         assert_eq!(answer("98.6F").as_deref(), Some("37 °C"));
         assert_eq!(answer("340K in F").as_deref(), Some("152.33 °F"));
         assert_eq!(answer("100 km en mi").as_deref(), Some("62.137119 mi"));
+        assert_eq!(answer("250 ml").as_deref(), Some("0.25 l"));
         assert_eq!(answer("5 kg to m"), None);
         assert_eq!(answer("5 parsecs"), None);
     }

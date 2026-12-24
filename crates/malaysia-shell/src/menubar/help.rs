@@ -1,26 +1,21 @@
-use std::sync::OnceLock;
-
 use bk::menu::search::fold;
 use bk::menu::{MenuItem, strip_mnemonic};
-use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_channel::mpsc::UnboundedReceiver;
 
+use super::Requests;
 use super::items::AppMenu;
 use crate::localize::tr;
 
 const PATH_SEPARATOR: &str = " ▸ ";
 
-static HELP_REQUESTS: OnceLock<UnboundedSender<()>> = OnceLock::new();
+static HELP_REQUESTS: Requests<()> = Requests::new();
 
 pub(super) fn help_requests() -> UnboundedReceiver<()> {
-    let (requests, received) = unbounded();
-    let _ = HELP_REQUESTS.set(requests);
-    received
+    HELP_REQUESTS.receiver()
 }
 
 pub(super) fn request_help() {
-    if let Some(requests) = HELP_REQUESTS.get() {
-        let _ = requests.unbounded_send(());
-    }
+    HELP_REQUESTS.send(());
 }
 
 pub(super) fn is_help(menu: &AppMenu) -> bool {

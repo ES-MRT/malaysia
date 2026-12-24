@@ -424,17 +424,16 @@ impl App for Dock {
             true => current.magnified_size().max(icon),
             false => icon,
         };
-        let depth = depth(&metrics, icon, largesize, current.orientation) as f32;
+        let wanted_depth = depth(&metrics, icon, largesize, current.orientation) as f32;
         let stack_shown = stack.read().is_some();
         let off = drag
             .read()
             .as_ref()
             .is_some_and(|drag| drag.moving && off_dock(drag, &metrics));
         let whole_screen = stack_shown || off;
-        let depth = match whole_screen {
-            true if current.orientation == Orientation::Bottom => frame_size.1.max(depth),
-            true => frame_size.0.max(depth),
-            false => depth,
+        let depth = match current.orientation {
+            Orientation::Bottom => frame_size.1.max(wanted_depth),
+            _ => frame_size.0.max(wanted_depth),
         };
         let frame = Frame {
             orientation: current.orientation,
@@ -495,8 +494,8 @@ impl App for Dock {
         };
         let strip = self.strip.clone();
         let size = match current.orientation {
-            Orientation::Bottom => (0, depth as u32),
-            _ => (depth as u32, 0),
+            Orientation::Bottom => (0, wanted_depth as u32),
+            _ => (wanted_depth as u32, 0),
         };
         use_side_effect_with_deps(&current.orientation, {
             let mut pointer = pointer;

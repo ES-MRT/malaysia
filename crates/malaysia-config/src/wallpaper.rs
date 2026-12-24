@@ -69,6 +69,7 @@ pub struct Wallpaper {
     pub custom_colors: Vec<[u8; 3]>,
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
+    #[serde(deserialize_with = "shown_part")]
     pub crop: Option<[f32; 4]>,
     pub paused: bool,
     pub photos: Vec<PathBuf>,
@@ -218,6 +219,15 @@ fn inks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 3]>, D::E
     let mut inks = Vec::<[u8; 3]>::deserialize(deserializer)?;
     inks.truncate(MOST_INKS);
     Ok(inks)
+}
+
+fn shown_part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[f32; 4]>, D::Error> {
+    let crop = <[f32; 4]>::deserialize(deserializer)?;
+    let [_, _, width, height] = crop;
+    match crop.iter().all(|side| side.is_finite()) && width > 0.0 && height > 0.0 {
+        true => Ok(Some(crop)),
+        false => Err(serde::de::Error::custom("shows no part of the picture")),
+    }
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
@@ -453,9 +463,14 @@ impl Wallpaper {
         }
     }
 
+    pub fn ink(&self) -> Option<&FluidInk> {
+        let unchosen = self.picture.is_none() && self.color.is_none();
+        (self.fluid_ink.shown || unchosen).then_some(&self.fluid_ink)
+    }
+
     pub fn choice(&self) -> Option<WallpaperChoice> {
         let picture = self.picture.clone().map(WallpaperChoice::Picture);
-        let ink = self.fluid_ink.shown.then_some(WallpaperChoice::FluidInk);
+        let ink = self.ink().map(|_| WallpaperChoice::FluidInk);
         ink.or(self.color.map(WallpaperChoice::Color)).or(picture)
     }
 
@@ -555,7 +570,7 @@ impl Wallpaper {
 
     pub fn dark(&self, scheme_dark: bool) -> bool {
         match self.appearance {
-            _ if self.fluid_ink.shown => self.fluid_ink.dark(scheme_dark),
+            _ if self.ink().is_some() => self.fluid_ink.dark(scheme_dark),
             WallpaperAppearance::Automatic => scheme_dark,
             WallpaperAppearance::Light => false,
             WallpaperAppearance::Dark => true,
@@ -861,7 +876,11 @@ mod tests {
             plain.remove("picture");
             plain
         };
-        assert!(keep_shuffle(&plain, "photos", None));
+        assert!(keep_shuffle(
+            &plain,
+            "photos",
+            Some(&WallpaperChoice::FluidInk)
+        ));
     }
 
     #[test]
@@ -882,6 +901,10 @@ mod tests {
         choose(&mut table, &WallpaperChoice::Color([1, 2, 3]));
         let plain: Wallpaper = crate::tolerant(table);
         assert_eq!(plain.choice(), Some(WallpaperChoice::Color([1, 2, 3])));
+        assert_eq!(
+            Wallpaper::default().choice(),
+            Some(WallpaperChoice::FluidInk)
+        );
         assert!(plain.dark(false));
         assert_eq!(
             plain.fluid_ink,
@@ -1035,6 +1058,28 @@ mod tests {
             uv_window(custom, None, (100, 100), (200, 100)),
             [0.0, 0.25, 1.0, 0.5]
         );
+    }
+
+    #[test]
+    fn a_crop_that_is_not_finite_or_has_no_size_is_neither_read_nor_accepted_by_the_tool() {
+        let wallpaper = crate::Domain::named(DOMAIN).unwrap();
+        let read = |crop: &str| {
+            let table: toml::Table = format!("scale = 'custom'\ncrop = {crop}").parse().unwrap();
+            let accepted = wallpaper.check("crop", table.get("crop")).is_ok();
+            let read = crate::tolerant::<Wallpaper>(table);
+            assert_eq!(read.scale, WallpaperScale::Custom);
+            assert_eq!(read.crop.is_some(), accepted, "{crop}");
+            read.crop
+        };
+        assert_eq!(read("[0, 0.25, 1, 0.5]"), Some([0.0, 0.25, 1.0, 0.5]));
+        for refused in [
+            "[0, 0, nan, 1]",
+            "[inf, 0, 1, 1]",
+            "[0, 0, 0, 0]",
+            "[0, 0, 1, -1]",
+        ] {
+            assert_eq!(read(refused), None);
+        }
     }
 
     #[test]

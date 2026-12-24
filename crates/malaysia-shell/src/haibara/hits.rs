@@ -109,6 +109,7 @@ fn word_clauses(text: &str) -> Vec<String> {
 
 pub fn gather(
     apps: &[DesktopApp],
+    all_actions: &[Hit],
     files: &[MetadataItem],
     text: &str,
     apps_wanted: bool,
@@ -126,27 +127,38 @@ pub fn gather(
             subtitle: String::new(),
             target: Target::App(Box::new(app.clone())),
         });
-    let found = files.iter().map(|item| Hit {
-        title: name(&item.path),
-        subtitle: subtitle(item),
-        target: Target::File {
-            path: item.path.clone(),
-            folder: item.kind == Kind::Folder,
-        },
+    let found = files.iter().map(|item| {
+        let hit = Hit {
+            title: name(&item.path),
+            subtitle: String::new(),
+            target: Target::File {
+                path: item.path.clone(),
+                folder: item.kind == Kind::Folder,
+            },
+        };
+        (hit, Some(item))
     });
-    let shown_actions = actions::all(apps).into_iter().filter(|hit| {
+    let shown_actions = all_actions.iter().filter(|hit| {
         apps_wanted && !text.is_empty() && rank::fit(&hit.title, text) != Fit::Content
     });
-    let mut ranked: Vec<Hit> = shown_apps
-        .chain(shown_actions)
+    let mut ranked: Vec<(Hit, Option<&MetadataItem>)> = shown_apps
+        .chain(shown_actions.cloned())
+        .map(|hit| (hit, None))
         .chain(found)
-        .filter(|hit| hit.target.wanted(settings))
+        .filter(|(hit, _)| hit.target.wanted(settings))
         .collect();
-    rank::order(&mut ranked, |hit| {
+    rank::order(&mut ranked, |(hit, _)| {
         let boost = hit.key().map_or(0, |key| history.boost(&key, at));
         (rank::fit(&hit.title, text), boost, &hit.title)
     });
     ranked.truncate(SHOWN);
+    let ranked = ranked.into_iter().map(|(hit, file)| match file {
+        Some(file) => Hit {
+            subtitle: subtitle(file),
+            ..hit
+        },
+        None => hit,
+    });
     let answer = calc::answer(text)
         .filter(|_| settings.calculator)
         .map(|answer| Hit {
@@ -440,5 +452,38 @@ mod tests {
             ]
         );
         assert!(word_clauses("   ").is_empty());
+    }
+
+    #[test]
+    fn the_forty_best_come_in_rank_order_and_each_file_says_its_age_and_folder() {
+        let aged = SystemTime::now().checked_sub(std::time::Duration::from_secs(49 * 60 * 60));
+        let file = |path: &str, modified| MetadataItem {
+            path: PathBuf::from(path),
+            kind: Kind::File,
+            size: 0,
+            modified,
+        };
+        let mut files: Vec<MetadataItem> = (10..55)
+            .rev()
+            .map(|number| file(&format!("/home/ana/Viejas/nota {number}.txt"), aged))
+            .collect();
+        files.push(file("/home/ana/Mis notas.md", None));
+        files.push(file("/home/ana/Docs/Nota.txt", None));
+        let (history, settings) = (History::default(), Haibara::default());
+        let action = Hit {
+            title: "Nota".to_owned(),
+            subtitle: "Atajos".to_owned(),
+            target: Target::Action(Action::Wifi),
+        };
+        let hits = gather(&[], &[action], &files, "nota", true, &history, &settings);
+        let kept = (10..48).map(|number| format!("nota {number}.txt"));
+        let days_ago = format!("{} · Viejas", ago(2 * 24 * 60 * 60));
+        assert_eq!((&*hits[0].title, &*hits[0].subtitle), ("Nota", "Atajos"));
+        assert_eq!((&*hits[1].title, &*hits[1].subtitle), ("Nota.txt", "Docs"));
+        for (hit, title) in hits[2..SHOWN].iter().zip(kept) {
+            assert_eq!((&hit.title, &hit.subtitle), (&title, &days_ago));
+        }
+        assert!(matches!(hits[SHOWN].target, Target::Fushi(_)));
+        assert_eq!(hits.len(), SHOWN + 1);
     }
 }

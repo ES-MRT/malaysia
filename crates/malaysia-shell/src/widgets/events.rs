@@ -6,7 +6,7 @@ use malaysia_config::{MenuBar, WidgetKind};
 use tz::UtcDateTime;
 
 use super::clock::offset;
-use super::files::{entries, folder, has_extension, text_of};
+use super::files::{entries, folder, has_extension, text_within};
 use super::forecast::{time_name, weekday};
 use super::listing::{Action, Lead, Listing, MOST_ROWS, Row};
 use crate::localize::tr;
@@ -15,6 +15,7 @@ const DAY: i64 = 86_400;
 const WEEKDAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const MONTH_AHEAD: i64 = 31;
 const WEEK_AHEAD: i64 = 7;
+const LONGEST_CALENDAR: u64 = 1 << 24;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Event {
@@ -48,7 +49,7 @@ fn weekday_of(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
-fn moment(value: &str, zone: Option<&str>) -> Option<(i64, bool)> {
+fn moment(value: &str) -> Option<(i64, bool)> {
     let number = |from: usize, to: usize| value.get(from..to)?.parse::<u8>().ok();
     let year = value.get(0..4)?.parse().ok()?;
     let whole_day = !value.contains('T');
@@ -67,12 +68,15 @@ fn moment(value: &str, zone: Option<&str>) -> Option<(i64, bool)> {
     )
     .ok()?
     .unix_time();
-    let instant = match (value.ends_with('Z'), zone) {
-        (true, _) => written,
-        (false, Some(zone)) if !whole_day => written - offset(zone, written),
-        _ => return Some((written, whole_day)),
+    Some((written, whole_day))
+}
+
+fn local(written: i64, zone: Option<&str>) -> i64 {
+    let Some(zone) = zone else {
+        return written;
     };
-    Some((instant + offset("", instant), whole_day))
+    let instant = written - offset(zone, written);
+    instant + offset("", instant)
 }
 
 fn length(value: &str) -> i64 {
@@ -99,7 +103,7 @@ fn length(value: &str) -> i64 {
 }
 
 impl Rule {
-    fn parse(value: &str) -> Rule {
+    fn parse(value: &str, zone: Option<&str>) -> Rule {
         let parts: HashMap<&str, &str> = value
             .split(';')
             .filter_map(|part| part.split_once('='))
@@ -113,9 +117,14 @@ impl Rule {
                 .unwrap_or(1)
                 .max(1),
             count: parts.get("COUNT").and_then(|count| count.parse().ok()),
-            until: parts
-                .get("UNTIL")
-                .and_then(|until| Some(moment(until, None)?.0.div_euclid(DAY))),
+            until: parts.get("UNTIL").and_then(|until| {
+                let written = moment(until)?.0;
+                let ahead = match until.ends_with('Z') {
+                    true => offset(zone.unwrap_or_default(), written),
+                    false => 0,
+                };
+                Some((written + ahead).div_euclid(DAY))
+            }),
             weekdays: list("BYDAY")
                 .filter_map(|day| {
                     let (nth, name) = day.split_at_checked(day.len().checked_sub(2)?)?;
@@ -208,18 +217,29 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
                 let (name, value) = line.split_once(':')?;
                 let mut parts = name.split(';');
                 let name = parts.next()?;
-                let zone = parts.find_map(|part| part.strip_prefix("TZID="));
-                Some((name, zone.map(|zone| zone.trim_matches('"')), value.trim()))
+                let value = value.trim();
+                let zone = match value.ends_with('Z') {
+                    true => Some("UTC"),
+                    false => parts
+                        .find_map(|part| part.strip_prefix("TZID="))
+                        .filter(|_| value.contains('T')),
+                };
+                Some((name, zone.map(|zone| zone.trim_matches('"')), value))
             })
             .collect();
         let field = |wanted: &str| fields.iter().find(|(name, ..)| *name == wanted);
         let time = |wanted: &str| {
             let (_, zone, value) = field(wanted)?;
-            moment(value, *zone)
+            let (written, whole_day) = moment(value)?;
+            Some((local(written, *zone), whole_day))
         };
-        let Some((start, whole_day)) = time("DTSTART") else {
+        let Some((_, zone, starts)) = field("DTSTART") else {
             continue;
         };
+        let Some((written, whole_day)) = moment(starts) else {
+            continue;
+        };
+        let start = local(written, *zone);
         if field("STATUS").is_some_and(|(.., status)| *status == "CANCELLED") {
             continue;
         }
@@ -234,26 +254,29 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
         if let Some((day, _)) = instead {
             moved.insert((uid.clone(), day.div_euclid(DAY)));
         }
-        let (first, clock) = (start.div_euclid(DAY), start.rem_euclid(DAY));
+        let (first, clock) = (written.div_euclid(DAY), written.rem_euclid(DAY));
         let skipped: HashSet<i64> = fields
             .iter()
             .filter(|(name, ..)| *name == "EXDATE")
-            .flat_map(|(_, zone, days)| days.split(',').filter_map(|day| moment(day, *zone)))
-            .map(|(day, _)| day.div_euclid(DAY))
+            .flat_map(|(_, zone, days)| {
+                let days = days.split(',').filter_map(moment);
+                days.map(|(day, _)| local(day, *zone).div_euclid(DAY))
+            })
             .collect();
-        let earliest = from - (lasts + DAY - 1).div_euclid(DAY);
+        let earliest = from - (lasts + DAY - 1).div_euclid(DAY) - 1;
         let days = match field("RRULE") {
-            Some((.., rule)) => Rule::parse(rule).days(first, earliest, to),
+            Some((.., rule)) => Rule::parse(rule, *zone).days(first, earliest, to + 1),
             None => vec![first],
         };
         let title = field("SUMMARY").map_or(String::new(), |(.., title)| plain(title));
         let events = days
             .into_iter()
-            .filter(|day| !skipped.contains(day))
-            .map(|day| Event {
+            .map(|day| local(day * DAY + clock, *zone))
+            .filter(|start| !skipped.contains(&start.div_euclid(DAY)))
+            .map(|start| Event {
                 title: title.clone(),
-                start: day * DAY + clock,
-                end: day * DAY + clock + lasts,
+                start,
+                end: start + lasts,
                 whole_day,
                 calendar: number,
             })
@@ -298,7 +321,7 @@ pub(super) fn listing(kind: WidgetKind) -> Listing {
     let mut events: Vec<Event> = calendars
         .iter()
         .enumerate()
-        .filter_map(|(number, path)| Some((number, text_of(path)?)))
+        .filter_map(|(number, path)| Some((number, text_within(path, LONGEST_CALENDAR)?)))
         .flat_map(|(number, text)| events_in(&text, number, today, today + ahead))
         .filter(|event| event.end > now || event.start >= now)
         .collect();
@@ -362,7 +385,7 @@ mod tests {
     }
 
     fn days(rule: &str, first: i64, from: i64, to: i64) -> Vec<(i64, i64)> {
-        let days = Rule::parse(rule).days(first, from, to);
+        let days = Rule::parse(rule, Some("UTC")).days(first, from, to);
         days.into_iter()
             .map(|day| (civil(day).1, civil(day).2))
             .collect()
@@ -416,5 +439,26 @@ mod tests {
                 ("Moved", 63, 5400)
             ]
         );
+    }
+
+    #[test]
+    fn a_repeated_event_keeps_the_clock_of_its_own_zone_across_a_change_of_hour() {
+        let calendar = "BEGIN:VEVENT\r\nSUMMARY:Madrid\r\nRRULE:FREQ=WEEKLY\r\n\
+            DTSTART;TZID=Europe/Madrid:20260105T160000\r\nEND:VEVENT\r\n\
+            BEGIN:VEVENT\r\nSUMMARY:Universal\r\nRRULE:FREQ=WEEKLY\r\n\
+            DTSTART:20260105T150000Z\r\nEND:VEVENT\r\n";
+        let universal_after_madrid = |from: i64| {
+            let events = events_in(calendar, 0, from, from + 1);
+            let start = |title: &str| {
+                events
+                    .iter()
+                    .find(|event| event.title == title)
+                    .unwrap()
+                    .start
+            };
+            start("Universal") - start("Madrid")
+        };
+        assert_eq!(universal_after_madrid(day(2026, 1, 5)), 0);
+        assert_eq!(universal_after_madrid(day(2026, 7, 6)), 3600);
     }
 }

@@ -40,8 +40,8 @@ fn blend(field: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(field, filtering, uv, 0.0);
 }
 
-fn stage_point(at: vec2<f32>) -> vec2<f32> {
-    return at / size_of(first) * vec2<f32>(frame.aspect, 1.0);
+fn stage_point(uv: vec2<f32>) -> vec2<f32> {
+    return uv * vec2<f32>(frame.aspect, 1.0);
 }
 
 fn mark(here: vec2<f32>, index: i32) -> f32 {
@@ -54,23 +54,13 @@ fn mark(here: vec2<f32>, index: i32) -> f32 {
 
 @fragment
 fn splat_flow(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let here = stage_point(position.xy);
+    let here = stage_point(position.xy / size_of(first));
     var flow = cell(first, position.xy);
     for (var index = 0; index < 7; index++) {
         let drag = frame.drags[index];
         flow = vec4<f32>(mix(flow.xy, drag.xy, mark(here, index) * drag.w), flow.zw);
     }
     return flow;
-}
-
-@fragment
-fn splat_ink(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let here = stage_point(position.xy);
-    var ink = cell(first, position.xy);
-    for (var index = 0; index < 7; index++) {
-        ink += frame.pigments[index] * mark(here, index);
-    }
-    return ink;
 }
 
 @fragment
@@ -124,21 +114,27 @@ fn project(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(cell(first, at).xy - slope * 0.5, 0.0, 1.0);
 }
 
-fn carried(at: vec2<f32>, cargo: texture_2d<f32>, kept: f32) -> vec4<f32> {
-    let uv = at / size_of(cargo);
+fn origin(uv: vec2<f32>) -> vec2<f32> {
     let half_way = uv - blend(first, uv).xy * frame.travel * 0.5;
-    let back = uv - blend(first, half_way).xy * frame.travel;
-    return blend(cargo, back) * kept;
+    return uv - blend(first, half_way).xy * frame.travel;
 }
 
 @fragment
 fn advect_flow(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    return carried(position.xy, first, frame.kept_flow);
+    return blend(first, origin(position.xy / size_of(first))) * frame.kept_flow;
 }
 
 @fragment
 fn advect_ink(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    return carried(position.xy, second, frame.kept_ink);
+    let back = origin(position.xy / size_of(second));
+    let here = stage_point(back);
+    var ink = blend(second, back);
+    for (var index = 0; index < 7; index++) {
+        if frame.pigments[index].a > 0.0 {
+            ink += frame.pigments[index] * mark(here, index);
+        }
+    }
+    return ink * frame.kept_ink;
 }
 
 @fragment
@@ -173,12 +169,12 @@ fn tight_down(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> 
 
 @fragment
 fn wide_across(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    return spread(position.xy, 14.0, vec2<i32>(1, 0));
+    return spread(position.xy, 2.7, vec2<i32>(1, 0));
 }
 
 @fragment
 fn wide_down(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    return spread(position.xy, 14.0, vec2<i32>(0, 1));
+    return spread(position.xy, 2.7, vec2<i32>(0, 1));
 }
 
 fn grain(at: vec2<f32>) -> f32 {
