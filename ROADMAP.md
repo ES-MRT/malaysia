@@ -752,7 +752,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the screen's edge ends there without its bottom corners. In Now Playing's idle card
   play sits 2 points left of the Mac's and next 1 point left, and both take
   one dimmed ink where the Mac draws play brighter than next; its card of a
-  playing player was not captured.
+  playing player was not captured. In its large tile previous and next sit 5
+  points nearer the middle than the Mac's and the three buttons 3 points
+  higher; the Mac's tile of a playing player was not captured, so the title
+  and the artist on one line each are not measured.
   Focus has no Reduce Interruptions, which the Mac's card lists, and in
   Spanish Sleep reads Descanso where the Mac writes Sueño. Keyboard Brightness's panel
   was not captured (the Mac at hand has no keyboard backlight). In Spanish the
@@ -800,9 +803,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
   Playing takes the menu's material and the menu bar panels' corner. Against macOS 27.2.1 at 1x in
-  dark, Malaysia's own symbols differ in shape: the play symbol is 12×13
-  against 17×18, and AirDrop has no slash
-  when off; the artwork's own corner is not measured. The corners are macOS
+  dark, Malaysia's own symbols differ in shape: AirDrop has no slash
+  when off. The play symbol is 17×20 against macOS 27.3's 18×20. The corners are macOS
   27.3's at 1x, fitted on window captures that read a known capsule 0.6
   points low. Not measured: a 2×1 slider and a 2×1 Now Playing, which stay
   capsules; the shapes under Reduce Transparency, where an expanded card

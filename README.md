@@ -364,7 +364,9 @@ in a 1×1 module, a title over a subtitle of up to two lines (the network,
 On or Off; Off also when the backend is missing), Display and Sound as
 sliders (dimmed without a backlight or `pactl`), Sound's output button that
 opens its devices, and an idle Now Playing with an empty artwork, Not Playing
-and dimmed transport buttons.
+and dimmed transport buttons, play at the size macOS 27.3 draws it. A playing
+one shows its title and its artist on one line each, ending in an ellipsis
+when they do not fit, and both artworks take the Mac's corner, 10 points.
 
 Edit Controls in Control Center (`EditControls` on
 `org.malaysia.SystemMenu`), enters an edit space until Done or Escape: the

@@ -574,20 +574,25 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
         .corner_radius(CONTROL_CENTER_MODULE / 2.0)
         .content(Content::flex())
         .padding(Gaps::new(inset, inset, bottom, inset));
+    let line = |label: Label| label.max_lines(1).text_overflow(TextOverflow::Ellipsis);
     match (feeds.playing.feed.read().clone(), size) {
         (Feed::Ready(playing), ModuleSize::Large) => tile
             .child(artwork(
                 &playing,
                 CONTROL_CENTER_ARTWORK,
-                CONTROL_CENTER_GAP,
+                CONTROL_CENTER_ARTWORK_RADIUS,
             ))
             .child(rect().height(Size::flex(1.0)))
-            .child(text(playing.title.clone(), HEADLINE, menu.fg))
-            .child(text(playing.subtitle.clone(), CAPTION, menu.shortcut_color))
+            .child(line(text(playing.title.clone(), HEADLINE, menu.fg)))
+            .child(line(text(
+                playing.subtitle.clone(),
+                CAPTION,
+                menu.shortcut_color,
+            )))
             .child(rect().height(Size::flex(1.0)))
             .child(transport(
                 Some(&playing),
-                CONTROL_CENTER_GLYPH,
+                CONTROL_CENTER_PLAY_GLYPH,
                 CONTROL_CENTER_GLYPH,
                 true,
             ))
@@ -599,7 +604,7 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
             .child(rect().height(Size::flex(1.0)))
             .child(transport(
                 None,
-                CONTROL_CENTER_GLYPH,
+                CONTROL_CENTER_PLAY_GLYPH,
                 CONTROL_CENTER_GLYPH,
                 true,
             ))
@@ -611,13 +616,17 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
             .child(artwork(
                 &playing,
                 CONTROL_CENTER_ARTWORK,
-                CONTROL_CENTER_GAP,
+                CONTROL_CENTER_ARTWORK_RADIUS,
             ))
             .child(
                 rect()
                     .width(Size::flex(1.0))
-                    .child(text(playing.title.clone(), HEADLINE, menu.fg))
-                    .child(text(playing.subtitle.clone(), CAPTION, menu.shortcut_color)),
+                    .child(line(text(playing.title.clone(), HEADLINE, menu.fg)))
+                    .child(line(text(
+                        playing.subtitle.clone(),
+                        CAPTION,
+                        menu.shortcut_color,
+                    ))),
             )
             .into_element(),
         _ => tile
