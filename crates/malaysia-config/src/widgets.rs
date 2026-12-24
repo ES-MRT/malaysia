@@ -74,7 +74,7 @@ impl Default for Widgets {
         Widgets {
             on_desktop: true,
             dim: DimWidgets::Automatically,
-            notification_center: vec![Widget::new(WidgetKind::Calendar, WidgetSize::Small)],
+            notification_center: Vec::new(),
             displays: BTreeMap::new(),
         }
     }

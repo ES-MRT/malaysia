@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use ctdesign::MENUBAR_HEIGHT;
 use malaysia_config::{Dock, Orientation};
-use malaysia_design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, SPOTLIGHT_TOP_FRACTION};
+use malaysia_design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, SPOTLIGHT_APPS_HEIGHT};
 
 fn file() -> Option<PathBuf> {
     Some(ctappearance::xdg::config_home()?.join("malaysia/haibara-position"))
@@ -37,7 +37,7 @@ pub fn save(((x, y), (width, height)): Spot) {
 pub fn default_spot(screen: (f32, f32), width: f32) -> (f32, f32) {
     (
         ((screen.0 - width) / 2.0).round(),
-        (screen.1 * SPOTLIGHT_TOP_FRACTION).round(),
+        ((screen.1 - SPOTLIGHT_APPS_HEIGHT) / 2.0).round(),
     )
 }
 
@@ -78,6 +78,12 @@ mod tests {
             Some(((300.0, 200.0), (1920.0, 1080.0)))
         );
         assert_eq!(parse("300 200\n"), None);
+    }
+
+    #[test]
+    fn the_window_opens_where_the_mac_opens_it_on_two_screens() {
+        assert_eq!(default_spot((2560.0, 1440.0), 640.0), (960.0, 432.0));
+        assert_eq!(default_spot((1920.0, 1200.0), 640.0), (640.0, 312.0));
     }
 
     #[test]

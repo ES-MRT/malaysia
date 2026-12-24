@@ -2,7 +2,7 @@ mod actions;
 mod apps_view;
 mod calc;
 pub mod hits;
-mod place;
+pub mod place;
 pub mod rank;
 mod scope;
 mod tools;

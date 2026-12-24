@@ -10,8 +10,8 @@ use smithay::desktop::{
 };
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
+use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::wlr_layer::{
     Anchor, ExclusiveZone, KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface,
@@ -113,6 +113,7 @@ pub fn bar_alpha(expansion: &Expansion) -> f32 {
 pub struct ShellShown {
     bar: f64,
     dock: f64,
+    desktop: f32,
     bar_per_desktop: [(f64, f64); 2],
 }
 
@@ -203,7 +204,7 @@ fn desktop_layers<'a>(
     expansion: &Expansion,
     shell: ShellShown,
 ) -> impl Iterator<Item = (&'a LayerSurface, Point<i32, Logical>)> {
-    let shown = shell.dock > 0.0 && bar_alpha(expansion) > 0.0;
+    let shown = shell.dock > 0.0 && shell.desktop * bar_alpha(expansion) > 0.0;
     [true, false]
         .into_iter()
         .flat_map(|widgets| {
@@ -231,7 +232,7 @@ pub fn push_desktop(
             renderer,
             surface,
             location,
-            bar_alpha(expansion),
+            shell.desktop * bar_alpha(expansion),
             scale,
             frame,
         );
@@ -294,7 +295,7 @@ pub fn push_shell(
             renderer,
             surface,
             location,
-            bar_alpha(expansion),
+            shell.desktop * bar_alpha(expansion),
             scale,
             frame,
         );
@@ -340,6 +341,13 @@ impl State {
         )
     }
 
+    pub fn shows_widgets(&self, client: &Client) -> bool {
+        layer_map_for_output(&self.output)
+            .layers()
+            .filter(|layer| layer.namespace() == WIDGETS)
+            .any(|layer| layer.wl_surface().client().as_ref() == Some(client))
+    }
+
     pub fn shell_shown(&self) -> ShellShown {
         let is_desktop = |index: usize| {
             f64::from(u8::from(
@@ -347,8 +355,10 @@ impl State {
             ))
         };
         let revealed = is_desktop(self.current_desktop).max(self.bar_reveal.drawn);
+        let desktop = self.edit_space.desktop_shown();
         let Some(slide) = &self.slide else {
             return ShellShown {
+                desktop,
                 bar: revealed,
                 dock: is_desktop(self.current_desktop),
                 bar_per_desktop: [(0.0, revealed), (0.0, 0.0)],
@@ -361,6 +371,7 @@ impl State {
         let desktop_share =
             is_desktop(left as usize) * (1.0 - fraction) + is_desktop(right as usize) * fraction;
         ShellShown {
+            desktop,
             bar: desktop_share.max(self.bar_reveal.drawn),
             dock: desktop_share,
             bar_per_desktop: [

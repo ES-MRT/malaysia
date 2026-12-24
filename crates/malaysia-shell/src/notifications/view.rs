@@ -27,10 +27,14 @@ pub enum Shown {
 }
 
 pub fn veil() -> Rgba {
+    veil_of(NOTIFICATION_VEIL_LIGHT, NOTIFICATION_VEIL_DARK)
+}
+
+pub fn veil_of(light: Rgba, dark: Rgba) -> Rgba {
     match (resolved().reduce_transparency, resolved().scheme.is_dark()) {
         (true, _) => Palette::current().content_background,
-        (false, true) => NOTIFICATION_VEIL_DARK,
-        (false, false) => NOTIFICATION_VEIL_LIGHT,
+        (false, true) => dark,
+        (false, false) => light,
     }
 }
 

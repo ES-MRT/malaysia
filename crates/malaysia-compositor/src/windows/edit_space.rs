@@ -13,6 +13,7 @@ const STRIDE: f64 = 255.0;
 #[derive(Default)]
 pub struct EditSpace {
     pub editing: bool,
+    pub keeps_desktop: bool,
     pub hidden: Spring,
 }
 
@@ -20,10 +21,17 @@ impl EditSpace {
     pub fn windows_shown(&self) -> f32 {
         (1.0 - self.hidden.value.clamp(0.0, 1.0)) as f32
     }
+
+    pub fn desktop_shown(&self) -> f32 {
+        match self.keeps_desktop {
+            true => 1.0,
+            false => self.windows_shown(),
+        }
+    }
 }
 
 impl State {
-    pub fn edit_controls(&mut self, editing: bool) {
+    pub fn edit_controls(&mut self, editing: bool, keeps_desktop: bool) {
         if self.edit_space.editing == editing {
             return;
         }
@@ -31,6 +39,9 @@ impl State {
         let target = f64::from(u8::from(self.edit_space.editing));
         self.edit_space.hidden.retarget(OMEGA, DAMPING, target, now);
         self.edit_space.editing = editing;
+        if editing {
+            self.edit_space.keeps_desktop = keeps_desktop;
+        }
         let time = InputTime::now();
         self.end_swipe(true, time);
         let serial = SERIAL_COUNTER.next_serial();

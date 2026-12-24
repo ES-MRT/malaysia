@@ -288,7 +288,8 @@ Edit Controls in Control Center (`EditControls` on
 compositor fades out every app window and ignores Expansion, Desktop
 switches, Haibara and the global gestures (`limitless_expansion_v1`
 `edit_controls`). The Controls Gallery (search, categories, each
-control at its size, Now Playing at its large one) shows centred above the Dock,
+control at its size, Now Playing at its large one) shows between the menu bar and
+the Dock, with a quarter of the free height above it, and nothing else on the desktop,
 at the Mac's sizes on regular Liquid Glass, its previews clear glass on it. Modules get a − badge,
 free cells show as placeholders, and a module or a gallery control is dragged
 into place while the others reflow. A module's right-click menu picks its
@@ -545,16 +546,21 @@ A click beside a widget goes to what lies under it.
   shows the city of the computer's time zone when it is in the list, and New
   York otherwise. Temperatures are in Fahrenheit and the wind in miles where
   the locale's country uses them.
+- A display that was never edited shows the three widgets a new Mac shows, the
+  small Calendar and Weather over a medium Photos; Notification Center starts
+  with none. So a first session already asks for the forecast below.
 - `malaysia-shell widgets --edit` hides the windows and opens the gallery on
-  every display. It calls `Edit` of `org.malaysia.Widgets` and returns at once.
-  The gallery has a search field, All Widgets and a page for each app. A click
-  on a widget adds it at the top left, going down; a drag places it. Done,
-  Escape or a click on the desktop leaves.
+  every display, against the bottom edge of the screen and over the Dock. It
+  calls `Edit` of `org.malaysia.Widgets` and returns at once. The gallery has
+  a search field, All Widgets and a page for each app. A click on a widget
+  adds it at the top left, going down; a drag places it. Done, Escape or a
+  click on the desktop leaves.
 - Edit Widgets in Notification Center (`EditNotificationCenter`) opens the
-  same gallery beside the panel's column. There a click adds the widget to the
-  column, and a drag takes it to the column or the desktop, or from one to the
-  other; the column makes room where it would land. An extra large widget is
-  wider than the column and only goes on the desktop.
+  same gallery beside the panel's column, which has its own Done at the foot.
+  There a click adds the widget to the column, and a drag takes it to the
+  column or the desktop, or from one to the other; the column makes room where
+  it would land. An extra large widget is wider than the column and only goes
+  on the desktop.
 - A widget is dragged at any time. It lines up with its neighbors and the
   screen's edges within 12 points and never lies on another; an outline shows
   where it lands. Its context menu changes the size, the city and what it
@@ -1175,7 +1181,7 @@ default. Every key is read live unless the table says otherwise.
 | | `button_layout` | GNOME's `button-layout`: which window buttons show and on which side, for the compositor's title bar and for GTK, libadwaita and Qt | `close,minimize,maximize:` |
 | | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
 | | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, alerts, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
-| `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "org.malaysia.Expansion", "foot"]` |
+| `dock` | `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "foot", "org.malaysia.Settings"]` |
 | | `persistent-others` | folders shown before the Trash, in order: `path` (`~/` for home), `sort` (`added`, `name`, `modified`, `created`, `kind`), `display-as` (`stack`, `folder`), `view` (`automatic`, `fan`, `grid`, `list`) | `~/Downloads`, `added`, `stack`, `automatic` |
 | | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
 | | `switch-on-activate` | `true`, `false`: activating an app shows the Desktop that holds its window | `true` |
@@ -1199,7 +1205,7 @@ default. Every key is read live unless the table says otherwise.
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
 | `widgets` | `on-desktop` | `true`, `false` | `true` |
 | | `dim` | `automatically`, `always`, `never` | `automatically` |
-| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`, `uv-index`, `next-hour-rain`, `air-quality`, `symbol`, `watchlist`, `news`, `podcasts`, `now-playing`, `top-albums`, `movies`, `up-next`, `events`, `reminders`, `note`, `notes`, `quick-note`, `contact`, `journal`, `reading-list`, `shortcuts`, `screen-time`, `tips`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock or a forecast, `cities`, four time zones of which a single city is the first; `source`, what it shows: a folder in Pictures, a file's name, a news site, or symbols joined by commas | the small `calendar` |
+| | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`, `uv-index`, `next-hour-rain`, `air-quality`, `symbol`, `watchlist`, `news`, `podcasts`, `now-playing`, `top-albums`, `movies`, `up-next`, `events`, `reminders`, `note`, `notes`, `quick-note`, `contact`, `journal`, `reading-list`, `shortcuts`, `screen-time`, `tips`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock or a forecast, `cities`, four time zones of which a single city is the first; `source`, what it shows: a folder in Pictures, a file's name, a news site, or symbols joined by commas | none |
 | | `displays` | tables by display identity, each such a list with `at` | none |
 | `energy` | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
 | `wifi` | `ask-to-join-networks`, `ask-to-join-hotspots` | `off`, `notify`, `ask`; `never`, `ask`, `automatic` | `notify`, `ask` (stored only) |

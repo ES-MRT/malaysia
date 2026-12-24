@@ -825,20 +825,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   people report of macOS 27; macOS also has an upright one, which is missing.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
-  and large Batteries were not seen there. It is translucent as there, but how
-  much it blurs and tints is not measured, and in the clear and tinted styles
-  the glass of the widgets under it stays sharp; its app icons are Malaysia's
-  drawings, it stays above the Dock, has no picture of the desktop atop All
-  Widgets, and opens on every display at once; the keys reach only one of them.
-  Fushi's icons do not make room for a widget. The distance at which a widget
-  snaps is not measured. A display without a serial number is known by its
-  connector. Outside the gallery the widgets take no keys, so Escape does not
-  close a widget's menu there: a click does. A long menu of cities opened low on
-  the desktop runs under the Dock. About This Mac, which is not in the list of
-  windows, does not dim them. Seen nested, with a second display unplugged and
-  plugged back in, a stand-in for UPower with four devices, and thumbnails made
-  beforehand, since that box cannot run the thumbnailer's sandbox; not run on
-  DRM, with a real battery or with the session check.
+  and large Batteries were not seen there. Its place over the Dock and its
+  veil are measured on macOS 27 in light and dark; how much it blurs is not,
+  and in the clear and tinted styles the glass of the widgets under it stays
+  sharp; its app icons are Malaysia's drawings, it has no Widgets on the
+  Desktop card with its picture atop All Widgets, and opens on every display
+  at once; the keys reach only one of them. Fushi's icons do not make room for
+  a widget. The distance at which a widget snaps is not measured. A display
+  without a serial number is known by its connector. Outside the gallery the
+  widgets take no keys, so Escape does not close a widget's menu there: a
+  click does. A long menu of cities opened low on the desktop runs under the
+  Dock. About This Mac, which is not in the list of windows, does not dim
+  them. Seen nested, with a second display unplugged and plugged back in, a
+  stand-in for UPower with four devices, and thumbnails made beforehand, since
+  that box cannot run the thumbnailer's sandbox; not run on DRM, with a real
+  battery or with the session check.
 - Menu bar: menus fill only when their app comes to the front. An X11 app
   that registers its menu by window id hides its own menu bar and shows
   none in ours: windows of `xwayland-satellite` have no X11 id or process of

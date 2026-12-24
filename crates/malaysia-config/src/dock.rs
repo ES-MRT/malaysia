@@ -264,8 +264,8 @@ impl Default for Dock {
             persistent_apps: [
                 "org.malaysia.Fushi",
                 "org.malaysia.Apps",
-                EXPANSION_ID,
                 "foot",
+                "org.malaysia.Settings",
             ]
             .map(str::to_owned)
             .into(),

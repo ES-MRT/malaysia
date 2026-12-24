@@ -15,7 +15,8 @@ use malaysia_design::{
     CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
     CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
     WIDGET_GALLERY_PREVIEW, WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_PREVIEW_SCALE,
-    WIDGET_GALLERY_ROW, WIDGET_GALLERY_WIDTH, WIDGET_GAP, WIDGET_RADIUS, WIDGET_SUGGESTION_SCALE,
+    WIDGET_GALLERY_ROW, WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT, WIDGET_GALLERY_WIDTH,
+    WIDGET_GAP, WIDGET_RADIUS, WIDGET_SUGGESTION_SCALE,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Point2D, Position, Size, Size2D};
 
@@ -25,7 +26,7 @@ use super::{
 };
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, badge, row_style, tint};
-use crate::notifications::view::{blur_beneath, veil};
+use crate::notifications::view::{blur_beneath, veil_of};
 
 const ICON_OVERHANG: f32 = (CONTROLS_GALLERY_ICON - SIDEBAR.app_icon as f32) / 2.0;
 
@@ -170,15 +171,15 @@ fn app_row(style: SidebarItemStyle) -> SidebarItemStyle {
     }
 }
 
-pub(super) fn gallery_area(room: Size2D, shown: f32) -> Area {
-    let width = WIDGET_GALLERY_WIDTH.min(room.width - 2.0 * WIDGET_GAP);
-    let height = WIDGET_GALLERY_HEIGHT.min(room.height - 2.0 * WIDGET_GAP);
+pub(super) fn gallery_area(screen: Size2D, right: f32, shown: f32) -> Area {
+    let width = WIDGET_GALLERY_WIDTH.min(right - 2.0 * WIDGET_GAP);
+    let height = WIDGET_GALLERY_HEIGHT.min(screen.height - WIDGET_GAP);
     Area::new(
         Point2D::new(
-            (room.width - width) / 2.0,
-            room.height - (height + WIDGET_GAP) * shown,
+            ((screen.width - width) / 2.0).min(right - WIDGET_GAP - width),
+            screen.height - height * shown,
         ),
-        Size2D::new(width, height),
+        Size2D::new(width, height + WIDGET_GALLERY_CORNER),
     )
 }
 
@@ -186,7 +187,8 @@ pub(super) fn gallery_area(room: Size2D, shown: f32) -> Area {
 pub(super) struct Gallery {
     pub(super) edit: Edit,
     pub(super) shown: f32,
-    pub(super) room: Size2D,
+    pub(super) screen: Size2D,
+    pub(super) right: f32,
     pub(super) editing: Editing,
 }
 
@@ -198,7 +200,7 @@ impl Component for Gallery {
         let app = use_state(|| None::<App>);
         let chosen = *app.read();
         let wanted = query.read().to_lowercase();
-        let area = gallery_area(self.room, self.shown);
+        let area = gallery_area(self.screen, self.right, self.shown);
         let Size2D { width, height, .. } = area.size;
         let kinds = || {
             WidgetKind::ALL.into_iter().filter(|&kind| {
@@ -337,7 +339,11 @@ impl Component for Gallery {
             .layer(1)
             .corner_radius(continuous_corner(WIDGET_GALLERY_CORNER))
             .overflow(Overflow::Clip)
-            .background(color(veil()))
+            .background(color(veil_of(
+                WIDGET_GALLERY_VEIL_LIGHT,
+                WIDGET_GALLERY_VEIL_DARK,
+            )))
+            .padding(Gaps::new(0.0, 0.0, WIDGET_GALLERY_CORNER, 0.0))
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .child(sidebar)

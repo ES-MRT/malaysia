@@ -1,6 +1,6 @@
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
-use std::sync::{Mutex, Once};
+use std::sync::{LazyLock, Mutex, Once};
 
 use bk::animation::use_animated;
 use bk::extension::connection;
@@ -8,16 +8,16 @@ use bk::gesture::{DragGesture, DragValue, Point};
 use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
 use bk::platform::RunError;
-use bk::prelude::{Button, Palette};
+use bk::prelude::Palette;
 use bk::style::{continuous_corner, text};
-use bk::styles::{Animation, ButtonStyle};
-use bk::symbol::Symbol;
+use bk::styles::Animation;
+use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use malaysia_config::{DimWidgets, Widget, WidgetKind, Widgets, display_identity};
+use malaysia_config::{DimWidgets, Widget, WidgetKind, WidgetSize, Widgets, display_identity};
 use malaysia_design::{
     CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
     NOTIFICATION_WIDTH, WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
@@ -32,11 +32,12 @@ use super::gallery::{Gallery, gallery_area};
 use super::menu::{Choice, widget_menu};
 use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
 use super::{WidgetView, fits_notification_center, keeps_one_color, points, size_title, title};
+use crate::haibara::place::dock_edges;
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
 use crate::menubar::control_center::badge;
-use crate::notifications::view::veil;
+use crate::notifications::view::{pill, veil};
 use crate::toplevels::Toplevel;
 
 const DOMAIN: &str = "widgets";
@@ -180,6 +181,20 @@ fn moved_to(place: Area, widget: &Widget) -> Widget {
     }
 }
 
+static FIRST_WIDGETS: LazyLock<Vec<Widget>> = LazyLock::new(|| {
+    let widgets = [
+        Widget::new(WidgetKind::Calendar, WidgetSize::Small),
+        Widget::new(WidgetKind::Forecast, WidgetSize::Small),
+        Widget::new(WidgetKind::Photos, WidgetSize::Medium),
+    ];
+    let sizes = widgets.map(|widget| points(widget.size));
+    flowed(&sizes, points(WidgetSize::Medium).width)
+        .into_iter()
+        .zip(&widgets)
+        .map(|(area, widget)| moved_to(area.translate(Vector2D::splat(WIDGET_GAP)), widget))
+        .collect()
+});
+
 fn report(saved: std::io::Result<()>) {
     if let Err(error) = saved {
         eprintln!("the widgets were not saved: {error}");
@@ -192,8 +207,8 @@ impl Edit {
         widgets
             .displays
             .get(&*self.display.peek())
-            .cloned()
-            .unwrap_or_default()
+            .unwrap_or(&FIRST_WIDGETS)
+            .clone()
     }
 
     fn column(self) -> Vec<Widget> {
@@ -436,7 +451,7 @@ fn edges(area: Area) -> [i32; 4] {
     [area.min_x(), area.min_y(), area.width(), area.height()].map(|edge| edge.round() as i32)
 }
 
-fn show(strip: &StripHandle, full: bool, editing: bool, was_editing: bool) {
+fn show(strip: &StripHandle, full: bool, covers_dock: bool, editing: bool, was_editing: bool) {
     strip.move_to(match editing {
         true => Shelf::Overlay,
         false => Shelf::Bottom,
@@ -449,6 +464,7 @@ fn show(strip: &StripHandle, full: bool, editing: bool, was_editing: bool) {
         false => (Anchor::Top | Anchor::Left, (1, 1)),
     };
     strip.place(anchor, size, (0, Anchor::empty()));
+    strip.cover_dock(covers_dock);
     strip.take_keys(editing);
 }
 
@@ -500,6 +516,8 @@ impl App for Desktop {
         edit.scrolled.read();
         let drag = *edit.drag.read();
         let screen = *edit.screen.read();
+        let mut measured = use_state(Size2D::default);
+        let surface = *measured.read();
         let (on_desktop, dim) = {
             let widgets = widgets.read();
             (widgets.on_desktop, widgets.dim)
@@ -532,9 +550,18 @@ impl App for Desktop {
             !current.reduce_transparency && (dimmed > 0.0 || keeps_one_color(current.icon_style));
         let full = editing || !shown.is_empty();
         let edited = use_hook(|| Rc::new(Cell::new(false)));
-        use_side_effect_with_deps(&(full, editing), {
+        let covers_dock = editing || gallery > 0.0;
+        use_side_effect_with_deps(&(full || covers_dock, covers_dock, editing), {
             let strip = self.strip.clone();
-            move |(full, editing)| show(&strip, *full, *editing, edited.replace(*editing))
+            move |(full, covers_dock, editing)| {
+                show(
+                    &strip,
+                    *full,
+                    *covers_dock,
+                    *editing,
+                    edited.replace(*editing),
+                )
+            }
         });
         let ready = full && screen.width > WIDGET_GAP;
         let landing = drag.and_then(|drag| edit.landing(&drag));
@@ -568,14 +595,13 @@ impl App for Desktop {
             .chain(drag.map(|drag| (drag.from, drag.widget)))
             .filter(|_| ready)
             .collect();
-        let gallery_room = match mode {
-            Editing::NotificationCenter => {
-                Size2D::new(edit.column_left() - NOTIFICATION_MARGIN, screen.height)
-            }
-            _ => screen,
+        let gallery_right = match mode {
+            Editing::NotificationCenter => edit.column_left() - NOTIFICATION_MARGIN,
+            _ => screen.width,
         };
-        let gallery_open = ready && (editing || gallery > 0.0);
-        let gallery_edges = gallery_open.then(|| edges(gallery_area(gallery_room, gallery)));
+        let gallery_open = ready && covers_dock;
+        let gallery_edges =
+            gallery_open.then(|| edges(gallery_area(surface, gallery_right, gallery)));
         let rects: Vec<([i32; 4], bool)> = placed
             .iter()
             .map(|(spot, widget)| {
@@ -584,7 +610,7 @@ impl App for Desktop {
             })
             .collect();
         let veiled = !current.reduce_transparency;
-        let whole = edges(Area::from(screen));
+        let whole = edges(Area::from(surface));
         use_side_effect_with_deps(&(rects, glass, veiled, editing, whole, gallery_edges), {
             let strip = self.strip.clone();
             move |(rects, glass, veiled, editing, whole, gallery)| {
@@ -626,7 +652,7 @@ impl App for Desktop {
             rect()
                 .position(Position::new_absolute().left(left).top(0.0))
                 .width(Size::px(screen.width - left))
-                .height(Size::px(screen.height))
+                .height(Size::px(surface.height))
                 .on_wheel(move |event: Event<WheelEventData>| edit.scroll(event.delta_y as f32))
                 .child(
                     rect()
@@ -639,6 +665,11 @@ impl App for Desktop {
                         .cross_align(Alignment::Center)
                         .spacing(WIDGET_GAP)
                         .child(
+                            Image::system(Symbol::SquareGrid)
+                                .font(ctdesign::LARGE_TITLE)
+                                .color(Palette::system().on_accent),
+                        )
+                        .child(
                             text(
                                 tr!("widgets-drag-to-notification-center"),
                                 ctdesign::HEADLINE,
@@ -647,19 +678,30 @@ impl App for Desktop {
                             .width(Size::px(NOTIFICATION_WIDTH))
                             .text_align(TextAlign::Center)
                             .max_lines(2),
-                        )
-                        .child(
-                            Button::new(tr!("cc-done"))
-                                .style(ButtonStyle::glass_prominent)
-                                .on_press(move |_| edit.leave()),
                         ),
                 )
+                .child(
+                    rect()
+                        .position(
+                            Position::new_absolute()
+                                .left(0.0)
+                                .bottom(surface.height - screen.height + WIDGET_GAP),
+                        )
+                        .width(Size::px(screen.width - left))
+                        .cross_align(Alignment::Center)
+                        .child(pill(tr!("cc-done"), Callback::new(move |()| edit.leave()))),
+                )
         });
-        let mut measured = edit.screen;
+        let mut usable = edit.screen;
         rect()
             .expanded()
             .on_sized(move |event: Event<SizedEventData>| {
-                measured.set_if_modified(event.area.size);
+                let mut size = event.area.size;
+                measured.set_if_modified(size);
+                if covers_dock {
+                    size.height -= dock_edges()[2];
+                }
+                usable.set_if_modified(size);
             })
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 if editing && event.key == Key::Named(NamedKey::Escape) {
@@ -669,8 +711,8 @@ impl App for Desktop {
             .maybe_child(editing.then(|| {
                 rect()
                     .position(Position::new_absolute().left(0.0).top(0.0))
-                    .width(Size::px(gallery_room.width))
-                    .height(Size::px(screen.height))
+                    .width(Size::px(gallery_right))
+                    .height(Size::px(surface.height))
                     .on_pointer_down(move |_| edit.leave())
             }))
             .maybe_child(column)
@@ -689,7 +731,8 @@ impl App for Desktop {
             .maybe_child(gallery_open.then_some(Gallery {
                 edit,
                 shown: gallery,
-                room: gallery_room,
+                screen: surface,
+                right: gallery_right,
                 editing: mode,
             }))
     }

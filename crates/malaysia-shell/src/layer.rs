@@ -8,6 +8,7 @@ use bk::extension::{
     SurfaceRole,
 };
 use bk::platform::RunError;
+use ctdesign::MENUBAR_HEIGHT;
 use freya_core::integration::AppComponent;
 use freya_core::prelude::State;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
@@ -43,6 +44,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     self, Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1,
 };
 
+use crate::haibara::place::dock_edges;
 use crate::menubar::{GtkAddress, MenuAddress};
 use crate::toplevels::Toplevel;
 
@@ -210,6 +212,15 @@ impl StripHandle {
         if self.layer.version() >= 5 {
             self.layer.set_exclusive_edge(exclusive.1);
         }
+    }
+
+    pub fn cover_dock(&self, covered: bool) {
+        let ([left, right, _], top) = match covered {
+            true => (dock_edges(), MENUBAR_HEIGHT),
+            false => ([0.0; 3], 0),
+        };
+        self.layer.set_exclusive_zone(-i32::from(covered));
+        self.layer.set_margin(top, right as i32, 0, left as i32);
     }
 
     pub fn shape(&self, radius: u32, plate: [i32; 4], marks: &[[i32; 4]], input: [i32; 4]) {

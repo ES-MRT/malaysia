@@ -39,7 +39,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
     fn request(
         &self,
         state: &mut State,
-        _client: &Client,
+        client: &Client,
         _resource: &LimitlessExpansionV1,
         request: limitless_expansion_v1::Request,
         _dhandle: &DisplayHandle,
@@ -66,7 +66,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
                 state.hide_app(&app_id)
             }
             limitless_expansion_v1::Request::EditControls { editing } if self.shell => {
-                state.edit_controls(editing != 0)
+                state.edit_controls(editing != 0, state.shows_widgets(client))
             }
             _ => {}
         }
@@ -79,7 +79,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
         _resource: &LimitlessExpansionV1,
     ) {
         if self.shell {
-            state.edit_controls(false);
+            state.edit_controls(false, false);
         }
     }
 }

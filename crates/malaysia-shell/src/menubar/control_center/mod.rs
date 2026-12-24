@@ -349,14 +349,15 @@ fn gallery_height(screen: Size2D) -> f32 {
 fn gallery_centred(screen: Size2D) -> (f32, f32) {
     (
         (screen.width - CONTROLS_GALLERY_WIDTH) / 2.0,
-        (gallery_room(screen) - gallery_height(screen)) / 2.0,
+        ((gallery_room(screen) - gallery_height(screen)) / 4.0).max(CONTROL_CENTER_TOP_GAP),
     )
 }
 
 fn gallery_kept(screen: Size2D, moved: (f32, f32)) -> (f32, f32) {
     let centred = gallery_centred(screen);
     let left = (centred.0 + moved.0).clamp(0.0, (screen.width - CONTROLS_GALLERY_WIDTH).max(0.0));
-    let top = (centred.1 + moved.1).clamp(0.0, (centred.1 * 2.0).max(0.0));
+    let lowest = (gallery_room(screen) - gallery_height(screen)).max(0.0);
+    let top = (centred.1 + moved.1).clamp(0.0, lowest);
     (left - centred.0, top - centred.1)
 }
 

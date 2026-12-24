@@ -325,6 +325,8 @@ WIDGET_GALLERY_HEIGHT f32 shell.widget.gallery-height
 WIDGET_GALLERY_CORNER f32 shell.widget.gallery-corner
 WIDGET_GALLERY_ROW f32 shell.widget.gallery-row
 WIDGET_GALLERY_BLUR f32 shell.widget.gallery-blur
+WIDGET_GALLERY_VEIL_LIGHT Rgba shell.widget.gallery-veil-light
+WIDGET_GALLERY_VEIL_DARK Rgba shell.widget.gallery-veil-dark
 WIDGET_GALLERY_PREVIEW [f32;2] shell.widget.gallery-preview
 WIDGET_GALLERY_PREVIEW_SCALE f32 shell.widget.gallery-preview-scale
 WIDGET_GALLERY_PREVIEW_GAP f32 shell.widget.gallery-preview-gap
@@ -403,7 +405,6 @@ DOCK_GLASS_FACE_LIGHT [f32;4] shell.dock.glass-face-light
 DOCK_GLASS_FACE_DARK [f32;4] shell.dock.glass-face-dark
 SPOTLIGHT_WIDTH f32 shell.spotlight.width
 SPOTLIGHT_BAR_HEIGHT f32 shell.spotlight.bar-height
-SPOTLIGHT_TOP_FRACTION f32 shell.spotlight.top-fraction
 SPOTLIGHT_GLYPH f32 shell.spotlight.glyph
 SPOTLIGHT_GLYPH_INSET f32 shell.spotlight.glyph-inset
 SPOTLIGHT_TEXT_INSET f32 shell.spotlight.text-inset
