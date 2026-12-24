@@ -36,6 +36,16 @@ pub struct Capture {
     screen: Option<Screen>,
 }
 
+impl Capture {
+    fn shows(&self, output: &Output) -> bool {
+        self.session
+            .source()
+            .user_data()
+            .get::<WeakOutput>()
+            .is_some_and(|source| source == output)
+    }
+}
+
 struct Screen {
     texture: GlesTexture,
     damage: OutputDamageTracker,
@@ -197,16 +207,8 @@ fn copy_into_shm(frame: &Frame, pixels: &[u8], mapping_width: usize) -> Result<(
 impl State {
     pub fn render_captures(&mut self, output: &Output, cursor_elements: usize) {
         let locked = self.lock.locked();
-        let captured = |capture: &Capture| {
-            !locked
-                && capture.frame.is_some()
-                && capture
-                    .session
-                    .source()
-                    .user_data()
-                    .get::<WeakOutput>()
-                    .is_some_and(|source| source == output)
-        };
+        let captured =
+            |capture: &Capture| !locked && capture.frame.is_some() && capture.shows(output);
         let shot = |shot: &Shot| shot.output == *output;
         if !self.shots.iter().any(shot) && !self.captures.iter().any(captured) {
             return;
@@ -283,6 +285,11 @@ impl State {
 
     pub fn stop_captures(&mut self) {
         self.captures.clear();
+        self.publish_capturing();
+    }
+
+    pub fn stop_captures_of(&mut self, output: &Output) {
+        self.captures.retain(|capture| !capture.shows(output));
         self.publish_capturing();
     }
 

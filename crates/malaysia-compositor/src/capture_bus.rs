@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures_channel::oneshot;
 use smithay::reexports::calloop::channel::Sender;
@@ -16,6 +17,8 @@ const PATH: &str = "/org/malaysia/Capture";
 const INTERFACE: &str = "org.malaysia.Capture1";
 
 type Frame = (u32, i32, i32, i32, i32);
+
+static CAPTURING: AtomicBool = AtomicBool::new(false);
 
 pub enum Request {
     Screen {
@@ -38,7 +41,6 @@ pub enum Request {
 
 struct Service {
     requests: Sender<Request>,
-    capturing: bool,
 }
 
 impl Service {
@@ -145,7 +147,7 @@ impl Service {
 
     #[zbus(property)]
     fn capturing(&self) -> bool {
-        self.capturing
+        CAPTURING.load(Ordering::Relaxed)
     }
 
     #[zbus(signal)]
@@ -155,13 +157,7 @@ impl Service {
 pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connection> {
     zbus::blocking::connection::Builder::session()?
         .name(NAME)?
-        .serve_at(
-            PATH,
-            Service {
-                requests,
-                capturing: false,
-            },
-        )?
+        .serve_at(PATH, Service { requests })?
         .build()
 }
 
@@ -192,10 +188,12 @@ impl State {
             } => {
                 let origin = self.display_origin(&display).to_f64();
                 let destination = self.asked_destination(copy);
-                self.take_screenshot(
-                    destination,
-                    Some(Rectangle::new(area.loc + origin, area.size)),
-                );
+                if area.size.w >= 1.0 && area.size.h >= 1.0 {
+                    self.take_screenshot(
+                        destination,
+                        Some(Rectangle::new(area.loc + origin, area.size)),
+                    );
+                }
             }
             Request::Window {
                 window,
@@ -206,8 +204,8 @@ impl State {
                     .elements()
                     .find(|listed| listed.id() as u32 == window)
                     .cloned();
+                let destination = self.asked_destination(copy);
                 if let Some(window) = listed {
-                    let destination = self.asked_destination(copy);
                     self.shoot_window(destination, &window, shadowed);
                 }
             }
@@ -243,10 +241,9 @@ impl State {
         let Ok(capture) = bus.object_server().interface::<_, Service>(PATH) else {
             return;
         };
-        if capture.get().capturing == capturing {
+        if CAPTURING.swap(capturing, Ordering::Relaxed) == capturing {
             return;
         }
-        capture.get_mut().capturing = capturing;
         let told = zbus::block_on(capture.get().capturing_changed(capture.signal_emitter()));
         if let Err(error) = told {
             tracing::warn!(%error, "the capture indicator was not told");

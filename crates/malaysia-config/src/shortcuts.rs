@@ -118,6 +118,7 @@ impl Action {
                 | Action::Mute
                 | Action::VolumeDown
                 | Action::VolumeUp
+                | Action::Sleep
         )
     }
 }
@@ -349,6 +350,10 @@ impl<'a> Chord<'a> {
         POSITIONAL_KEYS.iter().position(|key| *key == self.key)
     }
 
+    fn is_a_shortcut(&self) -> bool {
+        function_key(self.key) || self.key == "Print" || self.held.any_but_shift()
+    }
+
     fn with_shift(self) -> Chord<'a> {
         Chord {
             held: Held {
@@ -360,11 +365,12 @@ impl<'a> Chord<'a> {
     }
 }
 
+fn function_key(name: &str) -> bool {
+    name.strip_prefix('F')
+        .is_some_and(|number| number.parse::<u8>().is_ok())
+}
+
 pub fn pressed_keys(held: Held, key: &str, code: &str) -> Option<String> {
-    let function_key = |name: &str| {
-        name.strip_prefix('F')
-            .is_some_and(|number| number.parse::<u8>().is_ok())
-    };
     let digit = code.strip_prefix("Digit").filter(|digit| digit.len() == 1);
     let mut characters = key.chars();
     let key = match (digit, characters.next(), characters.next()) {
@@ -379,8 +385,8 @@ pub fn pressed_keys(held: Held, key: &str, code: &str) -> Option<String> {
             .find(|(name, _)| *name == key)
             .map(|(_, keysym)| (*keysym).to_owned())?,
     };
-    let alone = function_key(&key) || key == "Print";
-    (alone || held.any_but_shift()).then(|| Chord { held, key: &key }.to_string())
+    let chord = Chord { held, key: &key };
+    chord.is_a_shortcut().then(|| chord.to_string())
 }
 
 impl Shortcut {
@@ -397,7 +403,7 @@ impl Shortcut {
 
     pub fn on(&self, keyboard: &Keyboard) -> bool {
         !keyboard.shortcuts_off.iter().any(|id| id == self.id)
-            && Chord::parse(self.keys(keyboard)).is_some()
+            && Chord::parse(self.keys(keyboard)).is_some_and(|chord| chord.is_a_shortcut())
     }
 
     pub fn store_keys(&self, keys: &str) -> io::Result<()> {
@@ -518,6 +524,24 @@ mod tests {
         assert!(bound.contains(&Action::MissionControl));
         assert!(!bound.contains(&Action::Minimize));
         assert!(bound.contains(&Action::VolumeUp));
+    }
+
+    #[test]
+    fn a_stored_key_without_a_modifier_binds_nothing_unless_it_is_a_function_key_or_print() {
+        let mut keyboard = Keyboard::default();
+        for typed in ["e", "space", "Return", "Shift+a"] {
+            keyboard.shortcuts.insert("minimize".into(), typed.into());
+            assert_eq!(keyboard.keys_of(Action::Minimize), None, "{typed}");
+            assert!(
+                keyboard
+                    .bound()
+                    .all(|(_, action)| action != Action::Minimize)
+            );
+        }
+        for alone in ["F9", "Print", "Alt+e"] {
+            keyboard.shortcuts.insert("minimize".into(), alone.into());
+            assert_eq!(keyboard.keys_of(Action::Minimize), Some(alone));
+        }
     }
 
     #[test]

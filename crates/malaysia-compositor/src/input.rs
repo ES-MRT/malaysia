@@ -190,7 +190,11 @@ impl State {
     }
 
     fn may_run(&self, action: &KeyAction) -> bool {
-        let always = matches!(action, KeyAction::Quit | KeyAction::SwitchVt(_));
+        let always = match action {
+            KeyAction::SwitchVt(_) => true,
+            KeyAction::Quit => !self.lock.locked(),
+            _ => false,
+        };
         let KeyAction::Shortcut(shortcut, _) = *action else {
             return always
                 || !(self.lock.locked() || self.edit_space.editing)

@@ -645,8 +645,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   toolbar's selection has them. A picture copied with
   Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
 - Screenshot toolbar: it shows on the main display only, so a portion or a
-  window of another display cannot be picked. No Markup: a click on the thumbnail opens the file with
-  its app. The thumbnail has no slide, the file is saved at once instead of
+  window of another display cannot be picked. No Markup: a click on the
+  thumbnail opens the file with its app. A recording that fails, as on a
+  full disk, is deleted without a notice. The thumbnail has no slide, the file is saved at once instead of
   when the thumbnail leaves, a thumbnail dragged into an app stays until its
   five seconds end, and a recording's thumbnail is a film symbol. The tint
   over a window has square corners, the pointer is not a camera or a
@@ -943,7 +944,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Overlay, Services, Accessibility). The indicator's sizes are not measured
   against macOS, its keyboard light symbol is close to the display's, and it
   can cover a notification banner. Print and Shift+Super+5 call
-  `org.malaysia.Screenshot`, which the screenshot tool serves.
+  `org.malaysia.Screenshot`, which the screenshot tool serves. Any app that
+  is not sandboxed may take the desktop's shortcuts while it has the
+  keyboard, Lock Screen and Force Quit included, and nothing asks first.
 - Game Controllers: not seen with a controller, the box has no input
   devices: the button places and axes of Xbox, PlayStation and Nintendo
   controllers, the battery path in sysfs and the case without permission are
@@ -1268,8 +1271,8 @@ scale, on a rotated output, or in the NixOS machine check.
   box has no GPU), a real microphone, Shift, Option and Space on a selection
   (unit tests only), what a capture to the Clipboard holds (the box has no
   `wl-paste`), Other Location, a click on the thumbnail (no portal in the
-  box), the portal's `interactive` end to end, the lock screen during a
-  recording, and QuickTime Player's own reading of Opus in MP4. Nothing was
+  box), the portal's `interactive` end to end, a lock or an unplugged display
+  during a recording (they end it; read in the code only), and QuickTime Player's own reading of Opus in MP4. Nothing was
   measured on a Mac: the toolbar's sizes, glass, symbols and place, the
   selection's handles and dim, the thumbnail's size and time, and the menu
   bar item are from memory of macOS.

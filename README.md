@@ -451,9 +451,10 @@ panel or alert holds the keyboard.
 ### Screenshot toolbar
 
 `malaysia-shell screenshot` is macOS's Screenshot toolbar: a glass bar near
-the bottom of the main display. `malaysia-shell screenshot --open`, Control
-Center's Screenshot and Screen Recording controls and a portal screenshot
-that asks open it, through `Open` on `org.malaysia.Screenshot`. From the left
+the bottom of the main display. Shift+Super+5 and Print, `malaysia-shell
+screenshot --open`, Control Center's Screenshot and Screen Recording controls
+and a portal screenshot that asks open it, through `Open` on
+`org.malaysia.Screenshot`. From the left
 it holds close; Capture Entire Screen, Capture Selected Window and Capture
 Selected Portion; Record Entire Screen and Record Selected Portion; Options;
 and Capture or Record. It starts in the mode used last.
@@ -473,7 +474,7 @@ and Capture or Record. It starts in the mode used last.
   click or Escape cancels; Show Floating Thumbnail; Remember Last Selection;
   Show Mouse Pointer; and, for a recording, the microphone. They are the
   `screenshot` domain of [Preferences](#preferences), and the screenshot
-  keys follow them too.
+  keys follow them too. AI apps' tools cannot turn the microphone on.
 - Escape closes the toolbar.
 
 When a screenshot or a recording is saved, by the toolbar or by the keys, its
@@ -498,8 +499,9 @@ SIGTERM, SIGINT and the end of its capture all finish the file.
 
 While any client captures the screen, the menu bar shows a stop item that
 ends every capture, and Control Center shows Screen Recording in its privacy
-pill and lights the Screen Recording control. Captures get no picture while
-the screen is locked.
+pill and lights the Screen Recording control. Locking the screen ends every
+capture, so a recording is finished there, and so does unplugging the display
+a capture shows.
 
 ### Notifications
 
@@ -1398,7 +1400,9 @@ The shortcuts are one table with defaults. Settings › Keyboard › Keyboard
 Shortcuts… shows it by group: a checkbox turns a shortcut off, a click on its
 keys and a press of the new ones changes it, a warning marks two actions with
 the same keys, and Restore Defaults returns the group shown. The compositor
-follows a change at once and every menu shows the keys in use. While that
+follows a change at once and every menu shows the keys in use. A stored
+shortcut needs Control, Alt or Super, unless its key is a function key or
+Print; any other binds nothing. While that
 sheet records, the desktop's own shortcuts reach it as keys
 (`zwp_keyboard_shortcuts_inhibit_manager_v1`). The rows from «Volume keys» to
 the end of the table are fixed.
@@ -1452,7 +1456,7 @@ with its printed feature; it never writes `/sys`.
 | Brightness keys, keyboard light keys | A sixteenth brighter or dimmer; nothing without a backlight. |
 | Previous, play or pause, next | The player Now Playing follows. |
 | Search key (`XF86Search`, `XF86LaunchB`) | Open or close Haibara. |
-| Sleep key | On an Apple keyboard, where it is F6, turn Do Not Disturb on or off; on any other, suspend. |
+| Sleep key | On an Apple keyboard, where it is F6, turn Do Not Disturb on or off; on any other, suspend. Also while locked. |
 | Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
 | Pointer held at the top edge | In full screen, show the menu bar, with the window's title bar right under it as one piece. Holding a window there for 180 ms opens Expansion. |
 | Ctrl+Alt+Backspace | Quit the compositor, except while locked. |

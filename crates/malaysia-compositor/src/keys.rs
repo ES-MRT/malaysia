@@ -125,6 +125,7 @@ fn symbol(key: &str) -> Option<u32> {
     let mut characters = key.chars();
     let keysym = match (characters.next(), characters.next()) {
         (Some(character), None) => xkb::utf32_to_keysym(character as u32),
+        _ if key.contains('\0') => return None,
         _ => xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE),
     };
     (keysym.raw() != xkb::keysyms::KEY_NoSymbol).then(|| lower_case(keysym))

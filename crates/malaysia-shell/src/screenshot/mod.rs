@@ -390,7 +390,10 @@ impl Session {
         let (mut open, mut counted) = (self.open, self.counted);
         let timer = self.options.peek().timer;
         let ready = open.peek().as_ref().is_some_and(|open| {
-            open.seconds_left.is_none() && (open.mode != Mode::Window || open.hovered.is_some())
+            let [.., wide, tall] = rounded(open.area);
+            open.seconds_left.is_none()
+                && (open.mode != Mode::Window || open.hovered.is_some())
+                && (!open.mode.selects() || wide >= 1.0 && tall >= 1.0)
         });
         if !ready {
             return;

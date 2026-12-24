@@ -359,6 +359,7 @@ impl State {
         let gone = output_geometry(output);
         self.frames.remove(index);
         self.shots.retain(|shot| shot.output != *output);
+        self.stop_captures_of(output);
         self.withdraw(output);
         if *output == self.output {
             self.output = self.frames[0].output.clone();

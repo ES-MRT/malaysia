@@ -57,8 +57,9 @@ impl Screenshot {
         Setting::new(
             "microphone",
             ValueKind::Switch,
-            "Screen recordings record the selected sound input.",
-        ),
+            "Screen recordings record the selected sound input; the Screenshot toolbar changes it.",
+        )
+        .read_only(),
         Setting::new(
             "mode",
             ValueKind::Choice(&Self::MODES),
