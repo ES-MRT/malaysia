@@ -316,7 +316,12 @@ impl App for Bar {
         let allowed = use_allowed();
         let greets = matches!(&*greeting.feed.read(), Feed::Ready(Greeting(true)));
         let greeted = use_hook(|| Rc::new(Cell::new(false)));
-        let left_open = opened.peek().clone().filter(|_| greets && !greeted.get());
+        let width = Platform::get().current_window().root_size.read().width;
+        let resized = use_hook(|| Rc::new(Cell::new(width))).replace(width) != width;
+        let left_open = opened
+            .peek()
+            .clone()
+            .filter(|_| resized || greets && !greeted.get());
         greeted.set(greets);
         if let Some((_, popup)) = left_open {
             status::close(opened, popup);

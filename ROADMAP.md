@@ -749,7 +749,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   were not captured), open at Control Center's place at the right of the
   screen rather than under their item, and may hold a control that another
   page also holds; the "+" button is 30 points wide where the Mac's is 32, and
-  the motion of adding a page is not measured. A drop lands at the next
+  the motion of adding a page is not measured. Control Center and the Sound
+  panel do not scroll: on a screen shorter than them, or with more outputs
+  than fit, their last rows are cut. A drop lands at the next
   place in reading order, not on the exact free cell; a click outside the
   editor, the Dock included, does nothing, since Apple's guide only says to
   click Done. The gallery takes the Mac's sizes at 1x (738 by 899 points, a

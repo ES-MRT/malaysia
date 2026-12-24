@@ -274,7 +274,9 @@ fn gallery_height(screen: Size2D) -> f32 {
 
 fn gallery_centred(screen: Size2D) -> (f32, f32) {
     (
-        (screen.width - CONTROLS_GALLERY_WIDTH) / 2.0,
+        ((screen.width - CONTROLS_GALLERY_WIDTH) / 2.0)
+            .min(screen.width - panel_width() - CONTROLS_GALLERY_WIDTH)
+            .max(0.0),
         ((gallery_room(screen) - gallery_height(screen)) / 4.0).max(CONTROL_CENTER_TOP_GAP),
     )
 }
@@ -916,5 +918,13 @@ mod tests {
         assert_eq!(centred.0 + left, 0.0);
         assert!(centred.1 + top + gallery_height(screen) <= gallery_room(screen));
         assert_eq!(gallery_kept(screen, (10.0, 0.0)), (10.0, 0.0));
+    }
+
+    #[test]
+    fn the_gallery_opens_beside_the_modules_on_a_narrow_screen() {
+        let narrow = gallery_centred(Size2D::new(1270.0, 800.0)).0;
+        assert_eq!(narrow + CONTROLS_GALLERY_WIDTH, 1270.0 - panel_width());
+        let wide = gallery_centred(Size2D::new(2550.0, 1440.0)).0;
+        assert_eq!(wide, (2550.0 - CONTROLS_GALLERY_WIDTH) / 2.0);
     }
 }

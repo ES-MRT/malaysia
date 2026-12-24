@@ -3,7 +3,7 @@ use std::rc::Rc;
 use bk::controls::Switch;
 use bk::interaction::use_interaction;
 use bk::platform::PopupHandle;
-use bk::prelude::ControlSize;
+use bk::prelude::{ControlSize, ScrollView};
 use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
@@ -91,13 +91,13 @@ impl App for StatusMenu {
             .expanded()
             .on_global_key_down(closes_on_escape)
             .padding(Gaps::new_all(MENU_POPOVER.padding))
-            .children(rows.into_iter().map(|row| {
+            .child(ScrollView::new().children(rows.into_iter().map(|row| {
                 MenuRow {
                     row,
                     stays_open: false,
                 }
                 .into_element()
-            }))
+            })))
     }
 }
 
@@ -204,8 +204,9 @@ impl Component for MenuRow {
                         }
                     })
                     .maybe_child(leading)
-                    .child(text(label.clone(), BODY, ink))
-                    .child(rect().width(Size::flex(1.0)))
+                    .child(rect().width(Size::flex(1.0)).child(
+                        text(label.clone(), BODY, ink).text_overflow(TextOverflow::Ellipsis),
+                    ))
                     .maybe_child(trailing_element(trailing, menu.shortcut_color));
                 interaction.inner_focus_ring(row).into_element()
             }

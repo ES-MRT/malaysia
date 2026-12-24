@@ -246,7 +246,9 @@ Haibara show, Focus, Display, Sound, Now Playing and Timer show only while
 active, and the rest are off. A click toggles an item's menu; moving along
 the bar with a menu open opens the next one; each Settings… row opens
 Settings at that pane. In an open menu Tab moves along the rows and Return
-or Space presses the one in focus.
+or Space presses the one in focus. A row's label that does not fit ends in an
+ellipsis, a menu taller than the screen scrolls, and a change of the screen's
+size closes the open menu.
 
 - **Tray:** StatusNotifierItem apps (it serves `org.kde.StatusNotifierWatcher`)
   with their dbusmenu menus, or `Activate` when they have none. The newest
@@ -339,7 +341,8 @@ compositor fades out every app window and ignores Expansion, Desktop
 switches, Haibara and the global gestures (`limitless_expansion_v1`
 `edit_controls`). The Controls Gallery (search, categories, each
 control at its size, Now Playing at its large one) shows between the menu bar and
-the Dock, with a quarter of the free height above it, and nothing else on the desktop,
+the Dock, with a quarter of the free height above it, centered or, on a screen too narrow
+for that, left of the modules, and nothing else on the desktop,
 at the Mac's sizes on regular Liquid Glass, its previews clear glass on it. Modules get a − badge,
 free cells show as placeholders, and a module or a gallery control is dragged
 into place while the others reflow. A module's right-click menu picks its
