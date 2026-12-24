@@ -78,7 +78,9 @@ fn knob_label(knob: Knob) -> String {
             }
             hertz => tr!("hertz", frequency = hertz.to_string()),
         },
-        _ => tr!("boost").to_owned(),
+        Knob::Boost => tr!("boost").to_owned(),
+        Knob::Ambience => tr!("ambience").to_owned(),
+        Knob::Clarity => tr!("clarity").to_owned(),
     }
 }
 

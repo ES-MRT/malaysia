@@ -1000,8 +1000,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   enhancements on the selected output: WirePlumber skips the engine only for
   an app pinned to a device, and a pinned app no longer follows a change of
   output. An app shows the name it gives PipeWire, and the icon of its icon
-  name or its program's name when the icon theme has one. The limiter does not look ahead: no sample passes −1 dBFS,
-  but the first peak it catches is bent. Night Mode, Clarity and Ambience
+  name or its program's name when the icon theme has one. The limiter does not look ahead: no sample passes its ceiling,
+  but the first peak it catches is bent. The ceiling is −1 dBFS for a sound
+  that came in under it and the sound's own level, up to 0 dBFS, for a louder
+  one: the plugin sits after the equalizer, so a peak the equalizer raised
+  is held only at 0 dBFS. Night Mode, Clarity and Ambience
   have one control each and their other values are fixed, chosen by
   measurement and not by ear. Boost at 0 % is silence while the volume shows
   as before. Import reads only Equalizer APO's parametric lines with PK, LSC
@@ -1527,8 +1530,9 @@ scale, on a rotated output, or in the NixOS machine check.
   Night Mode, the Cinema and Night presets and a double click, in Settings
   and in the panel, each read back from the engine. Measured at the null
   output with a 1 kHz tone unless said: at rest 0.1 comes out 0.1; Boost at
-  150 % raises 0.1 by 3.52 dB and holds 0.8 at 0.8913 (−1.00 dBFS) from its
-  first 100 ms; Boost at 0 % is silence; Night Mode raises 0.01 by 9.0 dB
+  150 % raises 0.1 by 3.52 dB, holds 0.8 at 0.8913 (−1.00 dBFS) from its
+  first 100 ms and holds 0.95 at 0.9503; with every control at rest 1.0
+  leaves at 1.0000 and 0.95 at 0.9501; Boost at 0 % is silence; Night Mode raises 0.01 by 9.0 dB
   and 0.1 by 2.7 dB, lowers 0.8 by 9.4 dB and stops its first peak at
   0.8913; Clarity at 100 % adds nothing at 100 Hz, 0.9 dB at 1 kHz, 4.5 dB
   at 6 kHz and 4.9 dB at 12 kHz to a 0.1 tone; Ambience at 100 % adds
@@ -1545,7 +1549,8 @@ scale, on a rotated output, or in the NixOS machine check.
   nothing in the box's sway; real apps, their names and icons; an app with
   several streams, which only the parsing test covers; and an app's volume
   and output coming back the next time it plays, which is WirePlumber's own
-  stream restore. Import, in light Spanish, through the session's own
+  stream restore. Its sliders start at the same place with outputs named
+  Lab Speakers and Lab, and a long name is cut with an ellipsis. Import, in light Spanish, through the session's own
   FileChooser portal (xdg-desktop-portal with its GTK backend) on the lab's
   bus: a file with a low shelf, a peak and a high shelf was stored as
   written, the engine restarted with those three filters, and a 0.1 tone
@@ -1553,7 +1558,8 @@ scale, on a rotated output, or in the NixOS machine check.
   2000, 5000 and 10000 Hz, each within 0.01 dB of the formulas in PipeWire's
   `biquad.c`; a file with a 14 dB gain was refused with its message and
   nothing changed; a band moved after an import kept the other filters;
-  Reset returned to Flat; and, in dark English, a ten-band file at 31, 62,
+  Reset returned to Flat; the note of a refused file went away when a band
+  moved; and, in dark English, a ten-band file at 31, 62,
   125 … 16000 Hz showed on all ten faders while the engine kept 31 and
   62 Hz. Not checked: a file written by Equalizer APO or
   AutoEq themselves, only ones typed by hand in their layout; the same file

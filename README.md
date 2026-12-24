@@ -42,7 +42,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
 | `malaysia-sound` | The engine of Settings › Sound › Sound Enhancements. While they are on it runs PipeWire's own `filter-chain`, in a `pipewire` process of its own, as a WirePlumber smart filter in front of the selected output, starts it again when it or PipeWire ends, and sends each change with `pw-cli`. The chain is PipeWire's own filters for each channel and then `malaysia-effects`. While they are off it runs nothing. A user unit starts it with the session. |
-| `malaysia-effects` | The effects of Sound Enhancements, as the LADSPA plugin `libmalaysia_effects.so` that the engine's `filter-chain` loads from beside `malaysia-sound` or from `../lib`: Clarity, Ambience, Night Mode, Boost and a limiter at −1 dBFS, in that order, on both channels together. It adds no delay and allocates nothing while it plays. |
+| `malaysia-effects` | The effects of Sound Enhancements, as the LADSPA plugin `libmalaysia_effects.so` that the engine's `filter-chain` loads from beside `malaysia-sound` or from `../lib`: Clarity, Ambience, Night Mode, Boost and a limiter, in that order, on both channels together. No sample leaves it above −1 dBFS, or above the level it came in with when that was higher, up to 0 dBFS. It adds no delay and allocates nothing while it plays. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
 | `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
@@ -1028,8 +1028,10 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   (`Preamp: -6.4 dB`, `Filter 1: ON PK Fc 105 Hz Gain 6.5 dB Q 0.70`, with
   PK, LSC and HSC) and plays its filters as written, up to 64; the ones on a
   band show on its fader and the page says how many do not. A file with
-  anything else, or with a gain beyond 12 dB, is refused whole. Boost goes from 0 to 150 % in steps of 5; a limiter keeps every
-  sample under −1 dBFS, whether Boost or the equalizer raised it. The Effects
+  anything else, or with a gain beyond 12 dB, is refused whole. Boost goes from 0 to 150 % in steps of 5; a limiter keeps what
+  Boost or an effect raised under −1 dBFS, or at the level the sound had
+  before them when that was higher, and what the equalizer raised under
+  0 dBFS, so with every control at rest the sound leaves as it came. The Effects
   are Ambience, a small room's reverberation, and Clarity, the treble above
   3 kHz added back softly saturated, both from 0 to 100 %, and Night Mode,
   which lowers loud sounds and raises quiet ones. Choosing the Night preset

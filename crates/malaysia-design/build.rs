@@ -137,6 +137,7 @@ SETTINGS_EQUALIZER_VALUE f32 settings-general.equalizer-value
 SETTINGS_EQUALIZER_SCALE f32 settings-general.equalizer-scale
 SETTINGS_EQUALIZER_DASH f32 settings-general.equalizer-dash
 SETTINGS_APP_VOLUME_SLIDER f32 settings-general.app-volume-slider
+SETTINGS_APP_OUTPUT_MENU f32 settings-general.app-output-menu
 SPACES_LABEL_PILL_TOP i32 spaces-strip.label-pill-top
 SPACES_LABEL_PILL_RADIUS f32 spaces-strip.label-pill-radius
 SPACES_LABEL_PILL_LIFT f32 spaces-strip.label-pill-lift

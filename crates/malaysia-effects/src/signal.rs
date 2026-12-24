@@ -145,6 +145,7 @@ impl Effects {
     }
 
     pub fn frame(&mut self, mut sound: [f32; 2]) -> [f32; 2] {
+        let ceiling = sound[0].abs().max(sound[1].abs()).clamp(CEILING, 1.0);
         self.now.boost += (self.wanted.boost - self.now.boost) * self.glide;
         self.now.night += (self.wanted.night - self.now.night) * self.glide;
         self.now.clarity += (self.wanted.clarity - self.now.clarity) * self.glide;
@@ -166,8 +167,8 @@ impl Effects {
         let squeezed = MAKEUP * (self.envelope / THRESHOLD).max(1.0).powf(1.0 / RATIO - 1.0);
         let gain = (1.0 + self.now.night * (squeezed - 1.0)) * self.now.boost;
         let loudest = peak * gain;
-        let allowed = match loudest > CEILING {
-            true => CEILING / loudest,
+        let allowed = match loudest > ceiling {
+            true => ceiling / loudest,
             false => 1.0,
         };
         self.limit = (self.limit + (1.0 - self.limit) * self.limiter_release).min(allowed);
@@ -212,21 +213,28 @@ mod tests {
     }
 
     #[test]
-    fn with_boost_at_one_and_every_effect_off_the_sound_leaves_as_it_came() {
-        let sound = tone(440.0, 0.5);
-        assert_eq!(played(PLAIN, &sound), sound);
+    fn with_boost_at_one_and_every_effect_off_the_sound_leaves_as_it_came_up_to_full_scale() {
+        for level in [0.5, 1.0] {
+            let sound = tone(440.0, level);
+            assert_eq!(played(PLAIN, &sound), sound);
+        }
+        assert!(peak(&played(PLAIN, &tone(440.0, 1.5))) <= 1.0 + 1e-6);
     }
 
     #[test]
-    fn boost_raises_a_quiet_sound_by_its_factor_and_a_loud_one_stops_at_the_ceiling() {
+    fn boost_raises_a_quiet_sound_by_its_factor_and_a_loud_one_stops_at_the_ceiling_or_at_the_level_it_came_with()
+     {
         let boosted = Levels {
             boost: 1.5,
             ..PLAIN
         };
         assert!((settled(boosted, 440.0, 0.1) - 0.15).abs() < 0.001);
-        let loud = played(boosted, &tone(440.0, 0.9));
+        let loud = played(boosted, &tone(440.0, 0.8));
         assert!(peak(&loud) <= CEILING + 1e-6);
         assert!(peak(&loud[loud.len() * 3 / 4..]) > 0.85);
+        let louder = played(boosted, &tone(440.0, 0.95));
+        assert!(peak(&louder) <= 0.95 + 1e-6);
+        assert!(peak(&louder[louder.len() * 3 / 4..]) > 0.9);
     }
 
     #[test]

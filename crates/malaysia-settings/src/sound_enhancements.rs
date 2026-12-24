@@ -13,8 +13,9 @@ use malaysia_config::{
     EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Sound, domain_path,
 };
 use malaysia_design::{
-    SETTINGS_APP_VOLUME_SLIDER, SETTINGS_EQUALIZER_BAND, SETTINGS_EQUALIZER_DASH,
-    SETTINGS_EQUALIZER_FADER, SETTINGS_EQUALIZER_SCALE, SETTINGS_EQUALIZER_VALUE,
+    SETTINGS_APP_OUTPUT_MENU, SETTINGS_APP_VOLUME_SLIDER, SETTINGS_EQUALIZER_BAND,
+    SETTINGS_EQUALIZER_DASH, SETTINGS_EQUALIZER_FADER, SETTINGS_EQUALIZER_SCALE,
+    SETTINGS_EQUALIZER_VALUE,
 };
 
 use torin::prelude::Position;
@@ -233,6 +234,10 @@ impl Component for AppVolume {
             PopUpButton::new(tr!("app-output"), output),
             |popup, output| popup.item(output.label.clone()),
         );
+        let outputs = HStack::new()
+            .width(Size::px(SETTINGS_APP_OUTPUT_MENU))
+            .main_align(Alignment::End)
+            .child(outputs);
         trailing(vec![volume.into_element(), outputs.into_element()])
     }
 }
@@ -240,7 +245,7 @@ impl Component for AppVolume {
 #[derive(PartialEq)]
 struct Import {
     settings: Enhancements,
-    refused: State<bool>,
+    refused: State<Option<Enhancements>>,
 }
 
 impl Component for Import {
@@ -265,7 +270,8 @@ impl Component for Import {
                         })
                         .and_then(|file| std::fs::read_to_string(file).ok())
                         .and_then(|text| settings.with_imported(&text));
-                    refused.set(imported.is_none_or(|imported| kept(imported).is_err()));
+                    let refusal = imported.is_none_or(|imported| kept(imported).is_err());
+                    refused.set(refusal.then(|| settings.clone()));
                 },
             )
     }
@@ -301,7 +307,7 @@ impl Component for SoundEnhancements {
         use_hook(move || live.start(sound::watch_devices));
         let playing = use_live::<Vec<Playing>>();
         use_hook(move || playing.start(sound::watch_playing));
-        let refused = use_state(|| false);
+        let refused = use_state(|| None::<Enhancements>);
         let mut on_pipewire = use_state(|| None::<bool>);
         use_hook(|| {
             run_in_background(sound::on_pipewire, move |found| {
@@ -393,7 +399,8 @@ impl Component for SoundEnhancements {
             settings: settings.clone(),
             refused,
         };
-        let imported = match (*refused.read(), settings.filters_off_the_bands()) {
+        let unchanged_since_refused = refused.read().as_ref() == Some(&settings);
+        let imported = match (unchanged_since_refused, settings.filters_off_the_bands()) {
             (true, _) => Some(tr!("equalizer-import-refused").to_owned()),
             (false, 0) => None,
             (false, filters) => Some(tr!("equalizer-imported", count = filters)),
