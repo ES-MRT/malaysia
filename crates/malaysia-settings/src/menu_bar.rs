@@ -6,7 +6,7 @@ use ctdesign::Rgba;
 use malaysia_config::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 
 use crate::controls::{
-    BLUE, GRAY, GREEN, INDIGO, ORANGE, RED, StoredSwitch, WHITE, embedded, keep, use_synced,
+    BLUE, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, WHITE, embedded, keep, use_synced,
 };
 use crate::localize::tr;
 
@@ -93,7 +93,7 @@ impl Item {
             Item::Focus => (Symbol::MoonFill, INDIGO),
             Item::Display => (Symbol::SunMaxFill, BLUE),
             Item::KeyboardBrightness => (Symbol::Keyboard, GRAY),
-            Item::Sound => (Symbol::SpeakerWave, RED),
+            Item::Sound => (Symbol::SpeakerWave3Fill, PINK),
             Item::NowPlaying => (Symbol::Waveform, WHITE),
             Item::FastUserSwitching => (Symbol::PersonCropCircle, GRAY),
             Item::Timer => (Symbol::Timer, ORANGE),

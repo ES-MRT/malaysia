@@ -20,6 +20,7 @@ pub const BLUE: Rgba = SETTINGS.tile_blue;
 pub const GRAY: Rgba = SETTINGS.tile_gray;
 pub const INDIGO: Rgba = SETTINGS.tile_indigo;
 pub const RED: Rgba = SETTINGS.tile_red;
+pub const PINK: Rgba = SETTINGS.tile_pink;
 pub const WHITE: Rgba = SETTINGS.tile_white;
 pub const CYAN: Rgba = SETTINGS.tile_cyan;
 pub const BLACK: Rgba = SETTINGS.tile_black;

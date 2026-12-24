@@ -21,7 +21,7 @@ use malaysia_design::{
 use torin::prelude::Position;
 
 use crate::apps::{ListedApp, app_row};
-use crate::controls::{RED, embedded, pane_form, saved, trailing, unavailable, use_synced};
+use crate::controls::{PINK, embedded, pane_form, saved, trailing, unavailable, use_synced};
 use crate::localize::tr;
 use crate::sound::{off_the_ui_thread, type_label};
 
@@ -48,7 +48,7 @@ pub fn page(devices: Live<Devices>) -> Pane {
             ID,
             tr!("sound-enhancements"),
             Symbol::Waveform,
-            RED,
+            PINK,
             pane_form(SoundEnhancements { devices }),
         ),
         Pane::topic,
@@ -373,7 +373,7 @@ impl Component for SoundEnhancements {
             knob,
             settings: settings.clone(),
         };
-        let enhance = Row::toggle(tr!("enhance-sound"), enabled).symbol(Symbol::Waveform, RED);
+        let enhance = Row::toggle(tr!("enhance-sound"), enabled).symbol(Symbol::Waveform, PINK);
         let presets = EqualizerPreset::NAMED
             .into_iter()
             .fold(

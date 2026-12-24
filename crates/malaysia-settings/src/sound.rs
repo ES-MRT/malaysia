@@ -14,7 +14,7 @@ use futures_util::StreamExt;
 use malaysia_config::{Sound, domain_path, unset};
 
 use crate::controls::{
-    RED, StoredSwitch, between_symbols, embedded, keep, pane_form, saved, trailing, unavailable,
+    PINK, StoredSwitch, between_symbols, embedded, keep, pane_form, saved, trailing, unavailable,
     use_synced,
 };
 use crate::localize::tr;
@@ -40,8 +40,8 @@ pub fn pane(devices: Live<Devices>) -> Pane {
         Pane::new(
             DOMAIN,
             tr!("sound"),
-            Symbol::SpeakerWave,
-            RED,
+            Symbol::SpeakerWave3Fill,
+            PINK,
             pane_form(SoundSettings { devices }),
         ),
         Pane::topic,
@@ -189,7 +189,7 @@ impl Component for SoundSettings {
             false => tr!("off").to_owned(),
         };
         let enhancements = Row::page(tr!("sound-enhancements"), sound_enhancements::ID)
-            .symbol(Symbol::Waveform, RED)
+            .symbol(Symbol::Waveform, PINK)
             .detail(tr!("sound-enhancements-summary"))
             .badge(state);
         embedded(form.section(Section::new().row(enhancements))).into_element()

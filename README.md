@@ -930,8 +930,10 @@ opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
 `printers`. The local
 account sits at the top. Each pane's sidebar tile has malaysia-main's color
 (blue, green for Energy, black for Appearance, cyan for Wallpaper, red for
-Notifications, indigo for Assistant; Menu Bar keeps macOS's grey), its symbol centred to the pixel
-in every icon style. Each pane starts its service the first time it shows
+Notifications, pink for Sound, indigo for Assistant; Menu Bar keeps macOS's grey), its symbol centred to the pixel
+in every icon style. A tile is drawn as macOS 27 draws it: lighter at the top than
+at the bottom, a light on its top and bottom rows, a soft shadow under it and
+a ring on a black one. Each pane starts its service the first time it shows
 and follows its signals. The pane's title bar has the pane's color at rest;
 once the form scrolls under it, or while the window is inactive, it is an even
 blurred band that ends sharp at its bottom, as macOS 27's.
