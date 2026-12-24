@@ -606,7 +606,7 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
 
   | Widget | Sizes | Shows |
   | --- | --- | --- |
-  | Batteries | small, medium, large | the computer and up to three accessories, from UPower |
+  | Batteries | small, medium, large | the computer and its accessories, from UPower: up to four, and six in large |
   | Month | small, medium | the month, with today marked |
   | Date | small | the weekday and the day |
   | Clock | small | this computer's time |
@@ -632,11 +632,11 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   | Note | small, medium, large | the latest note or a chosen one |
   | Notes | medium, large, extra large | the notes, the latest first |
   | Quick Note | small | opens a new note |
-  | Contact | small, medium | a person's telephones and addresses, to call or write |
-  | Journal | small, medium | today's entry and the days in a row |
+  | Contact | small, medium, large | one person, three or six, the chosen one first; a click calls, or writes to who has no telephone |
+  | Journal | small, medium | a question for the day, another with a click, a button that opens today's entry and the days in a row |
   | Reading List | medium, large, extra large | the saved links |
   | Shortcuts | small, medium, large | the scripts, each run with a click |
-  | Screen Time | small, medium, large | how long each app was in front today |
+  | Screen Time | small, medium, large | the last seven days, and how long each app was in front today |
   | Tips | small, medium | one tip about Malaysia a day |
 
   Each card has macOS 27's light along its top and bottom edges, which fades
@@ -653,6 +653,8 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   Podcasts, Top Albums and Top Movies show the first of the chart in large.
   Stocks draws the last weeks' closes filled down to a dotted line, and the
   large Weather lists the five days after today, their bars colored by warmth.
+  Shortcuts are colored tiles, one that fills the small card when it is the only
+  one, and Contacts round initials.
 
   They redraw when what they show changes, and look again every minute. Clock,
   City and World Clock move their second hand once a second, in full color only.

@@ -18,7 +18,7 @@ use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 use super::clock::city_name;
 use super::net::TERRITORY;
 use super::weather::{Day, Hour, QUARTERS, Sky, Weather, is_european, use_air, use_weather};
-use super::{Tones, blended, points, shaded};
+use super::{Tones, beside, blended, points, shaded};
 use crate::localize::tr;
 use crate::menubar::clock::{time, use_clock};
 
@@ -222,10 +222,7 @@ fn temperatures_bar(day: &Day, (coldest, hottest): (f32, f32), inks: Inks) -> Re
             .height(Size::px(WIDGET_DAY_BAR))
             .corner_radius(WIDGET_DAY_BAR)
     };
-    let warmth = LinearGradient::new()
-        .angle(270.0)
-        .stop((color(inks.mild), 0.0))
-        .stop((color(inks.warm), 100.0));
+    let warmth = beside([inks.mild, inks.warm]);
     row()
         .width(Size::flex(1.0))
         .height(Size::px(WIDGET_DAY_BAR))

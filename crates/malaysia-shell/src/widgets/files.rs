@@ -312,16 +312,9 @@ pub(super) fn journal() -> Listing {
     };
     let since = i64::from(!written(today));
     let streak = (since..).take_while(|&ago| written(today.add_days(-ago)));
-    let text = written_on(today)
-        .and_then(|path| text_of(&path))
-        .unwrap_or_default();
     Listing {
         heading: tr!("widget-journal").to_owned(),
         note: tr!("widget-journal-streak", days = streak.count()),
-        body: match text.trim() {
-            "" => tr!("widget-journal-write").to_owned(),
-            text => text.to_owned(),
-        },
         whole: written_on(today).map(Action::New),
         ..Listing::default()
     }
@@ -369,7 +362,6 @@ pub(super) fn shortcuts(source: &str) -> Listing {
         rows: chosen(WidgetKind::Shortcuts, source)
             .into_iter()
             .map(|path| Row {
-                lead: Lead::Play,
                 title: stem(&path),
                 action: Some(Action::Run(path)),
                 ..Row::default()
@@ -407,40 +399,28 @@ fn card_values<'a>(card: &'a str, wanted: &'a str) -> impl Iterator<Item = Strin
     })
 }
 
-pub(super) fn contact(source: &str) -> Listing {
-    let card = chosen(WidgetKind::Contact, source)
-        .into_iter()
-        .next()
-        .and_then(|path| Some((stem(&path), unfolded(&text_of(&path)?))));
-    let Some((file, card)) = card else {
-        return Listing {
-            heading: tr!("widget-contacts").to_owned(),
-            whole: Some(Action::Folder(WidgetKind::Contact)),
-            empty: tr!("widget-contacts-empty"),
-            ..Listing::default()
-        };
-    };
-    let name = card_values(&card, "FN").next().unwrap_or(file);
-    let reach = |field: &'static str, scheme: &'static str| {
-        let rows: Vec<Row> = card_values(&card, field)
-            .map(|value| value.trim_start_matches("tel:").to_owned())
-            .map(|value| Row {
-                action: Some(Action::Link(format!("{scheme}:{}", value.replace(' ', "")))),
-                title: value,
-                ..Row::default()
-            })
-            .collect();
-        rows
-    };
+pub(super) fn contacts(source: &str) -> Listing {
+    let mut cards = files(WidgetKind::Contact);
+    cards.sort_by_key(|path| stem(path) != source);
+    let people = cards.into_iter().take(super::listing::MOST_ROWS);
+    let people = people.filter_map(|path| {
+        let card = unfolded(&text_of(&path)?);
+        let value = |field: &str| card_values(&card, field).next();
+        let number = value("TEL").map(|number| number.trim_start_matches("tel:").replace(' ', ""));
+        let link = number
+            .map(|number| format!("tel:{number}"))
+            .or_else(|| Some(format!("mailto:{}", value("EMAIL")?)));
+        Some(Row {
+            title: value("FN").unwrap_or_else(|| stem(&path)),
+            action: Some(link.map_or(Action::File(path), Action::Link)),
+            ..Row::default()
+        })
+    });
     Listing {
-        initials: name
-            .split_whitespace()
-            .filter_map(|word| word.chars().next())
-            .take(2)
-            .collect::<String>()
-            .to_uppercase(),
-        heading: name,
-        rows: [reach("TEL", "tel"), reach("EMAIL", "mailto")].concat(),
+        heading: tr!("widget-contacts").to_owned(),
+        rows: people.collect(),
+        whole: Some(Action::Folder(WidgetKind::Contact)),
+        empty: tr!("widget-contacts-empty"),
         ..Listing::default()
     }
 }

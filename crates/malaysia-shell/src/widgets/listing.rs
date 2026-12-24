@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bk::gesture::TapGesture;
 use bk::modifiers::ViewModifiers;
@@ -10,12 +10,12 @@ use ctdesign::{BODY, CAPTION, HEADLINE, TITLE_2, TITLE_3};
 use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use malaysia_config::{Source, WidgetKind, WidgetSize};
-use malaysia_design::{WIDGET_AVATAR, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PICTURE};
+use malaysia_design::{WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PICTURE};
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::net::{picture, use_refreshed};
 use super::photos::decoded;
-use super::{Tones, cards, feed, files, has_band, points, tips, usage};
+use super::{Tones, cards, feed, files, has_band, points, tiles, tips, usage};
 use crate::thumbnails::{thumbnail, use_made};
 
 pub(super) const MOST_ROWS: usize = 16;
@@ -28,7 +28,6 @@ pub(super) enum Lead {
     Check(bool),
     Picture(String),
     Icon(PathBuf),
-    Play,
 }
 
 #[derive(Clone, PartialEq)]
@@ -53,11 +52,11 @@ pub(super) struct Row {
 
 #[derive(Default, PartialEq)]
 pub(super) struct Listing {
-    pub(super) initials: String,
     pub(super) heading: String,
     pub(super) note: String,
     pub(super) body: String,
     pub(super) rows: Vec<Row>,
+    pub(super) days: Vec<u64>,
     pub(super) whole: Option<Action>,
     pub(super) empty: &'static str,
     pub(super) title_lines: usize,
@@ -74,7 +73,7 @@ fn read(kind: WidgetKind, source: Source) -> Listing {
         WidgetKind::Note => files::note(source),
         WidgetKind::Notes => files::notes(),
         WidgetKind::QuickNote => files::quick_note(),
-        WidgetKind::Contact => files::contact(source),
+        WidgetKind::Contact => files::contacts(source),
         WidgetKind::Journal => files::journal(),
         WidgetKind::ReadingList => files::reading_list(),
         WidgetKind::Shortcuts => files::shortcuts(source),
@@ -116,7 +115,7 @@ pub(super) fn open_folder(kind: WidgetKind) {
     spawn(async move { bk::portal::open_uri(&uri, false).await });
 }
 
-fn act(action: Action, mut changes: State<u32>) {
+pub(super) fn act(action: Action, mut changes: State<u32>) {
     match action {
         Action::Link(uri) => {
             let known = ["https://", "http://", "mailto:", "tel:"];
@@ -227,28 +226,28 @@ impl Component for Picture {
     }
 }
 
+pub(super) fn app_icon(path: &Path, side: f32) -> Element {
+    let read = path.to_owned();
+    Image::deferred(path, Symbol::MacWindow, move || {
+        std::fs::read(&read).ok().map(Into::into)
+    })
+    .frame(side, side)
+    .into_element()
+}
+
 fn lead(lead: &Lead, tones: Tones) -> Option<Element> {
     let symbol = |symbol, ink| Image::system(symbol).font(TITLE_3).color(ink);
     Some(match lead {
         Lead::None => return None,
         Lead::Check(false) => symbol(Symbol::Circle, tones.secondary).into_element(),
         Lead::Check(true) => symbol(Symbol::CheckmarkCircleFill, tones.good).into_element(),
-        Lead::Play => symbol(Symbol::PlayCircle, tones.label).into_element(),
         Lead::Picture(url) => Picture {
             url: url.clone(),
             side: WIDGET_PICTURE,
             tones,
         }
         .into_element(),
-        Lead::Icon(path) => {
-            let side = TITLE_2.line_height as f32;
-            let read = path.clone();
-            Image::deferred(path, Symbol::MacWindow, move || {
-                std::fs::read(&read).ok().map(Into::into)
-            })
-            .frame(side, side)
-            .into_element()
-        }
+        Lead::Icon(path) => app_icon(path, TITLE_2.line_height as f32),
     })
 }
 
@@ -360,18 +359,23 @@ impl Component for List {
             WidgetKind::Podcasts | WidgetKind::TopAlbums | WidgetKind::Movies => {
                 return cards::chart(listing, kind, size, tones, changes);
             }
+            WidgetKind::Contact => return tiles::people(listing, size, tones, changes),
+            WidgetKind::Shortcuts => return tiles::shortcuts(listing, size, tones, changes),
+            WidgetKind::ScreenTime => return tiles::screen_time(listing, size, tones),
+            WidgetKind::Tips => return tiles::tip(listing, size, tones),
+            WidgetKind::Journal => {
+                return tiles::Journal {
+                    streak: listing.note.clone(),
+                    whole: listing.whole.clone(),
+                    size,
+                    tones,
+                    changes,
+                }
+                .into_element();
+            }
             _ => {}
         }
         let small = size == WidgetSize::Small;
-        let avatar = (!listing.initials.is_empty()).then(|| {
-            rect()
-                .width(Size::px(WIDGET_AVATAR))
-                .height(Size::px(WIDGET_AVATAR))
-                .corner_radius(WIDGET_AVATAR)
-                .background(color(tones.fill))
-                .center()
-                .child(text(listing.initials.clone(), TITLE_2, tones.label))
-        });
         let heading = rect()
             .width(Size::fill())
             .direction(Direction::Horizontal)
@@ -390,7 +394,7 @@ impl Component for List {
         let whole = listing.whole.clone();
         let body = &listing.body;
         let room = points(size).height - 2.0 * WIDGET_PADDING - HEADLINE.line_height as f32;
-        if !body.is_empty() || (listing.rows.is_empty() && listing.initials.is_empty()) {
+        if !body.is_empty() || listing.rows.is_empty() {
             let (words, ink) = match body.is_empty() {
                 true => (listing.empty.to_owned(), tones.secondary),
                 false => (body.clone(), tones.text),
@@ -408,14 +412,10 @@ impl Component for List {
                 );
             return acting(all, Size::fill(), &listing.heading, whole, changes);
         }
-        let taken = avatar
-            .as_ref()
-            .map_or(0.0, |_| WIDGET_AVATAR + WIDGET_LIST_GAP);
         let columns = if size == WidgetSize::ExtraLarge { 2 } else { 1 };
         rect()
             .expanded()
             .spacing(WIDGET_LIST_GAP)
-            .maybe_child(avatar)
             .child(acting(
                 heading,
                 Size::Inner,
@@ -423,7 +423,7 @@ impl Component for List {
                 whole,
                 changes,
             ))
-            .child(rows(listing, room - taken, columns, small, tones, changes))
+            .child(rows(listing, room, columns, small, tones, changes))
             .into_element()
     }
 }

@@ -100,7 +100,9 @@ fn duration(seconds: u64) -> String {
 }
 
 pub(super) fn listing() -> Listing {
-    let mut apps: Vec<(String, u64)> = malaysia_config::week_of_usage()
+    let mut week = malaysia_config::week_of_usage();
+    let days = week.iter().map(|day| day.values().sum()).collect();
+    let mut apps: Vec<(String, u64)> = week
         .pop()
         .unwrap_or_default()
         .into_iter()
@@ -126,6 +128,7 @@ pub(super) fn listing() -> Listing {
                 }
             })
             .collect(),
+        days,
         empty: tr!("widget-screen-time-empty"),
         ..Listing::default()
     }

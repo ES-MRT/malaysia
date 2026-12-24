@@ -17,6 +17,7 @@ mod net;
 mod photos;
 mod place;
 mod stocks;
+mod tiles;
 mod tips;
 mod usage;
 mod weather;
@@ -38,7 +39,8 @@ use malaysia_design::{
     NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
     WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
     WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET,
-    WIDGET_LINE_OPACITY, WIDGET_PADDING, WIDGET_RADIUS, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
+    WIDGET_LINE_OPACITY, WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS,
+    WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
@@ -190,6 +192,10 @@ fn shaded([top, bottom]: [Rgba; 2]) -> LinearGradient {
     LinearGradient::new()
         .stop((color(top), 0.0))
         .stop((color(bottom), 100.0))
+}
+
+fn beside([left, right]: [Rgba; 2]) -> LinearGradient {
+    shaded([left, right]).angle(270.0)
 }
 
 fn banded([top, bottom]: [Rgba; 2], height: f32, faded: f32) -> LinearGradient {
@@ -344,6 +350,13 @@ impl Tones {
         self.background[0].blend(self.on_accent, self.faded)
     }
 
+    fn pane(self) -> Rgba {
+        Rgba {
+            a: self.fill.a * WIDGET_PANE_OPACITY,
+            ..self.fill
+        }
+    }
+
     fn line(self) -> Rgba {
         Rgba {
             a: self.secondary.a * WIDGET_LINE_OPACITY,
@@ -379,6 +392,7 @@ impl Component for WidgetView {
         let background = match kind {
             note if has_band(note) => banded(tones.background, points.height, dimmed),
             weather if weather.is_weather() => shaded([Rgba::TRANSPARENT; 2]),
+            WidgetKind::Tips => beside(tones.background),
             _ => shaded(tones.background),
         };
         let content = rect()
@@ -387,23 +401,20 @@ impl Component for WidgetView {
             .width(Size::px(points.width))
             .height(Size::px(points.height))
             .padding(match kind {
+                WidgetKind::Battery if points.height > WIDGET_SMALL => 0.0,
                 WidgetKind::Battery
                 | WidgetKind::Calendar
                 | WidgetKind::Clock
                 | WidgetKind::City => WIDGET_INSET,
-                WidgetKind::CityDigital
-                | WidgetKind::Photos
-                | WidgetKind::Album
-                | WidgetKind::Note
-                | WidgetKind::Notes
-                | WidgetKind::QuickNote
-                | WidgetKind::Reminders
-                | WidgetKind::ReadingList
-                | WidgetKind::Podcasts
-                | WidgetKind::TopAlbums
-                | WidgetKind::Movies => 0.0,
-                weather if weather.is_weather() => 0.0,
-                _ => WIDGET_PADDING,
+                WidgetKind::Date
+                | WidgetKind::WorldClock
+                | WidgetKind::UpNext
+                | WidgetKind::Events
+                | WidgetKind::Symbol
+                | WidgetKind::Watchlist
+                | WidgetKind::NowPlaying
+                | WidgetKind::News => WIDGET_PADDING,
+                _ => 0.0,
             })
             .corner_radius(continuous_corner(WIDGET_RADIUS))
             .background(background)

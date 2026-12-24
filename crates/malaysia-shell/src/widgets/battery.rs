@@ -2,19 +2,24 @@ use std::f64::consts::TAU;
 
 use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
-use ctdesign::{BODY, CAPTION, Rgba, TITLE_3};
+use ctdesign::{BODY, HAIRLINE, Rgba, TITLE_3};
 use cursetools::bus::{Feed, use_live};
 use cursetools::power::{Device, DeviceKind, watch_devices};
 use freya_core::prelude::*;
 use malaysia_config::WidgetSize;
-use malaysia_design::{MENUBAR_BATTERY_LOW, WIDGET_INSET, WIDGET_RING, WIDGET_SMALL};
+use malaysia_design::{
+    MENUBAR_BATTERY_LOW, WIDGET_CHARGE, WIDGET_INSET, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_RING,
+    WIDGET_SMALL,
+};
 use torin::prelude::{Alignment, Content, Direction, Position, Size};
 
-use super::Tones;
+use super::cards::separator;
+use super::{Tones, strip};
 use crate::localize::tr;
 
 const FULL_TURN: f64 = 0.9999;
 const SLOTS: usize = 4;
+const ROWS: usize = 6;
 const DIAMETER: f32 = (WIDGET_SMALL - 3.0 * WIDGET_INSET) / 2.0;
 const SYMBOL: f32 = DIAMETER * 0.42;
 const BOLT: f32 = 2.5 * WIDGET_RING;
@@ -72,6 +77,13 @@ fn name(device: &Device) -> String {
     }
 }
 
+fn level_ink(device: &Device, tones: Tones) -> Rgba {
+    match device.percentage <= MENUBAR_BATTERY_LOW && !device.charging {
+        true => tones.accent,
+        false => tones.good,
+    }
+}
+
 fn gauge(device: Option<&Device>, tones: Tones) -> Rect {
     let gauge = rect()
         .width(Size::px(DIAMETER))
@@ -81,14 +93,10 @@ fn gauge(device: Option<&Device>, tones: Tones) -> Rect {
     let Some(device) = device else {
         return gauge;
     };
-    let ink = match device.percentage <= MENUBAR_BATTERY_LOW && !device.charging {
-        true => tones.accent,
-        false => tones.good,
-    };
     gauge
         .a11y_role(AccessibilityRole::Label)
         .a11y_alt(format!("{}, {}", name(device), percent(device)))
-        .child(arc(device.percentage / 100.0, ink))
+        .child(arc(device.percentage / 100.0, level_ink(device, tones)))
         .child(drawn(device.kind, tones.label))
         .maybe_child(device.charging.then(|| {
             rect()
@@ -102,6 +110,75 @@ fn gauge(device: Option<&Device>, tones: Tones) -> Rect {
                 .center()
                 .child(Image::system(Symbol::Bolt).size(BOLT).color(tones.label))
         }))
+}
+
+fn charge(device: &Device, tones: Tones) -> Rect {
+    let [width, height] = WIDGET_CHARGE;
+    let shell = width - 2.0 * HAIRLINE;
+    let shapes = format!(
+        r#"<rect x="0.5" y="0.5" width="{}" height="{}" rx="2.5" fill="none" stroke="black"/><path d="M{} {}V{}" stroke="black" stroke-linecap="round"/>"#,
+        shell - 1.0,
+        height - 1.0,
+        width - 0.7,
+        height * 0.4,
+        height * 0.6,
+    );
+    let filled = device.percentage as f32 / 100.0 * (shell - 4.0);
+    let level = format!(
+        r#"<rect x="2" y="2" width="{filled}" height="{}" rx="1"/>"#,
+        height - 4.0
+    );
+    let over = Position::new_absolute().left(0.0).top(0.0);
+    rect()
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .child(strip(&shapes, (width, height), tones.secondary))
+        .child(strip(&level, (width, height), level_ink(device, tones)).position(over))
+}
+
+fn listed(index: usize, device: Option<&Device>, tones: Tones) -> Element {
+    let symbol = rect().width(Size::px(SYMBOL)).center();
+    let row = rect()
+        .width(Size::flex(1.0))
+        .height(Size::fill())
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .spacing(WIDGET_LIST_GAP)
+        .maybe_child(
+            (index > 0)
+                .then(|| separator(tones).position(Position::new_absolute().top(0.0).left(0.0))),
+        );
+    let (symbol, row) = match device {
+        None => (symbol, row),
+        Some(device) => (
+            symbol.child(drawn(device.kind, tones.label)),
+            row.child(
+                text(name(device), BODY, tones.label)
+                    .width(Size::flex(1.0))
+                    .text_overflow(TextOverflow::Ellipsis),
+            )
+            .child(text(percent(device), BODY, tones.secondary))
+            .maybe_child(device.charging.then(|| {
+                Image::system(Symbol::Bolt)
+                    .size(BODY.size as f32)
+                    .color(tones.good)
+            }))
+            .child(charge(device, tones))
+            .child(rect().width(Size::px(WIDGET_PADDING - WIDGET_LIST_GAP))),
+        ),
+    };
+    rect()
+        .width(Size::fill())
+        .height(Size::flex(1.0))
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .padding((0.0, 0.0, 0.0, WIDGET_INSET))
+        .spacing(WIDGET_INSET)
+        .child(symbol)
+        .child(row)
+        .into_element()
 }
 
 #[derive(PartialEq)]
@@ -145,32 +222,8 @@ impl Component for Battery {
                 })),
             WidgetSize::Large | WidgetSize::ExtraLarge => rect()
                 .expanded()
-                .main_align(Alignment::SpaceBetween)
-                .children(slots.map(|device| {
-                    rect()
-                        .width(Size::fill())
-                        .direction(Direction::Horizontal)
-                        .content(Content::flex())
-                        .cross_align(Alignment::Center)
-                        .spacing(WIDGET_INSET)
-                        .child(gauge(device, tones))
-                        .maybe_child(device.map(|device| {
-                            rect()
-                                .width(Size::flex(1.0))
-                                .child(
-                                    text(name(device), BODY, tones.label)
-                                        .width(Size::fill())
-                                        .text_overflow(TextOverflow::Ellipsis),
-                                )
-                                .maybe_child(device.charging.then(|| {
-                                    text(tr!("widget-battery-charging"), CAPTION, tones.secondary)
-                                }))
-                        }))
-                        .maybe_child(
-                            device.map(|device| text(percent(device), TITLE_3, tones.label)),
-                        )
-                        .into_element()
-                })),
+                .content(Content::flex())
+                .children((0..ROWS).map(|index| listed(index, devices.get(index), tones))),
         }
     }
 }

@@ -394,7 +394,6 @@ widget-city-hours = { $hours }HRS
 widget-battery = Batteries
 widget-battery-about = View the status of your computer and its connected accessories.
 widget-battery-computer = This Computer
-widget-battery-charging = Charging
 widget-month = Month
 widget-month-about = Track the current date.
 widget-date = Date
@@ -475,7 +474,16 @@ widget-tv = TV
 widget-notes-empty = Notes are the text files in Documents/Notes. Click to open the folder.
 widget-note-latest = Latest Note
 widget-quick-note-write = Click to write a note.
-widget-journal-write = Click to write about today.
+widget-journal-write = Write about today
+widget-journal-another = Another question
+widget-journal-prompt = { $prompt ->
+        [0] What could you do this week that would make you happy?
+        [1] What made you smile today?
+        [2] Who would you like to thank?
+        [3] What did you learn today?
+        [4] Which place would you like to go back to?
+       *[other] What are you looking forward to?
+    }
 widget-journal-streak = { $days ->
         [0] {""}
         [one] 1 day
@@ -546,15 +554,25 @@ widget-index = { $index ->
        *[DCOILWTICO] West Texas crude oil
     }
 widget-stocks-close = Daily close
+widget-tip-title = { $tip ->
+        [0] Switch apps from the keyboard
+        [1] Change what a widget shows
+        [2] See what you missed
+        [3] Move widgets between places
+        [4] Start an app with your session
+        [5] Give each display its widgets
+        [6] Quiet the widgets behind windows
+       *[other] Match widgets to your icons
+    }
 widget-tip = { $tip ->
-        [0] Press Super+Tab to switch apps, Super+H to hide the front one and Super+Q to quit it.
-        [1] Right-click a widget to change its size or what it shows.
+        [0] Press Super+Tab to switch, Super+H to hide the front app and Super+Q to quit it.
+        [1] Right-click it to change its size or what it shows.
         [2] Click the clock to see your notifications and widgets.
-        [3] Drag a widget between the desktop and Notification Center while you edit widgets.
-        [4] Hold a Dock icon’s menu open and choose Open at Login to start an app with your session.
+        [3] While you edit widgets, drag them between the desktop and Notification Center.
+        [4] Open its menu in the Dock and choose Open at Login.
         [5] A widget keeps its place on each display and comes back when you plug it in again.
-        [6] Change how widgets look when a window is in front in Settings.
-       *[other] Icon styles also change the widgets: Clear and Tinted show them in one color.
+        [6] Settings chooses how widgets look when a window is in front.
+       *[other] The Clear and Tinted icon styles also show the widgets in one color.
     }
 weather-uv-level = { $level ->
         [0] Low

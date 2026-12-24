@@ -394,7 +394,6 @@ widget-city-hours = { $hours } H
 widget-battery = Baterías
 widget-battery-about = Consulta el estado de tu computadora y de sus accesorios conectados.
 widget-battery-computer = Esta computadora
-widget-battery-charging = Cargando
 widget-month = Mes
 widget-month-about = Consulta la fecha actual.
 widget-date = Fecha
@@ -475,7 +474,16 @@ widget-tv = TV
 widget-notes-empty = Las notas son los archivos de texto de Documentos/Notes. Haz clic para abrir la carpeta.
 widget-note-latest = Última nota
 widget-quick-note-write = Haz clic para escribir una nota.
-widget-journal-write = Haz clic para escribir sobre hoy.
+widget-journal-write = Escribir sobre hoy
+widget-journal-another = Otra pregunta
+widget-journal-prompt = { $prompt ->
+        [0] ¿Qué puedes hacer esta semana que te haga feliz?
+        [1] ¿Qué te hizo sonreír hoy?
+        [2] ¿A quién te gustaría dar las gracias?
+        [3] ¿Qué aprendiste hoy?
+        [4] ¿A qué lugar te gustaría volver?
+       *[other] ¿Qué te hace ilusión?
+    }
 widget-journal-streak = { $days ->
         [0] {""}
         [one] 1 día
@@ -546,15 +554,25 @@ widget-index = { $index ->
        *[DCOILWTICO] Petróleo de Texas
     }
 widget-stocks-close = Cierre diario
+widget-tip-title = { $tip ->
+        [0] Cambia de app con el teclado
+        [1] Elige qué muestra un widget
+        [2] Mira lo que te perdiste
+        [3] Mueve widgets de un sitio a otro
+        [4] Abre una app con tu sesión
+        [5] Pon widgets en cada pantalla
+        [6] Atenúa los widgets tras las ventanas
+       *[other] Combina widgets e iconos
+    }
 widget-tip = { $tip ->
-        [0] Pulsa Super+Tab para cambiar de app, Super+H para ocultar la de delante y Super+Q para cerrarla.
-        [1] Haz clic derecho en un widget para cambiar su tamaño o lo que muestra.
+        [0] Pulsa Super+Tab para cambiar, Super+H para ocultar la de delante y Super+Q para cerrarla.
+        [1] Haz clic derecho en él para cambiar su tamaño o lo que muestra.
         [2] Haz clic en el reloj para ver tus notificaciones y widgets.
-        [3] Mientras editas los widgets, arrástralos entre el escritorio y el Centro de notificaciones.
-        [4] En el menú de un icono del Dock, elige Abrir al iniciar sesión para que la app arranque contigo.
-        [5] Cada widget recuerda su lugar en cada pantalla y vuelve cuando la conectas otra vez.
-        [6] En Ajustes puedes cambiar cómo se ven los widgets cuando hay una ventana delante.
-       *[other] Los estilos de iconos también cambian los widgets: Transparente y Teñido los muestran en un solo color.
+        [3] Mientras los editas, arrástralos entre el escritorio y el Centro de notificaciones.
+        [4] En su menú del Dock, elige Abrir al iniciar sesión.
+        [5] Cada uno recuerda su lugar y vuelve cuando conectas la pantalla otra vez.
+        [6] En Ajustes eliges cómo se ven cuando hay una ventana delante.
+       *[other] Los estilos Transparente y Teñido también muestran los widgets en un solo color.
     }
 weather-uv-level = { $level ->
         [0] Bajo

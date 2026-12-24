@@ -9,7 +9,7 @@ pub(super) fn listing() -> Listing {
     let CivilDate { month, day, .. } = CivilDate::today();
     let tip = (31 * month + day) % TIPS;
     Listing {
-        heading: tr!("widget-tips").to_owned(),
+        heading: tr!("widget-tip-title", tip = tip),
         body: tr!("widget-tip", tip = tip),
         ..Listing::default()
     }

@@ -887,21 +887,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the card's color. In the light appearance the cards stay plain, not seen on a
   Mac, and News, Now Playing, Top Albums and Top Movies take Calendar's
   background, for want of a capture. Of the skies only the cloudy day is
-  macOS's. Tips is written in dark, where macOS writes in white, which reads badly on
-  yellow. Top Albums and Top Movies take the layout of Podcasts, not seen on a
-  Mac. Stocks has a headline under
-  its chart on a Mac, and Malaysia the day's change or a larger chart. Of the
-  small Weather widgets only the top of two was seen. Podcasts has a microphone and Reading List a globe where macOS has its
-  own marks. Calendar's widgets are
-  measured in macOS's own gallery; an event with hours, List and the lower half
-  of Date were not seen there. What the cards hold still differs in most:
-  macOS colors each app's heading and draws tiles in Shortcuts and
-  round pictures in Contacts. City Digital's numerals are Malaysia's drawings;
-  only 0, 1 and 2 were seen on a Mac. How Notification Center's widgets look
-  there in the Clear and Tinted styles was not seen. The extra large size is two
-  large ones side by side and the gap, not measured, and does not go in
-  Notification Center, as people report of macOS 27; macOS also has an upright
-  one, which is missing.
+  macOS's. Top Albums and Top Movies take the layout of Podcasts, not seen on a
+  Mac. Stocks has a headline under its chart on a Mac, and Malaysia the day's
+  change or a larger chart. Of the small Weather widgets only the top of two
+  was seen. Podcasts has a microphone and Reading List a globe where macOS has
+  its own marks. Calendar's widgets are measured in macOS's own gallery; an
+  event with hours, List and the lower half of Date were not seen there. macOS
+  shows a photo in Contacts when there is one and a play button and the album's
+  name in Photos, which are missing. Journal's questions are Malaysia's own.
+  Several marks wait for BarrierKit: Journal has a bookmark, Shortcuts a stack,
+  and the devices are outlines where macOS fills them. City Digital's numerals
+  are Malaysia's drawings; only 0, 1 and 2 were seen on a Mac. How Notification
+  Center's widgets look there in the Clear and Tinted styles was not seen. The
+  extra large size is two large ones side by side and the gap, not measured,
+  and does not go in Notification Center, as people report of macOS 27; macOS
+  also has an upright one, which is missing.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. Its place over the Dock and its

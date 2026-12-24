@@ -6,7 +6,7 @@ use ctdesign::{CAPTION, HEADLINE, TITLE_2};
 use cursetools::bus::{Feed, use_live};
 use freya_core::prelude::*;
 use malaysia_config::WidgetSize;
-use malaysia_design::{WIDGET_AVATAR, WIDGET_GAP, WIDGET_PADDING, WIDGET_SMALL};
+use malaysia_design::{WIDGET_COVER, WIDGET_GAP, WIDGET_PADDING, WIDGET_SMALL};
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::Tones;
@@ -113,7 +113,7 @@ impl Component for NowPlaying {
                         .width(Size::fill())
                         .direction(Direction::Horizontal)
                         .content(Content::flex())
-                        .child(artwork(WIDGET_AVATAR))
+                        .child(artwork(WIDGET_COVER[0]))
                         .child(rect().width(Size::flex(1.0)))
                         .maybe_child(controls),
                 )

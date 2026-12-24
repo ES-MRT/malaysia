@@ -385,11 +385,11 @@ impl WidgetKind {
             | WidgetKind::WorldClock
             | WidgetKind::Symbol
             | WidgetKind::NowPlaying
-            | WidgetKind::Contact
             | WidgetKind::Journal
             | WidgetKind::Tips => &[Small, Medium],
             WidgetKind::Battery
             | WidgetKind::UpNext
+            | WidgetKind::Contact
             | WidgetKind::Note
             | WidgetKind::Shortcuts
             | WidgetKind::ScreenTime => &[Small, Medium, Large],
