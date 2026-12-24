@@ -237,8 +237,8 @@ impl Expanded {
                 )
             });
         let card = (
-            width + 2.0 * CONTROL_CENTER_PADDING,
-            height + CONTROL_CENTER_PADDING + MENU_POPOVER.padding,
+            width + 2.0 * MENU_POPOVER.padding,
+            height + 2.0 * MENU_POPOVER.padding,
         );
         let between = |from: f32, to: f32| from + (to - from) * progress;
         let size = (between(grid_size.0, card.0), between(grid_size.1, card.1));
@@ -250,12 +250,7 @@ impl Expanded {
             )
             .width(Size::px(between(from.2, card.0)))
             .height(Size::px(between(from.3, card.1)))
-            .padding(Gaps::new(
-                CONTROL_CENTER_PADDING,
-                CONTROL_CENTER_PADDING,
-                MENU_POPOVER.padding,
-                CONTROL_CENTER_PADDING,
-            ))
+            .padding(Gaps::new_all(MENU_POPOVER.padding))
             .corner_radius(CONTROL_CENTER_CARD_RADIUS)
             .overflow(Overflow::Clip)
             .on_sized(measure)
@@ -275,7 +270,7 @@ impl Expanded {
         let top_height = top
             .as_ref()
             .map_or(0.0, |(_, height)| height + CONTROL_CENTER_LABEL_GAP);
-        let width = panel_width() - 2.0 * CONTROL_CENTER_PADDING;
+        let width = panel_width() - 2.0 * MENU_POPOVER.padding;
         let height = top_height + rows.iter().map(Row::height).sum::<f32>();
         let first = rect()
             .width(Size::px(width))
@@ -412,15 +407,20 @@ impl Expanded {
                             backlight,
                         })
                 });
+                let inset = CONTROL_CENTER_PADDING - MENU_POPOVER.padding;
                 let height = match slider {
                     Some(_) => CONTROL_CENTER_MODULE + CONTROL_CENTER_DISPLAY_TOGGLES,
                     None => CONTROL_CENTER_DISPLAY_TOGGLES,
                 };
                 let top = rect()
                     .width(Size::fill())
+                    .padding(Gaps::new(inset, 0.0, 0.0, 0.0))
                     .maybe_child(slider)
-                    .child(display_toggles(feeds));
-                (Some((top.into_element(), height)), display_rows().into())
+                    .child(display_toggles(feeds).padding(Gaps::new_symmetric(0.0, inset)));
+                (
+                    Some((top.into_element(), inset + height)),
+                    display_rows().into(),
+                )
             }
             Control::Sound => {
                 let top = match &*feeds.volume.feed.read() {

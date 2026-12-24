@@ -75,7 +75,10 @@ fn name(kind: &str) -> &'static str {
 }
 
 pub(super) fn rows(FocusOn(on): FocusOn) -> Vec<Row> {
-    let mut rows = vec![Row::Header(tr!("focus").to_owned())];
+    let mut rows = vec![
+        Row::Heading(tr!("focus").to_owned(), String::new()),
+        Row::Separator,
+    ];
     for kind in Focuses::load().added() {
         let lit = on == Some(kind);
         rows.push(Row::Item {

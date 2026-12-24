@@ -427,8 +427,10 @@ impl App for ControlCenter {
         });
         let placed = Placed::of(layout.read().page(page));
         let menu = over_glass(resolved().menu);
+        let interaction = use_interaction();
         let edit_controls = (!is_editing).then(|| {
-            rect()
+            let pill = interaction
+                .attach(rect(), true)
                 .height(Size::px(CONTROL_CENTER_PILL_HEIGHT))
                 .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_LABEL_GAP * 2.0))
                 .corner_radius(CONTROL_CENTER_PILL_HEIGHT / 2.0)
@@ -438,7 +440,8 @@ impl App for ControlCenter {
                 .a11y_role(AccessibilityRole::Button)
                 .a11y_alt(tr!("cc-edit-controls"))
                 .on_press(move |_| editing.set(true))
-                .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg))
+                .child(text(tr!("cc-edit-controls"), CAPTION, menu.fg));
+            interaction.focus_ring(pill, CONTROL_CENTER_PILL_HEIGHT / 2.0)
         });
         let column = rect()
             .width(Size::fill())

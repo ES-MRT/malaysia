@@ -281,8 +281,10 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   Treble and Boost, Night Mode, the preamp and the ten bands, and Sound
   Enhancements Settings….
   The chevron at its top left, or Escape, slides back.
-- **Focus:** a moon, or the glyph of the Focus that is on; its menu turns each
-  Focus on, for an hour, until this evening or until turned off.
+- **Focus:** a moon, or the glyph of the Focus that is on; its menu, laid out
+  as macOS 27.3's (a bold title over a rule, then each Focus with its round
+  glyph), turns each Focus on, for an hour, until this evening or until
+  turned off.
 - **Game Mode,** only while it is on.
 - **Timer** (the time left; a click starts or stops it).
 - **Fast User Switching:** the full name, account name or an icon; its menu
@@ -333,10 +335,11 @@ Bluetooth's devices, Focus, Display (brightness and the same Dark Mode and
 Night Shift toggles as the menu bar's Display item), Sound (volume,
 output device, `pactl set-default-sink`, and the same Sound Enhancements row
 and page as the menu bar's Sound item), Now Playing, Battery or Fast
-User Switching. Escape goes back, one page at a time. A card ends as macOS
-27.3's do at 1x: 6 points under its slider or toggles and 5 under its last
-row. Tab reaches each module that a press acts on, with the kit's focus ring
-around it, and Space or Return presses it. Sizes follow macOS
+User Switching. Escape goes back, one page at a time. A card takes the status
+menus' 5-point padding on every side, so it is laid out as the module's menu
+bar panel, as macOS 27.3's are at 1x, with 6 points under its slider or
+toggles. Tab reaches each module that a press acts on and Edit Controls, with
+the kit's focus ring around it, and Space or Return presses it. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
 in a 1×1 module, a title over a subtitle of up to two lines (the network,
 On or Off; Off also when the backend is missing), Display and Sound as
