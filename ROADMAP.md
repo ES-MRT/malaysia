@@ -744,11 +744,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Note, Voice Memo, Music Recognition, Hearing, Voice Control, Alarm (no time picker),
   Text Size, Accessibility Shortcuts, Calculator, Camera and Lock Screen. In
   the bar's Display panel the two toggles were captured off only: lit, they
-  take Control Center's colors, and their hover is not drawn. A status menu
-  is 310 points wide where the Mac's panel measures 308, so its rules are 282
-  points long where the Mac's are 280.
-  In Sound's card the wide rule runs from 6 to 301 where the Mac's runs from
-  5 to 302, and the left speaker sits 2 points further in. The Mac's
+  take Control Center's colors, and their hover is not drawn.
+  In Sound's card and menu bar panel the slider's speakers sit 2 points
+  further in on each side than the Mac's. The Mac's
   capture shows five outputs filling its scroll area of 187 points; that a
   sixth scrolls there, as it does here, was not captured. A card that reaches
   the screen's edge ends there without its bottom corners. In Now Playing's idle card
@@ -815,12 +813,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   take the Mac's 16-point corner through BarrierKit's menu bar extra surface,
   and a real menu keeps its 12.5. In light, on the alpha taken from captures
   over white and over black, the Sound panel fits 16.0 at the top and 15.7 at
-  the bottom where the Mac's fits 16.5 and 16.0, both 310 wide, and a menu
+  the bottom where the Mac's fits 16.5 and 16.0, and a menu
   fits 13.0. In dark the outline lies outside the body, as on every menu, and
   the panel fits 18.0; the Mac's dark panels and its shapes under Reduce
-  Transparency are not captured. Display's and Keyboard Brightness's are 308
-  points wide against the Mac's 310 and keep Control Center's slider, not
-  the Sound panel's. The Sound panel's symbols are BarrierKit's drawings of
+  Transparency are not captured. Display's and Keyboard Brightness's keep
+  Control Center's slider, not the Sound panel's. The Sound panel's symbols are BarrierKit's drawings of
   macOS 27.3's: a filled speaker and one with three waves at the slider's
   ends, and each output's kind. In light, measured on the Mac's screen, the
   circle of an output that is not chosen takes 20 of 255 from the panel, a
@@ -1568,7 +1565,7 @@ scale, on a rotated output, or in the NixOS machine check.
   back to the row. Not checked: over a wallpaper, and on a real display,
   where the panel's glass and its content may be a frame apart while it
   changes size, as seen in the box. The menu bar's Sound panel in its macOS
-  27 layout: seen in the box 310 wide with the measured positions, in light
+  27 layout: seen in the box with the measured positions, in light
   Spanish and dark English; the volume dragged and moved with the arrow keys
   and the left speaker's mute, each read back with `pactl`. Not checked: in
   light next to macOS, which was measured in dark, and the slide caught half

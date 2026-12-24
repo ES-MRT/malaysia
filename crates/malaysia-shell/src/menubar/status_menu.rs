@@ -12,8 +12,7 @@ use freya_core::prelude::*;
 use malaysia_design::{
     MENUBAR_STATUS_MENU_HEADER, MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
     MENUBAR_STATUS_MENU_ICON_INK_LIGHT, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
-    MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_RULE_INSET, MENUBAR_STATUS_MENU_WIDTH,
-    shell_palette,
+    MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_WIDTH, shell_palette,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
@@ -151,7 +150,7 @@ impl Component for MenuRow {
                 .into_element(),
             Row::Separator | Row::Rule => {
                 let (below, inset) = match self.row {
-                    Row::Rule => (MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_RULE_INSET),
+                    Row::Rule => (MENUBAR_STATUS_MENU_RULE_GAP, 0.0),
                     _ => (MENU_POPOVER.separator_margin, MENUBAR_STATUS_MENU_INSET),
                 };
                 rect()

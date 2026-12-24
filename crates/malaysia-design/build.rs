@@ -215,7 +215,6 @@ MENUBAR_STATUS_MENU_SLIDER f32 shell.menubar.status-menu.slider
 MENUBAR_STATUS_MENU_SLIDER_ROW f32 shell.menubar.status-menu.slider-row
 MENUBAR_STATUS_MENU_SLIDER_SYMBOL f32 shell.menubar.status-menu.slider-symbol
 MENUBAR_STATUS_MENU_SLIDER_GAP f32 shell.menubar.status-menu.slider-gap
-MENUBAR_STATUS_MENU_RULE_INSET f32 shell.menubar.status-menu.rule-inset
 MENUBAR_STATUS_MENU_RULE_GAP f32 shell.menubar.status-menu.rule-gap
 MENUBAR_SOUND_ENHANCEMENTS_WIDTH f32 shell.menubar.sound-enhancements.width
 MENUBAR_SOUND_ENHANCEMENTS_FADER f32 shell.menubar.sound-enhancements.fader
