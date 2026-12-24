@@ -40,7 +40,7 @@ pub fn pane(gamepads: Vec<Gamepad>) -> Pane {
     Pane::new(
         "game-controllers",
         tr!("game-controllers"),
-        Symbol::Named("dice"),
+        Symbol::Named("gamecontroller"),
         GRAY,
         pane_form(Controllers { gamepads }),
     )
