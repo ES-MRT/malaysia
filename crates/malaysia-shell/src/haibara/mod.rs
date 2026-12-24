@@ -968,6 +968,7 @@ impl App for Haibara {
             })
             .tokens(session.tokens)
             .on_navigate(on_navigate)
+            .tab_navigates(true)
             .key(*session.opened.read() * 8 + view as u32);
         let completion = top_hit
             .as_ref()
