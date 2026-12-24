@@ -26,8 +26,8 @@ use super::catalog::Control;
 use super::edit::reflow;
 use super::tiles::{WAVEFORM, idle_playing};
 use super::{
-    BarVolume, DisplaySlider, Feeds, Placed, SoundSlider, bar_volume_height, display_rows,
-    display_toggles, panel_width, pitch, span,
+    BarVolume, DisplaySlider, Feeds, Placed, bar_volume_height, display_rows, display_toggles,
+    panel_width, pitch, span,
 };
 use crate::localize::tr;
 
@@ -279,6 +279,9 @@ impl Expanded {
         backlight: &Option<Backlight>,
         page: f32,
     ) -> ((f32, f32), Element) {
+        if control == Control::Sound {
+            return self.bar_sound(true, page);
+        }
         let (top, rows) = self.content(control, backlight);
         let gap = match rows.is_empty() {
             true => 0.0,
@@ -303,19 +306,23 @@ impl Expanded {
                 }
                 .into_element()
             }));
-        if control != Control::Sound {
-            return ((width, height), first.into_element());
-        }
-        self.paged(first, (width, height), page)
+        ((width, height), first.into_element())
     }
 
-    pub(super) fn bar_sound(self, page: f32) -> ((f32, f32), Element) {
+    pub(super) fn bar_sound(self, card: bool, page: f32) -> ((f32, f32), Element) {
         let volume = match &*self.feeds.volume.feed.read() {
-            Feed::Ready(volume) => Some(BarVolume(*volume)),
+            Feed::Ready(volume) => Some(BarVolume {
+                volume: *volume,
+                card,
+            }),
             _ => None,
         };
         let rows = bar_rows(volume.is_some(), self.content(Control::Sound, &None).1);
-        let size = bar_size(volume.is_some(), &rows);
+        let (width, height) = bar_size(volume.is_some(), &rows);
+        let size = match card {
+            true => (panel_width() - 2.0 * MENU_POPOVER.padding, height),
+            false => (width, height),
+        };
         let first =
             rect()
                 .width(Size::px(size.0))
@@ -444,17 +451,6 @@ impl Expanded {
                 )
             }
             Control::Sound => {
-                let top = match &*feeds.volume.feed.read() {
-                    Feed::Ready(volume) => Some((
-                        SoundSlider {
-                            volume: *volume,
-                            output: None,
-                        }
-                        .into_element(),
-                        CONTROL_CENTER_MODULE,
-                    )),
-                    _ => None,
-                };
                 let (mut outputs, mut sound_page) = (self.outputs, self.sound_page);
                 let rows = sound_rows(
                     feeds,
@@ -468,7 +464,7 @@ impl Expanded {
                     }),
                     Callback::new(move |_| sound_page.set(SoundPage::Enhancements)),
                 );
-                (top, rows)
+                (None, rows)
             }
             _ => (None, Vec::new()),
         }

@@ -778,7 +778,7 @@ impl App for SoundPanel {
     fn render(&self) -> impl IntoElement {
         let expanded = expanded::use_expanded(self.feeds, &self.outputs);
         let page = expanded.use_sound_page();
-        let (size, pages) = expanded.bar_sound(page);
+        let (size, pages) = expanded.bar_sound(false, page);
         use_fitted(self.area, padded(size));
         rect()
             .expanded()
@@ -884,13 +884,17 @@ fn bar_volume_height() -> f32 {
 }
 
 #[derive(PartialEq)]
-struct BarVolume(Volume);
+struct BarVolume {
+    volume: Volume,
+    card: bool,
+}
 
 impl Component for BarVolume {
     fn render(&self) -> impl IntoElement {
-        let value = use_mirror(self.0.level, Callback::new(sound::set_level));
+        let value = use_mirror(self.volume.level, Callback::new(sound::set_level));
         let menu = over_glass(resolved().menu);
-        let quiet = match self.0.muted {
+        let ink = self.card.then_some(menu.fg);
+        let quiet = match self.volume.muted {
             true => Symbol::SpeakerSlashFill,
             false => Symbol::SpeakerFill,
         };
@@ -927,10 +931,16 @@ impl Component for BarVolume {
                             .on_press(|_| sound::toggle_mute())
                             .child(Glyph::Symbol(quiet).image(menu.fg, CAPTION)),
                     )
-                    .child(Slider::new(tr!("sound"), value).style(|style| SliderStyle {
-                        width: MENUBAR_STATUS_MENU_SLIDER,
-                        ..style
-                    }))
+                    .child(
+                        Slider::new(tr!("sound"), value).style(move |style| SliderStyle {
+                            width: MENUBAR_STATUS_MENU_SLIDER,
+                            fill: match ink {
+                                Some(ink) => StateValue::new(ShapeStyle::Color(ink)),
+                                None => style.fill,
+                            },
+                            ..style
+                        }),
+                    )
                     .child(Glyph::Symbol(Symbol::SpeakerWave3Fill).image(menu.fg, TITLE_3)),
             )
     }
@@ -945,6 +955,7 @@ struct SoundSlider {
 impl Component for SoundSlider {
     fn render(&self) -> impl IntoElement {
         let value = use_mirror(self.volume.level, Callback::new(sound::set_level));
+        let interaction = use_interaction();
         let ink = over_glass(resolved().menu).fg;
         let speaker = match self.volume.muted {
             true => Symbol::SpeakerSlashFill,
@@ -964,11 +975,12 @@ impl Component for SoundSlider {
                 .cross_align(Alignment::Center)
                 .spacing(CONTROL_CENTER_GAP)
                 .child(Glyph::Symbol(Symbol::SpeakerWave3Fill).image(ink, TITLE_3))
-                .maybe_child(
-                    self.output
-                        .clone()
-                        .map(|output| output_button(ink, Some(output))),
-                )
+                .maybe_child(self.output.clone().map(|output| {
+                    interaction.focus_ring(
+                        interaction.attach(output_button(ink, Some(output)), true),
+                        CONTROL_CENTER_OUTPUT_BUTTON / 2.0,
+                    )
+                }))
                 .into_element(),
         )
     }

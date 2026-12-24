@@ -747,12 +747,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   take Control Center's colors, and their hover is not drawn. A status menu
   is 310 points wide where the Mac's panel measures 308, so its rules are 282
   points long where the Mac's are 280.
-  Sound's card keeps the grid's slider over its rows, so its Output heading
-  sits 5 points lower than the Mac's, which draws the menu bar panel's slider
-  and a rule there, and it ends 2 points taller. In Now Playing's idle card
+  In Sound's card the wide rule runs from 6 to 301 where the Mac's runs from
+  5 to 302, and the left speaker sits 2 points further in. In Now Playing's idle card
   play sits 2 points left of the Mac's and next 1 point left, and both take
   one dimmed ink where the Mac draws play brighter than next; its card of a
-  playing player was not captured. Tab does not reach Sound's output button.
+  playing player was not captured.
   Focus has no Reduce Interruptions, which the Mac's card lists, and in
   Spanish Sleep reads Descanso where the Mac writes Sueño. Keyboard Brightness's panel
   was not captured (the Mac at hand has no keyboard backlight). In Spanish the

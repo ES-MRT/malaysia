@@ -339,16 +339,18 @@ in-shell Timer and Stopwatch, Haibara's Apps view, the Screenshot toolbar) and t
 A click on a module's label expands it in place into a card as wide as the
 panel, where a slider is drawn flat over its rows: Wi‑Fi's networks,
 Bluetooth's devices, Focus, Display (brightness and the same Dark Mode and
-Night Shift toggles as the menu bar's Display item), Sound (volume,
-output device, `pactl set-default-sink`, and the same Sound Enhancements row
-and page as the menu bar's Sound item), Now Playing, Battery or Fast
+Night Shift toggles as the menu bar's Display item), Sound (the menu bar
+Sound item's panel, row for row, as macOS 27.3's card is: the title, the
+volume slider (filled with the ink here, with the accent in the menu bar),
+Output with the devices, `pactl set-default-sink`, and the same
+Sound Enhancements row and page), Now Playing, Battery or Fast
 User Switching. Escape goes back, one page at a time. A card takes the status
 menus' 5-point padding on every side, so it is laid out as the module's menu
 bar panel, as macOS 27.3's are at 1x, with 6 points under its slider or
 toggles. In a card and in a status menu, a row, its rule and a title start 9
 points inside that padding, so a card's rule runs from 14 to 293 as the Mac's
 does, and a slider's row keeps the kit's 11. While nothing plays, Now Playing's card is macOS 27.3's: 76 points
-tall, with an empty artwork, Not Playing and dimmed play and next buttons. Tab reaches each module that a press acts on and Edit Controls, with
+tall, with an empty artwork, Not Playing and dimmed play and next buttons. Tab reaches each module that a press acts on, Sound's output button and Edit Controls, with
 the kit's focus ring around it, and Space or Return presses it. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
 in a 1×1 module, a title over a subtitle of up to two lines (the network,
