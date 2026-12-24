@@ -101,6 +101,10 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   checked, the sidebar material takes that color at the chosen strength, by
   the rule the kit's own sidebar and GTK's follow, and the app shifts its window, toolbar,
   content and form cards one step towards it, as macOS's desktop tinting does.
+  Under a wallpaper that keeps moving, Fluid Ink or a shader, the color is the
+  wallpaper's stored dominant one for every window, so the windows are not
+  redrawn several times a second; three seconds of change in a row count as
+  moving, and a second of rest brings the color under each window back.
   The compositor's own title bar on other apps (Qt, foot) takes the same
   toolbar color from the wallpaper behind its window.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is

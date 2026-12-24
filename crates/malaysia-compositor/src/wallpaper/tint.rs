@@ -24,6 +24,7 @@ use crate::workspaces::full_screen::desktop_of;
 
 const POINTS_PER_TEXEL: i32 = 32;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+const RESTLESS_SAMPLES: u8 = 3;
 const BEHIND_PATH: &str = "/org/malaysia/WindowTint";
 const BEHIND_INTERFACE: &str = "org.malaysia.WindowTint1";
 
@@ -36,6 +37,7 @@ pub struct Sample {
     tinted: Vec<Tinted>,
     stepped: Duration,
     following: bool,
+    restless: u8,
 }
 
 #[derive(Default)]
@@ -181,6 +183,7 @@ fn sample(renderer: &mut GlesRenderer, mapping: &GlesMapping) -> Result<Sample, 
         tinted: Vec::new(),
         stepped: Duration::ZERO,
         following: false,
+        restless: 0,
     })
 }
 
@@ -195,12 +198,18 @@ impl State {
         if let Some(mapping) = self.wallpaper_reading.mapping.take() {
             match sample(self.backend.renderer(), &mapping) {
                 Ok(sample) => {
-                    let mut tinted = self
-                        .wallpaper_sample
-                        .take()
-                        .map_or_else(Vec::new, |stale| stale.tinted);
+                    let stale = self.wallpaper_sample.take();
+                    let restless = stale
+                        .as_ref()
+                        .filter(|stale| stale.resample_timed)
+                        .map_or(0, |stale| stale.restless.saturating_add(1));
+                    let mut tinted = stale.map_or_else(Vec::new, |stale| stale.tinted);
                     tinted.iter_mut().for_each(|tinted| tinted.frame = None);
-                    self.wallpaper_sample = Some(Sample { tinted, ..sample });
+                    self.wallpaper_sample = Some(Sample {
+                        tinted,
+                        restless,
+                        ..sample
+                    });
                 }
                 Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
             }
@@ -241,6 +250,19 @@ impl State {
                 tracing::warn!(%error, "wallpaper resample timer failed");
             }
         }
+        if sample.restless >= RESTLESS_SAMPLES && !sample.resample_timed && !fresh(sample) {
+            sample.restless = 0;
+            sample
+                .tinted
+                .iter_mut()
+                .for_each(|tinted| tinted.frame = None);
+        }
+        let steady = (sample.restless >= RESTLESS_SAMPLES)
+            .then(ctappearance::load_dominant)
+            .flatten()
+            .map(|dominant| {
+                packed([dominant.r, dominant.g, dominant.b].map(|part| part * f32::from(u8::MAX)))
+            });
         let frames = || {
             self.desktops.iter().flat_map(|desktop| {
                 desktop
@@ -271,7 +293,8 @@ impl State {
             let moved = tinted.frame != Some(frame);
             if moved {
                 tinted.frame = Some(frame);
-                let target = average(&sample.rgba, sample.width, sample.height, frame);
+                let target =
+                    steady.or_else(|| average(&sample.rgba, sample.width, sample.height, frame));
                 if target != tinted.target
                     && let (Some(rgb), Some(toplevel)) = (target, window.toplevel())
                 {
