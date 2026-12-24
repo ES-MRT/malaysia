@@ -799,8 +799,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
   Playing takes the menu's material and the menu bar panels' corner. Against macOS 27.2.1 at 1x in
-  dark, Malaysia's own symbols differ in shape: Sound's ends are outlined, not
-  filled, the play symbol is 12×13 against 17×18, and AirDrop has no slash
+  dark, Malaysia's own symbols differ in shape: the play symbol is 12×13
+  against 17×18, and AirDrop has no slash
   when off; the artwork's own corner is not measured. The corners are macOS
   27.3's at 1x, fitted on window captures that read a known capsule 0.6
   points low. Not measured: a 2×1 slider and a 2×1 Now Playing, which stay
@@ -817,7 +817,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the panel fits 18.0; the Mac's dark panels and its shapes under Reduce
   Transparency are not captured. Display's and Keyboard Brightness's are 308
   points wide against the Mac's 310 and keep Control Center's slider, not
-  the Sound panel's.
+  the Sound panel's. The Sound panel's symbols are BarrierKit's drawings of
+  macOS 27.3's: a filled speaker and one with three waves at the slider's
+  ends, and each output's kind. In light, measured on the Mac's screen, the
+  circle of an output that is not chosen takes 20 of 255 from the panel, a
+  darkening blend that Malaysia draws as black at 9.4 % (the same on a panel
+  near 213, up to 6 off on a much darker or lighter one), and its symbol is
+  black at 53 %. Not captured on the Mac, so not matched: the low end while
+  muted (Malaysia draws the filled slashed speaker), the menu bar's speaker
+  at each level (it keeps Malaysia's own drawing), the symbol of headphones,
+  a Bluetooth speaker or a television (Malaysia draws a speaker), the circles
+  in dark, and Control Center's Sound card on screen. The symbols keep their
+  sizes, 12 points on a row and 10 and 15 at the slider's ends, where the
+  Mac's are about 13.5 and 16.
 - GTK reads `gtk_shell1`'s capabilities once, so a GTK app started before the
   menu bar keeps its menus in its window until it restarts.
 - The libadwaita fork mirrors the enabled state of the actions a window

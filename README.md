@@ -272,9 +272,11 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   Settings), each with its name and its state below it, then Displays
   Settings….
 - **Sound:** a sheet like the other status menus, laid out as macOS 27.3
-  draws it, measured at 1x: the title, the volume slider with a speaker at
-  each end and no card around it (the left one mutes), a hairline, Output
-  with the output devices (a click selects one), Sound Enhancements and,
+  draws it, measured at 1x: the title, the volume slider with a filled
+  speaker at each end and no card around it (the left one mutes), a hairline,
+  Output with the output devices (a click selects one), each with the symbol
+  of its kind (a laptop or a desktop computer for the built-in speakers, a
+  display over HDMI, a speaker for the rest), Sound Enhancements and,
   under a wider hairline, Sound Settings… (`pactl`). On PipeWire the Sound
   Enhancements row shows the preset in use, or Off, and slides the panel to a
   second, larger page: the switch with the output's name, the presets, Bass,

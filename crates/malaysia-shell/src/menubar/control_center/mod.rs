@@ -884,8 +884,8 @@ impl Component for BarVolume {
         let value = use_mirror(self.0.level, Callback::new(sound::set_level));
         let menu = over_glass(resolved().menu);
         let quiet = match self.0.muted {
-            true => Symbol::SpeakerSlash,
-            false => Symbol::SpeakerWave1,
+            true => Symbol::SpeakerSlashFill,
+            false => Symbol::SpeakerFill,
         };
         rect()
             .width(Size::fill())
@@ -920,7 +920,7 @@ impl Component for BarVolume {
                         width: MENUBAR_STATUS_MENU_SLIDER,
                         ..style
                     }))
-                    .child(Glyph::Symbol(Symbol::SpeakerWave).image(menu.fg, TITLE_3)),
+                    .child(Glyph::Symbol(Symbol::SpeakerWave3Fill).image(menu.fg, TITLE_3)),
             )
     }
 }
@@ -936,8 +936,8 @@ impl Component for SoundSlider {
         let value = use_mirror(self.volume.level, Callback::new(sound::set_level));
         let ink = over_glass(resolved().menu).fg;
         let speaker = match self.volume.muted {
-            true => Symbol::SpeakerSlash,
-            false => Symbol::SpeakerWave,
+            true => Symbol::SpeakerSlashFill,
+            false => Symbol::SpeakerFill,
         };
         slider_module(
             tr!("sound"),
@@ -952,7 +952,7 @@ impl Component for SoundSlider {
                 .direction(Direction::Horizontal)
                 .cross_align(Alignment::Center)
                 .spacing(CONTROL_CENTER_GAP)
-                .child(Glyph::Symbol(Symbol::SpeakerWave).image(ink, TITLE_3))
+                .child(Glyph::Symbol(Symbol::SpeakerWave3Fill).image(ink, TITLE_3))
                 .maybe_child(
                     self.output
                         .clone()
@@ -992,7 +992,7 @@ impl Component for UnavailableSlider {
         let ink = over_glass(resolved().menu).shortcut_color;
         let (leading, trailing): (Element, Element) = match self.control {
             Control::Sound => (
-                Glyph::Symbol(Symbol::SpeakerWave)
+                Glyph::Symbol(Symbol::SpeakerFill)
                     .image(ink, CAPTION)
                     .into(),
                 output_button(ink, None).into(),

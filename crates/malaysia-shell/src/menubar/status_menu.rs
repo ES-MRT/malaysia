@@ -10,9 +10,9 @@ use bk::theme::{color, over_glass, resolved};
 use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use freya_core::prelude::*;
 use malaysia_design::{
-    MENUBAR_STATUS_MENU_HEADER, MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ROW,
-    MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_RULE_INSET, MENUBAR_STATUS_MENU_WIDTH,
-    shell_palette,
+    MENUBAR_STATUS_MENU_HEADER, MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
+    MENUBAR_STATUS_MENU_ICON_INK_LIGHT, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_RULE_GAP,
+    MENUBAR_STATUS_MENU_RULE_INSET, MENUBAR_STATUS_MENU_WIDTH, shell_palette,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
@@ -216,9 +216,16 @@ impl Component for MenuRow {
 
 fn circle(glyph: &Glyph, lit: bool, ink: ctdesign::Rgba) -> Element {
     let shell = shell_palette(&resolved());
-    let (fill, glyph_ink) = match lit {
-        true => (shell.tile_active, shell.tile_text_active),
-        false => (shell.tile, ink),
+    let (fill, glyph_ink) = match (lit, ink.luma() < 0.5) {
+        (true, _) => (shell.tile_active, shell.tile_text_active),
+        (false, true) => (
+            MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
+            ctdesign::Rgba {
+                a: ink.a.min(MENUBAR_STATUS_MENU_ICON_INK_LIGHT),
+                ..ink
+            },
+        ),
+        (false, false) => (shell.tile, ink),
     };
     rect()
         .width(Size::px(MENUBAR_STATUS_MENU_ICON))

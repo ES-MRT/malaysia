@@ -5,7 +5,8 @@ use ctdesign::MENU_POPOVER;
 use cursetools::backlight::Backlight;
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm;
-use cursetools::sound::{self, Output};
+use cursetools::power;
+use cursetools::sound::{self, DeviceType, Output};
 use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
@@ -90,6 +91,15 @@ fn bar_size(under_volume: bool, rows: &[Row]) -> (f32, f32) {
     )
 }
 
+fn output_symbol(device: DeviceType) -> Symbol {
+    match device {
+        DeviceType::BuiltIn if power::has_battery() => Symbol::LaptopComputer,
+        DeviceType::BuiltIn => Symbol::DesktopComputer,
+        DeviceType::Hdmi => Symbol::Display,
+        DeviceType::Usb | DeviceType::Bluetooth | DeviceType::Virtual => Symbol::SpeakerWave2Fill,
+    }
+}
+
 fn sound_rows(
     feeds: Feeds,
     outputs: &[Output],
@@ -101,7 +111,10 @@ fn sound_rows(
     rows.extend(outputs.iter().map(|output| {
         let (name, chosen) = (output.name.clone(), chosen.clone());
         Row::Item {
-            leading: Some((Glyph::Symbol(Symbol::SpeakerWave), output.current)),
+            leading: Some((
+                Glyph::Symbol(output_symbol(output.device_type)),
+                output.current,
+            )),
             label: output.label.clone(),
             trailing: Trailing::None,
             enabled: true,
