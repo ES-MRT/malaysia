@@ -12,8 +12,8 @@ use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
     CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISPLAY_TOGGLES, CONTROL_CENTER_IDLE_PLAYING_CARD,
-    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING,
-    CONTROL_CENTER_REFLOW_MS, MENUBAR_STATUS_MENU_WIDTH,
+    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_OUTPUTS_AREA,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS, MENUBAR_STATUS_MENU_WIDTH,
 };
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
@@ -68,7 +68,7 @@ pub(super) fn sound_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
         Callback::new(|_| {}),
         Callback::new(|_| {}),
     );
-    bar_size(under_volume, &bar_rows(under_volume, rows))
+    bar_size(under_volume, &bar_rows(under_volume, rows)).0
 }
 
 fn bar_rows(under_volume: bool, mut rows: Vec<Row>) -> Vec<Row> {
@@ -81,14 +81,23 @@ fn bar_rows(under_volume: bool, mut rows: Vec<Row>) -> Vec<Row> {
     rows
 }
 
-fn bar_size(under_volume: bool, rows: &[Row]) -> (f32, f32) {
+fn bar_size(under_volume: bool, rows: &[Row]) -> ((f32, f32), f32) {
     let volume = match under_volume {
         true => bar_volume_height(),
         false => 0.0,
     };
+    let all = rows[usize::from(under_volume)..]
+        .iter()
+        .take_while(|row| !matches!(row, Row::Separator | Row::Rule))
+        .map(Row::height)
+        .sum::<f32>();
+    let shown = all.min(CONTROL_CENTER_OUTPUTS_AREA - MENU_POPOVER.separator_margin);
     (
-        MENUBAR_STATUS_MENU_WIDTH - 2.0 * MENU_POPOVER.padding,
-        volume + rows.iter().map(Row::height).sum::<f32>(),
+        (
+            MENUBAR_STATUS_MENU_WIDTH - 2.0 * MENU_POPOVER.padding,
+            volume + rows.iter().map(Row::height).sum::<f32>() - all + shown,
+        ),
+        shown,
     )
 }
 
@@ -319,7 +328,7 @@ impl Expanded {
             _ => None,
         };
         let mut rows = bar_rows(volume.is_some(), self.content(Control::Sound, &None).1);
-        let (width, height) = bar_size(volume.is_some(), &rows);
+        let ((width, height), shown) = bar_size(volume.is_some(), &rows);
         let size = match card {
             true => (panel_width() - 2.0 * MENU_POPOVER.padding, height),
             false => (width, height),
@@ -328,7 +337,7 @@ impl Expanded {
         let below = listed.split_off(1 + self.outputs.read().len());
         let room =
             Platform::get().current_window().root_size.read().height - 2.0 * MENU_POPOVER.padding;
-        let list = listed.iter().map(Row::height).sum::<f32>() - (height - room).floor().max(0.0);
+        let list = shown - (height - room).floor().max(0.0);
         let row = |row| {
             MenuRow {
                 row,

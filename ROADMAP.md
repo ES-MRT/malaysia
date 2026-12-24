@@ -748,10 +748,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is 310 points wide where the Mac's panel measures 308, so its rules are 282
   points long where the Mac's are 280.
   In Sound's card the wide rule runs from 6 to 301 where the Mac's runs from
-  5 to 302, and the left speaker sits 2 points further in. Its outputs scroll
-  only when the screen runs out: the Mac's own limit for that scroll area was
-  not captured, and a card that reaches the screen's edge ends there without
-  its bottom corners. In Now Playing's idle card
+  5 to 302, and the left speaker sits 2 points further in. The Mac's
+  capture shows five outputs filling its scroll area of 187 points; that a
+  sixth scrolls there, as it does here, was not captured. A card that reaches
+  the screen's edge ends there without its bottom corners. In Now Playing's idle card
   play sits 2 points left of the Mac's and next 1 point left, and both take
   one dimmed ink where the Mac draws play brighter than next; its card of a
   playing player was not captured.
