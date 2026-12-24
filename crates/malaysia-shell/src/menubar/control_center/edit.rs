@@ -8,6 +8,7 @@ use bk::styles::{Animation, ShadowStyle};
 use bk::symbol::Symbol;
 use bk::theme::{color, resolved};
 use ctdesign::{CAPTION, Rgba, SHADOW, SHADOW_DARK};
+use cursetools::backlight::Backlight;
 use freya_core::prelude::*;
 use malaysia_config::{ControlCenter as ControlCenterLayout, MenuBar, Module, ModuleSize, Shown};
 use malaysia_design::{
@@ -23,7 +24,7 @@ use super::catalog::Control;
 use super::expanded::Expanded;
 use super::grid::{self, COLUMNS, Cell, SPARE_ROWS};
 use super::tiles::Tile;
-use super::{Backlight, Feeds, Glasses, OnGlass, Placed, grid_height, pitch, scheme, span, well};
+use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, scheme, span, well};
 use crate::localize::tr;
 
 type Item = (Control, ModuleSize, Option<Cell>);

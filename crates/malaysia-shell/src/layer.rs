@@ -35,6 +35,12 @@ use wayland_client::protocol::wl_subcompositor::{self, WlSubcompositor};
 use wayland_client::protocol::wl_subsurface::{self, WlSubsurface};
 use wayland_client::protocol::wl_surface::{self, WlSurface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{
+    self, ExtIdleNotificationV1,
+};
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::{
+    self, ExtIdleNotifierV1,
+};
 use wayland_protocols::wp::viewporter::client::wp_viewport::{self, WpViewport};
 use wayland_protocols::wp::viewporter::client::wp_viewporter::{self, WpViewporter};
 use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
@@ -48,6 +54,8 @@ use crate::haibara::place::dock_edges;
 use crate::menubar::{GtkAddress, MenuAddress};
 use crate::toplevels::Toplevel;
 
+const IDLE_MS: u32 = 120_000;
+
 pub struct Shell;
 
 #[derive(Clone, Copy)]
@@ -57,6 +65,7 @@ pub struct Followed {
     pub pid: State<u32>,
     pub toplevels: State<Vec<Toplevel>>,
     pub over_full_screen: State<bool>,
+    pub idle: State<bool>,
 }
 
 pub struct Strip {
@@ -463,14 +472,18 @@ fn connect(
         .clone()
         .ok_or(RunError::MissingGlobal("wl_seat"))?;
     let _toplevels: ZwlrForeignToplevelManagerV1 = globals
-        .bind(&qh, 1..=1, Shell)
+        .bind(&qh, 1..=2, Shell)
         .map_err(|_| RunError::MissingGlobal("zwlr_foreign_toplevel_manager_v1"))?;
+    if let Ok(notifier) = globals.bind::<ExtIdleNotifierV1, _, _>(&qh, 1..=1, Shell) {
+        notifier.get_idle_notification(IDLE_MS, &seat, &qh, Shell);
+    }
     let followed = Followed {
         menu: State::create_global(MenuAddress::default()),
         gtk: State::create_global(GtkAddress::default()),
         pid: State::create_global(0),
         toplevels: State::create_global(Vec::new()),
         over_full_screen: State::create_global(false),
+        idle: State::create_global(false),
     };
     rt.extension = Some(Extension {
         state: Box::new(followed),
@@ -754,6 +767,35 @@ impl Dispatch<WlRegion, Shell> for Runtime {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+    }
+}
+
+impl Dispatch<ExtIdleNotifierV1, Shell> for Runtime {
+    fn event(
+        _: &mut Self,
+        _: &ExtIdleNotifierV1,
+        _: ext_idle_notifier_v1::Event,
+        _: &Shell,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<ExtIdleNotificationV1, Shell> for Runtime {
+    fn event(
+        rt: &mut Self,
+        _: &ExtIdleNotificationV1,
+        event: ext_idle_notification_v1::Event,
+        _: &Shell,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let Some(followed) = rt.extension_mut::<Followed>() {
+            let mut idle = followed.idle;
+            *idle.write() = matches!(event, ext_idle_notification_v1::Event::Idled);
+            rt.ping.ping();
+        }
     }
 }
 

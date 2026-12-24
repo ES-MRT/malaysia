@@ -10,6 +10,7 @@ use ctdesign::{
     BODY, CAPTION, HAIRLINE, HEADLINE, MenuPalette, Rgba, SETTINGS, SYSTEM_COLORS,
     SYSTEM_COLORS_DARK,
 };
+use cursetools::backlight::Backlight;
 use freya_core::prelude::*;
 use malaysia_design::{
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_TINT_DARK,
@@ -24,9 +25,7 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held, badge};
 use super::tiles::Tile;
-use super::{
-    Backlight, Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, glass_shown, scheme, span,
-};
+use super::{Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, glass_shown, scheme, span};
 use crate::localize::tr;
 
 const RED: usize = 0;

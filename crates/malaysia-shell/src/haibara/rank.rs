@@ -1,7 +1,7 @@
-use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bk::views::search::{fold, word_start};
+use malaysia_config::Haibara;
 
 const KEPT_USES: usize = 64;
 const KEPT_QUERIES: usize = 16;
@@ -47,13 +47,9 @@ pub fn now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn file() -> Option<PathBuf> {
-    Some(ctappearance::xdg::data_home()?.join("malaysia/haibara-history"))
-}
-
 impl History {
     pub fn load() -> Self {
-        let text = file()
+        let text = Haibara::history_path()
             .and_then(|file| std::fs::read_to_string(file).ok())
             .unwrap_or_default();
         let mut history = Self::default();
@@ -79,7 +75,9 @@ impl History {
     }
 
     pub fn save(&self) {
-        let Some(file) = file() else { return };
+        let Some(file) = Haibara::history_path() else {
+            return;
+        };
         let uses = self
             .uses
             .iter()

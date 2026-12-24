@@ -1,6 +1,7 @@
 use bk::symbol::Symbol;
 use ctappearance::desktop_entry::DesktopAction;
 use cursetools::bus::detach;
+use cursetools::pointers::pointers;
 use cursetools::{bluez, nm};
 
 use super::hits::{Hit, Target};
@@ -12,7 +13,7 @@ use crate::power::{self, Power};
 
 type Label = fn() -> &'static str;
 
-const PANES: [(&str, Label); 12] = [
+const PANES: [(&str, Label); 27] = [
     ("wifi", || tr!("pane-wifi")),
     ("bluetooth", || tr!("pane-bluetooth")),
     ("network", || tr!("pane-network")),
@@ -25,6 +26,21 @@ const PANES: [(&str, Label); 12] = [
     ("displays", || tr!("pane-displays")),
     ("menubar", || tr!("pane-menubar")),
     ("notifications", || tr!("pane-notifications")),
+    ("sound", || tr!("pane-sound")),
+    ("spotlight", || tr!("pane-spotlight")),
+    ("keyboard", || tr!("pane-keyboard")),
+    ("mouse", || tr!("pane-mouse")),
+    ("trackpad", || tr!("pane-trackpad")),
+    ("printers", || tr!("pane-printers")),
+    ("general", || tr!("pane-general")),
+    ("screen-time", || tr!("screen-time")),
+    ("privacy", || tr!("pane-privacy")),
+    ("focus", || tr!("focus")),
+    ("lock-screen", || tr!("pane-lock-screen")),
+    ("password", || tr!("pane-password")),
+    ("users", || tr!("pane-users")),
+    ("internet-accounts", || tr!("pane-internet-accounts")),
+    ("game-mode", || tr!("game-mode")),
 ];
 
 const POWER: [(Power, Label, Symbol); 5] = [
@@ -78,9 +94,15 @@ pub fn all(apps: &[DesktopApp]) -> Vec<Hit> {
         .map(|(action, title)| hit(action, title.trim_end_matches('…'), shortcuts))
         .collect();
     if let Some(settings) = DesktopApp::find(SETTINGS) {
+        let pointers = pointers();
         found.extend(
             PANES
                 .iter()
+                .filter(|(pane, _)| match *pane {
+                    "mouse" => pointers.mouse,
+                    "trackpad" => pointers.trackpad,
+                    _ => true,
+                })
                 .map(|(pane, label)| hit(Action::Pane(pane), label(), &settings.name)),
         );
     }

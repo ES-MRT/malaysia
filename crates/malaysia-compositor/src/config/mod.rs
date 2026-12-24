@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use malaysia_config::{Accessibility, Change, Displays, Keyboard};
+use malaysia_config::{Accessibility, Change, Displays, Mouse, Trackpad};
 use smithay::desktop::{Space, layer_map_for_output};
 use smithay::output::{Output, Scale};
 use smithay::reexports::calloop::LoopHandle;
@@ -28,7 +28,9 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 state.restyle(wallpaper_replaced);
             }
             Change::Keys { .. } => {
-                state.set_key_repeat();
+                state.reload_keyboard();
+                state.mouse = Mouse::load();
+                state.trackpad = Trackpad::load();
                 state.dock = malaysia_config::Dock::load();
                 state.forbid_agents();
                 state.idle.settings = malaysia_config::LockScreen::load();
@@ -38,7 +40,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 state.apply_scale();
                 state.arrange_outputs();
                 if let Backend::Drm(drm) = &mut state.backend {
-                    drm.apply_trackpad();
+                    drm.configure_pointers(&state.mouse, &state.trackpad);
                 }
             }
         }
@@ -54,14 +56,6 @@ impl State {
         self.shake.size = f64::from(accessibility.pointer_size);
         self.choose_display_filter(&accessibility);
         self.needs_redraw = true;
-    }
-
-    fn set_key_repeat(&self) {
-        let keyboard = Keyboard::load();
-        self.seat
-            .get_keyboard()
-            .unwrap()
-            .change_repeat_info(keyboard.repeat_rate.into(), keyboard.repeat_delay.into());
     }
 
     fn apply_refresh(&mut self) {

@@ -18,6 +18,7 @@ pub struct Idle {
     inhibitors: Vec<WlSurface>,
     last_activity: Instant,
     locked_by_idle: bool,
+    lock_once_asleep: Option<Duration>,
     pub settings: LockScreen,
     timer: Option<RegistrationToken>,
 }
@@ -30,6 +31,7 @@ impl Idle {
             inhibitors: Vec::new(),
             last_activity: Instant::now(),
             locked_by_idle: false,
+            lock_once_asleep: None,
             settings: LockScreen::load(),
             timer: None,
         }
@@ -85,29 +87,34 @@ impl State {
     }
 
     fn pending_timeouts(&self) -> impl Iterator<Item = Duration> {
-        let settings = &self.idle.settings;
-        let lock = (!self.idle.locked_by_idle).then_some(settings.idle_timeout_seconds);
-        let sleep = matches!(&self.backend, Backend::Drm(drm) if !drm.asleep())
-            .then_some(settings.display_sleep_seconds);
-        [lock, sleep]
-            .into_iter()
-            .flatten()
-            .filter(|&seconds| seconds > 0)
-            .map(Duration::from_secs)
+        let (settings, on_battery) = (&self.idle.settings, !self.lid.on_power);
+        let lock = self.lock_timeout().filter(|_| !self.idle.locked_by_idle);
+        let sleep = settings
+            .display_sleep(on_battery)
+            .filter(|_| matches!(&self.backend, Backend::Drm(drm) if !drm.asleep()));
+        lock.into_iter().chain(sleep)
+    }
+
+    fn lock_timeout(&self) -> Option<Duration> {
+        match self.display_asleep() {
+            true => self.idle.lock_once_asleep,
+            false => self.idle.settings.lock_after(!self.lid.on_power),
+        }
     }
 
     fn idle_elapsed(&mut self) {
-        if !self.idle.inhibitors.is_empty() {
+        if !self.idle.inhibitors.is_empty() && !self.display_asleep() {
             self.idle.last_activity = Instant::now();
             return;
         }
         let idle = self.idle.last_activity.elapsed();
-        let reached = |seconds: u64| seconds > 0 && idle >= Duration::from_secs(seconds);
-        if !self.idle.locked_by_idle && reached(self.idle.settings.idle_timeout_seconds) {
+        let on_battery = !self.lid.on_power;
+        let reached = |timeout: Option<Duration>| timeout.is_some_and(|timeout| idle >= timeout);
+        if !self.idle.locked_by_idle && reached(self.lock_timeout()) {
             self.idle.locked_by_idle = true;
             self.lock_session();
         }
-        if reached(self.idle.settings.display_sleep_seconds) {
+        if reached(self.idle.settings.display_sleep(on_battery)) {
             self.sleep_display();
         }
     }
@@ -116,9 +123,11 @@ impl State {
         if self.frames.iter().any(|frames| frames.in_flight > 0) {
             return;
         }
+        let lock_timeout = self.lock_timeout();
         if let Backend::Drm(drm) = &mut self.backend
             && !drm.asleep()
         {
+            self.idle.lock_once_asleep = lock_timeout;
             drm.sleep();
             tracing::info!("display asleep");
             self.confirm_lock();

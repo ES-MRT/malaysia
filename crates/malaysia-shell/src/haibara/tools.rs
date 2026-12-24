@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use bk::search::{MetadataItem, MetadataQuery, Update};
 use futures_channel::mpsc::UnboundedSender;
+use malaysia_config::Haibara;
 use malaysia_tools::{Call, Effect, Provider, Tool, answer, text};
 use serde_json::{Value, json};
 
@@ -22,7 +23,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: SEARCH,
         title: "Search",
-        description: "Searches like Spotlight: installed apps, files and folders indexed by haibarad (by name and by content), Settings panes and actions (toggles such as dark mode, Wi-Fi and Bluetooth, Lock Screen, Sleep, Restart, Shut Down, Log Out, and the actions apps declare), plus a calculator answer when the query is arithmetic. Results are ranked as Haibara ranks them. An empty query lists every app, Settings pane and action of the kinds asked, and no files. Each action and setting has an id for run_action; each file has its absolute path. Changes nothing; files are searched for at most 3 seconds.",
+        description: "Searches like Spotlight: installed apps, files and folders indexed by haibarad (by name and by content), Settings panes and actions (toggles such as dark mode, Wi-Fi and Bluetooth, Lock Screen, Sleep, Restart, Shut Down, Log Out, and the actions apps declare), plus a calculator answer when the query is arithmetic. Results are ranked as Haibara ranks them. An empty query lists every app, Settings pane and action of the kinds asked, and no files. Each action and setting has an id for run_action; each file has its absolute path. Kinds the person turned off in the Spotlight settings are never found. Changes nothing; files are searched for at most 3 seconds.",
         properties: r#"{"query": {"type": "string", "description": "Words to look for; every word must match a name or, for files, the content."}, "kinds": {"type": "array", "items": {"type": "string", "enum": ["apps", "files", "actions", "settings"]}, "description": "Only these kinds of results; all when left out."}, "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Most results to return, 20 when left out."}}"#,
         required: &["query"],
         effect: Effect::Reads,
@@ -75,6 +76,7 @@ fn search(arguments: &Value) -> Result<Value, String> {
         .unwrap_or(DEFAULT_LIMIT)
         .clamp(1, MOST_RESULTS) as usize;
     let apps = DesktopApp::installed();
+    let settings = Haibara::load();
     let hits = match text.is_empty() {
         true => apps
             .iter()
@@ -84,13 +86,14 @@ fn search(arguments: &Value) -> Result<Value, String> {
                 target: Target::App(Box::new(app.clone())),
             })
             .chain(actions::all(&apps))
+            .filter(|hit| hit.target.wanted(&settings))
             .collect(),
         false => {
-            let files = match kinds.contains(&"files") {
+            let files = match kinds.contains(&"files") && (settings.files || settings.folders) {
                 true => files(text)?,
                 false => Vec::new(),
             };
-            hits::gather(&apps, &files, text, true, &History::load())
+            hits::gather(&apps, &files, text, true, &History::load(), &settings)
         }
     };
     let every_kind = kinds.len() == KINDS.len();

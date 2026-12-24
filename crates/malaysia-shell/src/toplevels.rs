@@ -23,6 +23,7 @@ pub struct Toplevel {
     pub app_id: String,
     pub active: bool,
     pub minimized: bool,
+    pub full_screen: bool,
     pub last_active: u32,
 }
 
@@ -108,6 +109,7 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, Shell> for Runtime {
                     app_id: String::new(),
                     active: false,
                     minimized: false,
+                    full_screen: false,
                     last_active: 0,
                 })
             });
@@ -160,6 +162,8 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, Title> for Runtime {
                     let active = flags.contains(&(Flag::Activated as u32).to_ne_bytes());
                     toplevels[index].minimized =
                         flags.contains(&(Flag::Minimized as u32).to_ne_bytes());
+                    toplevels[index].full_screen =
+                        flags.contains(&(Flag::Fullscreen as u32).to_ne_bytes());
                     toplevels[index].active = active;
                     if active {
                         let latest = toplevels.iter().map(|known| known.last_active).max();

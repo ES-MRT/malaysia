@@ -4,14 +4,19 @@ mod control_center;
 mod displays;
 mod dock;
 mod energy;
+mod focus;
+mod game_mode;
 mod haibara;
 mod keyboard;
 mod lock_screen;
 mod menubar;
+mod mouse;
 mod notifications;
 mod other_desktops;
 mod privacy;
+mod screen_time;
 mod settings;
+mod sound;
 mod trackpad;
 mod wallpaper;
 mod widgets;
@@ -34,18 +39,25 @@ pub use dock::{
     StackDisplay, StackSort, StackView,
 };
 pub use energy::{Energy, LowPowerMode};
+pub use focus::{Focus, Focuses, Schedule};
+pub use game_mode::{Game, GameMode, GameModeChoice, store_game};
 pub use haibara::Haibara;
-pub use keyboard::Keyboard;
-pub use lock_screen::LockScreen;
+pub use keyboard::{INPUT_SOURCES, Keyboard, ModifierKey, SwitchInputSource, input_source_parts};
+pub use lock_screen::{LockScreen, NEVER_ASK};
 pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
+pub use mouse::{Mouse, SCROLL_SPEEDS, SecondaryButton, TRACKING_SPEEDS};
 pub use notifications::{
-    AlertStyle, AppNotifications, Notifications, Previews, store_app, store_previews,
+    AlertStyle, AppNotifications, Grouping, Notifications, Previews, store_app, store_previews,
 };
 pub use other_desktops::OtherDesktops;
 pub use privacy::{AgentApp, Privacy, store_agent_app};
+pub use screen_time::{
+    Day, Notice, ScreenTime, delete_usage, record_usage, today, usage_path, week_of_usage,
+};
 pub use settings::{DOMAINS, Domain, value_at};
+pub use sound::Sound;
 pub use toml::Value as StoredValue;
-pub use trackpad::{SecondaryClick, Trackpad};
+pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
     COLLECTION_POOL, FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance,
     WallpaperChoice, WallpaperCollection, WallpaperScale, crop_window, frame_path, is_shader,

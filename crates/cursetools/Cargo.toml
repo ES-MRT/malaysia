@@ -6,9 +6,11 @@ license.workspace = true
 
 [dependencies]
 async-io = "2"
+ctappearance.workspace = true
 freya-core = "=0.5.4"
 futures-channel = "0.3"
 futures-util = "0.3"
+libc = "0.2"
 malaysia-config.workspace = true
 zbus.workspace = true
 zeroize = "1"

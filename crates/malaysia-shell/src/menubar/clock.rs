@@ -9,7 +9,7 @@ use malaysia_config::MenuBar;
 use crate::localize::tr;
 
 const SECOND: u128 = 1_000;
-const MINUTE: u128 = 60 * SECOND;
+pub(super) const MINUTE: u128 = 60 * SECOND;
 
 pub(crate) fn use_clock() -> State<Option<(u32, u32)>> {
     let clock = use_state(ctappearance::local_clock);
@@ -51,7 +51,7 @@ fn since_epoch() -> Duration {
         .unwrap_or_default()
 }
 
-fn until_next(period: u128) -> Duration {
+pub(super) fn until_next(period: u128) -> Duration {
     Duration::from_millis((period - since_epoch().as_millis() % period) as u64)
 }
 

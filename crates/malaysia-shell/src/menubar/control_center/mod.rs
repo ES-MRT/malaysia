@@ -9,7 +9,6 @@ mod tiles;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
-use std::sync::mpsc::{Sender, channel};
 
 use bk::animation::{use_animated, use_animated_opacity};
 use bk::gesture::{DragGesture, DragValue};
@@ -21,10 +20,12 @@ use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{ACCENT_SWATCHES, CAPTION, CORNER_CONTROL_CENTER, HEADLINE, Rgba, SLIDER, TITLE_3};
+use cursetools::backlight::{self, Backlight};
 use cursetools::bluez::Bluetooth;
-use cursetools::bus::{Feed, Live, system};
+use cursetools::bus::{Feed, Live};
 use cursetools::nm::Nm;
 use cursetools::power::{Profiles, Supply};
+use cursetools::sound::{self, Volume};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
@@ -45,9 +46,8 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
-use super::do_not_disturb::DoNotDisturb;
+use super::focuses::FocusOn;
 use super::mpris::Playing;
-use super::sound::{self, Volume};
 use super::status::{Glyph, closes_on_escape, use_fitted};
 use super::status_menu::use_mirror;
 use crate::localize::tr;
@@ -55,101 +55,8 @@ use catalog::Control;
 use grid::{COLUMNS, Cell};
 use tiles::WAVEFORM;
 
-const BACKLIGHT: &str = "/sys/class/backlight";
-const LEDS: &str = "/sys/class/leds";
-const KEYBOARD_LED: &str = "kbd_backlight";
 const SUN: &[u8] = include_bytes!("../symbols/sun.svg");
 const AIRPLAY_AUDIO: &[u8] = include_bytes!("../symbols/cc-airplay-audio.svg");
-
-#[derive(Clone, PartialEq)]
-pub(crate) struct Backlight {
-    pub(crate) subsystem: &'static str,
-    pub(crate) name: String,
-    pub(crate) max: u32,
-    pub(crate) level: u32,
-}
-
-pub(crate) fn backlight() -> Option<Backlight> {
-    device(BACKLIGHT, "backlight", "")
-}
-
-pub(super) fn keyboard_backlight() -> Option<Backlight> {
-    device(LEDS, "leds", KEYBOARD_LED)
-}
-
-pub(crate) fn backlights() -> Vec<Backlight> {
-    devices(BACKLIGHT, "backlight", "")
-        .chain(devices(LEDS, "leds", KEYBOARD_LED))
-        .collect()
-}
-
-fn device(class: &str, subsystem: &'static str, named: &str) -> Option<Backlight> {
-    devices(class, subsystem, named).next()
-}
-
-fn devices(class: &str, subsystem: &'static str, named: &str) -> impl Iterator<Item = Backlight> {
-    let named = named.to_owned();
-    std::fs::read_dir(class)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(move |path| {
-            path.file_name()
-                .is_some_and(|name| name.to_string_lossy().contains(&named))
-        })
-        .filter_map(move |device| {
-            let read = |file: &str| -> Option<u32> {
-                std::fs::read_to_string(device.join(file))
-                    .ok()?
-                    .trim()
-                    .parse()
-                    .ok()
-            };
-            Some(Backlight {
-                subsystem,
-                name: device.file_name()?.to_string_lossy().into_owned(),
-                max: read("max_brightness").filter(|max| *max > 0)?,
-                level: read("brightness")?,
-            })
-        })
-}
-
-pub(crate) fn store_brightness(subsystem: &str, name: &str, level: u32) -> zbus::Result<()> {
-    system()?
-        .call_method(
-            Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1/session/auto",
-            Some("org.freedesktop.login1.Session"),
-            "SetBrightness",
-            &(subsystem, name, level),
-        )
-        .map(drop)
-}
-
-fn set_brightness(subsystem: &'static str, name: String, level: u32) {
-    type Wanted = (&'static str, String, u32);
-    static LEVELS: OnceLock<Sender<Wanted>> = OnceLock::new();
-    let levels = LEVELS.get_or_init(|| {
-        let (levels, wanted) = channel::<Wanted>();
-        std::thread::spawn(move || {
-            while let Ok(first) = wanted.recv() {
-                let mut latest = vec![first];
-                while let Ok(newer) = wanted.try_recv() {
-                    latest.retain(|(subsystem, name, _)| (*subsystem, name) != (newer.0, &newer.1));
-                    latest.push(newer);
-                }
-                for (subsystem, name, level) in latest {
-                    if let Err(error) = store_brightness(subsystem, &name, level) {
-                        eprintln!("the brightness was not changed: {error}");
-                    }
-                }
-            }
-        });
-        levels
-    });
-    let _ = levels.send((subsystem, name, level));
-}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Feeds {
@@ -157,7 +64,7 @@ pub(super) struct Feeds {
     pub(super) bluetooth: Live<Bluetooth>,
     pub(super) playing: Live<Playing>,
     pub(super) volume: Live<Volume>,
-    pub(super) do_not_disturb: Live<DoNotDisturb>,
+    pub(super) focus: Live<FocusOn>,
     pub(super) supply: Live<Supply>,
     pub(super) profiles: Live<Profiles>,
     pub(super) recording: Live<Vec<String>>,
@@ -418,6 +325,7 @@ pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::
 
 static EDIT_REQUESTS: OnceLock<UnboundedSender<bool>> = OnceLock::new();
 
+pub(crate) use controls::notify;
 pub(super) use controls::{timer_left, toggle_timer};
 pub(crate) use edit::badge;
 pub(crate) use gallery::{BLUE, GREEN, ORANGE, PINK, row_style, tint};
@@ -785,7 +693,7 @@ impl Component for DisplaySlider {
         let value = use_mirror(
             level as f32 / max as f32,
             Callback::new(move |wanted: f32| {
-                set_brightness(
+                backlight::set(
                     subsystem,
                     name.clone(),
                     (wanted * max as f32).round() as u32,

@@ -166,6 +166,10 @@ impl Shortcuts {
         super::help::request_help();
     }
 
+    fn play_shutter(&self) {
+        cursetools::sound::play_interface_sound("screen-capture");
+    }
+
     fn hide_app(&self) {
         choose_by_key(HIDE_APP);
     }

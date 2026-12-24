@@ -94,6 +94,7 @@
             buildInputs = with pkgs; [
               fontconfig
               freetype
+              libxcrypt
               libxkbcommon
               libgbm
               libglvnd
@@ -198,16 +199,40 @@
               }
             ];
             services.gnome.at-spi2-core.enable = true;
+            services.pipewire = lib.mkIf (!config.services.pulseaudio.enable) {
+              enable = lib.mkDefault true;
+              pulse.enable = lib.mkDefault true;
+            };
+            services.gnome.gnome-online-accounts.enable = lib.mkDefault true;
+            services.gnome.gnome-keyring.enable = lib.mkDefault true;
+            programs.gamemode.enable = lib.mkDefault true;
+            services.power-profiles-daemon.enable = lib.mkDefault (!config.services.tlp.enable);
             security.polkit.enable = true;
+            services.printing.enable = lib.mkDefault true;
+            services.avahi = {
+              enable = lib.mkDefault true;
+              nssmdns4 = lib.mkDefault true;
+            };
+            services.geoclue2 = {
+              enable = lib.mkDefault true;
+              enableDemoAgent = lib.mkDefault false;
+              whitelistedAgents = [
+                "org.malaysia.Preferences"
+                "gnome-shell"
+                "io.elementary.desktop.agent-geoclue2"
+              ];
+            };
             assertions = [
               {
                 assertion = lib.versionAtLeast config.security.polkit.package.version "127";
                 message = "Malaysia's polkit agent needs polkit 127 or later, which serves /run/polkit/agent-helper.socket.";
               }
             ];
-            security.pam.services.malaysia-lock = { };
+            services.accounts-daemon.enable = true;
+            security.pam.services.malaysia-lock.fprintAuth = lib.mkDefault false;
             environment.sessionVariables = {
               NIXOS_OZONE_WL = "1";
+              XKB_CONFIG_ROOT = lib.mkDefault config.services.xserver.xkb.dir;
               GTK_MODULES = [ "appmenu-gtk-module" ];
               XDG_DATA_DIRS = [ (pkgs.glib.getSchemaDataDirPath appmenu) ];
               LD_LIBRARY_PATH = [ "${pkgs.libdbusmenu}/lib" ];

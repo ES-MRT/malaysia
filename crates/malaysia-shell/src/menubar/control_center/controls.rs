@@ -72,7 +72,7 @@ pub(in crate::menubar) fn toggle_timer() {
     });
 }
 
-fn notify(app: &str, summary: &str, body: &str) -> zbus::Result<()> {
+pub(crate) fn notify(app: &str, summary: &str, body: &str) -> zbus::Result<()> {
     super::super::bus::session()?
         .call_method(
             Some(FDO_NAME),

@@ -20,8 +20,9 @@ use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
 use crate::windows::sheet::{attached, system_window};
+use crate::workspaces::full_screen::fills_screen;
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 pub struct Follower {
     manager: ZwlrForeignToplevelManagerV1,
@@ -33,7 +34,14 @@ struct Listed {
     handle: ZwlrForeignToplevelHandleV1,
     app_id: String,
     title: String,
-    states: (bool, bool),
+    states: States,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct States {
+    active: bool,
+    minimized: bool,
+    full_screen: bool,
 }
 
 pub struct ToplevelManager;
@@ -41,7 +49,7 @@ pub struct ToplevelManager;
 struct ToplevelHandle(Window);
 
 impl Follower {
-    fn list(&mut self, display: &DisplayHandle, window: &Window, states: (bool, bool)) {
+    fn list(&mut self, display: &DisplayHandle, window: &Window, states: States) {
         let known = self
             .listed
             .iter()
@@ -66,7 +74,7 @@ impl Follower {
                     handle,
                     app_id: String::new(),
                     title: String::new(),
-                    states: (false, false),
+                    states: States::default(),
                 });
                 self.listed.len() - 1
             }
@@ -104,13 +112,17 @@ impl Follower {
     }
 }
 
-fn state_bytes((active, minimized): (bool, bool)) -> Vec<u8> {
+fn state_bytes(states: States) -> Vec<u8> {
     use zwlr_foreign_toplevel_handle_v1::State as Flag;
-    [(active, Flag::Activated), (minimized, Flag::Minimized)]
-        .into_iter()
-        .filter(|(set, _)| *set)
-        .flat_map(|(_, flag)| (flag as u32).to_ne_bytes())
-        .collect()
+    [
+        (states.active, Flag::Activated),
+        (states.minimized, Flag::Minimized),
+        (states.full_screen, Flag::Fullscreen),
+    ]
+    .into_iter()
+    .filter(|(set, _)| *set)
+    .flat_map(|(_, flag)| (flag as u32).to_ne_bytes())
+    .collect()
 }
 
 fn app_window<T>(
@@ -179,7 +191,11 @@ impl State {
                 follower.list(
                     &self.display_handle,
                     window,
-                    (active.as_ref() == Some(window), minimized),
+                    States {
+                        active: active.as_ref() == Some(window),
+                        minimized,
+                        full_screen: fills_screen(window),
+                    },
                 );
             }
         }
@@ -286,6 +302,16 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for ToplevelHandle {
             Request::Activate { .. } => state.activate_toplevel(&self.0),
             Request::SetMinimized => state.minimize(&self.0),
             Request::UnsetMinimized => state.restore(&self.0),
+            Request::SetFullscreen { .. } => {
+                if let Some(toplevel) = self.0.toplevel() {
+                    state.request_full_screen(toplevel);
+                }
+            }
+            Request::UnsetFullscreen => {
+                if let Some(toplevel) = self.0.toplevel() {
+                    state.request_leave_full_screen(toplevel);
+                }
+            }
             Request::Close => {
                 if let Some(toplevel) = self.0.toplevel() {
                     state.unhide(&self.0);

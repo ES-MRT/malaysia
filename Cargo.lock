@@ -486,7 +486,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0#d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=29900b97d26119fba705e932c3ecd0a91ae69f6e#29900b97d26119fba705e932c3ecd0a91ae69f6e"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -908,7 +908,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0#d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=29900b97d26119fba705e932c3ecd0a91ae69f6e#29900b97d26119fba705e932c3ecd0a91ae69f6e"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -923,7 +923,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0#d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=29900b97d26119fba705e932c3ecd0a91ae69f6e#29900b97d26119fba705e932c3ecd0a91ae69f6e"
 dependencies = [
  "serde",
  "serde_json",
@@ -934,9 +934,11 @@ name = "cursetools"
 version = "0.1.0"
 dependencies = [
  "async-io",
+ "ctappearance",
  "freya-core",
  "futures-channel",
  "futures-util",
+ "libc",
  "malaysia-config",
  "zbus",
  "zeroize",
@@ -2211,7 +2213,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0#d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=29900b97d26119fba705e932c3ecd0a91ae69f6e#29900b97d26119fba705e932c3ecd0a91ae69f6e"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -2364,6 +2366,7 @@ dependencies = [
  "ctdesign",
  "cursetools",
  "futures-channel",
+ "futures-util",
  "i18n-embed",
  "i18n-embed-fl",
  "malaysia-config",
@@ -3874,7 +3877,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0#d793601b5fe3d3b6db90cdbf6e0cf8f1925852b0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=29900b97d26119fba705e932c3ecd0a91ae69f6e#29900b97d26119fba705e932c3ecd0a91ae69f6e"
 dependencies = [
  "aes",
  "crc32fast",

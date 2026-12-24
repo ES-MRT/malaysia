@@ -3,11 +3,17 @@ use std::path::PathBuf;
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Haibara {
     pub excluded: Vec<PathBuf>,
     pub paused: bool,
+    pub apps: bool,
+    pub calculator: bool,
+    pub files: bool,
+    pub folders: bool,
+    pub actions: bool,
+    pub system_settings: bool,
 }
 
 impl Haibara {
@@ -22,11 +28,48 @@ impl Haibara {
             ValueKind::Switch,
             "Haibara's indexing of files is paused.",
         ),
+        Setting::new("apps", ValueKind::Switch, "Haibara finds apps."),
+        Setting::new(
+            "calculator",
+            ValueKind::Switch,
+            "Haibara answers arithmetic.",
+        ),
+        Setting::new("files", ValueKind::Switch, "Haibara finds files."),
+        Setting::new("folders", ValueKind::Switch, "Haibara finds folders."),
+        Setting::new(
+            "actions",
+            ValueKind::Switch,
+            "Haibara finds actions, such as Dark Mode, Restart or the ones apps offer.",
+        ),
+        Setting::new(
+            "system-settings",
+            ValueKind::Switch,
+            "Haibara finds the panes of System Settings.",
+        ),
     ];
 }
 
 impl Haibara {
     pub fn load() -> Haibara {
         crate::load("haibara")
+    }
+
+    pub fn history_path() -> Option<PathBuf> {
+        Some(ctappearance::xdg::data_home()?.join("malaysia/haibara-history"))
+    }
+}
+
+impl Default for Haibara {
+    fn default() -> Haibara {
+        Haibara {
+            excluded: Vec::new(),
+            paused: false,
+            apps: true,
+            calculator: true,
+            files: true,
+            folders: true,
+            actions: true,
+            system_settings: true,
+        }
     }
 }

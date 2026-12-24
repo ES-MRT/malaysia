@@ -1,35 +1,16 @@
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use bk::date::CivilDate;
+use malaysia_config::{Notice, ScreenTime};
 use zbus::zvariant::OwnedValue;
 
 use super::listing::{Lead, Listing, Row};
 use crate::apps::App;
 use crate::localize::tr;
+use crate::menubar::control_center::notify;
 
-const KEPT_DAYS: usize = 7;
 const LONGEST_STEP: Duration = Duration::from_secs(90);
-
-type Day = BTreeMap<String, u64>;
-
-fn file() -> PathBuf {
-    crate::state_home().join("malaysia/screen-time.json")
-}
-
-fn saved() -> BTreeMap<String, Day> {
-    std::fs::read(file())
-        .ok()
-        .and_then(|days| serde_json::from_slice(&days).ok())
-        .unwrap_or_default()
-}
-
-fn today() -> String {
-    let CivilDate { year, month, day } = CivilDate::today();
-    format!("{year:04}-{month:02}-{day:02}")
-}
 
 fn locked() -> bool {
     async_io::block_on(async {
@@ -53,24 +34,48 @@ fn locked() -> bool {
 fn add(app: String, seconds: u64) {
     static WRITING: Mutex<()> = Mutex::new(());
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    if locked() {
+    let settings = ScreenTime::load();
+    if !settings.app_activity || locked() {
         return;
     }
-    let mut days = saved();
-    *days.entry(today()).or_default().entry(app).or_default() += seconds;
-    while days.len() > KEPT_DAYS {
-        days.pop_first();
+    let used = match malaysia_config::record_usage(&app, seconds) {
+        Ok(used) => used,
+        Err(error) => {
+            eprintln!("the screen time was not saved: {error}");
+            return;
+        }
+    };
+    let (minute, _) = malaysia_config::local_minute();
+    for notice in settings.notices(&app, used, minute) {
+        remind(&app, notice);
     }
-    let file = file();
-    let written = file
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| {
-            let days = serde_json::to_vec(&days).map_err(std::io::Error::other)?;
-            ctappearance::replace_file(&file, &days, 0o600)
-        });
-    if let Err(error) = written {
-        eprintln!("the screen time was not saved: {error}");
+}
+
+fn remind(app: &str, notice: Notice) {
+    static SHOWN: Mutex<BTreeSet<(String, String, Notice)>> = Mutex::new(BTreeSet::new());
+    let day = malaysia_config::today();
+    let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    shown.retain(|(shown_day, ..)| *shown_day == day);
+    if !shown.insert((day, app.to_owned(), notice)) {
+        return;
+    }
+    let name = App::find(app).map_or_else(|| app.to_owned(), |app| app.name);
+    let (summary, body) = match notice {
+        Notice::Limit(minutes) => (
+            tr!("screen-time-limit"),
+            tr!(
+                "screen-time-limit-body",
+                time = duration(u64::from(minutes) * 60),
+                app = name
+            ),
+        ),
+        Notice::Downtime => (
+            tr!("screen-time-downtime"),
+            tr!("screen-time-downtime-body", app = name),
+        ),
+    };
+    if let Err(error) = notify(tr!("screen-time"), summary, &body) {
+        eprintln!("the screen time notification was not posted: {error}");
     }
 }
 
@@ -95,8 +100,8 @@ fn duration(seconds: u64) -> String {
 }
 
 pub(super) fn listing() -> Listing {
-    let mut apps: Vec<(String, u64)> = saved()
-        .remove(&today())
+    let mut apps: Vec<(String, u64)> = malaysia_config::week_of_usage()
+        .pop()
         .unwrap_or_default()
         .into_iter()
         .filter(|(_, seconds)| *seconds >= 60)

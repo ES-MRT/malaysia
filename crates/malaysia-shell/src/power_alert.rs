@@ -89,7 +89,7 @@ impl App for Confirm {
             .child(
                 Alert::new(question, countdown)
                     .icon(
-                        Image::data(crate::about::drawing())
+                        Image::data(cursetools::computer::drawing())
                             .frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON),
                     )
                     .confirm(button, move |_| act(power))

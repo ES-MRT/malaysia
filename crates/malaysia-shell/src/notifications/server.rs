@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -11,7 +11,9 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
-use super::store::{Alert, Notification, plain_text};
+use malaysia_design::NOTIFICATION_ICON;
+
+use super::store::{Alert, Notification, Picture, Raw, plain_text};
 use crate::apps::{App, themed_icon};
 
 pub const FDO_NAME: &str = "org.freedesktop.Notifications";
@@ -21,13 +23,17 @@ pub const PATH: &str = "/org/malaysia/Notifications";
 pub const EXPIRED: u32 = 1;
 pub const DISMISSED: u32 = 2;
 const CLOSED_BY_CALL: u32 = 3;
-const CAPABILITIES: [&str; 5] = [
+const CAPABILITIES: [&str; 6] = [
     "actions",
     "body",
     "body-markup",
+    "icon-static",
     "inline-reply",
     "persistence",
 ];
+const PICTURE_HINTS: [&str; 3] = ["image-data", "image_data", "icon_data"];
+const PICTURE_PATH_HINTS: [&str; 2] = ["image-path", "image_path"];
+const PICTURE_SIDE: usize = 2 * NOTIFICATION_ICON as usize;
 const CRITICAL: u8 = 2;
 
 pub type Listed = (u32, String, String, String, String, u64);
@@ -38,7 +44,6 @@ pub enum Incoming {
     Cleared(u32),
     Toggle,
     Open,
-    DoNotDisturb(bool),
     Listed(oneshot::Sender<Vec<Listed>>),
 }
 
@@ -75,15 +80,19 @@ impl Freedesktop {
         let app = text(&hints, "desktop-entry")
             .and_then(|id| App::find(id.trim_end_matches(".desktop")))
             .or_else(|| App::find(&app_name));
+        let icon = app.as_ref().and_then(App::icon);
+        let sent = icon_file(&app_icon);
+        let picture = picture(&hints)
+            .or_else(|| icon.as_ref().and(sent.clone()).map(Picture::File))
+            .filter(|picture| !matches!((picture, &icon), (Picture::File(path), Some(icon)) if path == icon));
         let notification = Notification {
             id,
             app_id: app
                 .as_ref()
                 .map_or_else(|| app_name.clone(), |app| app.id.clone()),
             app_name: app.as_ref().map_or(app_name, |app| app.name.clone()),
-            icon: app
-                .and_then(|app| app.icon())
-                .or_else(|| icon_file(&app_icon)),
+            icon: icon.or(sent),
+            picture,
             summary,
             body: plain_text(&body),
             actions,
@@ -97,6 +106,8 @@ impl Freedesktop {
             reply_placeholder: text(&hints, "x-kde-reply-placeholder-text").unwrap_or_default(),
             alert: Alert::Temporary,
             kept: !flag(&hints, "transient"),
+            grouped: true,
+            sounds: !flag(&hints, "suppress-sound"),
         };
         let posted = Incoming::Posted(Box::new(notification), expire_timeout);
         let _ = self.incoming.unbounded_send(posted);
@@ -134,7 +145,6 @@ impl Freedesktop {
 }
 
 struct Center {
-    do_not_disturb: Arc<AtomicBool>,
     incoming: UnboundedSender<Incoming>,
 }
 
@@ -158,17 +168,6 @@ impl Center {
         listed.await.unwrap_or_default()
     }
 
-    #[zbus(property)]
-    fn do_not_disturb(&self) -> bool {
-        self.do_not_disturb.load(Ordering::Relaxed)
-    }
-
-    #[zbus(property)]
-    fn set_do_not_disturb(&self, on: bool) {
-        self.do_not_disturb.store(on, Ordering::Relaxed);
-        let _ = self.incoming.unbounded_send(Incoming::DoNotDisturb(on));
-    }
-
     #[zbus(signal)]
     async fn alerted(
         emitter: &SignalEmitter<'_>,
@@ -188,10 +187,7 @@ pub async fn serve(
         next_id: Arc::new(AtomicU32::new(1)),
         incoming: incoming.clone(),
     };
-    let center = Center {
-        do_not_disturb: Arc::new(AtomicBool::new(false)),
-        incoming,
-    };
+    let center = Center { incoming };
     let connection = zbus::connection::Builder::session()?
         .serve_at(FDO_PATH, freedesktop)?
         .serve_at(PATH, center)?
@@ -250,6 +246,35 @@ fn flag(hints: &HashMap<String, OwnedValue>, key: &str) -> bool {
         .get(key)
         .and_then(|value| bool::try_from(value).ok())
         .unwrap_or(false)
+}
+
+fn picture(hints: &HashMap<String, OwnedValue>) -> Option<Picture> {
+    let path = |key| text(hints, key).and_then(|icon| icon_file(&icon));
+    PICTURE_HINTS
+        .iter()
+        .find_map(|key| pixels(hints.get(*key)?))
+        .or_else(|| {
+            PICTURE_PATH_HINTS
+                .iter()
+                .find_map(|key| path(key))
+                .map(Picture::File)
+        })
+}
+
+fn pixels(value: &OwnedValue) -> Option<Picture> {
+    let (width, height, stride, _, bits, channels, bytes) =
+        <(i32, i32, i32, bool, i32, i32, Vec<u8>)>::try_from(value.try_clone().ok()?).ok()?;
+    if bits != 8 {
+        return None;
+    }
+    Raw {
+        width: width.try_into().ok()?,
+        height: height.try_into().ok()?,
+        stride: stride.try_into().ok()?,
+        channels: channels.try_into().ok()?,
+        bytes: &bytes,
+    }
+    .shrunk(PICTURE_SIDE)
 }
 
 fn icon_file(icon: &str) -> Option<PathBuf> {

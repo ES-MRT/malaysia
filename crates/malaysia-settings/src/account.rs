@@ -8,9 +8,8 @@ pub struct Account {
 
 impl Account {
     pub fn read() -> Self {
-        let uid = std::fs::metadata("/proc/self").map(|own| own.uid()).ok();
         let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
-        let name = uid
+        let name = own_id()
             .and_then(|uid| full_name(&passwd, uid))
             .unwrap_or_else(|| std::env::var("USER").unwrap_or_default());
         Self {
@@ -18,6 +17,10 @@ impl Account {
             name,
         }
     }
+}
+
+pub fn own_id() -> Option<u32> {
+    std::fs::metadata("/proc/self").map(|own| own.uid()).ok()
 }
 
 fn full_name(passwd: &str, uid: u32) -> Option<String> {

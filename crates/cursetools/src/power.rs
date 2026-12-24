@@ -2,7 +2,7 @@ use futures_channel::mpsc::UnboundedSender;
 use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
-use malaysia_config::{Energy, LowPowerMode};
+use malaysia_config::{Energy, GameMode, LowPowerMode};
 
 use crate::bus::{Feed, Properties, follow, get, properties, set};
 
@@ -23,6 +23,7 @@ const PROFILES: &str = "net.hadess.PowerProfiles";
 const PROFILES_PATH: &str = "/net/hadess/PowerProfiles";
 pub const POWER_SAVER: &str = "power-saver";
 const BALANCED: &str = "balanced";
+pub const PERFORMANCE: &str = "performance";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Battery {
@@ -176,6 +177,29 @@ pub fn set_profile(bus: &Connection, profile: String) -> zbus::Result<()> {
     )
 }
 
+pub fn hold_performance(bus: &Connection, reason: &str, app_id: &str) -> zbus::Result<u32> {
+    bus.call_method(
+        Some(PROFILES),
+        PROFILES_PATH,
+        Some(PROFILES),
+        "HoldProfile",
+        &(PERFORMANCE, reason, app_id),
+    )?
+    .body()
+    .deserialize()
+}
+
+pub fn release_profile(bus: &Connection, hold: u32) -> zbus::Result<()> {
+    bus.call_method(
+        Some(PROFILES),
+        PROFILES_PATH,
+        Some(PROFILES),
+        "ReleaseProfile",
+        &(hold,),
+    )
+    .map(drop)
+}
+
 fn profile_change(
     mode: LowPowerMode,
     on_battery: bool,
@@ -195,7 +219,8 @@ pub fn choose_low_power(mode: LowPowerMode, on_battery: bool, active: &str) -> O
     }
     let before = Energy::load().profile_before_low_power;
     let (profile, remembered) = profile_change(mode, on_battery, active, before.as_deref())?;
-    if let Some(remembered) = remembered
+    let held_by_a_game = active == PERFORMANCE && GameMode::load().active;
+    if let Some(remembered) = remembered.filter(|_| !held_by_a_game)
         && let Err(error) = malaysia_config::store("energy", "profile-before-low-power", remembered)
     {
         eprintln!("the power profile was not saved: {error}");

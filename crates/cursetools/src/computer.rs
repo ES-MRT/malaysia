@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
-use crate::localize::tr;
+use crate::hostname::{HOSTNAMED, PATH};
 
 const DMI: &str = "/sys/class/dmi/id";
 const DEVICE_TREE_MODEL: &str = "/proc/device-tree/model";
 const OS_RELEASE: [&str; 2] = ["/etc/os-release", "/usr/lib/os-release"];
 const DISK_LABELS: &str = "/dev/disk/by-label";
 const DEVICE_TREE_SERIAL: &str = "/proc/device-tree/serial-number";
-const HOSTNAMED: &str = "org.freedesktop.hostname1";
-const HOSTNAMED_PATH: &str = "/org/freedesktop/hostname1";
+const THINKPAD: &[u8] = include_bytes!("thinkpad.svg");
+const GENERIC: &[u8] = include_bytes!("generic.svg");
 const PLACEHOLDERS: [&str; 8] = [
     "to be filled",
     "system product",
@@ -97,6 +97,13 @@ pub fn model() -> Option<String> {
     .filter(|model| is_real(model))
 }
 
+pub fn drawing() -> &'static [u8] {
+    match model().is_some_and(|model| model.contains("ThinkPad")) {
+        true => THINKPAD,
+        false => GENERIC,
+    }
+}
+
 fn model_name(vendor: &str, [product, version, family, board]: [&str; 4]) -> Option<String> {
     let has_board = board.trim() != vendor.trim();
     let candidates = match vendor.eq_ignore_ascii_case("lenovo") {
@@ -163,7 +170,7 @@ fn arm_processor(cpuinfo: &str) -> Option<String> {
     }
 }
 
-pub fn memory() -> Option<String> {
+pub fn memory_gigabytes() -> Option<u32> {
     let kib: f64 = read("/proc/meminfo")
         .lines()
         .find_map(|line| line.strip_prefix("MemTotal:"))?
@@ -172,7 +179,7 @@ pub fn memory() -> Option<String> {
         .parse()
         .ok()?;
     let installed_gb = (kib / 1024.0 / 1024.0 / 2.0).ceil() * 2.0;
-    Some(tr!("about-gigabytes", size = (installed_gb as u32)))
+    Some(installed_gb as u32)
 }
 
 pub fn serial_number() -> Option<String> {
@@ -192,11 +199,11 @@ pub fn serial_number() -> Option<String> {
 }
 
 fn hostnamed_serial() -> Option<String> {
-    zbus::blocking::Connection::system()
+    crate::bus::system()
         .and_then(|bus| {
             bus.call_method(
                 Some(HOSTNAMED),
-                HOSTNAMED_PATH,
+                PATH,
                 Some(HOSTNAMED),
                 "GetHardwareSerial",
                 &(),
@@ -211,12 +218,17 @@ pub fn startup_disk() -> Option<String> {
     let root = mounts.lines().find_map(|line| {
         let mut fields = line.split_whitespace();
         let device = fields.next()?;
-        (fields.next() == Some("/")).then(|| std::fs::canonicalize(device).ok())?
+        (fields.next() == Some("/")).then(|| device.to_owned())
     })?;
+    volume_label(Path::new(&root))
+}
+
+pub fn volume_label(device: &Path) -> Option<String> {
+    let device = std::fs::canonicalize(device).ok()?;
     std::fs::read_dir(DISK_LABELS)
         .ok()?
         .flatten()
-        .find(|label| std::fs::canonicalize(label.path()).ok() == Some(root.clone()))
+        .find(|label| std::fs::canonicalize(label.path()).ok() == Some(device.clone()))
         .map(|label| label.file_name().to_string_lossy().replace("\\x20", " "))
 }
 
@@ -234,7 +246,10 @@ fn os_release(text: &str) -> Option<(String, String)> {
     };
     Some((
         field("NAME")?,
-        field("VERSION").or_else(|| field("VERSION_ID"))?,
+        ["VERSION", "VERSION_ID", "BUILD_ID"]
+            .into_iter()
+            .find_map(field)
+            .unwrap_or_default(),
     ))
 }
 
@@ -258,6 +273,16 @@ fn edid_inches(edid: &[u8]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_distribution_without_a_version_number_is_still_named() {
+        let named = |text: &str| os_release(text).unwrap();
+        assert_eq!(
+            named("NAME=\"Arch Linux\"\nBUILD_ID=rolling\n"),
+            ("Arch Linux".to_owned(), "rolling".to_owned())
+        );
+        assert_eq!(named("NAME=Void\n"), ("Void".to_owned(), String::new()));
+    }
 
     #[test]
     fn a_thinkpad_is_named_by_its_version_a_bare_board_by_its_vendor_and_placeholders_are_skipped()

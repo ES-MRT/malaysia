@@ -7,7 +7,7 @@ use ctappearance::{
     AppearanceConfig, ColorScheme, Resolved, load_appearance, load_dominant, resolve,
 };
 use ctdesign::Rgba;
-use malaysia_config::{Dock, DoubleClickAction, OtherDesktops};
+use malaysia_config::{Dock, DoubleClickAction, OtherDesktops, Sound};
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -19,6 +19,7 @@ const SETTINGS: &str = "org.freedesktop.impl.portal.Settings";
 const APPEARANCE: &str = "org.freedesktop.appearance";
 const LIVE: &str = "org.malaysia.appearance";
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
+const GNOME_SOUND: &str = "org.gnome.desktop.sound";
 const GNOME_WINDOWS: &str = "org.gnome.desktop.wm.preferences";
 const NO_BUTTONS: &str = ":";
 const BEHIND: &str = "--malaysia-behind";
@@ -176,7 +177,7 @@ pub fn css_color(color: Rgba) -> String {
     format!("rgba({r}, {g}, {b}, {})", color.a)
 }
 
-pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 5];
+pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 6];
 
 pub fn settings() -> Settings {
     let resolved = resolve(&load_appearance(), load_dominant(), false);
@@ -207,6 +208,10 @@ pub fn settings() -> Settings {
                 ("gtk-theme", theme.into()),
                 ("icon-theme", icons.into()),
             ],
+        ),
+        (
+            GNOME_SOUND,
+            vec![("event-sounds", Sound::load().interface_sounds.into())],
         ),
         (
             GNOME_WINDOWS,

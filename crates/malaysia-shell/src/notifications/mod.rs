@@ -9,17 +9,22 @@ use std::time::Duration;
 
 use bk::animation::use_reduced_motion;
 use bk::extension::connection;
+use bk::menu::{MenuItem, pop_up};
 use bk::platform::RunError;
 use bk::prelude::{Animation, ScrollView, use_animated};
+use bk::style::text;
+use bk::symbol::Symbol;
+use ctdesign::HEADLINE;
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use malaysia_design::{
-    NOTIFICATION_CLOSE, NOTIFICATION_GAP, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
-    NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_WIDTH, WIDGET_GAP,
+    NOTIFICATION_CLOSE, NOTIFICATION_EMPTY_GAP, NOTIFICATION_EMPTY_TOP, NOTIFICATION_GAP,
+    NOTIFICATION_MARGIN, NOTIFICATION_RADIUS, NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS,
+    NOTIFICATION_TOP, NOTIFICATION_WIDTH, WIDGET_GAP,
 };
-use torin::prelude::{Alignment, Area, Gaps, Point2D, Position, Size, Size2D};
+use torin::prelude::{Alignment, Area, Direction, Gaps, Point2D, Position, Size, Size2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
@@ -30,16 +35,18 @@ use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::widgets::menu::{Choice, widget_menu};
 use crate::widgets::{self, Editing, WidgetView, flowed, points};
-use malaysia_config::{AppNotifications, Notifications, Widget, Widgets, store_app};
+use malaysia_config::{
+    AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
+};
 use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
 pub use server::{FDO_NAME, FDO_PATH, Listed, NAME, PATH};
-use store::{DEFAULT_ACTION, Notification, Store, alert};
-use view::{Card, Shown, StackHeader};
+use store::{Alert, DEFAULT_ACTION, Notification, Store, alert};
+use view::{Card, Shown, StackHeader, over_wallpaper};
 
 const COLUMN: f32 = NOTIFICATION_WIDTH + 2.0 * NOTIFICATION_MARGIN;
-const MAX_PLATES: usize = 16;
-const HEADER: &str = "header-";
+const MAX_PLATES: usize = 32;
 const EDIT_WIDGETS: &str = "edit-widgets";
+const CLEAR_ALL: &str = "clear-all";
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -202,21 +209,36 @@ impl Session {
         let mut store = self.store;
         match incoming {
             Incoming::Posted(mut notification, expire_timeout) => {
-                let settings = app_settings(&notification);
+                let (settings, previews) = app_settings(&notification);
                 if !settings.allow {
                     return;
                 }
-                notification.alert = alert(
-                    settings.style,
-                    settings.desktop,
-                    notification.critical,
-                    expire_timeout,
-                );
+                notification.critical &= settings.urgent;
+                notification.grouped = settings.grouping == Grouping::Automatic;
                 notification.kept &= settings.center;
-                if settings.lock_screen && (notification.critical || !store.peek().do_not_disturb) {
+                let silenced = silenced(&notification);
+                notification.alert = match silenced {
+                    true => Alert::None,
+                    false => alert(
+                        settings.style,
+                        settings.desktop,
+                        notification.critical,
+                        expire_timeout,
+                    ),
+                };
+                if settings.lock_screen && !silenced {
                     let _ = self
                         .replies
                         .unbounded_send(Reply::Alerted(notification.clone()));
+                }
+                let updated = store.peek().find(notification.id).is_some();
+                if settings.sound && notification.sounds && !silenced && !updated {
+                    cursetools::sound::play_alert();
+                }
+                if previews == Previews::Never {
+                    notification.summary.clear();
+                    notification.body = tr!("lock-notification").to_owned();
+                    notification.picture = None;
                 }
                 let (id, millis) = (notification.id, notification.alert.millis());
                 let post = store.write().post(*notification);
@@ -235,7 +257,6 @@ impl Session {
             Incoming::Cleared(id) => self.clear(vec![id]),
             Incoming::Toggle if *self.phase.peek() == Phase::Open => self.close(),
             Incoming::Toggle | Incoming::Open => self.open(),
-            Incoming::DoNotDisturb(on) => store.write().do_not_disturb = on,
             Incoming::Listed(reply) => {
                 let kept = store.peek();
                 let listed = kept.notifications.iter().map(|kept| {
@@ -277,7 +298,7 @@ impl Session {
         };
         let plates: Vec<[i32; 4]> = glasses
             .iter()
-            .filter(|(key, _)| !key.starts_with(HEADER))
+            .filter(|(key, _)| !key.starts_with(StackHeader::HEADER))
             .filter_map(|(_, area)| area.intersection(&surface))
             .map(edges)
             .take(MAX_PLATES)
@@ -386,11 +407,14 @@ impl App for Center {
             if opened {
                 let mut collapse = session.expanded;
                 let collapsed = app_id.clone();
-                let key = format!("{HEADER}{app_id}");
+                let measurer = session.clone();
+                let measured = app_id.clone();
                 column.push(
                     StackHeader {
                         app_name: group[0].app_name.clone(),
-                        on_measured: Callback::new(session.measure(key.clone())),
+                        on_measured: Callback::new(move |(part, event)| {
+                            measurer.measure(format!("{part}{measured}"))(event)
+                        }),
                         on_collapse: Callback::new(move |_| {
                             collapse.write().remove(&collapsed);
                         }),
@@ -398,7 +422,7 @@ impl App for Center {
                     }
                     .into_element(),
                 );
-                alive.push(key);
+                alive.extend(StackHeader::PARTS.map(|part| format!("{part}{app_id}")));
             }
             let shown = match opened {
                 true => group.len(),
@@ -427,19 +451,22 @@ impl App for Center {
                 let (replier, invoker, opener) =
                     (session.clone(), session.clone(), session.clone());
                 let (replied, invoked) = ((*notification).clone(), (*notification).clone());
+                let shown = match opened {
+                    true => Shown::Single,
+                    false => Shown::Stack(group.len() - 1),
+                };
+                let on_measured = Callback::new(session.measure(key.clone()));
+                alive.push(key);
                 column.push(
                     Card {
                         notification: (*notification).clone(),
-                        shown: match opened {
-                            true => Shown::Single,
-                            false => Shown::Stack(group.len() - 1),
-                        },
+                        shown,
                         arriving: banner,
                         replying: replying == Some(id),
                         now,
                         hovered: session.hovered,
                         option_held,
-                        on_measured: Callback::new(session.measure(key.clone())),
+                        on_measured,
                         on_press,
                         on_action: Callback::new(move |action| invoker.invoke(&invoked, action)),
                         on_reply: Callback::new(move |answer| replier.reply(&replied, answer)),
@@ -451,14 +478,18 @@ impl App for Center {
                     }
                     .into_element(),
                 );
-                alive.push(key);
             }
         }
         if !banner {
+            if shown_ids.is_empty() {
+                column.push(nothing_recent());
+            } else {
+                alive.push(CLEAR_ALL.to_owned());
+            }
             let shown = widgets.read().clone();
             alive.extend((0..shown.len()).map(widget_key));
             alive.push(EDIT_WIDGETS.to_owned());
-            column.push(widget_column(&session, &shown));
+            column.push(widget_column(&session, &shown, shown_ids));
         }
         let stale = {
             let mut glasses = session.glasses.borrow_mut();
@@ -507,10 +538,7 @@ impl App for Center {
         let list = rect()
             .width(Size::fill())
             .padding(Gaps::new(
-                match phase {
-                    Phase::Closed => 0.0,
-                    _ => NOTIFICATION_MARGIN,
-                },
+                NOTIFICATION_TOP,
                 NOTIFICATION_MARGIN,
                 NOTIFICATION_GAP,
                 NOTIFICATION_MARGIN,
@@ -550,7 +578,31 @@ fn widget_key(index: usize) -> String {
     format!("widget-{index}")
 }
 
-fn widget_column(session: &Session, widgets: &[Widget]) -> Element {
+fn nothing_recent() -> Element {
+    rect()
+        .width(Size::fill())
+        .center()
+        .padding(Gaps::new(
+            NOTIFICATION_EMPTY_TOP,
+            0.0,
+            NOTIFICATION_EMPTY_GAP,
+            0.0,
+        ))
+        .child(text(tr!("notifications-none"), HEADLINE, over_wallpaper()))
+        .into_element()
+}
+
+fn clear_all_menu(session: &Session, ids: Vec<u32>, at: Point2D) {
+    let session = session.clone();
+    let clear = MenuItem::action(CLEAR_ALL, tr!("notifications-clear-every"));
+    pop_up(
+        vec![clear],
+        Area::new(at, Size2D::new(1.0, 1.0)),
+        move |_| session.clear(ids.clone()),
+    );
+}
+
+fn widget_column(session: &Session, widgets: &[Widget], notified: Vec<u32>) -> Element {
     let sizes: Vec<Size2D> = widgets.iter().map(|widget| points(widget.size)).collect();
     let areas = flowed(&sizes, NOTIFICATION_WIDTH);
     let height = areas.last().map_or(0.0, Area::max_y);
@@ -584,7 +636,7 @@ fn widget_column(session: &Session, widgets: &[Widget]) -> Element {
                 .child(WidgetView {
                     widget,
                     dimmed: 0.0,
-                    plate: Some(view::veil()),
+                    plate: Some(view::face()),
                     radius: NOTIFICATION_RADIUS,
                 })
                 .into_element()
@@ -600,8 +652,27 @@ fn widget_column(session: &Session, widgets: &[Widget]) -> Element {
                 .children(cards),
         )
         .child(
-            view::pill(tr!("widgets-edit-button"), Callback::new(edit))
-                .on_sized(session.measure(EDIT_WIDGETS.to_owned())),
+            rect()
+                .direction(Direction::Horizontal)
+                .spacing(NOTIFICATION_GAP)
+                .child(
+                    view::pill(
+                        tr!("widgets-edit-button"),
+                        view::face(),
+                        Callback::new(edit),
+                    )
+                    .on_sized(session.measure(EDIT_WIDGETS.to_owned())),
+                )
+                .maybe_child((!notified.is_empty()).then(|| {
+                    let clearing = session.clone();
+                    view::round(tr!("notifications-clear-every"), Symbol::XMark)
+                        .on_sized(session.measure(CLEAR_ALL.to_owned()))
+                        .on_pointer_press(move |event: Event<PointerEventData>| {
+                            let at = event.global_location();
+                            let at = Point2D::new(at.x as f32, at.y as f32);
+                            clear_all_menu(&clearing, notified.clone(), at);
+                        })
+                })),
         )
         .into_element()
 }
@@ -649,7 +720,16 @@ fn clearer(session: &Session, ids: Vec<u32>, banner: bool) -> Callback<(), ()> {
     })
 }
 
-fn app_settings(notification: &Notification) -> AppNotifications {
+fn silenced(notification: &Notification) -> bool {
+    let focuses = Focuses::load();
+    focuses.current().is_some_and(|kind| {
+        !focuses
+            .mode(kind)
+            .lets_through(&notification.app_id, notification.critical)
+    })
+}
+
+fn app_settings(notification: &Notification) -> (AppNotifications, Previews) {
     let settings = Notifications::load();
     if !settings.apps.contains_key(&notification.app_id) {
         let _ = store_app(&notification.app_id, "name", notification.app_name.clone());
@@ -657,5 +737,8 @@ fn app_settings(notification: &Notification) -> AppNotifications {
             let _ = store_app(&notification.app_id, "icon", icon.display().to_string());
         }
     }
-    settings.app(&notification.app_id)
+    (
+        settings.app(&notification.app_id),
+        settings.previews_of(&notification.app_id),
+    )
 }

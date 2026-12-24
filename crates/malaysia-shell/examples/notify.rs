@@ -35,6 +35,16 @@ fn main() -> zbus::Result<()> {
     if flag("--resident") {
         hints.insert("resident", Value::Bool(true));
     }
+    if flag("--picture") {
+        let pixels: Vec<u8> = (0..64 * 64u32)
+            .flat_map(|at| [(at % 64 * 4) as u8, (at / 64 * 4) as u8, 160])
+            .collect();
+        let picture = (64i32, 64i32, 192i32, false, 8i32, 3i32, pixels);
+        hints.insert("image-data", Value::from(picture));
+    }
+    if let Some(at) = args.iter().position(|arg| arg == "--app") {
+        hints.insert("desktop-entry", Value::from(word(at + 1)));
+    }
     let timeout = value("--timeout").unwrap_or(-1);
     async_io::block_on(async {
         let connection = Connection::session().await?;

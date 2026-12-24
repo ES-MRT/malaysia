@@ -131,21 +131,28 @@ pub fn local_minute() -> (u16, i64) {
     (minute, now)
 }
 
+pub(crate) fn next_time(wanted: u16, minute: u16, now: i64) -> i64 {
+    let left = (i64::from(wanted) - i64::from(minute)).rem_euclid(MINUTES_A_DAY);
+    now + if left == 0 { MINUTES_A_DAY } else { left } * 60
+}
+
+pub(crate) fn within(from: u16, to: u16, minute: u16) -> bool {
+    match from <= to {
+        true => (from..to).contains(&minute),
+        false => minute >= from || minute < to,
+    }
+}
+
 impl NightShift {
     pub fn on(&self, minute: u16, now: i64) -> bool {
         if now < self.manual_until {
             return self.manual_on;
         }
-        self.scheduled
-            && match self.from <= self.to {
-                true => (self.from..self.to).contains(&minute),
-                false => minute >= self.from || minute < self.to,
-            }
+        self.scheduled && within(self.from, self.to, minute)
     }
 
     pub fn schedule_end(&self, minute: u16, now: i64) -> i64 {
-        let left = (i64::from(self.to) - i64::from(minute)).rem_euclid(MINUTES_A_DAY);
-        now + if left == 0 { MINUTES_A_DAY } else { left } * 60
+        next_time(self.to, minute, now)
     }
 
     pub fn tint(&self) -> [f32; 3] {

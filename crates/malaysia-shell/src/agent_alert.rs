@@ -63,7 +63,7 @@ impl App for Ask {
         let message = tr!("agent-alert-message", action = action.as_str(), app = name);
         let icon = match app.and_then(|app| app.icon()) {
             Some(icon) => Image::contents_of_file(icon).app_icon(),
-            None => Image::data(crate::about::drawing()),
+            None => Image::data(cursetools::computer::drawing()),
         };
         rect().expanded().center().child(
             Alert::new(title, format!("{message}\n\n{details}"))

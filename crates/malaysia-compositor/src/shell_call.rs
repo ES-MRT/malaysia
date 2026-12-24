@@ -42,6 +42,7 @@ pub const LOCK_SCREEN: ShellCall = system_menu("LockScreen");
 pub const LOG_OUT: ShellCall = system_menu("LogOut");
 pub const LOG_OUT_NOW: ShellCall = system_menu("LogOutNow");
 pub const SEARCH_HELP: ShellCall = system_menu("SearchHelp");
+pub const PLAY_SHUTTER: ShellCall = system_menu("PlayShutter");
 pub const HIDE_FRONT_APP: ShellCall = system_menu("HideApp");
 pub const HIDE_OTHER_APPS: ShellCall = system_menu("HideOthers");
 pub const QUIT_FRONT_APP: ShellCall = system_menu("QuitApp");

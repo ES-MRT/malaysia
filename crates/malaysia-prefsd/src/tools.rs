@@ -10,7 +10,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_settings",
         title: "List settings",
-        description: "Lists the settings of the Malaysia desktop, what System Settings changes, by domain (accessibility, appearance, control-center, displays, dock, energy, haibara, keyboard, lock-screen, menubar, notifications, trackpad, wallpaper, wifi). Each has: domain, key, type (boolean, number, integer, choice, text, color as [red, green, blue] from 0 to 1, list or table), minimum and maximum for numbers, choices for a choice, default, value (the current one), writable, and a description of what it does. Give domain to list one domain only. Read here before set_setting.",
+        description: "Lists the settings of the Malaysia desktop, what System Settings changes, by domain (accessibility, appearance, control-center, displays, dock, energy, focus, game-mode, haibara, keyboard, lock-screen, menubar, mouse, notifications, screen-time, sound, trackpad, wallpaper, wifi). Each has: domain, key, type (boolean, number, integer, choice, text, color as [red, green, blue] from 0 to 1, list or table), minimum and maximum for numbers, choices for a choice, default, value (the current one), writable, and a description of what it does. Give domain to list one domain only. Read here before set_setting.",
         properties: r#"{"domain": {"type": "string", "description": "Only this domain's settings."}}"#,
         required: &[],
         effect: Effect::Reads,
@@ -35,7 +35,7 @@ const TOOLS: &[Tool] = &[
         name: "open_settings_pane",
         title: "Open a System Settings pane",
         description: "Opens System Settings on one pane in front of the person on screen, to show them a setting or let them change what no tool changes (joining a Wi-Fi network, pairing a Bluetooth device, arranging displays).",
-        properties: r#"{"pane": {"type": "string", "enum": ["wifi", "bluetooth", "network", "vpn", "energy", "accessibility", "accessibility-display", "accessibility-text-size", "accessibility-motion", "appearance", "menubar", "desktop-dock", "wallpaper", "displays", "assistant", "notifications"]}}"#,
+        properties: r#"{"pane": {"type": "string", "enum": ["wifi", "bluetooth", "network", "vpn", "energy", "accessibility", "accessibility-display", "accessibility-text-size", "accessibility-motion", "appearance", "menubar", "desktop-dock", "wallpaper", "displays", "assistant", "notifications", "sound", "focus", "spotlight", "keyboard", "mouse", "trackpad", "printers", "lock-screen", "password", "users", "internet-accounts", "game-mode", "general", "general-about", "general-storage", "general-date-time", "general-language", "general-login-items", "screen-time", "screen-time-usage", "screen-time-limits", "screen-time-downtime", "screen-time-always-allowed", "privacy", "privacy-location"]}}"#,
         required: &["pane"],
         effect: Effect::Acts,
     },

@@ -12,6 +12,7 @@ use bk::theme::{color, over_glass, popover_palette, resolved};
 use bk::trash::{trash_directory, trash_item};
 use ctappearance::desktop_entry::DesktopAction;
 use ctdesign::{MenuPalette, POPOVER};
+use cursetools::login_items::{open_at_login, opens_at_login};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{
@@ -34,7 +35,6 @@ use crate::haibara::ask_fushi;
 use crate::haibara::views::recent_files;
 use crate::layer::StripHandle;
 use crate::localize::tr;
-use crate::login_items::{open_at_login, opens_at_login};
 use crate::menubar::settings_pane;
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 
@@ -703,7 +703,9 @@ fn choose_for_app(
             }
         }
         "login" => {
-            if let Some(Err(error)) = app.map(|app| open_at_login(&app, !opens_at_login(id))) {
+            if let Some(Err(error)) =
+                app.map(|app| open_at_login(&app.id, &app.entry.path, !opens_at_login(id)))
+            {
                 eprintln!("the login items are not saved: {error}");
             }
         }

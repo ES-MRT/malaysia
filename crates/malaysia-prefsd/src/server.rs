@@ -13,6 +13,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 use zbus::{Connection, fdo};
 
+use crate::location::LocationAgent;
 use crate::{portal, tools};
 
 struct Preferences {
@@ -106,6 +107,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .name(tools::NAME)?
         .serve_at(malaysia_tools::PATH, tools::provider())?
         .build()?;
+    let location = LocationAgent::start(&connection)
+        .inspect_err(|error| tracing::warn!(%error, "location services have no agent"))
+        .ok();
     let served = connection
         .object_server()
         .interface::<_, Preferences>(OBJECT_PATH)?;
@@ -115,7 +119,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         match change {
             Change::Keys { domain, keys } => {
                 zbus::block_on(Preferences::changed(emitter, &domain, &keys))?;
-                if domain == "dock" || domain == OtherDesktops::DOMAIN {
+                if let Some(Err(error)) = location
+                    .as_ref()
+                    .filter(|_| domain == "privacy")
+                    .map(LocationAgent::publish)
+                {
+                    tracing::warn!(%error, "GeoClue was not told about Location Services");
+                }
+                if ["dock", "sound", OtherDesktops::DOMAIN].contains(&domain.as_str()) {
                     published = portal::publish(&connection, &published);
                 }
             }

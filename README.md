@@ -254,7 +254,9 @@ Settings at that pane.
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
 - **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`).
 - **Sound:** a volume slider (`pactl`).
-- **Focus:** Do Not Disturb (the notification server's `DoNotDisturb`).
+- **Focus:** a moon, or the glyph of the Focus that is on; its menu turns each
+  Focus on, for an hour, until this evening or until turned off.
+- **Game Mode,** only while it is on.
 - **Now Playing** (MPRIS) and **Timer** (the time left; a click starts or
   stops it).
 - **Fast User Switching:** the full name, account name or an icon; its menu
@@ -463,13 +465,21 @@ panel or alert holds the keyboard.
   actions: one as a button, more under Options, and Reply for `inline-reply`
   (`NotificationReplied`). An action sends `ActionInvoked` and removes the
   notification unless it is `resident`.
-- `DoNotDisturb` on `org.malaysia.Notifications` keeps banners away; a
-  critical one (`urgency` 2) still shows. Each app's places and alert style
-  come from `notifications.domain`; an app's first notification adds it to
-  Settings.
+- While a [Focus](#settings) is on, only its apps and, unless it says
+  otherwise, urgent notifications (`urgency` 2) show a banner; the rest go
+  straight to Notification Center. Each app's places, alert style, badge,
+  sound, previews and grouping come from `notifications.domain`; an app's
+  first notification adds it to Settings.
+- A new notification plays the alert sound of Settings › Sound, unless its app
+  has the sound off, a Focus holds it or it carries `suppress-sound`; an update
+  is silent.
+- A card shows the notification's picture (`image-data`, `image-path` or
+  `app_icon`) at its end and the word Urgent over a critical one. It is
+  the Regular glass of a large panel whatever its height, so what lies behind
+  is always blurred.
 - `cargo run -p malaysia-shell --example notify -- <app> <title> <body>
   [--actions N] [--reply] [--critical] [--resident] [--timeout ms]
-  [--no-default]` sends one and prints what comes back.
+  [--no-default] [--picture] [--app <id>]` sends one and prints what comes back.
 
 ### Widgets
 
@@ -530,9 +540,9 @@ A click beside a widget goes to what lies under it.
   | `Reading List` | links: `.desktop`, `.url` or `.webloc` |
   | `Shortcuts` | executable files, started through systemd |
 
-- Screen Time counts only while one of its widgets is placed and the session is
-  not locked. It keeps the seconds of each app for seven days in
-  `~/.local/state/malaysia/screen-time.json`, readable by its owner only.
+- Screen Time counts only while Settings › Screen Time's App & Website Activity
+  is on and the session is not locked. It keeps the seconds of each app for seven days in
+  `~/.local/share/malaysia/screen-time.toml`, readable by its owner only.
 - The weather, Stocks, News, Podcasts, Top Albums and Top Movies widgets use the
   network, through `curl`, at most every half hour and only while one is placed
   or in the open gallery. They send the city's coordinates and time zone, the
@@ -587,7 +597,7 @@ It locks through `ext-session-lock-v1` and checks the password with PAM (the
 `malaysia-lock` service) for the user of its uid.
 
 While locked, notifications the daemon lets reach the lock screen (Show on
-lock screen, Do Not Disturb unless critical) arrive through its `Alerted`
+lock screen, and not held by a Focus) arrive through its `Alerted`
 signal and show as 344-point banners at the top right, one card per app:
 with previews off, the app's name and «Notification», and later ones stack
 on that card as «N notifications» with an edge peeking under it and move it
@@ -735,8 +745,11 @@ missing. In tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 `malaysia-settings` is Settings (`org.malaysia.Settings.desktop`, named System
 Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<pane>`
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
-`energy`, `accessibility`, `appearance`, `wallpaper`, `displays`, `menubar`,
-`assistant` or `notifications`. The local
+`energy`, `general`, `accessibility`, `appearance`, `menubar`, `desktop-dock`,
+`wallpaper`, `displays`, `assistant`, `spotlight`, `notifications`, `sound`,
+`focus`, `screen-time`, `lock-screen`, `privacy`, `password`, `users`,
+`internet-accounts`, `game-mode`, `keyboard`, `mouse`, `trackpad` or
+`printers`. The local
 account sits at the top. Each pane's sidebar tile has malaysia-main's color
 (blue, green for Energy, black for Appearance, cyan for Wallpaper, red for
 Notifications, indigo for Assistant; Menu Bar keeps macOS's grey), its symbol centred to the pixel
@@ -828,7 +841,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Resolution lists the sizes the display looks like at each scale it
   supports, the automatic one marked Default; Refresh rate lists Variable
   when the display has adaptive sync and the rates of its native mode,
-  fastest first.
+  fastest first. A display with a kernel backlight also has Brightness, set
+  through logind.
 - **Menu Bar:** Recent documents, applications and servers, then under Menu
   Bar Options Clock Options… (day of the week, date, 24-hour time, AM/PM) and
   a row per status item with Show When Active or Always Show.
@@ -844,9 +858,50 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   to an application, switch to a Space with open windows for the application
   and Drag windows to top of screen to enter Mission Control.
 - **Notifications:** Show previews, Show notifications when the screen is
-  locked, and per app Allow notifications, the
+  locked, and per app Allow notifications, the pictured
   Desktop, Notification Center and Lock Screen places, the Temporary or
-  Persistent style, badges, sound and previews.
+  Persistent style, urgent notifications, badges, sound, previews and grouping.
+- **Focus:** Do Not Disturb and, from Add Focus…, Sleep, Work and
+  Personal. Each has the apps it allows or silences, whether urgent
+  notifications come through, and schedules by time and weekday.
+- **Sound** on PipeWire or PulseAudio (`pactl`, `paplay`, `parec`): the alert
+  sound, from the installed freedesktop sound themes, its volume and its
+  device; interface sounds (the screenshot shutter, and GTK 3's event sounds
+  through the settings portal); volume feedback; and the output and input
+  devices with volume, mute, balance and the input's level.
+- **General:** About, Storage, Date & Time, Language & Region and Login Items,
+  over hostnamed, timedated and localed.
+- **Spotlight,** the settings of Haibara: which results it shows, Clear Search
+  History…, Index files and the folders it leaves out.
+- **Screen Time:** App & Website Activity (off until turned on), usage by app,
+  app limits, downtime and the apps always allowed. A limit or downtime only
+  sends a notification.
+- **Lock Screen:** when the display turns off on battery and on the power
+  adapter, when the password is asked for, the user's name and photo, a message
+  and the Sleep, Restart and Shut Down buttons. AI apps' tools cannot change the
+  times or the buttons.
+- **Privacy & Security:** Location Services, for which `malaysia-prefsd` is
+  GeoClue's agent; the permissions apps got through the desktop portal; AI
+  apps; and whether the disk is encrypted and a firewall runs. Outside NixOS,
+  add `org.malaysia.Preferences` to the agent whitelist in `geoclue.conf`.
+- **Password** changes the login password through the system's `passwd`. With a
+  reader that fprintd knows, it is Touch ID & Password and adds or removes
+  fingerprints.
+- **Users & Groups** on AccountsService: names, pictures, administrators, new
+  and deleted users, and automatic login where the login screen is GDM.
+- **Internet Accounts** on GNOME Online Accounts: the accounts it holds, what
+  each is used for, and new mail, Nextcloud and WebDAV accounts.
+- **Game Mode** turns on while a game fills the screen in front. It holds the
+  performance power profile, registers the game with
+  [GameMode](https://github.com/FeralInteractive/gamemode) (the user must be in
+  the `gamemode` group), gives it more processor time, turns on Do Not Disturb
+  and pauses Haibara's indexing. Each game can be left out.
+- **Keyboard:** Key repeat rate, Delay until repeat, Modifier Keys… and up to
+  four input sources.
+- **Mouse** and **Trackpad,** each shown while such a device is connected:
+  tracking and scrolling speed, natural scrolling, secondary click, and
+  pointer acceleration for a mouse or the gestures for a trackpad.
+- **Printers & Scanners** on CUPS: printers, their queues and the ones nearby.
 
 Its search field lists pane, row and section titles; focused and empty it
 shows Suggestions (the panes visited most) and Recents (the last ten).
@@ -1202,15 +1257,31 @@ default. Every key is read live unless the table says otherwise.
 | | `large-text` | `true`, `false`: the menus' titles and the clock at 15 points (Settings › Accessibility › Display › Menu bar size) | `false` |
 | `control-center` | `modules` | tables of `control`, `size` (`small`, `medium`, `large`, `wide`) and an optional `cell` | macOS 27's: Wi‑Fi, Now Playing, Bluetooth, AirDrop, Stage Manager, Screen Mirroring, Dark Mode, Dock hiding, Focus, Display, Sound |
 | `notifications` | `previews` | `always`, `when-unlocked`, `never` | `when-unlocked` |
-| | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above) | `true`, `temporary`, `default` |
+| | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `urgent`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above); `grouping` (`automatic`, `off`) | `true`, `temporary`, `default`, `automatic` |
+| `focus` | `manual`, `manual-until` | the Focus turned on by hand and when it ends, in seconds since 1970; the desktop keeps them | none |
+| | `modes.<focus>` | `apps`; `silences` (`apps` are the silenced ones instead of the allowed ones); `urgent`; `schedules`, tables of `on`, `from` and `to` (minutes of the day) and `days` from Sunday | none, `false`, `true`, one that is off |
+| `sound` | `alert-sound` | a sound of an installed sound theme | `bell` |
+| | `effects-output` | the device alerts play on | the selected output |
+| | `alert-volume` | 0 to 1 | `1` |
+| | `interface-sounds`, `volume-feedback` | `true`, `false` | `true`, `false` |
+| `screen-time` | `app-activity` | `true`, `false`; the domain also keeps the limits, the downtime and the apps always allowed | `false` |
+| `game-mode` | `mode` | `automatic`, `on`, `off` | `automatic` |
+| | `performance-profile`, `silence-notifications`, `pause-indexing` | `true`, `false` | `true` |
+| | `games.<id>` | `name`, `icon`, `on`; the desktop adds each game | `on` `true` |
 | `widgets` | `on-desktop` | `true`, `false` | `true` |
 | | `dim` | `automatically`, `always`, `never` | `automatically` |
 | | `notification-center` | a list of `kind` (`battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`, `uv-index`, `next-hour-rain`, `air-quality`, `symbol`, `watchlist`, `news`, `podcasts`, `now-playing`, `top-albums`, `movies`, `up-next`, `events`, `reminders`, `note`, `notes`, `quick-note`, `contact`, `journal`, `reading-list`, `shortcuts`, `screen-time`, `tips`), `size` (`small`, `medium`, `large`, `extra-large`) and, for a city's clock or a forecast, `cities`, four time zones of which a single city is the first; `source`, what it shows: a folder in Pictures, a file's name, a news site, or symbols joined by commas | none |
 | | `displays` | tables by display identity, each such a list with `at` | none |
 | `energy` | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
 | `wifi` | `ask-to-join-networks`, `ask-to-join-hotspots` | `off`, `notify`, `ask`; `never`, `ask`, `automatic` | `notify`, `ask` (stored only) |
-| `keyboard` | `repeat-delay`, `repeat-rate` | milliseconds; keys per second | `200`, `25` |
-| `trackpad` | `tap-to-click`, `natural-scrolling` | `true`, `false`; directly on a display | `true` |
+| `keyboard` | `repeat-delay`, `repeat-rate` | milliseconds; keys per second, `0` off | `200`, `25` |
+| | `caps-lock-key`, `control-key`, `option-key`, `command-key` | the modifier each key acts as | itself |
+| | `input-sources`, `switch-input-source` | up to four XKB layouts; `control-space`, `option-shift`, `caps-lock` | the system's, `control-space` |
+| `mouse`, `trackpad` | `tracking-speed`, `scroll-speed` | -1 to 1; 0.25 to 1.75 | `0`, `1` |
+| `mouse` | `natural-scrolling`, `acceleration` | `true`, `false` | `false`, `true` |
+| | `secondary-click` | `right`, `left`: the button that opens menus | `right` |
+| `trackpad` | `swipe-between-desktops`, `mission-control` | `off`, `three`, `four` fingers | `three` |
+| | `tap-to-click`, `natural-scrolling` | `true`, `false`; directly on a display | `true` |
 | | `secondary-click` | `two-fingers`, `bottom-right-corner` | `two-fingers` |
 | `accessibility` | `shake-to-locate` | `true`, `false`: the pointer grows while shaken | `true` |
 | | `pointer-size` | 1 to 4 | `1` |
@@ -1222,7 +1293,10 @@ default. Every key is read live unless the table says otherwise.
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | | `layout` | a table of setup to `main` (a monitor) and `at` (a table of monitor to `[x, y]` in logical pixels) | the main display at the top left, the others to its right |
-| `lock-screen` | `idle-timeout-seconds` | seconds without input before the screen locks, `0` never | `600` |
+| `lock-screen` | `idle-timeout-seconds` | seconds without input before the screen locks, `0` never; read while `password-delay-seconds` is unset or the display never turns off | `600` |
+| | `password-delay-seconds` | seconds from the display turning off to the lock, `-1` never | unset |
+| | `display-sleep-battery-seconds` | `display-sleep-seconds` on battery | the same |
+| | `show-user`, `show-message`, `message`, `show-power-buttons` | what the lock screen shows | `true`, `false`, empty, `false` |
 | | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
 | `privacy` | `location-services` | `true`, `false` | `false` |
 | | `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
@@ -1230,6 +1304,7 @@ default. Every key is read live unless the table says otherwise.
 | | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` `false` |
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
+| | `apps`, `calculator`, `files`, `folders`, `actions`, `system-settings` | `true`, `false`: the results Haibara shows | `true` |
 | `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
 | | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones, and GTK 3 apps lose the traffic lights, which only Malaysia-Live-A/B draw | `false` |
 | | `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
@@ -1707,8 +1782,13 @@ sees.
 
 ### Requirements on a real machine
 
-The NixOS module sets up polkit, Adwaita Sans, the graphics drivers and
-`pactl`, which the volume and the sound tools use, and makes Fushi open folders when `programs.malaysia.fushi.package` is set.
+The NixOS module sets up polkit, Adwaita Sans, the graphics drivers,
+`pactl` and makes Fushi open folders when `programs.malaysia.fushi.package` is
+set. It also turns on the services behind Settings, each with `mkDefault` so
+that the system can turn it off: PipeWire (unless PulseAudio is on), CUPS,
+Avahi (which opens the mDNS port), GeoClue, GNOME Online Accounts and its
+keyring, GameMode and power-profiles-daemon (unless TLP is on).
+AccountsService is always on.
 
 - A logind session or seatd. With logind no group is needed.
 - The active VT: start from the TTY on the screen.

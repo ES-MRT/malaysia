@@ -30,6 +30,7 @@ impl Axis {
 
 #[derive(Default)]
 pub struct Swipe {
+    pub fingers: u32,
     pending: Point<f64, Logical>,
     pub axis: Option<Axis>,
     progress: f64,
@@ -42,6 +43,13 @@ pub struct Swipe {
 }
 
 impl Swipe {
+    pub fn with_fingers(fingers: u32) -> Swipe {
+        Swipe {
+            fingers,
+            ..Swipe::default()
+        }
+    }
+
     pub fn lock(&mut self, delta: Point<f64, Logical>) -> Option<(Axis, f64)> {
         self.pending += delta;
         if self.pending.x.hypot(self.pending.y) < LOCK_DISTANCE {

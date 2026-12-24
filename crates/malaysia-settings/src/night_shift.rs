@@ -2,10 +2,10 @@ use bk::prelude::*;
 use ctdesign::SETTINGS;
 use malaysia_config::{Displays, local_minute};
 
-use crate::controls::{done_sheet, saved, use_synced};
+use crate::controls::{done_sheet, saved, time_label, use_synced};
 use crate::localize::tr;
 
-const HALF_HOUR: u16 = 30;
+pub const HALF_HOUR: u16 = 30;
 const HALF_HOURS: u16 = 48;
 
 fn store_time(key: &'static str) -> impl Fn(usize) -> std::io::Result<()> {
@@ -18,10 +18,9 @@ fn store_time(key: &'static str) -> impl Fn(usize) -> std::io::Result<()> {
     }
 }
 
-fn times(title: &'static str, chosen: State<usize>) -> PopUpButton {
+pub fn times(title: &'static str, chosen: State<usize>) -> PopUpButton {
     (0..HALF_HOURS).fold(PopUpButton::new(title, chosen), |popup, half| {
-        let minutes = half * HALF_HOUR;
-        popup.item(format!("{:02}:{:02}", minutes / 60, minutes % 60))
+        popup.item(time_label(half * HALF_HOUR))
     })
 }
 

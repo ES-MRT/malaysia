@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use freya_core::prelude::Bytes;
 use malaysia_config::AlertStyle;
 use malaysia_design::{
     NOTIFICATION_BANNER_MS, NOTIFICATION_KEPT, NOTIFICATION_KEPT_PER_APP, NOTIFICATION_MAX_BANNERS,
@@ -38,11 +39,53 @@ impl Alert {
 }
 
 #[derive(Clone, PartialEq)]
+pub enum Picture {
+    File(PathBuf),
+    Pixels(u32, u32, Bytes),
+}
+
+pub struct Raw<'a> {
+    pub width: usize,
+    pub height: usize,
+    pub stride: usize,
+    pub channels: usize,
+    pub bytes: &'a [u8],
+}
+
+impl Raw<'_> {
+    pub fn shrunk(&self, side: usize) -> Option<Picture> {
+        let last = self
+            .height
+            .checked_sub(1)?
+            .checked_mul(self.stride)?
+            .checked_add(self.width.checked_mul(self.channels)?)?;
+        if self.width == 0 || !matches!(self.channels, 3 | 4) || last > self.bytes.len() {
+            return None;
+        }
+        let step = self.width.max(self.height).div_ceil(side).max(1);
+        let (width, height) = (self.width.div_ceil(step), self.height.div_ceil(step));
+        let mut pixels = Vec::with_capacity(width * height * 4);
+        for row in (0..self.height).step_by(step) {
+            for column in (0..self.width).step_by(step) {
+                let at = row * self.stride + column * self.channels;
+                pixels.extend_from_slice(&self.bytes[at..at + 3]);
+                pixels.push(match self.channels {
+                    4 => self.bytes[at + 3],
+                    _ => u8::MAX,
+                });
+            }
+        }
+        Some(Picture::Pixels(width as u32, height as u32, pixels.into()))
+    }
+}
+
+#[derive(Clone, PartialEq)]
 pub struct Notification {
     pub id: u32,
     pub app_id: String,
     pub app_name: String,
     pub icon: Option<PathBuf>,
+    pub picture: Option<Picture>,
     pub summary: String,
     pub body: String,
     pub actions: Vec<String>,
@@ -53,6 +96,8 @@ pub struct Notification {
     pub reply_placeholder: String,
     pub alert: Alert,
     pub kept: bool,
+    pub grouped: bool,
+    pub sounds: bool,
 }
 
 impl Notification {
@@ -85,7 +130,6 @@ impl Notification {
 pub struct Store {
     pub notifications: Vec<Notification>,
     pub banners: Vec<u32>,
-    pub do_not_disturb: bool,
     pub center_open: bool,
     posts: u64,
 }
@@ -94,7 +138,7 @@ impl Store {
     pub fn post(&mut self, mut notification: Notification) -> u64 {
         self.posts += 1;
         notification.post = self.posts;
-        let (id, alert, critical) = (notification.id, notification.alert, notification.critical);
+        let (id, alert) = (notification.id, notification.alert);
         let app_id = notification.app_id.clone();
         self.notifications.retain(|kept| kept.id != id);
         self.notifications.insert(0, notification);
@@ -105,8 +149,7 @@ impl Store {
         });
         self.notifications.truncate(NOTIFICATION_KEPT);
         self.banners.retain(|banner| *banner != id);
-        let quiet = self.do_not_disturb && !critical;
-        match alert != Alert::None && !quiet && !self.center_open {
+        match alert != Alert::None && !self.center_open {
             true => self.banners.insert(0, id),
             false => self.notifications.retain(|kept| kept.id != id || kept.kept),
         }
@@ -182,7 +225,7 @@ fn grouped<'a>(
     for notification in notifications {
         match groups
             .iter_mut()
-            .find(|group| group[0].app_id == notification.app_id)
+            .find(|group| notification.grouped && group[0].app_id == notification.app_id)
         {
             Some(group) => group.push(notification),
             None => groups.push(vec![notification]),
@@ -236,6 +279,7 @@ mod tests {
             app_id: app_id.into(),
             app_name: app_id.into(),
             icon: None,
+            picture: None,
             summary: String::new(),
             body: String::new(),
             actions: Vec::new(),
@@ -246,6 +290,8 @@ mod tests {
             reply_placeholder: String::new(),
             alert: Alert::Temporary,
             kept: true,
+            grouped: true,
+            sounds: true,
         }
     }
 
@@ -278,15 +324,16 @@ mod tests {
     }
 
     #[test]
-    fn opening_the_center_or_do_not_disturb_keeps_new_notifications_out_of_banners() {
+    fn opening_the_center_or_a_silenced_notification_keeps_it_out_of_banners() {
         let mut store = Store::default();
         store.post(note(1, "mail"));
         store.set_center_open(true);
         assert!(store.banners.is_empty());
         store.post(note(2, "mail"));
         store.set_center_open(false);
-        store.do_not_disturb = true;
-        store.post(note(3, "mail"));
+        let mut silenced = note(3, "mail");
+        silenced.alert = Alert::None;
+        store.post(silenced);
         assert!(store.banners.is_empty());
         assert_eq!(ids(&store), [3, 2, 1]);
     }
@@ -331,6 +378,44 @@ mod tests {
         assert_eq!(ids(&store), [4, 2]);
         store.remove(&store.all_ids());
         assert!(store.notifications.is_empty());
+    }
+
+    #[test]
+    fn an_app_whose_notifications_are_not_grouped_keeps_each_one_apart() {
+        let mut store = Store::default();
+        for id in 1..=2 {
+            let mut apart = note(id, "mail");
+            apart.grouped = false;
+            store.post(apart);
+        }
+        assert_eq!(store.groups().len(), 2);
+    }
+
+    #[test]
+    fn a_picture_is_read_past_its_padding_made_small_and_refused_when_it_lies() {
+        let raw = |stride, channels, height| Raw {
+            width: 2,
+            height,
+            stride,
+            channels,
+            bytes: &[1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12],
+        };
+        let pixels = |raw: Raw, side| match raw.shrunk(side) {
+            Some(Picture::Pixels(width, height, pixels)) => Some((width, height, pixels.to_vec())),
+            _ => None,
+        };
+        assert_eq!(
+            pixels(raw(8, 3, 2), 2),
+            Some((
+                2,
+                2,
+                vec![1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]
+            ))
+        );
+        assert_eq!(pixels(raw(8, 3, 2), 1), Some((1, 1, vec![1, 2, 3, 255])));
+        assert_eq!(pixels(raw(8, 3, 3), 2), None);
+        assert_eq!(pixels(raw(8, 2, 2), 2), None);
+        assert_eq!(pixels(raw(usize::MAX, 3, 2), 2), None);
     }
 
     #[test]
@@ -396,24 +481,6 @@ mod tests {
     }
 
     #[test]
-    fn do_not_disturb_and_style_none_keep_banners_away_but_a_critical_one_breaks_through() {
-        let mut store = Store {
-            do_not_disturb: true,
-            ..Store::default()
-        };
-        store.post(note(1, "mail"));
-        let mut critical = note(2, "alarm");
-        critical.critical = true;
-        store.post(critical);
-        store.do_not_disturb = false;
-        let mut silent = note(3, "news");
-        silent.alert = Alert::None;
-        store.post(silent);
-        assert_eq!(store.banners, [2]);
-        assert_eq!(ids(&store), [3, 2, 1]);
-    }
-
-    #[test]
     fn a_banner_of_an_app_kept_out_of_the_center_leaves_with_its_notification() {
         let mut store = Store::default();
         let mut passing = note(1, "mail");
@@ -426,7 +493,7 @@ mod tests {
         assert_eq!(ids(&store), [2]);
         let mut unseen = note(3, "mail");
         unseen.kept = false;
-        store.do_not_disturb = true;
+        unseen.alert = Alert::None;
         store.post(unseen);
         assert_eq!(ids(&store), [2]);
     }

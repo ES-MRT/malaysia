@@ -12,12 +12,12 @@ use malaysia_design::{
     LOCK_BANNER_ICON, LOCK_BANNER_PADDING, LOCK_STACK_INSET, LOCK_STACK_PEEK,
     NOTIFICATION_BODY_LINES, NOTIFICATION_GAP, NOTIFICATION_RADIUS, NOTIFICATION_TEXT_GAP,
 };
-use torin::prelude::{Direction, Gaps};
+use torin::prelude::Direction;
 use zbus::{MatchRule, MessageStream};
 
 use super::{Piece, Shapes};
 use crate::localize::tr;
-use crate::notifications::view::veil;
+use crate::notifications::view::{behind, veil};
 use crate::notifications::{NAME, PATH};
 
 const ALERTED: &str = "Alerted";
@@ -104,15 +104,8 @@ impl Component for Banners {
             .width(Size::fill())
             .spacing(NOTIFICATION_GAP)
             .children(shown.into_iter().map(|alerted| {
-                let previews = match settings.app(&alerted.app_id).previews {
-                    Previews::Default => settings.previews,
-                    chosen => chosen,
-                };
-                Banner {
-                    alerted,
-                    previews: previews == Previews::Always,
-                }
-                .into_element()
+                let previews = settings.previews_of(&alerted.app_id) == Previews::Always;
+                Banner { alerted, previews }.into_element()
             }))
             .into_element()
     }
@@ -189,24 +182,7 @@ impl Component for Banner {
                             .text_overflow(TextOverflow::Ellipsis),
                     ),
             );
-        let peek = (*count > 1).then(|| {
-            rect()
-                .width(Size::fill())
-                .height(Size::px(LOCK_STACK_PEEK))
-                .padding(Gaps::new_symmetric(0.0, LOCK_STACK_INSET))
-                .child(
-                    rect()
-                        .width(Size::fill())
-                        .height(Size::fill())
-                        .corner_radius({
-                            let mut bottom = CornerRadius::default();
-                            bottom.fill_bottom(LOCK_STACK_PEEK);
-                            bottom
-                        })
-                        .background(color(veil()))
-                        .on_sized(shapes.measure(Piece::Behind(app_id.clone()), LOCK_STACK_PEEK)),
-                )
-        });
+        let peek = (*count > 1).then(|| behind(1, LOCK_STACK_INSET, LOCK_STACK_PEEK));
         rect().width(Size::fill()).child(card).maybe_child(peek)
     }
 }

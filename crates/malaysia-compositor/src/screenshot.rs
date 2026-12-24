@@ -16,6 +16,7 @@ use smithay::wayland::selection::data_device::set_data_device_selection;
 
 use crate::capture::transformed_size;
 use crate::localize::tr;
+use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
 
 pub const PNG: &str = "image/png";
@@ -264,6 +265,9 @@ impl State {
         destination: Destination,
         area: Option<Rectangle<f64, Logical>>,
     ) {
+        if matches!(destination, Destination::Desktop | Destination::Clipboard) {
+            let _ = self.shell_calls.send(&PLAY_SHUTTER);
+        }
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let at = area.map_or(pointer, |area| {
             area.loc + area.size.downscale(2.0).to_point()

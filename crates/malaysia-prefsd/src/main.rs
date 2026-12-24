@@ -1,6 +1,7 @@
 mod cli;
 mod firefox;
 mod gtk3;
+mod location;
 mod portal;
 mod qt;
 mod server;

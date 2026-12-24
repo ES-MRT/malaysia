@@ -6,7 +6,7 @@ mod system;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use malaysia_config::{Change, Haibara};
+use malaysia_config::{Change, GameMode, Haibara};
 use nix::sys::signal::{SigSet, Signal, kill};
 use nix::unistd::Pid;
 
@@ -28,7 +28,7 @@ fn main() {
     }
     let (updates, received) = mpsc::channel();
     let changed = updates.clone();
-    let index = Arc::new(Index::start(Haibara::load(), move || {
+    let index = Arc::new(Index::start(settings(), move || {
         let _ = changed.send(Update::All);
     }));
     let connection = match service::serve(Arc::clone(&index), updates.clone()) {
@@ -43,15 +43,24 @@ fn main() {
         service::watch_departures(departures, updates);
         let _ = kill(Pid::this(), Signal::SIGTERM);
     });
-    let settings = Arc::clone(&index);
+    let configured = Arc::clone(&index);
     malaysia_config::subscribe(move |change| {
-        if matches!(change, Change::Keys { domain, .. } if domain == "haibara") {
-            settings.configure(Haibara::load());
+        if matches!(change, Change::Keys { domain, .. } if domain == "haibara" || domain == "game-mode")
+        {
+            configured.configure(settings());
         }
     });
     std::thread::spawn(move || service::run(connection, received));
     let _ = stopping.wait();
     index.flush();
+}
+
+fn settings() -> Haibara {
+    let settings = Haibara::load();
+    Haibara {
+        paused: settings.paused || GameMode::load().pauses_indexing(),
+        ..settings
+    }
 }
 
 fn migrate() {

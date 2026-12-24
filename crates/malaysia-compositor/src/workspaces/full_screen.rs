@@ -154,6 +154,10 @@ fn side(window: &Window) -> Option<Direction> {
         .and_then(|marker| marker.side.get())
 }
 
+pub fn fills_screen(window: &Window) -> bool {
+    is_full_screen(window) && side(window).is_none()
+}
+
 pub fn split_windows(entry: &Space<Window>) -> Option<(&Window, &Window)> {
     let tile = |wanted| {
         entry
@@ -872,6 +876,7 @@ impl State {
             return;
         }
         marker(&window).entered.set(true);
+        self.toplevels_changed = true;
         marker(&window).origin.set(self.origin_of(own));
         let [from, to] = self.desktops.get_disjoint_mut([own, target]).unwrap();
         move_window(&window, from, to);
@@ -884,6 +889,7 @@ impl State {
         let origin = self.origin_of(own);
         for window in windows {
             marker(window).entered.set(true);
+            self.toplevels_changed = true;
             marker(window).origin.set(origin);
             move_window(window, &mut self.desktops[own], &mut entry);
         }
@@ -982,6 +988,7 @@ impl State {
         let origin = marker(window).origin.get();
         self.promote(partner);
         marker(window).entered.set(false);
+        self.toplevels_changed = true;
         marker(window).side.set(None);
         forget_size(window.toplevel().unwrap());
         let location = marker(window)
@@ -1018,6 +1025,7 @@ impl State {
         let now = self.start_time.elapsed();
         let row = self.strip(now);
         marker(window).entered.set(false);
+        self.toplevels_changed = true;
         forget_size(window.toplevel().unwrap());
         if let Some(frame) = marker(window).frame.get() {
             self.desktops[own].relocate_element(window, frame.loc);

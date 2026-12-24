@@ -32,7 +32,7 @@ impl Notifications {
         Setting::new(
             "apps",
             ValueKind::Table,
-            "Notification settings per app, by app id: allow, desktop, center, lock-screen, style (temporary or persistent), badge, sound and previews (default, always, when-unlocked or never).",
+            "Notification settings per app, by app id: allow, desktop, center, lock-screen, style (temporary or persistent), urgent, badge, sound, previews (default, always, when-unlocked or never) and grouping (automatic or off).",
         ),
     ];
 }
@@ -47,9 +47,19 @@ pub struct AppNotifications {
     pub center: bool,
     pub lock_screen: bool,
     pub style: AlertStyle,
+    pub urgent: bool,
     pub badge: bool,
     pub sound: bool,
     pub previews: Previews,
+    pub grouping: Grouping,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Grouping {
+    #[default]
+    Automatic,
+    Off,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -80,9 +90,11 @@ impl Default for AppNotifications {
             center: true,
             lock_screen: true,
             style: AlertStyle::Temporary,
+            urgent: true,
             badge: true,
             sound: true,
             previews: Previews::Default,
+            grouping: Grouping::Automatic,
         }
     }
 }
@@ -93,6 +105,17 @@ impl Default for Notifications {
             previews: Previews::WhenUnlocked,
             lock_screen: true,
             apps: BTreeMap::new(),
+        }
+    }
+}
+
+impl Grouping {
+    pub const ALL: [Grouping; 2] = [Grouping::Automatic, Grouping::Off];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Grouping::Automatic => "automatic",
+            Grouping::Off => "off",
         }
     }
 }
@@ -133,6 +156,13 @@ impl Notifications {
 
     pub fn app(&self, app_id: &str) -> AppNotifications {
         self.apps.get(app_id).cloned().unwrap_or_default()
+    }
+
+    pub fn previews_of(&self, app_id: &str) -> Previews {
+        match self.app(app_id).previews {
+            Previews::Default => self.previews,
+            chosen => chosen,
+        }
     }
 }
 

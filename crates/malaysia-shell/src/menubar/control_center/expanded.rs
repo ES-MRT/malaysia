@@ -1,8 +1,10 @@
 use bk::animation::use_animated;
 use bk::styles::Animation;
 use bk::symbol::Symbol;
+use cursetools::backlight::Backlight;
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm;
+use cursetools::sound::{self, Output};
 use freya_core::prelude::*;
 use malaysia_config::ModuleSize;
 use malaysia_design::{
@@ -11,13 +13,12 @@ use malaysia_design::{
 use torin::prelude::{Gaps, Position, Size};
 
 use super::super::now_playing::{self, Playback};
-use super::super::sound::{self, Output};
 use super::super::status::{Glyph, closes_on_escape};
 use super::super::status_menu::{MenuRow, Row, Trailing};
-use super::super::{battery, bluetooth, do_not_disturb, fast_user, settings_pane, wifi};
+use super::super::{battery, bluetooth, fast_user, focuses, settings_pane, wifi};
 use super::catalog::Control;
 use super::tiles::look;
-use super::{Backlight, DisplaySlider, Feeds, Placed, SoundSlider, panel_width, pitch, span};
+use super::{DisplaySlider, Feeds, Placed, SoundSlider, panel_width, pitch, span};
 use crate::localize::tr;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -198,8 +199,8 @@ impl Expanded {
             ),
             Control::Focus => (
                 None,
-                match &*feeds.do_not_disturb.feed.read() {
-                    Feed::Ready(state) => do_not_disturb::rows(*state),
+                match &*feeds.focus.feed.read() {
+                    Feed::Ready(on) => focuses::rows(*on),
                     _ => Vec::new(),
                 },
             ),
@@ -277,7 +278,7 @@ impl Expanded {
             trailing: Trailing::None,
             enabled: true,
             press: Callback::new(move |_| {
-                sound::set_output(name.clone());
+                sound::set_default(sound::SINK, name.clone());
                 for output in outputs.write().iter_mut() {
                     output.current = output.name == name;
                 }

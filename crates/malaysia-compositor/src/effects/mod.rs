@@ -1048,6 +1048,10 @@ impl Effects {
                 plate.commit.increment();
             }
             let spotlight = is_spotlight(layer);
+            let style = match layer.namespace() {
+                "notifications" => Style::Regular,
+                _ => Style::Clear,
+            };
             let plates = match dock {
                 true => &effect.rects[..1],
                 false => &effect.rects[..],
@@ -1080,8 +1084,10 @@ impl Effects {
                     let outset = blur::glass::outset(scale);
                     let area = shape.bounds + FrameExtents::new(outset, outset, outset, outset);
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
+                    let is_card = style == Style::Regular && rect.size.h > 2 * radius as i32;
+                    let shorter = if is_card { f32::MAX } else { shorter };
                     let mut look = blur::glass::look(
-                        Style::Clear,
+                        style,
                         self.dark,
                         false,
                         true,

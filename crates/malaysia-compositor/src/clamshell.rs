@@ -19,7 +19,7 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 #[derive(Default)]
 pub struct Lid {
     closed: bool,
-    on_power: bool,
+    pub on_power: bool,
     judged_at: Option<Duration>,
 }
 
@@ -91,6 +91,7 @@ pub fn watch_power(handle: &LoopHandle<'static, State>, lid: &mut Lid) -> zbus::
             {
                 state.lid.on_power = on_power;
                 state.judge_lid(UNDOCKED_GRACE);
+                state.watch_idle();
             }
         })
         .map_err(|error| zbus::Error::Failure(error.to_string()))?;

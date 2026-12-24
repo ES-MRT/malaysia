@@ -12,6 +12,7 @@ mod frames;
 mod handlers;
 mod idle;
 mod input;
+mod keys;
 mod layers;
 mod lock;
 mod logind;
@@ -363,6 +364,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimized: Vec::new(),
         hidden: Vec::new(),
         dock: malaysia_config::Dock::load(),
+        keyboard,
+        mouse: malaysia_config::Mouse::load(),
+        wheel_rest: [0.0; 2],
+        trackpad: malaysia_config::Trackpad::load(),
         dock_push: None,
         lid: Default::default(),
         bar_reveal: BarReveal::default(),
@@ -389,6 +394,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing::warn!(%error, "the power source is not followed");
         }
     }
+    state.apply_input_sources();
     state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");

@@ -4,10 +4,12 @@ use std::time::Duration;
 use bk::menu::pop_up_tracking;
 use bk::platform::Timers;
 use ctdesign::Rgba;
+use cursetools::backlight;
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
 use cursetools::nm::{self, Nm};
 use cursetools::power::{POWER_SAVER, Profiles, Supply};
+use cursetools::sound::{self, Volume};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
@@ -18,10 +20,11 @@ use torin::prelude::{Area, Direction, Size};
 use super::agent::{self, AgentControl};
 use super::battery;
 use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
-use super::do_not_disturb::{self, DoNotDisturb};
+use super::focuses::{self, FocusOn};
+use super::game_mode::{self, GameState};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
-use super::sound::{self, Volume};
+use super::sound::speaker_glyph;
 use super::status::{Dismissed, Glyph, Opened, Opener, StatusItem, item_width, panel};
 use super::status_menu::{Row, StatusMenu, menu_size};
 use super::tray::{self, TrayItem, Twin};
@@ -31,6 +34,7 @@ use crate::localize::tr;
 
 const BLUETOOTH: &[u8] = include_bytes!("symbols/bar-bluetooth.svg");
 const FOCUS: &[u8] = include_bytes!("symbols/bar-focus.svg");
+const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
 const DISPLAY: &[u8] = include_bytes!("symbols/bar-display.svg");
 const KEYBOARD_BRIGHTNESS: &[u8] = include_bytes!("symbols/bar-keyboard-brightness.svg");
 const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
@@ -76,8 +80,9 @@ impl Component for Extras {
         let volume = use_live::<Volume>();
         let recording = use_live::<Vec<String>>();
         let trayed = use_live::<Vec<TrayItem>>();
-        let do_not_disturb = use_live::<DoNotDisturb>();
+        let focus = use_live::<FocusOn>();
         let agent_control = use_live::<AgentControl>();
+        let game_mode = use_live::<GameState>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -110,8 +115,9 @@ impl Component for Extras {
                 volume.start(move |volumes| sound::watch(volumes, recordings));
             }
             trayed.start(tray::watch);
-            do_not_disturb.start(do_not_disturb::watch);
+            focus.start(focuses::watch);
             agent_control.start(agent::watch);
+            game_mode.start(game_mode::watch);
         });
         let Extras {
             menu_bar,
@@ -122,8 +128,8 @@ impl Component for Extras {
         } = *self;
         let backlit = use_hook(|| {
             (
-                control_center::backlight().is_some(),
-                control_center::keyboard_backlight().is_some(),
+                backlight::display().is_some(),
+                backlight::keyboard().is_some(),
             )
         });
         let user_shown =
@@ -213,7 +219,7 @@ impl Component for Extras {
                 bar(DISPLAY),
                 None,
                 tr!("display"),
-                module(|| control_center::backlight().map(Module::Display)),
+                module(|| backlight::display().map(Module::Display)),
             ));
         }
         if shows.keyboard_brightness && backlit.1 {
@@ -222,7 +228,7 @@ impl Component for Extras {
                 bar(KEYBOARD_BRIGHTNESS),
                 None,
                 tr!("keyboard-brightness"),
-                module(|| control_center::keyboard_backlight().map(Module::Keyboard)),
+                module(|| backlight::keyboard().map(Module::Keyboard)),
             ));
         }
         if let Feed::Ready(level) = &*volume.feed.read()
@@ -230,22 +236,34 @@ impl Component for Extras {
         {
             items.push(item(
                 "sound",
-                Some(Glyph::Bar(sound::speaker_glyph(*level).into_bytes().into())),
+                Some(Glyph::Bar(speaker_glyph(*level).into_bytes().into())),
                 None,
                 tr!("sound"),
                 module(move || Some(Module::Sound(volume))),
             ));
         }
-        if let Feed::Ready(state) = &*do_not_disturb.feed.read()
-            && shows.focus.shows(state.0)
+        if let Feed::Ready(FocusOn(on)) = *focus.feed.read()
+            && shows.focus.shows(on.is_some())
         {
             items.push(item(
                 "focus",
-                bar(FOCUS),
+                on.map(focuses::glyph).or_else(|| bar(FOCUS)),
                 None,
                 tr!("focus"),
-                menu(move || match &*do_not_disturb.feed.read() {
-                    Feed::Ready(state) => do_not_disturb::rows(*state),
+                menu(move || match &*focus.feed.read() {
+                    Feed::Ready(on) => focuses::rows(*on),
+                    _ => Vec::new(),
+                }),
+            ));
+        }
+        if matches!(&*game_mode.feed.read(), Feed::Ready(state) if state.shown()) {
+            items.push(item(
+                "game-mode",
+                bar(GAME_MODE),
+                None,
+                tr!("game-mode"),
+                menu(move || match &*game_mode.feed.read() {
+                    Feed::Ready(state) => game_mode::rows(state),
                     _ => Vec::new(),
                 }),
             ));
@@ -360,7 +378,7 @@ impl Component for Extras {
             bluetooth,
             playing,
             volume,
-            do_not_disturb,
+            focus,
             supply,
             profiles,
             recording,
@@ -395,7 +413,7 @@ impl Component for Extras {
                         area,
                         bar_width,
                         feeds,
-                        backlight: control_center::backlight(),
+                        backlight: backlight::display(),
                         editing,
                         page,
                         edited,

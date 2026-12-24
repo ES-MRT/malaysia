@@ -51,7 +51,9 @@ use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
-use malaysia_config::{Dock as Settings, Orientation, StackDisplay, StackSort, StackView};
+use malaysia_config::{
+    Dock as Settings, Notifications, Orientation, StackDisplay, StackSort, StackView,
+};
 use malaysia_design::{
     DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
     DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_GAP,
@@ -366,6 +368,15 @@ impl App for Dock {
                 }
             })
         });
+        let mut notifying = use_state(Notifications::load);
+        use_hook(|| {
+            spawn(async move {
+                let mut changes = crate::domain_changes("notifications");
+                while changes.next().await.is_some() {
+                    notifying.set_if_modified(Notifications::load());
+                }
+            })
+        });
         let mut screen = use_state(|| (0.0f32, 0.0f32));
         let mut pointer = use_state(|| None::<(f32, f32)>);
         let mut magnify = use_state(|| Tween::at(0.0));
@@ -673,7 +684,8 @@ impl App for Dock {
                             takes_drop: onto == Some(index),
                             running,
                             badge: match item {
-                                Item::App(id) => badges::count_of(&badges.read(), id),
+                                Item::App(id) => badges::count_of(&badges.read(), id)
+                                    .filter(|_| notifying.read().app(id).badge),
                                 _ => None,
                             },
                         }

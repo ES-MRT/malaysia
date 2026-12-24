@@ -9,7 +9,7 @@ use bk::prelude::*;
 use bk::progress::Spinner;
 use bk::symbol::pixel_size;
 use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
-use malaysia_config::wallpaper_miniature_path;
+use malaysia_config::{MenuBar, wallpaper_miniature_path};
 
 use crate::localize::tr;
 use torin::prelude::Position;
@@ -113,6 +113,15 @@ pub fn trailing(children: Vec<Element>) -> impl IntoElement {
         .children(children)
 }
 
+pub fn between_symbols(leading: Symbol, slider: Slider, trailing: Symbol) -> impl IntoElement {
+    HStack::new()
+        .spacing(SPACE_2)
+        .cross_align(Alignment::Center)
+        .child(symbol(leading).font(CAPTION))
+        .child(slider)
+        .child(symbol(trailing))
+}
+
 pub fn unavailable(message: &'static str) -> Form {
     embedded(Form::new().section(Section::new().row(Row::new(message))))
 }
@@ -168,6 +177,23 @@ impl Component for StoredSwitch {
         let shown = use_synced(self.on, move |on| keep(domain, key, on));
         Switch::new(self.label, shown).size(ControlSize::Mini)
     }
+}
+
+pub fn slider_pair(first: (&'static str, Slider), second: (&'static str, Slider)) -> HStack {
+    let column = |(title, slider): (&'static str, Slider)| {
+        VStack::new()
+            .width(Size::flex(1.0))
+            .cross_align(Alignment::Start)
+            .spacing(SPACE_1)
+            .child(Text::new(title))
+            .child(slider)
+    };
+    HStack::new()
+        .width(Size::fill())
+        .spacing(SPACE_4)
+        .padding(SPACE_3)
+        .child(column(first))
+        .child(column(second))
 }
 
 pub fn done_sheet(form: Form, mut open: State<bool>) -> Element {
@@ -237,4 +263,35 @@ pub fn keep(
 
 pub fn saved(what: &str, stored: std::io::Result<()>) -> std::io::Result<()> {
     stored.inspect_err(|error| eprintln!("{what} was not saved: {error}"))
+}
+
+pub fn reason(error: &zbus::Error) -> String {
+    match error {
+        zbus::Error::MethodError(_, Some(text), _) => text.clone(),
+        error => error.to_string(),
+    }
+}
+
+pub fn not_changed(error: &zbus::Error) -> String {
+    tr!("not-changed", reason = reason(error))
+}
+
+pub fn time_label(minutes: u16) -> String {
+    let (hour, minute) = (minutes / 60, minutes % 60);
+    if MenuBar::load().clock_24_hour {
+        return format!("{hour:02}:{minute:02}");
+    }
+    tr!(
+        "time-of-day",
+        time = format!("{}:{minute:02}", (hour + 11) % 12 + 1),
+        evening = if hour >= 12 { "yes" } else { "no" }
+    )
+}
+
+pub fn size_label(bytes: u64) -> String {
+    match bytes {
+        bytes if bytes >= 1_000_000_000_000 => format!("{:.2} TB", bytes as f64 / 1e12),
+        bytes if bytes >= 1_000_000_000 => format!("{:.1} GB", bytes as f64 / 1e9),
+        bytes => format!("{:.0} MB", bytes as f64 / 1e6),
+    }
 }

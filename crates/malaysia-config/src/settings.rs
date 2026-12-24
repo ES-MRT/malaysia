@@ -4,8 +4,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::{
-    Accessibility, ControlCenter, Displays, Dock, Energy, Haibara, Keyboard, LockScreen, MenuBar,
-    Notifications, OtherDesktops, Trackpad, Wallpaper, Widgets, Wifi,
+    Accessibility, ControlCenter, Displays, Dock, Energy, Focuses, GameMode, Haibara, Keyboard,
+    LockScreen, MenuBar, Mouse, Notifications, OtherDesktops, ScreenTime, Sound, Trackpad,
+    Wallpaper, Widgets, Wifi,
 };
 
 pub struct Domain {
@@ -15,19 +16,24 @@ pub struct Domain {
     fits: fn(toml::Table) -> bool,
 }
 
-pub const DOMAINS: [Domain; 16] = [
+pub const DOMAINS: [Domain; 21] = [
     domain::<Accessibility>("accessibility", Accessibility::SETTINGS),
     domain::<AppearanceConfig>("appearance", AppearanceConfig::SETTINGS),
     domain::<ControlCenter>("control-center", ControlCenter::SETTINGS),
     domain::<Displays>("displays", Displays::SETTINGS),
     domain::<Dock>("dock", Dock::SETTINGS),
     domain::<Energy>("energy", Energy::SETTINGS),
+    domain::<Focuses>("focus", Focuses::SETTINGS),
+    domain::<GameMode>("game-mode", GameMode::SETTINGS),
     domain::<Haibara>("haibara", Haibara::SETTINGS),
     domain::<Keyboard>("keyboard", Keyboard::SETTINGS),
     domain::<LockScreen>("lock-screen", LockScreen::SETTINGS),
     domain::<MenuBar>("menubar", MenuBar::SETTINGS),
+    domain::<Mouse>("mouse", Mouse::SETTINGS),
     domain::<Notifications>("notifications", Notifications::SETTINGS),
     domain::<OtherDesktops>(OtherDesktops::DOMAIN, OtherDesktops::SETTINGS),
+    domain::<ScreenTime>("screen-time", ScreenTime::SETTINGS),
+    domain::<Sound>("sound", Sound::SETTINGS),
     domain::<Trackpad>("trackpad", Trackpad::SETTINGS),
     domain::<Wallpaper>("wallpaper", Wallpaper::SETTINGS),
     domain::<Widgets>("widgets", Widgets::SETTINGS),

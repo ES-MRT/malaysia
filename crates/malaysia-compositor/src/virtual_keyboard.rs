@@ -1,7 +1,6 @@
 use std::any::TypeId;
 
 use smithay::backend::input::{InputBackend, InputEvent};
-use smithay::input::keyboard::XkbConfig;
 use smithay::wayland::virtual_keyboard::{
     VirtualKeyboardBackend, VirtualKeyboardHandler, VirtualKeyboardSpecialEvent,
 };
@@ -14,13 +13,7 @@ impl State {
             return;
         }
         self.virtual_keymap = false;
-        let keyboard = self.seat.get_keyboard().unwrap();
-        if let Err(error) = keyboard.set_xkb_config(self, XkbConfig::default()) {
-            tracing::warn!(
-                ?error,
-                "the keymap was not restored after a virtual keyboard"
-            );
-        }
+        self.apply_input_sources();
     }
 }
 

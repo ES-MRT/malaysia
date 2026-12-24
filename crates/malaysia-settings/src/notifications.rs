@@ -1,16 +1,24 @@
+use bk::app::use_watched;
 use bk::choices::RadioGroup;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{Font, LIST_GROUP};
 use malaysia_config::{
-    AlertStyle, AppNotifications, Notifications, Previews, StoredValue, store_app, store_previews,
+    AlertStyle, AppNotifications, Grouping, Notifications, Previews, StoredValue, domain_path,
+    store_app, store_previews,
 };
 
 use crate::controls::{RED, StoredSwitch, app_icon, saved, use_synced};
 use crate::localize::tr;
 
+const PLACE: [f32; 2] = [88.0, 58.0];
+const DESKTOP: &[u8] = include_bytes!("symbols/place-desktop.svg");
+const CENTER: &[u8] = include_bytes!("symbols/place-center.svg");
+const LOCK_SCREEN: &[u8] = include_bytes!("symbols/place-lock-screen.svg");
+
 pub fn pane() -> Pane {
-    let settings = Notifications::load();
+    let settings = use_watched(|| vec![domain_path("notifications")], Notifications::load);
+    let settings = settings.read().clone();
     let apps = match settings.apps.is_empty() {
         true => Section::titled(tr!("application-notifications"))
             .row(Row::new(tr!("no-notifying-apps"))),
@@ -41,6 +49,7 @@ pub fn pane() -> Pane {
             .position(|previews| *previews == settings.previews)
             .unwrap_or_default(),
         radio: false,
+        disabled: false,
         on_choose: Callback::new(|chosen: usize| {
             saved("Show previews", store_previews(Previews::ALL[chosen + 1]))
         }),
@@ -92,7 +101,7 @@ fn summary(app: &AppNotifications) -> Option<String> {
     let parts: Vec<&str> = [
         app.badge.then(|| tr!("badges-summary")),
         app.sound.then(|| tr!("sounds-summary")),
-        app.desktop.then(|| tr!("desktop-summary")),
+        app.urgent.then(|| tr!("urgent-summary")),
     ]
     .into_iter()
     .flatten()
@@ -144,6 +153,7 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
             .position(|style| *style == app.style)
             .unwrap_or_default(),
         radio: true,
+        disabled: !app.desktop,
         on_choose: Callback::new(move |chosen: usize| {
             save(app_id, "style", AlertStyle::ALL[chosen].key())
         }),
@@ -161,8 +171,22 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
             .position(|previews| *previews == app.previews)
             .unwrap_or_default(),
         radio: false,
+        disabled: false,
         on_choose: Callback::new(move |chosen: usize| {
             save(app_id, "previews", Previews::ALL[chosen].key())
+        }),
+    };
+    let grouping = Choice {
+        label: tr!("notification-grouping"),
+        choices: vec![tr!("grouping-automatic"), tr!("notifications-off")],
+        chosen: Grouping::ALL
+            .iter()
+            .position(|grouping| *grouping == app.grouping)
+            .unwrap_or_default(),
+        radio: false,
+        disabled: false,
+        on_choose: Callback::new(move |chosen: usize| {
+            save(app_id, "grouping", Grouping::ALL[chosen].key())
         }),
     };
     let switch = |key: &'static str, label: &'static str, on: bool| {
@@ -177,10 +201,15 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
         )
         .section(
             Section::new()
+                .row(switch("urgent", tr!("notifications-urgent"), app.urgent))
                 .row(switch("badge", tr!("show-badges"), app.badge))
                 .row(switch("sound", tr!("play-sound"), app.sound)),
         )
-        .section(Section::new().row(Row::new(tr!("show-previews")).control(previews)));
+        .section(
+            Section::new()
+                .row(Row::new(tr!("show-previews")).control(previews))
+                .row(Row::new(tr!("notification-grouping")).control(grouping)),
+        );
     Pane::new(page_id(app_id), app.name.clone(), Symbol::Bell, RED, form)
 }
 
@@ -204,9 +233,9 @@ fn save(app_id: &str, key: &str, value: impl Into<StoredValue>) -> std::io::Resu
 }
 
 #[derive(PartialEq)]
-struct SectionHeader {
-    title: &'static str,
-    description: &'static str,
+pub struct SectionHeader {
+    pub title: &'static str,
+    pub description: &'static str,
 }
 
 impl Component for SectionHeader {
@@ -237,18 +266,21 @@ struct Places {
 
 impl Component for Places {
     fn render(&self) -> impl IntoElement {
-        let place = |toggle: &Toggle| {
+        let [width, height] = PLACE;
+        let place = |picture: &'static [u8], toggle: &Toggle| {
             VStack::new()
                 .width(Size::flex(1.0))
                 .cross_align(Alignment::Center)
+                .spacing(SPACE_2)
+                .child(Image::data(picture).frame(width, height))
                 .child(toggle.clone())
         };
         HStack::new()
             .width(Size::fill())
-            .padding(SPACE_2)
-            .child(place(&self.desktop))
-            .child(place(&self.center))
-            .child(place(&self.lock_screen))
+            .padding(SPACE_4)
+            .child(place(DESKTOP, &self.desktop))
+            .child(place(CENTER, &self.center))
+            .child(place(LOCK_SCREEN, &self.lock_screen))
     }
 }
 
@@ -258,6 +290,7 @@ struct Choice {
     choices: Vec<&'static str>,
     chosen: usize,
     radio: bool,
+    disabled: bool,
     on_choose: Callback<usize, std::io::Result<()>>,
 }
 
@@ -276,6 +309,7 @@ impl Component for Choice {
                     }),
                     |radio, label| radio.option(*label),
                 )
+                .disabled(self.disabled)
                 .into(),
             false => self
                 .choices

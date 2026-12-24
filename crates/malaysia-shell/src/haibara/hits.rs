@@ -9,6 +9,7 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{BODY, TITLE_2};
 use freya_core::prelude::*;
+use malaysia_config::Haibara;
 use malaysia_design::{
     SPOTLIGHT_APP_ICON as APP_ICON, SPOTLIGHT_FILE_ICON as FILE_ICON, SPOTLIGHT_ROW_HEIGHT as ROW,
     SPOTLIGHT_ROW_INSET as ROW_INSET, SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_SELECTION,
@@ -32,6 +33,19 @@ pub enum Target {
     Answer(String),
     Fushi(String),
     Action(Action),
+}
+
+impl Target {
+    pub fn wanted(&self, settings: &Haibara) -> bool {
+        match self {
+            Target::App(_) => settings.apps,
+            Target::File { folder: true, .. } => settings.folders,
+            Target::File { .. } | Target::Fushi(_) => settings.files,
+            Target::Answer(_) => settings.calculator,
+            Target::Action(Action::Pane(_)) => settings.system_settings,
+            Target::Action(_) => settings.actions,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -99,6 +113,7 @@ pub fn gather(
     text: &str,
     apps_wanted: bool,
     history: &History,
+    settings: &Haibara,
 ) -> Vec<Hit> {
     let text = text.trim();
     let at = rank::now();
@@ -122,17 +137,23 @@ pub fn gather(
     let shown_actions = actions::all(apps).into_iter().filter(|hit| {
         apps_wanted && !text.is_empty() && rank::fit(&hit.title, text) != Fit::Content
     });
-    let mut ranked: Vec<Hit> = shown_apps.chain(shown_actions).chain(found).collect();
+    let mut ranked: Vec<Hit> = shown_apps
+        .chain(shown_actions)
+        .chain(found)
+        .filter(|hit| hit.target.wanted(settings))
+        .collect();
     rank::order(&mut ranked, |hit| {
         let boost = hit.key().map_or(0, |key| history.boost(&key, at));
         (rank::fit(&hit.title, text), boost, &hit.title)
     });
     ranked.truncate(SHOWN);
-    let answer = calc::answer(text).map(|answer| Hit {
-        title: answer.clone(),
-        subtitle: text.to_owned(),
-        target: Target::Answer(answer),
-    });
+    let answer = calc::answer(text)
+        .filter(|_| settings.calculator)
+        .map(|answer| Hit {
+            title: answer.clone(),
+            subtitle: text.to_owned(),
+            target: Target::Answer(answer),
+        });
     let fushi = Hit {
         title: tr!("search-in-fushi").to_owned(),
         subtitle: String::new(),

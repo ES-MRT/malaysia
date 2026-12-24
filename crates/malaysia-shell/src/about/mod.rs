@@ -1,5 +1,4 @@
 mod app_info;
-mod computer;
 pub mod panel;
 
 use bk::WindowGlass;
@@ -10,6 +9,7 @@ use bk::style::text;
 use bk::titlebar::use_window_drag;
 use bk::traffic::TrafficLights;
 use ctdesign::{ABOUT_NAME, ButtonKind, TITLEBAR};
+use cursetools::computer;
 use malaysia_design::{
     ABOUT_COLUMN_GAP, ABOUT_DRAWING_HEIGHT, ABOUT_DRAWING_TOP, ABOUT_DRAWING_WIDTH,
     ABOUT_FOOTER_BOTTOM, ABOUT_HEIGHT, ABOUT_LABEL_WIDTH, ABOUT_ROW_GAP, ABOUT_SPECS_GAP,
@@ -20,8 +20,6 @@ use torin::prelude::{Content, Gaps, Position};
 use crate::localize::tr;
 
 pub const APP_ID: &str = "org.malaysia.About";
-const THINKPAD: &[u8] = include_bytes!("thinkpad.svg");
-const GENERIC: &[u8] = include_bytes!("generic.svg");
 
 pub fn run() -> Result<(), RunError> {
     if let Ok(Launch::Forwarded) = bk::app::launch(APP_ID) {
@@ -53,13 +51,6 @@ pub(crate) fn closes(event: &KeyboardEventData) -> bool {
     }
 }
 
-pub fn drawing() -> &'static [u8] {
-    match computer::model().is_some_and(|model| model.contains("ThinkPad")) {
-        true => THINKPAD,
-        false => GENERIC,
-    }
-}
-
 fn specs() -> Vec<(String, String)> {
     let unknown = || tr!("about-unknown").to_owned();
     let named = |label: &str, value: Option<String>| value.map(|value| (label.to_owned(), value));
@@ -70,7 +61,10 @@ fn specs() -> Vec<(String, String)> {
         ),
         named(
             tr!("about-memory"),
-            Some(computer::memory().unwrap_or_else(unknown)),
+            Some(
+                computer::memory_gigabytes()
+                    .map_or_else(unknown, |size| tr!("about-gigabytes", size = size)),
+            ),
         ),
         named(tr!("about-startup-disk"), computer::startup_disk()),
         named(tr!("about-serial-number"), computer::serial_number()),
@@ -121,7 +115,10 @@ fn about_view() -> impl IntoElement {
         .child(
             rect()
                 .margin(Gaps::new(ABOUT_DRAWING_TOP, 0.0, ABOUT_TITLE_GAP, 0.0))
-                .child(Image::data(drawing()).frame(ABOUT_DRAWING_WIDTH, ABOUT_DRAWING_HEIGHT)),
+                .child(
+                    Image::data(computer::drawing())
+                        .frame(ABOUT_DRAWING_WIDTH, ABOUT_DRAWING_HEIGHT),
+                ),
         )
         .child(
             Text::new(model.unwrap_or_else(|| tr!("about-this-computer").to_owned()))

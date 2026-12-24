@@ -17,7 +17,9 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use malaysia_config::{DimWidgets, Widget, WidgetKind, WidgetSize, Widgets, display_identity};
+use malaysia_config::{
+    DimWidgets, ScreenTime, Widget, WidgetKind, WidgetSize, Widgets, display_identity,
+};
 use malaysia_design::{
     CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
     NOTIFICATION_WIDTH, WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
@@ -142,6 +144,7 @@ pub fn run() -> Result<(), RunError> {
             widgets,
             editing,
             toplevels: followed.toplevels,
+            idle: followed.idle,
             strip,
         })
     })
@@ -473,6 +476,7 @@ struct Desktop {
     widgets: State<Widgets>,
     editing: State<Editing>,
     toplevels: State<Vec<Toplevel>>,
+    idle: State<bool>,
     strip: StripHandle,
 }
 
@@ -487,7 +491,14 @@ impl App for Desktop {
             drag: use_state(|| None),
         };
         let (mut widgets, mut editing) = (self.widgets, self.editing);
+        let mut app_activity = use_state(|| ScreenTime::load().app_activity);
         use_hook(|| {
+            spawn(async move {
+                let mut changes = crate::domain_changes("screen-time");
+                while changes.next().await.is_some() {
+                    app_activity.set_if_modified(ScreenTime::load().app_activity);
+                }
+            });
             spawn(async move {
                 let mut changes = crate::domain_changes(DOMAIN);
                 while changes.next().await.is_some() {
@@ -501,12 +512,12 @@ impl App for Desktop {
                 }
             })
         });
-        let toplevels = self.toplevels;
+        let (toplevels, idle) = (self.toplevels, self.idle);
         let window_focused = use_memo(move || toplevels.read().iter().any(|window| window.active));
         let clock = use_clock();
         use_side_effect(move || {
             clock.read();
-            let watched = widgets.read().any(WidgetKind::ScreenTime);
+            let watched = *app_activity.read() && !*idle.read();
             let toplevels = toplevels.read();
             let front = toplevels.iter().find(|window| window.active && watched);
             super::usage::front(front.map(|window| window.app_id.clone()));
@@ -689,7 +700,11 @@ impl App for Desktop {
                         )
                         .width(Size::px(screen.width - left))
                         .cross_align(Alignment::Center)
-                        .child(pill(tr!("cc-done"), Callback::new(move |()| edit.leave()))),
+                        .child(pill(
+                            tr!("cc-done"),
+                            veil(),
+                            Callback::new(move |()| edit.leave()),
+                        )),
                 )
         });
         let mut usable = edit.screen;

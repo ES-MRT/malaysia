@@ -16,6 +16,7 @@ use ctappearance::{ColorScheme, load_appearance};
 use ctdesign::{Rgba, TEXT_SIZES};
 use cursetools::bus::{self, Feed, Live, use_live};
 use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
+use cursetools::timedate;
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use malaysia_config::{Accessibility, POINTER_SIZE, Privacy};
@@ -66,7 +67,6 @@ use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
 mod handwriting;
-mod time_zone;
 
 use handwriting::Handwriting;
 
@@ -526,7 +526,7 @@ impl Choices {
                 if let Some(zone) =
                     chosen.filter(|zone| Some(zone) != self.current_zone.peek().as_ref())
                 {
-                    time_zone::set(zone);
+                    cursetools::bus::detach(move |bus| timedate::set_zone(bus, &zone));
                 }
             }
             Step::Hello | Step::Wifi | Step::Welcome => {}
@@ -1831,7 +1831,7 @@ impl Component for TimeZones {
                         SIMULATED_ZONES.map(str::to_owned).to_vec(),
                         Some(SIMULATED_ZONES[5].to_owned()),
                     ),
-                    false => time_zone::zones(),
+                    false => timedate::zones(),
                 };
                 let mut zone = choices.zone;
                 zone.set(

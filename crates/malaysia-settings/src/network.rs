@@ -5,7 +5,7 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
-use cursetools::bus::{Feed, Live, report, run};
+use cursetools::bus::{Feed, Live, Presence, presence, report, run};
 use cursetools::nm::{self, Link, Nm, Service};
 use zbus::zvariant::OwnedObjectPath;
 
@@ -15,7 +15,7 @@ use crate::controls::{
 use crate::localize::tr;
 use crate::wifi::details_form;
 
-const FIREWALL: &str = "org.fedoraproject.FirewallD1";
+pub const FIREWALL: &str = "org.fedoraproject.FirewallD1";
 
 pub fn network_pane(nm: Live<Nm>) -> Pane {
     Pane::new(
@@ -58,28 +58,6 @@ fn service_look(service: &Service) -> (String, Symbol, Rgba) {
     (name, glyph, tint)
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Firewall {
-    Missing,
-    Active,
-    Inactive,
-}
-
-fn firewall(bus: &zbus::blocking::Connection) -> zbus::Result<Firewall> {
-    let dbus = zbus::blocking::fdo::DBusProxy::new(bus)?;
-    let name = zbus::names::BusName::try_from(FIREWALL)?;
-    if dbus.name_has_owner(name)? {
-        return Ok(Firewall::Active);
-    }
-    let activatable = dbus.list_activatable_names()?;
-    Ok(
-        match activatable.iter().any(|name| name.as_str() == FIREWALL) {
-            true => Firewall::Inactive,
-            false => Firewall::Missing,
-        },
-    )
-}
-
 #[derive(PartialEq)]
 struct Services {
     nm: Live<Nm>,
@@ -89,11 +67,12 @@ impl Component for Services {
     fn render(&self) -> impl IntoElement {
         let live = self.nm;
         use_hook(move || live.start(nm::watch));
-        let mut firewall_state = use_state(|| Firewall::Missing);
+        let mut firewall_state = use_state(|| Presence::Missing);
         use_hook(move || {
-            run(firewall, move |result| {
-                firewall_state.set(result.unwrap_or(Firewall::Missing))
-            })
+            run(
+                |bus| presence(bus, FIREWALL),
+                move |result| firewall_state.set(result.unwrap_or(Presence::Missing)),
+            )
         });
         let mut shown = use_state(|| None::<(String, nm::Details)>);
         let mut showing = use_state(|| false);
@@ -124,9 +103,9 @@ impl Component for Services {
             form = form.section(Section::new().row(row(service)));
         }
         let firewall_row = match *firewall_state.read() {
-            Firewall::Missing => None,
-            Firewall::Active => Some((SystemColor::Green, tr!("active"))),
-            Firewall::Inactive => Some((SystemColor::Red, tr!("inactive"))),
+            Presence::Missing => None,
+            Presence::Active => Some((SystemColor::Green, tr!("active"))),
+            Presence::Inactive => Some((SystemColor::Red, tr!("inactive"))),
         };
         if let Some((dot, text)) = firewall_row {
             form = form.section(

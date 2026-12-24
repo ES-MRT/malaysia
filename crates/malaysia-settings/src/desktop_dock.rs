@@ -5,7 +5,7 @@ use malaysia_config::{
     DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Orientation, Widgets,
 };
 
-use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, use_synced};
+use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, slider_pair, use_synced};
 use crate::localize::tr;
 
 const DOMAIN: &str = "dock";
@@ -105,30 +105,20 @@ pub fn pane() -> Pane {
         .iter()
         .position(|(action, _)| *action == dock.action_on_double_click)
         .unwrap_or(0);
-    let column = |title: &'static str, slider: Slider| {
-        VStack::new()
-            .width(Size::flex(1.0))
-            .cross_align(Alignment::Start)
-            .spacing(SPACE_1)
-            .child(Text::new(title))
-            .child(slider)
-    };
-    let sizes = HStack::new()
-        .width(Size::fill())
-        .spacing(SPACE_4)
-        .padding(SPACE_3)
-        .child(column(
+    let sizes = slider_pair(
+        (
             tr!("dock-size"),
             Slider::new(tr!("dock-size"), size)
                 .range(DOCK_ICON_SIZES)
                 .labels(&[tr!("dock-small"), tr!("dock-large")]),
-        ))
-        .child(column(
+        ),
+        (
             tr!("magnification"),
             Slider::new(tr!("magnification"), magnification)
                 .range(DOCK_ICON_SIZES)
                 .labels(&[tr!("magnification-off-small"), tr!("dock-large")]),
-        ));
+        ),
+    );
     let form = Form::new()
         .section(Section::titled(tr!("dock")).illustration(sizes))
         .section(

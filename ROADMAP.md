@@ -42,10 +42,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 5. On the real second monitor: the menu bar on every display, Expansion on
    every display, the Dock and menu bar sliding in, the active display and
    the Dock's frame rate after a move, seen so far only nested.
-6. Laptop needs: a Trackpad pane in Settings for `trackpad.domain` and a Lock
-   Screen pane for `lock-screen.domain`.
-7. The rest of window management, the shell and the apps.
-8. [Preferences](README.md#preferences): the Settings sidebar flash on an
+6. The rest of window management, the shell and the apps.
+7. [Preferences](README.md#preferences): the Settings sidebar flash on an
    icon style or wallpaper change, checked on a real GPU (it does not show
    nested on llvmpipe, before or after).
 
@@ -645,7 +643,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Screenshots: Shift+Super+4's window mode (Space) takes the window's area
   of the screen, so a window over it shows too, without the shadow; it has no
   camera pointer, no size readout and no constrained drag (Shift, Option); Shift+Super+5 is not rebuilt; no
-  shutter sound and no floating thumbnail. A picture copied with
+  floating thumbnail. A picture copied with
   Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
 - Screen capture: open to every unsandboxed client, with no indicator that the
   screen is being captured. Only the whole display, no window source (it needs
@@ -678,10 +676,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   second: their buffers die with the old process, so the compositor holds
   only the wallpaper and the menu bar and fades the new card in. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
-  Settings › Assistant. Location Services only keeps `privacy.location-services`:
-  GeoClue2 has no switch of its own, the desktop's agent (`AddAgent`, named in
-  `geoclue.conf`'s agent list) grants or denies each app, and Malaysia is not
-  that agent yet; NixOS starts GeoClue only with `services.geoclue2.enable`.
+  Settings › Assistant.
   The capsules and the back button draw their glass in the client, a fill and
   a hairline rim: the compositor's glass shows what lies under the surface,
   and under them lies Greetings' own opaque card.
@@ -791,21 +786,20 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), a list taller than
-  the screen scrolls with no scroll bar and glass for at most 16 cards, no
-  images, no Focus filters; Play sound, Badge, Show on lock screen and Show
-  previews are stored but not applied (no sound player, the Dock's badges come
-  from `LauncherEntry`, no lock-screen list); Settings › Notifications has
-  no place pictures over the Desktop, Notification Center and Lock Screen
-  checkboxes, no Learn More link or help button (Malaysia has no help pages
-  to open), its Show notifications rows are not indented as macOS's, and no
-  rows for showing notifications while the display sleeps or is mirrored,
-  for Summarize Notifications or for Notification Grouping (no backend for any);
-  no `org.gtk.Notifications` or portal notifications, and the list is not kept
+  the screen scrolls with no scroll bar and glass for at most 16 cards.
+  Settings › Notifications has no Learn More link or help button (Malaysia has
+  no help pages to open), its Show notifications rows are not indented as
+  macOS's, and it has no rows for showing notifications while the display sleeps
+  or is mirrored or for Summarize Notifications (no backend for either);
+  there are no `org.gtk.Notifications` or portal notifications, and the list is not kept
   across restarts. The soft blur behind the open panel takes Control
   Center's panel blur and feather, not the earlier Malaysia's wider veil; it
   goes at once when the panel finishes closing. Its column, its margin and
   the gap between its widgets are macOS 27's, measured on public captures;
   the cards' other sizes come from the earlier Malaysia.
+- Focus: no people, filters, custom kinds, start by place or app, or sharing
+  between devices. Urgent notifications come through until turned off, where
+  macOS starts with that off.
 - Widgets: of macOS 27's, Home and Find My are missing, for want of a service
   or an account that holds their data, and so are the Clock app's alarms, which
   need something that wakes the computer. Stocks shows daily closes of six
@@ -887,9 +881,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Settings
 
-- Panes: Wi‑Fi, Bluetooth, Network, VPN, Energy or Battery, Accessibility,
-  Displays, Menu Bar, Assistant and Notifications, with the local account at the top; no
-  Apple Account, Family, General, Trackpad, Lock Screen or other panes yet.
+- Panes: macOS's without Apple Account, Family, iCloud, Wallet & Apple Pay and
+  Game Center, whose place Game Mode takes. General lacks Software Update, AirDrop &
+  Handoff, Sharing, Time Machine and Transfer or Reset.
   Search finds titles, not the networks or devices inside a pane. Suggestions
   start with Displays, Bluetooth and Menu Bar; the popover's place, width,
   corner and rows are measured on macOS 27 in dark at 1x only, and how macOS
@@ -910,10 +904,26 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with NetworkManager, as it lists its known networks. The window opens at
   865 × 625 points (`settings.window` in BarrierKit's `components.json`); the
   macOS 27 Mac compared opened at 865 × 890, which may be a size it
-  remembered, so the default height is not measured. The sidebar lacks
-  General, Spotlight, Sound, Focus, Screen Time, Lock Screen, Privacy &
-  Security and the rest; Lock Screen, Privacy, Keyboard, Trackpad and
-  Haibara (Spotlight) already have a domain in `malaysia-config`.
+  remembered, so the default height is not measured.
+- Sound: no startup sound, and no volume or brightness keys in the compositor;
+  the balance is lost when the volume goes through 0. Brightness needs a kernel
+  backlight: no automatic brightness and no DDC/CI for external displays.
+- Keyboard, Mouse, Trackpad and Printers: no list of shortcuts, no
+  input-source item in the menu bar, no double-click speed and no scanners;
+  layout names are not translated.
+- Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
+  nobody can reset another user's password, automatic login needs GDM, the
+  sidebar shows initials and not the account's picture, and Never does not stop
+  the lock before sleep.
+- Privacy: no microphone permission, which the portal does not keep, and no
+  automatic time zone. An app outside a sandbox that asks for the location
+  through the desktop portal gets it whenever Location Services is on.
+- Internet Accounts: Google and Microsoft 365 need GNOME Online Accounts' own
+  sign-in window (`libgoa-backend`), which Malaysia does not open.
+- Game Mode: no content-type hint, no skipping of color filters for direct
+  scanout, and no tearing until Smithay supports it.
+- BarrierKit has no mouse, trackpad, game controller, at sign or raised hand
+  symbol: those tiles take the nearest one.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and
@@ -1255,6 +1265,10 @@ scale, on a rotated output, or in the NixOS machine check.
   field, a stack of four from one app, ×, Clear All and a click to the app,
   each kept or closed as above, and Settings switching an app to Temporary.
   Not seen with a real app, or on DRM.
+- Settings' panes over real services: seen only in the box, most of them saying
+  that their service is missing, or against stand-ins. Not run: sound,
+  brightness, printers, a fingerprint reader, AccountsService, GeoClue's agent,
+  the portal's permissions, GNOME Online Accounts and GameMode on real hardware.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

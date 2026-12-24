@@ -1,6 +1,7 @@
 mod accessibility;
 mod account;
 mod appearance;
+mod apps;
 mod arrange;
 mod assistant;
 mod bluetooth;
@@ -10,11 +11,29 @@ mod crop;
 mod desktop_dock;
 mod displays;
 mod energy;
+mod focus;
 mod freedesktop;
+mod game_mode;
+mod general;
+mod input_sources;
+mod internet_accounts;
+mod keyboard;
+mod lock_screen;
 mod menu_bar;
 mod network;
 mod night_shift;
 mod notifications;
+mod passwd;
+mod password;
+mod picker;
+mod pointers;
+mod printers;
+mod privacy;
+mod screen_time;
+mod sound;
+mod spotlight;
+mod storage;
+mod users;
 mod wallpaper;
 mod wifi;
 mod localize {
@@ -27,6 +46,7 @@ use bk::prelude::*;
 use bk::views::navigation::{GO_BACK, GO_FORWARD};
 use ctdesign::SETTINGS;
 use cursetools::bus::use_live;
+use cursetools::pointers::use_pointers;
 use cursetools::power;
 
 use crate::localize::tr;
@@ -86,14 +106,40 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(network::vpn_pane(nm))
         .pane(energy::pane(power, battery));
     let system = PaneGroup::new(None)
+        .pane(general::pane())
         .pane(accessibility::pane())
         .pane(appearance::pane())
         .pane(menu_bar::pane(battery))
         .pane(desktop_dock::pane())
         .pane(wallpaper::pane())
         .pane(displays::pane())
-        .pane(assistant::pane());
-    let attention = PaneGroup::new(None).pane(notifications::pane());
+        .pane(assistant::pane())
+        .pane(spotlight::pane());
+    let attention = PaneGroup::new(None)
+        .pane(notifications::pane())
+        .pane(sound::pane(use_live()))
+        .pane(focus::pane())
+        .pane(screen_time::pane());
+    let reader = use_state(|| None);
+    use_hook(move || password::find_reader(reader));
+    let users = use_live();
+    let security = PaneGroup::new(None)
+        .pane(lock_screen::pane(battery))
+        .pane(privacy::pane())
+        .pane(password::pane(users, reader))
+        .pane(users::pane(users));
+    let accounts = PaneGroup::new(None)
+        .pane(internet_accounts::pane(use_live()))
+        .pane(game_mode::pane(power.profiles));
+    let pointers = *use_pointers().read();
+    let mut input = PaneGroup::new(None).pane(keyboard::pane());
+    if pointers.mouse {
+        input = input.pane(pointers::mouse_pane());
+    }
+    if pointers.trackpad {
+        input = input.pane(pointers::trackpad_pane());
+    }
+    let input = input.pane(printers::pane());
     SettingsWindow::new()
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))
@@ -103,4 +149,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .group(connections)
         .group(system)
         .group(attention)
+        .group(security)
+        .group(accounts)
+        .group(input)
 }

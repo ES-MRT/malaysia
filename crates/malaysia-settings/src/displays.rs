@@ -1,19 +1,23 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use bk::choices::ChoiceCards;
 use bk::patterns::settings::Pane;
+use bk::platform::Timers;
 use bk::prelude::*;
 use ctdesign::{SETTINGS, TABLE};
+use cursetools::backlight::{self, Backlight};
 use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
 
 use crate::arrange::{DisplayStrip, Screen, current_layout};
-use crate::controls::{BLUE, done_sheet, saved, unavailable, use_synced};
+use crate::controls::{BLUE, between_symbols, done_sheet, saved, unavailable, use_synced};
 use crate::localize::tr;
 use crate::night_shift::NightShiftSheet;
 
 const MILLIHERTZ: u32 = 1000;
 const THUMBNAILS: usize = 5;
 const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
+const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
 
 pub fn pane() -> Pane {
     let stored = Displays::load();
@@ -89,7 +93,7 @@ fn display_form(
             chosen: used,
         }))),
     };
-    form.section(
+    let form = form.section(
         Section::new()
             .illustration(Resolution {
                 listed: stored.resolutions_as_list || offer.automatic_scale <= 1.0,
@@ -116,8 +120,17 @@ fn display_form(
                         Switch::new(tr!("show-all-resolutions"), show_all).size(ControlSize::Mini),
                     ),
             ),
-    )
-    .section(
+    );
+    let form = match backlight::of_connector(display) {
+        Some(backlight) => form.section(Section::new().row(Row::new(tr!("brightness")).control(
+            Brightness {
+                display: display.clone(),
+                backlight,
+            },
+        ))),
+        None => form,
+    };
+    form.section(
         Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
             display: offer.identity.clone(),
             choices,
@@ -331,6 +344,48 @@ impl Component for UseAs {
                 .item(tr!("use-as-main"))
                 .item(tr!("use-as-extended")),
             |popup, (_, name)| popup.item(tr!("use-as-mirror", display = name.clone())),
+        )
+    }
+}
+
+#[derive(PartialEq)]
+struct Brightness {
+    display: String,
+    backlight: Backlight,
+}
+
+impl Component for Brightness {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let now = use_state(|| self.backlight.clone());
+        let ticks = use_hook(|| {
+            let display = self.display.clone();
+            Timers::get().every(BRIGHTNESS_TICK, move || {
+                let mut now = now;
+                if let Some(backlight) = backlight::of_connector(&display) {
+                    now.set_if_modified(backlight);
+                }
+            })
+        });
+        use_drop(move || ticks.invalidate());
+        let Backlight {
+            subsystem,
+            name,
+            max,
+            level,
+        } = now.read().clone();
+        let level = use_synced(level as f32 / max as f32, move |wanted: f32| {
+            let level = (wanted * max as f32).round() as u32;
+            backlight::set(subsystem, name.clone(), level);
+            Ok(())
+        });
+        between_symbols(
+            Symbol::SunMaxFill,
+            Slider::new(tr!("brightness"), level),
+            Symbol::SunMaxFill,
         )
     }
 }

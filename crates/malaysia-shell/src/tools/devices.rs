@@ -1,16 +1,16 @@
 use std::process::Command;
 
+use cursetools::backlight::{self, Backlight};
 use cursetools::bus::system;
 use cursetools::nm::Link;
+use cursetools::sound::{self, Output, pactl};
 use cursetools::{bluez, nm, power, udisks};
 use malaysia_tools::{number, switch, text};
 use serde_json::{Value, json};
 
 use super::{hundredths, level, told};
 use crate::menubar::bus::session;
-use crate::menubar::control_center::{self, Backlight};
 use crate::menubar::mpris::{self, PATH as PLAYER_PATH, PLAYER, PREFIX as PLAYERS};
-use crate::menubar::sound::{self, Output, pactl};
 
 const BATTERY_STATES: [&str; 7] = [
     "unknown",
@@ -40,22 +40,19 @@ fn backlight_listed(backlight: &Backlight) -> Value {
 }
 
 pub(super) fn backlights() -> Value {
-    let listed: Vec<Value> = control_center::backlights()
-        .iter()
-        .map(backlight_listed)
-        .collect();
+    let listed: Vec<Value> = backlight::all().iter().map(backlight_listed).collect();
     json!({"backlights": listed})
 }
 
 pub(super) fn set_backlight(arguments: &Value) -> Result<Value, String> {
     let name = text(arguments, "backlight")?;
     let level = level(arguments)?;
-    let backlight = control_center::backlights()
+    let backlight = backlight::all()
         .into_iter()
         .find(|backlight| backlight.name == name)
         .ok_or_else(|| format!("there is no backlight named {name}"))?;
     let wanted = (level * f64::from(backlight.max)).round() as u32;
-    told(control_center::store_brightness(
+    told(backlight::store(
         backlight.subsystem,
         &backlight.name,
         wanted,
@@ -82,34 +79,31 @@ pub(super) fn audio() -> Value {
 pub(super) fn set_audio(arguments: &Value) -> Result<Value, String> {
     let name = text(arguments, "device")?;
     let kind = match () {
-        () if sound::outputs().iter().any(|output| output.name == name) => "sink",
-        () if sound::inputs().iter().any(|input| input.name == name) => "source",
+        () if sound::outputs().iter().any(|output| output.name == name) => sound::SINK,
+        () if sound::inputs().iter().any(|input| input.name == name) => sound::SOURCE,
         () => return Err(format!("there is no sound device named {name}")),
     };
-    let mut changes = Vec::new();
-    if !arguments["volume"].is_null() {
-        let volume = Some(number(arguments, "volume")?)
+    let volume = match arguments["volume"].is_null() {
+        true => None,
+        false => Some(number(arguments, "volume")?)
             .filter(|volume| (0.0..=1.0).contains(volume))
-            .ok_or("volume must be from 0 to 1")?;
-        changes.push([
-            format!("set-{kind}-volume"),
-            format!("{}%", (volume * 100.0).round()),
-        ]);
+            .ok_or("volume must be from 0 to 1")
+            .map(Some)?,
+    };
+    let muted = match arguments["muted"].is_null() {
+        true => None,
+        false => Some(switch(arguments, "muted")?),
+    };
+    let refused = "the sound server did not take the change";
+    if let Some(volume) = volume {
+        sound::set_volume(kind, name, volume as f32).ok_or(refused)?;
     }
-    if !arguments["muted"].is_null() {
-        let muted = if switch(arguments, "muted")? {
-            "1"
-        } else {
-            "0"
-        };
-        changes.push([format!("set-{kind}-mute"), muted.to_owned()]);
-    }
-    for [command, value] in &changes {
-        pactl(&[command, name, value]).ok_or("the sound server did not take the change")?;
+    if let Some(muted) = muted {
+        let muted = if muted { "1" } else { "0" };
+        pactl(&[&format!("set-{kind}-mute"), name, muted]).ok_or(refused)?;
     }
     if arguments["default"] == true {
-        pactl(&[&format!("set-default-{kind}"), name])
-            .ok_or("the sound server did not take the change")?;
+        pactl(&[&format!("set-default-{kind}"), name]).ok_or(refused)?;
     }
     Ok(audio())
 }

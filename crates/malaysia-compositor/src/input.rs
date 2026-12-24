@@ -22,6 +22,7 @@ use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
+use crate::keys::shortcut_keysym;
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
@@ -37,7 +38,6 @@ use crate::workspaces::desktops::{Direction, send_changed_state};
 use crate::workspaces::full_screen::nth_desktop;
 use crate::workspaces::swipe::{self, Swipe};
 
-const SWIPE_FINGERS: u32 = 3;
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
 const KEYCODE_3: u32 = 12;
@@ -193,7 +193,9 @@ impl State {
                 self.restore_keymap::<I>();
                 self.keep_lock_focus();
                 let serial = SERIAL_COUNTER.next_serial();
-                let keycode = event.key_code();
+                let Some(keycode) = self.remapped::<I>(event.key_code()) else {
+                    return;
+                };
                 let pressed = event.state() == KeyState::Pressed;
                 let action = self
                     .seat
@@ -222,7 +224,7 @@ impl State {
                                     None => FilterResult::Forward,
                                 };
                             }
-                            let keysym = handle.modified_sym();
+                            let keysym = shortcut_keysym(&handle);
                             if state.app_switcher.held && !keysym.is_modifier_key() {
                                 state.suppressed_keys.push(keycode);
                                 let call = switcher_call(modifiers, keysym, keycode.raw());
@@ -240,48 +242,45 @@ impl State {
                             } else if escape && state.dragging() {
                                 Some(KeyAction::CancelDrag)
                             } else {
-                                key_action(
-                                    modifiers,
-                                    handle.modified_sym(),
-                                    keycode.raw(),
-                                    state.expansion.open,
-                                )
-                                .filter(|action| {
-                                    !state.expansion.open
-                                        || state.exclusive_layer().is_none()
-                                        || matches!(
+                                key_action(modifiers, keysym, keycode.raw(), state.expansion.open)
+                                    .filter(|action| {
+                                        !state.expansion.open
+                                            || state.exclusive_layer().is_none()
+                                            || matches!(
+                                                action,
+                                                KeyAction::ToggleSearch
+                                                    | KeyAction::Quit
+                                                    | KeyAction::SwitchVt(_)
+                                                    | KeyAction::Screenshot { .. }
+                                                    | KeyAction::SelectScreenshot { .. }
+                                            )
+                                    })
+                                    .filter(|action| {
+                                        !state.lock.locked()
+                                            || matches!(action, KeyAction::SwitchVt(_))
+                                    })
+                                    .filter(|action| {
+                                        !matches!(
                                             action,
-                                            KeyAction::ToggleSearch
-                                                | KeyAction::Quit
-                                                | KeyAction::SwitchVt(_)
-                                                | KeyAction::Screenshot { .. }
-                                                | KeyAction::SelectScreenshot { .. }
-                                        )
-                                })
-                                .filter(|action| {
-                                    !state.lock.locked() || matches!(action, KeyAction::SwitchVt(_))
-                                })
-                                .filter(|action| {
-                                    !matches!(
-                                        action,
-                                        KeyAction::SwitchApp(_) | KeyAction::CycleWindows { .. }
-                                    ) || state.may_switch_apps()
-                                })
-                                .filter(|action| {
-                                    !matches!(action, KeyAction::AppMenu(_))
-                                        || state.exclusive_layer().is_none()
-                                })
-                                .filter(|action| {
-                                    !state.edit_space.editing
-                                        || matches!(
-                                            action,
-                                            KeyAction::Quit
-                                                | KeyAction::SwitchVt(_)
-                                                | KeyAction::SystemMenu(_)
-                                                | KeyAction::Screenshot { .. }
-                                                | KeyAction::SelectScreenshot { .. }
-                                        )
-                                })
+                                            KeyAction::SwitchApp(_)
+                                                | KeyAction::CycleWindows { .. }
+                                        ) || state.may_switch_apps()
+                                    })
+                                    .filter(|action| {
+                                        !matches!(action, KeyAction::AppMenu(_))
+                                            || state.exclusive_layer().is_none()
+                                    })
+                                    .filter(|action| {
+                                        !state.edit_space.editing
+                                            || matches!(
+                                                action,
+                                                KeyAction::Quit
+                                                    | KeyAction::SwitchVt(_)
+                                                    | KeyAction::SystemMenu(_)
+                                                    | KeyAction::Screenshot { .. }
+                                                    | KeyAction::SelectScreenshot { .. }
+                                            )
+                                    })
                             };
                             match action {
                                 Some(action) => {
@@ -506,6 +505,10 @@ impl State {
             }
             InputEvent::PointerAxis { event, .. } => {
                 let source = event.source();
+                let speed = f64::from(match source {
+                    AxisSource::Finger => self.trackpad.scroll_speed,
+                    _ => self.mouse.scroll_speed,
+                });
                 let mut frame = AxisFrame::new(event.time()).source(source);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
                     let v120 = event.amount_v120(axis);
@@ -514,10 +517,13 @@ impl State {
                         .unwrap_or_else(|| v120.unwrap_or(0.0) * 15.0 / 120.0);
                     if amount != 0.0 {
                         frame = frame
-                            .value(axis, amount)
+                            .value(axis, amount * speed)
                             .relative_direction(axis, event.relative_direction(axis));
                         if let Some(discrete) = v120 {
-                            frame = frame.v120(axis, discrete as i32);
+                            let rest = &mut self.wheel_rest[axis as usize];
+                            let steps = discrete * speed + *rest;
+                            *rest = steps.fract();
+                            frame = frame.v120(axis, steps as i32);
                         }
                     }
                     if source == AxisSource::Finger && event.amount(axis) == Some(0.0) {
@@ -530,10 +536,8 @@ impl State {
             }
             InputEvent::GestureSwipeBegin { event, .. } => {
                 self.end_swipe(true, event.time());
-                self.swipe = (event.fingers() == SWIPE_FINGERS
-                    && !self.edit_space.editing
-                    && !self.lock.locked())
-                .then(Swipe::default);
+                self.swipe = (!self.edit_space.editing && !self.lock.locked())
+                    .then(|| Swipe::with_fingers(event.fingers()));
             }
             InputEvent::GestureSwipeUpdate { event, .. } => {
                 let delta = (&event as &dyn Any)
@@ -573,6 +577,13 @@ impl State {
     }
 
     fn start_swipe(&mut self, swipe: &mut Swipe, axis: swipe::Axis, along: f64, time: InputTime) {
+        let wanted = match axis {
+            swipe::Axis::Horizontal => self.trackpad.swipe_between_desktops,
+            swipe::Axis::Vertical => self.trackpad.mission_control,
+        };
+        if swipe.fingers != wanted.count() {
+            return;
+        }
         let now = self.start_time.elapsed();
         let (progress, cancel, last) = match axis {
             swipe::Axis::Vertical if along > 0.0 && !self.expansion.open => {

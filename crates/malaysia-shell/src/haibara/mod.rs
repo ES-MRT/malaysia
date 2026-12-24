@@ -462,6 +462,7 @@ impl App for Haibara {
         let mut file_recents = use_state(Vec::<PathBuf>::new);
         let files_loaded = use_hook(|| Rc::new(std::cell::Cell::new(u32::MAX)));
         let mut history = use_state(History::load);
+        let mut settings = use_state(malaysia_config::Haibara::load);
         let installed = use_state(|| Rc::new(installed_apps()));
         let found = installed.read().clone();
         let (apps, present) = (&found.0, &found.1);
@@ -496,6 +497,8 @@ impl App for Haibara {
                             (true, true) if !in_apps => session.browse(View::Apps),
                             (true, _) => session.close(&strip, SPOTLIGHT_CLOSE_MS),
                             (false, _) => {
+                                history.set(History::load());
+                                settings.set(malaysia_config::Haibara::load());
                                 session.open(&strip);
                                 reread_apps(installed);
                                 if apps {
@@ -554,10 +557,20 @@ impl App for Haibara {
             scroll.set(ScrollPosition::default());
         }
         let files = bk::search::use_metadata_query(
-            hits::file_query(&searched, &kinds, folder).filter(|_| view == View::Search),
+            hits::file_query(&searched, &kinds, folder).filter(|_| {
+                let settings = settings.read();
+                view == View::Search && (settings.files || settings.folders)
+            }),
         );
         let found = match view {
-            View::Search => hits::gather(apps, &files.read(), &searched, !scoped, &history.read()),
+            View::Search => hits::gather(
+                apps,
+                &files.read(),
+                &searched,
+                !scoped,
+                &history.read(),
+                &settings.read(),
+            ),
             View::Actions => actions::all(apps)
                 .into_iter()
                 .filter(|hit| rank::fit(&hit.title, &typed) != rank::Fit::Content)

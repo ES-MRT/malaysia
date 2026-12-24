@@ -1,4 +1,5 @@
 use cursetools::bus::system;
+use zbus::blocking::Connection;
 
 const LOGIND: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
@@ -16,6 +17,7 @@ pub enum Power {
 
 impl Power {
     pub const CONFIRMED: [Power; 3] = [Power::Restart, Power::ShutDown, Power::LogOut];
+    pub const MACHINE: [Power; 3] = [Power::Sleep, Power::Restart, Power::ShutDown];
     const ALL: [Power; 5] = [
         Power::Sleep,
         Power::Restart,
@@ -61,10 +63,7 @@ pub fn allowed() -> Allowed {
     let Ok(bus) = system() else {
         return Allowed::default();
     };
-    let [sleep, restart, shut_down] = ["CanSuspend", "CanReboot", "CanPowerOff"].map(|check| {
-        bus.call_method(Some(LOGIND), PATH, Some(MANAGER), check, &())
-            .and_then(|reply| reply.body().deserialize::<String>())
-    });
+    let [sleep, restart, shut_down] = Power::MACHINE.map(|power| answer(&bus, power));
     Allowed {
         session: [&sleep, &restart, &shut_down]
             .iter()
@@ -73,6 +72,28 @@ pub fn allowed() -> Allowed {
         restart: grants(&restart),
         shut_down: grants(&shut_down),
     }
+}
+
+pub fn allowed_without_asking() -> Vec<Power> {
+    let Ok(bus) = system() else {
+        return Vec::new();
+    };
+    Power::MACHINE
+        .into_iter()
+        .filter(|power| answer(&bus, *power).is_ok_and(|answer| answer == "yes"))
+        .collect()
+}
+
+fn answer(bus: &Connection, power: Power) -> zbus::Result<String> {
+    bus.call_method(
+        Some(LOGIND),
+        PATH,
+        Some(MANAGER),
+        format!("Can{}", power.method()),
+        &(),
+    )?
+    .body()
+    .deserialize()
 }
 
 fn grants(answer: &zbus::Result<String>) -> bool {

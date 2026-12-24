@@ -2,6 +2,7 @@ use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{CAPTION, HEADLINE};
+use cursetools::backlight::{self, Backlight};
 use cursetools::bluez;
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm::{self, Link};
@@ -18,12 +19,11 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::super::now_playing::{artwork, transport};
-use super::super::{battery, fast_user};
+use super::super::{battery, fast_user, focuses};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{
-    Backlight, DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, keyboard_backlight,
-    module_fill, off_fill, scheme,
+    DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, module_fill, off_fill, scheme,
 };
 use crate::localize::tr;
 
@@ -131,7 +131,7 @@ impl Component for Tile {
                 }
                 .into_element(),
             },
-            (Control::KeyboardBrightness, ModuleSize::Wide) => match keyboard_backlight() {
+            (Control::KeyboardBrightness, ModuleSize::Wide) => match backlight::keyboard() {
                 Some(backlight) => DisplaySlider {
                     title: tr!("keyboard-brightness"),
                     backlight,
@@ -183,13 +183,13 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
                 }
             })
         }
-        Control::Focus => match &*feeds.do_not_disturb.feed.read() {
-            Feed::Ready(state) => {
-                let on = state.0;
-                Look::toggle(glyph(control), on, None, move || {
-                    super::super::do_not_disturb::set(!on)
-                })
-            }
+        Control::Focus => match *feeds.focus.feed.read() {
+            Feed::Ready(on) => Look::toggle(
+                focuses::glyph(on.0.unwrap_or_default()),
+                on.0.is_some(),
+                None,
+                move || focuses::set(focuses::toggled(on), i64::MAX),
+            ),
             _ => Look::off(glyph(control)),
         },
         Control::Display => match backlight {
@@ -206,7 +206,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
             },
             _ => Look::off(Glyph::Symbol(Symbol::SpeakerWave)),
         },
-        Control::KeyboardBrightness => match keyboard_backlight() {
+        Control::KeyboardBrightness => match backlight::keyboard() {
             Some(keyboard) => shown(
                 glyph(control),
                 percent(keyboard.level as f32 / keyboard.max as f32),

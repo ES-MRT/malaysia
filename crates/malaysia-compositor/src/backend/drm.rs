@@ -21,7 +21,9 @@ use smithay::backend::udev::{UdevBackend, UdevEvent, primary_gpu};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector, crtc};
-use smithay::reexports::input::{ClickMethod, Device as InputDevice, Libinput};
+use smithay::reexports::input::{
+    AccelProfile, ClickMethod, Device as InputDevice, DeviceCapability, Libinput,
+};
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::desktop::utils::OutputPresentationFeedback;
@@ -31,7 +33,7 @@ use smithay::wayland::presentation::Refresh;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
-use malaysia_config::{Displays, Offer, SecondaryClick, Trackpad};
+use malaysia_config::{Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
 
 use crate::backend::scale::{automatic_scale, supported_scales};
 use crate::backend::{edid, refresh};
@@ -75,7 +77,7 @@ pub struct Drm {
     pub effects: Effects,
     session: LibSeatSession,
     libinput: Libinput,
-    touchpads: Vec<InputDevice>,
+    pointers: Vec<InputDevice>,
     asleep: bool,
     pub lid_closed: bool,
 }
@@ -157,7 +159,7 @@ impl Drm {
             effects,
             session,
             libinput,
-            touchpads: Vec::new(),
+            pointers: Vec::new(),
             asleep: false,
             lid_closed: false,
         };
@@ -443,21 +445,20 @@ impl Drm {
     }
 
     pub fn add_input_device(&mut self, mut device: InputDevice) {
-        if device.config_tap_finger_count() == 0 {
+        if !device.has_capability(DeviceCapability::Pointer) {
             return;
         }
-        configure_touchpad(&mut device, &Trackpad::load());
-        self.touchpads.push(device);
+        configure_pointer(&mut device, &Mouse::load(), &Trackpad::load());
+        self.pointers.push(device);
     }
 
     pub fn remove_input_device(&mut self, device: &InputDevice) {
-        self.touchpads.retain(|touchpad| touchpad != device);
+        self.pointers.retain(|pointer| pointer != device);
     }
 
-    pub fn apply_trackpad(&mut self) {
-        let trackpad = Trackpad::load();
-        for touchpad in &mut self.touchpads {
-            configure_touchpad(touchpad, &trackpad);
+    pub fn configure_pointers(&mut self, mouse: &Mouse, trackpad: &Trackpad) {
+        for pointer in &mut self.pointers {
+            configure_pointer(pointer, mouse, trackpad);
         }
     }
 
@@ -568,17 +569,47 @@ impl Monitor {
     }
 }
 
+fn configure_pointer(device: &mut InputDevice, mouse: &Mouse, trackpad: &Trackpad) {
+    match device.config_tap_finger_count() {
+        0 => configure_mouse(device, mouse),
+        _ => configure_touchpad(device, trackpad),
+    }
+}
+
+fn configure_mouse(device: &mut InputDevice, mouse: &Mouse) {
+    let profile = match mouse.acceleration {
+        true => AccelProfile::Adaptive,
+        false => AccelProfile::Flat,
+    };
+    let left_handed = mouse.secondary_click == SecondaryButton::Left;
+    let accelerated = device.config_accel_set_profile(profile);
+    let speed = device.config_accel_set_speed(mouse.tracking_speed.into());
+    let natural = device.config_scroll_set_natural_scroll_enabled(mouse.natural_scrolling);
+    let click = device.config_left_handed_set(left_handed);
+    tracing::info!(
+        name = %device.name(),
+        ?mouse,
+        ?accelerated,
+        ?speed,
+        ?natural,
+        ?click,
+        "mouse configured"
+    );
+}
+
 fn configure_touchpad(device: &mut InputDevice, trackpad: &Trackpad) {
     let method = match trackpad.secondary_click {
         SecondaryClick::TwoFingers => ClickMethod::Clickfinger,
         SecondaryClick::BottomRightCorner => ClickMethod::ButtonAreas,
     };
+    let speed = device.config_accel_set_speed(trackpad.tracking_speed.into());
     let tap = device.config_tap_set_enabled(trackpad.tap_to_click);
     let natural = device.config_scroll_set_natural_scroll_enabled(trackpad.natural_scrolling);
     let click = device.config_click_set_method(method);
     tracing::info!(
         name = %device.name(),
         ?trackpad,
+        ?speed,
         ?tap,
         ?natural,
         ?click,

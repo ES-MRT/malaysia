@@ -1,11 +1,12 @@
 mod alerts;
 mod field;
+mod foot;
 mod status;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 
 use bk::date::CivilDate;
 use bk::extension::{
@@ -15,6 +16,7 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
+use bk::symbol::pixel_size;
 use cursetools::bus::use_live;
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
@@ -28,8 +30,8 @@ use malaysia_config::MenuBar;
 use malaysia_design::{
     LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_COLON_LIFT,
     LOCK_CLOCK_COLON_MARGIN, LOCK_CLOCK_RADIUS, LOCK_CLOCK_TRACKING, LOCK_DATE_FONT, LOCK_DATE_INK,
-    LOCK_DATE_TOP, LOCK_FIELD_BOTTOM, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE,
-    LOCK_PICTURE_GAP, LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_FONT, LOCK_TIME_INK,
+    LOCK_DATE_TOP, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE, LOCK_PICTURE_GAP,
+    LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_FONT, LOCK_TIME_INK,
 };
 use torin::prelude::{Area, Content, Direction, Gaps, Position};
 use wayland_client::backend::ObjectId;
@@ -57,7 +59,7 @@ use crate::pam;
 
 const INK: Rgba = Rgba::rgb8(255, 255, 255);
 
-static LOCKED: AtomicBool = AtomicBool::new(false);
+static LOCKED: OnceLock<()> = OnceLock::new();
 
 struct Locker;
 
@@ -193,6 +195,8 @@ impl App for LockScreen {
         } else {
             LOCK_TIME_INK
         };
+        let settings = use_hook(|| Rc::new(malaysia_config::LockScreen::load()));
+        let extras = foot::use_extras(&settings);
         let clock = clock::use_clock();
         let field = use_state(PasswordField::default);
         let playing = use_live();
@@ -225,7 +229,7 @@ impl App for LockScreen {
                 rect()
                     .expanded()
                     .content(Content::flex())
-                    .padding(Gaps::new(LOCK_DATE_TOP, 0.0, LOCK_FIELD_BOTTOM, 0.0))
+                    .padding(Gaps::new(LOCK_DATE_TOP, 0.0, 0.0, 0.0))
                     .cross_align(Alignment::Center)
                     .child(text(date(), LOCK_DATE_FONT, LOCK_DATE_INK))
                     .child(
@@ -240,18 +244,19 @@ impl App for LockScreen {
                             .children(digits(&time_of(*clock.read()), time_ink)),
                     )
                     .child(rect().height(Size::flex(1.0)))
-                    .child(
-                        Image::system(Symbol::PersonCropCircle)
-                            .size(LOCK_PICTURE)
-                            .color(INK),
-                    )
-                    .child(rect().height(Size::px(LOCK_PICTURE_GAP)))
-                    .child(text(self.account.name.clone(), LOCK_NAME_FONT, INK))
-                    .child(rect().height(Size::px(LOCK_NAME_GAP)))
+                    .maybe_child(settings.show_user.then(|| {
+                        rect()
+                            .cross_align(Alignment::Center)
+                            .child(picture(extras.read().picture.clone()))
+                            .child(rect().height(Size::px(LOCK_PICTURE_GAP)))
+                            .child(text(self.account.name.clone(), LOCK_NAME_FONT, INK))
+                            .child(rect().height(Size::px(LOCK_NAME_GAP)))
+                    }))
                     .child(field::Field {
                         field,
                         on_submit: Callback::new(submit),
-                    }),
+                    })
+                    .child(foot::Foot { settings, extras }),
             )
             .child(
                 rect()
@@ -282,7 +287,6 @@ enum Piece {
     Pill,
     Field,
     Banner(String),
-    Behind(String),
 }
 
 #[derive(Clone)]
@@ -313,6 +317,33 @@ impl Shapes {
         glass.under.glass(&shapes.collect::<Vec<_>>());
         glass.under.commit();
     }
+}
+
+fn picture(file: Option<Bytes>) -> Element {
+    let Some(file) = file else {
+        return Image::system(Symbol::PersonCropCircle)
+            .size(LOCK_PICTURE)
+            .color(INK)
+            .into_element();
+    };
+    let (width, height) = pixel_size(&file).unwrap_or((1, 1));
+    let scale = LOCK_PICTURE / width.min(height).max(1) as f32;
+    let (width, height) = (width as f32 * scale, height as f32 * scale);
+    rect()
+        .width(Size::px(LOCK_PICTURE))
+        .height(Size::px(LOCK_PICTURE))
+        .corner_radius(LOCK_PICTURE / 2.0)
+        .overflow(Overflow::Clip)
+        .child(
+            rect()
+                .position(
+                    Position::new_absolute()
+                        .left((LOCK_PICTURE - width) / 2.0)
+                        .top((LOCK_PICTURE - height) / 2.0),
+                )
+                .child(Image::data(file).frame(width, height)),
+        )
+        .into_element()
 }
 
 fn outline(area: Area) -> [i32; 4] {
@@ -394,8 +425,8 @@ impl Dispatch<ExtSessionLockV1, Locker> for Runtime {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            ext_session_lock_v1::Event::Locked => LOCKED.store(true, Ordering::Relaxed),
-            ext_session_lock_v1::Event::Finished if LOCKED.load(Ordering::Relaxed) => {
+            ext_session_lock_v1::Event::Locked => _ = LOCKED.set(()),
+            ext_session_lock_v1::Event::Finished if LOCKED.get().is_some() => {
                 unlock(lock, connection)
             }
             ext_session_lock_v1::Event::Finished => {

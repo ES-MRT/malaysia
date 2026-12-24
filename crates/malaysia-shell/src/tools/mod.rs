@@ -5,17 +5,17 @@ use ctappearance::accent;
 use ctdesign::{ACCENTS, Rgba};
 use cursetools::bus::{Feed, system};
 use cursetools::nm::Link;
-use cursetools::{bluez, nm, power};
-use malaysia_config::{Displays, local_minute};
+use cursetools::{backlight, bluez, nm, power, sound};
+use malaysia_config::{Displays, Focuses, local_minute};
 use malaysia_tools::{COMPOSITOR, Effect, INTERFACE, Provider, Tool, answer, number, switch, text};
 use serde_json::{Value, json};
 use zbus::zvariant;
 
 use crate::apps::App;
 use crate::localize::tr;
+use crate::menubar::battery;
 use crate::menubar::bus::session;
 use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
-use crate::menubar::{battery, control_center, do_not_disturb, sound};
 use crate::notifications::{FDO_NAME, FDO_PATH, Listed, NAME as CENTER, PATH as CENTER_PATH};
 
 mod devices;
@@ -282,12 +282,6 @@ fn modes() -> Value {
             accent::named_by_color(Rgba { r, g, b, a: 1.0 }).map_or("custom", |accent| accent.name)
         }
     };
-    let do_not_disturb = session()
-        .ok()
-        .and_then(|bus| match do_not_disturb::read(&bus) {
-            Feed::Ready(state) => Some(state.0),
-            _ => None,
-        });
     let low_power = system()
         .and_then(|bus| power::read_profiles(&bus))
         .ok()
@@ -298,7 +292,7 @@ fn modes() -> Value {
         "appearance": appearance,
         "accent": accent,
         "accents": ACCENTS.map(|accent| accent.name),
-        "do_not_disturb": do_not_disturb,
+        "do_not_disturb": Focuses::load().current().is_some(),
         "low_power": low_power,
         "night_shift": Displays::load().night_shift.on(minute, now),
         "reduce_motion": config.reduced_motion,
@@ -336,10 +330,10 @@ fn set_mode(mode: &str, arguments: &Value) -> Result<(), String> {
                 )
             }
         },
-        "do_not_disturb" => {
-            let on = switch(arguments, "value")?;
-            return told(session().and_then(|bus| do_not_disturb::store(&bus, on)));
-        }
+        "do_not_disturb" => match switch(arguments, "value")? {
+            true => Focuses::turn_on(Focuses::DO_NOT_DISTURB, i64::MAX),
+            false => Focuses::turn_off(),
+        },
         "low_power" => return told(set_low_power(switch(arguments, "value")?)),
         "night_shift" => {
             let on = switch(arguments, "value")?;
@@ -402,7 +396,7 @@ fn services() -> Value {
         Feed::Ready(volume) => Some(volume),
         _ => None,
     };
-    let brightness = control_center::backlight()
+    let brightness = backlight::display()
         .map(|backlight| hundredths(backlight.level as f32 / backlight.max as f32));
     json!({
         "wifi": wifi,
@@ -434,20 +428,18 @@ fn set_service(service: &str, arguments: &Value) -> Result<(), String> {
                 bluez::power(&bus, &adapter, on)
             }))
         }
-        "volume" => {
-            sound::set_volume(level(arguments)? as f32);
-            Ok(())
-        }
+        "volume" => sound::set_volume(sound::SINK, sound::DEFAULT_SINK, level(arguments)? as f32)
+            .ok_or_else(|| "the sound server did not take the change".to_owned()),
         "muted" => {
             sound::set_muted(switch(arguments, "value")?);
             Ok(())
         }
         "brightness" => {
             let level = level(arguments)?;
-            let backlight = control_center::backlight()
+            let backlight = backlight::display()
                 .ok_or_else(|| "this display's brightness cannot be set".to_owned())?;
             let wanted = (level * f64::from(backlight.max)).round() as u32;
-            told(control_center::store_brightness(
+            told(backlight::store(
                 backlight.subsystem,
                 &backlight.name,
                 wanted,
