@@ -26,7 +26,7 @@ pub enum Request {
 pub struct Logind {
     connection: Connection,
     session: OwnedObjectPath,
-    _lid_switch: Option<OwnedFd>,
+    _lid_and_sleep_key: Option<OwnedFd>,
 }
 
 impl Logind {
@@ -89,26 +89,28 @@ pub fn watch(handle: &LoopHandle<'static, State>) -> zbus::Result<Logind> {
             }
         })
         .map_err(|error| zbus::Error::Failure(error.to_string()))?;
-    let lid_switch = connection
+    let lid_and_sleep_key = connection
         .call_method(
             Some(LOGIND),
             MANAGER_PATH,
             Some(MANAGER),
             "Inhibit",
             &(
-                "handle-lid-switch",
+                "handle-lid-switch:handle-suspend-key",
                 "Malaysia",
-                "Keep working on an external display with the lid closed",
+                "Keep working with the lid closed, and choose what the sleep key does",
                 "block",
             ),
         )
         .and_then(|reply| reply.body().deserialize::<OwnedFd>())
-        .inspect_err(|error| tracing::warn!(%error, "logind keeps handling the lid"))
+        .inspect_err(
+            |error| tracing::warn!(%error, "logind keeps handling the lid and the sleep key"),
+        )
         .ok();
     let watched = Logind {
         connection: connection.clone(),
         session: session.clone(),
-        _lid_switch: lid_switch,
+        _lid_and_sleep_key: lid_and_sleep_key,
     };
     std::thread::spawn(move || {
         if let Err(error) = forward(&connection, &session, signals, &requests) {

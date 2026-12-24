@@ -29,6 +29,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell dock` | The [Dock](#dock). |
 | `malaysia-shell haibara` | [Haibara](#haibara), Malaysia's Spotlight window. `malaysia-shell haibara --apps` opens its Apps view; the desktop entry `org.malaysia.Apps` runs it. |
 | `malaysia-shell switcher` | The [app switcher](#app-switcher). |
+| `malaysia-shell media-keys` | Acts on the [volume, brightness and track keys](#keys-and-gestures) and shows their indicator. |
 | `malaysia-shell notifications` | The [notification server and Notification Center](#notifications). |
 | `malaysia-shell widgets` | The [desktop widgets](#widgets). `malaysia-shell widgets --edit` opens their gallery. |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
@@ -896,8 +897,11 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   [GameMode](https://github.com/FeralInteractive/gamemode) (the user must be in
   the `gamemode` group), gives it more processor time, turns on Do Not Disturb
   and pauses Haibara's indexing. Each game can be left out.
-- **Keyboard:** Key repeat rate, Delay until repeat, Modifier Keys… and up to
-  four input sources.
+- **Keyboard:** Key repeat rate, Delay until repeat, Modifier Keys…,
+  Keyboard Shortcuts… (the [shortcuts](#keys-and-gestures) by group, each with
+  a checkbox and keys to change), which keyboard the shortcuts are shown for,
+  and up to four input sources. With an Apple keyboard on the `hid_apple`
+  driver, also «Use F1, F2, etc. keys as standard function keys».
 - **Mouse** and **Trackpad,** each shown while such a device is connected:
   tracking and scrolling speed, natural scrolling, secondary click, and
   pointer acceleration for a mouse or the gestures for a trackpad.
@@ -1277,6 +1281,9 @@ default. Every key is read live unless the table says otherwise.
 | `keyboard` | `repeat-delay`, `repeat-rate` | milliseconds; keys per second, `0` off | `200`, `25` |
 | | `caps-lock-key`, `control-key`, `option-key`, `command-key` | the modifier each key acts as | itself |
 | | `input-sources`, `switch-input-source` | up to four XKB layouts; `control-space`, `option-shift`, `caps-lock` | the system's, `control-space` |
+| | `shortcuts`, `shortcuts-off` | a table from a shortcut's name to its keys, such as `minimize = "Super+m"`, holding only the changed ones; the names turned off | the [defaults](#keys-and-gestures), none |
+| | `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` |
+| | `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` |
 | `mouse`, `trackpad` | `tracking-speed`, `scroll-speed` | -1 to 1; 0.25 to 1.75 | `0`, `1` |
 | `mouse` | `natural-scrolling`, `acceleration` | `true`, `false` | `false`, `true` |
 | | `secondary-click` | `right`, `left`: the button that opens menus | `right` |
@@ -1322,6 +1329,30 @@ the Command key. The screenshot keys go by the key, not the symbol, so Shift+3
 works on layouts where it types another character. The Mission Control key is
 `XF86LaunchA`, what Linux reads from a Mac keyboard's F3.
 
+The shortcuts are one table with defaults. Settings › Keyboard › Keyboard
+Shortcuts… shows it by group: a checkbox turns a shortcut off, a click on its
+keys and a press of the new ones changes it, a warning marks two actions with
+the same keys, and Restore Defaults returns the group shown. The compositor
+follows a change at once and every menu shows the keys in use. While that
+sheet records, the desktop's own shortcuts reach it as keys
+(`zwp_keyboard_shortcuts_inhibit_manager_v1`). The rows from «Volume keys» to
+the end of the table are fixed.
+
+Menus, the sheet and Modifier Keys show ⌃ ⌥ ⇧ ⌘ while the keyboard used last
+is Apple's and Ctrl, Alt, Shift and Super on any other. A keyboard counts as
+Apple's when the kernel lists it as a full keyboard with Apple's Bluetooth
+vendor, with Apple's USB vendor over Bluetooth, or with a name that starts
+with «Apple»; a USB keyboard that only borrows Apple's vendor number does
+not. Settings › Keyboard forces one of the two.
+
+The volume, brightness and keyboard light keys move in sixteen steps, the
+display never below its lowest lit step, and show a glass indicator at the
+top right, under the menu bar, for 1.5 seconds after the last press. They,
+mute and the track keys are the only keys that work while the screen is
+locked, as in GNOME and KDE. With «Use F1, F2, etc. keys as standard function
+keys» the compositor swaps an Apple keyboard's function row itself, each key
+with its printed feature; it never writes `/sys`.
+
 | Input | Action |
 |---|---|
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While a window is held by its bar, take it along. |
@@ -1342,6 +1373,9 @@ works on layouts where it types another character. The Mission Control key is
 | Shift+Super+3 | Screenshot of every display, one file each, without the pointer, saved on the Desktop (`XDG_DESKTOP_DIR`) as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png». |
 | Ctrl+Shift+Super+3 | A screenshot of the display under the pointer, copied to the clipboard as `image/png`. |
 | Shift+Super+4, Ctrl+Shift+Super+4 | Every display dims; drag over an area to save it on the Desktop, or with Ctrl copy it, while all but the area stays dim. Space before the drag picks the window under the pointer instead, and a click takes it. Escape cancels. |
+| Shift+Super+5, Print | Open the screenshot and recording tool (`org.malaysia.Screenshot`). |
+| Shift+Print, Ctrl+Shift+Print | As Shift+Super+3 and Ctrl+Shift+Super+3. |
+| Alt+Print, Ctrl+Alt+Print | Pick a window, as Space does after Shift+Super+4, to save or to copy it. |
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Super+H, Alt+Super+H | Hide the front app, or the others. |
@@ -1349,6 +1383,11 @@ works on layouts where it types another character. The Mission Control key is
 | Alt+Super+Escape | Force Quit. |
 | Ctrl+Super+Q | Lock Screen. |
 | Shift+Super+Q, Alt+Shift+Super+Q | Log Out, with or without the alert. |
+| Volume keys, mute | A sixteenth louder or quieter, which also ends a mute; mute and back. |
+| Brightness keys, keyboard light keys | A sixteenth brighter or dimmer; nothing without a backlight. |
+| Previous, play or pause, next | The player Now Playing follows. |
+| Search key (`XF86Search`, `XF86LaunchB`) | Open or close Haibara. |
+| Sleep key | On an Apple keyboard, where it is F6, turn Do Not Disturb on or off; on any other, suspend. |
 | Three fingers up, down, sideways | Open Expansion, close it, slide the row. Only directly on a display. |
 | Pointer held at the top edge | In full screen, show the menu bar, with the window's title bar right under it as one piece. Holding a window there for 180 ms opens Expansion. |
 | Ctrl+Alt+Backspace | Quit the compositor, except while locked. |
@@ -1384,6 +1423,7 @@ Previous Size) and Full Screen Tile.
 | `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops; relative motion, accelerated and raw. |
 | `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` | An input method types into the focused text field; its popup is placed against the field. |
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
+| `zwp_keyboard_shortcuts_inhibit_manager_v1` | While an app that is not sandboxed inhibits them, the desktop's shortcuts reach its focused surface as keys; VT switching and Ctrl+Alt+Backspace still work. |
 | `zwlr_virtual_pointer_manager_v1` (2) | `wlrctl` and remote desktops move the pointer, click and scroll. |
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
 | `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (10), `limitless_effects_v1` (9) | BarrierKit's private protocols. |

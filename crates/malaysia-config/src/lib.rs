@@ -16,6 +16,7 @@ mod other_desktops;
 mod privacy;
 mod screen_time;
 mod settings;
+mod shortcuts;
 mod sound;
 mod trackpad;
 mod wallpaper;
@@ -42,7 +43,10 @@ pub use energy::{Energy, LowPowerMode};
 pub use focus::{Focus, Focuses, Schedule};
 pub use game_mode::{Game, GameMode, GameModeChoice, store_game};
 pub use haibara::Haibara;
-pub use keyboard::{INPUT_SOURCES, Keyboard, ModifierKey, SwitchInputSource, input_source_parts};
+pub use keyboard::{
+    INPUT_SOURCES, KeyLabels, Keyboard, ModifierKey, SwitchInputSource, apple_keyboard,
+    input_devices, input_source_parts, kernel_sends_function_keys_first,
+};
 pub use lock_screen::{LockScreen, NEVER_ASK};
 pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 pub use mouse::{Mouse, SCROLL_SPEEDS, SecondaryButton, TRACKING_SPEEDS};
@@ -55,6 +59,7 @@ pub use screen_time::{
     Day, Notice, ScreenTime, delete_usage, record_usage, today, usage_path, week_of_usage,
 };
 pub use settings::{DOMAINS, Domain, value_at};
+pub use shortcuts::{Action, Chord, Held, SHORTCUTS, Shortcut, ShortcutGroup, pressed_keys};
 pub use sound::Sound;
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};

@@ -6,7 +6,7 @@ const WAVE_COS: f32 = 0.766;
 const WAVE_SIN: f32 = 0.643;
 const UNLIT: f32 = 0.25;
 
-pub(super) fn speaker_glyph(volume: Volume) -> String {
+pub(crate) fn speaker_glyph(volume: Volume) -> String {
     let waves: String = match volume.muted {
         true => r#"<path d="M4.2 4.2 17.8 17.8"/>"#.to_owned(),
         false => WAVE_RADII

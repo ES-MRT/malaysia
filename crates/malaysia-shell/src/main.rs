@@ -20,6 +20,7 @@ mod localize {
     }
 }
 mod login_items;
+mod media_keys;
 mod menubar;
 mod notifications;
 mod pam;
@@ -82,6 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
         Some("login-items") => Ok(login_items::run()?),
+        Some("media-keys") => Ok(media_keys::run()?),
         Some("notifications") => Ok(notifications::run()?),
         Some("switcher") => Ok(switcher::run()?),
         Some("widgets") => match std::env::args().nth(2).as_deref() {
@@ -112,7 +114,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|media-keys|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

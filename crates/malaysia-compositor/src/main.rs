@@ -209,6 +209,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         keyboard.repeat_rate.into(),
     )?;
     seat.add_pointer();
+    let keys = keys::Keys::new(&display_handle, &keyboard);
 
     FractionalScaleManagerState::new::<State>(&display_handle);
     OutputManagerState::new_with_xdg_output::<State>(&display_handle);
@@ -364,6 +365,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimized: Vec::new(),
         hidden: Vec::new(),
         dock: malaysia_config::Dock::load(),
+        keys,
         keyboard,
         mouse: malaysia_config::Mouse::load(),
         wheel_rest: [0.0; 2],

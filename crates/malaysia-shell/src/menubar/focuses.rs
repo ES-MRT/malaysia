@@ -39,7 +39,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<FocusOn>>) {
     }
 }
 
-pub(super) fn set(kind: Option<&'static str>, until: i64) {
+pub(crate) fn set(kind: Option<&'static str>, until: i64) {
     let stored = match kind {
         Some(kind) => Focuses::turn_on(kind, until),
         None => Focuses::turn_off(),
@@ -49,7 +49,7 @@ pub(super) fn set(kind: Option<&'static str>, until: i64) {
     }
 }
 
-pub(super) fn toggled(FocusOn(on): FocusOn) -> Option<&'static str> {
+pub(crate) fn toggled(FocusOn(on): FocusOn) -> Option<&'static str> {
     match on {
         Some(_) => None,
         None => Some(Focuses::DO_NOT_DISTURB),

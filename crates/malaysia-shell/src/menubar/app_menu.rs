@@ -7,8 +7,10 @@ use bk::menu::{MenuItem, normalize_separators, strip_mnemonic};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use i18n_embed::LanguageLoader;
 use i18n_embed::fluent::FluentLanguageLoader;
+use malaysia_config::Action;
 
 use super::items::AppMenu;
+use super::with_keys;
 use crate::apps::App as DesktopApp;
 use crate::localize::{LOADER, tr};
 use crate::toplevels::Toplevel;
@@ -165,7 +167,7 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         tr!("quit-app", app = name),
     );
     let quit = match &quit {
-        MenuItem::Action { shortcut: None, .. } => quit.with_shortcut("Super+Q"),
+        MenuItem::Action { shortcut: None, .. } => with_keys(quit, Action::QuitApp),
         _ => quit,
     };
     let own = std::mem::take(&mut menus[0].items);
@@ -180,8 +182,14 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
             vec![MenuItem::placeholder(tr!("no-services"))],
         ),
         MenuItem::Separator,
-        MenuItem::action(HIDE_APP, tr!("hide-app", app = name)).with_shortcut("Super+H"),
-        MenuItem::action(HIDE_OTHERS, tr!("hide-others")).with_shortcut("Alt+Super+H"),
+        with_keys(
+            MenuItem::action(HIDE_APP, tr!("hide-app", app = name)),
+            Action::HideApp,
+        ),
+        with_keys(
+            MenuItem::action(HIDE_OTHERS, tr!("hide-others")),
+            Action::HideOthers,
+        ),
         MenuItem::action(SHOW_ALL, tr!("show-all")),
         MenuItem::Separator,
         quit,

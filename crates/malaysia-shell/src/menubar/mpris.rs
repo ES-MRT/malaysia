@@ -80,9 +80,11 @@ async fn follow(sender: &UnboundedSender<Feed<Playing>>) -> zbus::Result<()> {
 }
 
 async fn read(bus: &Connection, dbus: &DBusProxy<'_>) -> Option<Playing> {
-    let mut found: Vec<Playing> = players(bus, dbus)
-        .await
-        .ok()?
+    followed(players(bus, dbus).await.ok()?)
+}
+
+pub(crate) fn followed(players: Vec<(String, Playing)>) -> Option<Playing> {
+    let mut found: Vec<Playing> = players
         .into_iter()
         .filter(|(status, _)| status != "Stopped")
         .map(|(_, playing)| playing)

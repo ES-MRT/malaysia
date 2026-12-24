@@ -905,12 +905,30 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   865 × 625 points (`settings.window` in BarrierKit's `components.json`); the
   macOS 27 Mac compared opened at 865 × 890, which may be a size it
   remembered, so the default height is not measured.
-- Sound: no startup sound, and no volume or brightness keys in the compositor;
+- Sound: no startup sound;
   the balance is lost when the volume goes through 0. Brightness needs a kernel
   backlight: no automatic brightness and no DDC/CI for external displays.
-- Keyboard, Mouse, Trackpad and Printers: no list of shortcuts, no
+- Keyboard, Mouse, Trackpad and Printers: no
   input-source item in the menu bar, no double-click speed and no scanners;
   layout names are not translated.
+- Shortcuts and function keys: seen nested in the box (the sheet, a recorded
+  shortcut followed at once by the compositor, the menus and Modifier Keys in
+  both label styles, the volume indicator, the Print keys), not on hardware.
+  An Apple keyboard is told from the others by rules checked on sample text
+  of `/proc/bus/input/devices` only; the function-row swap, `hid_apple`'s
+  `fnmode`, keys above code 255 (the microphone key), the sleep key under
+  logind, the backlights and the track keys with a real player wait for a
+  real machine, and the copy of Ctrl+Shift+Print was not read back. Not
+  built: finer volume steps (Shift+Option), the microphone and dictation
+  keys, an action for the fn or globe key, the indicator over the lock
+  screen, shortcuts the user adds for an app's menu items, and the groups of
+  macOS's sheet Malaysia has nothing for (Launchpad, Input Sources, Presenter
+  Overlay, Services, Accessibility). The indicator's sizes are not measured
+  against macOS, its keyboard light symbol is close to the display's, and it
+  can cover a notification banner. In the sheet the selected group's symbol
+  is drawn in the accent color over the accent selection. Print and
+  Shift+Super+5 call `org.malaysia.Screenshot`, which the screenshot tool
+  serves.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   nobody can reset another user's password, automatic login needs GDM, the
   sidebar shows initials and not the account's picture, and Never does not stop

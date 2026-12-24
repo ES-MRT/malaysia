@@ -1,0 +1,408 @@
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+use bk::canvas::Canvas;
+use bk::extension::connection;
+use bk::platform::RunError;
+use bk::prelude::{Animation, Palette, use_animated_opacity};
+use bk::progress::ProgressView;
+use bk::style::{continuous_corner, text};
+use bk::styles::{ProgressViewStyle, ShapeStyle, StateValue};
+use bk::symbol::{Image, TemplateRenderingMode};
+use bk::theme::{color, resolved};
+use ctdesign::{HEADLINE, MENUBAR_HEIGHT};
+use cursetools::backlight::{self, Backlight};
+use cursetools::bus::Feed;
+use cursetools::sound::{self, Volume};
+use freya_core::integration::AppComponent;
+use freya_core::prelude::*;
+use futures_channel::mpsc::{UnboundedSender, unbounded};
+use futures_util::StreamExt;
+use futures_util::future::{Either, select};
+use malaysia_config::Focuses;
+use malaysia_design::{
+    INDICATOR_BAR, INDICATOR_GAP, INDICATOR_HEIGHT, INDICATOR_PADDING, INDICATOR_RADIUS,
+    INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL, INDICATOR_WIDTH, NOTIFICATION_MARGIN,
+    NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_TOP, SPOTLIGHT_SHADOW_BLUR_LIGHT, SPOTLIGHT_SHADOW_Y,
+};
+use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+    Anchor, KeyboardInteractivity,
+};
+
+use crate::haibara::edge;
+use crate::layer::{self, Strip, StripHandle};
+use crate::localize::tr;
+use crate::menubar::focuses::{self, FocusOn};
+use crate::menubar::mpris;
+use crate::menubar::sound::speaker_glyph;
+use crate::notifications::view::veil;
+
+const NAME: &str = "org.malaysia.MediaKeys";
+const PATH: &str = "/org/malaysia/MediaKeys";
+const STEPS: u32 = 16;
+const VOLUME_UNITS: u32 = 1024;
+const STAY: Duration = Duration::from_millis(INDICATOR_STAY_MS);
+const SHADOW_ROOM: f32 = SPOTLIGHT_SHADOW_Y + SPOTLIGHT_SHADOW_BLUR_LIGHT;
+const TOP: f32 = MENUBAR_HEIGHT as f32 + NOTIFICATION_TOP;
+const SUN: &[u8] = include_bytes!("menubar/symbols/sun.svg");
+const KEYBOARD: &[u8] = include_bytes!("menubar/symbols/bar-keyboard-brightness.svg");
+const MOON: &[u8] = include_bytes!("menubar/symbols/bar-focus.svg");
+
+pub fn run() -> Result<(), RunError> {
+    let strip = Strip {
+        namespace: "media-keys",
+        layer: Layer::Overlay,
+        anchor: Anchor::Top | Anchor::Right,
+        size: (
+            (SHADOW_ROOM + INDICATOR_WIDTH + NOTIFICATION_MARGIN) as u32,
+            (TOP + INDICATOR_HEIGHT + SHADOW_ROOM) as u32,
+        ),
+        exclusive_zone: -1,
+        keyboard: KeyboardInteractivity::None,
+        plate: Some((INDICATOR_RADIUS as u32, 0)),
+        glass: false,
+    };
+    layer::run(strip, |_, strip| {
+        strip.input(&[]);
+        AppComponent::new(MediaKeys { strip })
+    })
+}
+
+enum Key {
+    Display { up: bool },
+    Keyboard { up: bool },
+    Volume { up: bool },
+    Mute,
+    Player(&'static str),
+    DoNotDisturb,
+}
+
+struct Keys(Sender<Key>);
+
+#[zbus::interface(name = "org.malaysia.MediaKeys", spawn = false)]
+impl Keys {
+    fn brightness_down(&self) {
+        let _ = self.0.send(Key::Display { up: false });
+    }
+
+    fn brightness_up(&self) {
+        let _ = self.0.send(Key::Display { up: true });
+    }
+
+    fn keyboard_brightness_down(&self) {
+        let _ = self.0.send(Key::Keyboard { up: false });
+    }
+
+    fn keyboard_brightness_up(&self) {
+        let _ = self.0.send(Key::Keyboard { up: true });
+    }
+
+    fn previous_track(&self) {
+        let _ = self.0.send(Key::Player("Previous"));
+    }
+
+    fn play_pause(&self) {
+        let _ = self.0.send(Key::Player("PlayPause"));
+    }
+
+    fn next_track(&self) {
+        let _ = self.0.send(Key::Player("Next"));
+    }
+
+    fn mute(&self) {
+        let _ = self.0.send(Key::Mute);
+    }
+
+    fn volume_down(&self) {
+        let _ = self.0.send(Key::Volume { up: false });
+    }
+
+    fn volume_up(&self) {
+        let _ = self.0.send(Key::Volume { up: true });
+    }
+
+    fn do_not_disturb(&self) {
+        let _ = self.0.send(Key::DoNotDisturb);
+    }
+}
+
+async fn serve(keys: Sender<Key>) -> zbus::Result<()> {
+    let connection = connection().await?;
+    connection.object_server().at(PATH, Keys(keys)).await?;
+    connection.request_name(NAME).await?;
+    std::future::pending().await
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Indicator {
+    Display(f32),
+    Keyboard(f32),
+    Volume(Volume),
+    DoNotDisturb(bool),
+}
+
+fn act(pressed: Receiver<Key>, indicators: UnboundedSender<Indicator>) {
+    let mut last_volume = None;
+    for key in pressed {
+        let indicator = match key {
+            Key::Display { up } => dim(backlight::display(), up, 1).map(Indicator::Display),
+            Key::Keyboard { up } => dim(backlight::keyboard(), up, 0).map(Indicator::Keyboard),
+            Key::Volume { up } => recent(last_volume)
+                .or_else(current_volume)
+                .map(|volume| Indicator::Volume(turn(volume, up))),
+            Key::Mute => current_volume().map(|volume| {
+                let muted = !volume.muted;
+                sound::set_muted(muted);
+                let level = recent(last_volume).map_or(volume.level, |last| last.level);
+                Indicator::Volume(Volume {
+                    level,
+                    muted,
+                    ..volume
+                })
+            }),
+            Key::Player(method) => {
+                std::thread::spawn(move || control_player(method));
+                None
+            }
+            Key::DoNotDisturb => {
+                let on = FocusOn(Focuses::load().current());
+                focuses::set(focuses::toggled(on), i64::MAX);
+                Some(Indicator::DoNotDisturb(Focuses::load().current().is_some()))
+            }
+        };
+        if let Some(Indicator::Volume(volume)) = indicator {
+            last_volume = Some((volume, Instant::now()));
+        }
+        if let Some(indicator) = indicator {
+            let _ = indicators.unbounded_send(indicator);
+        }
+    }
+}
+
+fn recent(last: Option<(Volume, Instant)>) -> Option<Volume> {
+    last.filter(|(_, at)| at.elapsed() < STAY)
+        .map(|(volume, _)| volume)
+}
+
+fn current_volume() -> Option<Volume> {
+    match sound::read() {
+        Feed::Ready(volume) => Some(volume),
+        _ => None,
+    }
+}
+
+fn turn(volume: Volume, up: bool) -> Volume {
+    if volume.muted {
+        sound::set_muted(false);
+    }
+    let units = (volume.level * VOLUME_UNITS as f32).round() as u32;
+    let level = next_level(units, VOLUME_UNITS, up, 0) as f32 / VOLUME_UNITS as f32;
+    sound::set_level(level);
+    Volume {
+        level,
+        muted: false,
+        ..volume
+    }
+}
+
+fn dim(backlight: Option<Backlight>, up: bool, lowest_step: u32) -> Option<f32> {
+    let Backlight {
+        subsystem,
+        name,
+        max,
+        level,
+    } = backlight?;
+    let level = next_level(level, max, up, lowest_step);
+    if let Err(error) = backlight::store(subsystem, &name, level) {
+        eprintln!("the brightness was not changed: {error}");
+        return None;
+    }
+    Some(level as f32 / max as f32)
+}
+
+fn next_level(level: u32, max: u32, up: bool, lowest_step: u32) -> u32 {
+    let steps = STEPS.min(max);
+    let mut grid = (lowest_step..=steps).map(|step| (step * max + steps / 2) / steps);
+    match up {
+        true => grid.find(|step| *step > level).unwrap_or(max),
+        false => grid.rfind(|step| *step < level).unwrap_or(level),
+    }
+}
+
+fn control_player(method: &'static str) {
+    match mpris::listed() {
+        Ok(players) => {
+            if let Some(playing) = mpris::followed(players) {
+                mpris::control(&playing.player, method);
+            }
+        }
+        Err(error) => eprintln!("the players were not listed: {error}"),
+    }
+}
+
+impl Indicator {
+    fn symbol(self) -> Image {
+        let (image, size) = match self {
+            Indicator::Display(_) => (Image::data(SUN), INDICATOR_SUN),
+            Indicator::Keyboard(_) => (Image::data(KEYBOARD), INDICATOR_SYMBOL),
+            Indicator::Volume(volume) => (Image::data(speaker_glyph(volume)), INDICATOR_SYMBOL),
+            Indicator::DoNotDisturb(_) => (Image::data(MOON), INDICATOR_SYMBOL),
+        };
+        image
+            .rendering_mode(TemplateRenderingMode::Template)
+            .size(size)
+            .color(Palette::current().label)
+    }
+
+    fn reading(self) -> Element {
+        let ink = Palette::current().label;
+        let (label, level) = match self {
+            Indicator::Display(level) => (tr!("display"), level),
+            Indicator::Keyboard(level) => (tr!("keyboard-brightness"), level),
+            Indicator::Volume(Volume { muted: true, .. }) => (tr!("sound"), 0.0),
+            Indicator::Volume(volume) => (tr!("sound"), volume.level),
+            Indicator::DoNotDisturb(on) => {
+                let state = match on {
+                    true => tr!("indicator-do-not-disturb-on"),
+                    false => tr!("indicator-do-not-disturb-off"),
+                };
+                return text(state, HEADLINE, ink)
+                    .text_overflow(TextOverflow::Ellipsis)
+                    .into_element();
+            }
+        };
+        ProgressView::determinate(label, level)
+            .style(move |style| ProgressViewStyle {
+                height: INDICATOR_BAR,
+                frame_height: INDICATOR_BAR,
+                fill: StateValue::new(ShapeStyle::Color(ink)),
+                ..style
+            })
+            .into_element()
+    }
+}
+
+struct MediaKeys {
+    strip: StripHandle,
+}
+
+impl App for MediaKeys {
+    fn render(&self) -> impl IntoElement {
+        let mut indicator = use_state(|| None::<Indicator>);
+        let mut shown = use_state(|| false);
+        use_hook(|| {
+            let (keys, pressed) = channel();
+            let (indicators, mut changed) = unbounded();
+            std::thread::spawn(move || {
+                if let Err(error) = async_io::block_on(serve(keys)) {
+                    eprintln!("The media keys do nothing: {error}");
+                }
+            });
+            std::thread::spawn(move || act(pressed, indicators));
+            spawn(async move {
+                let mut next = changed.next().await;
+                while next.is_some() {
+                    indicator.set(next);
+                    shown.set(true);
+                    let stay = async_io::Timer::after(STAY);
+                    let pressed_again = match select(changed.next(), stay).await {
+                        Either::Left((again, _)) => Some(again),
+                        Either::Right(_) => None,
+                    };
+                    next = match pressed_again {
+                        Some(again) => again,
+                        None => {
+                            shown.set(false);
+                            changed.next().await
+                        }
+                    };
+                }
+            });
+        });
+        let opacity = use_animated_opacity(
+            f32::from(u8::from(*shown.read())),
+            Animation::Ease {
+                duration_ms: NOTIFICATION_SLIDE_OUT_MS,
+            },
+        );
+        let glass = Canvas::new(u64::from(opacity.to_bits()), {
+            let strip = self.strip.clone();
+            move |_| {
+                let pill = [SHADOW_ROOM, TOP, INDICATOR_WIDTH, INDICATOR_HEIGHT];
+                let plate = (opacity > 0.0).then_some(pill.map(|edge| edge as i32));
+                strip.plate(INDICATOR_RADIUS as u32, plate.as_slice(), opacity);
+            }
+        });
+        let pill = indicator.read().filter(|_| opacity > 0.0).map(|indicator| {
+            edge(rect(), resolved().scheme.is_dark())
+                .opacity(opacity)
+                .position(Position::new_absolute().left(SHADOW_ROOM).top(TOP))
+                .width(Size::px(INDICATOR_WIDTH))
+                .height(Size::px(INDICATOR_HEIGHT))
+                .corner_radius(continuous_corner(INDICATOR_RADIUS))
+                .background(color(veil()))
+                .padding(Gaps::new_symmetric(0.0, INDICATOR_PADDING))
+                .spacing(INDICATOR_GAP)
+                .direction(Direction::Horizontal)
+                .content(Content::flex())
+                .cross_align(Alignment::Center)
+                .child(
+                    rect()
+                        .width(Size::px(INDICATOR_SYMBOL))
+                        .height(Size::px(INDICATOR_SYMBOL))
+                        .center()
+                        .child(indicator.symbol()),
+                )
+                .child(rect().width(Size::flex(1.0)).child(indicator.reading()))
+        });
+        rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .child(glass)
+            .maybe_child(pill)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_moves_to_the_next_of_sixteen_steps_from_any_level_and_stops_at_the_ends() {
+        assert_eq!(next_level(512, 1024, true, 0), 576);
+        assert_eq!(next_level(512, 1024, false, 0), 448);
+        assert_eq!(next_level(530, 1024, true, 0), 576);
+        assert_eq!(next_level(530, 1024, false, 0), 512);
+        assert_eq!(next_level(1024, 1024, true, 0), 1024);
+        assert_eq!(next_level(1500, 1024, true, 0), 1024);
+        assert_eq!(next_level(1500, 1024, false, 0), 1024);
+        assert_eq!(next_level(0, 1024, false, 0), 0);
+    }
+
+    #[test]
+    fn sixteen_presses_cross_a_light_whose_range_is_not_a_multiple_of_sixteen() {
+        for max in [17, 100, 255, 1388, 96_000] {
+            let crossed = |from, up| (0..16).fold(from, |level, _| next_level(level, max, up, 0));
+            assert_eq!(crossed(0, true), max);
+            assert_eq!(crossed(max, false), 0);
+        }
+    }
+
+    #[test]
+    fn a_light_with_fewer_than_sixteen_levels_moves_one_level_per_press() {
+        assert_eq!(next_level(0, 3, true, 0), 1);
+        assert_eq!(next_level(2, 3, true, 0), 3);
+        assert_eq!(next_level(1, 3, false, 0), 0);
+    }
+
+    #[test]
+    fn the_display_keeps_its_lowest_step_lit_and_a_dimmer_one_is_not_raised_by_the_down_key() {
+        assert_eq!(next_level(12, 100, false, 1), 6);
+        assert_eq!(next_level(6, 100, false, 1), 6);
+        assert_eq!(next_level(2, 100, false, 1), 2);
+        assert_eq!(next_level(1, 1, false, 1), 1);
+        assert_eq!(next_level(0, 100, true, 1), 6);
+    }
+}

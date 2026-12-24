@@ -33,7 +33,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use bk::menu::measure_text_weight;
+use bk::menu::{MenuItem, measure_text_weight};
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
@@ -41,7 +41,7 @@ use ctappearance::desktop_entry::DesktopEntry;
 use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use malaysia_config::MenuBar;
+use malaysia_config::{Action, Keyboard, MenuBar};
 use malaysia_design::{
     MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X,
     MENUBAR_LARGE_TEXT, MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
@@ -156,6 +156,7 @@ impl App for Bar {
         let expansion = self.expansion.clone();
         let seat = self.seat.clone();
         use_hook(take_shortcuts);
+        use_shortcuts();
         use_recent_apps(toplevels);
         game_mode::use_front(toplevels, self.followed.pid);
         let clock = use_clock();
@@ -451,6 +452,31 @@ fn clock_face(time: String, ink: Rgba, face: Font) -> impl IntoElement {
         .width(Size::px(width.ceil()))
         .margin(Gaps::new(-MENUBAR_CLOCK_LIFT, 0.0, MENUBAR_CLOCK_LIFT, 0.0))
         .child(text(time, face, ink).letter_spacing(MENUBAR_CLOCK_TRACKING))
+}
+
+thread_local! {
+    static KEYBOARD: RefCell<Keyboard> = RefCell::new(Keyboard::load());
+}
+
+fn with_keys(item: MenuItem, action: Action) -> MenuItem {
+    KEYBOARD.with_borrow(|keyboard| match keyboard.keys_of(action) {
+        Some(keys) => item.with_shortcut(keys.to_owned()),
+        None => item,
+    })
+}
+
+fn use_shortcuts() {
+    let mut changed = use_state(|| ());
+    use_hook(|| {
+        spawn(async move {
+            let mut changes = crate::domain_changes("keyboard");
+            while changes.next().await.is_some() {
+                KEYBOARD.set(Keyboard::load());
+                changed.set(());
+            }
+        })
+    });
+    changed.read();
 }
 
 fn use_menu_bar() -> State<MenuBar> {

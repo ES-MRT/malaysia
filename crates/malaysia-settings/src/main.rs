@@ -30,6 +30,7 @@ mod pointers;
 mod printers;
 mod privacy;
 mod screen_time;
+mod shortcuts;
 mod sound;
 mod spotlight;
 mod storage;

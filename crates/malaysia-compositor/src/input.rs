@@ -1,5 +1,6 @@
 use std::any::Any;
 
+use malaysia_config::Action;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
     GestureEndEvent, GestureSwipeUpdateEvent, InputBackend, InputEvent, InputTime, KeyState,
@@ -26,11 +27,13 @@ use crate::keys::shortcut_keysym;
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
-    FOCUS_DOCK, FORCE_QUIT, HIDE_FRONT_APP, HIDE_OTHER_APPS, LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW,
-    NEXT_APP, PREVIOUS_APP, QUIT_FRONT_APP, SEARCH_HELP, ShellCall, TOGGLE_SEARCH,
+    BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK, FORCE_QUIT, HIDE_FRONT_APP,
+    HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP, LOCK_SCREEN, LOG_OUT,
+    LOG_OUT_NOW, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE, PREVIOUS_APP,
+    PREVIOUS_TRACK, QUIT_FRONT_APP, SEARCH_HELP, ShellCall, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
 };
 use crate::state::{Backend, State};
-use crate::windows::app_switcher::{KEYCODE_ABOVE_TAB, switcher_call};
+use crate::windows::app_switcher::switcher_call;
 use crate::windows::frame::Window;
 use crate::windows::sheet::{child_below, floating_below, main_window, modal_child};
 use crate::windows::tiling::{BOTTOM_TOP, LEFT_RIGHT, RIGHT_LEFT, TOP_BOTTOM, Tile};
@@ -40,134 +43,142 @@ use crate::workspaces::swipe::{self, Swipe};
 
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
-const KEYCODE_3: u32 = 12;
-const KEYCODE_4: u32 = 13;
+
+const SHELL_CALLS: [(Action, &ShellCall); 22] = [
+    (Action::CaptureTool, &OPEN_SCREENSHOT),
+    (Action::DoNotDisturb, &DO_NOT_DISTURB),
+    (Action::FocusDock, &FOCUS_DOCK),
+    (Action::Search, &TOGGLE_SEARCH),
+    (Action::Help, &SEARCH_HELP),
+    (Action::HideApp, &HIDE_FRONT_APP),
+    (Action::HideOthers, &HIDE_OTHER_APPS),
+    (Action::QuitApp, &QUIT_FRONT_APP),
+    (Action::ForceQuit, &FORCE_QUIT),
+    (Action::LockScreen, &LOCK_SCREEN),
+    (Action::LogOut, &LOG_OUT),
+    (Action::LogOutNow, &LOG_OUT_NOW),
+    (Action::BrightnessDown, &BRIGHTNESS_DOWN),
+    (Action::BrightnessUp, &BRIGHTNESS_UP),
+    (Action::KeyboardBrightnessDown, &KEYBOARD_BRIGHTNESS_DOWN),
+    (Action::KeyboardBrightnessUp, &KEYBOARD_BRIGHTNESS_UP),
+    (Action::PreviousTrack, &PREVIOUS_TRACK),
+    (Action::PlayPause, &PLAY_PAUSE),
+    (Action::NextTrack, &NEXT_TRACK),
+    (Action::Mute, &MUTE),
+    (Action::VolumeDown, &VOLUME_DOWN),
+    (Action::VolumeUp, &VOLUME_UP),
+];
+const TILES: [(Action, Tile); 6] = [
+    (Action::Fill, Tile::Fill),
+    (Action::Center, Tile::Center),
+    (Action::TileLeft, Tile::Left),
+    (Action::TileRight, Tile::Right),
+    (Action::TileTop, Tile::Top),
+    (Action::TileBottom, Tile::Bottom),
+];
+const TILE_PAIRS: [(Action, &[Tile]); 4] = [
+    (Action::TileLeftRight, LEFT_RIGHT),
+    (Action::TileRightLeft, RIGHT_LEFT),
+    (Action::TileTopBottom, TOP_BOTTOM),
+    (Action::TileBottomTop, BOTTOM_TOP),
+];
 
 #[derive(Debug, PartialEq)]
 enum KeyAction {
     Quit,
     SwitchVt(i32),
-    SwitchDesktop(Direction),
     GoToDesktop(usize),
-    Tile(Tile),
-    TileTogether(&'static [Tile]),
-    RestoreTiled,
-    Minimize,
-    OpenExpansion,
     CloseExpansion,
     Preview,
-    OpenAppExpose,
-    ToggleFullScreen,
-    Split(Direction),
     CancelDrag,
     CancelPick,
-    ToggleSearch,
     SwitchApp(&'static ShellCall),
-    CycleWindows { backwards: bool },
-    RevealDesktop,
-    FocusDock,
-    SystemMenu(&'static ShellCall),
-    AppMenu(&'static ShellCall),
-    Screenshot { copy: bool },
-    SelectScreenshot { copy: bool },
+    Shortcut(Action, bool),
     CancelSelection,
     ToggleWindowSelection,
+}
+
+fn captures(action: Action) -> bool {
+    matches!(
+        action,
+        Action::SaveScreen
+            | Action::CopyScreen
+            | Action::SaveSelection
+            | Action::CopySelection
+            | Action::SaveWindow
+            | Action::CopyWindow
+            | Action::CaptureTool
+    )
+}
+
+fn changes_hardware(action: Action) -> bool {
+    action.works_while_locked() || matches!(action, Action::DoNotDisturb | Action::Sleep)
+}
+
+fn is_in_system_menu(action: Action) -> bool {
+    matches!(
+        action,
+        Action::Help | Action::ForceQuit | Action::LockScreen | Action::LogOut | Action::LogOutNow
+    )
+}
+
+fn is_in_app_menu(action: Action) -> bool {
+    matches!(
+        action,
+        Action::HideApp | Action::HideOthers | Action::QuitApp
+    )
+}
+
+fn works_over_expansion(action: Action) -> bool {
+    captures(action)
+        || changes_hardware(action)
+        || is_in_system_menu(action)
+        || matches!(
+            action,
+            Action::MissionControl
+                | Action::AppWindows
+                | Action::PreviousSpace
+                | Action::NextSpace
+                | Action::Search
+        )
+}
+
+fn fixed_action(modifiers: &ModifiersState, keysym: Keysym) -> Option<KeyAction> {
+    match keysym.raw() {
+        vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
+            KeyAction::SwitchVt((vt - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
+        ),
+        keysyms::KEY_BackSpace if modifiers.ctrl && modifiers.alt => Some(KeyAction::Quit),
+        _ => None,
+    }
+}
+
+fn expansion_action(modifiers: &ModifiersState, keysym: Keysym, keycode: u32) -> Option<KeyAction> {
+    let control_only = modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
+    let unmodified = !modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
+    match keysym.raw() {
+        keysyms::KEY_Escape => Some(KeyAction::CloseExpansion),
+        _ if control_only && (KEYCODE_1..=KEYCODE_0).contains(&keycode) => {
+            Some(KeyAction::GoToDesktop((keycode - KEYCODE_1 + 1) as usize))
+        }
+        keysyms::KEY_space if unmodified => Some(KeyAction::Preview),
+        _ => None,
+    }
 }
 
 fn key_action(
     modifiers: &ModifiersState,
     keysym: Keysym,
     keycode: u32,
+    bound: Option<(Action, bool)>,
     expansion_open: bool,
 ) -> Option<KeyAction> {
-    let control_only = modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
-    let control_super = modifiers.ctrl && modifiers.logo && !modifiers.alt && !modifiers.shift;
-    let control_alt = modifiers.ctrl && modifiers.alt && !modifiers.shift && !modifiers.logo;
-    let control_shift_super = modifiers.ctrl && modifiers.shift && modifiers.logo && !modifiers.alt;
-    let super_only = modifiers.logo && !modifiers.ctrl && !modifiers.alt && !modifiers.shift;
-    let alt_only = modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.logo;
-    let unmodified = !modifiers.ctrl && !modifiers.alt && !modifiers.shift && !modifiers.logo;
-    let alt_super = modifiers.alt && modifiers.logo && !modifiers.ctrl && !modifiers.shift;
-    let shift_super = modifiers.shift && modifiers.logo && !modifiers.ctrl && !modifiers.alt;
-    let alt_shift_super = modifiers.alt && modifiers.shift && modifiers.logo && !modifiers.ctrl;
-    match keycode {
-        KEYCODE_3 if shift_super || control_shift_super => {
-            return Some(KeyAction::Screenshot {
-                copy: modifiers.ctrl,
-            });
-        }
-        KEYCODE_4 if shift_super || control_shift_super => {
-            return Some(KeyAction::SelectScreenshot {
-                copy: modifiers.ctrl,
-            });
-        }
-        _ => {}
-    }
-    match keysym.raw() {
-        vt @ keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => Some(
-            KeyAction::SwitchVt((vt - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
-        ),
-        keysyms::KEY_BackSpace if modifiers.ctrl && modifiers.alt => Some(KeyAction::Quit),
-        keysyms::KEY_Escape if alt_super => Some(KeyAction::SystemMenu(&FORCE_QUIT)),
-        keysyms::KEY_q | keysyms::KEY_Q if control_super => {
-            Some(KeyAction::SystemMenu(&LOCK_SCREEN))
-        }
-        keysyms::KEY_q | keysyms::KEY_Q if shift_super => Some(KeyAction::SystemMenu(&LOG_OUT)),
-        keysyms::KEY_question if shift_super => Some(KeyAction::SystemMenu(&SEARCH_HELP)),
-        keysyms::KEY_q | keysyms::KEY_Q if alt_shift_super => {
-            Some(KeyAction::SystemMenu(&LOG_OUT_NOW))
-        }
-        keysyms::KEY_Up | keysyms::KEY_Down if control_only && expansion_open => {
-            Some(KeyAction::CloseExpansion)
-        }
-        keysyms::KEY_Escape | keysyms::KEY_XF86LaunchA if expansion_open => {
-            Some(KeyAction::CloseExpansion)
-        }
-        keysyms::KEY_Left if control_only => Some(KeyAction::SwitchDesktop(Direction::Left)),
-        keysyms::KEY_Right if control_only => Some(KeyAction::SwitchDesktop(Direction::Right)),
-        _ if control_only && expansion_open && (KEYCODE_1..=KEYCODE_0).contains(&keycode) => {
-            Some(KeyAction::GoToDesktop((keycode - KEYCODE_1 + 1) as usize))
-        }
-        keysyms::KEY_space if unmodified && expansion_open => Some(KeyAction::Preview),
-        keysyms::KEY_space if super_only => Some(KeyAction::ToggleSearch),
-        _ if expansion_open => None,
-        keysyms::KEY_h | keysyms::KEY_H if super_only => Some(KeyAction::AppMenu(&HIDE_FRONT_APP)),
-        keysyms::KEY_h | keysyms::KEY_H if alt_super => Some(KeyAction::AppMenu(&HIDE_OTHER_APPS)),
-        keysyms::KEY_q | keysyms::KEY_Q if super_only => Some(KeyAction::AppMenu(&QUIT_FRONT_APP)),
-        keysyms::KEY_Tab if super_only => Some(KeyAction::SwitchApp(&NEXT_APP)),
-        keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab if shift_super => {
-            Some(KeyAction::SwitchApp(&PREVIOUS_APP))
-        }
-        _ if keycode == KEYCODE_ABOVE_TAB && (super_only || shift_super) => {
-            Some(KeyAction::CycleWindows {
-                backwards: modifiers.shift,
-            })
-        }
-        keysyms::KEY_Up if control_only => Some(KeyAction::OpenExpansion),
-        keysyms::KEY_XF86LaunchA if unmodified => Some(KeyAction::OpenExpansion),
-        keysyms::KEY_XF86LaunchA if alt_only => Some(KeyAction::RevealDesktop),
-        keysyms::KEY_F11 if super_only => Some(KeyAction::RevealDesktop),
-        keysyms::KEY_F3 if control_only => Some(KeyAction::FocusDock),
-        keysyms::KEY_Down | keysyms::KEY_XF86LaunchA if control_only => {
-            Some(KeyAction::OpenAppExpose)
-        }
-        keysyms::KEY_f | keysyms::KEY_F if control_super => Some(KeyAction::Tile(Tile::Fill)),
-        keysyms::KEY_f | keysyms::KEY_F if control_alt => Some(KeyAction::ToggleFullScreen),
-        keysyms::KEY_Left if control_alt => Some(KeyAction::Split(Direction::Left)),
-        keysyms::KEY_Right if control_alt => Some(KeyAction::Split(Direction::Right)),
-        keysyms::KEY_c | keysyms::KEY_C if control_super => Some(KeyAction::Tile(Tile::Center)),
-        keysyms::KEY_Left if control_super => Some(KeyAction::Tile(Tile::Left)),
-        keysyms::KEY_Right if control_super => Some(KeyAction::Tile(Tile::Right)),
-        keysyms::KEY_Up if control_super => Some(KeyAction::Tile(Tile::Top)),
-        keysyms::KEY_Down if control_super => Some(KeyAction::Tile(Tile::Bottom)),
-        keysyms::KEY_r | keysyms::KEY_R if control_super => Some(KeyAction::RestoreTiled),
-        keysyms::KEY_m | keysyms::KEY_M if super_only => Some(KeyAction::Minimize),
-        keysyms::KEY_Left if control_shift_super => Some(KeyAction::TileTogether(LEFT_RIGHT)),
-        keysyms::KEY_Right if control_shift_super => Some(KeyAction::TileTogether(RIGHT_LEFT)),
-        keysyms::KEY_Up if control_shift_super => Some(KeyAction::TileTogether(TOP_BOTTOM)),
-        keysyms::KEY_Down if control_shift_super => Some(KeyAction::TileTogether(BOTTOM_TOP)),
-        _ => None,
-    }
+    let bound = bound
+        .filter(|(action, _)| !expansion_open || works_over_expansion(*action))
+        .map(|(action, back)| KeyAction::Shortcut(action, back));
+    fixed_action(modifiers, keysym)
+        .or(bound)
+        .or_else(|| expansion_action(modifiers, keysym, keycode).filter(|_| expansion_open))
 }
 
 impl State {
@@ -176,6 +187,90 @@ impl State {
         keyboard.release_source(self, KeyboardSource::Physical);
         self.suppressed_keys.clear();
         self.cancel_switch();
+    }
+
+    fn may_run(&self, action: &KeyAction) -> bool {
+        let always = matches!(action, KeyAction::Quit | KeyAction::SwitchVt(_));
+        let KeyAction::Shortcut(shortcut, _) = *action else {
+            return always
+                || !(self.lock.locked() || self.edit_space.editing)
+                    && (!self.expansion.open || self.exclusive_layer().is_none());
+        };
+        let over_search = self.expansion.open && self.exclusive_layer().is_some();
+        let switches = matches!(shortcut, Action::SwitchApps | Action::NextWindow);
+        !self.shortcuts_inhibited()
+            && (!over_search
+                || shortcut == Action::Search
+                || captures(shortcut)
+                || changes_hardware(shortcut))
+            && (!self.lock.locked() || shortcut.works_while_locked())
+            && (!switches || self.may_switch_apps())
+            && (!is_in_app_menu(shortcut) || self.exclusive_layer().is_none())
+            && (!self.edit_space.editing
+                || is_in_system_menu(shortcut)
+                || captures(shortcut)
+                || changes_hardware(shortcut))
+    }
+
+    fn run_shortcut(&mut self, shortcut: Action, back: bool, time: InputTime) {
+        if let Some((_, call)) = SHELL_CALLS.iter().find(|(action, _)| *action == shortcut) {
+            let _ = self.shell_calls.send(call);
+            return;
+        }
+        if let Some((_, tile)) = TILES.iter().find(|(action, _)| *action == shortcut) {
+            return self.tile(*tile);
+        }
+        if let Some((_, tiles)) = TILE_PAIRS.iter().find(|(action, _)| *action == shortcut) {
+            return self.tile_together(tiles);
+        }
+        let copies = matches!(
+            shortcut,
+            Action::CopyScreen | Action::CopySelection | Action::CopyWindow
+        );
+        match shortcut {
+            Action::MissionControl | Action::AppWindows if self.expansion.open => {
+                self.close_expansion(None, time)
+            }
+            Action::MissionControl => self.open_expansion(None, time),
+            Action::AppWindows => {
+                if let Some(window) = self.top_window() {
+                    self.open_expansion(Some(window), time);
+                }
+            }
+            Action::ShowDesktop => self.toggle_reveal(),
+            Action::PreviousSpace | Action::NextSpace if self.expansion.app.is_some() => {}
+            Action::PreviousSpace => self.switch_desktop(Direction::Left, time),
+            Action::NextSpace => self.switch_desktop(Direction::Right, time),
+            Action::Minimize => {
+                if let Some(window) = self.top_window() {
+                    self.minimize(&window);
+                }
+            }
+            Action::RestoreSize => self.restore_tiled(),
+            Action::FullScreen => self.toggle_full_screen(),
+            Action::SplitLeft => self.request_split(Direction::Left),
+            Action::SplitRight => self.request_split(Direction::Right),
+            Action::NextWindow => self.cycle_windows(back),
+            Action::SwitchApps if back => self.call_switcher(&PREVIOUS_APP),
+            Action::SwitchApps => self.call_switcher(&NEXT_APP),
+            Action::SaveScreen | Action::CopyScreen => {
+                self.take_screenshot(destination(copies), None)
+            }
+            Action::SaveSelection | Action::CopySelection => {
+                self.start_selection(destination(copies))
+            }
+            Action::SaveWindow | Action::CopyWindow => {
+                self.start_selection(destination(copies));
+                self.toggle_window_selection();
+            }
+            Action::Sleep if self.keys.apple_keyboard => _ = self.shell_calls.send(&DO_NOT_DISTURB),
+            Action::Sleep => {
+                if let Some(logind) = &self.lock.logind {
+                    logind.suspend();
+                }
+            }
+            _ => {}
+        }
     }
 
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
@@ -192,6 +287,7 @@ impl State {
             InputEvent::Keyboard { event, .. } => {
                 self.restore_keymap::<I>();
                 self.keep_lock_focus();
+                self.note_keyboard(&event.device());
                 let serial = SERIAL_COUNTER.next_serial();
                 let Some(keycode) = self.remapped::<I>(event.key_code()) else {
                     return;
@@ -209,7 +305,7 @@ impl State {
                         event.time(),
                         |state, modifiers, handle| {
                             if !pressed {
-                                if !modifiers.logo {
+                                if !(modifiers.logo || modifiers.ctrl || modifiers.alt) {
                                     state.finish_switch();
                                 }
                                 return match state
@@ -225,9 +321,14 @@ impl State {
                                 };
                             }
                             let keysym = shortcut_keysym(&handle);
+                            let bound = state.bound_action(modifiers, keycode, &handle);
                             if state.app_switcher.held && !keysym.is_modifier_key() {
                                 state.suppressed_keys.push(keycode);
-                                let call = switcher_call(modifiers, keysym, keycode.raw());
+                                let call = match bound {
+                                    Some((Action::SwitchApps, true)) => Some(&PREVIOUS_APP),
+                                    Some((Action::SwitchApps, false)) => Some(&NEXT_APP),
+                                    _ => switcher_call(modifiers, keysym, keycode.raw()),
+                                };
                                 return FilterResult::Intercept(call.map(KeyAction::SwitchApp));
                             }
                             let escape = keysym.raw() == keysyms::KEY_Escape;
@@ -242,45 +343,14 @@ impl State {
                             } else if escape && state.dragging() {
                                 Some(KeyAction::CancelDrag)
                             } else {
-                                key_action(modifiers, keysym, keycode.raw(), state.expansion.open)
-                                    .filter(|action| {
-                                        !state.expansion.open
-                                            || state.exclusive_layer().is_none()
-                                            || matches!(
-                                                action,
-                                                KeyAction::ToggleSearch
-                                                    | KeyAction::Quit
-                                                    | KeyAction::SwitchVt(_)
-                                                    | KeyAction::Screenshot { .. }
-                                                    | KeyAction::SelectScreenshot { .. }
-                                            )
-                                    })
-                                    .filter(|action| {
-                                        !state.lock.locked()
-                                            || matches!(action, KeyAction::SwitchVt(_))
-                                    })
-                                    .filter(|action| {
-                                        !matches!(
-                                            action,
-                                            KeyAction::SwitchApp(_)
-                                                | KeyAction::CycleWindows { .. }
-                                        ) || state.may_switch_apps()
-                                    })
-                                    .filter(|action| {
-                                        !matches!(action, KeyAction::AppMenu(_))
-                                            || state.exclusive_layer().is_none()
-                                    })
-                                    .filter(|action| {
-                                        !state.edit_space.editing
-                                            || matches!(
-                                                action,
-                                                KeyAction::Quit
-                                                    | KeyAction::SwitchVt(_)
-                                                    | KeyAction::SystemMenu(_)
-                                                    | KeyAction::Screenshot { .. }
-                                                    | KeyAction::SelectScreenshot { .. }
-                                            )
-                                    })
+                                key_action(
+                                    modifiers,
+                                    keysym,
+                                    keycode.raw(),
+                                    bound,
+                                    state.expansion.open,
+                                )
+                                .filter(|action| state.may_run(action))
                             };
                             match action {
                                 Some(action) => {
@@ -305,11 +375,7 @@ impl State {
                             drm.change_vt(vt);
                         }
                     }
-                    Some(KeyAction::SwitchDesktop(_) | KeyAction::GoToDesktop(_))
-                        if self.expansion.app.is_some() => {}
-                    Some(KeyAction::SwitchDesktop(direction)) => {
-                        self.switch_desktop(direction, event.time())
-                    }
+                    Some(KeyAction::GoToDesktop(_)) if self.expansion.app.is_some() => {}
                     Some(KeyAction::GoToDesktop(number)) => {
                         if let Some(index) =
                             nth_desktop(number, self.desktops.len(), |index| self.is_desktop(index))
@@ -317,42 +383,16 @@ impl State {
                             self.go_to_desktop(index, event.time());
                         }
                     }
-                    Some(KeyAction::Tile(tile)) => self.tile(tile),
-                    Some(KeyAction::TileTogether(tiles)) => self.tile_together(tiles),
-                    Some(KeyAction::RestoreTiled) => self.restore_tiled(),
-                    Some(KeyAction::Minimize) => {
-                        if let Some(window) = self.top_window() {
-                            self.minimize(&window);
-                        }
-                    }
-                    Some(KeyAction::OpenExpansion) => self.open_expansion(None, event.time()),
                     Some(KeyAction::CloseExpansion) => self.close_expansion(None, event.time()),
                     Some(KeyAction::Preview) => self.toggle_preview(),
-                    Some(KeyAction::OpenAppExpose) => {
-                        if let Some(window) = self.top_window() {
-                            self.open_expansion(Some(window), event.time());
-                        }
-                    }
-                    Some(KeyAction::ToggleFullScreen) => self.toggle_full_screen(),
-                    Some(KeyAction::Split(side)) => self.request_split(side),
                     Some(KeyAction::CancelDrag) => {
                         let pointer = self.seat.get_pointer().unwrap();
                         pointer.unset_grab(self, serial, event.time());
                     }
                     Some(KeyAction::CancelPick) => self.finish_pick(false),
-                    Some(KeyAction::RevealDesktop) => self.toggle_reveal(),
-                    Some(KeyAction::FocusDock) => _ = self.shell_calls.send(&FOCUS_DOCK),
-                    Some(KeyAction::ToggleSearch) => _ = self.shell_calls.send(&TOGGLE_SEARCH),
                     Some(KeyAction::SwitchApp(call)) => self.call_switcher(call),
-                    Some(KeyAction::CycleWindows { backwards }) => self.cycle_windows(backwards),
-                    Some(KeyAction::SystemMenu(call) | KeyAction::AppMenu(call)) => {
-                        _ = self.shell_calls.send(call)
-                    }
-                    Some(KeyAction::Screenshot { copy }) => {
-                        self.take_screenshot(destination(copy), None)
-                    }
-                    Some(KeyAction::SelectScreenshot { copy }) => {
-                        self.start_selection(destination(copy))
+                    Some(KeyAction::Shortcut(shortcut, back)) => {
+                        self.run_shortcut(shortcut, back, event.time())
                     }
                     Some(KeyAction::CancelSelection) => self.finish_selection(None),
                     Some(KeyAction::ToggleWindowSelection) => self.toggle_window_selection(),
@@ -817,380 +857,98 @@ impl State {
 mod tests {
     use super::*;
 
+    fn action(
+        modifiers: ModifiersState,
+        keysym: u32,
+        bound: Option<Action>,
+        expansion_open: bool,
+    ) -> Option<KeyAction> {
+        let bound = bound.map(|action| (action, false));
+        key_action(&modifiers, Keysym::new(keysym), 0, bound, expansion_open)
+    }
+
     #[test]
-    fn ctrl_alt_backspace_quits_but_backspace_alone_is_forwarded() {
+    fn ctrl_alt_backspace_quits_before_any_shortcut_and_a_vt_key_switches_to_its_vt() {
+        let none = ModifiersState::default();
         let ctrl_alt = ModifiersState {
             ctrl: true,
             alt: true,
-            ..Default::default()
+            ..none
         };
-        let backspace = Keysym::new(keysyms::KEY_BackSpace);
         assert_eq!(
-            key_action(&ctrl_alt, backspace, 0, false),
+            action(
+                ctrl_alt,
+                keysyms::KEY_BackSpace,
+                Some(Action::Minimize),
+                false
+            ),
             Some(KeyAction::Quit)
         );
+        assert_eq!(action(none, keysyms::KEY_BackSpace, None, false), None);
         assert_eq!(
-            key_action(&ModifiersState::default(), backspace, 0, false),
+            action(none, keysyms::KEY_XF86Switch_VT_3, None, true),
+            Some(KeyAction::SwitchVt(3))
+        );
+    }
+
+    #[test]
+    fn over_expansion_window_shortcuts_do_nothing_and_escape_space_and_ctrl_digits_are_its_own() {
+        let none = ModifiersState::default();
+        let shortcut = |action| Some(KeyAction::Shortcut(action, false));
+        assert_eq!(
+            action(none, keysyms::KEY_m, Some(Action::Minimize), false),
+            shortcut(Action::Minimize)
+        );
+        assert_eq!(
+            action(none, keysyms::KEY_m, Some(Action::Minimize), true),
             None
         );
-    }
-
-    #[test]
-    fn option_command_escape_control_command_q_shift_command_q_and_command_question_mark_reach_the_shell()
-     {
-        let held = |ctrl, alt, shift| ModifiersState {
-            ctrl,
-            alt,
-            shift,
-            logo: true,
-            ..Default::default()
-        };
-        let action = |modifiers, keysym| key_action(&modifiers, Keysym::new(keysym), 0, false);
-        let system_menu = |call| Some(KeyAction::SystemMenu(call));
+        for kept in [
+            Action::MissionControl,
+            Action::NextSpace,
+            Action::Search,
+            Action::ForceQuit,
+            Action::SaveScreen,
+            Action::VolumeUp,
+        ] {
+            assert_eq!(
+                action(none, keysyms::KEY_m, Some(kept), true),
+                shortcut(kept)
+            );
+        }
         assert_eq!(
-            action(held(false, true, false), keysyms::KEY_Escape),
-            system_menu(&FORCE_QUIT)
+            action(none, keysyms::KEY_Escape, Some(Action::ForceQuit), true),
+            shortcut(Action::ForceQuit)
         );
         assert_eq!(
-            action(held(true, false, false), keysyms::KEY_q),
-            system_menu(&LOCK_SCREEN)
-        );
-        assert_eq!(
-            action(held(false, false, true), keysyms::KEY_Q),
-            system_menu(&LOG_OUT)
-        );
-        assert_eq!(
-            action(held(false, true, true), keysyms::KEY_Q),
-            system_menu(&LOG_OUT_NOW)
-        );
-        assert_eq!(
-            action(held(false, false, true), keysyms::KEY_question),
-            system_menu(&SEARCH_HELP)
-        );
-        assert_eq!(action(held(true, true, false), keysyms::KEY_Escape), None);
-    }
-
-    #[test]
-    fn command_h_option_command_h_and_command_q_reach_the_app_menu_but_not_over_expansion() {
-        let command = ModifiersState {
-            logo: true,
-            ..Default::default()
-        };
-        let option_command = ModifiersState {
-            alt: true,
-            ..command
-        };
-        let action = |modifiers, keysym, expansion_open| {
-            key_action(&modifiers, Keysym::new(keysym), 0, expansion_open)
-        };
-        let app_menu = |call| Some(KeyAction::AppMenu(call));
-        assert_eq!(
-            action(command, keysyms::KEY_h, false),
-            app_menu(&HIDE_FRONT_APP)
-        );
-        assert_eq!(
-            action(option_command, keysyms::KEY_h, false),
-            app_menu(&HIDE_OTHER_APPS)
-        );
-        assert_eq!(
-            action(command, keysyms::KEY_q, false),
-            app_menu(&QUIT_FRONT_APP)
-        );
-        assert_eq!(action(command, keysyms::KEY_q, true), None);
-        assert_eq!(action(option_command, keysyms::KEY_q, false), None);
-        assert_eq!(
-            action(ModifiersState::default(), keysyms::KEY_h, false),
-            None
-        );
-    }
-
-    #[test]
-    fn ctrl_arrow_switches_desktop_but_ctrl_shift_arrow_is_forwarded() {
-        let ctrl = ModifiersState {
-            ctrl: true,
-            ..Default::default()
-        };
-        let ctrl_shift = ModifiersState {
-            shift: true,
-            ..ctrl
-        };
-        let left = Keysym::new(keysyms::KEY_Left);
-        let right = Keysym::new(keysyms::KEY_Right);
-        assert_eq!(
-            key_action(&ctrl, left, 0, false),
-            Some(KeyAction::SwitchDesktop(Direction::Left))
-        );
-        assert_eq!(
-            key_action(&ctrl, right, 0, false),
-            Some(KeyAction::SwitchDesktop(Direction::Right))
-        );
-        assert_eq!(key_action(&ctrl_shift, left, 0, false), None);
-        assert_eq!(key_action(&ctrl_shift, right, 0, false), None);
-    }
-
-    #[test]
-    fn ctrl_super_keys_tile_also_with_caps_lock_and_ctrl_super_left_does_not_switch_desktop() {
-        let ctrl_super = ModifiersState {
-            ctrl: true,
-            logo: true,
-            ..Default::default()
-        };
-        let action = |keysym| key_action(&ctrl_super, Keysym::new(keysym), 0, false);
-        assert_eq!(action(keysyms::KEY_f), Some(KeyAction::Tile(Tile::Fill)));
-        assert_eq!(action(keysyms::KEY_F), Some(KeyAction::Tile(Tile::Fill)));
-        let ctrl_alt = ModifiersState {
-            ctrl: true,
-            alt: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            key_action(&ctrl_alt, Keysym::new(keysyms::KEY_f), 0, false),
-            Some(KeyAction::ToggleFullScreen)
-        );
-        assert_eq!(action(keysyms::KEY_C), Some(KeyAction::Tile(Tile::Center)));
-        assert_eq!(action(keysyms::KEY_R), Some(KeyAction::RestoreTiled));
-        assert_eq!(action(keysyms::KEY_Left), Some(KeyAction::Tile(Tile::Left)));
-        assert_eq!(
-            action(keysyms::KEY_Down),
-            Some(KeyAction::Tile(Tile::Bottom))
-        );
-        assert_eq!(
-            key_action(
-                &ModifiersState::default(),
-                Keysym::new(keysyms::KEY_f),
-                0,
-                false
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn ctrl_up_opens_expansion_and_while_open_ctrl_up_ctrl_down_and_escape_close_it_ctrl_left_switches_desktop_and_tiling_keys_do_nothing()
-     {
-        let ctrl = ModifiersState {
-            ctrl: true,
-            ..Default::default()
-        };
-        let ctrl_super = ModifiersState { logo: true, ..ctrl };
-        let up = Keysym::new(keysyms::KEY_Up);
-        let down = Keysym::new(keysyms::KEY_Down);
-        let escape = Keysym::new(keysyms::KEY_Escape);
-        let left = Keysym::new(keysyms::KEY_Left);
-        assert_eq!(
-            key_action(&ctrl, up, 0, false),
-            Some(KeyAction::OpenExpansion)
-        );
-        assert_eq!(
-            key_action(&ctrl, up, 0, true),
+            action(none, keysyms::KEY_Escape, None, true),
             Some(KeyAction::CloseExpansion)
         );
+        assert_eq!(action(none, keysyms::KEY_Escape, None, false), None);
         assert_eq!(
-            key_action(&ctrl, down, 0, false),
-            Some(KeyAction::OpenAppExpose)
-        );
-        assert_eq!(
-            key_action(&ctrl, down, 0, true),
-            Some(KeyAction::CloseExpansion)
-        );
-        assert_eq!(
-            key_action(&ModifiersState::default(), escape, 0, true),
-            Some(KeyAction::CloseExpansion)
-        );
-        assert_eq!(
-            key_action(&ModifiersState::default(), escape, 0, false),
-            None
-        );
-        assert_eq!(
-            key_action(&ctrl_super, up, 0, false),
-            Some(KeyAction::Tile(Tile::Top))
-        );
-        assert_eq!(key_action(&ctrl_super, up, 0, true), None);
-        assert_eq!(
-            key_action(&ctrl, left, 0, true),
-            Some(KeyAction::SwitchDesktop(Direction::Left))
-        );
-    }
-
-    #[test]
-    fn the_mission_control_key_opens_expansion_with_ctrl_app_expose_and_with_alt_or_super_f11_shows_the_desktop_and_super_space_searches_over_it()
-     {
-        let ctrl = ModifiersState {
-            ctrl: true,
-            ..Default::default()
-        };
-        let mission_control = Keysym::new(keysyms::KEY_XF86LaunchA);
-        let command_space = ModifiersState {
-            logo: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            key_action(&command_space, Keysym::new(keysyms::KEY_space), 0, true),
-            Some(KeyAction::ToggleSearch)
-        );
-        let alt = ModifiersState {
-            alt: true,
-            ..Default::default()
-        };
-        let fn_key = ModifiersState {
-            logo: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            key_action(&alt, mission_control, 0, false),
-            Some(KeyAction::RevealDesktop)
-        );
-        assert_eq!(
-            key_action(&fn_key, Keysym::new(keysyms::KEY_F11), 0, false),
-            Some(KeyAction::RevealDesktop)
-        );
-        assert_eq!(
-            key_action(&ModifiersState::default(), mission_control, 0, false),
-            Some(KeyAction::OpenExpansion)
-        );
-        assert_eq!(
-            key_action(&ModifiersState::default(), mission_control, 0, true),
-            Some(KeyAction::CloseExpansion)
-        );
-        assert_eq!(
-            key_action(&ctrl, mission_control, 0, false),
-            Some(KeyAction::OpenAppExpose)
-        );
-        assert_eq!(
-            key_action(&ctrl, Keysym::new(keysyms::KEY_F3), 0, false),
-            Some(KeyAction::FocusDock)
-        );
-    }
-
-    #[test]
-    fn ctrl_and_a_digit_row_key_while_expansion_is_open_go_to_that_desktop_whatever_the_layout_and_zero_is_the_tenth()
-     {
-        let ctrl = ModifiersState {
-            ctrl: true,
-            ..Default::default()
-        };
-        let ctrl_shift = ModifiersState {
-            shift: true,
-            ..ctrl
-        };
-        let one = Keysym::new(keysyms::KEY_1);
-        let ampersand = Keysym::new(keysyms::KEY_ampersand);
-        let zero = Keysym::new(keysyms::KEY_0);
-        assert_eq!(
-            key_action(&ctrl, one, 10, true),
-            Some(KeyAction::GoToDesktop(1))
-        );
-        assert_eq!(
-            key_action(&ctrl, ampersand, 10, true),
-            Some(KeyAction::GoToDesktop(1))
-        );
-        assert_eq!(
-            key_action(&ctrl, zero, 19, true),
-            Some(KeyAction::GoToDesktop(10))
-        );
-        assert_eq!(key_action(&ctrl, one, 10, false), None);
-        assert_eq!(key_action(&ctrl_shift, one, 10, true), None);
-        assert_eq!(key_action(&ModifiersState::default(), one, 10, true), None);
-    }
-
-    #[test]
-    fn shift_super_3_screenshots_by_the_key_whatever_the_layout_and_control_copies_it() {
-        let shift_super = ModifiersState {
-            shift: true,
-            logo: true,
-            ..Default::default()
-        };
-        let control_shift_super = ModifiersState {
-            ctrl: true,
-            ..shift_super
-        };
-        let middle_dot = Keysym::new(keysyms::KEY_periodcentered);
-        assert_eq!(
-            key_action(&shift_super, middle_dot, KEYCODE_3, false),
-            Some(KeyAction::Screenshot { copy: false })
-        );
-        assert_eq!(
-            key_action(&control_shift_super, middle_dot, KEYCODE_3, false),
-            Some(KeyAction::Screenshot { copy: true })
-        );
-        assert_eq!(
-            key_action(&ModifiersState::default(), middle_dot, KEYCODE_3, false),
-            None
-        );
-    }
-
-    #[test]
-    fn command_tab_switches_apps_and_command_with_the_key_above_tab_cycles_windows_but_not_in_expansion()
-     {
-        let command = ModifiersState {
-            logo: true,
-            ..Default::default()
-        };
-        let command_shift = ModifiersState {
-            shift: true,
-            ..command
-        };
-        let tab = Keysym::new(keysyms::KEY_Tab);
-        let back_tab = Keysym::new(keysyms::KEY_ISO_Left_Tab);
-        let grave = Keysym::new(keysyms::KEY_grave);
-        assert_eq!(
-            key_action(&command, tab, 23, false),
-            Some(KeyAction::SwitchApp(&NEXT_APP))
-        );
-        assert_eq!(
-            key_action(&command_shift, back_tab, 23, false),
-            Some(KeyAction::SwitchApp(&PREVIOUS_APP))
-        );
-        assert_eq!(
-            key_action(&command, grave, KEYCODE_ABOVE_TAB, false),
-            Some(KeyAction::CycleWindows { backwards: false })
-        );
-        assert_eq!(
-            key_action(&command_shift, grave, KEYCODE_ABOVE_TAB, false),
-            Some(KeyAction::CycleWindows { backwards: true })
-        );
-        assert_eq!(key_action(&command, tab, 23, true), None);
-        assert_eq!(key_action(&ModifiersState::default(), tab, 23, false), None);
-    }
-
-    #[test]
-    fn space_alone_previews_only_while_expansion_is_open() {
-        let space = Keysym::new(keysyms::KEY_space);
-        let ctrl = ModifiersState {
-            ctrl: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            key_action(&ModifiersState::default(), space, 0, true),
+            action(none, keysyms::KEY_space, None, true),
             Some(KeyAction::Preview)
         );
+        let ctrl = ModifiersState { ctrl: true, ..none };
         assert_eq!(
-            key_action(&ModifiersState::default(), space, 0, false),
+            key_action(&ctrl, Keysym::new(keysyms::KEY_3), 12, None, true),
+            Some(KeyAction::GoToDesktop(3))
+        );
+        assert_eq!(
+            key_action(&ctrl, Keysym::new(keysyms::KEY_3), 12, None, false),
             None
         );
-        assert_eq!(key_action(&ctrl, space, 0, true), None);
     }
 
     #[test]
-    fn xf86_switch_vt_n_switches_to_vt_n() {
-        let modifiers = ModifiersState::default();
-        assert_eq!(
-            key_action(
-                &modifiers,
-                Keysym::new(keysyms::KEY_XF86Switch_VT_1),
-                0,
-                false
-            ),
-            Some(KeyAction::SwitchVt(1))
-        );
-        assert_eq!(
-            key_action(
-                &modifiers,
-                Keysym::new(keysyms::KEY_XF86Switch_VT_12),
-                0,
-                false
-            ),
-            Some(KeyAction::SwitchVt(12))
-        );
+    fn every_action_that_calls_the_shell_has_one_call() {
+        for (index, (action, _)) in SHELL_CALLS.iter().enumerate() {
+            assert!(
+                SHELL_CALLS[..index]
+                    .iter()
+                    .all(|(other, _)| other != action),
+                "{action:?}"
+            );
+        }
     }
 }

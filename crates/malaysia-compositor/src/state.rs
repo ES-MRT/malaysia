@@ -737,6 +737,7 @@ pub struct State {
     pub hidden: Vec<Hidden>,
     pub dock: Dock,
     pub keyboard: malaysia_config::Keyboard,
+    pub keys: crate::keys::Keys,
     pub mouse: malaysia_config::Mouse,
     pub wheel_rest: [f64; 2],
     pub trackpad: malaysia_config::Trackpad,

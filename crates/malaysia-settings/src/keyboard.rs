@@ -2,11 +2,17 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use cursetools::backlight;
-use malaysia_config::{Keyboard, ModifierKey, domain_path, unset};
+use malaysia_config::{
+    KeyLabels, Keyboard, ModifierKey, apple_keyboard, domain_path, input_devices,
+    kernel_sends_function_keys_first, unset,
+};
 
-use crate::controls::{GRAY, StoredChoice, done_sheet, keep, saved, slider_pair, use_synced};
+use crate::controls::{
+    GRAY, StoredChoice, StoredSwitch, done_sheet, keep, saved, slider_pair, use_synced,
+};
 use crate::input_sources::InputSources;
 use crate::localize::tr;
+use crate::shortcuts::Shortcuts;
 
 const DOMAIN: &str = "keyboard";
 const RATES: [u16; 8] = [0, 2, 5, 8, 11, 16, 25, 33];
@@ -22,14 +28,9 @@ fn nearest(steps: &[u16], value: u16) -> f32 {
 }
 
 pub fn pane() -> Pane {
-    let repeating = use_watched(
-        || vec![domain_path(DOMAIN)],
-        || {
-            let settings = Keyboard::load();
-            (settings.repeat_rate, settings.repeat_delay)
-        },
-    );
-    let (rate, delay) = *repeating.read();
+    let settings = use_watched(|| vec![domain_path(DOMAIN)], Keyboard::load);
+    let settings = settings.read().clone();
+    let (rate, delay) = (settings.repeat_rate, settings.repeat_delay);
     let rate = use_synced(nearest(&RATES, rate), |step: f32| {
         keep(DOMAIN, "repeat-rate", i64::from(RATES[step as usize]))
     });
@@ -69,9 +70,48 @@ pub fn pane() -> Pane {
         ),
         None => Section::new(),
     };
+    let swaps_function_keys = use_hook(|| {
+        kernel_sends_function_keys_first().is_some()
+            && apple_keyboard(&input_devices(), None) == Some(true)
+    });
+    let function_keys = swaps_function_keys.then(|| {
+        Section::new()
+            .row(
+                Row::new(tr!("standard-function-keys")).control(StoredSwitch {
+                    domain: DOMAIN,
+                    key: "standard-function-keys",
+                    label: tr!("standard-function-keys"),
+                    on: settings.standard_function_keys,
+                }),
+            )
+            .footer(tr!("standard-function-keys-footer"))
+    });
+    let labels = [
+        tr!("key-labels-automatic"),
+        tr!("key-labels-mac"),
+        tr!("key-labels-generic"),
+    ];
+    let shortcuts = Section::new()
+        .row(Row::new(tr!("keyboard-shortcuts")).control(Shortcuts))
+        .row(
+            Row::new(tr!("key-labels")).control(StoredChoice {
+                domain: DOMAIN,
+                key: "key-labels",
+                label: tr!("key-labels"),
+                choices: KeyLabels::KEYS.iter().copied().zip(labels).collect(),
+                chosen: KeyLabels::ALL
+                    .iter()
+                    .position(|each| *each == settings.key_labels)
+                    .unwrap_or_default(),
+            }),
+        );
     let form = Form::new()
         .section(Section::new().illustration(sliders))
-        .section(keys.row(Row::new(tr!("modifier-keys")).control(ModifierKeys)))
+        .section(keys.row(Row::new(tr!("modifier-keys")).control(ModifierKeys)));
+    let form = function_keys
+        .into_iter()
+        .fold(form, Form::section)
+        .section(shortcuts)
         .section(
             Section::titled(tr!("text-input"))
                 .row(Row::new(tr!("input-sources")).control(InputSources)),
@@ -104,20 +144,40 @@ impl Component for ModifierSheet {
             || vec![domain_path(DOMAIN)],
             || Keyboard::load().modifiers(),
         );
-        let actions = [
-            tr!("action-caps-lock"),
-            tr!("action-control"),
-            tr!("action-option"),
-            tr!("action-command"),
-            tr!("action-escape"),
-            tr!("action-none"),
-        ];
-        let titles = [
-            tr!("caps-lock-key"),
-            tr!("control-key"),
-            tr!("option-key"),
-            tr!("command-key"),
-        ];
+        let (actions, titles) = match bk::theme::resolved().mac_key_labels {
+            true => (
+                [
+                    tr!("action-caps-lock"),
+                    tr!("action-control"),
+                    tr!("action-option"),
+                    tr!("action-command"),
+                    tr!("action-escape"),
+                    tr!("action-none"),
+                ],
+                [
+                    tr!("caps-lock-key"),
+                    tr!("control-key"),
+                    tr!("option-key"),
+                    tr!("command-key"),
+                ],
+            ),
+            false => (
+                [
+                    tr!("action-caps-lock-generic"),
+                    tr!("action-control-generic"),
+                    tr!("action-alt"),
+                    tr!("action-super"),
+                    tr!("action-escape-generic"),
+                    tr!("action-none"),
+                ],
+                [
+                    tr!("caps-lock-key-generic"),
+                    tr!("control-key-generic"),
+                    tr!("alt-key"),
+                    tr!("super-key"),
+                ],
+            ),
+        };
         let rows = MODIFIERS
             .into_iter()
             .zip(titles)

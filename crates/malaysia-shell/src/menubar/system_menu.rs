@@ -7,9 +7,11 @@ use std::rc::Rc;
 use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
 use freya_core::prelude::*;
+use malaysia_config::Action;
 
 use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
+use super::with_keys;
 use crate::about;
 use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::localize::tr;
@@ -45,7 +47,10 @@ pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
         MenuItem::Separator,
         MenuItem::submenu(tr!("recent-items"), recents::items()),
         MenuItem::Separator,
-        MenuItem::action(FORCE_QUIT, tr!("force-quit-menu")).with_shortcut("Alt+Super+Escape"),
+        with_keys(
+            MenuItem::action(FORCE_QUIT, tr!("force-quit-menu")),
+            Action::ForceQuit,
+        ),
         MenuItem::Separator,
         now(Power::Sleep, tr!("sleep"), allowed.sleep),
     ];
@@ -60,12 +65,13 @@ pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
         allowed.shut_down,
     ));
     items.push(MenuItem::Separator);
-    items.push(
-        now(Power::Lock, tr!("lock-screen"), allowed.session).with_shortcut("Control+Super+Q"),
-    );
+    items.push(with_keys(
+        now(Power::Lock, tr!("lock-screen"), allowed.session),
+        Action::LockScreen,
+    ));
     let [log_out, log_out_now] = ask(Power::LogOut, tr!("log-out", name = name), allowed.session);
-    items.push(log_out.with_shortcut("Shift+Super+Q"));
-    items.push(log_out_now.with_shortcut("Alt+Shift+Super+Q"));
+    items.push(with_keys(log_out, Action::LogOut));
+    items.push(with_keys(log_out_now, Action::LogOutNow));
     items
 }
 

@@ -400,7 +400,10 @@ fn action(target: &Target) -> Option<(String, String)> {
         Target::File { path, folder: true } => {
             Some((tr!("search-in", name = name(path)), "⇥".into()))
         }
-        Target::File { .. } => Some((tr!("show-in-fushi").to_owned(), "⌘R".into())),
+        Target::File { .. } => Some((
+            tr!("show-in-fushi").to_owned(),
+            bk::menu::format_shortcut("Super+R"),
+        )),
         _ => None,
     }
 }

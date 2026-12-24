@@ -742,3 +742,5 @@ pane-internet-accounts = Internet Accounts
 game-mode = Game Mode
 game-mode-settings = Game Mode Settings…
 game-mode-reason = Playing a game
+indicator-do-not-disturb-on = Do Not Disturb: On
+indicator-do-not-disturb-off = Do Not Disturb: Off

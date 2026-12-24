@@ -742,3 +742,5 @@ pane-internet-accounts = Cuentas de Internet
 game-mode = Modo Juego
 game-mode-settings = Configuración del Modo Juego…
 game-mode-reason = Se está jugando
+indicator-do-not-disturb-on = No molestar: activado
+indicator-do-not-disturb-off = No molestar: desactivado

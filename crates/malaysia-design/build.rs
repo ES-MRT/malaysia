@@ -123,6 +123,10 @@ SETTINGS_HERO_TILE_RADIUS f32 settings-general.hero-tile-radius
 SETTINGS_HERO_GLYPH f32 settings-general.hero-glyph
 SETTINGS_PICKER_WIDTH f32 settings-general.picker-width
 SETTINGS_PICKER_HEIGHT f32 settings-general.picker-height
+SETTINGS_SHORTCUTS_WIDTH f32 settings-general.shortcuts-width
+SETTINGS_SHORTCUTS_HEIGHT f32 settings-general.shortcuts-height
+SETTINGS_SHORTCUT_GROUPS_WIDTH f32 settings-general.shortcut-groups-width
+SETTINGS_SHORTCUT_RADIUS f32 settings-general.shortcut-radius
 SETTINGS_STORAGE_BAR_HEIGHT f32 settings-general.storage-bar-height
 SETTINGS_STORAGE_BAR_RADIUS f32 settings-general.storage-bar-radius
 SETTINGS_STORAGE_DOT f32 settings-general.storage-dot
@@ -532,6 +536,15 @@ SWITCHER_RADIUS f32 shell.switcher.radius
 SWITCHER_SELECTION_RADIUS f32 shell.switcher.selection-radius
 SWITCHER_NAME_HEIGHT f32 shell.switcher.name-height
 SWITCHER_DELAY_MS u64 shell.switcher.delay-ms
+INDICATOR_WIDTH f32 shell.indicator.width
+INDICATOR_HEIGHT f32 shell.indicator.height
+INDICATOR_RADIUS f32 shell.indicator.radius
+INDICATOR_PADDING f32 shell.indicator.padding
+INDICATOR_GAP f32 shell.indicator.gap
+INDICATOR_SYMBOL f32 shell.indicator.symbol
+INDICATOR_SUN f32 shell.indicator.sun
+INDICATOR_BAR f32 shell.indicator.bar
+INDICATOR_STAY_MS u64 shell.indicator.stay-ms
 GREETINGS_WIDTH f32 shell.greetings.width
 GREETINGS_HEIGHT f32 shell.greetings.height
 GREETINGS_RADIUS f32 shell.greetings.radius

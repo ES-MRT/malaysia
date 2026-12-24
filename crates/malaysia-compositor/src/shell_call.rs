@@ -19,6 +19,12 @@ pub const FOCUS_DOCK: ShellCall = ShellCall {
     member: "Focus",
 };
 
+pub const OPEN_SCREENSHOT: ShellCall = ShellCall {
+    name: "org.malaysia.Screenshot",
+    path: "/org/malaysia/Screenshot",
+    member: "Open",
+};
+
 pub const NEXT_APP: ShellCall = switcher("Next");
 pub const PREVIOUS_APP: ShellCall = switcher("Previous");
 pub const ACTIVATE_APP: ShellCall = switcher("Activate");
@@ -51,6 +57,26 @@ const fn system_menu(member: &'static str) -> ShellCall {
     ShellCall {
         name: SYSTEM_MENU_NAME,
         path: SYSTEM_MENU_PATH,
+        member,
+    }
+}
+
+pub const BRIGHTNESS_DOWN: ShellCall = media_key("BrightnessDown");
+pub const BRIGHTNESS_UP: ShellCall = media_key("BrightnessUp");
+pub const KEYBOARD_BRIGHTNESS_DOWN: ShellCall = media_key("KeyboardBrightnessDown");
+pub const KEYBOARD_BRIGHTNESS_UP: ShellCall = media_key("KeyboardBrightnessUp");
+pub const PREVIOUS_TRACK: ShellCall = media_key("PreviousTrack");
+pub const PLAY_PAUSE: ShellCall = media_key("PlayPause");
+pub const NEXT_TRACK: ShellCall = media_key("NextTrack");
+pub const MUTE: ShellCall = media_key("Mute");
+pub const VOLUME_DOWN: ShellCall = media_key("VolumeDown");
+pub const VOLUME_UP: ShellCall = media_key("VolumeUp");
+pub const DO_NOT_DISTURB: ShellCall = media_key("DoNotDisturb");
+
+const fn media_key(member: &'static str) -> ShellCall {
+    ShellCall {
+        name: "org.malaysia.MediaKeys",
+        path: "/org/malaysia/MediaKeys",
         member,
     }
 }
