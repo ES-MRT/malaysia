@@ -5,12 +5,10 @@ use bk::canvas::Canvas;
 use bk::extension::connection;
 use bk::platform::RunError;
 use bk::prelude::{Animation, Palette, use_animated_opacity};
-use bk::progress::ProgressView;
 use bk::style::{continuous_corner, text};
-use bk::styles::{ProgressViewStyle, ShapeStyle, StateValue};
 use bk::symbol::{Image, TemplateRenderingMode};
 use bk::theme::{color, resolved};
-use ctdesign::{HEADLINE, MENUBAR_HEIGHT};
+use ctdesign::{HEADLINE, MENUBAR_HEIGHT, Rgba};
 use cursetools::backlight::{self, Backlight};
 use cursetools::bus::Feed;
 use cursetools::sound::{self, Volume};
@@ -22,8 +20,9 @@ use futures_util::future::{Either, select};
 use malaysia_config::Focuses;
 use malaysia_design::{
     HAIBARA_SHADOW_BLUR_LIGHT, HAIBARA_SHADOW_Y, INDICATOR_BAR, INDICATOR_GAP, INDICATOR_HEIGHT,
-    INDICATOR_PADDING, INDICATOR_RADIUS, INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL,
-    INDICATOR_WIDTH, NOTIFICATION_MARGIN, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_TOP,
+    INDICATOR_MARGIN, INDICATOR_PADDING_END, INDICATOR_PADDING_START, INDICATOR_RADIUS,
+    INDICATOR_SEGMENT_GAP, INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL, INDICATOR_TOP,
+    INDICATOR_UNLIT, INDICATOR_WIDTH, NOTIFICATION_SLIDE_OUT_MS,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -45,7 +44,7 @@ const STEPS: u32 = 16;
 const VOLUME_UNITS: u32 = 1024;
 const STAY: Duration = Duration::from_millis(INDICATOR_STAY_MS);
 const SHADOW_ROOM: f32 = HAIBARA_SHADOW_Y + HAIBARA_SHADOW_BLUR_LIGHT;
-const TOP: f32 = MENUBAR_HEIGHT as f32 + NOTIFICATION_TOP;
+const TOP: f32 = MENUBAR_HEIGHT as f32 + INDICATOR_TOP;
 const SUN: &[u8] = include_bytes!("menubar/symbols/sun.svg");
 const KEYBOARD: &[u8] = include_bytes!("menubar/symbols/bar-keyboard-brightness.svg");
 const MOON: &[u8] = include_bytes!("menubar/symbols/bar-focus.svg");
@@ -56,7 +55,7 @@ pub fn run() -> Result<(), RunError> {
         layer: Layer::Overlay,
         anchor: Anchor::Top | Anchor::Right,
         size: (
-            (SHADOW_ROOM + INDICATOR_WIDTH + NOTIFICATION_MARGIN) as u32,
+            (SHADOW_ROOM + INDICATOR_WIDTH + INDICATOR_MARGIN) as u32,
             (TOP + INDICATOR_HEIGHT + SHADOW_ROOM) as u32,
         ),
         exclusive_zone: -1,
@@ -273,13 +272,29 @@ impl Indicator {
                     .into_element();
             }
         };
-        ProgressView::determinate(label, level)
-            .style(move |style| ProgressViewStyle {
-                height: INDICATOR_BAR,
-                frame_height: INDICATOR_BAR,
-                fill: StateValue::new(ShapeStyle::Color(ink)),
-                ..style
-            })
+        let lit = (level * STEPS as f32).round() as u32;
+        let unlit = Rgba {
+            a: ink.a * INDICATOR_UNLIT,
+            ..ink
+        };
+        rect()
+            .a11y_role(AccessibilityRole::ProgressIndicator)
+            .a11y_alt(label)
+            .a11y_builder(move |node| node.set_numeric_value(f64::from(level)))
+            .width(Size::fill())
+            .height(Size::px(INDICATOR_BAR))
+            .corner_radius(INDICATOR_BAR / 2.0)
+            .overflow(Overflow::Clip)
+            .direction(Direction::Horizontal)
+            .content(Content::flex())
+            .spacing(INDICATOR_SEGMENT_GAP)
+            .children((0..STEPS).map(|segment| {
+                rect()
+                    .width(Size::flex(1.0))
+                    .height(Size::fill())
+                    .background(color(if segment < lit { ink } else { unlit }))
+                    .into_element()
+            }))
             .into_element()
     }
 }
@@ -343,7 +358,12 @@ impl App for MediaKeys {
                 .height(Size::px(INDICATOR_HEIGHT))
                 .corner_radius(continuous_corner(INDICATOR_RADIUS))
                 .background(color(veil()))
-                .padding(Gaps::new_symmetric(0.0, INDICATOR_PADDING))
+                .padding(Gaps::new(
+                    0.0,
+                    INDICATOR_PADDING_END,
+                    0.0,
+                    INDICATOR_PADDING_START,
+                ))
                 .spacing(INDICATOR_GAP)
                 .direction(Direction::Horizontal)
                 .content(Content::flex())

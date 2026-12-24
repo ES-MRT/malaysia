@@ -539,11 +539,16 @@ SWITCHER_DELAY_MS u64 shell.switcher.delay-ms
 INDICATOR_WIDTH f32 shell.indicator.width
 INDICATOR_HEIGHT f32 shell.indicator.height
 INDICATOR_RADIUS f32 shell.indicator.radius
-INDICATOR_PADDING f32 shell.indicator.padding
+INDICATOR_TOP f32 shell.indicator.top
+INDICATOR_MARGIN f32 shell.indicator.margin
+INDICATOR_PADDING_START f32 shell.indicator.padding-start
+INDICATOR_PADDING_END f32 shell.indicator.padding-end
 INDICATOR_GAP f32 shell.indicator.gap
 INDICATOR_SYMBOL f32 shell.indicator.symbol
 INDICATOR_SUN f32 shell.indicator.sun
 INDICATOR_BAR f32 shell.indicator.bar
+INDICATOR_SEGMENT_GAP f32 shell.indicator.segment-gap
+INDICATOR_UNLIT f32 shell.indicator.unlit
 INDICATOR_STAY_MS u64 shell.indicator.stay-ms
 SCREENSHOT_BAR_HEIGHT f32 shell.screenshot.bar-height
 SCREENSHOT_BAR_RADIUS f32 shell.screenshot.bar-radius
