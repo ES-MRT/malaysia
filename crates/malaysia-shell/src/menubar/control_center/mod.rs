@@ -873,7 +873,7 @@ impl Component for DisplaySlider {
         slider_module(
             self.title,
             value,
-            Glyph::Svg(SUN).image(ink, CAPTION).into(),
+            Glyph::Symbol(Symbol::SunMinFill).image(ink, CAPTION).into(),
             Glyph::Symbol(Symbol::SunMaxFill).image(ink, TITLE_3).into(),
         )
     }
@@ -1021,7 +1021,7 @@ impl Component for UnavailableSlider {
                 output_button(ink, None).into(),
             ),
             _ => (
-                Glyph::Svg(SUN).image(ink, CAPTION).into(),
+                Glyph::Symbol(Symbol::SunMinFill).image(ink, CAPTION).into(),
                 Glyph::Symbol(Symbol::SunMaxFill).image(ink, TITLE_3).into(),
             ),
         };

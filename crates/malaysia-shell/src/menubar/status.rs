@@ -14,9 +14,9 @@ use freya_core::prelude::*;
 use futures_util::StreamExt;
 use malaysia_design::{
     MENUBAR_BATTERY_ICON, MENUBAR_CAPSULE_FILL, MENUBAR_CAPSULE_HEIGHT, MENUBAR_CAPSULE_MARGIN_X,
-    MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_IDLE_INK,
-    MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X, MENUBAR_STATUS_ITEM_WIDTH,
-    MENUBAR_STATUS_SYMBOL, MENUBAR_TRAY_ICON,
+    MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_BLUETOOTH, MENUBAR_STATUS_GLYPH,
+    MENUBAR_STATUS_IDLE_INK, MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
+    MENUBAR_STATUS_ITEM_WIDTH, MENUBAR_STATUS_SYMBOL, MENUBAR_TRAY_ICON,
 };
 use torin::prelude::{Alignment, Area, Direction, Position, Size};
 
@@ -73,6 +73,7 @@ impl Glyph {
     fn in_bar(&self, ink: Rgba) -> Image {
         let image = self.image(ink, BODY);
         match self {
+            Glyph::Symbol(Symbol::Bluetooth) => image.font_size(MENUBAR_STATUS_BLUETOOTH),
             Glyph::Symbol(_) | Glyph::Idle(_) => image.font_size(MENUBAR_STATUS_SYMBOL),
             Glyph::Owned(..) | Glyph::Pixels(..) => image.size(MENUBAR_TRAY_ICON),
             _ => image,

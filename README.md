@@ -258,16 +258,18 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   one. nm-applet and blueman hide while Wi‑Fi or Bluetooth shows.
 - **Wi‑Fi:** the switch, the known networks in range, Other Networks and
   Wi‑Fi Settings….
-- **Bluetooth:** the switch, the paired devices (a click connects) with the
-  battery of connected ones, and Bluetooth Settings….
+- **Bluetooth:** BarrierKit's mark, fitted to the one macOS draws; the
+  switch, the paired devices (a click connects) with the battery of
+  connected ones, and Bluetooth Settings….
 - **Battery,** only when UPower has one: the level, yellow in Low Power Mode
   and red at 20 % or less on battery, a bolt while charging and, with Show
   Percentage, the percentage inside it. Its menu has the power source, Low
   Power Mode (power-profiles-daemon) and Battery Settings….
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
 - **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`),
-  flat on a menu like the other items'. Keyboard Brightness's item is the
-  keyboard light's symbol (`light.max`), and a slider's high end macOS's
+  flat on a menu like the other items'. Display's item is macOS's
+  `display`, Keyboard Brightness's the keyboard light's symbol
+  (`light.max`), and a slider's ends macOS's `sun.min.fill` and
   `sun.max.fill`. Display's panel is laid out as macOS
   27.3 draws it, measured at 1x: under the slider two round toggles, Dark
   Mode and Night Shift (on or off until its schedule's next end, as in
@@ -297,7 +299,7 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   session.
 - **Haibara** (its `Toggle`) and **Control Center** (macOS 27's two
   switches, `switch.2`). A BarrierKit symbol in the bar is 14 pt, the size
-  macOS 27.3 draws its own at, measured at 1x.
+  macOS 27.3 draws its own at, measured at 1x; Bluetooth's mark is 13.4.
 
 Two items are macOS 27's capsules: 23 points tall on a black veil, left of
 the other status items and never hidden when the bar is full. While its

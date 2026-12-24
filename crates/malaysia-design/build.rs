@@ -188,6 +188,7 @@ MENUBAR_STATUS_ITEM_OPEN_HEIGHT f32 shell.menubar.status-item.open-height
 MENUBAR_STATUS_ITEM_OPEN_OUTSET_X f32 shell.menubar.status-item.open-outset-x
 MENUBAR_STATUS_GLYPH f32 shell.menubar.status-item.glyph
 MENUBAR_STATUS_SYMBOL f32 shell.menubar.status-item.symbol
+MENUBAR_STATUS_BLUETOOTH f32 shell.menubar.status-item.bluetooth
 MENUBAR_STATUS_IDLE_INK f32 shell.menubar.status-item.idle-ink
 MENUBAR_TRAY_ICON f32 shell.menubar.status-item.tray-icon
 MENUBAR_BATTERY_ICON [f32;2] shell.menubar.battery.icon

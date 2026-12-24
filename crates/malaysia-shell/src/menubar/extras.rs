@@ -46,9 +46,7 @@ use super::{fast_user, sound_enhancements, vpn, wifi};
 use crate::haibara;
 use crate::localize::tr;
 
-const BLUETOOTH: &[u8] = include_bytes!("symbols/bar-bluetooth.svg");
 const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
-const DISPLAY: &[u8] = include_bytes!("symbols/bar-display.svg");
 const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
 const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
 const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
@@ -353,7 +351,7 @@ impl Component for Extras {
         if backlit.0 && shows.display.shows(false) {
             items.push(item(
                 "display",
-                bar(DISPLAY),
+                Some(Glyph::Symbol(Symbol::Display)),
                 None,
                 tr!("display"),
                 module(feeds, || backlight::display().map(Module::Display)),
@@ -418,7 +416,7 @@ impl Component for Extras {
         if bluetooth_shown {
             items.push(item(
                 "bluetooth",
-                bar(BLUETOOTH),
+                Some(Glyph::Symbol(Symbol::Bluetooth)),
                 None,
                 tr!("bluetooth"),
                 menu(move || match &*bluetooth.feed.read() {
