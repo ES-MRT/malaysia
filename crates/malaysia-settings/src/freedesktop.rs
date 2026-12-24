@@ -370,8 +370,7 @@ fn open_themes_folder() {
         return;
     };
     report(fs::create_dir_all(&folder));
-    let uri = format!("file://{}", folder.display());
-    spawn(async move { bk::portal::open_uri(&uri, false).await });
+    spawn(bk::portal::open_file(folder, false));
 }
 
 fn back_to_malaysia() -> io::Result<()> {
