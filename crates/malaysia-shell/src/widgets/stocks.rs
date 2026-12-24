@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use bk::style::text;
-use bk::symbol::{Image, TemplateRenderingMode};
 use ctdesign::{BODY, CAPTION, CAPTION_2, HEADLINE, Rgba, TITLE_2};
 use freya_core::prelude::*;
 use malaysia_config::{Source, WidgetKind, WidgetSize};
@@ -11,7 +10,7 @@ use serde::Deserialize;
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::net::{FRESH, fetched, use_refreshed};
-use super::{Tones, points};
+use super::{Tones, points, strip};
 use crate::localize::tr;
 
 const FRED: &str = "https://fred.stlouisfed.org/graph/fredgraph.csv";
@@ -198,20 +197,14 @@ fn chart(quote: &Quote, (width, height): (f32, f32), tones: Tones) -> Rect {
             format!("{}{x:.1} {y:.1}", if index == 0 { "M" } else { "L" })
         })
         .collect();
-    let side = width.max(height);
-    let picture = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}"><path d="{path}" fill="none" stroke="black" stroke-width="{LINE}" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
+    let path = match quote.closes.len() {
+        0 | 1 => String::new(),
+        _ => path,
+    };
+    let line = format!(
+        r#"<path d="{path}" fill="none" stroke="black" stroke-width="{LINE}" stroke-linecap="round" stroke-linejoin="round"/>"#
     );
-    rect()
-        .width(Size::px(width))
-        .height(Size::px(height))
-        .overflow(Overflow::Clip)
-        .maybe_child((quote.closes.len() > 1).then(|| {
-            Image::data(picture.into_bytes())
-                .rendering_mode(TemplateRenderingMode::Template)
-                .color(ink(quote, tones))
-                .frame(side, side)
-        }))
+    strip(&line, (width, height), ink(quote, tones))
 }
 
 fn numbers(quote: &Quote) -> (String, String) {

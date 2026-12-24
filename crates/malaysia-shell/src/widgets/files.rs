@@ -7,6 +7,8 @@ use std::time::SystemTime;
 use bk::date::CivilDate;
 use malaysia_config::WidgetKind;
 
+use super::clock::offset;
+use super::events::{DAY, civil};
 use super::listing::{Action, Lead, Listing, Row};
 use crate::localize::tr;
 
@@ -125,7 +127,12 @@ fn task(line: &str) -> Option<(bool, &str)> {
 
 pub(super) fn reminders(source: &str) -> Listing {
     let mut rows = Vec::new();
-    for path in chosen(WidgetKind::Reminders, source) {
+    let lists = chosen(WidgetKind::Reminders, source);
+    let empty = match lists.is_empty() {
+        true => tr!("widget-reminders-empty"),
+        false => tr!("widget-reminders-none"),
+    };
+    for path in lists {
         let text = text_of(&path).unwrap_or_default();
         let list = stem(&path);
         rows.extend(text.lines().filter_map(|line| {
@@ -154,7 +161,7 @@ pub(super) fn reminders(source: &str) -> Listing {
         note: left.count().to_string(),
         rows,
         whole: Some(Action::Folder(WidgetKind::Reminders)),
-        empty: tr!("widget-reminders-empty"),
+        empty,
         ..Listing::default()
     }
 }
@@ -193,6 +200,21 @@ pub(super) fn toggle(path: &Path, line: &str) -> io::Result<()> {
     ctappearance::replace_file(&path.canonicalize()?, text.as_bytes(), mode)
 }
 
+fn written_day(path: &Path) -> String {
+    let since = fs::metadata(path)
+        .and_then(|file| file.modified())
+        .ok()
+        .and_then(|written| written.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs() as i64);
+    let (year, month, day) = civil((since + offset("", since)).div_euclid(DAY));
+    tr!(
+        "widget-day-in-digits",
+        year = format!("{:02}", year % 100),
+        month = format!("{month:02}"),
+        day = format!("{day:02}")
+    )
+}
+
 fn first_line(text: &str) -> &str {
     text.lines()
         .map(|line| line.trim_start_matches('#').trim())
@@ -227,6 +249,7 @@ pub(super) fn note(source: &str) -> Listing {
             title => title.to_owned(),
         },
         body: rest(&text),
+        note: written_day(&path),
         whole: Some(Action::File(path)),
         ..Listing::default()
     }
@@ -247,6 +270,7 @@ pub(super) fn notes() -> Listing {
                         title => title.to_owned(),
                     },
                     detail: first_line(&rest(&text)).to_owned(),
+                    note: written_day(&path),
                     action: Some(Action::File(path)),
                     ..Row::default()
                 }

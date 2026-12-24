@@ -481,6 +481,13 @@ WIDGET_SUN_PATH f32 shell.widget.sun-path
 WIDGET_PICTURE f32 shell.widget.picture
 WIDGET_AVATAR f32 shell.widget.avatar
 WIDGET_LIST_GAP f32 shell.widget.list-gap
+WIDGET_BADGE f32 shell.widget.badge
+WIDGET_BIG_COUNT f32 shell.widget.big-count
+WIDGET_NOTE_ROW [f32;2] shell.widget.note-row
+WIDGET_COVER [f32;2] shell.widget.cover
+WIDGET_HERO f32 shell.widget.hero
+WIDGET_HERO_COVER f32 shell.widget.hero-cover
+WIDGET_PANE_OPACITY f32 shell.widget.pane-opacity
 WIDGET_CHART [f32;2] shell.widget.chart
 DOCK_MINIMIZE_MS u64 shell.dock.minimize-ms
 DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch

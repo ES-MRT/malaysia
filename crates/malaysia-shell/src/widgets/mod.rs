@@ -1,6 +1,7 @@
 mod agenda;
 mod battery;
 mod calendar;
+mod cards;
 mod clock;
 mod desktop;
 mod events;
@@ -25,6 +26,7 @@ pub(crate) use place::flowed;
 
 use bk::prelude::Palette;
 use bk::style::continuous_corner;
+use bk::symbol::{Image, TemplateRenderingMode};
 use bk::theme::{color, resolved, use_appearance};
 use ctappearance::backdrop::ink_on;
 use ctappearance::icon_style::IconStyle;
@@ -229,6 +231,23 @@ fn card(kind: WidgetKind, palette: &Palette) -> [Rgba; 2] {
     }
 }
 
+fn strip(shapes: &str, (width, height): (f32, f32), ink: Rgba) -> Rect {
+    let side = width.max(height);
+    let picture = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}">{shapes}</svg>"#
+    );
+    rect()
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .overflow(Overflow::Clip)
+        .child(
+            Image::data(picture.into_bytes())
+                .rendering_mode(TemplateRenderingMode::Template)
+                .color(ink)
+                .frame(side, side),
+        )
+}
+
 fn has_band(kind: WidgetKind) -> bool {
     matches!(
         kind,
@@ -258,10 +277,7 @@ impl Tones {
             }),
             fill: palette.system_fill,
             good: tint(GREEN),
-            accent: match has_band(kind) {
-                true => ink_on(WIDGET_BAND_NOTES[0]),
-                false => ink.unwrap_or(palette.destructive),
-            },
+            accent: ink.unwrap_or(palette.destructive),
             on_accent: palette.on_accent,
             faces: [
                 (WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT),
@@ -375,7 +391,17 @@ impl Component for WidgetView {
                 | WidgetKind::Calendar
                 | WidgetKind::Clock
                 | WidgetKind::City => WIDGET_INSET,
-                WidgetKind::CityDigital | WidgetKind::Photos | WidgetKind::Album => 0.0,
+                WidgetKind::CityDigital
+                | WidgetKind::Photos
+                | WidgetKind::Album
+                | WidgetKind::Note
+                | WidgetKind::Notes
+                | WidgetKind::QuickNote
+                | WidgetKind::Reminders
+                | WidgetKind::ReadingList
+                | WidgetKind::Podcasts
+                | WidgetKind::TopAlbums
+                | WidgetKind::Movies => 0.0,
                 weather if weather.is_weather() => 0.0,
                 _ => WIDGET_PADDING,
             })

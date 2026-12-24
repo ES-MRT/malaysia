@@ -10,14 +10,12 @@ use ctdesign::{BODY, CAPTION, HEADLINE, TITLE_2, TITLE_3};
 use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use malaysia_config::{Source, WidgetKind, WidgetSize};
-use malaysia_design::{
-    WIDGET_AVATAR, WIDGET_BAND, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PICTURE,
-};
+use malaysia_design::{WIDGET_AVATAR, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PICTURE};
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::net::{picture, use_refreshed};
 use super::photos::decoded;
-use super::{Tones, feed, files, has_band, points, tips, usage};
+use super::{Tones, cards, feed, files, has_band, points, tips, usage};
 use crate::thumbnails::{thumbnail, use_made};
 
 pub(super) const MOST_ROWS: usize = 16;
@@ -62,6 +60,7 @@ pub(super) struct Listing {
     pub(super) rows: Vec<Row>,
     pub(super) whole: Option<Action>,
     pub(super) empty: &'static str,
+    pub(super) title_lines: usize,
 }
 
 fn read(kind: WidgetKind, source: Source) -> Listing {
@@ -204,9 +203,10 @@ pub(super) fn covered(shown: Option<ImageHandle>, side: f32, tones: Tones) -> Re
 }
 
 #[derive(PartialEq)]
-struct Picture {
-    url: String,
-    tones: Tones,
+pub(super) struct Picture {
+    pub(super) url: String,
+    pub(super) side: f32,
+    pub(super) tones: Tones,
 }
 
 impl Component for Picture {
@@ -223,7 +223,7 @@ impl Component for Picture {
             let bytes = thumbnail(path.read().as_ref()?, PICTURE_PIXELS)?;
             decoded(Bytes::from(bytes))
         });
-        covered(shown.read().clone(), WIDGET_PICTURE, self.tones)
+        covered(shown.read().clone(), self.side, self.tones)
     }
 }
 
@@ -236,6 +236,7 @@ fn lead(lead: &Lead, tones: Tones) -> Option<Element> {
         Lead::Play => symbol(Symbol::PlayCircle, tones.label).into_element(),
         Lead::Picture(url) => Picture {
             url: url.clone(),
+            side: WIDGET_PICTURE,
             tones,
         }
         .into_element(),
@@ -299,6 +300,38 @@ fn row_height(rows: &[Row], lines: usize, small: bool) -> f32 {
     }
 }
 
+pub(super) fn rows(
+    listing: &Listing,
+    room: f32,
+    columns: usize,
+    small: bool,
+    tones: Tones,
+    changes: State<u32>,
+) -> Rect {
+    let lines = listing.title_lines.max(1);
+    let fitting = (room / (row_height(&listing.rows, lines, small) + WIDGET_LIST_GAP)) as usize;
+    let columns = listing
+        .rows
+        .chunks(fitting.max(1))
+        .take(columns)
+        .map(|rows| {
+            rect()
+                .width(Size::flex(1.0))
+                .spacing(WIDGET_LIST_GAP)
+                .children(
+                    rows.iter()
+                        .map(|shown| row(shown, lines, small, tones, changes)),
+                )
+                .into_element()
+        });
+    rect()
+        .width(Size::fill())
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .spacing(2.0 * WIDGET_GAP)
+        .children(columns)
+}
+
 #[derive(PartialEq)]
 pub struct List {
     pub kind: WidgetKind,
@@ -319,8 +352,17 @@ impl Component for List {
         let Some(listing) = &*listing else {
             return rect().expanded().into_element();
         };
-        let small = self.size == WidgetSize::Small;
-        let lines = if kind == WidgetKind::News { 2 } else { 1 };
+        let (size, notes) = (self.size, has_band(kind));
+        match kind {
+            _ if notes => return cards::notes(listing, kind, size, tones, changes),
+            WidgetKind::Reminders => return cards::reminders(listing, size, tones, changes),
+            WidgetKind::ReadingList => return cards::reading_list(listing, size, tones, changes),
+            WidgetKind::Podcasts | WidgetKind::TopAlbums | WidgetKind::Movies => {
+                return cards::chart(listing, kind, size, tones, changes);
+            }
+            _ => {}
+        }
+        let small = size == WidgetSize::Small;
         let avatar = (!listing.initials.is_empty()).then(|| {
             rect()
                 .width(Size::px(WIDGET_AVATAR))
@@ -330,13 +372,8 @@ impl Component for List {
                 .center()
                 .child(text(listing.initials.clone(), TITLE_2, tones.label))
         });
-        let under_heading = match has_band(kind) {
-            true => WIDGET_BAND - WIDGET_PADDING - HEADLINE.line_height as f32,
-            false => 0.0,
-        };
         let heading = rect()
             .width(Size::fill())
-            .padding((0.0, 0.0, under_heading, 0.0))
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
@@ -352,14 +389,13 @@ impl Component for List {
             );
         let whole = listing.whole.clone();
         let body = &listing.body;
+        let room = points(size).height - 2.0 * WIDGET_PADDING - HEADLINE.line_height as f32;
         if !body.is_empty() || (listing.rows.is_empty() && listing.initials.is_empty()) {
             let (words, ink) = match body.is_empty() {
                 true => (listing.empty.to_owned(), tones.secondary),
                 false => (body.clone(), tones.text),
             };
-            let room =
-                points(self.size).height - 2.0 * WIDGET_PADDING - WIDGET_LIST_GAP - under_heading;
-            let lines = (room - HEADLINE.line_height as f32) / BODY.line_height as f32;
+            let lines = (room - WIDGET_LIST_GAP) / BODY.line_height as f32;
             let all = rect()
                 .expanded()
                 .spacing(WIDGET_LIST_GAP)
@@ -372,31 +408,10 @@ impl Component for List {
                 );
             return acting(all, Size::fill(), &listing.heading, whole, changes);
         }
-        let taken = HEADLINE.line_height as f32
-            + under_heading
-            + avatar
-                .as_ref()
-                .map_or(0.0, |_| WIDGET_AVATAR + WIDGET_LIST_GAP);
-        let room = points(self.size).height - 2.0 * WIDGET_PADDING - taken;
-        let fitting = (room / (row_height(&listing.rows, lines, small) + WIDGET_LIST_GAP)) as usize;
-        let columns = match self.size {
-            WidgetSize::ExtraLarge => 2,
-            _ => 1,
-        };
-        let columns = listing
-            .rows
-            .chunks(fitting.max(1))
-            .take(columns)
-            .map(|rows| {
-                rect()
-                    .width(Size::flex(1.0))
-                    .spacing(WIDGET_LIST_GAP)
-                    .children(
-                        rows.iter()
-                            .map(|shown| row(shown, lines, small, tones, changes)),
-                    )
-                    .into_element()
-            });
+        let taken = avatar
+            .as_ref()
+            .map_or(0.0, |_| WIDGET_AVATAR + WIDGET_LIST_GAP);
+        let columns = if size == WidgetSize::ExtraLarge { 2 } else { 1 };
         rect()
             .expanded()
             .spacing(WIDGET_LIST_GAP)
@@ -408,14 +423,7 @@ impl Component for List {
                 whole,
                 changes,
             ))
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .direction(Direction::Horizontal)
-                    .content(Content::flex())
-                    .spacing(2.0 * WIDGET_GAP)
-                    .children(columns),
-            )
+            .child(rows(listing, room - taken, columns, small, tones, changes))
             .into_element()
     }
 }

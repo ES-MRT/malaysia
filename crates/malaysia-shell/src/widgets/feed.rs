@@ -131,6 +131,7 @@ pub(super) fn news(source: &str) -> Listing {
             .map(|feed| stories(&String::from_utf8_lossy(&feed)))
             .unwrap_or_default(),
         empty: tr!("widget-news-empty"),
+        title_lines: 2,
         ..Listing::default()
     }
 }
@@ -187,8 +188,7 @@ fn chart(path: &str, file: &str) -> Vec<Row> {
 
 pub(super) fn podcasts() -> Listing {
     Listing {
-        heading: tr!("widget-podcasts").to_owned(),
-        note: tr!("widget-chart-top").to_owned(),
+        heading: tr!("widget-chart-top").to_owned(),
         rows: chart("podcasts/top", "podcasts"),
         empty: tr!("widget-chart-empty"),
         ..Listing::default()

@@ -34,6 +34,7 @@ const YELLOW: usize = 2;
 pub(crate) const GREEN: usize = 3;
 pub(crate) const BLUE: usize = 7;
 const INDIGO: usize = 8;
+pub(crate) const PURPLE: usize = 9;
 pub(crate) const PINK: usize = 10;
 const GRAY: usize = 12;
 

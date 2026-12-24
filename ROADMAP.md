@@ -887,8 +887,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the card's color. In the light appearance the cards stay plain, not seen on a
   Mac, and News, Now Playing, Top Albums and Top Movies take Calendar's
   background, for want of a capture. Of the skies only the cloudy day is
-  macOS's. Tips and the band of Notes are written in dark, where macOS writes in
-  white, which reads badly on yellow. Calendar's widgets are
+  macOS's. Tips is written in dark, where macOS writes in white, which reads badly on
+  yellow. Top Albums and Top Movies take the layout of Podcasts, not seen on a
+  Mac. Podcasts has a microphone and Reading List a globe where macOS has its
+  own marks. Calendar's widgets are
   measured in macOS's own gallery; an event with hours, List and the lower half
   of Date were not seen there. What the cards hold still differs in most:
   macOS colors each app's heading and draws tiles in Shortcuts and

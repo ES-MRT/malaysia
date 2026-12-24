@@ -648,7 +648,9 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   Up Next and List show today's date in large and each event in its calendar's
   color, those of the whole day in a rounded row with a star; the large Up Next
   is a timetable of the next four hours and of tomorrow, with a red line at the
-  current time. Month writes Saturday and Sunday in gray.
+  current time. Month writes Saturday and Sunday in gray. Notes writes each
+  note's day and first words under its title, Reminders how many are left, and
+  Podcasts, Top Albums and Top Movies show the first of the chart in large.
 
   They redraw when what they show changes, and look again every minute. Clock,
   City and World Clock move their second hand once a second, in full color only.
