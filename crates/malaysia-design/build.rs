@@ -549,6 +549,7 @@ INDICATOR_SUN f32 shell.indicator.sun
 INDICATOR_BAR f32 shell.indicator.bar
 INDICATOR_SEGMENT_GAP f32 shell.indicator.segment-gap
 INDICATOR_UNLIT f32 shell.indicator.unlit
+INDICATOR_INK_DARK Rgba shell.indicator.ink-dark
 INDICATOR_STAY_MS u64 shell.indicator.stay-ms
 SCREENSHOT_BAR_HEIGHT f32 shell.screenshot.bar-height
 SCREENSHOT_BAR_RADIUS f32 shell.screenshot.bar-radius

@@ -941,14 +941,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   keys, an action for the fn or globe key, the indicator over the lock
   screen, shortcuts the user adds for an app's menu items, and the groups of
   macOS's sheet Malaysia has nothing for (Launchpad, Input Sources, Presenter
-  Overlay, Services, Accessibility). The indicator's sizes, place and
-  segments come from two pictures of macOS's volume indicator in dark mode,
-  at about one pixel per point: its colours in light mode and its brightness
-  symbols are not measured. It keeps a fixed place instead of sitting under
-  its menu bar item, its lit segments take the label colour where macOS's
-  are pure white, a level between two steps lights a whole segment, its
-  keyboard light symbol is close to the display's, and it can cover a
-  notification banner. Print and Shift+Super+5 call
+  Overlay, Services, Accessibility). The indicator's sizes, place,
+  segments and white ink come from three pictures of macOS's volume
+  indicator in dark mode, at about one pixel per point: its colours in light
+  mode and its brightness symbols are not measured. It keeps a fixed place
+  instead of sitting under its menu bar item, its speaker dims the waves
+  that are not lit where macOS's hides them and draws thinner ones, a level
+  between two steps lights a whole segment, its keyboard light symbol is
+  close to the display's, and it can cover a notification banner. Print and
+  Shift+Super+5 call
   `org.malaysia.Screenshot`, which the screenshot tool serves. Any app that
   is not sandboxed may take the desktop's shortcuts while it has the
   keyboard, Lock Screen and Force Quit included, and nothing asks first.

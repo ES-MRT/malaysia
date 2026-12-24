@@ -20,9 +20,9 @@ use futures_util::future::{Either, select};
 use malaysia_config::Focuses;
 use malaysia_design::{
     HAIBARA_SHADOW_BLUR_LIGHT, HAIBARA_SHADOW_Y, INDICATOR_BAR, INDICATOR_GAP, INDICATOR_HEIGHT,
-    INDICATOR_MARGIN, INDICATOR_PADDING_END, INDICATOR_PADDING_START, INDICATOR_RADIUS,
-    INDICATOR_SEGMENT_GAP, INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL, INDICATOR_TOP,
-    INDICATOR_UNLIT, INDICATOR_WIDTH, NOTIFICATION_SLIDE_OUT_MS,
+    INDICATOR_INK_DARK, INDICATOR_MARGIN, INDICATOR_PADDING_END, INDICATOR_PADDING_START,
+    INDICATOR_RADIUS, INDICATOR_SEGMENT_GAP, INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL,
+    INDICATOR_TOP, INDICATOR_UNLIT, INDICATOR_WIDTH, NOTIFICATION_SLIDE_OUT_MS,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -241,6 +241,13 @@ fn control_player(method: &'static str) {
     }
 }
 
+fn ink() -> Rgba {
+    match resolved().scheme.is_dark() {
+        true => INDICATOR_INK_DARK,
+        false => Palette::current().label,
+    }
+}
+
 impl Indicator {
     fn symbol(self) -> Image {
         let (image, size) = match self {
@@ -252,11 +259,11 @@ impl Indicator {
         image
             .rendering_mode(TemplateRenderingMode::Template)
             .size(size)
-            .color(Palette::current().label)
+            .color(ink())
     }
 
     fn reading(self) -> Element {
-        let ink = Palette::current().label;
+        let ink = ink();
         let (label, level) = match self {
             Indicator::Display(level) => (tr!("display"), level),
             Indicator::Keyboard(level) => (tr!("keyboard-brightness"), level),
