@@ -5,12 +5,15 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection};
+use cursetools::bus::{Properties, SETTLE};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::future::{join_all, select};
 use futures_util::{FutureExt, Stream, StreamExt};
+use zbus::fdo::{DBusProxy, NameOwnerChangedStream};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedValue;
+use zbus::{MatchRule, MessageStream};
 
 use super::MenuAddress;
 use super::app_menu::active_id;
@@ -22,6 +25,7 @@ use crate::apps::FUSHI;
 use crate::toplevels::Toplevel;
 
 const DBUSMENU: &str = "com.canonical.dbusmenu";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
 const TITLES_HOLD: Duration = Duration::from_millis(400);
 pub const DEBOUNCE: Duration = Duration::from_millis(50);
@@ -303,6 +307,61 @@ pub async fn within<T>(call: impl Future<Output = zbus::Result<T>>) -> zbus::Res
         Err(zbus::Error::Failure("no answer in time".into()))
     };
     select(pin!(call), pin!(timeout)).await.factor_first().0
+}
+
+pub struct Named {
+    signals: MessageStream,
+    owners: NameOwnerChangedStream,
+    prefix: &'static str,
+}
+
+impl Named {
+    pub async fn follow(
+        bus: &zbus::Connection,
+        dbus: &DBusProxy<'_>,
+        path: &'static str,
+        prefix: &'static str,
+    ) -> zbus::Result<Named> {
+        let rule = MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .path(path)?
+            .build();
+        Ok(Named {
+            signals: MessageStream::for_match_rule(rule, bus, None).await?,
+            owners: dbus.receive_name_owner_changed().await?,
+            prefix,
+        })
+    }
+
+    pub async fn changed(&mut self) -> bool {
+        loop {
+            futures_util::select! {
+                signal = self.signals.next().fuse() => if signal.is_some() { break } else { return false },
+                change = self.owners.next().fuse() => match change {
+                    Some(change) if change.args().is_ok_and(|args| args.name().starts_with(self.prefix)) => break,
+                    Some(_) => continue,
+                    None => return false,
+                },
+            }
+        }
+        async_io::Timer::after(SETTLE).await;
+        while let Some(Some(_)) = self.signals.next().now_or_never() {}
+        true
+    }
+}
+
+pub async fn properties(
+    bus: &zbus::Connection,
+    name: &str,
+    path: &str,
+    interface: &str,
+) -> Option<Properties> {
+    within(bus.call_method(Some(name), path, Some(PROPERTIES), "GetAll", &(interface,)))
+        .await
+        .ok()?
+        .body()
+        .deserialize()
+        .ok()
 }
 
 async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {

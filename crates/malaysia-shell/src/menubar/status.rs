@@ -8,11 +8,12 @@ use bk::platform::{
 use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
-use ctdesign::{BODY, Font, MENUBAR_HEIGHT, Rgba};
+use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_design::{
-    MENUBAR_BATTERY_ICON, MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
+    MENUBAR_BATTERY_ICON, MENUBAR_CAPSULE_FILL, MENUBAR_CAPSULE_HEIGHT, MENUBAR_CAPSULE_MARGIN_X,
+    MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
     MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X, MENUBAR_STATUS_ITEM_WIDTH,
     MENUBAR_TRAY_ICON,
 };
@@ -78,6 +79,7 @@ pub(super) struct StatusItem {
     pub(super) opened: Opened,
     pub(super) switches_on_hover: bool,
     pub(super) summoned: Option<State<Option<String>>>,
+    pub(super) capsule: Option<(Element, f32)>,
     pub(super) open: Opener,
 }
 
@@ -130,8 +132,30 @@ impl Component for StatusItem {
                 switched_by_hover.set(true);
             }
         };
-        let width = item_width(self.label.as_deref(), self.glyph.is_some());
-        let pill = is_open.then(|| {
+        let width = match &self.capsule {
+            Some((_, capsule)) => capsule_item_width(*capsule),
+            None => item_width(self.label.as_deref(), self.glyph.is_some()),
+        };
+        let capsule = self.capsule.as_ref().map(|(content, capsule)| {
+            let (fill, shown) = match is_open {
+                true => (
+                    self.pill,
+                    Image::system(Symbol::ChevronUp)
+                        .font(HEADLINE)
+                        .color(self.ink)
+                        .into_element(),
+                ),
+                false => (MENUBAR_CAPSULE_FILL, content.clone()),
+            };
+            rect()
+                .width(Size::px(*capsule))
+                .height(Size::px(MENUBAR_CAPSULE_HEIGHT))
+                .corner_radius(MENUBAR_CAPSULE_HEIGHT / 2.0)
+                .background(color(fill))
+                .center()
+                .child(shown)
+        });
+        let pill = (is_open && capsule.is_none()).then(|| {
             rect()
                 .position(
                     Position::new_absolute()
@@ -152,6 +176,7 @@ impl Component for StatusItem {
             .on_all_press(press)
             .on_pointer_enter(enter)
             .maybe_child(pill)
+            .maybe_child(capsule)
             .direction(Direction::Horizontal)
             .main_align(Alignment::Center)
             .cross_align(Alignment::Center)
@@ -166,11 +191,17 @@ impl Component for StatusItem {
     }
 }
 
+pub(super) fn capsule_item_width(capsule: f32) -> f32 {
+    capsule + 2.0 * MENUBAR_CAPSULE_MARGIN_X
+}
+
+pub(super) fn label_width(label: &str, font: Font) -> f32 {
+    let weight = FontWeight::from(i32::from(font.weight));
+    measure_text_weight(label, font.size as f32, weight).ceil()
+}
+
 pub(super) fn item_width(label: Option<&str>, glyph: bool) -> f32 {
-    let label = label.map_or(0.0, |label| {
-        let weight = FontWeight::from(i32::from(BODY.weight));
-        measure_text_weight(label, BODY.size as f32, weight).ceil()
-    });
+    let label = label.map_or(0.0, |label| label_width(label, BODY));
     match (label > 0.0, glyph) {
         (false, _) => MENUBAR_STATUS_ITEM_WIDTH,
         (true, true) => label + MENUBAR_STATUS_ITEM_WIDTH,

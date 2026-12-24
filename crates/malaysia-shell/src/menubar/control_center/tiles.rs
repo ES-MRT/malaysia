@@ -509,7 +509,11 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
             .child(text(playing.title.clone(), HEADLINE, menu.fg))
             .child(text(playing.subtitle.clone(), CAPTION, menu.shortcut_color))
             .child(rect().height(Size::flex(1.0)))
-            .child(transport(Some(&playing), CONTROL_CENTER_GLYPH))
+            .child(transport(
+                Some(&playing),
+                CONTROL_CENTER_GLYPH,
+                CONTROL_CENTER_GLYPH,
+            ))
             .into_element(),
         (_, ModuleSize::Large) => tile
             .child(
@@ -522,7 +526,7 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
             .child(rect().height(Size::flex(1.0)))
             .child(text(tr!("not-playing"), HEADLINE, menu.fg))
             .child(rect().height(Size::flex(1.0)))
-            .child(transport(None, CONTROL_CENTER_GLYPH))
+            .child(transport(None, CONTROL_CENTER_GLYPH, CONTROL_CENTER_GLYPH))
             .into_element(),
         (Feed::Ready(playing), _) => tile
             .direction(Direction::Horizontal)

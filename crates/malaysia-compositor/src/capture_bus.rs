@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use futures_channel::oneshot;
 use smithay::reexports::calloop::channel::Sender;
@@ -18,7 +18,7 @@ const INTERFACE: &str = "org.malaysia.Capture1";
 
 type Frame = (u32, i32, i32, i32, i32);
 
-static CAPTURING: AtomicBool = AtomicBool::new(false);
+static CAPTURING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub enum Request {
     Screen {
@@ -146,8 +146,11 @@ impl Service {
     }
 
     #[zbus(property)]
-    fn capturing(&self) -> bool {
-        CAPTURING.load(Ordering::Relaxed)
+    fn capturing(&self) -> Vec<String> {
+        CAPTURING
+            .lock()
+            .map(|programs| programs.clone())
+            .unwrap_or_default()
     }
 
     #[zbus(signal)]
@@ -234,15 +237,20 @@ impl State {
     }
 
     pub fn publish_capturing(&mut self) {
-        let capturing = !self.captures.is_empty();
+        let capturing: Vec<String> = self
+            .captures
+            .iter()
+            .map(|capture| capture.program(&self.display_handle))
+            .collect();
         let Some(bus) = &self.capture_bus else {
             return;
         };
         let Ok(capture) = bus.object_server().interface::<_, Service>(PATH) else {
             return;
         };
-        if CAPTURING.swap(capturing, Ordering::Relaxed) == capturing {
-            return;
+        match CAPTURING.lock() {
+            Ok(mut published) if *published != capturing => *published = capturing,
+            _ => return,
         }
         let told = zbus::block_on(capture.get().capturing_changed(capture.signal_emitter()));
         if let Err(error) = told {

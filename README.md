@@ -260,12 +260,34 @@ Settings at that pane.
 - **Focus:** a moon, or the glyph of the Focus that is on; its menu turns each
   Focus on, for an hour, until this evening or until turned off.
 - **Game Mode,** only while it is on.
-- **Now Playing** (MPRIS) and **Timer** (the time left; a click starts or
-  stops it).
+- **Timer** (the time left; a click starts or stops it).
 - **Fast User Switching:** the full name, account name or an icon; its menu
   lists the accounts that can sign in and Login Window…, which locks the
   session.
 - **Haibara** (its `Toggle`) and **Control Center.**
+
+Two items are macOS 27's capsules: 23 points tall on a black veil, left of
+the other status items and never hidden when the bar is full. While its
+panel is open a capsule shows an up chevron; the panel is dark glass in Light
+and Dark, centred under the capsule.
+
+- **Activity,** only while there is something to list: the icon of the first
+  app and the number of apps. Its panel has a row per app, the AI apps first,
+  with its icon, its name and what it uses: the microphone (`pactl` source
+  outputs), the screen (the programs with an `ext-image-copy-capture` session,
+  which the compositor names in `Capturing`), the pointer and keyboard held by
+  an AI app, with a button that stops it, or the apps whose tools an AI app
+  called, the latest by name and the rest as a count, for as long as the AI
+  app stays connected. The gear of a row opens Settings at its page: Screen
+  Recording, Assistant or the Assistant's apps, and Privacy & Security for the
+  microphone, which has no page. Malaysia cannot tell who uses the camera or
+  the location, who reads the keyboard or the pointer on its own, or which app
+  automates another, so the panel lists none of them.
+- **Now Playing,** while an MPRIS player plays or is paused: its artwork and
+  a waveform, or an ellipsis when paused. The panel has the artwork, the
+  title over the artist, the elapsed and the remaining time around the track,
+  and previous, play or pause and next. Set to always show, it is a plain
+  symbol while nothing plays.
 
 **Control Center** is macOS 27's panel: a grid of four 64-point columns laid
 out from `control-center.domain`, where each module is 1×1, 2×1, 2×2 or 4×1
@@ -483,8 +505,8 @@ the file and a drag takes it into an app.
 
 The compositor takes the pictures. The toolbar calls `org.malaysia.Capture1`
 on the session bus (`TakeScreen`, `TakeArea`, `TakeWindow`, `Windows`,
-`NewRecording`, `Cancel`, `Stop`, the `Capturing` property and the `Saved`
-signal), which answers only Malaysia's own programs and does nothing while
+`NewRecording`, `Cancel`, `Stop`, the `Capturing` property, which names the
+programs that capture, and the `Saved` signal), which answers only Malaysia's own programs and does nothing while
 the screen is locked. The toolbar and the thumbnail are left out of every
 picture.
 
@@ -1600,7 +1622,7 @@ names a key.
 
 While an agent holds the input, a halo in the accent color
 (`cursor.agent-halo-*` in `malaysia-design`) follows the pointer and the menu
-bar shows a cursor symbol whose click stops it. Moving the real mouse,
+bar's Activity capsule lists the AI app with a button that stops it. Moving the real mouse,
 pressing Esc twice within `cursor.agent-release-ms`, turning either setting
 off, locking the screen or showing an `agent-alert` or a power alert give the pointer and
 keyboard back to the person; the property `Controlled` follows it. The
@@ -1890,6 +1912,12 @@ sees.
   descriptions.
 - `malaysia-mcp` follows `ToolsChanged`, provider files that appear, change
   or go, and changes of `agent-control` and the allowed apps.
+- Activity: each `malaysia-mcp` owns `org.malaysia.Mcp.p<pid>` and publishes
+  at `/org/malaysia/Activity` (`org.malaysia.Activity1`) the AI app's name
+  (`Client`) and the ids of the apps whose tools it called, the latest last
+  (`Accessed`). The menu bar's Activity capsule lists them, and gives the
+  control of the pointer to the AI app whose latest call went to
+  `org.malaysia.Accessibility`.
 
 ### Requirements on a real machine
 

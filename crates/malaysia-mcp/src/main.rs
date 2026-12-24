@@ -1,3 +1,4 @@
+mod activity;
 mod catalog;
 mod consent;
 mod desktop;
@@ -56,6 +57,9 @@ fn main() -> io::Result<()> {
     let bus = zbus::blocking::connection::Builder::session()
         .and_then(|builder| builder.method_timeout(METHOD_TIMEOUT).build())
         .map_err(io::Error::other)?;
+    if let Err(error) = activity::serve(&bus) {
+        eprintln!("the activity indicator is not served: {error}");
+    }
     let server = Arc::new(Server {
         bus,
         out: Mutex::new(io::stdout()),
@@ -144,6 +148,7 @@ fn call(server: &Server, name: &str, arguments: &Value) -> Result<Value, String>
             route.permitted(&privacy)?;
             let client = server.client.get().map_or(UNNAMED_CLIENT, String::as_str);
             consent::ask(&privacy, &route, client, arguments)?;
+            activity::record(&server.bus, client, &route.app_id);
             route.call(&server.bus, arguments)
         }
     }

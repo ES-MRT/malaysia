@@ -6,6 +6,7 @@ use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesError, GlesMapping, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Bind, ExportMem, Offscreen, Texture};
 use smithay::output::{Output, WeakOutput};
+use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::utils::{Buffer, Logical, Physical, Rectangle, Size, Transform};
 use smithay::wayland::image_capture_source::{
@@ -23,6 +24,7 @@ use crate::screenshot::{Destination, Picture, Shot, deliver};
 use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
 use crate::windows::frame::Window;
+use crate::windows::hide::executable_of;
 use crate::windows::sheet::main_window;
 
 const SHM_FORMATS: [(wl_shm::Format, Fourcc); 2] = [
@@ -43,6 +45,13 @@ impl Capture {
             .user_data()
             .get::<WeakOutput>()
             .is_some_and(|source| source == output)
+    }
+
+    pub fn program(&self, display: &DisplayHandle) -> String {
+        let client = self.session.client();
+        client
+            .and_then(|client| executable_of(&client, display))
+            .unwrap_or_default()
     }
 }
 

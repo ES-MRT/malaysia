@@ -896,6 +896,20 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with only minimized windows gets the latest one back. Super+Q, Super+H and
   Alt+Super+H act on the app the menu bar shows, and only the first display's
   menu bar takes them, as with Shift+Super+?.
+- The menu bar's capsules: the waveform is a still symbol that the artwork
+  does not tint, a long title ends in an ellipsis and does not scroll, the
+  skip buttons do not dim when the player cannot skip, and the open capsule
+  does not grow half a point as the Mac's does. An artwork that is not square
+  sits at the top of its tile, where the Mac centres it: BarrierKit's `Image`
+  draws it there. A row of Activity has no chevron and no detail of its own.
+  An AI app's row lasts while the AI app stays connected, not for a time after
+  its last call, and the control of the pointer goes to the AI app whose
+  latest call went to the pointer's tools, or to a row without a name when
+  none did. The microphone has no page in Privacy & Security, so its gear
+  opens the pane. Not listed, because Malaysia cannot observe them: the
+  camera, which app uses the location (GeoClue says only that it is in use),
+  an app that reads the keyboard or the pointer on its own, and one app
+  automating another.
 
 ### Settings
 
@@ -1447,6 +1461,22 @@ scale, on a rotated output, or in the NixOS machine check.
   wakeups a second, now 0.1 % and 11). `blocking` is held at 1.6.2: its
   1.7.0 keeps idle pool threads and wakes each twice a second (smol-rs/blocking
   issue 83, fixed on master, not released). Not measured on DRM or a real GPU.
+- The menu bar's capsules: seen in the box only, nested at 1280x800 on
+  llvmpipe, in light and dark, in English and Spanish, with stand-ins: an
+  MPRIS player that plays nothing, a `pactl` that lists one recording app,
+  `malaysia-record`, and two AI apps that call tools through `malaysia-mcp`.
+  Seen: both capsules and their panels, playing and paused, a player with a
+  wide artwork, a square one and none, the four kinds of row, each gear
+  opening Settings at its page, both capsules leaving the bar when nothing is
+  in use and no player is left, and both panels solid under Reduce
+  Transparency. The Stop button was pressed by an AI app's own click, and the
+  menu bar then called `Release`: a real pointer cannot press it, because
+  moving it already takes the control back. Not checked: a real player,
+  microphone or AI app, a bar full enough to hide items, and DRM. The sizes,
+  gaps and texts were measured on the owner's pictures of macOS 27 in dark;
+  the capsule's fills and the dark panel in light come from the Timer capsule
+  of a macOS 27 virtual machine. Over a light wallpaper the panel keeps less
+  of the color behind it than the Mac's.
 
 ## macOS measurements
 

@@ -11,7 +11,7 @@ use torin::prelude::{Direction, Gaps, Position};
 use super::{INK, Piece, Shapes};
 use crate::localize::tr;
 use crate::menubar::mpris::Playing;
-use crate::menubar::now_playing::{Playback, artwork, panel_size};
+use crate::menubar::now_playing::{Playback, artwork, panel_size, status_symbol};
 use crate::notifications::view::{blur_beneath, veil};
 
 #[derive(PartialEq)]
@@ -28,9 +28,10 @@ impl Component for NowPlaying {
             shapes.place(Piece::Panel, None);
             return rect().into_element();
         };
-        let (symbol, ink) = match playing.playing {
-            true => (Symbol::Waveform, INK),
-            false => (Symbol::Ellipsis, LOCK_BUTTON_INK),
+        let symbol = status_symbol(&playing);
+        let ink = match playing.playing {
+            true => INK,
+            false => LOCK_BUTTON_INK,
         };
         let shown = *open.read();
         if !shown {

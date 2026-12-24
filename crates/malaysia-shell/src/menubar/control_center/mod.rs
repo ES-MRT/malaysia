@@ -80,7 +80,7 @@ pub(super) fn recording(feeds: Feeds) -> Option<String> {
 }
 
 pub(super) fn capturing(feeds: Feeds) -> bool {
-    matches!(&*feeds.capturing.feed.read(), Feed::Ready(Capturing(true)))
+    matches!(&*feeds.capturing.feed.read(), Feed::Ready(Capturing(programs)) if !programs.is_empty())
 }
 
 pub(super) fn recorded(feeds: Feeds) -> bool {
@@ -278,7 +278,7 @@ fn gallery_kept(screen: Size2D, moved: (f32, f32)) -> (f32, f32) {
     (left - centred.0, top - centred.1)
 }
 
-fn use_glass_effect(shapes: Vec<GlassShape>) {
+pub(super) fn use_glass_effect(shapes: Vec<GlassShape>) {
     let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
     if *sent.borrow() != shapes {
         PopupHandle::get().glass_effect(shapes.clone());

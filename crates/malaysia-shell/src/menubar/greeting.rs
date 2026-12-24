@@ -80,6 +80,7 @@ impl Component for Minimal {
                 opened,
                 switches_on_hover: false,
                 summoned: None,
+                capsule: None,
                 open: Callback::new(|_| None),
             }
             .into_element()

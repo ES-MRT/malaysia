@@ -3,7 +3,9 @@ use std::time::Duration;
 
 use bk::menu::pop_up_tracking;
 use bk::platform::Timers;
-use ctdesign::Rgba;
+use bk::style::text;
+use bk::symbol::{Image, Symbol};
+use ctdesign::{HEADLINE, Rgba};
 use cursetools::backlight;
 use cursetools::bluez::{self, Bluetooth};
 use cursetools::bus::{Feed, report, run, use_live};
@@ -14,11 +16,16 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
 use malaysia_config::MenuBar;
-use malaysia_design::MENUBAR_STATUS_ITEM_WIDTH;
-use torin::prelude::{Area, Direction, Size};
+use malaysia_design::{
+    MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT, MENUBAR_CAPSULE_COUNT_GAP,
+    MENUBAR_CAPSULE_GAP, MENUBAR_CAPSULE_INK, MENUBAR_CAPSULE_PADDING_X, MENUBAR_STATUS_ITEM_WIDTH,
+};
+use torin::prelude::{Alignment, Area, Direction, Size};
 
+use super::activity::{self, Activity, Agent};
 use super::agent::{self, AgentControl};
 use super::battery;
+use super::capsule;
 use super::capture::{self, Capturing};
 use super::control_center::{self, ControlCenter, Feeds, Module, ModulePanel, module_panel_size};
 use super::focuses::{self, FocusOn};
@@ -26,7 +33,10 @@ use super::game_mode::{self, GameState};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
 use super::sound::speaker_glyph;
-use super::status::{Dismissed, Glyph, Opened, Opener, StatusItem, item_width, panel};
+use super::status::{
+    Dismissed, Glyph, Opened, Opener, StatusItem, capsule_item_width, item_width, label_width,
+    panel,
+};
 use super::status_menu::{Row, StatusMenu, menu_size};
 use super::tray::{self, TrayItem, Twin};
 use super::{fast_user, vpn, wifi};
@@ -44,7 +54,6 @@ const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
 const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
 const ADD_PAGE: &[u8] = include_bytes!("symbols/bar-add-page.svg");
-const AGENT: &[u8] = include_bytes!("symbols/bar-agent.svg");
 const RECORDING: &[u8] = include_bytes!("symbols/bar-recording.svg");
 const TICK: Duration = Duration::from_secs(1);
 
@@ -84,6 +93,7 @@ impl Component for Extras {
         let trayed = use_live::<Vec<TrayItem>>();
         let focus = use_live::<FocusOn>();
         let agent_control = use_live::<AgentControl>();
+        let agents = use_live::<Vec<Agent>>();
         let capturing = use_live::<Capturing>();
         let game_mode = use_live::<GameState>();
         let others_shown = use_state(|| false);
@@ -120,6 +130,7 @@ impl Component for Extras {
             trayed.start(tray::watch);
             focus.start(focuses::watch);
             agent_control.start(agent::watch);
+            agents.start(activity::watch);
             capturing.start(capture::watch);
             game_mode.start(game_mode::watch);
         });
@@ -138,6 +149,15 @@ impl Component for Extras {
         });
         let user_shown =
             use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
+        let uses = use_memo(move || {
+            let controlled = matches!(&*agent_control.feed.read(), Feed::Ready(AgentControl(true)));
+            activity::uses(
+                &ready(&recording.feed.read()),
+                &ready(&capturing.feed.read()).0,
+                controlled,
+                &ready(&agents.feed.read()),
+            )
+        });
         let shows = menu_bar.read().clone();
         let bar_width = Platform::get().current_window().root_size.read().width;
         let item =
@@ -152,10 +172,101 @@ impl Component for Extras {
                     opened,
                     switches_on_hover: true,
                     summoned: None,
+                    capsule: None,
                     open,
                 }
                 .into_element()
             };
+        let capsule_item = |id: &str, alt: &str, content: Rect, width: f32, open: Opener| {
+            let content = content
+                .direction(Direction::Horizontal)
+                .cross_align(Alignment::Center)
+                .into_element();
+            StatusItem {
+                id: id.to_owned(),
+                glyph: None,
+                label: None,
+                alt: alt.to_owned(),
+                ink,
+                pill,
+                opened,
+                switches_on_hover: true,
+                summoned: None,
+                capsule: Some((content, width + 2.0 * MENUBAR_CAPSULE_PADDING_X)),
+                open,
+            }
+            .into_element()
+        };
+        let mut capsules = Vec::new();
+        let mut capsules_width = 0.0;
+        if let Some(first) = uses.read().first() {
+            let count = uses.read().len().to_string();
+            let width =
+                MENUBAR_CAPSULE_CONTENT + MENUBAR_CAPSULE_COUNT_GAP + label_width(&count, HEADLINE);
+            capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
+            capsules.push(capsule_item(
+                "activity",
+                tr!("activity"),
+                rect()
+                    .spacing(MENUBAR_CAPSULE_COUNT_GAP)
+                    .maybe_child(first.icon.clone().map(|icon| {
+                        Image::contents_of_file(icon)
+                            .size(MENUBAR_CAPSULE_CONTENT)
+                            .app_icon()
+                    }))
+                    .child(text(count, HEADLINE, MENUBAR_CAPSULE_INK)),
+                width,
+                Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    let size = activity::panel_size(uses.peek().len());
+                    let area = capsule::under(item, size.0);
+                    let content = AppComponent::new(Activity { area, uses });
+                    Some(panel(area, size, dismissed, content, false))
+                }),
+            ));
+        }
+        let now_playing = Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+            let size = now_playing::panel_size();
+            let area = capsule::under(item, size.0);
+            let content = AppComponent::new(NowPlaying {
+                area,
+                live: playing,
+            });
+            Some(panel(area, size, dismissed, content, false))
+        });
+        let player = match &*playing.feed.read() {
+            Feed::Ready(playing) => Some(playing.clone()),
+            _ => None,
+        };
+        if let Some(playing) = &player
+            && shows.now_playing.shows(true)
+        {
+            let width = 2.0 * MENUBAR_CAPSULE_CONTENT + MENUBAR_CAPSULE_GAP;
+            capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
+            capsules.push(capsule_item(
+                "now-playing",
+                tr!("now-playing"),
+                rect()
+                    .spacing(MENUBAR_CAPSULE_GAP)
+                    .child(match now_playing::picture(playing) {
+                        Some(_) => now_playing::artwork(
+                            playing,
+                            MENUBAR_CAPSULE_CONTENT,
+                            MENUBAR_CAPSULE_ARTWORK_RADIUS,
+                        ),
+                        None => Image::system(Symbol::MusicNote)
+                            .size(MENUBAR_CAPSULE_CONTENT)
+                            .color(MENUBAR_CAPSULE_INK)
+                            .into_element(),
+                    })
+                    .child(
+                        Image::system(now_playing::status_symbol(playing))
+                            .size(MENUBAR_CAPSULE_CONTENT)
+                            .color(MENUBAR_CAPSULE_INK),
+                    ),
+                width,
+                now_playing.clone(),
+            ));
+        }
         let bar = |svg: &'static [u8]| Some(Glyph::Bar(Bytes::from_static(svg)));
         let mut items = Vec::new();
         let mut widened = 0.0;
@@ -327,26 +438,13 @@ impl Component for Extras {
                 open,
             ));
         }
-        let player = matches!(&*playing.feed.read(), Feed::Ready(_));
-        if shows.now_playing.shows(player) {
+        if player.is_none() && shows.now_playing.shows(false) {
             items.push(item(
                 "now-playing",
                 bar(NOW_PLAYING),
                 None,
                 tr!("now-playing"),
-                Callback::new(move |(area, dismissed): (Area, Dismissed)| {
-                    let content = AppComponent::new(NowPlaying {
-                        area,
-                        live: playing,
-                    });
-                    Some(panel(
-                        area,
-                        now_playing::panel_size(),
-                        dismissed,
-                        content,
-                        false,
-                    ))
-                }),
+                now_playing,
             ));
         }
         let timer = timer_left.read().clone();
@@ -404,6 +502,7 @@ impl Component for Extras {
                 opened,
                 switches_on_hover: true,
                 summoned: Some(summoned),
+                capsule: None,
                 open: Callback::new(move |(item, dismissed): (Area, Dismissed)| {
                     let editing = summoned.peek().as_ref() == Some(&summoned_here)
                         && *summoned_to_edit.peek();
@@ -438,18 +537,6 @@ impl Component for Extras {
         if edited.read().is_some() {
             items.push(add_page(opened, ink, pill, layout, summoned).into_element());
         }
-        if matches!(&*agent_control.feed.read(), Feed::Ready(AgentControl(true))) {
-            items.push(item(
-                "agent-control",
-                bar(AGENT),
-                None,
-                tr!("agent-control"),
-                Callback::new(|_| {
-                    agent::release();
-                    None
-                }),
-            ));
-        }
         if control_center::capturing(feeds) {
             items.push(item(
                 "screen-recording",
@@ -463,11 +550,19 @@ impl Component for Extras {
             ));
         }
         items.push(page_item(0));
-        items.drain(..hidden_items(room - widened, items.len()));
+        items.drain(..hidden_items(room - widened - capsules_width, items.len()));
         rect()
             .height(Size::fill())
             .direction(Direction::Horizontal)
+            .children(capsules)
             .children(items)
+    }
+}
+
+fn ready<T: Clone + Default>(feed: &Feed<T>) -> T {
+    match feed {
+        Feed::Ready(shown) => shown.clone(),
+        _ => T::default(),
     }
 }
 
@@ -505,6 +600,7 @@ fn add_page(
         opened,
         switches_on_hover: false,
         summoned: None,
+        capsule: None,
         open: Callback::new(move |_| {
             let mut added = malaysia_config::ControlCenter::load();
             match added.add_page() {
@@ -535,6 +631,7 @@ fn haibara(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
         opened,
         switches_on_hover: false,
         summoned: None,
+        capsule: None,
         open: Callback::new(|_| {
             std::thread::spawn(|| {
                 if let Err(error) = haibara::call("Toggle") {

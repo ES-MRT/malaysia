@@ -2,19 +2,17 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bk::extension::connection;
-use cursetools::bus::{Feed, Properties, SETTLE, get};
+use cursetools::bus::{Feed, Properties, get};
 use futures_channel::mpsc::UnboundedSender;
-use futures_util::{FutureExt, StreamExt};
+use zbus::Connection;
 use zbus::fdo::DBusProxy;
-use zbus::{Connection, MatchRule, MessageStream};
 
-use super::bus::{session, within};
+use super::bus::{Named, properties, session};
 
 pub(crate) const PREFIX: &str = "org.mpris.MediaPlayer2.";
 pub(crate) const PATH: &str = "/org/mpris/MediaPlayer2";
 pub(crate) const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const ROOT: &str = "org.mpris.MediaPlayer2";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Playing {
@@ -50,32 +48,15 @@ pub(crate) fn watch(sender: UnboundedSender<Feed<Playing>>) {
 async fn follow(sender: &UnboundedSender<Feed<Playing>>) -> zbus::Result<()> {
     let bus = connection().await?;
     let dbus = DBusProxy::new(&bus).await?;
-    let rule = MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .path(PATH)?
-        .build();
-    let mut signals = MessageStream::for_match_rule(rule, &bus, None).await?;
-    let mut owners = dbus.receive_name_owner_changed().await?;
+    let mut players = Named::follow(&bus, &dbus, PATH, PREFIX).await?;
     loop {
         let shown = match read(&bus, &dbus).await {
             Some(playing) => Feed::Ready(playing),
             None => Feed::Missing,
         };
-        if sender.unbounded_send(shown).is_err() {
+        if sender.unbounded_send(shown).is_err() || !players.changed().await {
             return Ok(());
         }
-        loop {
-            futures_util::select! {
-                signal = signals.next().fuse() => if signal.is_some() { break } else { return Ok(()) },
-                change = owners.next().fuse() => match change {
-                    Some(change) if change.args().is_ok_and(|args| args.name().starts_with(PREFIX)) => break,
-                    Some(_) => continue,
-                    None => return Ok(()),
-                },
-            }
-        }
-        async_io::Timer::after(SETTLE).await;
-        while let Some(Some(_)) = signals.next().now_or_never() {}
     }
 }
 
@@ -105,11 +86,11 @@ async fn players(bus: &Connection, dbus: &DBusProxy<'_>) -> zbus::Result<Vec<(St
     let names = dbus.list_names().await?;
     let mut found = Vec::new();
     for name in names.iter().filter(|name| name.starts_with(PREFIX)) {
-        let Some(player) = properties(bus, name, PLAYER).await else {
+        let Some(player) = properties(bus, name, PATH, PLAYER).await else {
             continue;
         };
         let status: String = get(&player, "PlaybackStatus").unwrap_or_default();
-        let identity: String = match properties(bus, name, ROOT).await {
+        let identity: String = match properties(bus, name, PATH, ROOT).await {
             Some(root) => get(&root, "Identity").unwrap_or_default(),
             None => String::new(),
         };
@@ -117,15 +98,6 @@ async fn players(bus: &Connection, dbus: &DBusProxy<'_>) -> zbus::Result<Vec<(St
         found.push((status, playing));
     }
     Ok(found)
-}
-
-async fn properties(bus: &Connection, name: &str, interface: &str) -> Option<Properties> {
-    within(bus.call_method(Some(name), PATH, Some(PROPERTIES), "GetAll", &(interface,)))
-        .await
-        .ok()?
-        .body()
-        .deserialize()
-        .ok()
 }
 
 fn playing(player: String, properties: &Properties, playing: bool, identity: String) -> Playing {

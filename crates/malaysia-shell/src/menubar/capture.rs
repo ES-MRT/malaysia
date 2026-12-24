@@ -10,8 +10,8 @@ use crate::screenshot::{CAPTURE, CAPTURE_INTERFACE, CAPTURE_PATH};
 
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Capturing(pub(super) bool);
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Capturing(pub(super) Vec<String>);
 
 pub(super) fn watch(sender: UnboundedSender<Feed<Capturing>>) {
     let Ok(bus) = session() else {
@@ -44,8 +44,8 @@ fn read(bus: &Connection) -> Feed<Capturing> {
     )
     .ok()
     .and_then(|reply| reply.body().deserialize::<OwnedValue>().ok())
-    .and_then(|value| bool::try_from(value).ok())
-    .map_or(Feed::Missing, |capturing| Feed::Ready(Capturing(capturing)))
+    .and_then(|value| Vec::try_from(value).ok())
+    .map_or(Feed::Missing, |programs| Feed::Ready(Capturing(programs)))
 }
 
 pub(super) fn stop() {
