@@ -31,7 +31,7 @@ fn tile(kind: &str) -> (Symbol, Rgba) {
         "sleep" => (Symbol::Bed, CYAN),
         "work" => (Symbol::Briefcase, BLUE),
         "personal" => (Symbol::Person, GREEN),
-        _ => (Symbol::Moon, INDIGO),
+        _ => (Symbol::MoonFill, INDIGO),
     }
 }
 
@@ -68,7 +68,7 @@ pub fn pane() -> Pane {
         false => form.section(Section::new().header(AddFocus { missing })),
     };
     Focuses::KINDS.into_iter().fold(
-        Pane::new("focus", tr!("focus"), Symbol::Moon, INDIGO, form),
+        Pane::new("focus", tr!("focus"), Symbol::MoonFill, INDIGO, form),
         |pane, kind| {
             let page = mode_page(kind, focuses.mode(kind));
             match added.contains(&kind) {

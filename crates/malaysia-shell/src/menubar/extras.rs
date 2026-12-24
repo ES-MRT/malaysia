@@ -47,14 +47,11 @@ use crate::haibara;
 use crate::localize::tr;
 
 const BLUETOOTH: &[u8] = include_bytes!("symbols/bar-bluetooth.svg");
-const FOCUS: &[u8] = include_bytes!("symbols/bar-focus.svg");
 const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
 const DISPLAY: &[u8] = include_bytes!("symbols/bar-display.svg");
-const KEYBOARD_BRIGHTNESS: &[u8] = include_bytes!("symbols/bar-keyboard-brightness.svg");
 const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
 const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
 const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
-const CONTROL_CENTER: &[u8] = include_bytes!("symbols/bar-control-center.svg");
 const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
 const ADD_PAGE: &[u8] = include_bytes!("symbols/bar-add-page.svg");
 const RECORDING: &[u8] = include_bytes!("symbols/bar-recording.svg");
@@ -365,7 +362,7 @@ impl Component for Extras {
         if shows.keyboard_brightness && backlit.1 {
             items.push(item(
                 "keyboard-brightness",
-                bar(KEYBOARD_BRIGHTNESS),
+                Some(Glyph::Symbol(Symbol::LightMax)),
                 None,
                 tr!("keyboard-brightness"),
                 module(feeds, || backlight::keyboard().map(Module::Keyboard)),
@@ -396,7 +393,8 @@ impl Component for Extras {
         {
             items.push(item(
                 "focus",
-                on.map(focuses::glyph).or_else(|| bar(FOCUS)),
+                on.map(focuses::glyph)
+                    .or(Some(Glyph::Idle(Symbol::MoonFill))),
                 None,
                 tr!("focus"),
                 menu(move || match &*focus.feed.read() {
@@ -514,7 +512,7 @@ impl Component for Extras {
             let summoned_here = id.clone();
             StatusItem {
                 id,
-                glyph: bar(CONTROL_CENTER),
+                glyph: Some(Glyph::Symbol(Symbol::Switch2)),
                 label: None,
                 alt: match page {
                     0 => tr!("control-center").to_owned(),

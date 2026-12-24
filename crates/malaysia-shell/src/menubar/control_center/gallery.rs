@@ -46,7 +46,7 @@ const BADGES: [(Symbol, usize); 17] = [
     (Symbol::Camera, GRAY),
     (Symbol::House, ORANGE),
     (Symbol::Wifi, BLUE),
-    (Symbol::Moon, INDIGO),
+    (Symbol::MoonFill, INDIGO),
     (Symbol::MenubarDockRectangle, GRAY),
     (Symbol::Battery, GREEN),
     (Symbol::SquareAndPencil, YELLOW),

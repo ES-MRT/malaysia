@@ -867,7 +867,7 @@ impl Component for DisplaySlider {
             self.title,
             value,
             Glyph::Svg(SUN).image(ink, CAPTION).into(),
-            Glyph::Svg(SUN).image(ink, TITLE_3).into(),
+            Glyph::Symbol(Symbol::SunMaxFill).image(ink, TITLE_3).into(),
         )
     }
 }
@@ -999,7 +999,7 @@ impl Component for UnavailableSlider {
             ),
             _ => (
                 Glyph::Svg(SUN).image(ink, CAPTION).into(),
-                Glyph::Svg(SUN).image(ink, TITLE_3).into(),
+                Glyph::Symbol(Symbol::SunMaxFill).image(ink, TITLE_3).into(),
             ),
         };
         rect()

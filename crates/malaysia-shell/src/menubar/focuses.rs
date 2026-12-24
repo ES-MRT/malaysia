@@ -13,7 +13,6 @@ use super::status::Glyph;
 use super::status_menu::{Row, Trailing};
 use crate::localize::tr;
 
-const FOCUS: &[u8] = include_bytes!("symbols/cc-focus.svg");
 const HOUR: i64 = 60 * 60;
 const EVENING: u16 = 19 * 60;
 const MORNING: u16 = 7 * 60;
@@ -61,7 +60,7 @@ pub(super) fn glyph(kind: &str) -> Glyph {
         "sleep" => Glyph::Symbol(Symbol::Bed),
         "work" => Glyph::Symbol(Symbol::Briefcase),
         "personal" => Glyph::Symbol(Symbol::Person),
-        _ => Glyph::Svg(FOCUS),
+        _ => Glyph::Symbol(Symbol::MoonFill),
     }
 }
 

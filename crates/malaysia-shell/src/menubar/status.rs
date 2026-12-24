@@ -14,9 +14,9 @@ use freya_core::prelude::*;
 use futures_util::StreamExt;
 use malaysia_design::{
     MENUBAR_BATTERY_ICON, MENUBAR_CAPSULE_FILL, MENUBAR_CAPSULE_HEIGHT, MENUBAR_CAPSULE_MARGIN_X,
-    MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
+    MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH, MENUBAR_STATUS_IDLE_INK,
     MENUBAR_STATUS_ITEM_OPEN_HEIGHT, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X, MENUBAR_STATUS_ITEM_WIDTH,
-    MENUBAR_TRAY_ICON,
+    MENUBAR_STATUS_SYMBOL, MENUBAR_TRAY_ICON,
 };
 use torin::prelude::{Alignment, Area, Direction, Position, Size};
 
@@ -29,6 +29,7 @@ pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
 #[derive(Clone, PartialEq)]
 pub(super) enum Glyph {
     Symbol(Symbol),
+    Idle(Symbol),
     Svg(&'static [u8]),
     Wide(&'static [u8]),
     Bar(Bytes),
@@ -40,7 +41,7 @@ pub(super) enum Glyph {
 impl Glyph {
     pub(super) fn image(&self, ink: Rgba, font: Font) -> Image {
         let image = match self {
-            Glyph::Symbol(symbol) => Image::system(*symbol),
+            Glyph::Symbol(symbol) | Glyph::Idle(symbol) => Image::system(*symbol),
             Glyph::Svg(svg) | Glyph::Wide(svg) => {
                 Image::data(*svg).rendering_mode(TemplateRenderingMode::Template)
             }
@@ -50,6 +51,13 @@ impl Glyph {
             Glyph::Owned(bytes, mode) => Image::data(bytes.clone()).rendering_mode(*mode),
             Glyph::Pixels(width, height, pixels) => Image::rgba(*width, *height, pixels.clone()),
             Glyph::Battery(svg) => Image::data(svg.clone()),
+        };
+        let ink = match self {
+            Glyph::Idle(_) => Rgba {
+                a: ink.a * MENUBAR_STATUS_IDLE_INK,
+                ..ink
+            },
+            _ => ink,
         };
         let image = image.font(font).color(ink);
         match self {
@@ -65,6 +73,7 @@ impl Glyph {
     fn in_bar(&self, ink: Rgba) -> Image {
         let image = self.image(ink, BODY);
         match self {
+            Glyph::Symbol(_) | Glyph::Idle(_) => image.font_size(MENUBAR_STATUS_SYMBOL),
             Glyph::Owned(..) | Glyph::Pixels(..) => image.size(MENUBAR_TRAY_ICON),
             _ => image,
         }

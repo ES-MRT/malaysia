@@ -864,9 +864,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Sound's menu bar panel lists no output devices (Control Center's expanded
   Sound does); Fast User Switching cannot switch to another account without a
   display manager; Settings has no per-app «Allow in the Menu Bar» list; no
-  seconds, flashing separators or analog clock. The Focus, Display, Keyboard
-  Brightness, user, VPN and Timer glyphs are drawn, not fitted to a Mac
-  capture. Settings › Menu Bar has no rows for the items left out, and its
+  seconds, flashing separators or analog clock. The Display, user, VPN and
+  Timer glyphs are drawn, not fitted to a Mac capture; Keyboard Brightness
+  draws `light.max` with no capture to check it against, and a brightness
+  slider's low end is still a drawn sun where macOS draws `sun.min.fill`. Settings › Menu Bar has no rows for the items left out, and its
   Clock Options sheet only the four clock options; its icons are tiles of
   original symbols, not macOS's app icons. Display, Keyboard Brightness and
   VPN were not run in the box (no backlight, keyboard LED or VPN profile

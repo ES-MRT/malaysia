@@ -266,7 +266,9 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   Power Mode (power-profiles-daemon) and Battery Settings….
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
 - **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`),
-  flat on a menu like the other items'. Display's panel is laid out as macOS
+  flat on a menu like the other items'. Keyboard Brightness's item is the
+  keyboard light's symbol (`light.max`), and a slider's high end macOS's
+  `sun.max.fill`. Display's panel is laid out as macOS
   27.3 draws it, measured at 1x: under the slider two round toggles, Dark
   Mode and Night Shift (on or off until its schedule's next end, as in
   Settings), each with its name and its state below it, then Displays
@@ -283,7 +285,8 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   Treble and Boost, Night Mode, the preamp and the ten bands, and Sound
   Enhancements Settings….
   The chevron at its top left, or Escape, slides back.
-- **Focus:** a moon, or the glyph of the Focus that is on; its menu, laid out
+- **Focus:** macOS's filled moon (`moon.fill`), at half its ink while no
+  Focus is on, or the glyph of the Focus that is on; its menu, laid out
   as macOS 27.3's (a bold title over a rule, then each Focus with its round
   glyph), turns each Focus on, for an hour, until this evening or until
   turned off.
@@ -292,7 +295,9 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
 - **Fast User Switching:** the full name, account name or an icon; its menu
   lists the accounts that can sign in and Login Window…, which locks the
   session.
-- **Haibara** (its `Toggle`) and **Control Center.**
+- **Haibara** (its `Toggle`) and **Control Center** (macOS 27's two
+  switches, `switch.2`). A BarrierKit symbol in the bar is 14 pt, the size
+  macOS 27.3 draws its own at, measured at 1x.
 
 Two items are macOS 27's capsules: 23 points tall on a black veil, left of
 the other status items and never hidden when the bar is full. While its

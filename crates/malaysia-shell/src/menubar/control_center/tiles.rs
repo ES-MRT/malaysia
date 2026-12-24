@@ -29,8 +29,6 @@ use super::{
 };
 use crate::localize::tr;
 
-const KEYBOARD: &[u8] = include_bytes!("../symbols/bar-keyboard-brightness.svg");
-const FOCUS: &[u8] = include_bytes!("../symbols/cc-focus.svg");
 const DOCK: &[u8] = include_bytes!("../symbols/cc-dock.svg");
 const STAGE_MANAGER: &[u8] = include_bytes!("../symbols/cc-stage-manager.svg");
 const AIRDROP: &[u8] = include_bytes!("../symbols/cc-airdrop.svg");
@@ -335,7 +333,6 @@ fn percent(level: f32) -> String {
 
 fn glyph(control: Control) -> Glyph {
     let svg = match control {
-        Control::Focus => FOCUS,
         Control::DockHiding => DOCK,
         Control::StageManager => STAGE_MANAGER,
         Control::AirDrop => AIRDROP,
@@ -347,7 +344,6 @@ fn glyph(control: Control) -> Glyph {
         Control::Calculator => CALCULATOR,
         Control::NightShift => NIGHT_SHIFT,
         Control::VoiceMemo => WAVEFORM,
-        Control::KeyboardBrightness => KEYBOARD,
         _ => {
             return Glyph::Symbol(match control {
                 Control::OpenApp => Symbol::SquareGrid,
@@ -364,6 +360,8 @@ fn glyph(control: Control) -> Glyph {
                 Control::AccessibilityShortcuts => Symbol::Accessibility,
                 Control::TextSize => Symbol::TextFormatSize,
                 Control::SpokenCommands => Symbol::Mic,
+                Control::Focus => Symbol::MoonFill,
+                Control::KeyboardBrightness => Symbol::LightMax,
                 _ => Symbol::Circle,
             });
         }

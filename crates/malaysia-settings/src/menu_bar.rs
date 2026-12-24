@@ -90,7 +90,7 @@ impl Item {
             Item::Bluetooth => (Symbol::Bluetooth, BLUE),
             Item::Vpn => (Symbol::Vpn, BLUE),
             Item::Battery => (Symbol::Battery, GREEN),
-            Item::Focus => (Symbol::Moon, INDIGO),
+            Item::Focus => (Symbol::MoonFill, INDIGO),
             Item::Display => (Symbol::SunMaxFill, BLUE),
             Item::KeyboardBrightness => (Symbol::Keyboard, GRAY),
             Item::Sound => (Symbol::SpeakerWave, RED),
