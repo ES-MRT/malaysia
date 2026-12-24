@@ -70,6 +70,15 @@ pub struct Devices {
     pub inputs: Vec<Output>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Playing {
+    pub app: String,
+    pub icon: String,
+    pub streams: Vec<String>,
+    pub level: f32,
+    pub output: String,
+}
+
 pub fn watch(volume: UnboundedSender<Feed<Volume>>, recording: UnboundedSender<Feed<Vec<String>>>) {
     watch_events([VOLUME_EVENTS, RECORDING_EVENTS], |changed| {
         let (volume_feed, recording_feed) = match changed {
@@ -87,6 +96,15 @@ pub fn watch_devices(devices: UnboundedSender<Feed<Devices>>) {
     watch_events([DEVICE_EVENTS], |changed| {
         let feed = changed.and_then(|_| read_devices());
         devices
+            .unbounded_send(feed.map_or(Feed::Missing, Feed::Ready))
+            .is_ok()
+    });
+}
+
+pub fn watch_playing(playing: UnboundedSender<Feed<Vec<Playing>>>) {
+    watch_events([VOLUME_EVENTS], |changed| {
+        let feed = changed.and_then(|_| read_playing());
+        playing
             .unbounded_send(feed.map_or(Feed::Missing, Feed::Ready))
             .is_ok()
     });
@@ -177,11 +195,62 @@ pub fn read() -> Feed<Volume> {
 }
 
 fn plays(sink_inputs: &str) -> bool {
+    heard(sink_inputs).next().is_some()
+}
+
+fn heard(sink_inputs: &str) -> impl Iterator<Item = &str> {
     let engine = format!("node.name = \"{}", Enhancements::NODE);
     sink_inputs
         .split("Sink Input #")
         .skip(1)
-        .any(|input| !input.contains("media.role = \"event\"") && !input.contains(&engine))
+        .filter(move |input| !input.contains("media.role = \"event\"") && !input.contains(&engine))
+}
+
+fn read_playing() -> Option<Vec<Playing>> {
+    let sinks = pactl(&["list", "short", "sinks"])?;
+    let current = pactl(&["get-default-sink"])?;
+    let sink_inputs = pactl(&["list", "sink-inputs"])?;
+    Some(playing_apps(&sink_inputs, &sinks, current.trim()))
+}
+
+fn playing_apps(sink_inputs: &str, sinks: &str, current: &str) -> Vec<Playing> {
+    let mut apps: Vec<Playing> = Vec::new();
+    for input in heard(sink_inputs) {
+        let field = |name: &str| {
+            input
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(name))
+        };
+        let property = |name: &str| field(name)?.strip_prefix(" = \"")?.strip_suffix('"');
+        let name = property("application.name").or_else(|| property("node.name"));
+        let (Some(stream), Some(app)) = (input.lines().next(), name) else {
+            continue;
+        };
+        if let Some(known) = apps.iter_mut().find(|known| known.app == app) {
+            known.streams.push(stream.to_owned());
+            continue;
+        }
+        let sink = field("Sink: ");
+        let output = sinks
+            .lines()
+            .map(|line| line.split('\t'))
+            .find_map(|mut columns| (columns.next() == sink).then(|| columns.next())?)
+            .filter(|output| *output != Enhancements::NODE)
+            .unwrap_or(current);
+        apps.push(Playing {
+            app: app.to_owned(),
+            icon: property("application.icon_name")
+                .or_else(|| property("application.process.binary"))
+                .unwrap_or_default()
+                .to_owned(),
+            streams: vec![stream.to_owned()],
+            level: field("Volume: ")
+                .and_then(level_and_balance)
+                .map_or(0.0, |(level, _)| level),
+            output: output.to_owned(),
+        });
+    }
+    apps
 }
 
 fn read_recording() -> Feed<Vec<String>> {
@@ -281,6 +350,38 @@ pub fn set_level(level: f32) {
         levels
     });
     let _ = levels.send(level);
+}
+
+pub fn set_stream_volume(streams: Vec<String>, level: f32) {
+    static CHANGES: OnceLock<Sender<(Vec<String>, f32)>> = OnceLock::new();
+    let changes = CHANGES.get_or_init(|| {
+        let (changes, wanted) = channel::<(Vec<String>, f32)>();
+        std::thread::spawn(move || {
+            let apply = |(streams, level): &(Vec<String>, f32)| {
+                let volume = channel_volumes(*level, None);
+                for stream in streams {
+                    pactl_status(&["set-sink-input-volume", stream, &volume[0]]);
+                }
+            };
+            while let Ok(mut change) = wanted.recv() {
+                while let Ok(newer) = wanted.try_recv() {
+                    if newer.0 != change.0 {
+                        apply(&change);
+                    }
+                    change = newer;
+                }
+                apply(&change);
+            }
+        });
+        changes
+    });
+    let _ = changes.send((streams, level));
+}
+
+pub fn move_streams(streams: &[String], output: &str) {
+    for stream in streams {
+        pactl_status(&["move-sink-input", stream, output]);
+    }
 }
 
 pub fn set_muted(muted: bool) {
@@ -569,6 +670,42 @@ mod tests {
         assert!(!plays(""));
         assert!(!plays(effect));
         assert!(plays(&format!("{effect}{music}")));
+    }
+
+    #[test]
+    fn each_app_playing_has_all_its_streams_its_first_volume_and_its_output_and_the_engine_counts_as_the_current_output()
+     {
+        let sinks = "33\tspeakers\tPipeWire\tfloat32le 2ch 48000Hz\tRUNNING\n40\theadset\tPipeWire\ts16le 2ch 48000Hz\tIDLE\n53\tmalaysia.sound-enhancements\tPipeWire\tfloat32le 2ch 48000Hz\tRUNNING\n";
+        let stream = |id: u32, sink: u32, volume: u32, properties: &str| {
+            format!(
+                "Sink Input #{id}\n\tDriver: PipeWire\n\tSink: {sink}\n\tMute: no\n\tVolume: front-left: {volume} /  50% / -18.06 dB,   front-right: {volume} /  50% / -18.06 dB\n\t        balance 0.00\n\tSink Latency: 0 usec\n\tProperties:\n{properties}"
+            )
+        };
+        let listed = [
+            stream(54, 33, 65536, "\t\tnode.name = \"malaysia.sound-enhancements.output\"\n"),
+            stream(7, 53, 65536, "\t\tapplication.name = \"Bell\"\n\t\tmedia.role = \"event\"\n"),
+            stream(60, 53, 32768, "\t\tapplication.name = \"Browser\"\n\t\tapplication.process.binary = \"browser\"\n"),
+            stream(61, 40, 65536, "\t\tapplication.name = \"Calls\"\n\t\tapplication.icon_name = \"calls\"\n\t\tapplication.process.binary = \"calls-bin\"\n"),
+            stream(62, 53, 16384, "\t\tapplication.name = \"Browser\"\n"),
+            stream(63, 33, 65536, "\t\tnode.name = \"tone\"\n"),
+        ]
+        .concat();
+        let app = |app: &str, icon: &str, streams: &[&str], level: f32, output: &str| Playing {
+            app: app.to_owned(),
+            icon: icon.to_owned(),
+            streams: streams.iter().map(|stream| (*stream).to_owned()).collect(),
+            level,
+            output: output.to_owned(),
+        };
+        assert_eq!(
+            playing_apps(&listed, sinks, "speakers"),
+            [
+                app("Browser", "browser", &["60", "62"], 0.5, "speakers"),
+                app("Calls", "calls", &["61"], 1.0, "headset"),
+                app("tone", "", &["63"], 1.0, "speakers"),
+            ]
+        );
+        assert!(playing_apps("", sinks, "speakers").is_empty());
     }
 
     #[test]

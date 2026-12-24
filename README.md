@@ -1017,7 +1017,10 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   are Ambience, a small room's reverberation, and Clarity, the treble above
   3 kHz added back softly saturated, both from 0 to 100 %, and Night Mode,
   which lowers loud sounds and raises quiet ones. Choosing the Night preset
-  turns Night Mode on and choosing another preset turns it off. Apps keep playing to the real output and no new device shows in
+  turns Night Mode on and choosing another preset turns it off. Volume per
+  App lists each app that is playing with its volume and its output; an app
+  sent to an output other than the selected one plays there without the
+  enhancements. Apps keep playing to the real output and no new device shows in
   any list. It needs PipeWire with WirePlumber 0.5 or later; on PulseAudio
   the page says so. The same controls are a page of the menu bar's Sound
   panel and of Control Center's Sound.

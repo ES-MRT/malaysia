@@ -586,6 +586,10 @@ clarity = Clarity
 night-mode = Night Mode
 night-mode-detail = Lowers loud sounds and raises quiet ones
 percent = { $value } %
+volume-per-app = Volume per App
+volume-per-app-detail = An app sent to another output plays there without the enhancements.
+no-app-playing = No app is playing sound
+app-output = Output
 brightness = Brightness
 
 haibara-description = Haibara helps you quickly find apps, files, actions and settings on this computer, and answers calculations.

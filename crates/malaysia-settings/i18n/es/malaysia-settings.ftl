@@ -586,6 +586,10 @@ clarity = Claridad
 night-mode = Modo noche
 night-mode-detail = Baja lo fuerte y sube lo suave
 percent = { $value } %
+volume-per-app = Volumen por app
+volume-per-app-detail = Una app enviada a otra salida suena ahí sin las mejoras.
+no-app-playing = Ninguna app está reproduciendo sonido
+app-output = Salida
 brightness = Brillo
 
 haibara-description = Haibara te ayuda a encontrar rápidamente apps, archivos, acciones y ajustes de este equipo, y resuelve cálculos.

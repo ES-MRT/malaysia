@@ -74,7 +74,7 @@ pub fn type_label(device_type: DeviceType) -> &'static str {
     }
 }
 
-fn off_the_ui_thread(change: impl FnOnce() + Send + 'static) -> io::Result<()> {
+pub fn off_the_ui_thread(change: impl FnOnce() + Send + 'static) -> io::Result<()> {
     std::thread::spawn(change);
     Ok(())
 }

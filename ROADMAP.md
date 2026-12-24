@@ -981,8 +981,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   panel the left speaker is the kit's one-wave symbol and the Output header
   its 11-point caption: the kit has no plain speaker and no 12-point
   semibold, which macOS 27 draws there. Of Sound Enhancements'
-  design, headphone surround and Volume per app are not built, so Cinema is
-  its curve alone. The limiter does not look ahead: no sample passes −1 dBFS,
+  design, headphone surround is not built, so Cinema is
+  its curve alone. Volume per App has no switch that leaves an app out of the
+  enhancements on the selected output: WirePlumber skips the engine only for
+  an app pinned to a device, and a pinned app no longer follows a change of
+  output. An app shows the name it gives PipeWire, and the icon of its icon
+  name or its program's name when the icon theme has one. The limiter does not look ahead: no sample passes −1 dBFS,
   but the first peak it catches is bent. Night Mode, Clarity and Ambience
   have one control each and their other values are fixed, chosen by
   measurement and not by ear. Boost at 0 % is silence while the volume shows
@@ -1511,9 +1515,19 @@ scale, on a rotated output, or in the NixOS machine check.
   0.8913; Clarity at 100 % adds nothing at 100 Hz, 0.9 dB at 1 kHz, 4.5 dB
   at 6 kHz and 4.9 dB at 12 kHz to a 0.1 tone; Ambience at 100 % adds
   0.16 dB to a steady 0.1 tone. Not checked: how any of it sounds, the tail
-  of Ambience, the plugin's CPU use, the Effects group in dark and in
-  English, and a built package, where crane's install step is what puts the
-  plugin in `lib/` beside `bin/`.
+  of Ambience, the plugin's CPU use, and a built package, where crane's
+  install step is what puts the plugin in `lib/` beside `bin/`. Volume per
+  App, in light Spanish and dark English, with two `pw-play` under different
+  names and a second null output: the list follows a player starting and
+  stopping; a volume dragged and moved with the arrow keys, read back with
+  `pactl`; an app sent to the second output plays there directly while the
+  other goes through the engine, and sent back it goes through the engine
+  again; Tab reaches each slider and menu and Space opens the menu. Not
+  checked: an output chosen in the open menu with the keyboard, which did
+  nothing in the box's sway; real apps, their names and icons; an app with
+  several streams, which only the parsing test covers; and an app's volume
+  and output coming back the next time it plays, which is WirePlumber's own
+  stream restore.
 - Control Center's corners: seen only in the box, nested at 1280x800 on
   llvmpipe, in dark and light Spanish over a photo: the grid with its 4×1
   sliders, the Sound card with its Sound Enhancements page, Escape back to the

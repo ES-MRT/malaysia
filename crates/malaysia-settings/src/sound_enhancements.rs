@@ -1,25 +1,28 @@
 use std::borrow::Cow;
+use std::path::PathBuf;
 
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::HAIRLINE;
-use cursetools::bus::{Feed, Live, run_in_background};
+use cursetools::apps::{generic_icon, themed_icon};
+use cursetools::bus::{Feed, Live, run_in_background, use_live};
 use cursetools::equalizer::{Knob, decibels};
-use cursetools::sound::{self, Devices};
+use cursetools::sound::{self, Devices, Output, Playing};
 use malaysia_config::{
     EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Sound, domain_path,
 };
 use malaysia_design::{
-    SETTINGS_EQUALIZER_BAND, SETTINGS_EQUALIZER_DASH, SETTINGS_EQUALIZER_FADER,
-    SETTINGS_EQUALIZER_SCALE, SETTINGS_EQUALIZER_VALUE,
+    SETTINGS_APP_VOLUME_SLIDER, SETTINGS_EQUALIZER_BAND, SETTINGS_EQUALIZER_DASH,
+    SETTINGS_EQUALIZER_FADER, SETTINGS_EQUALIZER_SCALE, SETTINGS_EQUALIZER_VALUE,
 };
 
 use torin::prelude::Position;
 
-use crate::controls::{RED, embedded, pane_form, saved, unavailable, use_synced};
+use crate::apps::{ListedApp, app_row};
+use crate::controls::{RED, embedded, pane_form, saved, trailing, unavailable, use_synced};
 use crate::localize::tr;
-use crate::sound::type_label;
+use crate::sound::{off_the_ui_thread, type_label};
 
 pub const ID: &str = "sound-enhancements";
 const ZERO_LINE_DASHES: usize = 160;
@@ -34,6 +37,7 @@ pub fn page(devices: Live<Devices>) -> Pane {
         tr!("ambience"),
         tr!("clarity"),
         tr!("night-mode"),
+        tr!("volume-per-app"),
     ]
     .into_iter()
     .fold(
@@ -190,6 +194,68 @@ fn zero_line() -> impl IntoElement {
 }
 
 #[derive(PartialEq)]
+struct AppVolume {
+    app: Playing,
+    outputs: Vec<Output>,
+}
+
+impl Component for AppVolume {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.app.app)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let streams = self.app.streams.clone();
+        let level = use_synced(self.app.level, move |level: f32| {
+            sound::set_stream_volume(streams.clone(), level);
+            Ok(())
+        });
+        let streams = self.app.streams.clone();
+        let names: Vec<String> = self
+            .outputs
+            .iter()
+            .map(|output| output.name.clone())
+            .collect();
+        let chosen = names
+            .iter()
+            .position(|name| *name == self.app.output)
+            .unwrap_or_default();
+        let output = use_synced(chosen, move |chosen: usize| {
+            let (streams, name) = (streams.clone(), names[chosen].clone());
+            off_the_ui_thread(move || sound::move_streams(&streams, &name))
+        });
+        let volume = Slider::new(self.app.app.clone(), level).style(|style| SliderStyle {
+            width: SETTINGS_APP_VOLUME_SLIDER,
+            ..style
+        });
+        let outputs = self.outputs.iter().fold(
+            PopUpButton::new(tr!("app-output"), output),
+            |popup, output| popup.item(output.label.clone()),
+        );
+        trailing(vec![volume.into_element(), outputs.into_element()])
+    }
+}
+
+fn per_app(apps: Vec<Playing>, outputs: &[Output]) -> Section {
+    let section = Section::titled(tr!("volume-per-app")).footer(tr!("volume-per-app-detail"));
+    if apps.is_empty() {
+        return section.row(Row::new(tr!("no-app-playing")));
+    }
+    apps.into_iter().fold(section, |section, app| {
+        let listed = ListedApp {
+            id: String::new(),
+            name: app.app.clone(),
+            icon: themed_icon(&app.icon).or_else(generic_icon),
+            file: PathBuf::new(),
+        };
+        section.row(app_row(&listed).control(AppVolume {
+            app,
+            outputs: outputs.to_vec(),
+        }))
+    })
+}
+
+#[derive(PartialEq)]
 struct SoundEnhancements {
     devices: Live<Devices>,
 }
@@ -198,6 +264,8 @@ impl Component for SoundEnhancements {
     fn render(&self) -> impl IntoElement {
         let live = self.devices;
         use_hook(move || live.start(sound::watch_devices));
+        let playing = use_live::<Vec<Playing>>();
+        use_hook(move || playing.start(sound::watch_playing));
         let mut on_pipewire = use_state(|| None::<bool>);
         use_hook(|| {
             run_in_background(sound::on_pipewire, move |found| {
@@ -231,23 +299,24 @@ impl Component for SoundEnhancements {
                 ..stored.clone()
             })
         });
-        let output = match (live.feed.read().clone(), on_pipewire()) {
+        let outputs = match (live.feed.read().clone(), on_pipewire()) {
             (Feed::Loading, _) | (_, None) => return rect().into_element(),
             (Feed::Missing, _) => return unavailable(tr!("sound-unavailable")).into_element(),
             (_, Some(false)) => {
                 return unavailable(tr!("sound-enhancements-unavailable")).into_element();
             }
-            (Feed::Ready(devices), _) => devices
-                .outputs
-                .into_iter()
-                .find(|output| output.current)
-                .map(|output| {
-                    tr!(
-                        "device-and-type",
-                        device = output.label,
-                        kind = type_label(output.device_type)
-                    )
-                }),
+            (Feed::Ready(devices), _) => devices.outputs,
+        };
+        let output = outputs.iter().find(|output| output.current).map(|output| {
+            tr!(
+                "device-and-type",
+                device = output.label.clone(),
+                kind = type_label(output.device_type)
+            )
+        });
+        let apps = match playing.feed.read().clone() {
+            Feed::Ready(apps) => apps,
+            _ => Vec::new(),
         };
         let gain = |knob| Gain {
             knob,
@@ -306,7 +375,8 @@ impl Component for SoundEnhancements {
                 .section(main)
                 .section(tone)
                 .section(equalizer)
-                .section(effects),
+                .section(effects)
+                .section(per_app(apps, &outputs)),
         )
         .into_element()
     }
