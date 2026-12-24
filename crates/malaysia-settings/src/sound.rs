@@ -3,7 +3,7 @@ use std::io;
 
 use bk::app::use_watched;
 use bk::indicator::CapacityIndicator;
-use bk::patterns::settings::Pane;
+use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::views::table::Table;
 use ctdesign::{SETTINGS, TABLE};
@@ -14,8 +14,8 @@ use futures_util::StreamExt;
 use malaysia_config::{Sound, domain_path, unset};
 
 use crate::controls::{
-    RED, StoredSwitch, between_symbols, embedded, keep, pane_form, saved, trailing, unavailable,
-    use_synced,
+    RED, StoredSwitch, between_symbols, embedded, keep, pane_form, saved, symbol, trailing,
+    unavailable, use_synced,
 };
 use crate::localize::tr;
 use crate::sound_enhancements;
@@ -64,7 +64,7 @@ fn alert_label(name: &str) -> Cow<'static, str> {
     }
 }
 
-fn type_label(device_type: DeviceType) -> &'static str {
+pub fn type_label(device_type: DeviceType) -> &'static str {
     match device_type {
         DeviceType::BuiltIn => tr!("device-built-in"),
         DeviceType::Usb => tr!("device-usb"),
@@ -181,8 +181,33 @@ impl Component for SoundSettings {
             Some(controls) => form.section(controls),
             None => form,
         };
-        let enhancements = Row::page(tr!("sound-enhancements"), sound_enhancements::ID)
-            .symbol(Symbol::SlidersVertical, RED);
+        let state = match settings.enhancements.enabled {
+            true => tr!(
+                "sound-enhancements-on",
+                preset = sound_enhancements::preset_label(settings.enhancements.preset)
+            ),
+            false => tr!("off").to_owned(),
+        };
+        let link = PageLink::current();
+        let open = Button::new(state.clone())
+            .label(move || {
+                trailing(vec![
+                    Text::new(state.clone())
+                        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                        .into_element(),
+                    symbol(Symbol::ChevronRight).font(CAPTION).into_element(),
+                ])
+            })
+            .style(ButtonStyle::plain)
+            .on_press(move |_| {
+                if let Some(link) = link {
+                    link.open(sound_enhancements::ID);
+                }
+            });
+        let enhancements = Row::new(tr!("sound-enhancements"))
+            .symbol(Symbol::Waveform, RED)
+            .detail(tr!("sound-enhancements-summary"))
+            .control(open);
         embedded(form.section(Section::new().row(enhancements))).into_element()
     }
 }

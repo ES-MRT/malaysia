@@ -51,8 +51,8 @@ impl Sound {
         ),
         Setting::new(
             "enhancements.preset",
-            ValueKind::Choice(&["flat", "bass", "voice", "cinema", "custom"]),
-            "The equalizer preset; custom plays the filters of enhancements.equalizer.",
+            ValueKind::Choice(&["flat", "bass", "voice", "cinema", "night", "custom"]),
+            "The equalizer preset; custom plays enhancements.preamp and the filters of enhancements.equalizer.",
         ),
         Setting::new(
             "enhancements.bass",
@@ -67,7 +67,7 @@ impl Sound {
         Setting::new(
             "enhancements.preamp",
             ValueKind::Number(-12.0, 12.0),
-            "The equalizer's preamp, in decibels: the gain before every filter.",
+            "The custom equalizer's preamp, in decibels: the gain before every filter.",
         ),
         Setting::new(
             "enhancements.equalizer",
@@ -137,9 +137,15 @@ impl Default for Enhancements {
 impl Enhancements {
     pub const NODE: &str = "malaysia.sound-enhancements";
 
+    pub fn preamp_gain(&self) -> f32 {
+        self.preset
+            .curve()
+            .map_or(self.preamp, |(preamp, _)| preamp)
+    }
+
     pub fn filters(&self) -> Vec<Filter> {
-        match self.preset.gains() {
-            Some(gains) => bands(gains),
+        match self.preset.curve() {
+            Some((_, gains)) => bands(gains),
             None => self.equalizer.clone(),
         }
     }
@@ -154,21 +160,34 @@ impl Enhancements {
         })
     }
 
+    fn custom(&self) -> Enhancements {
+        Enhancements {
+            preset: EqualizerPreset::Custom,
+            preamp: self.preamp_gain(),
+            equalizer: self.filters(),
+            ..self.clone()
+        }
+    }
+
+    pub fn with_preamp(&self, gain: f32) -> Enhancements {
+        Enhancements {
+            preamp: gain,
+            ..self.custom()
+        }
+    }
+
     pub fn with_band(&self, band: usize, gain: f32) -> Enhancements {
-        let mut equalizer = self.filters();
+        let mut custom = self.custom();
         let moved = Filter::band(EQUALIZER_BANDS[band], gain);
-        match equalizer
+        match custom
+            .equalizer
             .iter_mut()
             .find(|filter| filter.is_band(moved.frequency))
         {
             Some(filter) => *filter = moved,
-            None => equalizer.push(moved),
+            None => custom.equalizer.push(moved),
         }
-        Enhancements {
-            preset: EqualizerPreset::Custom,
-            equalizer,
-            ..self.clone()
-        }
+        custom
     }
 
     pub fn store(&self) -> io::Result<()> {
@@ -185,24 +204,34 @@ pub enum EqualizerPreset {
     Bass,
     Voice,
     Cinema,
+    Night,
     Custom,
 }
 
 impl EqualizerPreset {
-    pub const ALL: [EqualizerPreset; 5] = [
+    pub const NAMED: [EqualizerPreset; 5] = [
         EqualizerPreset::Flat,
         EqualizerPreset::Bass,
         EqualizerPreset::Voice,
         EqualizerPreset::Cinema,
-        EqualizerPreset::Custom,
+        EqualizerPreset::Night,
     ];
 
-    fn gains(self) -> Option<[f32; 10]> {
+    fn curve(self) -> Option<(f32, [f32; 10])> {
         match self {
-            EqualizerPreset::Flat => Some([0.0; 10]),
-            EqualizerPreset::Bass => Some([6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
-            EqualizerPreset::Voice => Some([-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 4.0, 3.0, 1.0, 0.0]),
-            EqualizerPreset::Cinema => Some([5.0, 4.0, 2.0, 0.0, -1.0, 0.0, 2.0, 3.0, 3.0, 2.0]),
+            EqualizerPreset::Flat => Some((0.0, [0.0; 10])),
+            EqualizerPreset::Bass => {
+                Some((-2.0, [6.0, 5.0, 4.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
+            }
+            EqualizerPreset::Voice => {
+                Some((0.0, [-2.0, -3.0, -2.0, 1.0, 4.0, 4.0, 3.0, 2.0, 0.0, -2.0]))
+            }
+            EqualizerPreset::Cinema => {
+                Some((-1.0, [4.0, 3.0, 1.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 2.0]))
+            }
+            EqualizerPreset::Night => {
+                Some((0.0, [-4.0, -3.0, -1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 0.0, -1.0]))
+            }
             EqualizerPreset::Custom => None,
         }
     }
@@ -331,15 +360,21 @@ equalizer = [
     }
 
     #[test]
-    fn a_preset_plays_its_own_bands_and_moving_one_band_makes_the_equalizer_custom() {
-        let bass = stored("[enhancements]\npreset = \"bass\"");
-        assert_eq!(bass.band_gains()[..4], [6.0, 5.0, 4.0, 2.0]);
+    fn a_preset_plays_its_own_preamp_and_bands_and_moving_either_makes_the_equalizer_custom() {
+        let bass = stored("[enhancements]\npreset = \"bass\"\npreamp = 5");
+        assert_eq!(bass.preamp_gain(), -2.0);
+        assert_eq!(bass.band_gains()[..5], [6.0, 5.0, 4.0, 2.0, 1.0]);
         assert_eq!(bass.filters().len(), EQUALIZER_BANDS.len());
         let moved = bass.with_band(9, -3.0);
         assert_eq!(moved.preset, EqualizerPreset::Custom);
-        assert_eq!(moved.band_gains()[..4], [6.0, 5.0, 4.0, 2.0]);
+        assert_eq!(moved.preamp_gain(), -2.0);
+        assert_eq!(moved.band_gains()[..5], [6.0, 5.0, 4.0, 2.0, 1.0]);
         assert_eq!(moved.band_gains()[9], -3.0);
         assert_eq!(moved.filters().len(), EQUALIZER_BANDS.len());
+        let louder = bass.with_preamp(3.0);
+        assert_eq!(louder.preset, EqualizerPreset::Custom);
+        assert_eq!(louder.preamp_gain(), 3.0);
+        assert_eq!(louder.band_gains(), bass.band_gains());
         let shelf_only = Enhancements {
             preset: EqualizerPreset::Custom,
             equalizer: vec![Filter {

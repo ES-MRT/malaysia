@@ -134,6 +134,8 @@ SETTINGS_USAGE_CHART_HEIGHT f32 settings-general.usage-chart-height
 SETTINGS_EQUALIZER_FADER f32 settings-general.equalizer-fader
 SETTINGS_EQUALIZER_BAND f32 settings-general.equalizer-band
 SETTINGS_EQUALIZER_VALUE f32 settings-general.equalizer-value
+SETTINGS_EQUALIZER_SCALE f32 settings-general.equalizer-scale
+SETTINGS_EQUALIZER_DASH f32 settings-general.equalizer-dash
 SPACES_LABEL_PILL_TOP i32 spaces-strip.label-pill-top
 SPACES_LABEL_PILL_RADIUS f32 spaces-strip.label-pill-radius
 SPACES_LABEL_PILL_LIFT f32 spaces-strip.label-pill-lift

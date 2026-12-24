@@ -962,15 +962,18 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   sound, from the installed freedesktop sound themes, its volume and its
   device; interface sounds (the screenshot shutter, and GTK 3's event sounds
   through the settings portal); volume feedback; and the output and input
-  devices with volume, mute, balance and the input's level. Its Sound
-  Enhancements page is an equalizer for everything that plays on the selected
-  output: a switch, off at first, with the output's name; the presets Flat,
-  Bass, Voice and Cinema; Bass and Treble (shelves at 200 Hz and 4 kHz); a
-  preamp; and ten bands from 32 Hz to 16 kHz. Each goes from −12 to 12 dB in
-  half steps, a double click returns it to 0 and Reset returns them all. Moving
-  a band makes the preset Custom. Apps keep playing to the real output and no
-  new device shows in any list. It needs PipeWire with WirePlumber 0.5 or
-  later; on PulseAudio the page says so.
+  devices with volume, mute, balance and the input's level. The row at the
+  bottom of the pane says whether Sound Enhancements are on, and with which
+  preset, and opens their page: an equalizer for everything that plays on the
+  selected output. It has a switch, off at first, with the output's name; the
+  presets Flat, Bass, Voice, Cinema and Night, each a curve with its own
+  preamp; Bass and Treble (shelves at 200 Hz and 4 kHz); and a preamp and ten
+  bands from 32 Hz to 16 kHz. Each goes from −12 to 12 dB in whole steps, a
+  double click returns it to 0 and Reset returns the preamp and the bands.
+  Moving the preamp or a band leaves no preset chosen (`custom` in the
+  settings). Apps keep playing to the real output and no new device shows in
+  any list. It needs PipeWire with WirePlumber 0.5 or later; on PulseAudio
+  the page says so.
 - **General:** About, Storage, Date & Time, Language & Region and Login Items,
   over hostnamed, timedated and localed.
 - **Haibara:** which results it shows, Clear Search
@@ -1381,8 +1384,9 @@ default. Every key is read live unless the table says otherwise.
 | | `alert-volume` | 0 to 1 | `1` |
 | | `interface-sounds`, `volume-feedback` | `true`, `false` | `true`, `false` |
 | | `enhancements.enabled` | `true`, `false` | `false` |
-| | `enhancements.preset` | `flat`, `bass`, `voice`, `cinema`, `custom` | `flat` |
-| | `enhancements.bass`, `enhancements.treble`, `enhancements.preamp` | −12 to 12, in dB | `0` |
+| | `enhancements.preset` | `flat`, `bass`, `voice`, `cinema`, `night`, `custom` | `flat` |
+| | `enhancements.bass`, `enhancements.treble` | −12 to 12, in dB | `0` |
+| | `enhancements.preamp` | the preamp of the `custom` preset, −12 to 12, in dB | `0` |
 | | `enhancements.equalizer` | the filters of the `custom` preset, at most 64: tables of `type` (`peaking`, `low-shelf`, `high-shelf`), `frequency` (20 to 20000 Hz), `gain` (−12 to 12 dB) and `q` (0.1 to 10) | ten flat `peaking` bands |
 | `screen-time` | `app-activity` | `true`, `false`; the domain also keeps the limits, the downtime and the apps always allowed | `false` |
 | `game-mode` | `mode` | `automatic`, `on`, `off` | `automatic` |

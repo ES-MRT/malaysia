@@ -956,13 +956,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   remembered, so the default height is not measured.
 - Sound: no startup sound;
   the balance is lost when the volume goes through 0. Sound Enhancements has
-  the equalizer only: no limiter yet, so a boost can clip a signal that is
-  already loud; no Night mode, Clarity or boost over 100 %; no volume, output
-  or exclusion per app; no import of presets; no headphone surround; and one
-  setting for every output. Its chain is stereo. An app that asks for one
-  device by name plays around it, and an app that records what plays gets the
-  sound from before the effects. The Bass, Voice and Cinema curves are a first
-  guess, not tuned by ear. Brightness needs a kernel
+  the equalizer only. Of its design the page has the switch, the presets, Tone
+  and the Equalizer; Amplification, the Effects group (headphone surround,
+  Ambience, Clarity, Night mode) and Volume per app are not built, so Cinema
+  and Night are their curves alone. There is no limiter yet, so a boost can
+  clip a signal that is already loud; no import of presets; no item in the
+  menu bar; and one setting for every output. Its chain is stereo. An app that
+  asks for one device by name plays around it, and an app that records what
+  plays gets the sound from before the effects. The preset curves come from
+  the design's sketch, not tuned by ear. Its row in the Sound pane opens the
+  page from the state and the chevron at its right, not from the whole row:
+  BarrierKit's page row has no place for a value. Brightness needs a kernel
   backlight: no automatic brightness and no DDC/CI for external displays.
 - Keyboard, Mouse, Trackpad and Printers: no
   input-source item in the menu bar, no double-click speed and no scanners;
@@ -1391,9 +1395,11 @@ scale, on a rotated output, or in the NixOS machine check.
   no engine process runs and the output is the only device. The engine came
   back within 5 s after its process was killed, and after PipeWire was killed
   and started again. On screen, in light and dark, in English and Spanish:
-  the switch, the presets, a band, Bass and the preamp dragged, a double
+  the row in the Sound pane with its state, the switch, the presets Bass and
+  Night with their preamp, a band, Bass and the preamp dragged, a double
   click, Reset, each value read back from the running engine, and the Sound
-  pane listing only the real output while the engine ran. Not checked: real
+  pane listing only the real output while the engine ran. Not checked: the
+  presets chosen with the arrow keys, real
   speakers or headphones and how it sounds, Bluetooth and a device plugged in
   or out while it runs, suspend and resume, a 5.1 stream or a surround
   output, PipeWire restarted by systemd, the user unit in a NixOS session,

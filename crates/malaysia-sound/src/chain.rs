@@ -31,7 +31,7 @@ pub fn nodes(settings: &Enhancements) -> Vec<Node> {
     let preamp = Node {
         name: "preamp".to_owned(),
         label: "linear",
-        controls: vec![("Mult", 10f32.powf(settings.preamp / 20.0))],
+        controls: vec![("Mult", 10f32.powf(settings.preamp_gain() / 20.0))],
     };
     let tone = [
         biquad(
@@ -162,8 +162,7 @@ mod tests {
             preamp: -6.0,
             bass: 6.0,
             treble: -3.0,
-            preset: EqualizerPreset::Bass,
-            ..Enhancements::default()
+            ..Enhancements::default().with_band(0, 6.0)
         };
         let sent = controls(&nodes(&settings));
         assert!(sent.starts_with("\"preamp:Mult\" 0.5011872 \"bass:Freq\" 200.0 "));
