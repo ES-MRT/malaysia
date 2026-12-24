@@ -29,17 +29,16 @@ use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use malaysia_design::{
-    SPOTLIGHT_APPS_CLOSE_MS, SPOTLIGHT_APPS_HEIGHT, SPOTLIGHT_APPS_OPEN_MS, SPOTLIGHT_APPS_WIDTH,
-    SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_BAR_HEIGHT as BAR, SPOTLIGHT_BUTTON as BUTTON,
-    SPOTLIGHT_BUTTON_PITCH as PITCH, SPOTLIGHT_CLICK_CLOSE_MS, SPOTLIGHT_CLIPBOARD_HEIGHT,
-    SPOTLIGHT_CLOSE_CURVE, SPOTLIGHT_CLOSE_MS, SPOTLIGHT_COLLAPSE_CURVE, SPOTLIGHT_COLLAPSE_MS,
-    SPOTLIGHT_DIVIDER_INSET, SPOTLIGHT_FILES_COLUMNS, SPOTLIGHT_FILES_HEIGHT,
-    SPOTLIGHT_GLYPH as GLYPH, SPOTLIGHT_GLYPH_INSET as GLYPH_INSET, SPOTLIGHT_GROW_CURVE,
-    SPOTLIGHT_GROW_MS, SPOTLIGHT_IDLE_MS, SPOTLIGHT_LIST_PADDING, SPOTLIGHT_OPEN_CURVE,
-    SPOTLIGHT_OPEN_MS, SPOTLIGHT_OPEN_STRETCH, SPOTLIGHT_OPEN_STRETCH_CURVE,
-    SPOTLIGHT_OPEN_STRETCH_MS, SPOTLIGHT_QUICK_LOOK_HEIGHT, SPOTLIGHT_QUICK_LOOK_WIDTH,
-    SPOTLIGHT_RADIUS, SPOTLIGHT_RESULTS_HEIGHT, SPOTLIGHT_ROW_HEIGHT as ROW,
-    SPOTLIGHT_TEXT_INSET as TEXT_INSET, SPOTLIGHT_WIDTH as WIDTH,
+    HAIBARA_APPS_CLOSE_MS, HAIBARA_APPS_HEIGHT, HAIBARA_APPS_OPEN_MS, HAIBARA_APPS_WIDTH,
+    HAIBARA_APPS_ZOOM, HAIBARA_BAR_HEIGHT as BAR, HAIBARA_BUTTON as BUTTON,
+    HAIBARA_BUTTON_PITCH as PITCH, HAIBARA_CLICK_CLOSE_MS, HAIBARA_CLIPBOARD_HEIGHT,
+    HAIBARA_CLOSE_CURVE, HAIBARA_CLOSE_MS, HAIBARA_COLLAPSE_CURVE, HAIBARA_COLLAPSE_MS,
+    HAIBARA_DIVIDER_INSET, HAIBARA_FILES_COLUMNS, HAIBARA_FILES_HEIGHT, HAIBARA_GLYPH as GLYPH,
+    HAIBARA_GLYPH_INSET as GLYPH_INSET, HAIBARA_GROW_CURVE, HAIBARA_GROW_MS, HAIBARA_IDLE_MS,
+    HAIBARA_LIST_PADDING, HAIBARA_OPEN_CURVE, HAIBARA_OPEN_MS, HAIBARA_OPEN_STRETCH,
+    HAIBARA_OPEN_STRETCH_CURVE, HAIBARA_OPEN_STRETCH_MS, HAIBARA_QUICK_LOOK_HEIGHT,
+    HAIBARA_QUICK_LOOK_WIDTH, HAIBARA_RADIUS, HAIBARA_RESULTS_HEIGHT, HAIBARA_ROW_HEIGHT as ROW,
+    HAIBARA_TEXT_INSET as TEXT_INSET, HAIBARA_WIDTH as WIDTH,
 };
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -53,7 +52,7 @@ use crate::localize::tr;
 use crate::toplevels::app_windows;
 use apps_view::AppsView;
 use hits::{Highlight, Hit, Row, Target};
-use malaysia_design::SPOTLIGHT_APPS_COLUMNS as COLUMNS;
+use malaysia_design::HAIBARA_APPS_COLUMNS as COLUMNS;
 use rank::History;
 use scope::{FileKind, Scope};
 
@@ -70,23 +69,23 @@ fn bezier([x1, y1, x2, y2]: [f32; 4], progress: f32) -> f32 {
 }
 
 fn open_curve(progress: f32) -> f32 {
-    bezier(SPOTLIGHT_OPEN_CURVE, progress)
+    bezier(HAIBARA_OPEN_CURVE, progress)
 }
 
 fn stretch_curve(progress: f32) -> f32 {
-    bezier(SPOTLIGHT_OPEN_STRETCH_CURVE, progress)
+    bezier(HAIBARA_OPEN_STRETCH_CURVE, progress)
 }
 
 fn grow_curve(progress: f32) -> f32 {
-    bezier(SPOTLIGHT_GROW_CURVE, progress)
+    bezier(HAIBARA_GROW_CURVE, progress)
 }
 
 fn collapse_curve(progress: f32) -> f32 {
-    bezier(SPOTLIGHT_COLLAPSE_CURVE, progress)
+    bezier(HAIBARA_COLLAPSE_CURVE, progress)
 }
 
 fn close_curve(progress: f32) -> f32 {
-    bezier(SPOTLIGHT_CLOSE_CURVE, progress)
+    bezier(HAIBARA_CLOSE_CURVE, progress)
 }
 
 pub fn run() -> Result<(), RunError> {
@@ -97,7 +96,7 @@ pub fn run() -> Result<(), RunError> {
         size: (0, 0),
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::None,
-        plate: Some((SPOTLIGHT_RADIUS as u32, 0)),
+        plate: Some((HAIBARA_RADIUS as u32, 0)),
         glass: false,
     };
     layer::run(strip, |_, strip| {
@@ -191,7 +190,7 @@ impl Session {
         *self.touched.write() += 1;
         let touched = *self.touched.peek();
         spawn(async move {
-            async_io::Timer::after(Duration::from_millis(SPOTLIGHT_IDLE_MS)).await;
+            async_io::Timer::after(Duration::from_millis(HAIBARA_IDLE_MS)).await;
             if *self.touched.peek() == touched && *self.phase.peek() == Phase::Shown {
                 self.idle.set(true);
             }
@@ -203,7 +202,7 @@ impl Session {
             return;
         }
         let millis = match *self.view.peek() {
-            View::Apps => SPOTLIGHT_APPS_CLOSE_MS,
+            View::Apps => HAIBARA_APPS_CLOSE_MS,
             _ => millis,
         };
         self.phase.set(Phase::Closing(millis));
@@ -237,7 +236,7 @@ impl Session {
 
     fn refocus(mut self) {
         spawn(async move {
-            async_io::Timer::after(Duration::from_millis(SPOTLIGHT_CLOSE_MS)).await;
+            async_io::Timer::after(Duration::from_millis(HAIBARA_CLOSE_MS)).await;
             *self.opened.write() += 1;
         });
     }
@@ -252,7 +251,7 @@ impl Session {
             self.clear();
             self.refocus();
         } else {
-            self.close(strip, SPOTLIGHT_CLOSE_MS);
+            self.close(strip, HAIBARA_CLOSE_MS);
         }
     }
 }
@@ -302,27 +301,27 @@ pub fn edge(view: Rect, dark: bool) -> Rect {
     view.border(line(
         BorderAlignment::Outer,
         pick(
-            malaysia_design::SPOTLIGHT_OUTLINE_LIGHT,
-            malaysia_design::SPOTLIGHT_OUTLINE_DARK,
+            malaysia_design::HAIBARA_OUTLINE_LIGHT,
+            malaysia_design::HAIBARA_OUTLINE_DARK,
         ),
     ))
     .border(line(
         BorderAlignment::Inner,
         pick(
-            malaysia_design::SPOTLIGHT_RIM_LIGHT,
-            malaysia_design::SPOTLIGHT_RIM_DARK,
+            malaysia_design::HAIBARA_RIM_LIGHT,
+            malaysia_design::HAIBARA_RIM_DARK,
         ),
     ))
     .shadow(
         Shadow::new()
-            .y(malaysia_design::SPOTLIGHT_SHADOW_Y)
+            .y(malaysia_design::HAIBARA_SHADOW_Y)
             .blur(match dark {
-                true => malaysia_design::SPOTLIGHT_SHADOW_BLUR_DARK,
-                false => malaysia_design::SPOTLIGHT_SHADOW_BLUR_LIGHT,
+                true => malaysia_design::HAIBARA_SHADOW_BLUR_DARK,
+                false => malaysia_design::HAIBARA_SHADOW_BLUR_LIGHT,
             })
             .color(color(pick(
-                malaysia_design::SPOTLIGHT_SHADOW_LIGHT,
-                malaysia_design::SPOTLIGHT_SHADOW_DARK,
+                malaysia_design::HAIBARA_SHADOW_LIGHT,
+                malaysia_design::HAIBARA_SHADOW_DARK,
             ))),
     )
 }
@@ -395,8 +394,9 @@ fn file_hit(path: &std::path::Path) -> Hit {
 fn results_height(rows: usize, chip_row: f32) -> f32 {
     match rows {
         0 => BAR,
-        rows => (BAR + SPOTLIGHT_LIST_PADDING + chip_row + rows as f32 * ROW)
-            .min(SPOTLIGHT_RESULTS_HEIGHT),
+        rows => {
+            (BAR + HAIBARA_LIST_PADDING + chip_row + rows as f32 * ROW).min(HAIBARA_RESULTS_HEIGHT)
+        }
     }
 }
 
@@ -495,7 +495,7 @@ impl App for Haibara {
                         let in_apps = *session.view.peek() == View::Apps;
                         match (shown, apps) {
                             (true, true) if !in_apps => session.browse(View::Apps),
-                            (true, _) => session.close(&strip, SPOTLIGHT_CLOSE_MS),
+                            (true, _) => session.close(&strip, HAIBARA_CLOSE_MS),
                             (false, _) => {
                                 history.set(History::load());
                                 settings.set(malaysia_config::Haibara::load());
@@ -628,14 +628,14 @@ impl App for Haibara {
         }
         let chip_row = match chip_kinds.is_empty() {
             true => 0.0,
-            false => malaysia_design::SPOTLIGHT_CHIP_HEIGHT + SPOTLIGHT_DIVIDER_INSET,
+            false => malaysia_design::HAIBARA_CHIP_HEIGHT + HAIBARA_DIVIDER_INSET,
         };
         let (width, height) = match view {
-            View::Search if browsing => (malaysia_design::SPOTLIGHT_HOVER_FIELD, BAR),
+            View::Search if browsing => (malaysia_design::HAIBARA_HOVER_FIELD, BAR),
             View::Search => (WIDTH, results_height(found.len(), chip_row)),
-            View::Apps => (SPOTLIGHT_APPS_WIDTH, SPOTLIGHT_APPS_HEIGHT),
-            View::Files | View::Actions => (WIDTH, SPOTLIGHT_FILES_HEIGHT),
-            View::Clipboard => (WIDTH, SPOTLIGHT_CLIPBOARD_HEIGHT),
+            View::Apps => (HAIBARA_APPS_WIDTH, HAIBARA_APPS_HEIGHT),
+            View::Files | View::Actions => (WIDTH, HAIBARA_FILES_HEIGHT),
+            View::Clipboard => (WIDTH, HAIBARA_CLIPBOARD_HEIGHT),
         };
         let last_height = use_hook(|| Rc::new(std::cell::Cell::new(BAR)));
         let last_phase = use_hook(|| Rc::new(std::cell::Cell::new(Phase::Hidden)));
@@ -643,11 +643,11 @@ impl App for Haibara {
         let resize = match (unseen, height >= last_height.get()) {
             (true, _) => Animation::None,
             (false, true) => Animation::Custom {
-                duration_ms: SPOTLIGHT_GROW_MS,
+                duration_ms: HAIBARA_GROW_MS,
                 curve: grow_curve,
             },
             (false, false) => Animation::Custom {
-                duration_ms: SPOTLIGHT_COLLAPSE_MS,
+                duration_ms: HAIBARA_COLLAPSE_MS,
                 curve: collapse_curve,
             },
         };
@@ -656,10 +656,10 @@ impl App for Haibara {
         let shown_width = use_animated(width, resize);
         let fade = match (phase, view) {
             (Phase::Shown, View::Apps) => Animation::Ease {
-                duration_ms: SPOTLIGHT_APPS_OPEN_MS,
+                duration_ms: HAIBARA_APPS_OPEN_MS,
             },
             (Phase::Shown, _) => Animation::Custom {
-                duration_ms: SPOTLIGHT_OPEN_MS,
+                duration_ms: HAIBARA_OPEN_MS,
                 curve: open_curve,
             },
             (Phase::Closing(millis), View::Apps) => Animation::Ease {
@@ -674,13 +674,13 @@ impl App for Haibara {
         let opacity = use_animated_opacity(f32::from(u8::from(phase == Phase::Shown)), fade);
         let stretch = use_animated(
             match phase {
-                Phase::Hidden => SPOTLIGHT_OPEN_STRETCH,
+                Phase::Hidden => HAIBARA_OPEN_STRETCH,
                 _ => 1.0,
             },
             match phase {
                 Phase::Hidden => Animation::None,
                 _ => Animation::Custom {
-                    duration_ms: SPOTLIGHT_OPEN_STRETCH_MS,
+                    duration_ms: HAIBARA_OPEN_STRETCH_MS,
                     curve: stretch_curve,
                 },
             },
@@ -690,8 +690,8 @@ impl App for Haibara {
             _ => 1.0,
         };
         let (zoom_target, zoom_ms) = match phase {
-            Phase::Shown => (1.0, SPOTLIGHT_APPS_OPEN_MS),
-            _ => (SPOTLIGHT_APPS_ZOOM, SPOTLIGHT_APPS_CLOSE_MS),
+            Phase::Shown => (1.0, HAIBARA_APPS_OPEN_MS),
+            _ => (HAIBARA_APPS_ZOOM, HAIBARA_APPS_CLOSE_MS),
         };
         let zoom = use_animated(
             zoom_target,
@@ -717,7 +717,7 @@ impl App for Haibara {
         let revealed = ((WIDTH - shown_width) / (4.0 * PITCH)).clamp(0.0, 1.0);
         let corner = match height <= BAR {
             true => BAR / 2.0,
-            false => SPOTLIGHT_RADIUS,
+            false => HAIBARA_RADIUS,
         };
         let screen_size = *screen.read();
         let wide = view != View::Search;
@@ -765,13 +765,13 @@ impl App for Haibara {
                     Key::Character(c) if command && c.eq_ignore_ascii_case("r") => {
                         if let Some(hit) = found.get(selected) {
                             show_in_fushi("ShowItems", hit);
-                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                            session.close(&strip, HAIBARA_CLOSE_MS);
                         }
                     }
                     Key::Character(c) if command && c.eq_ignore_ascii_case("i") => {
                         if let Some(hit) = found.get(selected).filter(|hit| hit.path().is_some()) {
                             show_in_fushi("ShowItemProperties", hit);
-                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                            session.close(&strip, HAIBARA_CLOSE_MS);
                         }
                     }
                     Key::Character(c) if command && VIEW_KEYS.contains(&c.as_str()) => {
@@ -818,17 +818,13 @@ impl App for Haibara {
                         (NamedKey::Enter, _) => {
                             if let Some(path) = file_grid.get(if chosen { selected } else { 0 }) {
                                 launch(&strip, &file_hit(path), &mut history, "");
-                                session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                                session.close(&strip, HAIBARA_CLOSE_MS);
                             }
                             return;
                         }
                         (_, false) => 0,
-                        (NamedKey::ArrowDown, true) => {
-                            (selected + SPOTLIGHT_FILES_COLUMNS).min(last)
-                        }
-                        (NamedKey::ArrowUp, true) => {
-                            selected.saturating_sub(SPOTLIGHT_FILES_COLUMNS)
-                        }
+                        (NamedKey::ArrowDown, true) => (selected + HAIBARA_FILES_COLUMNS).min(last),
+                        (NamedKey::ArrowUp, true) => selected.saturating_sub(HAIBARA_FILES_COLUMNS),
                         (NamedKey::Tab, true) => (selected + 1).min(last),
                         _ => selected,
                     };
@@ -850,7 +846,7 @@ impl App for Haibara {
                                     target: Target::App(Box::new(app.clone())),
                                 };
                                 launch(&strip, &hit, &mut history, "");
-                                session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                                session.close(&strip, HAIBARA_CLOSE_MS);
                             }
                             return;
                         }
@@ -886,11 +882,11 @@ impl App for Haibara {
                         chosen_state.set(true);
                         let (visible, headings) = match view {
                             View::Actions => (
-                                SPOTLIGHT_FILES_HEIGHT - BAR,
+                                HAIBARA_FILES_HEIGHT - BAR,
                                 views::headings_through(&found, next) as f32 * views::HEADING,
                             ),
                             _ => (
-                                SPOTLIGHT_RESULTS_HEIGHT - BAR - SPOTLIGHT_LIST_PADDING - chip_row,
+                                HAIBARA_RESULTS_HEIGHT - BAR - HAIBARA_LIST_PADDING - chip_row,
                                 0.0,
                             ),
                         };
@@ -928,7 +924,7 @@ impl App for Haibara {
                                 true => show_in_fushi("ShowItems", hit),
                                 false => launch(&strip, hit, &mut history, &typed),
                             }
-                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                            session.close(&strip, HAIBARA_CLOSE_MS);
                         }
                     }
                     _ => {}
@@ -978,7 +974,7 @@ impl App for Haibara {
                         WIDTH
                             - TEXT_INSET
                             - 2.0 * GLYPH_INSET
-                            - malaysia_design::SPOTLIGHT_FIELD_ICON,
+                            - malaysia_design::HAIBARA_FIELD_ICON,
                     ))
                     .height(Size::px(BAR))
                     .overflow(Overflow::Clip)
@@ -991,7 +987,7 @@ impl App for Haibara {
                     ))
                     .child(
                         rect()
-                            .corner_radius(malaysia_design::SPOTLIGHT_ROW_RADIUS / 2.0)
+                            .corner_radius(malaysia_design::HAIBARA_ROW_RADIUS / 2.0)
                             .background(color(palette.system_fill))
                             .child(bk::style::text(
                                 hits::completion(hit, &typed),
@@ -1006,12 +1002,12 @@ impl App for Haibara {
                 .position(
                     Position::new_absolute()
                         .right(GLYPH_INSET)
-                        .top((BAR - malaysia_design::SPOTLIGHT_FIELD_ICON) / 2.0),
+                        .top((BAR - malaysia_design::HAIBARA_FIELD_ICON) / 2.0),
                 )
                 .child(hits::icon(
                     &hit.target,
                     path.as_ref(),
-                    malaysia_design::SPOTLIGHT_FIELD_ICON,
+                    malaysia_design::HAIBARA_FIELD_ICON,
                 ))
         });
         let grab_from = (x + (group_width - WIDTH) / 2.0, y);
@@ -1036,7 +1032,7 @@ impl App for Haibara {
                 let inside =
                     (0.0..group_width).contains(&left) && (0.0..shown_height).contains(&top);
                 if !inside {
-                    session.close(&strip, SPOTLIGHT_CLICK_CLOSE_MS);
+                    session.close(&strip, HAIBARA_CLICK_CLOSE_MS);
                 }
             }
         };
@@ -1061,7 +1057,7 @@ impl App for Haibara {
             .maybe_child(field_icon);
         let divider = rect()
             .width(Size::fill())
-            .padding(Gaps::new_symmetric(0.0, SPOTLIGHT_DIVIDER_INSET))
+            .padding(Gaps::new_symmetric(0.0, HAIBARA_DIVIDER_INSET))
             .child(
                 rect()
                     .width(Size::fill())
@@ -1081,7 +1077,7 @@ impl App for Haibara {
                 command_held,
                 on_press: Callback::new(move |_| {
                     launch(&strip, &hit_now, &mut history, &typed);
-                    session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                    session.close(&strip, HAIBARA_CLOSE_MS);
                 }),
             }
             .into_element()
@@ -1102,7 +1098,7 @@ impl App for Haibara {
                             target: Target::App(Box::new(app)),
                         };
                         launch(&strip, &hit, &mut history, "");
-                        session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                        session.close(&strip, HAIBARA_CLOSE_MS);
                     }
                 }),
             }
@@ -1121,7 +1117,7 @@ impl App for Haibara {
                         let strip = strip.clone();
                         move |path: PathBuf| {
                             launch(&strip, &file_hit(&path), &mut history, "");
-                            session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                            session.close(&strip, HAIBARA_CLOSE_MS);
                         }
                     }),
                 }
@@ -1138,17 +1134,17 @@ impl App for Haibara {
                     .a11y_role(AccessibilityRole::List)
                     .width(Size::fill())
                     .height(Size::fill())
-                    .padding(Gaps::new(SPOTLIGHT_LIST_PADDING / 2.0, 0.0, 0.0, 0.0))
+                    .padding(Gaps::new(HAIBARA_LIST_PADDING / 2.0, 0.0, 0.0, 0.0))
                     .opacity(rows_opacity)
                     .maybe_child((!chip_kinds.is_empty()).then(|| {
                         rect()
                             .direction(Direction::Horizontal)
-                            .spacing(SPOTLIGHT_DIVIDER_INSET / 2.0)
+                            .spacing(HAIBARA_DIVIDER_INSET / 2.0)
                             .padding(Gaps::new(
                                 0.0,
-                                SPOTLIGHT_DIVIDER_INSET,
-                                SPOTLIGHT_DIVIDER_INSET,
-                                SPOTLIGHT_DIVIDER_INSET,
+                                HAIBARA_DIVIDER_INSET,
+                                HAIBARA_DIVIDER_INSET,
+                                HAIBARA_DIVIDER_INSET,
                             ))
                             .children(chip_kinds.iter().map(|&(kind, label)| {
                                 let (mut tokens, mut scope_state) = (session.tokens, session.scope);
@@ -1231,16 +1227,16 @@ impl App for Haibara {
             [left as i32, y as i32, BUTTON as i32, BUTTON as i32]
         }));
         let quick_look = looked.map(|path| {
-            let top = (y + BAR + SPOTLIGHT_LIST_PADDING + ROW)
-                .min(screen_size.1 - SPOTLIGHT_QUICK_LOOK_HEIGHT)
+            let top = (y + BAR + HAIBARA_LIST_PADDING + ROW)
+                .min(screen_size.1 - HAIBARA_QUICK_LOOK_HEIGHT)
                 .max(0.0);
-            let left = (x + (group_width - SPOTLIGHT_QUICK_LOOK_WIDTH) / 2.0)
-                .clamp(0.0, (screen_size.0 - SPOTLIGHT_QUICK_LOOK_WIDTH).max(0.0));
+            let left = (x + (group_width - HAIBARA_QUICK_LOOK_WIDTH) / 2.0)
+                .clamp(0.0, (screen_size.0 - HAIBARA_QUICK_LOOK_WIDTH).max(0.0));
             plates.push([
                 left as i32,
                 top as i32,
-                SPOTLIGHT_QUICK_LOOK_WIDTH as i32,
-                SPOTLIGHT_QUICK_LOOK_HEIGHT as i32,
+                HAIBARA_QUICK_LOOK_WIDTH as i32,
+                HAIBARA_QUICK_LOOK_HEIGHT as i32,
             ]);
             let mut looking = session.looking;
             rect()
@@ -1289,7 +1285,7 @@ impl App for Haibara {
                     let inside =
                         (0.0..shown_width).contains(&left) && (0.0..shown_height).contains(&top);
                     if !inside {
-                        session.close(&strip, SPOTLIGHT_CLOSE_MS);
+                        session.close(&strip, HAIBARA_CLOSE_MS);
                     }
                 }
             })

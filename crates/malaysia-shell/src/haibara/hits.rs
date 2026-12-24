@@ -11,9 +11,9 @@ use ctdesign::{BODY, TITLE_2};
 use freya_core::prelude::*;
 use malaysia_config::Haibara;
 use malaysia_design::{
-    SPOTLIGHT_APP_ICON as APP_ICON, SPOTLIGHT_FILE_ICON as FILE_ICON, SPOTLIGHT_ROW_HEIGHT as ROW,
-    SPOTLIGHT_ROW_INSET as ROW_INSET, SPOTLIGHT_ROW_RADIUS as ROW_RADIUS, SPOTLIGHT_SELECTION,
-    SPOTLIGHT_TITLE_INSET as TITLE_INSET, SPOTLIGHT_TOP_HIT_DARK, SPOTLIGHT_TOP_HIT_LIGHT,
+    HAIBARA_APP_ICON as APP_ICON, HAIBARA_FILE_ICON as FILE_ICON, HAIBARA_ROW_HEIGHT as ROW,
+    HAIBARA_ROW_INSET as ROW_INSET, HAIBARA_ROW_RADIUS as ROW_RADIUS, HAIBARA_SELECTION,
+    HAIBARA_TITLE_INSET as TITLE_INSET, HAIBARA_TOP_HIT_DARK, HAIBARA_TOP_HIT_LIGHT,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
@@ -312,10 +312,10 @@ impl Component for Row {
         };
         let fill = match self.highlight {
             Highlight::None => ctdesign::Rgba::TRANSPARENT,
-            Highlight::TopHit if resolved().scheme.is_dark() => SPOTLIGHT_TOP_HIT_DARK,
-            Highlight::TopHit => SPOTLIGHT_TOP_HIT_LIGHT,
+            Highlight::TopHit if resolved().scheme.is_dark() => HAIBARA_TOP_HIT_DARK,
+            Highlight::TopHit => HAIBARA_TOP_HIT_LIGHT,
             Highlight::Chosen if palette.accent == ctdesign::ACCENTS[0].light.control => {
-                SPOTLIGHT_SELECTION
+                HAIBARA_SELECTION
             }
             Highlight::Chosen => palette.accent,
         };

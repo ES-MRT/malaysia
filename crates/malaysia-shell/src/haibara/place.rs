@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use ctdesign::MENUBAR_HEIGHT;
 use malaysia_config::{Dock, Orientation};
-use malaysia_design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, SPOTLIGHT_APPS_HEIGHT};
+use malaysia_design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, HAIBARA_APPS_HEIGHT};
 
 fn file() -> Option<PathBuf> {
     Some(ctappearance::xdg::config_home()?.join("malaysia/haibara-position"))
@@ -37,7 +37,7 @@ pub fn save(((x, y), (width, height)): Spot) {
 pub fn default_spot(screen: (f32, f32), width: f32) -> (f32, f32) {
     (
         ((screen.0 - width) / 2.0).round(),
-        ((screen.1 - SPOTLIGHT_APPS_HEIGHT) / 2.0).round(),
+        ((screen.1 - HAIBARA_APPS_HEIGHT) / 2.0).round(),
     )
 }
 

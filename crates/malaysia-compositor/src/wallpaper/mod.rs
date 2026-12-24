@@ -10,7 +10,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::shell::wlr_layer::Layer;
 
-use crate::layers::is_spotlight;
+use crate::layers::is_haibara;
 use crate::protocols::window_style::wallpaper_desktop;
 
 pub mod tint;
@@ -59,7 +59,7 @@ fn the_output_it_is_drawn_on<'a>(
 
 pub fn send_wallpaper_frames(output: &Output, time: Duration) {
     for layer in layer_map_for_output(output).layers() {
-        let drawn_blurred = is_spotlight(layer);
+        let drawn_blurred = is_haibara(layer);
         layer.send_frame(
             output,
             time,

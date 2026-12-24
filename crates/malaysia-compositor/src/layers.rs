@@ -156,7 +156,7 @@ pub fn shell_layer<'l>(
     })
 }
 
-pub fn is_spotlight(surface: &LayerSurface) -> bool {
+pub fn is_haibara(surface: &LayerSurface) -> bool {
     surface.namespace() == "haibara"
 }
 
@@ -285,7 +285,7 @@ pub fn push_shell(
                 alpha,
                 Kind::Unspecified,
             );
-            effects.blur_fading_spotlight(renderer, surface, drawn, scale, frame);
+            effects.blur_fading_haibara(renderer, surface, drawn, scale, frame);
             if is_dock(surface) {
                 under_dock = Some(frame.len());
             }
@@ -649,7 +649,7 @@ impl State {
 
     pub fn is_search(&self, surface: &WlSurface) -> bool {
         self.shell_layer(surface)
-            .is_some_and(|layer| is_spotlight(&layer))
+            .is_some_and(|layer| is_haibara(&layer))
     }
 
     fn summon_to_active_display(&mut self, root: &WlSurface) {

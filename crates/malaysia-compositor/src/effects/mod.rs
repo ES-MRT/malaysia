@@ -55,7 +55,7 @@ pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
 pub use shadow::Shadow;
 
-use crate::layers::is_spotlight;
+use crate::layers::is_haibara;
 use crate::protocols::effects::{self, MAX_RECTS};
 use crate::protocols::focus::{send_glass, sent_wallpaper};
 use crate::protocols::window_style::{self, corner_radius};
@@ -263,7 +263,7 @@ struct Cut {
     wallpaper: Option<u32>,
 }
 
-struct SpotlightFade(Cell<(f32, bool)>);
+struct HaibaraFade(Cell<(f32, bool)>);
 
 struct FadeBlur {
     made_for: (Size<i32, Physical>, f64),
@@ -933,7 +933,7 @@ impl Effects {
         );
     }
 
-    pub fn blur_fading_spotlight(
+    pub fn blur_fading_haibara(
         &self,
         renderer: &mut GlesRenderer,
         layer: &LayerSurface,
@@ -941,14 +941,14 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let Some(programs) = self.blur.as_ref().filter(|_| is_spotlight(layer)) else {
+        let Some(programs) = self.blur.as_ref().filter(|_| is_haibara(layer)) else {
             return frame.extend(drawn);
         };
         let (opacity, opening, kept) = with_states(layer.wl_surface(), |states| {
             let opacity = effects::committed(states).opacity.unwrap_or(1.0);
             let fade = states
                 .data_map
-                .get_or_insert(|| SpotlightFade(Cell::new((opacity, true))));
+                .get_or_insert(|| HaibaraFade(Cell::new((opacity, true))));
             let (before, rising) = fade.0.get();
             let opening = if opacity == before {
                 rising
@@ -963,8 +963,8 @@ impl Effects {
             (opacity, opening, kept)
         });
         let sigma = match opening {
-            true => malaysia_design::SPOTLIGHT_OPEN_BLUR * (1.0 - opacity).powf(1.5),
-            false => malaysia_design::SPOTLIGHT_CLOSE_BLUR * (1.0 - opacity).powi(2),
+            true => malaysia_design::HAIBARA_OPEN_BLUR * (1.0 - opacity).powf(1.5),
+            false => malaysia_design::HAIBARA_CLOSE_BLUR * (1.0 - opacity).powi(2),
         };
         let sigma = (sigma * scale as f32).min(blur::WIDEST_SIGMA);
         let extent = drawn
@@ -1047,7 +1047,7 @@ impl Effects {
                 plate.seen = seen;
                 plate.commit.increment();
             }
-            let spotlight = is_spotlight(layer);
+            let haibara = is_haibara(layer);
             let style = match layer.namespace() {
                 "notifications" => Style::Regular,
                 _ => Style::Clear,
@@ -1062,14 +1062,14 @@ impl Effects {
                     continue;
                 }
                 let shape = self.shape(area, radius as f32 * scale as f32);
-                if spotlight && !self.transparency_reduced {
+                if haibara && !self.transparency_reduced {
                     frame.push(Element::Backdrop(Backdrop {
                         id: id.clone(),
                         commit: plate.commit,
                         area,
                         capacity: Size::from((stepped(area.size.w), stepped(area.size.h))),
                         shape,
-                        material: blur::SPOTLIGHT[tone],
+                        material: blur::HAIBARA[tone],
                         trim: blur::NO_TRIM,
                         scale,
                         opacity,

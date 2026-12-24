@@ -103,7 +103,7 @@ pub const DOCK_TRIM: [Trim; 2] = [
     },
 ];
 
-const fn spotlight(
+const fn haibara(
     blur: f32,
     saturation: f32,
     veil: Rgba,
@@ -127,21 +127,21 @@ const fn spotlight(
     }
 }
 
-pub const SPOTLIGHT: [Material; 2] = [
-    spotlight(
-        malaysia_design::SPOTLIGHT_GLASS_BLUR_LIGHT,
-        malaysia_design::SPOTLIGHT_GLASS_SATURATION_LIGHT,
-        malaysia_design::SPOTLIGHT_GLASS_TINT_LIGHT,
-        malaysia_design::SPOTLIGHT_GLASS_LIFT_LIGHT,
-        malaysia_design::SPOTLIGHT_GLASS_LUMA_CAP_LIGHT,
+pub const HAIBARA: [Material; 2] = [
+    haibara(
+        malaysia_design::HAIBARA_GLASS_BLUR_LIGHT,
+        malaysia_design::HAIBARA_GLASS_SATURATION_LIGHT,
+        malaysia_design::HAIBARA_GLASS_TINT_LIGHT,
+        malaysia_design::HAIBARA_GLASS_LIFT_LIGHT,
+        malaysia_design::HAIBARA_GLASS_LUMA_CAP_LIGHT,
         malaysia_design::SHELL_BG_LIGHT,
     ),
-    spotlight(
-        malaysia_design::SPOTLIGHT_GLASS_BLUR_DARK,
-        malaysia_design::SPOTLIGHT_GLASS_SATURATION_DARK,
-        malaysia_design::SPOTLIGHT_GLASS_TINT_DARK,
-        malaysia_design::SPOTLIGHT_GLASS_LIFT_DARK,
-        malaysia_design::SPOTLIGHT_GLASS_LUMA_CAP_DARK,
+    haibara(
+        malaysia_design::HAIBARA_GLASS_BLUR_DARK,
+        malaysia_design::HAIBARA_GLASS_SATURATION_DARK,
+        malaysia_design::HAIBARA_GLASS_TINT_DARK,
+        malaysia_design::HAIBARA_GLASS_LIFT_DARK,
+        malaysia_design::HAIBARA_GLASS_LUMA_CAP_DARK,
         malaysia_design::SHELL_BG_DARK,
     ),
 ];

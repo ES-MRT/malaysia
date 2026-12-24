@@ -21,9 +21,9 @@ use futures_util::StreamExt;
 use futures_util::future::{Either, select};
 use malaysia_config::Focuses;
 use malaysia_design::{
-    INDICATOR_BAR, INDICATOR_GAP, INDICATOR_HEIGHT, INDICATOR_PADDING, INDICATOR_RADIUS,
-    INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL, INDICATOR_WIDTH, NOTIFICATION_MARGIN,
-    NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_TOP, SPOTLIGHT_SHADOW_BLUR_LIGHT, SPOTLIGHT_SHADOW_Y,
+    HAIBARA_SHADOW_BLUR_LIGHT, HAIBARA_SHADOW_Y, INDICATOR_BAR, INDICATOR_GAP, INDICATOR_HEIGHT,
+    INDICATOR_PADDING, INDICATOR_RADIUS, INDICATOR_STAY_MS, INDICATOR_SUN, INDICATOR_SYMBOL,
+    INDICATOR_WIDTH, NOTIFICATION_MARGIN, NOTIFICATION_SLIDE_OUT_MS, NOTIFICATION_TOP,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -44,7 +44,7 @@ const PATH: &str = "/org/malaysia/MediaKeys";
 const STEPS: u32 = 16;
 const VOLUME_UNITS: u32 = 1024;
 const STAY: Duration = Duration::from_millis(INDICATOR_STAY_MS);
-const SHADOW_ROOM: f32 = SPOTLIGHT_SHADOW_Y + SPOTLIGHT_SHADOW_BLUR_LIGHT;
+const SHADOW_ROOM: f32 = HAIBARA_SHADOW_Y + HAIBARA_SHADOW_BLUR_LIGHT;
 const TOP: f32 = MENUBAR_HEIGHT as f32 + NOTIFICATION_TOP;
 const SUN: &[u8] = include_bytes!("menubar/symbols/sun.svg");
 const KEYBOARD: &[u8] = include_bytes!("menubar/symbols/bar-keyboard-brightness.svg");

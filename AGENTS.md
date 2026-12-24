@@ -117,7 +117,7 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
    `otto-surface-style`). The inside of the app is its own; what surrounds it
    belongs to the compositor.
 5. **Design values:** radii, shadows, blur, colors and margins. The desktop's
-   own surfaces (menu bar, Dock, Spotlight, notifications, Spaces, Control
+   own surfaces (menu bar, Dock, Haibara, notifications, Spaces, Control
    Center, Force Quit, About, widgets, cursor, window-manager motion) read
    `malaysia-design` (`crates/malaysia-design/tokens.json`), as libadwaita
    stands apart from GTK; what Malaysia draws on or for an app (materials,

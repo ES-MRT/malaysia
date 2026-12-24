@@ -22,7 +22,7 @@ mod material;
 mod probe;
 
 pub use material::{
-    DOCK, DOCK_TRIM, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, SPOTLIGHT, STRIP,
+    DOCK, DOCK_TRIM, HAIBARA, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, STRIP,
     Trim, material, wallpaper_color,
 };
 pub use probe::Probe;
