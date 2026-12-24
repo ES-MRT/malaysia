@@ -263,7 +263,7 @@ impl Component for AiApps {
                 section.row(Row::new(name).detail(detail).control(Toggle {
                     label: name.into(),
                     on,
-                    checkbox: false,
+                    switch: Some(ControlSize::Mini),
                     on_change: Callback::new(move |wanted: bool| {
                         connect_in_background(vec![app.clone()], wanted, found, failed);
                         Ok(())
@@ -323,7 +323,7 @@ fn agent_toggle(app_id: &str, stored: bool, label: String) -> Toggle {
     Toggle {
         label: label.into(),
         on: stored,
-        checkbox: false,
+        switch: Some(ControlSize::Mini),
         on_change: Callback::new(move |on: bool| {
             saved("allowed", store_agent_app(&app_id, "allowed", on))
         }),

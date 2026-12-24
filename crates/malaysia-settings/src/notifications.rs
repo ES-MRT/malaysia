@@ -122,27 +122,27 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
             "allow",
             tr!("allow-notifications"),
             app.allow,
-            false,
+            Some(ControlSize::Small),
         ));
     let header = match &app.icon {
         Some(icon) => header.icon(app_icon(icon)),
         None => header.symbol(Symbol::Bell, RED),
     };
     let places = Places {
-        desktop: toggle(app_id, "desktop", tr!("place-desktop"), app.desktop, true),
+        desktop: toggle(app_id, "desktop", tr!("place-desktop"), app.desktop, None),
         center: toggle(
             app_id,
             "center",
             tr!("notification-center"),
             app.center,
-            true,
+            None,
         ),
         lock_screen: toggle(
             app_id,
             "lock-screen",
             tr!("place-lock-screen"),
             app.lock_screen,
-            true,
+            None,
         ),
     };
     let style = Choice {
@@ -190,7 +190,7 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
         }),
     };
     let switch = |key: &'static str, label: &'static str, on: bool| {
-        Row::new(label).control(toggle(app_id, key, label, on, false))
+        Row::new(label).control(toggle(app_id, key, label, on, Some(ControlSize::Mini)))
     };
     let form = Form::new()
         .section(Section::new().row(header))
@@ -218,12 +218,12 @@ fn toggle(
     key: &'static str,
     label: &'static str,
     on: bool,
-    checkbox: bool,
+    switch: Option<ControlSize>,
 ) -> Toggle {
     Toggle {
         label: label.into(),
         on,
-        checkbox,
+        switch,
         on_change: Callback::new(move |on: bool| save(app_id, key, on)),
     }
 }
@@ -327,7 +327,7 @@ impl Component for Choice {
 pub struct Toggle {
     pub label: std::borrow::Cow<'static, str>,
     pub on: bool,
-    pub checkbox: bool,
+    pub switch: Option<ControlSize>,
     pub on_change: Callback<bool, std::io::Result<()>>,
 }
 
@@ -335,16 +335,14 @@ impl Component for Toggle {
     fn render(&self) -> impl IntoElement {
         let on_change = self.on_change.clone();
         let shown = use_synced(self.on, move |on| on_change.call(on));
-        let element: Element = match self.checkbox {
-            true => Checkbox::new(self.label.clone(), shown)
+        let element: Element = match self.switch {
+            None => Checkbox::new(self.label.clone(), shown)
                 .style(|style| CheckboxStyle {
                     label_position: Some(Edge::Top),
                     ..style
                 })
                 .into(),
-            false => Switch::new(self.label.clone(), shown)
-                .size(ControlSize::Mini)
-                .into(),
+            Some(size) => Switch::new(self.label.clone(), shown).size(size).into(),
         };
         element
     }
