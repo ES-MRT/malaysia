@@ -784,7 +784,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   whose tint is not measured; under Reduce Transparency it is the menu
   material under Control Center's own tint and corner. Its light colors and
   the dark glass over bright wallpapers are not measured against the Mac. Now
-  Playing takes the menu's material and corner. Against macOS 27.2.1 at 1x in
+  Playing takes the menu's material and the menu bar panels' corner. Against macOS 27.2.1 at 1x in
   dark, Malaysia's own symbols differ in shape: Sound's ends are outlined, not
   filled, the play symbol is 12×13 against 17×18, and AirDrop has no slash
   when off; the artwork's own corner is not measured. The corners are macOS
@@ -795,8 +795,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   start 19 points from its edge against the Mac's 14 and whose slider block
   is taller than the Mac's. The glass takes the card's corner at once when a
   module expands; the Mac's transition is not captured. The menu bar's panels
-  keep the menu's 12.5-point corner against the Mac's 16, which BarrierKit
-  fixes for every menu popup; Display's and Keyboard Brightness's are 308
+  take the Mac's 16-point corner through BarrierKit's menu bar extra surface,
+  and a real menu keeps its 12.5. In light, on the alpha taken from captures
+  over white and over black, the Sound panel fits 16.0 at the top and 15.7 at
+  the bottom where the Mac's fits 16.5 and 16.0, both 310 wide, and a menu
+  fits 13.0. In dark the outline lies outside the body, as on every menu, and
+  the panel fits 18.0; the Mac's dark panels and its shapes under Reduce
+  Transparency are not captured. Display's and Keyboard Brightness's are 308
   points wide against the Mac's 310 and keep Control Center's slider, not
   the Sound panel's.
 - GTK reads `gtk_shell1`'s capabilities once, so a GTK app started before the
@@ -1562,6 +1567,14 @@ scale, on a rotated output, or in the NixOS machine check.
   Wi‑Fi, Bluetooth, Focus, Display, Battery, Now Playing and Fast User
   Switching, the menu bar's Display and Keyboard Brightness panels and a 2×2
   toggle (the session there had no backend or layout for them), a screen at
+  2x and a real GPU.
+- The menu bar panels' corner: seen only in the box, nested at 1280x800 on
+  llvmpipe, in Spanish: the panels of Sound, Focus and Fast User Switching in
+  dark and light, Sound's and the user's solid under Reduce Transparency, Now
+  Playing's solid panel there with nothing playing, Control Center with its
+  own corner and the system menu with a menu's. Not seen: the panels of
+  Wi‑Fi, Bluetooth, Battery, VPN, Display and Keyboard Brightness (no backend
+  in that session), Now Playing with a player, Activity's panel, a screen at
   2x and a real GPU.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,

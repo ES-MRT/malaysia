@@ -2,7 +2,7 @@ use bk::platform::GlassShape;
 use bk::style::Palette;
 use bk::theme::{color, over_glass, resolved, use_appearance};
 use ctappearance::ColorScheme;
-use ctdesign::{CORNER_MENU, MenuPalette, Rgba};
+use ctdesign::{CORNER_MENU_BAR_EXTRA, MenuPalette, Rgba};
 use freya_core::prelude::*;
 use malaysia_design::{
     MENUBAR_CAPSULE_PANEL_RADIUS, MENUBAR_CAPSULE_PANEL_VEIL, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
@@ -48,7 +48,7 @@ pub(super) fn panel((width, height): (f32, f32)) -> Rect {
         ),
         false => (
             Vec::new(),
-            CORNER_MENU.fitted,
+            CORNER_MENU_BAR_EXTRA.fitted,
             Rgba {
                 a: 1.0,
                 ..MENUBAR_CAPSULE_PANEL_VEIL

@@ -303,7 +303,11 @@ pub(super) fn panel(
         control_center,
         ..spec(area, size)
     };
-    Popups::get().open(spec, content)
+    let popups = Popups::get();
+    match control_center {
+        true => popups.open(spec, content),
+        false => popups.open_menu_bar_extra(spec, content),
+    }
 }
 
 pub(super) fn use_fitted(area: Area, size: (f32, f32)) {

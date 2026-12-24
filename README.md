@@ -248,7 +248,8 @@ the bar with a menu open opens the next one; each Settings… row opens
 Settings at that pane. In an open menu Tab moves along the rows and Return
 or Space presses the one in focus. A row's label that does not fit ends in an
 ellipsis, a menu taller than the screen scrolls, and a change of the screen's
-size closes the open menu.
+size closes the open menu. Each item's panel has the 16-point corner macOS
+27.3 draws at 1x; a tray app's menu keeps a menu's corner.
 
 - **Tray:** StatusNotifierItem apps (it serves `org.kde.StatusNotifierWatcher`)
   with their dbusmenu menus, or `Activate` when they have none. The newest
