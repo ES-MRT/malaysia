@@ -47,6 +47,7 @@ struct Engine {
     daemon_watch: Process,
     labels: Vec<&'static str>,
     controls: String,
+    surround: Option<PathBuf>,
 }
 
 fn effects_plugin() -> Option<PathBuf> {
@@ -61,10 +62,15 @@ fn effects_plugin() -> Option<PathBuf> {
     found
 }
 
-fn started(nodes: &[chain::Node], labels: Vec<&'static str>, controls: String) -> Option<Engine> {
+fn started(
+    nodes: &[chain::Node],
+    labels: Vec<&'static str>,
+    controls: String,
+    surround: Option<PathBuf>,
+) -> Option<Engine> {
     let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("malaysia");
     let file = folder.join("sound-enhancements.conf");
-    let graph = chain::config(nodes, &effects_plugin()?);
+    let graph = chain::config(nodes, &effects_plugin()?, surround.as_deref());
     std::fs::create_dir_all(folder)
         .and_then(|()| std::fs::write(&file, graph))
         .inspect_err(|error| eprintln!("the sound engine's graph was not written: {error}"))
@@ -81,6 +87,7 @@ fn started(nodes: &[chain::Node], labels: Vec<&'static str>, controls: String) -
         daemon_watch,
         labels,
         controls,
+        surround,
     })
 }
 
@@ -100,13 +107,17 @@ fn followed(engine: Option<Engine>, settings: &Enhancements) -> Option<Engine> {
     let nodes = chain::nodes(settings);
     let labels: Vec<&'static str> = nodes.iter().map(|node| node.label).collect();
     let controls = chain::controls(&nodes);
+    let surround = settings
+        .surround
+        .then(Enhancements::surround_responses)
+        .flatten();
     let kept = engine
-        .filter(|engine| engine.labels == labels)
+        .filter(|engine| engine.labels == labels && engine.surround == surround)
         .and_then(|mut engine| {
             (engine.chain.running() && engine.daemon_watch.running()).then_some(engine)
         });
     let Some(mut engine) = kept else {
-        return started(&nodes, labels, controls);
+        return started(&nodes, labels, controls, surround);
     };
     if engine.controls != controls && applied(&controls) {
         engine.controls = controls;

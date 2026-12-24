@@ -994,9 +994,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the balance is lost when the volume goes through 0. In the menu bar's
   panel the left speaker is the kit's one-wave symbol and the Output header
   its 11-point caption: the kit has no plain speaker and no 12-point
-  semibold, which macOS 27 draws there. Of Sound Enhancements'
-  design, headphone surround is not built, so Cinema is
-  its curve alone. Volume per App has no switch that leaves an app out of the
+  semibold, which macOS 27 draws there. Sound Enhancements'
+  Surround Sound ships no measured responses yet, so its row does not show
+  and Cinema is its curve alone: the engine reads `H0e000a.wav`,
+  `H0e030a.wav`, `H0e090a.wav` and `H0e135a.wav`, the file names of MIT's
+  KEMAR measurements, from `malaysia/surround` in the data folders, and
+  adding them waits for the owner's yes. It has one layout, 7.1 with the
+  sides at 90° and the rears at 135°, the LFE plays from the centre's place,
+  its level against the stereo chain is not set, and it is one switch for
+  every output, with no page in the Sound panel: on speakers it has to be
+  turned off by hand. Volume per App has no switch that leaves an app out of the
   enhancements on the selected output: WirePlumber skips the engine only for
   an app pinned to a device, and a pinned app no longer follows a change of
   output. An app shows the name it gives PipeWire, and the icon of its icon
@@ -1014,7 +1021,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   change the curve. FxSound's `.fac` and other apps' presets are not read:
   no real file was at hand to check a reader against. One setting
   for every output. Its page in the menu bar's Sound panel and in Control
-  Center has no Reset and shows no scale. Its chain is stereo. An app that
+  Center has no Reset and shows no scale. Its chain is stereo behind
+  Surround Sound. An app that
   asks for one device by name plays around it, and an app that records what
   plays gets the sound from before the effects. The preset curves come from
   the design's sketch, not tuned by ear. Brightness needs a kernel
@@ -1564,7 +1572,19 @@ scale, on a rotated output, or in the NixOS machine check.
   62 Hz. Not checked: a file written by Equalizer APO or
   AutoEq themselves, only ones typed by hand in their layout; the same file
   played by Equalizer APO on Windows; and the portal's chooser of a real
-  session.
+  session. Surround Sound, only with made-up responses written in the lab,
+  one impulse per ear and each with its own height: without the folder the
+  row does not show and Cinema leaves the engine stereo; with it the row is
+  the first of Effects, in light Spanish and dark English, and its switch
+  restarts the engine with eight inputs and sixteen convolvers; a tone on
+  each speaker of a 7.1 stream reached each ear at the height of that
+  speaker's response, the two swapped for the speakers on the left, and the
+  rear, centre and front right of a 5.1 stream did the same; a stereo stream
+  played from the two front speakers alone; a player kept playing through
+  the switch; Cinema turned it on and Night off; and the Sound pane still
+  listed only the real output. Not checked: any measured response, and so
+  how it sounds, which side each ear hears, its level and its CPU use; the
+  row with the keyboard; and the responses installed by the package.
 - Control Center's corners: seen only in the box, nested at 1280x800 on
   llvmpipe, in dark and light Spanish over a photo: the grid with its 4×1
   sliders, the Sound card with its Sound Enhancements page, Escape back to the

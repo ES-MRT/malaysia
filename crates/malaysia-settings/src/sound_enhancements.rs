@@ -42,6 +42,7 @@ pub fn page(devices: Live<Devices>) -> Pane {
         tr!("volume-per-app"),
     ]
     .into_iter()
+    .chain(Enhancements::surround_responses().map(|_| tr!("surround")))
     .fold(
         Pane::new(
             ID,
@@ -341,6 +342,14 @@ impl Component for SoundEnhancements {
                 ..stored.clone()
             })
         });
+        let stored = settings.clone();
+        let surround = use_synced(settings.surround, move |surround| {
+            kept(Enhancements {
+                surround,
+                ..stored.clone()
+            })
+        });
+        let surround_installed = use_hook(|| Enhancements::surround_responses().is_some());
         let outputs = match (live.feed.read().clone(), on_pipewire()) {
             (Feed::Loading, _) | (_, None) => return rect().into_element(),
             (Feed::Missing, _) => return unavailable(tr!("sound-unavailable")).into_element(),
@@ -385,10 +394,16 @@ impl Component for SoundEnhancements {
             .row(Row::new(tr!("bass")).control(gain(Knob::Bass)))
             .row(Row::new(tr!("treble")).control(gain(Knob::Treble)))
             .row(Row::new(tr!("boost")).control(gain(Knob::Boost)));
-        let effects = Section::titled(tr!("effects"))
-            .row(Row::new(tr!("ambience")).control(gain(Knob::Ambience)))
-            .row(Row::new(tr!("clarity")).control(gain(Knob::Clarity)))
-            .row(Row::toggle(tr!("night-mode"), night).detail(tr!("night-mode-detail")));
+        let effects = Section::titled(tr!("effects"));
+        let effects = match surround_installed {
+            true => {
+                effects.row(Row::toggle(tr!("surround"), surround).detail(tr!("surround-detail")))
+            }
+            false => effects,
+        }
+        .row(Row::new(tr!("ambience")).control(gain(Knob::Ambience)))
+        .row(Row::new(tr!("clarity")).control(gain(Knob::Clarity)))
+        .row(Row::toggle(tr!("night-mode"), night).detail(tr!("night-mode-detail")));
         let faders = HStack::new()
             .width(Size::fill())
             .main_align(Alignment::SpaceBetween)

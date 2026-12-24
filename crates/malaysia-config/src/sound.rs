@@ -1,8 +1,10 @@
 use std::f32::consts::SQRT_2;
 use std::io;
 use std::ops::RangeInclusive;
+use std::path::PathBuf;
 
 use ctappearance::preferences::{Setting, ValueKind};
+use ctappearance::xdg;
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -85,6 +87,11 @@ impl Sound {
             "Night Mode: loud sounds are lowered and quiet ones raised.",
         ),
         Setting::new(
+            "enhancements.surround",
+            ValueKind::Switch,
+            "Surround Sound for headphones: each speaker of a 7.1 layout is heard from its place around the head.",
+        ),
+        Setting::new(
             "enhancements.clarity",
             ValueKind::Number(0.0, 100.0),
             "Clarity, in percent: how much of the treble is added back, softly saturated.",
@@ -145,6 +152,7 @@ pub struct Enhancements {
     #[serde(deserialize_with = "boost")]
     pub boost: f32,
     pub night: bool,
+    pub surround: bool,
     #[serde(deserialize_with = "effect_amount")]
     pub clarity: f32,
     #[serde(deserialize_with = "effect_amount")]
@@ -162,6 +170,7 @@ impl Default for Enhancements {
             equalizer: bands([0.0; 10]),
             boost: 100.0,
             night: false,
+            surround: false,
             clarity: 0.0,
             ambience: 0.0,
         }
@@ -170,6 +179,13 @@ impl Default for Enhancements {
 
 impl Enhancements {
     pub const NODE: &str = "malaysia.sound-enhancements";
+
+    pub fn surround_responses() -> Option<PathBuf> {
+        xdg::data_dirs()
+            .into_iter()
+            .map(|dir| dir.join("malaysia/surround"))
+            .find(|responses| responses.is_dir())
+    }
 
     pub fn preamp_gain(&self) -> f32 {
         self.preset
@@ -198,6 +214,7 @@ impl Enhancements {
         Enhancements {
             preset,
             night: preset == EqualizerPreset::Night,
+            surround: preset == EqualizerPreset::Cinema,
             ..self.clone()
         }
     }
@@ -433,15 +450,20 @@ mod tests {
     }
 
     #[test]
-    fn boost_and_the_effects_stay_in_their_percent_and_only_the_night_preset_turns_night_mode_on() {
+    fn boost_and_the_effects_stay_in_their_percent_and_night_mode_and_surround_are_on_only_in_their_presets()
+     {
         let plain = Enhancements::default();
-        assert_eq!((plain.boost, plain.night), (100.0, false));
+        assert_eq!(
+            (plain.boost, plain.night, plain.surround),
+            (100.0, false, false)
+        );
         assert_eq!((plain.clarity, plain.ambience), (0.0, 0.0));
         let far = stored("[enhancements]\nboost = 400\nclarity = -3\nambience = 250");
         assert_eq!((far.boost, far.clarity, far.ambience), (150.0, 0.0, 100.0));
         let night = far.with_preset(EqualizerPreset::Night);
-        assert!(night.night);
-        assert!(!night.with_preset(EqualizerPreset::Cinema).night);
+        assert_eq!((night.night, night.surround), (true, false));
+        let cinema = night.with_preset(EqualizerPreset::Cinema);
+        assert_eq!((cinema.night, cinema.surround), (false, true));
     }
 
     #[test]
