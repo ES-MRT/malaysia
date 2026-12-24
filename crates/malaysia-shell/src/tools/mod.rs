@@ -172,7 +172,7 @@ fn told<T>(result: zbus::Result<T>) -> Result<T, String> {
     result.map_err(|error| error.to_string())
 }
 
-fn call(
+pub(crate) fn call(
     name: &str,
     path: &str,
     member: &str,

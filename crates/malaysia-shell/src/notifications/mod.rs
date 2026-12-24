@@ -34,6 +34,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use crate::apps::App as DesktopApp;
 use crate::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle};
 use crate::localize::tr;
+use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
+use crate::tools::call as call_shell;
 use crate::widgets::menu::{Choice, widget_menu};
 use crate::widgets::{self, Editing, WidgetView, flowed, on_glass, points};
 use malaysia_config::{
@@ -109,6 +111,11 @@ impl Session {
         phase.set(Phase::Open);
         self.strip.show(true);
         ask_widgets(Editing::Off);
+        std::thread::spawn(|| {
+            if let Err(error) = call_shell(SYSTEM_MENU, SYSTEM_MENU_PATH, "ClosePanels", &()) {
+                eprintln!("The menu bar's panels did not close: {error}");
+            }
+        });
     }
 
     fn close(&self) {
@@ -270,6 +277,7 @@ impl Session {
             Incoming::Cleared(id) => self.clear(vec![id]),
             Incoming::Toggle if *self.phase.peek() == Phase::Open => self.close(),
             Incoming::Toggle | Incoming::Open => self.open(),
+            Incoming::Close => self.close(),
             Incoming::Listed(reply) => {
                 let kept = store.peek();
                 let listed = kept.notifications.iter().map(|kept| {

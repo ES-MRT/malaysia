@@ -11,6 +11,7 @@ use bk::theme::color;
 use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use futures_util::StreamExt;
 use malaysia_design::{
     MENUBAR_BATTERY_ICON, MENUBAR_CAPSULE_FILL, MENUBAR_CAPSULE_HEIGHT, MENUBAR_CAPSULE_MARGIN_X,
     MENUBAR_ITEM_PADDING_X, MENUBAR_MENU_GAP, MENUBAR_STATUS_GLYPH,
@@ -18,6 +19,8 @@ use malaysia_design::{
     MENUBAR_TRAY_ICON,
 };
 use torin::prelude::{Alignment, Area, Direction, Position, Size};
+
+use super::Requests;
 
 pub(super) type Opened = State<Option<(String, PopupId)>>;
 pub(super) type Dismissed = Rc<dyn Fn()>;
@@ -214,8 +217,29 @@ pub(super) fn close(mut opened: Opened, popup: PopupId) {
     opened.set(None);
 }
 
+static CLOSE_REQUESTS: Requests<()> = Requests::new();
+
+pub(super) fn request_close() {
+    CLOSE_REQUESTS.send_all(());
+}
+
+pub(super) fn use_close_requests(opened: Opened) {
+    use_hook(move || {
+        spawn(async move {
+            let mut requests = CLOSE_REQUESTS.receiver();
+            while requests.next().await.is_some() {
+                let shown = opened.peek().clone();
+                if let Some((_, popup)) = shown {
+                    close(opened, popup);
+                }
+            }
+        })
+    });
+}
+
 pub(super) fn show(mut opened: Opened, id: String, area: Area, open: &Opener) {
     let previous = opened.peek().clone();
+    let first = previous.is_none();
     if let Some((_, popup)) = previous {
         Popups::get().close(popup);
     }
@@ -233,6 +257,13 @@ pub(super) fn show(mut opened: Opened, id: String, area: Area, open: &Opener) {
     let popup = open.call((area, dismissed));
     pending.set(popup);
     opened.set(popup.map(|popup| (id, popup)));
+    if first && popup.is_some() {
+        std::thread::spawn(|| {
+            if let Err(error) = crate::notifications::call("Close") {
+                eprintln!("Notification Center did not close: {error}");
+            }
+        });
+    }
 }
 
 fn spec(area: Area, (width, height): (f32, f32)) -> PopupSpec {

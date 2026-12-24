@@ -1468,12 +1468,13 @@ scale, on a rotated output, or in the NixOS machine check.
 - Notification Center: seen in the box on Malaysia's compositor nested in a
   headless sway, with `notify-send` from three fake apps: banners, the clock's
   click, stacks, Clear All, the `default` action, Do Not Disturb and a click
-  beside the panel. Persistent alerts: seen there with
-  `examples/notify.rs` as the sender, in light and dark and with Reduce
-  Transparency: banners with 0, 1 and 3 actions, Options' menu, Reply and its
-  field, a stack of four from one app, ×, Clear All and a click to the app,
-  each kept or closed as above, and Settings switching an app to Temporary.
-  Not seen with a real app, or on DRM.
+  beside the panel. Persistent alerts: seen there with `examples/notify.rs` as
+  the sender, in light and dark and with Reduce Transparency: banners with 0, 1
+  and 3 actions, Options' menu, Reply and its field, a stack of four from one
+  app, ×, Clear All and a click to the app, each kept or closed as above, and
+  Settings switching an app to Temporary. One panel at a time: seen there with
+  Control Center, Sound and a menu, by clicks and over D-Bus, not on two
+  displays. Not seen with a real app, or on DRM.
 - Settings' panes over real services: seen only in the box, most of them saying
   that their service is missing, or against stand-ins. Not run: sound,
   brightness, printers, a fingerprint reader, AccountsService, GeoClue's agent,

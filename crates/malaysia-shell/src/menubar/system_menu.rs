@@ -168,6 +168,10 @@ impl Shortcuts {
         super::control_center::request(false);
     }
 
+    fn close_panels(&self) {
+        super::status::request_close();
+    }
+
     fn search_help(&self) {
         super::help::request_help();
     }

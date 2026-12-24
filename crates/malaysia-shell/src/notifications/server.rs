@@ -48,6 +48,7 @@ pub enum Incoming {
     Cleared(u32),
     Toggle,
     Open,
+    Close,
     Listed(oneshot::Sender<Vec<Listed>>),
 }
 
@@ -168,6 +169,10 @@ impl Center {
 
     fn open(&self) {
         let _ = self.incoming.unbounded_send(Incoming::Open);
+    }
+
+    fn close(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Close);
     }
 
     fn dismiss(&self, id: u32) {

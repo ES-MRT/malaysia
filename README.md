@@ -561,11 +561,13 @@ a capture shows.
   Persistent one, a critical one or one with an `expire_timeout` of 0 stays
   until acted on.
 - The menu bar's clock opens and closes the panel
-  (`org.malaysia.Notifications.Toggle`); a click beside it or Escape closes it.
-  Each app's notifications stack; a click expands a stack. Under the list sit
-  its own [widgets](#widgets), two small ones side by side, and Edit Widgets,
-  which opens their gallery. While the panel is open, the windows behind its
-  column are blurred softly, as behind Control Center's modules.
+  (`org.malaysia.Notifications.Toggle`); a click beside it or Escape closes
+  it. Only one is open at a time: it closes Control Center and the menu bar's
+  other panels and menus as it opens, and any of them closes it. Each app's
+  notifications stack; a click expands a stack. Under the list sit its own
+  [widgets](#widgets), two small ones side by side, and Edit Widgets, which
+  opens their gallery. While the panel is open, the windows behind its column
+  are blurred softly, as behind Control Center's modules.
 - A click invokes the `default` action or opens the app. The pointer on a
   card shows its clear button (Clear All on a stack or with Option) and its
   actions: one as a button, more under Options, and Reply for `inline-reply`

@@ -256,6 +256,7 @@ impl App for Bar {
         let names: Vec<String> = menus.iter().map(|menu| menu.title.clone()).collect();
         let kept = kept_titles(&names, &title_widths.read(), &room.read());
         let opened = use_state(|| None);
+        status::use_close_requests(opened);
         let summoned = use_state(|| None);
         let pointer = use_state(Default::default);
         {
