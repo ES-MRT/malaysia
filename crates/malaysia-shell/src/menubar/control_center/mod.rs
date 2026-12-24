@@ -46,12 +46,13 @@ use malaysia_design::{
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
     CONTROL_CENTER_OFF_GLASS_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
     CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND,
-    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP,
-    CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
-    CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
-    CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP,
-    DOCK_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
-    MENUBAR_STATUS_MENU_SLIDER, MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
+    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_GAP, CONTROL_CENTER_SLIDER_INSET,
+    CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP, CONTROL_CENTER_SUBTITLE_DARK,
+    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
+    CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_CORNER,
+    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP, DOCK_HEIGHT, MENUBAR_MENU_GAP,
+    MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER,
+    MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
     MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
@@ -801,13 +802,13 @@ fn slider_module(
             module_fill(),
             CONTROL_CENTER_SLIDER_RADIUS,
             2.0 * CONTROL_CENTER_PADDING,
-            0.0,
+            CONTROL_CENTER_SLIDER_INSET,
         ),
         None => (
             Rgba::TRANSPARENT,
             0.0,
             MENUBAR_STATUS_MENU_INSET,
-            MENU_POPOVER.separator_inset - MENUBAR_STATUS_MENU_INSET,
+            CONTROL_CENTER_SLIDER_INSET - MENU_POPOVER.padding,
         ),
     };
     let slider = LevelSlider::new(title, value).style(move |style| LevelSliderStyle {
@@ -824,11 +825,15 @@ fn slider_module(
         .corner_radius(radius)
         .padding(Gaps::new(
             CONTROL_CENTER_SLIDER_TOP,
-            inset,
+            0.0,
             CONTROL_CENTER_PADDING,
-            inset,
+            0.0,
         ))
-        .child(text(title, HEADLINE, menu.fg))
+        .child(
+            rect()
+                .padding(Gaps::new_symmetric(0.0, inset))
+                .child(text(title, HEADLINE, menu.fg)),
+        )
         .child(
             rect()
                 .width(Size::fill())
@@ -837,7 +842,7 @@ fn slider_module(
                 .direction(Direction::Horizontal)
                 .content(Content::flex())
                 .cross_align(Alignment::Center)
-                .spacing(CONTROL_CENTER_LABEL_GAP)
+                .spacing(CONTROL_CENTER_SLIDER_GAP)
                 .child(leading)
                 .child(rect().width(Size::flex(1.0)).child(slider))
                 .child(trailing),
@@ -873,7 +878,7 @@ impl Component for DisplaySlider {
         slider_module(
             self.title,
             value,
-            Glyph::Symbol(Symbol::SunMinFill).image(ink, CAPTION).into(),
+            Glyph::Symbol(Symbol::SunMinFill).image(ink, TITLE_3).into(),
             Glyph::Symbol(Symbol::SunMaxFill).image(ink, TITLE_3).into(),
         )
     }
@@ -968,7 +973,7 @@ impl Component for SoundSlider {
                 .a11y_role(AccessibilityRole::Button)
                 .a11y_alt(tr!("mute"))
                 .on_press(|_| sound::toggle_mute())
-                .child(Glyph::Symbol(speaker).image(ink, CAPTION))
+                .child(Glyph::Symbol(speaker).image(ink, TITLE_3))
                 .into_element(),
             rect()
                 .direction(Direction::Horizontal)
@@ -1016,12 +1021,12 @@ impl Component for UnavailableSlider {
         let (leading, trailing): (Element, Element) = match self.control {
             Control::Sound => (
                 Glyph::Symbol(Symbol::SpeakerFill)
-                    .image(ink, CAPTION)
+                    .image(ink, TITLE_3)
                     .into(),
                 output_button(ink, None).into(),
             ),
             _ => (
-                Glyph::Symbol(Symbol::SunMinFill).image(ink, CAPTION).into(),
+                Glyph::Symbol(Symbol::SunMinFill).image(ink, TITLE_3).into(),
                 Glyph::Symbol(Symbol::SunMaxFill).image(ink, TITLE_3).into(),
             ),
         };

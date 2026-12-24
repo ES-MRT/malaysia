@@ -270,7 +270,9 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   flat on a menu like the other items'. Display's item is macOS's
   `display`, Keyboard Brightness's the keyboard light's symbol
   (`light.max`), and a slider's ends macOS's `sun.min.fill` and
-  `sun.max.fill`. Display's panel is laid out as macOS
+  `sun.max.fill`, both at one size and where macOS 27.3 draws them at 1x:
+  the small sun 15 points across and the large one 17, each 15 points from
+  the edge, with the track 5 points from them. Display's panel is laid out as macOS
   27.3 draws it, measured at 1x: under the slider two round toggles, Dark
   Mode and Night Shift (on or off until its schedule's next end, as in
   Settings), each with its name and its state below it, then Displays
