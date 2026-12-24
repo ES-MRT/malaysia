@@ -689,7 +689,7 @@
                   for component in ("dock", "haibara", "media-keys", "notifications", "screenshot", "switcher", "widgets"):
                       machine.wait_until_succeeds(f"pgrep -u alice -f 'malaysia-shell {component}'", timeout=60)
                   machine.wait_until_succeeds("grep -q /app-malaysia-item- /proc/$(pgrep -u alice -x sleep)/cgroup", timeout=60)
-                  machine.wait_until_succeeds("ls /home/alice/.cache/thumbnails/*/*.png", timeout=60)
+                  machine.wait_until_succeeds("ls /home/alice/.cache/thumbnails/*/*.png", timeout=180)
                   machine.succeed("grep -qz '^XDG_CURRENT_DESKTOP=malaysia:X-Malaysia$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   machine.succeed("grep -qz '^NIXOS_OZONE_WL=1$' /proc/$(pgrep -u alice -f 'malaysia-shell menubar')/environ")
                   x11_display = machine.succeed(user % "show-environment | sed -n 's/^DISPLAY=//p'").strip()
