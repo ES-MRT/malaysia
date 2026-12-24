@@ -963,7 +963,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS 27 Mac compared opened at 865 × 890, which may be a size it
   remembered, so the default height is not measured.
 - Sound: no startup sound;
-  the balance is lost when the volume goes through 0. Sound Enhancements has
+  the balance is lost when the volume goes through 0. In the menu bar's
+  panel the left speaker is the kit's one-wave symbol and the Output header
+  its 11-point caption: the kit has no plain speaker and no 12-point
+  semibold, which macOS 27 draws there. Sound Enhancements has
   the equalizer only. Of its design the page has the switch, the presets, Tone
   and the Equalizer; Amplification, the Effects group (headphone surround,
   Ambience, Clarity, Night mode) and Volume per app are not built, so Cinema
@@ -1477,7 +1480,12 @@ scale, on a rotated output, or in the NixOS machine check.
   a preset and move a slider, and the focus goes to the chevron and comes
   back to the row. Not checked: over a wallpaper, and on a real display,
   where the panel's glass and its content may be a frame apart while it
-  changes size, as seen in the box.
+  changes size, as seen in the box. The menu bar's Sound panel in its macOS
+  27 layout: seen in the box 310 wide with the measured positions, in light
+  Spanish and dark English; the volume dragged and moved with the arrow keys
+  and the left speaker's mute, each read back with `pactl`. Not checked: in
+  light next to macOS, which was measured in dark, and the slide caught half
+  way after this change.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

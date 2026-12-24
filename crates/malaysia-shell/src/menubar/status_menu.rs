@@ -10,7 +10,9 @@ use bk::theme::{color, over_glass, resolved};
 use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use freya_core::prelude::*;
 use malaysia_design::{
-    MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_WIDTH, shell_palette,
+    MENUBAR_STATUS_MENU_HEADER, MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ROW,
+    MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_RULE_INSET, MENUBAR_STATUS_MENU_WIDTH,
+    shell_palette,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
@@ -35,6 +37,7 @@ pub(super) enum Row {
     Heading(String, String),
     Header(String),
     Separator,
+    Rule,
     Item {
         leading: Option<(Glyph, bool)>,
         label: String,
@@ -63,7 +66,9 @@ impl Row {
                 leading: Some(_), ..
             } => MENUBAR_STATUS_MENU_ROW,
             Row::Separator => 2.0 * MENU_POPOVER.separator_margin + 1.0,
-            Row::Header(_) | Row::Item { .. } => MENU_POPOVER.item_height,
+            Row::Rule => MENU_POPOVER.separator_margin + 1.0 + MENUBAR_STATUS_MENU_RULE_GAP,
+            Row::Header(_) => MENUBAR_STATUS_MENU_HEADER,
+            Row::Item { .. } => MENU_POPOVER.item_height,
         }
     }
 }
@@ -143,20 +148,28 @@ impl Component for MenuRow {
             Row::Header(label) => row
                 .child(text(label.clone(), CAPTION, menu.shortcut_color))
                 .into_element(),
-            Row::Separator => rect()
-                .width(Size::fill())
-                .height(Size::px(self.row.height()))
-                .padding(Gaps::new_symmetric(
-                    MENU_POPOVER.separator_margin,
-                    MENU_POPOVER.separator_inset,
-                ))
-                .child(
-                    rect()
-                        .width(Size::fill())
-                        .height(Size::px(1.0))
-                        .background(color(menu.separator_color)),
-                )
-                .into_element(),
+            Row::Separator | Row::Rule => {
+                let (below, inset) = match self.row {
+                    Row::Rule => (MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_RULE_INSET),
+                    _ => (MENU_POPOVER.separator_margin, MENU_POPOVER.separator_inset),
+                };
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(self.row.height()))
+                    .padding(Gaps::new(
+                        MENU_POPOVER.separator_margin,
+                        inset,
+                        below,
+                        inset,
+                    ))
+                    .child(
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::px(1.0))
+                            .background(color(menu.separator_color)),
+                    )
+                    .into_element()
+            }
             Row::Item {
                 leading,
                 label,

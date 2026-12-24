@@ -387,7 +387,7 @@ impl Component for Extras {
                         feeds,
                         outputs,
                     });
-                    Some(panel(area, size, dismissed, content, true))
+                    Some(panel(area, size, dismissed, content, false))
                 }),
             ));
         }

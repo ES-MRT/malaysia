@@ -262,8 +262,11 @@ or Space presses the one in focus.
   Power Mode (power-profiles-daemon) and Battery Settings….
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
 - **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`).
-- **Sound:** the volume slider, the output devices (a click selects one),
-  Sound Enhancements and Sound Settings… (`pactl`). On PipeWire the Sound
+- **Sound:** a sheet like the other status menus, laid out as macOS 27.3
+  draws it, measured at 1x: the title, the volume slider with a speaker at
+  each end and no card around it (the left one mutes), a hairline, Output
+  with the output devices (a click selects one), Sound Enhancements and,
+  under a wider hairline, Sound Settings… (`pactl`). On PipeWire the Sound
   Enhancements row shows the preset in use, or Off, and slides the panel to a
   second, larger page: the switch with the output's name, the presets, Bass
   and Treble, the preamp and the ten bands, and Sound Enhancements Settings….

@@ -15,11 +15,14 @@ use bk::gesture::{DragGesture, DragValue};
 use bk::level::LevelSlider;
 use bk::modifiers::ViewModifiers;
 use bk::platform::{GlassShape, PopupHandle};
+use bk::prelude::{Slider, SliderStyle};
 use bk::style::text;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use ctdesign::{ACCENT_SWATCHES, CAPTION, CORNER_CONTROL_CENTER, HEADLINE, Rgba, SLIDER, TITLE_3};
+use ctdesign::{
+    ACCENT_SWATCHES, CAPTION, CORNER_CONTROL_CENTER, HEADLINE, MENU_POPOVER, Rgba, SLIDER, TITLE_3,
+};
 use cursetools::backlight::{self, Backlight};
 use cursetools::bluez::Bluetooth;
 use cursetools::bus::{Feed, Live};
@@ -43,7 +46,8 @@ use malaysia_design::{
     CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
     CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_CORNER,
     CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP, DOCK_HEIGHT, MENUBAR_MENU_GAP,
-    MENUBAR_TITLE_OPEN_OUTSET_X,
+    MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER, MENUBAR_STATUS_MENU_SLIDER_GAP,
+    MENUBAR_STATUS_MENU_SLIDER_ROW, MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
@@ -653,8 +657,8 @@ fn module_panel() -> Rect {
 
 fn padded(size: (f32, f32)) -> (f32, f32) {
     (
-        (size.0 + 2.0 * CONTROL_CENTER_PADDING).round(),
-        (size.1 + 2.0 * CONTROL_CENTER_PADDING).round(),
+        (size.0 + 2.0 * MENU_POPOVER.padding).round(),
+        (size.1 + 2.0 * MENU_POPOVER.padding).round(),
     )
 }
 
@@ -672,9 +676,11 @@ impl App for SoundPanel {
     fn render(&self) -> impl IntoElement {
         let expanded = expanded::use_expanded(self.feeds, &self.outputs);
         let page = expanded.use_sound_page();
-        let (size, pages) = expanded.detail(Control::Sound, &None, page);
+        let (size, pages) = expanded.bar_sound(page);
         use_fitted(self.area, padded(size));
-        module_panel()
+        rect()
+            .expanded()
+            .padding(Gaps::new_all(MENU_POPOVER.padding))
             .on_global_key_down(move |event| expanded.escape(event))
             .child(pages)
     }
@@ -753,6 +759,59 @@ impl Component for DisplaySlider {
             Glyph::Svg(SUN).image(ink, CAPTION).into(),
             Glyph::Svg(SUN).image(ink, TITLE_3).into(),
         )
+    }
+}
+
+fn bar_volume_height() -> f32 {
+    MENUBAR_STATUS_MENU_ROW + MENUBAR_STATUS_MENU_SLIDER_ROW + MENUBAR_STATUS_MENU_SLIDER_GAP
+}
+
+#[derive(PartialEq)]
+struct BarVolume(Volume);
+
+impl Component for BarVolume {
+    fn render(&self) -> impl IntoElement {
+        let value = use_mirror(self.0.level, Callback::new(sound::set_level));
+        let menu = over_glass(resolved().menu);
+        let quiet = match self.0.muted {
+            true => Symbol::SpeakerSlash,
+            false => Symbol::SpeakerWave1,
+        };
+        rect()
+            .width(Size::fill())
+            .padding(Gaps::new(
+                0.0,
+                MENU_POPOVER.separator_inset,
+                MENUBAR_STATUS_MENU_SLIDER_GAP,
+                MENU_POPOVER.separator_inset,
+            ))
+            .child(
+                rect()
+                    .height(Size::px(MENUBAR_STATUS_MENU_ROW))
+                    .main_align(Alignment::Center)
+                    .child(text(tr!("sound"), HEADLINE, menu.fg)),
+            )
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(MENUBAR_STATUS_MENU_SLIDER_ROW))
+                    .direction(Direction::Horizontal)
+                    .main_align(Alignment::SpaceBetween)
+                    .cross_align(Alignment::Center)
+                    .child(
+                        rect()
+                            .width(Size::px(MENUBAR_STATUS_MENU_SLIDER_SYMBOL))
+                            .a11y_role(AccessibilityRole::Button)
+                            .a11y_alt(tr!("mute"))
+                            .on_press(|_| sound::toggle_mute())
+                            .child(Glyph::Symbol(quiet).image(menu.fg, CAPTION)),
+                    )
+                    .child(Slider::new(tr!("sound"), value).style(|style| SliderStyle {
+                        width: MENUBAR_STATUS_MENU_SLIDER,
+                        ..style
+                    }))
+                    .child(Glyph::Symbol(Symbol::SpeakerWave).image(menu.fg, TITLE_3)),
+            )
     }
 }
 

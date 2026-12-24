@@ -1,6 +1,7 @@
 use bk::animation::use_animated;
 use bk::styles::Animation;
 use bk::symbol::Symbol;
+use ctdesign::MENU_POPOVER;
 use cursetools::backlight::Backlight;
 use cursetools::bus::{Feed, report, run};
 use cursetools::nm;
@@ -9,6 +10,7 @@ use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
     CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
+    MENUBAR_STATUS_MENU_WIDTH,
 };
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
@@ -21,7 +23,10 @@ use super::super::{
 use super::catalog::Control;
 use super::edit::reflow;
 use super::tiles::{WAVEFORM, look};
-use super::{DisplaySlider, Feeds, Placed, SoundSlider, panel_width, pitch, span};
+use super::{
+    BarVolume, DisplaySlider, Feeds, Placed, SoundSlider, bar_volume_height, panel_width, pitch,
+    span,
+};
 use crate::localize::tr;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -52,6 +57,7 @@ pub(super) fn use_expanded(feeds: Feeds, outputs: &[Output]) -> Expanded {
 }
 
 pub(super) fn sound_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
+    let under_volume = matches!(&*feeds.volume.feed.read(), Feed::Ready(_));
     let rows = sound_rows(
         feeds,
         outputs,
@@ -59,13 +65,27 @@ pub(super) fn sound_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
         Callback::new(|_| {}),
         Callback::new(|_| {}),
     );
-    let top = match &*feeds.volume.feed.read() {
-        Feed::Ready(_) => CONTROL_CENTER_MODULE + CONTROL_CENTER_GAP,
-        _ => 0.0,
+    bar_size(under_volume, &bar_rows(under_volume, rows))
+}
+
+fn bar_rows(under_volume: bool, mut rows: Vec<Row>) -> Vec<Row> {
+    if let Some(last) = rows.iter_mut().rfind(|row| **row == Row::Separator) {
+        *last = Row::Rule;
+    }
+    if under_volume {
+        rows.insert(0, Row::Separator);
+    }
+    rows
+}
+
+fn bar_size(under_volume: bool, rows: &[Row]) -> (f32, f32) {
+    let volume = match under_volume {
+        true => bar_volume_height(),
+        false => 0.0,
     };
     (
-        panel_width() - 2.0 * CONTROL_CENTER_PADDING,
-        top + rows.iter().map(Row::height).sum::<f32>(),
+        MENUBAR_STATUS_MENU_WIDTH - 2.0 * MENU_POPOVER.padding,
+        volume + rows.iter().map(Row::height).sum::<f32>(),
     )
 }
 
@@ -273,6 +293,31 @@ impl Expanded {
         if control != Control::Sound {
             return ((width, height), first.into_element());
         }
+        self.paged(first, (width, height), page)
+    }
+
+    pub(super) fn bar_sound(self, page: f32) -> ((f32, f32), Element) {
+        let volume = match &*self.feeds.volume.feed.read() {
+            Feed::Ready(volume) => Some(BarVolume(*volume)),
+            _ => None,
+        };
+        let rows = bar_rows(volume.is_some(), self.content(Control::Sound, &None).1);
+        let size = bar_size(volume.is_some(), &rows);
+        let first =
+            rect()
+                .width(Size::px(size.0))
+                .maybe_child(volume)
+                .children(rows.into_iter().map(|row| {
+                    MenuRow {
+                        row,
+                        stays_open: true,
+                    }
+                    .into_element()
+                }));
+        self.paged(first, size, page)
+    }
+
+    fn paged(self, first: Rect, (width, height): (f32, f32), page: f32) -> ((f32, f32), Element) {
         let second = sound_enhancements::page_size();
         let between = |from: f32, to: f32| from + (to - from) * page;
         let size = (between(width, second.0), between(height, second.1));
