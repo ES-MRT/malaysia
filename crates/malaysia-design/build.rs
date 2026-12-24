@@ -715,6 +715,13 @@ GREETINGS_WELCOME_LINE_WIDTH f32 shell.greetings.welcome-line-width
 GREETINGS_WELCOME_LINE_GAP f32 shell.greetings.welcome-line-gap
 SHELL_BG_LIGHT Rgba shell.background.light
 SHELL_BG_DARK Rgba shell.background.dark
+FLUID_INK_LAGOON [f32;9] fluid-ink.lagoon
+FLUID_INK_EMBER [f32;9] fluid-ink.ember
+FLUID_INK_ORCHARD [f32;9] fluid-ink.orchard
+FLUID_INK_DUSK [f32;9] fluid-ink.dusk
+FLUID_INK_PAPER [f32;3] fluid-ink.paper
+FLUID_INK_NIGHT [f32;3] fluid-ink.night
+FLUID_INK_NIGHT_EDGE [f32;3] fluid-ink.night-edge
 ";
 
 fn main() {

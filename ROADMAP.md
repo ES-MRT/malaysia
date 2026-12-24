@@ -620,6 +620,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   frame rate with no cap and has no texture inputs (`iChannel`) or `iMouse`;
   it was seen moving only on llvmpipe in the box, and its cost on a real GPU is
   not measured. The repo ships no system wallpapers yet, Tide included.
+  Fluid Ink leaves out the demos' pointer strokes, Drop Ink and Clear, and
+  follows the system's light or dark, not Appearance. Its first frame waits
+  for 260 warm-up steps (about 6 s on llvmpipe), with the last wallpaper or
+  black on screen meanwhile. Every display shows the same flow, sized to the
+  first one drawn and cut to fill the others. Its tile, the Appearance cards,
+  the menu bar's ink and the window tint come from a small still made once
+  for each palette, not from the live flow, so in dark a bright part of the
+  ink can pass under the menu bar's white text; after a light or dark switch
+  the menu bar kept its old ink until it next drew itself, up to a minute.
+  A custom palette's menu bar ink and window tint come from its background
+  alone, and its paper or glow follows the brightness of that background,
+  not the system's light or dark. Every change a color well sends writes
+  `wallpaper.domain`; its still is made 0.4 s after the last one and took
+  about 1.9 s on llvmpipe, with the desktop's flow held meanwhile. The color
+  panel opened over the palette sheet's preview in the box. The pane reads
+  the mark of made thumbnails every half second, as BarrierKit watches only
+  the settings and data folders, not the cache folder that holds it.
   Custom colors live in `custom-colors`; the single `custom-color` written
   before is no longer read. The color panel's add was not driven on screen,
   only Remove Color and a list written through `malaysia-prefsd`.
@@ -1435,6 +1452,18 @@ scale, on a rotated output, or in the NixOS machine check.
 - Key repeat (step 71) on a real keyboard.
 - Wallpaper (steps 45, 46, 85): a decode error mid-video, a wallpaper client
   that resizes, more than one display.
+- Fluid Ink: seen only in the box, nested at 1280x800 on llvmpipe (software
+  Vulkan), in light and dark, beside captures of the BarrierKit demo: chosen
+  in Settings, moving, the four palettes, Swirl at 0 and 1, Play off and
+  Reduce Motion holding it still, a color taking its place and its options
+  kept; Custom… opening its sheet, Edit… opening it again, its Background and
+  Colors picked by clicks in the color panel, + up to six and − back, a light
+  and a dark background, the preview going from dots to a still of the new
+  colors, another palette and back, and a start with it stored. Not checked:
+  a real GPU, its frame rate and power use there, how long a still takes
+  there, more than one display, a Desktop with its own wallpaper, its pause
+  under a full-screen window, a display much wider or taller than 16:10, a
+  drag in the color panel, and Custom's texts in Spanish on screen.
 - Store (steps 41, 42): the light scheme over Expansion.
 - Appearance portal: seen live in the box with gnome-text-editor (libadwaita
   1.10); not with a Qt or KDE app, `wallpaper_accent` or a custom

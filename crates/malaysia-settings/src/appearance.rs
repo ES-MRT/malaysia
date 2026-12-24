@@ -11,7 +11,7 @@ use ctappearance::{
     TintStrength, TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
 };
 use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, KNOB_SHADOW, MENU_POPOVER, Rgba, SETTINGS};
-use malaysia_config::{StoredValue, Wallpaper, thumbnail_path};
+use malaysia_config::{StoredValue, Wallpaper, fluid_ink_thumbnail, thumbnail_path};
 use std::path::PathBuf;
 use torin::prelude::{Gaps, Position};
 
@@ -460,10 +460,15 @@ impl Component for SchemePreview {
 fn backdrop(miniature: Option<Vec<u8>>, dark: bool) -> Option<Vec<u8>> {
     let has_variants =
         |file: &PathBuf| thumbnail_path(file, true).is_some_and(|path| path.exists());
-    Wallpaper::load()
-        .picture
-        .filter(has_variants)
-        .and_then(|file| thumbnail_path(&file, dark))
+    let wallpaper = Wallpaper::load();
+    let variant = match wallpaper.fluid_ink.shown {
+        true => fluid_ink_thumbnail(&wallpaper.fluid_ink, wallpaper.fluid_ink.dark(dark)),
+        false => wallpaper
+            .picture
+            .filter(has_variants)
+            .and_then(|file| thumbnail_path(&file, dark)),
+    };
+    variant
         .and_then(|path| std::fs::read(path).ok())
         .or(miniature)
 }

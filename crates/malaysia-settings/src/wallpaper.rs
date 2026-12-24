@@ -1,22 +1,29 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
-use bk::color_picker::ColorPanel;
+use bk::color_picker::{ColorPanel, ColorPicker};
 use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
+use cursetools::poll::use_polled;
 use malaysia_config::{
-    COLLECTION_POOL, FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance,
-    WallpaperScale, current_desktop, current_desktop_path, domain_path, frame_path, is_shader,
-    is_video, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
+    COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShuffleEvery, WALLPAPER_COLORS,
+    Wallpaper, WallpaperAppearance, WallpaperScale, current_desktop, current_desktop_path,
+    domain_path, fluid_ink_thumbnail, frame_path, is_shader, is_video, system_wallpapers,
+    thumbnail_path, thumbnails_made_path, wallpapers_in,
+};
+use malaysia_design::{
+    FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_ORCHARD,
+    FLUID_INK_PAPER,
 };
 
 use torin::prelude::{Content, Gaps, Position};
 
 use crate::collection::{CollectionEditor, Draft};
-use crate::controls::{CYAN, saved, symbol, use_synced};
+use crate::controls::{CYAN, done_sheet, saved, symbol, trailing, use_synced};
 use crate::crop::CropSheet;
 use crate::localize::tr;
 
@@ -53,6 +60,18 @@ const SHUFFLE_EVERY: [(ShuffleEvery, &str); 3] = [
     (ShuffleEvery::Hourly, "hourly"),
     (ShuffleEvery::Daily, "daily"),
 ];
+const INK_PALETTES: [(InkPalette, &str); 5] = [
+    (InkPalette::Lagoon, "lagoon"),
+    (InkPalette::Ember, "ember"),
+    (InkPalette::Orchard, "orchard"),
+    (InkPalette::Dusk, "dusk"),
+    (InkPalette::Custom, "custom"),
+];
+const INK_DOTS_PER_HEIGHT: f32 = 7.0;
+const INK_WELL_SHAPE: f32 = 1.5;
+const INK_SHEET_PREVIEW: (f32, f32) = (PREVIEW.0 * 2.0, PREVIEW.1 * 2.0);
+const INK_SHEET_HEIGHT: f32 = 384.0;
+const THUMBNAILS_LOOK_AGAIN: Duration = Duration::from_millis(500);
 const APPEARANCES: [(WallpaperAppearance, &str); 3] = [
     (WallpaperAppearance::Automatic, "automatic"),
     (WallpaperAppearance::Light, "light"),
@@ -72,6 +91,7 @@ enum Source {
     File(PathBuf),
     Color([u8; 3]),
     Shuffle(String),
+    FluidInk,
 }
 
 #[derive(Clone, PartialEq)]
@@ -81,6 +101,7 @@ struct Tile {
     thumbnail: Option<PathBuf>,
     dark_thumbnail: Option<PathBuf>,
     removable: bool,
+    swatches: Option<(Vec<[u8; 3]>, [u8; 3])>,
 }
 
 impl Tile {
@@ -99,6 +120,20 @@ impl Tile {
             thumbnail: existing(false),
             dark_thumbnail,
             removable: false,
+            swatches: None,
+        }
+    }
+
+    fn fluid_ink(ink: &FluidInk, dark: bool) -> Tile {
+        let existing = |dark| fluid_ink_thumbnail(ink, ink.dark(dark)).filter(|path| path.exists());
+        Tile {
+            source: Source::FluidInk,
+            look: Look::Animated,
+            thumbnail: existing(false),
+            dark_thumbnail: existing(true),
+            removable: false,
+            swatches: (ink.palette == InkPalette::Custom && existing(dark).is_none())
+                .then(|| custom_palette(ink, dark)),
         }
     }
 
@@ -109,6 +144,7 @@ impl Tile {
             thumbnail: None,
             dark_thumbnail: None,
             removable: false,
+            swatches: None,
         }
     }
 
@@ -119,6 +155,7 @@ impl Tile {
             thumbnail: None,
             dark_thumbnail: None,
             removable,
+            swatches: None,
         }
     }
 
@@ -126,7 +163,7 @@ impl Tile {
         let removed = match &self.source {
             Source::Color(color) => Wallpaper::remove_custom_color(*color),
             Source::File(photo) => Wallpaper::remove_photo(photo),
-            Source::Shuffle(_) => Ok(()),
+            Source::Shuffle(_) | Source::FluidInk => Ok(()),
         };
         if let Err(error) = removed {
             eprintln!("the wallpaper was not removed: {error}");
@@ -141,6 +178,7 @@ impl Tile {
                 .unwrap_or_default(),
             Source::Color([red, green, blue]) => format!("#{red:02X}{green:02X}{blue:02X}"),
             Source::Shuffle(_) => tr!("wallpaper-shuffle").to_owned(),
+            Source::FluidInk => tr!("wallpaper-fluid-ink").to_owned(),
         }
     }
 
@@ -152,6 +190,7 @@ impl Tile {
             Source::Shuffle(pool) => edited
                 .map_or(Ok(()), Wallpaper::show_on_all_desktops)
                 .and_then(|()| Wallpaper::store_shuffle(pool)),
+            Source::FluidInk => Wallpaper::store_fluid_ink(edited),
         };
         saved("the wallpaper", stored)
     }
@@ -170,11 +209,66 @@ impl Tile {
                 .background_style(ShapeStyle::Role(Role::SystemFill))
                 .center()
                 .child(Image::system(Symbol::Shuffle).size(ADD_SYMBOL)),
-            Source::File(_) => tile
-                .background_style(ShapeStyle::Role(Role::Separator))
-                .maybe_child(shown.map(|path| Image::contents_of_file(path).frame(width, height))),
+            Source::File(_) | Source::FluidInk => match &self.swatches {
+                Some((inks, background)) => {
+                    let dot = height / INK_DOTS_PER_HEIGHT;
+                    let dots = inks.iter().map(|ink| {
+                        rect()
+                            .width(Size::px(dot))
+                            .height(Size::px(dot))
+                            .corner_radius(dot / 2.0)
+                            .background(color(rgba(*ink)))
+                            .into_element()
+                    });
+                    tile.background(color(rgba(*background))).center().child(
+                        HStack::new()
+                            .spacing(dot / 2.0)
+                            .children(dots.collect::<Vec<Element>>()),
+                    )
+                }
+                None => tile
+                    .background_style(ShapeStyle::Role(Role::Separator))
+                    .maybe_child(
+                        shown.map(|path| Image::contents_of_file(path).frame(width, height)),
+                    ),
+            },
         }
     }
+}
+
+fn rgba([red, green, blue]: [u8; 3]) -> Rgba {
+    Rgba::rgba8(red, green, blue, 1.0)
+}
+
+fn custom_palette(ink: &FluidInk, dark: bool) -> (Vec<[u8; 3]>, [u8; 3]) {
+    let shown = |light: f32| (light.powf(1.0 / 2.2) * 255.0).round() as u8;
+    let seed = match ink.palette {
+        InkPalette::Lagoon | InkPalette::Custom => FLUID_INK_LAGOON,
+        InkPalette::Ember => FLUID_INK_EMBER,
+        InkPalette::Orchard => FLUID_INK_ORCHARD,
+        InkPalette::Dusk => FLUID_INK_DUSK,
+    };
+    let inks = match ink.inks.is_empty() {
+        true => seed
+            .as_chunks()
+            .0
+            .iter()
+            .map(|ink| ink.map(shown))
+            .collect(),
+        false => ink.inks.clone(),
+    };
+    let background = ink.background.unwrap_or_else(|| match dark {
+        true => FLUID_INK_NIGHT.map(shown),
+        false => FLUID_INK_PAPER.map(|part| (part * 255.0).round() as u8),
+    });
+    (inks, background)
+}
+
+fn store_custom(what: &str, inks: &[[u8; 3]], background: [u8; 3]) -> std::io::Result<()> {
+    saved(
+        what,
+        Wallpaper::store_custom_inks(edited_desktop(), inks, background),
+    )
 }
 
 #[derive(Clone, PartialEq)]
@@ -196,11 +290,12 @@ impl Gallery {
     fn load() -> Gallery {
         let edited = edited_desktop();
         let selection = Wallpaper::load_on(edited);
+        let dark = malaysia_config::appearance().scheme.is_dark();
         let system: Vec<Tile> = system_wallpapers()
             .iter()
             .map(|file| Tile::of(file))
             .collect();
-        let of_look = |look| {
+        let of_look = |look| -> Vec<Tile> {
             system
                 .iter()
                 .filter(|tile| tile.look == look)
@@ -209,7 +304,9 @@ impl Gallery {
         };
         Gallery {
             dynamic: of_look(Look::Dynamic),
-            animated: of_look(Look::Animated),
+            animated: std::iter::once(Tile::fluid_ink(&selection.fluid_ink, dark))
+                .chain(of_look(Look::Animated))
+                .collect(),
             pictures: of_look(Look::Still),
             videos: of_look(Look::Video),
             photos: (!selection.photos.is_empty())
@@ -273,7 +370,8 @@ impl Gallery {
 
     fn shown(&self) -> Option<Source> {
         let picture = self.selection.picture.clone().map(Source::File);
-        self.selection.color.map(Source::Color).or(picture)
+        let ink = self.selection.fluid_ink.shown.then_some(Source::FluidInk);
+        ink.or(self.selection.color.map(Source::Color)).or(picture)
     }
 
     fn chosen(&self) -> Option<&Tile> {
@@ -297,14 +395,22 @@ impl Gallery {
 }
 
 pub fn pane() -> Pane {
+    let made = || {
+        std::fs::metadata(thumbnails_made_path()?)
+            .and_then(|mark| mark.modified())
+            .ok()
+    };
+    let made = use_polled(THUMBNAILS_LOOK_AGAIN, made, made);
     let gallery = use_watched(
         || {
             std::iter::once(domain_path("wallpaper"))
-                .chain(thumbnails_made_path())
                 .chain(current_desktop_path())
                 .collect()
         },
-        Gallery::load,
+        move || {
+            made.read();
+            Gallery::load()
+        },
     );
     let gallery = gallery.read().clone();
     let dark = gallery
@@ -315,6 +421,7 @@ pub fn pane() -> Pane {
         shared: gallery.shared,
         chosen: gallery.chosen().cloned(),
         shuffle: gallery.selection.shuffle.clone(),
+        ink: gallery.selection.fluid_ink.clone(),
         paused: gallery.selection.paused,
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
@@ -427,6 +534,7 @@ struct Header {
     shared: bool,
     chosen: Option<Tile>,
     shuffle: Option<String>,
+    ink: FluidInk,
     paused: bool,
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
@@ -484,6 +592,31 @@ impl Component for Header {
                 )
             },
         );
+        let mut palette_shown = use_state(|| false);
+        let (inks, background) = custom_palette(&self.ink, self.dark);
+        let palette = use_synced(
+            INK_PALETTES
+                .iter()
+                .position(|(palette, _)| *palette == self.ink.palette)
+                .unwrap_or_default(),
+            move |index: usize| match INK_PALETTES[index] {
+                (InkPalette::Custom, _) => {
+                    let mut presented = palette_shown;
+                    presented.set(true);
+                    store_custom("the ink palette", &inks, background)
+                }
+                (_, palette) => saved(
+                    "the ink palette",
+                    Wallpaper::store_ink_palette(edited_desktop(), palette),
+                ),
+            },
+        );
+        let swirl = use_synced(self.ink.swirl, |swirl: f32| {
+            saved(
+                "the ink swirl",
+                Wallpaper::store_ink_swirl(edited_desktop(), swirl),
+            )
+        });
         let name = match &self.shuffle {
             Some(pool) => shuffle_name(pool),
             None => self.chosen.as_ref().map(Tile::name).unwrap_or_default(),
@@ -546,17 +679,44 @@ impl Component for Header {
             Some(_) => vec![name_row.control(scale_popup())],
             None => vec![name_row],
         };
-        let rows =
-            match file {
-                Some((Look::Video | Look::Animated, _)) => {
-                    let mut rows = rows;
-                    rows.push(Row::new(tr!("wallpaper-play")).control(
-                        Switch::new(tr!("wallpaper-play"), playing).size(ControlSize::Mini),
-                    ));
-                    rows
-                }
-                _ => rows,
-            };
+        let inked = self.shuffle.is_none()
+            && self
+                .chosen
+                .as_ref()
+                .is_some_and(|tile| tile.source == Source::FluidInk);
+        let mut rows = rows;
+        if inked {
+            rows.push(
+                Row::new(tr!("wallpaper-ink-palette")).control(
+                    HStack::new()
+                        .spacing(HEADER_BUTTONS_GAP)
+                        .cross_align(Alignment::Center)
+                        .maybe_child((self.ink.palette == InkPalette::Custom).then(|| {
+                            Button::new(tr!("collection-edit"))
+                                .style(ButtonStyle::borderless)
+                                .on_press(move |_| palette_shown.set(true))
+                        }))
+                        .child(
+                            PopUpButton::new(tr!("wallpaper-ink-palette"), palette)
+                                .item(tr!("wallpaper-ink-lagoon"))
+                                .item(tr!("wallpaper-ink-ember"))
+                                .item(tr!("wallpaper-ink-orchard"))
+                                .item(tr!("wallpaper-ink-dusk"))
+                                .item(tr!("wallpaper-ink-custom")),
+                        ),
+                ),
+            );
+            rows.push(
+                Row::new(tr!("wallpaper-ink-swirl"))
+                    .control(Slider::new(tr!("wallpaper-ink-swirl"), swirl)),
+            );
+        }
+        if inked || matches!(file, Some((Look::Video | Look::Animated, _))) {
+            rows.push(
+                Row::new(tr!("wallpaper-play"))
+                    .control(Switch::new(tr!("wallpaper-play"), playing).size(ControlSize::Mini)),
+            );
+        }
         let existing = |file: &Path, dark| frame_path(file, dark).filter(|path| path.exists());
         let stills: Vec<(&'static str, PathBuf)> = match framed {
             Some((Look::Dynamic, file)) => [
@@ -575,6 +735,7 @@ impl Component for Header {
             None => Vec::new(),
         };
         let crop = self.crop;
+        let (tile, ink, dark) = (self.chosen.clone(), self.ink.clone(), self.dark);
         let framed_name = self.chosen.as_ref().map(Tile::name).unwrap_or_default();
         let preview = self
             .chosen
@@ -637,6 +798,76 @@ impl Component for Header {
                 }
                 .into_element(),
             })
+            .sheet(palette_shown, move || {
+                InkSheet {
+                    tile: tile.clone(),
+                    ink: ink.clone(),
+                    dark,
+                    presented: palette_shown,
+                }
+                .into_element()
+            })
+    }
+}
+
+#[derive(PartialEq)]
+struct InkSheet {
+    tile: Option<Tile>,
+    ink: FluidInk,
+    dark: bool,
+    presented: State<bool>,
+}
+
+impl Component for InkSheet {
+    fn render(&self) -> impl IntoElement {
+        let (inks, background) = custom_palette(&self.ink, self.dark);
+        let ground = use_synced(rgba(background), {
+            let inks = inks.clone();
+            move |ground: Rgba| {
+                let [red, green, blue, _] = ground.to_rgba8();
+                store_custom("the ink background", &inks, [red, green, blue])
+            }
+        });
+        let wells: [State<Rgba>; MOST_INKS] = std::array::from_fn(|index| {
+            let inks = inks.clone();
+            let shown = inks.get(index).or(inks.last()).copied().unwrap_or_default();
+            use_synced(rgba(shown), move |ink: Rgba| {
+                let [red, green, blue, _] = ink.to_rgba8();
+                let mut inks = inks.clone();
+                if let Some(changed) = inks.get_mut(index) {
+                    *changed = [red, green, blue];
+                }
+                store_custom("the ink color", &inks, background)
+            })
+        });
+        let preview = rect()
+            .corner_radius(LIST_GROUP.radius)
+            .overflow(Overflow::Clip)
+            .maybe_child(
+                self.tile
+                    .as_ref()
+                    .map(|tile| tile.picture(self.dark, INK_SHEET_PREVIEW)),
+            );
+        let section = Section::new()
+            .illustration(
+                rect()
+                    .width(Size::fill())
+                    .center()
+                    .padding(SETTINGS.card_gap as f32)
+                    .child(preview),
+            )
+            .row(
+                Row::new(tr!("wallpaper-ink-background"))
+                    .control(ColorPicker::new(tr!("wallpaper-ink-background"), ground)),
+            )
+            .row(
+                Row::new(tr!("wallpaper-colors"))
+                    .stacked()
+                    .control(ink_wells(&inks, background, wells)),
+            );
+        rect()
+            .height(Size::px(INK_SHEET_HEIGHT))
+            .child(done_sheet(Form::new().section(section), self.presented))
     }
 }
 
@@ -1027,6 +1258,41 @@ fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
                 .width(Size::fill())
                 .text_align(TextAlign::Center),
         )
+}
+
+fn ink_wells(inks: &[[u8; 3]], background: [u8; 3], wells: [State<Rgba>; MOST_INKS]) -> Element {
+    let pickers = wells
+        .into_iter()
+        .take(inks.len())
+        .enumerate()
+        .map(|(index, well)| {
+            let number = index + 1;
+            ColorPicker::new(tr!("wallpaper-ink-color", number = number), well)
+                .style(|style| ColorPickerStyle {
+                    size: (style.size.1 * INK_WELL_SHAPE, style.size.1),
+                    ..style
+                })
+                .into_element()
+        });
+    let resized = |symbol, label: &'static str, kept: Vec<[u8; 3]>| {
+        IconButton::new(symbol, label)
+            .on_press(move |_| {
+                let _ = store_custom("the ink colors", &kept, background);
+            })
+            .into_element()
+    };
+    let more = (inks.len() < MOST_INKS).then(|| {
+        let added = inks.iter().chain(inks.last()).copied().collect();
+        resized(Symbol::Plus, tr!("wallpaper-ink-add-color"), added)
+    });
+    let fewer = (inks.len() > 1).then(|| {
+        resized(
+            Symbol::Minus,
+            tr!("wallpaper-remove-color"),
+            inks[..inks.len() - 1].to_vec(),
+        )
+    });
+    trailing(pickers.chain(more).chain(fewer).collect()).into_element()
 }
 
 fn removable(tile: &Tile, picture: Rect) -> Rect {

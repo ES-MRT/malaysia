@@ -894,7 +894,19 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   name "at Random". Under them Screen Saver… (opens Energy, as there is no
   screen saver yet) and Clock Appearance… (opens Menu Bar's clock), then
   rows of tiles, five to a row at 108:70 with 10 between them: Dynamic
-  Wallpapers, Animated (Shadertoy-style
+  Wallpapers, Animated (led by Fluid Ink, ink that flows in water: a fluid
+  simulation the daemon runs in WGSL shaders on Vulkan, as the Fluid Ink of
+  the BarrierKit and SwiftUI demos, on paper in light and glowing in dark,
+  where four brushes draw by themselves; while it is chosen the header has
+  Palette, its three inks (Lagoon, Ember, Orchard or Dusk) or Custom…, and
+  Swirl, how much its small whirls spin up, above Play; Custom… starts from
+  the palette shown before it and opens a sheet, which Edit… beside the menu
+  opens again, with a preview over Background, a color well, and Colors, one
+  to six color wells with + and − to add or remove the last one, each well
+  opening the color panel and changing the desktop as it changes; the
+  preview, the header and the tile show the inks as dots over the background
+  until the daemon has made a still of the ink in those colors, which the
+  pane looks for every half second; then Shadertoy-style
   GLSL `.frag` files, which the daemon draws every frame with `iResolution`
   and `iTime`, as malaysia-main's Tide), Your
   Photos (led by Add Photo…, which opens the FileChooser portal and whose
@@ -1643,7 +1655,20 @@ draws. It shows the `color` (`[red, green, blue]`) or the `picture` of
 `~/.config/malaysia/wallpaper.domain`, else the file it is given, else
 `MALAYSIA_WALLPAPER`, else black, framed by `scale` (`fill`, `fit`,
 `stretch`, `center` or `custom` with `crop`, the part of the picture shown as
-`[x, y, width, height]` fractions). With `shuffle` (`photos`, `colors` or `folder:` and a path) it
+`[x, y, width, height]` fractions). A table `fluid-ink` with `shown = true`
+shows Fluid Ink instead, with its `palette` (`lagoon`, `ember`, `orchard`,
+`dusk` or `custom`) and `swirl` (0 to 1); `custom` reads `inks`, one to six
+`[red, green, blue]` colors (more are dropped, none shows Lagoon), and
+`background`, one such color that takes the place of the paper when it is
+light and of the night when it is dark: a velocity grid of 192 rows and a pigment grid
+five times finer, sized once to the first display drawn and cut to fill any
+other, stepped once for each frame the display asks for; `paused` or Reduce
+Motion leaves the flow where it is, and its paper or glow follows the
+system's light or dark, not `appearance`, or the brightness of a custom
+`background`. Its stills, one light and one dark for each palette, come from
+a smaller flow that always starts the same, so they differ in color alone; a
+custom palette's are named after its colors, made once `wallpaper.domain`
+has been quiet for 0.4 s, and replace the ones of its earlier colors. With `shuffle` (`photos`, `colors` or `folder:` and a path) it
 picks another from that set when the set is chosen and every `shuffle-every`
 (`login`, `hourly` or `daily`) and writes it back as the selection with
 `shuffled-at`, the time of that pick, so a restart inside the interval keeps
@@ -1654,7 +1679,7 @@ it, and changes when that file changes; a picture set through the portal is kept
 `~/.cache/malaysia/wallpaper-thumbnails`, plus a dark one for a picture with
 light and dark pictures, and beside each a 320 px frame of the whole picture,
 which Settings' Custom framing drags. A table `desktop.N` holds the `picture`, `color`,
-`appearance`, `scale` and `crop` of Desktop N alone. For each such Desktop it
+`fluid-ink`, `appearance`, `scale` and `crop` of Desktop N alone. For each such Desktop it
 runs itself again with `MALAYSIA_WALLPAPER_DESKTOP=N`; that process shows the
 Desktop's choice and ties its surfaces to the Desktop with
 `limitless_window_style_v1.set_desktop`, and the compositor draws them in

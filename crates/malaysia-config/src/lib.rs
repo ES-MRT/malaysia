@@ -66,8 +66,9 @@ pub use sound::Sound;
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
-    COLLECTION_POOL, FOLDER_POOL, ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance,
-    WallpaperChoice, WallpaperCollection, WallpaperScale, crop_window, frame_path, is_shader,
+    COLLECTION_POOL, CUSTOM_INK_THUMBNAILS, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS,
+    ShuffleEvery, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice,
+    WallpaperCollection, WallpaperScale, crop_window, fluid_ink_thumbnail, frame_path, is_shader,
     is_video, pick, system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window,
     wallpapers_in,
 };

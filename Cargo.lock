@@ -2520,6 +2520,7 @@ dependencies = [
  "libheif-rs",
  "limitless",
  "malaysia-config",
+ "malaysia-design",
  "smithay-client-toolkit 0.21.1",
  "tracing",
  "tracing-subscriber",

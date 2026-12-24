@@ -1,5 +1,6 @@
 mod dynamic;
 mod gpu;
+mod ink;
 mod portal;
 
 use std::error::Error;
@@ -8,14 +9,16 @@ use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
 use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
-use malaysia_config::{Change, ShuffleEvery, WallpaperScale, pick};
+use malaysia_config::{
+    CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, WallpaperScale, pick,
+};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
@@ -46,6 +49,7 @@ const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_DOMAIN: &str = "wallpaper";
 const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
+const INK_STILL_QUIET: Duration = Duration::from_millis(400);
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -122,6 +126,8 @@ struct App {
     shown: Option<PathBuf>,
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
+    shown_ink: Option<(FluidInk, bool)>,
+    ink_still_due: Instant,
     dynamic: bool,
     shuffle: Option<String>,
     wallpapers: Vec<Wallpaper>,
@@ -187,6 +193,7 @@ impl App {
                 self.hold_still();
                 self.shown = Some(path.to_owned());
                 self.shown_color = None;
+                self.shown_ink = None;
                 self.shown_dark = dark;
                 self.dynamic = dynamic;
                 self.redraw(qh);
@@ -207,9 +214,10 @@ impl App {
         }
     }
 
-    fn hold_still(&self) {
+    fn hold_still(&mut self) {
+        self.gpu.still = self.motion_reduced || self.paused;
         if let Some(video) = &self.video {
-            match self.motion_reduced || self.paused {
+            match self.gpu.still {
                 true => video.clock.pause(),
                 false => video.clock.resume(),
             }
@@ -235,8 +243,28 @@ impl App {
         self.video = None;
         self.shown = None;
         self.shown_color = Some(color);
+        self.shown_ink = None;
         self.dynamic = false;
         self.redraw(qh);
+    }
+
+    fn show_ink(&mut self, ink: FluidInk, dark: bool, qh: &QueueHandle<App>) {
+        let ground = |(ink, dark): &(FluidInk, bool)| (ink.palette, ink.background, *dark);
+        let now = (ink, dark);
+        if self.shown_ink.as_ref() == Some(&now) {
+            return;
+        }
+        self.gpu.set_ink(&now.0, dark);
+        if self.shown_ink.as_ref().map(ground) != Some(ground(&now)) {
+            remember_ink(&self.gpu, &now.0, dark);
+        }
+        let fresh = self.shown_ink.replace(now).is_none();
+        (self.video, self.shown, self.shown_color) = (None, None, None);
+        self.dynamic = false;
+        match fresh {
+            true => self.redraw(qh),
+            false => self.draw_ready(qh),
+        }
     }
 
     fn shuffle_now(&mut self) {
@@ -315,6 +343,10 @@ impl App {
         };
         self.paused = chosen.paused;
         self.hold_still();
+        if let Some(ink) = chosen.ink {
+            self.show_ink(ink, chosen.dark, qh);
+            return;
+        }
         let reframed = (scale, chosen.crop) != (self.gpu.scale, self.gpu.crop);
         self.gpu.scale = scale;
         self.gpu.crop = chosen.crop;
@@ -331,7 +363,8 @@ impl App {
                 if self.shown.as_ref() != Some(&path)
                     || (self.dynamic && self.shown_dark != chosen.dark) =>
             {
-                let nothing_shown = self.shown.is_none() && self.shown_color.is_none();
+                let nothing_shown =
+                    self.shown.is_none() && self.shown_color.is_none() && self.shown_ink.is_none();
                 if !self.show(&path, chosen.dark, qh) && nothing_shown {
                     self.show_color([0, 0, 0], qh);
                 }
@@ -398,6 +431,7 @@ struct Chosen {
     shuffle: Option<String>,
     path: Option<PathBuf>,
     color: Option<[u8; 3]>,
+    ink: Option<FluidInk>,
     dark: bool,
     scale: WallpaperScale,
     crop: Option<[f32; 4]>,
@@ -411,10 +445,12 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         .clone()
         .filter(|picture| picture.is_file())
         .or_else(|| fallback.map(Path::to_owned));
+    let dark = selection.dark(malaysia_config::appearance().scheme.is_dark());
     Chosen {
         color: selection.color.or(path.is_none().then_some([0, 0, 0])),
         path,
-        dark: selection.dark(malaysia_config::appearance().scheme.is_dark()),
+        ink: selection.fluid_ink.shown.then_some(selection.fluid_ink),
+        dark,
         scale: selection.scale,
         crop: selection.crop,
         paused: selection.paused,
@@ -422,8 +458,16 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
     }
 }
 
+fn make_ink_thumbnail(gpu: &Gpu) {
+    let ink = malaysia_config::Wallpaper::load().fluid_ink;
+    if let Err(error) = ink_still(gpu, &ink, false) {
+        tracing::warn!(%error, "Fluid Ink has no thumbnail");
+    }
+}
+
 fn make_all_thumbnails(gpu: &Gpu) {
-    let (shaders, files): (Vec<PathBuf>, Vec<PathBuf>) = malaysia_config::Wallpaper::load()
+    let selection = malaysia_config::Wallpaper::load();
+    let (shaders, files): (Vec<PathBuf>, Vec<PathBuf>) = selection
         .gallery()
         .into_iter()
         .partition(|file| malaysia_config::is_shader(file));
@@ -446,6 +490,51 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path) -> Result<(), Box<dyn Error>> {
     let pixels = gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?;
     let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
     store_pictures(&paths, &(still.clone(), still))
+}
+
+fn remember_ink(gpu: &Gpu, ink: &FluidInk, dark: bool) {
+    match (ink.palette, ink.background) {
+        (InkPalette::Custom, Some([red, green, blue])) => {
+            remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1))
+        }
+        (InkPalette::Custom, None) => {}
+        _ => match ink_still(gpu, ink, dark) {
+            Ok(still) => {
+                remember_wallpaper(&rgba_plane(still.as_raw(), still.width(), still.height()))
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the menu bar ink and the window tint keep their last values")
+            }
+        },
+    }
+}
+
+fn ink_still(gpu: &Gpu, ink: &FluidInk, dark: bool) -> Result<RgbaImage, Box<dyn Error>> {
+    let path = |dark| malaysia_config::fluid_ink_thumbnail(ink, dark).ok_or("no cache folder");
+    if let Ok(still) = image::open(path(dark)?) {
+        return Ok(still.into_rgba8());
+    }
+    let (width, height) = THUMBNAIL;
+    let mut stills = Vec::new();
+    for (dark, pixels) in gpu.ink_snapshots(ink, THUMBNAIL)?.into_iter().enumerate() {
+        let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
+        store_png(&path(dark == 1)?, &still)?;
+        stills.push(still);
+    }
+    let kept = [path(false)?, path(true)?];
+    for file in std::fs::read_dir(kept[0].parent().ok_or("no cache folder")?)?.flatten() {
+        let custom = file
+            .file_name()
+            .to_string_lossy()
+            .starts_with(CUSTOM_INK_THUMBNAILS);
+        if custom && ink.palette == InkPalette::Custom && !kept.contains(&file.path()) {
+            std::fs::remove_file(file.path())?;
+        }
+    }
+    if let Some(made) = malaysia_config::thumbnails_made_path() {
+        ctappearance::replace_file(&made, b"", 0o644)?;
+    }
+    Ok(stills.swap_remove(usize::from(dark)))
 }
 
 fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
@@ -730,6 +819,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let own_desktop = own_desktop();
     if own_desktop.is_none() {
         make_all_thumbnails(&gpu);
+        make_ink_thumbnail(&gpu);
     }
     let connection = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init(&connection)?;
@@ -748,6 +838,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown: None,
         shown_dark: false,
         shown_color: None,
+        shown_ink: None,
+        ink_still_due: Instant::now(),
         dynamic: false,
         shuffle: None,
         wallpapers: Vec::new(),
@@ -819,6 +911,7 @@ fn follow_preferences(
     qh: QueueHandle<App>,
 ) -> Result<(), Box<dyn Error>> {
     let mut dark = malaysia_config::appearance().scheme.is_dark();
+    let timers = event_loop.clone();
     event_loop.insert_source(
         malaysia_config::changes(),
         move |event, _, app: &mut App| match event {
@@ -826,6 +919,17 @@ fn follow_preferences(
                 app.select(&qh);
                 if app.own_desktop.is_none() {
                     make_all_thumbnails(&app.gpu);
+                    app.ink_still_due = Instant::now() + INK_STILL_QUIET;
+                    let quiet = Timer::from_duration(INK_STILL_QUIET);
+                    let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
+                        if app.ink_still_due <= Instant::now() {
+                            make_ink_thumbnail(&app.gpu);
+                        }
+                        TimeoutAction::Drop
+                    });
+                    if let Err(error) = waiting {
+                        tracing::warn!(error = %error.error, "Fluid Ink keeps its last thumbnail");
+                    }
                 }
             }
             Event::Msg(Change::Appearance(appearance)) => {

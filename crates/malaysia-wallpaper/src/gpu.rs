@@ -11,7 +11,9 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use malaysia_config::{WallpaperScale, uv_window};
+use malaysia_config::{FluidInk, WallpaperScale, uv_window};
+
+use crate::ink::{Ink, THUMBNAIL_ROWS};
 
 pub enum Picture<'a> {
     Still(&'a Plane<&'a [u8]>),
@@ -31,6 +33,7 @@ const SHADER_PRELUDE: &str = "#version 450
 layout(set = 0, binding = 0) uniform Frame { vec3 iResolution; float iTime; };
 layout(location = 0) out vec4 malaysia_color;
 ";
+const SNAPSHOT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const SHADER_MAIN: &str = "
 void main() {
     vec4 color = vec4(0.0);
@@ -69,6 +72,8 @@ pub struct Gpu {
     pipeline: Option<wgpu::RenderPipeline>,
     bind_group: Option<wgpu::BindGroup>,
     shader: Option<Shader>,
+    ink: Option<Ink>,
+    pub still: bool,
 }
 
 impl Gpu {
@@ -117,6 +122,8 @@ impl Gpu {
             pipeline: None,
             bind_group: None,
             shader: None,
+            ink: None,
+            still: false,
         };
         if let Picture::Video { frame, .. } = picture {
             gpu.show(frame);
@@ -131,6 +138,7 @@ impl Gpu {
         self.pipeline = None;
         self.bind_group = None;
         self.shader = None;
+        self.ink = None;
         if let Picture::Video { frame, .. } = picture {
             self.show(frame);
         }
@@ -139,22 +147,55 @@ impl Gpu {
 
     pub fn set_shader(&mut self, source: &str) -> Result<(), Box<dyn Error>> {
         self.shader = Some(shader(&self.device, source)?);
+        self.ink = None;
         Ok(())
     }
 
+    pub fn set_ink(&mut self, ink: &FluidInk, dark: bool) {
+        self.ink
+            .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, false))
+            .show(ink, dark);
+        self.shader = None;
+    }
+
     pub fn animated(&self) -> bool {
-        self.shader.is_some()
+        self.shader.is_some() || self.ink.is_some()
     }
 
     pub fn shader_snapshot(
         &self,
         source: &str,
-        (width, height): (u32, u32),
+        size: (u32, u32),
     ) -> Result<Vec<u8>, Box<dyn Error>> {
-        let format = wgpu::TextureFormat::Rgba8Unorm;
         let shader = shader(&self.device, source)?;
-        let (pipeline, bind_group) = shader_pipeline(&self.device, &shader, format);
-        write_frame(&self.queue, &shader.frame, (width, height), 0.0);
+        let (pipeline, bind_group) = shader_pipeline(&self.device, &shader, SNAPSHOT);
+        write_frame(&self.queue, &shader.frame, size, 0.0);
+        self.snapshot(size, |encoder, view| {
+            encode(encoder, view, &pipeline, &bind_group)
+        })
+    }
+
+    pub fn ink_snapshots(
+        &self,
+        shown: &FluidInk,
+        size: (u32, u32),
+    ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
+        let mut ink = Ink::new(&self.device, &self.queue, &self.sampler, true);
+        ink.show(shown, false);
+        ink.set_format(SNAPSHOT);
+        ink.fit(size.0 as f32 / size.1 as f32, THUMBNAIL_ROWS);
+        let mut shot = |dark| {
+            ink.show(shown, dark);
+            self.snapshot(size, |encoder, view| ink.picture(encoder, view, size))
+        };
+        Ok([shot(false)?, shot(true)?])
+    }
+
+    fn snapshot(
+        &self,
+        (width, height): (u32, u32),
+        draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
         let size = wgpu::Extent3d {
             width,
             height,
@@ -166,7 +207,7 @@ impl Gpu {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format,
+            format: SNAPSHOT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
@@ -180,7 +221,7 @@ impl Gpu {
         });
         let view = target.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        encode(&mut encoder, &view, &pipeline, &bind_group);
+        draw(&mut encoder, &view);
         encoder.copy_texture_to_buffer(
             target.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
@@ -270,6 +311,9 @@ impl Gpu {
         if let Some(shader) = &mut self.shader {
             shader.drawn = Some(shader_pipeline(&self.device, shader, format));
         }
+        if let Some(ink) = &mut self.ink {
+            ink.set_format(format);
+        }
     }
 
     pub fn draw(
@@ -285,6 +329,7 @@ impl Gpu {
             .shader
             .as_ref()
             .is_some_and(|shader| shader.drawn.is_none())
+            || self.ink.as_ref().is_some_and(|ink| !ink.formatted())
         {
             return false;
         }
@@ -298,13 +343,17 @@ impl Gpu {
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        match &self.shader {
-            Some(Shader {
-                frame: uniforms,
-                drawn: Some((pipeline, bind_group)),
-                started,
-                ..
-            }) => {
+        match (&mut self.ink, &self.shader) {
+            (Some(ink), _) => ink.draw(&mut encoder, &view, size, self.still),
+            (
+                None,
+                Some(Shader {
+                    frame: uniforms,
+                    drawn: Some((pipeline, bind_group)),
+                    started,
+                    ..
+                }),
+            ) => {
                 write_frame(&self.queue, uniforms, size, started.elapsed().as_secs_f32());
                 encode(&mut encoder, &view, pipeline, bind_group);
             }
@@ -372,7 +421,7 @@ fn source(
     })
 }
 
-fn encode(
+pub fn encode(
     encoder: &mut wgpu::CommandEncoder,
     view: &wgpu::TextureView,
     pipeline: &wgpu::RenderPipeline,
@@ -610,17 +659,27 @@ fn pipeline(
         Source::Video { .. } => "video",
     };
     let shader = device.create_shader_module(wgpu::include_wgsl!("wallpaper.wgsl"));
+    render_pipeline(device, &shader, None, fragment, format)
+}
+
+pub fn render_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layout: Option<&wgpu::PipelineLayout>,
+    fragment: &str,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
-        layout: None,
+        layout,
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: None,
             compilation_options: Default::default(),
             buffers: &[],
         },
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some(fragment),
             compilation_options: Default::default(),
             targets: &[Some(format.into())],

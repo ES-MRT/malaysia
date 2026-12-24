@@ -12,6 +12,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 libheif-rs.workspace = true
 limitless.workspace = true
 malaysia-config.workspace = true
+malaysia-design.workspace = true
 sctk.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

@@ -5,11 +5,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ctappearance::preferences::{Setting, ValueKind};
 use ctappearance::xdg;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 6] = ["picture", "color", "appearance", "scale", "crop", "paused"];
+const OWN: [&str; 7] = [
+    "picture",
+    "color",
+    "fluid-ink",
+    "appearance",
+    "scale",
+    "crop",
+    "paused",
+];
+const FLUID_INK: &str = "fluid-ink";
+pub const MOST_INKS: usize = 6;
+pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
 pub const COLLECTION_POOL: &str = "collection:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
@@ -54,6 +65,7 @@ pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
 pub struct Wallpaper {
     pub picture: Option<PathBuf>,
     pub color: Option<[u8; 3]>,
+    pub fluid_ink: FluidInk,
     pub custom_colors: Vec<[u8; 3]>,
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
@@ -80,6 +92,31 @@ impl Wallpaper {
             "A plain color wallpaper as [red, green, blue] from 0 to 255, shown instead of picture when both are set.",
         ),
         Setting::new(
+            "fluid-ink.shown",
+            ValueKind::Switch,
+            "The Fluid Ink wallpaper, ink that flows in water, shows instead of picture and color.",
+        ),
+        Setting::new(
+            "fluid-ink.palette",
+            ValueKind::Choice(&["lagoon", "ember", "orchard", "dusk", "custom"]),
+            "The inks of Fluid Ink: a palette of three, or custom for inks and background.",
+        ),
+        Setting::new(
+            "fluid-ink.inks",
+            ValueKind::List,
+            "The inks of the custom palette, one to six, each as [red, green, blue].",
+        ),
+        Setting::new(
+            "fluid-ink.background",
+            ValueKind::List,
+            "The background of the custom palette as [red, green, blue]: ink on paper over a light one, glowing ink over a dark one.",
+        ),
+        Setting::new(
+            "fluid-ink.swirl",
+            ValueKind::Number(0.0, 1.0),
+            "How much Fluid Ink spins its small whirls up, from 0 (calm) to 1.",
+        ),
+        Setting::new(
             "custom-colors",
             ValueKind::List,
             "Plain colors added in Settings, each [red, green, blue] from 0 to 255.",
@@ -99,7 +136,11 @@ impl Wallpaper {
             ValueKind::List,
             "With scale custom, the part of the picture shown, as [x, y, width, height] from 0 to 1.",
         ),
-        Setting::new("paused", ValueKind::Switch, "A video wallpaper is paused."),
+        Setting::new(
+            "paused",
+            ValueKind::Switch,
+            "A video or animated wallpaper is paused.",
+        ),
         Setting::new(
             "photos",
             ValueKind::List,
@@ -132,6 +173,62 @@ impl Wallpaper {
             "Named collections for shuffle, each {name, folders, images}.",
         ),
     ];
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct FluidInk {
+    pub shown: bool,
+    pub palette: InkPalette,
+    #[serde(deserialize_with = "swirl")]
+    pub swirl: f32,
+    #[serde(deserialize_with = "inks")]
+    pub inks: Vec<[u8; 3]>,
+    pub background: Option<[u8; 3]>,
+}
+
+impl Default for FluidInk {
+    fn default() -> FluidInk {
+        FluidInk {
+            shown: false,
+            palette: InkPalette::default(),
+            swirl: 0.5,
+            inks: Vec::new(),
+            background: None,
+        }
+    }
+}
+
+impl FluidInk {
+    pub fn dark(&self, scheme_dark: bool) -> bool {
+        match (self.palette, self.background) {
+            (InkPalette::Custom, Some([red, green, blue])) => {
+                2126 * u32::from(red) + 7152 * u32::from(green) + 722 * u32::from(blue) < 5000 * 255
+            }
+            _ => scheme_dark,
+        }
+    }
+}
+
+fn swirl<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, 0.0..=1.0)
+}
+
+fn inks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 3]>, D::Error> {
+    let mut inks = Vec::<[u8; 3]>::deserialize(deserializer)?;
+    inks.truncate(MOST_INKS);
+    Ok(inks)
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum InkPalette {
+    #[default]
+    Lagoon,
+    Ember,
+    Orchard,
+    Dusk,
+    Custom,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
@@ -176,6 +273,7 @@ impl ShuffleEvery {
 pub enum WallpaperChoice {
     Picture(PathBuf),
     Color([u8; 3]),
+    FluidInk,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
@@ -254,6 +352,38 @@ impl Wallpaper {
         })
     }
 
+    pub fn store_fluid_ink(desktop: Option<u32>) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.remove("shuffle");
+            choose(table, &WallpaperChoice::FluidInk);
+        })
+    }
+
+    pub fn store_ink_palette(desktop: Option<u32>, palette: &str) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            crate::set(table, &[FLUID_INK, "palette"], palette.into());
+        })
+    }
+
+    pub fn store_custom_inks(
+        desktop: Option<u32>,
+        inks: &[[u8; 3]],
+        background: [u8; 3],
+    ) -> io::Result<()> {
+        let inks: Vec<toml::Value> = inks.iter().copied().map(channels).collect();
+        edit_on(desktop, |table| {
+            crate::set(table, &[FLUID_INK, "palette"], "custom".into());
+            crate::set(table, &[FLUID_INK, "inks"], inks.into());
+            crate::set(table, &[FLUID_INK, "background"], channels(background));
+        })
+    }
+
+    pub fn store_ink_swirl(desktop: Option<u32>, swirl: f32) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            crate::set(table, &[FLUID_INK, "swirl"], f64::from(swirl).into());
+        })
+    }
+
     pub fn remove_custom_color(color: [u8; 3]) -> io::Result<()> {
         let mut colors = Wallpaper::load().custom_colors;
         colors.retain(|kept| *kept != color);
@@ -325,7 +455,8 @@ impl Wallpaper {
 
     pub fn choice(&self) -> Option<WallpaperChoice> {
         let picture = self.picture.clone().map(WallpaperChoice::Picture);
-        self.color.map(WallpaperChoice::Color).or(picture)
+        let ink = self.fluid_ink.shown.then_some(WallpaperChoice::FluidInk);
+        ink.or(self.color.map(WallpaperChoice::Color)).or(picture)
     }
 
     pub fn store_appearance(desktop: Option<u32>, appearance: &str) -> io::Result<()> {
@@ -424,6 +555,7 @@ impl Wallpaper {
 
     pub fn dark(&self, scheme_dark: bool) -> bool {
         match self.appearance {
+            _ if self.fluid_ink.shown => self.fluid_ink.dark(scheme_dark),
             WallpaperAppearance::Automatic => scheme_dark,
             WallpaperAppearance::Light => false,
             WallpaperAppearance::Dark => true,
@@ -576,6 +708,9 @@ fn keep_shuffle(table: &toml::Table, pool: &str, previous: Option<&WallpaperChoi
 }
 
 fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
+    if let Some(ink) = table.get_mut(FLUID_INK).and_then(toml::Value::as_table_mut) {
+        ink.remove("shown");
+    }
     match choice {
         WallpaperChoice::Picture(picture) => {
             table.remove("color");
@@ -585,6 +720,7 @@ fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
             table.remove("picture");
             table.insert("color".into(), channels(*color));
         }
+        WallpaperChoice::FluidInk => crate::set(table, &[FLUID_INK, "shown"], true.into()),
     }
 }
 
@@ -671,6 +807,26 @@ pub fn thumbnails_made_path() -> Option<PathBuf> {
     Some(thumbnails_dir()?.join("made.domain"))
 }
 
+pub fn fluid_ink_thumbnail(ink: &FluidInk, dark: bool) -> Option<PathBuf> {
+    let look = if dark { "-dark" } else { "" };
+    let colors = |colors: &[[u8; 3]]| -> String {
+        colors
+            .as_flattened()
+            .iter()
+            .map(|part| format!("{part:02x}"))
+            .collect()
+    };
+    let name = match ink.palette {
+        InkPalette::Custom => format!(
+            "{CUSTOM_INK_THUMBNAILS}{}-{}",
+            colors(ink.background.as_slice()),
+            colors(&ink.inks)
+        ),
+        palette => format!("fluid-ink-{}", palette as u8),
+    };
+    Some(thumbnails_dir()?.join(format!("{name}{look}.png")))
+}
+
 fn thumbnails_dir() -> Option<PathBuf> {
     Some(xdg::cache_home()?.join("malaysia/wallpaper-thumbnails"))
 }
@@ -707,6 +863,60 @@ mod tests {
         };
         assert!(keep_shuffle(&plain, "photos", None));
     }
+
+    #[test]
+    fn fluid_ink_shows_over_the_picture_until_another_wallpaper_is_chosen_and_keeps_its_options() {
+        let mut table: toml::Table = r#"
+            picture = "/home/user/wave.jpg"
+            appearance = "dark"
+            [fluid-ink]
+            palette = "ember"
+            swirl = 3.0
+        "#
+        .parse()
+        .unwrap();
+        choose(&mut table, &WallpaperChoice::FluidInk);
+        let inked: Wallpaper = crate::tolerant(table.clone());
+        assert_eq!(inked.choice(), Some(WallpaperChoice::FluidInk));
+        assert!(inked.dark(true) && !inked.dark(false));
+        choose(&mut table, &WallpaperChoice::Color([1, 2, 3]));
+        let plain: Wallpaper = crate::tolerant(table);
+        assert_eq!(plain.choice(), Some(WallpaperChoice::Color([1, 2, 3])));
+        assert!(plain.dark(false));
+        assert_eq!(
+            plain.fluid_ink,
+            FluidInk {
+                shown: false,
+                palette: InkPalette::Ember,
+                swirl: 1.0,
+                ..FluidInk::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_custom_palette_keeps_six_inks_at_most_and_its_background_decides_paper_or_glow() {
+        let custom = |background: &str| {
+            let table: toml::Table = format!(
+                "[fluid-ink]\npalette = \"custom\"\nbackground = {background}\n\
+                 inks = [[1, 1, 1], [2, 2, 2], [3, 3, 3], [4, 4, 4], [5, 5, 5], [6, 6, 6], [7, 7, 7]]"
+            )
+            .parse()
+            .unwrap();
+            crate::tolerant::<Wallpaper>(table).fluid_ink
+        };
+        let on_paper = custom("[250, 240, 220]");
+        assert_eq!(on_paper.inks.len(), MOST_INKS);
+        assert_eq!(on_paper.inks[5], [6, 6, 6]);
+        assert!(!on_paper.dark(true));
+        assert!(custom("[255, 0, 0]").dark(false));
+        let lagoon = FluidInk {
+            background: Some([0, 0, 0]),
+            ..FluidInk::default()
+        };
+        assert!(!lagoon.dark(false) && lagoon.dark(true));
+    }
+
     #[test]
     fn a_thumbnail_changes_name_when_its_file_changes_and_dark_has_its_own() {
         let dir = std::env::temp_dir().join(format!("malaysia-thumbnail-{}", std::process::id()));
