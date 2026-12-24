@@ -1048,15 +1048,18 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   panel the left speaker is the kit's one-wave symbol and the Output header
   its 11-point caption: the kit has no plain speaker and no 12-point
   semibold, which macOS 27 draws there. Sound Enhancements'
-  Surround Sound ships no measured responses yet, so its row does not show
-  and Cinema is its curve alone: the engine reads `H0e000a.wav`,
-  `H0e030a.wav`, `H0e090a.wav` and `H0e135a.wav`, the file names of MIT's
-  KEMAR measurements, from `malaysia/surround` in the data folders, and
-  adding them waits for the owner's yes. It has one layout, 7.1 with the
-  sides at 90° and the rears at 135°, the LFE plays from the centre's place,
-  its level against the stereo chain is not set, and it is one switch for
-  every output, with no page in the Sound panel: on speakers it has to be
-  turned off by hand. Volume per App has no switch that leaves an app out of the
+  Surround Sound plays four of MIT's KEMAR measurements, diffuse-field
+  equalized and at ear height: `H0e000a.wav`, `H0e030a.wav`, `H0e090a.wav`
+  and `H0e135a.wav`, which the package installs in `malaysia/surround` of
+  its data folder. They are 128 points long and lose the bass under 200 Hz:
+  before its level is set the centre speaker arrives 6.7 dB down at 100 Hz
+  and 9 dB down at 50 Hz, and the LFE with it; a stereo stream loses less,
+  0.7 dB and 3 dB, since both front speakers reach each ear. It has one
+  layout, 7.1 with the sides at 90° and the rears at 135°, the LFE plays
+  from the centre's place, its level is 2 dB down so that a stereo stream
+  keeps its power, set by measurement and not by ear, and it is one switch
+  for every output, with no page in the Sound panel: on speakers it has to
+  be turned off by hand. Volume per App has no switch that leaves an app out of the
   enhancements on the selected output: WirePlumber skips the engine only for
   an app pinned to a device, and a pinned app no longer follows a change of
   output. An app shows the name it gives PipeWire, and the icon of its icon
@@ -1625,7 +1628,7 @@ scale, on a rotated output, or in the NixOS machine check.
   62 Hz. Not checked: a file written by Equalizer APO or
   AutoEq themselves, only ones typed by hand in their layout; the same file
   played by Equalizer APO on Windows; and the portal's chooser of a real
-  session. Surround Sound, only with made-up responses written in the lab,
+  session. Surround Sound, first with made-up responses written in the lab,
   one impulse per ear and each with its own height: without the folder the
   row does not show and Cinema leaves the engine stereo; with it the row is
   the first of Effects, in light Spanish and dark English, and its switch
@@ -1635,9 +1638,15 @@ scale, on a rotated output, or in the NixOS machine check.
   rear, centre and front right of a 5.1 stream did the same; a stereo stream
   played from the two front speakers alone; a player kept playing through
   the switch; Cinema turned it on and Night off; and the Sound pane still
-  listed only the real output. Not checked: any measured response, and so
-  how it sounds, which side each ear hears, its level and its CPU use; the
-  row with the keyboard; and the responses installed by the package.
+  listed only the real output. With MIT's four responses in the lab's data
+  folder, an impulse on each of the eight speakers of a 7.1 stream came out
+  at each ear as that speaker's response in its file, 0.79 times, the louder
+  and earlier one at the ear on the speaker's side and the same at both ears
+  for the centre and the LFE; and an impulse on both channels of a stereo
+  stream as the sum of the front pair, 0.787 at 1 kHz, 0.729 at 100 Hz and
+  1.898 at 4 kHz. Not checked: how it sounds, since the lab plays to no one;
+  its CPU use; steady tones, which a busy box cut; the row with the
+  keyboard; and the package's install line, which no build ran.
 - Control Center's corners: seen only in the box, nested at 1280x800 on
   llvmpipe, in dark and light Spanish over a photo: the grid with its 4×1
   sliders, the Sound card with its Sound Enhancements page, Escape back to the

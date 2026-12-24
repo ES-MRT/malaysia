@@ -41,7 +41,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
-| `malaysia-sound` | The engine of Settings › Sound › Sound Enhancements. While they are on it runs PipeWire's own `filter-chain`, in a `pipewire` process of its own, as a WirePlumber smart filter in front of the selected output, starts it again when it or PipeWire ends, and sends each change with `pw-cli`. The chain is PipeWire's own filters for each channel and then `malaysia-effects`. With Surround Sound on, and its responses installed in `malaysia/surround` of a data folder, the chain takes 7.1 and starts with PipeWire's own `convolver`, twice for each speaker, once to each ear. While they are off it runs nothing. A user unit starts it with the session. |
+| `malaysia-sound` | The engine of Settings › Sound › Sound Enhancements. While they are on it runs PipeWire's own `filter-chain`, in a `pipewire` process of its own, as a WirePlumber smart filter in front of the selected output, starts it again when it or PipeWire ends, and sends each change with `pw-cli`. The chain is PipeWire's own filters for each channel and then `malaysia-effects`. With Surround Sound on, and its responses, the four files of `data/surround`, installed in `malaysia/surround` of a data folder, the chain takes 7.1 and starts with PipeWire's own `convolver`, twice for each speaker, once to each ear. While they are off it runs nothing. A user unit starts it with the session. |
 | `malaysia-effects` | The effects of Sound Enhancements, as the LADSPA plugin `libmalaysia_effects.so` that the engine's `filter-chain` loads from beside `malaysia-sound` or from `../lib`: Clarity, Ambience, Night Mode, Boost and a limiter, in that order, on both channels together. No sample leaves it above −1 dBFS, or above the level it came in with when that was higher, up to 0 dBFS. It adds no delay and allocates nothing while it plays. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
@@ -1090,9 +1090,9 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   which lowers loud sounds and raises quiet ones. Choosing the Night preset
   turns Night Mode on and choosing another preset turns it off. Surround
   Sound, for headphones, takes up to 7.1 and plays each speaker to both ears
-  as heard from its place around the head; choosing Cinema turns it on and
-  another preset off. Its row shows only where the measured responses are
-  installed, and none ship yet. Volume per
+  as heard from its place around the head, with MIT's KEMAR measurements,
+  which the package installs; choosing Cinema turns it on and another preset
+  off. Its row shows only where they are installed. Volume per
   App lists each app that is playing with its volume and its output; an app
   sent to an output other than the selected one plays there without the
   enhancements. Apps keep playing to the real output and no new device shows in

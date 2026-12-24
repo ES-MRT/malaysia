@@ -7,6 +7,7 @@ const BASS_HERTZ: f32 = 200.0;
 const TREBLE_HERTZ: f32 = 4000.0;
 const CHANNELS: [&str; 2] = ["L", "R"];
 const EFFECTS: &str = "malaysia_effects";
+const SURROUND_GAIN: f32 = 0.79;
 const SPEAKERS: [(&str, &str, bool); 8] = [
     ("FL", "H0e030a.wav", true),
     ("FR", "H0e030a.wav", false),
@@ -134,7 +135,7 @@ fn surround(responses: &Path, first: &Node) -> [String; 4] {
             let file = responses.join(response);
             let channel = ear ^ usize::from(*on_the_left);
             graph += &format!(
-                "{{ type = builtin name = {speaker}to{name} label = convolver config = {{ filename = {file:?} channel = {channel} }} }}\n"
+                "{{ type = builtin name = {speaker}to{name} label = convolver config = {{ filename = {file:?} channel = {channel} gain = {SURROUND_GAIN} }} }}\n"
             );
             links += &format!(
                 "{{ output = \"{speaker}:Out\" input = \"{speaker}to{name}:In\" }}\n{{ output = \"{speaker}to{name}:Out\" input = \"ear{name}:In {}\" }}\n",
@@ -363,13 +364,13 @@ mod tests {
         ));
         assert_eq!(written.matches("label = convolver").count(), 16);
         assert!(written.contains(
-            "name = FLtoL label = convolver config = { filename = \"/surround/H0e030a.wav\" channel = 1 }"
+            "name = FLtoL label = convolver config = { filename = \"/surround/H0e030a.wav\" channel = 1 gain = 0.79 }"
         ));
         assert!(written.contains(
-            "name = FLtoR label = convolver config = { filename = \"/surround/H0e030a.wav\" channel = 0 }"
+            "name = FLtoR label = convolver config = { filename = \"/surround/H0e030a.wav\" channel = 0 gain = 0.79 }"
         ));
         assert!(written.contains(
-            "name = SRtoR label = convolver config = { filename = \"/surround/H0e090a.wav\" channel = 1 }"
+            "name = SRtoR label = convolver config = { filename = \"/surround/H0e090a.wav\" channel = 1 gain = 0.79 }"
         ));
         assert!(written.contains(
             "{ output = \"SR:Out\" input = \"SRtoR:In\" }\n{ output = \"SRtoR:Out\" input = \"earR:In 8\" }\n"

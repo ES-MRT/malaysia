@@ -15,6 +15,19 @@ repository at https://gitlab.gnome.org/GNOME/gtk, commit
 efcc16deb0e0373655e2e4aed139ff7de3096134.
 
 
+KEMAR head-related impulse responses
+
+The files `H0e000a.wav`, `H0e030a.wav`, `H0e090a.wav` and `H0e135a.wav` of
+`data/surround` are copied without modification from the folder `elev0` of
+`diffuse.zip` of "HRTF Measurements of a KEMAR Dummy-Head Microphone", by Bill
+Gardner and Keith Martin, MIT Media Lab Machine Listening Group, 1994
+(https://sound.media.mit.edu/resources/KEMAR.html).
+
+This data is Copyright 1994 by the MIT Media Laboratory. It is provided free
+with no restrictions on use, provided the authors are cited when the data is
+used in any research or commercial application.
+
+
 crates/malaysia-compositor/src/effects/clip.frag, lines 1 to 18 and 25 to 32, comes from
 src/backend/renderer/gles/shaders/implicit/texture.frag of Smithay
 (https://github.com/Smithay/smithay, rev 65aa86fa5236e41775c313408102a5d5c2d1e2ca).
