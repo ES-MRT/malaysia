@@ -650,8 +650,10 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   is a timetable of the next four hours and of tomorrow, with a red line at the
   current time. Month writes Saturday and Sunday in gray.
 
-  They redraw when what they show changes, and look again every minute. Clock
-  and City move their second hand once a second, in full color only.
+  They redraw when what they show changes, and look again every minute. Clock,
+  City and World Clock move their second hand once a second, in full color only.
+  City writes the hours of difference inside the dial, and City Digital has the
+  seconds as marks around its edge, darkest at the current one.
 - Malaysia has no accounts, so the personal widgets read plain files, in folders
   of Documents that any app or synchronizer can fill. Each one's menu opens its
   folder and creates it.

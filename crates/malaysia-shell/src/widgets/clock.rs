@@ -7,16 +7,18 @@ use std::time::SystemTime;
 use bk::style::text;
 use bk::symbol::{Image, TemplateRenderingMode};
 use bk::theme::color;
-use ctdesign::{BODY, CAPTION, CAPTION_2, HEADLINE, LARGE_TITLE, Rgba};
+use ctdesign::{BODY, CAPTION_2, HEADLINE, Rgba};
 use freya_core::prelude::*;
 use malaysia_config::{City, MenuBar, WidgetSize};
 use malaysia_design::{
     WIDGET_CLOCK_HAND_NECK, WIDGET_CLOCK_HAND_WIDTH, WIDGET_CLOCK_HOUR_HAND, WIDGET_CLOCK_HUB,
     WIDGET_CLOCK_MINUTE_HAND, WIDGET_CLOCK_NUMERAL, WIDGET_CLOCK_NUMERAL_RING,
     WIDGET_CLOCK_SECOND_HAND, WIDGET_CLOCK_SECOND_WIDTH, WIDGET_CLOCK_TICK,
-    WIDGET_CLOCK_TICK_WIDTH, WIDGET_DIGITS, WIDGET_INSET, WIDGET_SMALL,
+    WIDGET_CLOCK_TICK_WIDTH, WIDGET_CLOCK_WORDS, WIDGET_CLOCK_WORDS_FADE, WIDGET_CLOCK_WORDS_SIZE,
+    WIDGET_DIAL_DIGITS, WIDGET_DIAL_FADE, WIDGET_DIAL_TICK, WIDGET_DIAL_TICK_WIDTH,
+    WIDGET_DIAL_WORDS, WIDGET_GAP, WIDGET_INSET, WIDGET_PADDING, WIDGET_SMALL,
 };
-use torin::prelude::{Alignment, Content, Direction, Position, Size};
+use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 use tz::TimeZone;
 
 use super::Tones;
@@ -25,9 +27,47 @@ use crate::menubar::clock::{time, use_clock, use_second};
 use crate::menubar::control_center::{ORANGE, tint};
 
 const DAY: i64 = 86_400;
+const GAP: f32 = WIDGET_GAP / 2.0;
 const FAINT: f32 = 0.35;
-const CODE: f32 = 0.7;
-const CODE_BAND: f32 = 1.2;
+const DIGIT_HEIGHT: f32 = 58.4;
+const DIGIT_GAP: f32 = 4.4;
+const COLON: (f32, &str) = (
+    10.4,
+    r#"<path d="M5.2 14.4h.01M5.2 44h.01" stroke-width="10.4" stroke-linecap="round"/>"#,
+);
+const DIGITS: [(f32, &str); 10] = [
+    (
+        26.8,
+        r#"<path d="M4.4 13.4a9 9 0 0 1 18 0V45a9 9 0 0 1-18 0Z"/>"#,
+    ),
+    (18.0, r#"<path d="M1.5 12.6L10.4 4.4H13.6V58.4"/>"#),
+    (
+        26.0,
+        r#"<path d="M4.4 20V13.2a8.6 8.6 0 0 1 17.2 0C21.6 24.5 14 34 5 54H25.6"/>"#,
+    ),
+    (
+        26.8,
+        r#"<path d="M4.4 19V13.4a9 9 0 0 1 18 0V18a9 9 0 0 1-9 9.6H9.6H13.4a9 9 0 0 1 9 9.6V45a9 9 0 0 1-18 0V39.4"/>"#,
+    ),
+    (28.0, r#"<path d="M15 0V4L5 43.6H28M19 25V58.4"/>"#),
+    (
+        26.8,
+        r#"<path d="M24 4.4H6V29.5C8 26 10.5 24.2 13.8 24.2a8.6 8.6 0 0 1 8.6 8.6V45a9 9 0 0 1-18 0V40.5"/>"#,
+    ),
+    (
+        26.8,
+        r#"<path d="M22.4 18V13.4a9 9 0 0 0-18 0V45a9 9 0 0 0 18 0V34.4a9 9 0 0 0-18 0"/>"#,
+    ),
+    (24.0, r#"<path d="M0 4.4H19.6C16 20 11 36 9 56V58.4"/>"#),
+    (
+        26.8,
+        r#"<path d="M13.4 28a8.4 8.4 0 0 1-8.4-8.4V12.8a8.4 8.4 0 0 1 16.8 0V19.6a8.4 8.4 0 0 1-8.4 8.4a9 9 0 0 1 9 9V45a9 9 0 0 1-18 0V37a9 9 0 0 1 9-9Z"/>"#,
+    ),
+    (
+        26.8,
+        r#"<path d="M4.4 40.4V45a9 9 0 0 0 18 0V13.4a9 9 0 0 0-18 0V24a9 9 0 0 0 18 0"/>"#,
+    ),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Moment {
@@ -178,13 +218,13 @@ impl Component for SecondHand {
     fn render(&self) -> impl IntoElement {
         let second = use_second();
         let [_, hub, pin] = WIDGET_CLOCK_HUB;
-        let hand = line(0.0, WIDGET_CLOCK_SECOND_HAND, WIDGET_CLOCK_SECOND_WIDTH);
+        let turn = *second.read() as f32 / 60.0;
+        let hand = line(turn, WIDGET_CLOCK_SECOND_HAND, WIDGET_CLOCK_SECOND_WIDTH);
         let shapes = format!(r#"{hand}<circle r="{hub}" stroke="none"/>"#);
         let pin_shape = format!(r#"<circle r="{pin}" stroke="none"/>"#);
         over()
             .width(Size::px(self.diameter))
             .height(Size::px(self.diameter))
-            .rotate(*second.read() as f32 * 6.0)
             .child(drawing(self.diameter, self.ink, &shapes))
             .child(over().child(drawing(self.diameter, self.pin, &pin_shape)))
     }
@@ -194,7 +234,7 @@ impl Component for SecondHand {
 struct Face {
     diameter: f32,
     moment: Moment,
-    code: Option<String>,
+    words: [Option<String>; 2],
     seconds: bool,
     tones: Tones,
 }
@@ -202,7 +242,7 @@ struct Face {
 impl Component for Face {
     fn render(&self) -> impl IntoElement {
         let (diameter, radius) = (self.diameter, self.diameter / 2.0);
-        let night = self.code.is_some() && self.moment.is_night();
+        let night = self.words[0].is_some() && self.moment.is_night();
         let (dial, ink) = self.tones.faces[usize::from(night)];
         let (hour, minute) = self.moment.hour_and_minute();
         let numeral = WIDGET_CLOCK_NUMERAL * radius;
@@ -225,17 +265,24 @@ impl Component for Face {
                 )
                 .into_element()
         });
-        let code = self.code.clone().map(|code| {
-            over()
-                .width(Size::px(diameter))
-                .height(Size::px(radius * CODE_BAND))
-                .center()
-                .opacity(1.0 - FAINT)
-                .child(
-                    text(code, BODY, ink)
-                        .font_size(numeral * CODE)
-                        .font_weight(600),
+        let band = 2.0 * numeral;
+        let words = self.words.iter().zip(WIDGET_CLOCK_WORDS);
+        let words = words.filter_map(|(word, below)| {
+            let word = text(word.clone()?, BODY, ink)
+                .font_size(WIDGET_CLOCK_WORDS_SIZE * numeral)
+                .font_weight(600);
+            let shown = rect()
+                .position(
+                    Position::new_absolute()
+                        .left(0.0)
+                        .top(radius * (1.0 + below) - band / 2.0),
                 )
+                .width(Size::px(diameter))
+                .height(Size::px(band))
+                .center()
+                .opacity(1.0 - WIDGET_CLOCK_WORDS_FADE)
+                .child(word);
+            Some(shown.into_element())
         });
         rect()
             .width(Size::px(diameter))
@@ -244,7 +291,7 @@ impl Component for Face {
             .background(color(dial))
             .child(over().child(drawing(diameter, ink, &ticks())))
             .children(numerals)
-            .maybe_child(code)
+            .children(words)
             .child(over().child(drawing(diameter, ink, &hands(hour, minute))))
             .maybe_child(self.seconds.then(|| SecondHand {
                 diameter,
@@ -271,7 +318,7 @@ impl Component for Clock {
             .child(Face {
                 diameter: WIDGET_SMALL - 2.0 * WIDGET_INSET,
                 moment,
-                code: self.city.map(code),
+                words: [self.city.map(code), self.city.map(|_| moment.hours_ahead())],
                 seconds: self.seconds,
                 tones: self.tones,
             })
@@ -290,36 +337,92 @@ fn code(city: City) -> String {
     name.chars().take(3).collect::<String>().to_uppercase()
 }
 
+fn digits(time: &str) -> String {
+    let mut shapes = String::new();
+    let mut right = 0.0;
+    for sign in time.chars() {
+        let (width, shape) = match sign.to_digit(10) {
+            Some(digit) => DIGITS[digit as usize],
+            None => COLON,
+        };
+        shapes += &format!(r#"<g transform="translate({right} 0)">{shape}</g>"#);
+        right += width + DIGIT_GAP;
+    }
+    let width = right - DIGIT_GAP;
+    let scale = (WIDGET_DIAL_DIGITS / width).min(1.0);
+    let [left, top] = [width, DIGIT_HEIGHT].map(|side| (WIDGET_SMALL - side * scale) / 2.0);
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDGET_SMALL} {WIDGET_SMALL}"><g transform="translate({left} {top}) scale({scale})" fill="none" stroke="black" stroke-width="8.8" stroke-linejoin="round">{shapes}</g></svg>"#
+    )
+}
+
+fn square_ticks(second: Option<u64>) -> String {
+    let [from, to] = WIDGET_DIAL_TICK;
+    (0..60)
+        .map(|minute| {
+            let turn = minute as f32 / 60.0;
+            let (sin, cos) = (turn * TAU).sin_cos();
+            let edge = 1.0 / sin.abs().max(cos.abs());
+            let age = second.map_or(0, |second| (second + 60 - minute) % 60);
+            let opacity = 1.0 - age as f32 / 60.0 * WIDGET_DIAL_FADE;
+            let tick = line(turn, [from * edge, to * edge], WIDGET_DIAL_TICK_WIDTH);
+            format!(r#"<g opacity="{opacity}">{tick}</g>"#)
+        })
+        .collect()
+}
+
+#[derive(PartialEq)]
+struct SquareTicks {
+    ink: Rgba,
+}
+
+impl Component for SquareTicks {
+    fn render(&self) -> impl IntoElement {
+        let second = use_second();
+        drawing(WIDGET_SMALL, self.ink, &square_ticks(Some(*second.read())))
+    }
+}
+
 #[derive(PartialEq)]
 pub struct Digital {
     pub city: City,
     pub tones: Tones,
+    pub seconds: bool,
 }
 
 impl Component for Digital {
     fn render(&self) -> impl IntoElement {
         use_clock().read();
         let (city, tones) = (self.city, self.tones);
+        let ink = Rgba {
+            a: 1.0,
+            ..tones.label
+        };
         let moment = Moment::of(Some(city));
+        let ticks = match self.seconds {
+            true => SquareTicks { ink }.into_element(),
+            false => drawing(WIDGET_SMALL, ink, &square_ticks(None)).into_element(),
+        };
+        let time = Image::data(digits(&moment.spoken()).into_bytes())
+            .rendering_mode(TemplateRenderingMode::Template)
+            .color(ink)
+            .frame(WIDGET_SMALL, WIDGET_SMALL);
+        let small = |content: String| text(content, HEADLINE, tones.secondary).font_weight(600);
         rect()
             .expanded()
-            .main_align(Alignment::SpaceBetween)
+            .a11y_role(AccessibilityRole::Label)
+            .a11y_alt(spoken(Some(city), moment))
+            .child(over().child(ticks))
+            .child(over().child(time))
             .child(
-                rect()
-                    .width(Size::fill())
-                    .child(
-                        text(city_name(city), HEADLINE, tones.label)
-                            .width(Size::fill())
-                            .text_overflow(TextOverflow::Ellipsis),
-                    )
-                    .child(text(moment.day(), CAPTION, tones.secondary))
-                    .child(text(moment.difference(), CAPTION, tones.secondary)),
+                over()
+                    .expanded()
+                    .padding(Gaps::new_symmetric(WIDGET_DIAL_WORDS, 0.0))
+                    .main_align(Alignment::SpaceBetween)
+                    .cross_align(Alignment::Center)
+                    .child(small(code(city)))
+                    .child(small(moment.hours_ahead())),
             )
-            .child(text(
-                moment.spoken(),
-                LARGE_TITLE.scaled(WIDGET_DIGITS),
-                tones.label,
-            ))
     }
 }
 
@@ -328,6 +431,7 @@ pub struct WorldClock {
     pub cities: [City; 4],
     pub size: WidgetSize,
     pub tones: Tones,
+    pub seconds: bool,
 }
 
 impl Component for WorldClock {
@@ -335,14 +439,14 @@ impl Component for WorldClock {
         use_clock().read();
         let tones = self.tones;
         let labelled = self.size != WidgetSize::Small;
-        let diameter = (WIDGET_SMALL - 3.0 * WIDGET_INSET) / 2.0;
+        let diameter = (WIDGET_SMALL - 2.0 * WIDGET_PADDING - GAP) / 2.0;
         let clock = |city: City| {
             let moment = Moment::of(Some(city));
             let face = Face {
                 diameter,
                 moment,
-                code: Some(code(city)),
-                seconds: false,
+                words: [Some(code(city)), None],
+                seconds: self.seconds,
                 tones,
             };
             let line = |content: String, ink: Rgba| {
@@ -375,7 +479,7 @@ impl Component for WorldClock {
                 .content(Content::flex())
                 .spacing(match labelled {
                     true => 0.0,
-                    false => WIDGET_INSET,
+                    false => GAP,
                 })
                 .children(cities.iter().copied().map(clock))
                 .into_element()
@@ -384,7 +488,7 @@ impl Component for WorldClock {
         rect()
             .expanded()
             .main_align(Alignment::Center)
-            .spacing(WIDGET_INSET)
+            .spacing(GAP)
             .children(self.cities.chunks(columns).map(row))
     }
 }

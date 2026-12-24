@@ -35,8 +35,8 @@ use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
     NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
     WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
-    WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET, WIDGET_LINE_OPACITY,
-    WIDGET_PADDING, WIDGET_RADIUS, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
+    WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET,
+    WIDGET_LINE_OPACITY, WIDGET_PADDING, WIDGET_RADIUS, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
@@ -243,6 +243,10 @@ impl Tones {
         let bright = matches!(kind, WidgetKind::Tips | WidgetKind::CityDigital);
         let ink = bright.then(|| ink_on(background[0]));
         let label = ink.unwrap_or(palette.label);
+        let night = match resolved().scheme.is_dark() {
+            true => WIDGET_CLOCK_DARK_DIAL,
+            false => WIDGET_CLOCK_NIGHT,
+        };
         Tones {
             background,
             edge_light: 1.0,
@@ -261,7 +265,7 @@ impl Tones {
             on_accent: palette.on_accent,
             faces: [
                 (WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT),
-                (WIDGET_CLOCK_NIGHT, WIDGET_CLOCK_DAY),
+                (night, WIDGET_CLOCK_DAY),
             ],
             faded: 0.0,
         }
@@ -370,9 +374,8 @@ impl Component for WidgetView {
                 WidgetKind::Battery
                 | WidgetKind::Calendar
                 | WidgetKind::Clock
-                | WidgetKind::City
-                | WidgetKind::WorldClock => WIDGET_INSET,
-                WidgetKind::Photos | WidgetKind::Album => 0.0,
+                | WidgetKind::City => WIDGET_INSET,
+                WidgetKind::CityDigital | WidgetKind::Photos | WidgetKind::Album => 0.0,
                 weather if weather.is_weather() => 0.0,
                 _ => WIDGET_PADDING,
             })
@@ -391,11 +394,17 @@ impl Component for WidgetView {
                     seconds,
                 }
                 .into_element(),
-                WidgetKind::CityDigital => clock::Digital { city, tones }.into_element(),
+                WidgetKind::CityDigital => clock::Digital {
+                    city,
+                    tones,
+                    seconds,
+                }
+                .into_element(),
                 WidgetKind::WorldClock => clock::WorldClock {
                     cities: cities.0,
                     size,
                     tones,
+                    seconds,
                 }
                 .into_element(),
                 WidgetKind::Photos | WidgetKind::Album => photos::Photos {

@@ -891,8 +891,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   white, which reads badly on yellow. Calendar's widgets are
   measured in macOS's own gallery; an event with hours, List and the lower half
   of Date were not seen there. What the cards hold still differs in most:
-  macOS colors each app's heading and draws tiles in Shortcuts, dials in City
-  Digital and round pictures in Contacts. How Notification Center's widgets look
+  macOS colors each app's heading and draws tiles in Shortcuts and
+  round pictures in Contacts. City Digital's numerals are Malaysia's drawings;
+  only 0, 1 and 2 were seen on a Mac. How Notification Center's widgets look
   there in the Clear and Tinted styles was not seen. The extra large size is two
   large ones side by side and the gap, not measured, and does not go in
   Notification Center, as people report of macOS 27; macOS also has an upright

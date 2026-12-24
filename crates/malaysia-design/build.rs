@@ -446,6 +446,7 @@ WIDGET_LINE_OPACITY f32 shell.widget.line-opacity
 WIDGET_EVENT_FILL f32 shell.widget.event-fill
 WIDGET_CLOCK_DAY Rgba shell.widget.clock-day
 WIDGET_CLOCK_NIGHT Rgba shell.widget.clock-night
+WIDGET_CLOCK_DARK_DIAL Rgba shell.widget.clock-dark-dial
 WIDGET_CLOCK_TICK [f32;2] shell.widget.clock-tick
 WIDGET_CLOCK_TICK_WIDTH f32 shell.widget.clock-tick-width
 WIDGET_CLOCK_NUMERAL f32 shell.widget.clock-numeral
@@ -457,6 +458,14 @@ WIDGET_CLOCK_HAND_NECK [f32;2] shell.widget.clock-hand-neck
 WIDGET_CLOCK_SECOND_HAND [f32;2] shell.widget.clock-second-hand
 WIDGET_CLOCK_SECOND_WIDTH f32 shell.widget.clock-second-width
 WIDGET_CLOCK_HUB [f32;3] shell.widget.clock-hub
+WIDGET_CLOCK_WORDS [f32;2] shell.widget.clock-words
+WIDGET_CLOCK_WORDS_FADE f32 shell.widget.clock-words-fade
+WIDGET_CLOCK_WORDS_SIZE f32 shell.widget.clock-words-size
+WIDGET_DIAL_TICK [f32;2] shell.widget.dial-tick
+WIDGET_DIAL_TICK_WIDTH f32 shell.widget.dial-tick-width
+WIDGET_DIAL_FADE f32 shell.widget.dial-fade
+WIDGET_DIAL_DIGITS f32 shell.widget.dial-digits
+WIDGET_DIAL_WORDS f32 shell.widget.dial-words
 WIDGET_SKY_CLEAR_DAY [Rgba;2] shell.widget.sky-clear-day
 WIDGET_SKY_CLEAR_NIGHT [Rgba;2] shell.widget.sky-clear-night
 WIDGET_SKY_CLOUDY_DAY [Rgba;2] shell.widget.sky-cloudy-day
