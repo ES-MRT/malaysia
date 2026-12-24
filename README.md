@@ -645,6 +645,11 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   cities, Reading List and Screen Time are a lighter gray, Batteries, Contacts
   and Shortcuts are flat. Notes have a yellow band and Tips a yellow card.
 
+  Up Next and List show today's date in large and each event in its calendar's
+  color, those of the whole day in a rounded row with a star; the large Up Next
+  is a timetable of the next four hours and of tomorrow, with a red line at the
+  current time. Month writes Saturday and Sunday in gray.
+
   They redraw when what they show changes, and look again every minute. Clock
   and City move their second hand once a second, in full color only.
 - Malaysia has no accounts, so the personal widgets read plain files, in folders

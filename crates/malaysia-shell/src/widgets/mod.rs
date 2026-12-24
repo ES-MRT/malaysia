@@ -1,3 +1,4 @@
+mod agenda;
 mod battery;
 mod calendar;
 mod clock;
@@ -34,8 +35,8 @@ use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
     NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
     WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
-    WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET, WIDGET_PADDING, WIDGET_RADIUS,
-    WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
+    WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET, WIDGET_LINE_OPACITY,
+    WIDGET_PADDING, WIDGET_RADIUS, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
@@ -176,6 +177,7 @@ struct Tones {
     accent: Rgba,
     on_accent: Rgba,
     faces: [(Rgba, Rgba); 2],
+    faded: f32,
 }
 
 fn blended(colors: [Rgba; 2], others: [Rgba; 2], amount: f32) -> [Rgba; 2] {
@@ -261,6 +263,7 @@ impl Tones {
                 (WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT),
                 (WIDGET_CLOCK_NIGHT, WIDGET_CLOCK_DAY),
             ],
+            faded: 0.0,
         }
     }
 
@@ -290,6 +293,7 @@ impl Tones {
             accent: ink,
             on_accent: ink_on(ink),
             faces: [(Palette::system().system_fill, ink); 2],
+            faded: 1.0,
         }
     }
 
@@ -308,6 +312,22 @@ impl Tones {
                 let ((dial, ink), (other_dial, other_ink)) = (self.faces[face], other.faces[face]);
                 (dial.blend(other_dial, amount), ink.blend(other_ink, amount))
             }),
+            faded: amount,
+        }
+    }
+
+    fn tinted(self, color: Rgba) -> Rgba {
+        color.blend(self.label, self.faded)
+    }
+
+    fn on_ink(self) -> Rgba {
+        self.background[0].blend(self.on_accent, self.faded)
+    }
+
+    fn line(self) -> Rgba {
+        Rgba {
+            a: self.secondary.a * WIDGET_LINE_OPACITY,
+            ..self.secondary
         }
     }
 }
@@ -348,6 +368,7 @@ impl Component for WidgetView {
             .height(Size::px(points.height))
             .padding(match kind {
                 WidgetKind::Battery
+                | WidgetKind::Calendar
                 | WidgetKind::Clock
                 | WidgetKind::City
                 | WidgetKind::WorldClock => WIDGET_INSET,
@@ -360,6 +381,9 @@ impl Component for WidgetView {
             .child(match kind {
                 WidgetKind::Battery => battery::Battery { size, tones }.into_element(),
                 WidgetKind::Calendar => calendar::Calendar { size, tones }.into_element(),
+                WidgetKind::UpNext | WidgetKind::Events => {
+                    agenda::Agenda { kind, size, tones }.into_element()
+                }
                 WidgetKind::Date => calendar::Date { tones }.into_element(),
                 WidgetKind::Clock | WidgetKind::City => clock::Clock {
                     city: (kind == WidgetKind::City).then_some(city),

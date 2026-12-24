@@ -489,8 +489,31 @@ widget-reminders-empty = Reminders are lines like “- [ ] Buy milk” in the te
 widget-reminders-all = All Reminders
 widget-events-no-calendars = Put your .ics calendars in Documents/Calendars. Click to open the folder.
 widget-events-empty = No upcoming events.
-widget-all-day = All Day
 widget-tomorrow = Tomorrow
+widget-events-none-today = Nothing else today.
+widget-weekday = { $weekday ->
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+        [6] Saturday
+       *[7] Sunday
+    }
+widget-short-month = { $month ->
+        [1] Jan
+        [2] Feb
+        [3] Mar
+        [4] Apr
+        [5] May
+        [6] Jun
+        [7] Jul
+        [8] Aug
+        [9] Sep
+        [10] Oct
+        [11] Nov
+       *[12] Dec
+    }
 widget-screen-time-empty = Turn on App & Website Activity in System Settings › Screen Time.
 widget-duration = { $hours ->
         [0] { $minutes } min

@@ -11,27 +11,23 @@ use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use malaysia_config::{Source, WidgetKind, WidgetSize};
 use malaysia_design::{
-    WIDGET_AVATAR, WIDGET_BAND, WIDGET_DAY_BAR, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING,
-    WIDGET_PICTURE,
+    WIDGET_AVATAR, WIDGET_BAND, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PICTURE,
 };
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::net::{picture, use_refreshed};
 use super::photos::decoded;
-use super::{Tones, events, feed, files, has_band, points, tips, usage};
-use crate::menubar::control_center::{BLUE, GREEN, ORANGE, PINK, tint};
+use super::{Tones, feed, files, has_band, points, tips, usage};
 use crate::thumbnails::{thumbnail, use_made};
 
 pub(super) const MOST_ROWS: usize = 16;
 const PICTURE_PIXELS: u32 = 256;
-const CALENDARS: [usize; 4] = [BLUE, GREEN, ORANGE, PINK];
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) enum Lead {
     #[default]
     None,
     Check(bool),
-    Mark(usize),
     Picture(String),
     Icon(PathBuf),
     Play,
@@ -75,7 +71,6 @@ fn read(kind: WidgetKind, source: Source) -> Listing {
         WidgetKind::Podcasts => feed::podcasts(),
         WidgetKind::TopAlbums => feed::albums(),
         WidgetKind::Movies => feed::movies(),
-        WidgetKind::UpNext | WidgetKind::Events => events::listing(kind),
         WidgetKind::Reminders => files::reminders(source),
         WidgetKind::Note => files::note(source),
         WidgetKind::Notes => files::notes(),
@@ -171,7 +166,7 @@ impl Component for Tap {
     }
 }
 
-fn acting(
+pub(super) fn acting(
     shown: Rect,
     height: Size,
     name: &str,
@@ -239,15 +234,6 @@ fn lead(lead: &Lead, tones: Tones) -> Option<Element> {
         Lead::Check(false) => symbol(Symbol::Circle, tones.secondary).into_element(),
         Lead::Check(true) => symbol(Symbol::CheckmarkCircleFill, tones.good).into_element(),
         Lead::Play => symbol(Symbol::PlayCircle, tones.label).into_element(),
-        Lead::Mark(calendar) => rect()
-            .width(Size::px(WIDGET_DAY_BAR))
-            .height(Size::px((BODY.line_height + CAPTION.line_height) as f32))
-            .corner_radius(WIDGET_DAY_BAR)
-            .background(color(match tones.good == tones.label {
-                true => tones.label,
-                false => tint(CALENDARS[calendar % CALENDARS.len()]),
-            }))
-            .into_element(),
         Lead::Picture(url) => Picture {
             url: url.clone(),
             tones,

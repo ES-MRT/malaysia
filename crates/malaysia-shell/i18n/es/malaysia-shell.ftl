@@ -489,8 +489,31 @@ widget-reminders-empty = Los recordatorios son líneas como «- [ ] Comprar lech
 widget-reminders-all = Todos los recordatorios
 widget-events-no-calendars = Pon tus calendarios .ics en Documentos/Calendars. Haz clic para abrir la carpeta.
 widget-events-empty = No hay eventos próximos.
-widget-all-day = Todo el día
 widget-tomorrow = Mañana
+widget-events-none-today = Nada más por hoy.
+widget-weekday = { $weekday ->
+        [1] Lunes
+        [2] Martes
+        [3] Miércoles
+        [4] Jueves
+        [5] Viernes
+        [6] Sábado
+       *[7] Domingo
+    }
+widget-short-month = { $month ->
+        [1] Ene
+        [2] Feb
+        [3] Mar
+        [4] Abr
+        [5] May
+        [6] Jun
+        [7] Jul
+        [8] Ago
+        [9] Sept
+        [10] Oct
+        [11] Nov
+       *[12] Dic
+    }
 widget-screen-time-empty = Activa Actividad en apps y sitios web en Ajustes del Sistema › Tiempo en pantalla.
 widget-duration = { $hours ->
         [0] { $minutes } min

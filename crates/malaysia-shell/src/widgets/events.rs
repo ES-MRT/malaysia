@@ -2,28 +2,29 @@ use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
 use bk::date::days_in_month;
-use malaysia_config::{MenuBar, WidgetKind};
+use malaysia_config::WidgetKind;
 use tz::UtcDateTime;
 
 use super::clock::offset;
 use super::files::{entries, folder, has_extension, text_within};
-use super::forecast::{time_name, weekday};
-use super::listing::{Action, Lead, Listing, MOST_ROWS, Row};
-use crate::localize::tr;
 
-const DAY: i64 = 86_400;
+pub(super) const DAY: i64 = 86_400;
 const WEEKDAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-const MONTH_AHEAD: i64 = 31;
-const WEEK_AHEAD: i64 = 7;
 const LONGEST_CALENDAR: u64 = 1 << 24;
 
 #[derive(Clone, Debug, PartialEq)]
-struct Event {
-    title: String,
-    start: i64,
-    end: i64,
-    whole_day: bool,
-    calendar: usize,
+pub(super) struct Event {
+    pub(super) title: String,
+    pub(super) start: i64,
+    pub(super) end: i64,
+    pub(super) whole_day: bool,
+    pub(super) calendar: usize,
+}
+
+impl Event {
+    pub(super) fn day(&self, today: i64) -> i64 {
+        self.start.div_euclid(DAY).max(today)
+    }
 }
 
 struct Rule {
@@ -35,7 +36,7 @@ struct Rule {
     month_days: Vec<i64>,
 }
 
-fn civil(day: i64) -> (i64, i64, i64) {
+pub(super) fn civil(day: i64) -> (i64, i64, i64) {
     UtcDateTime::from_timespec(day * DAY, 0).map_or((1970, 1, 1), |date| {
         (
             i64::from(date.year()),
@@ -45,7 +46,7 @@ fn civil(day: i64) -> (i64, i64, i64) {
     })
 }
 
-fn weekday_of(day: i64) -> i64 {
+pub(super) fn weekday_of(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
@@ -298,21 +299,17 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
         .collect()
 }
 
-fn local_now() -> i64 {
+pub(super) fn local_now() -> i64 {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64);
     now + offset("", now)
 }
 
-pub(super) fn listing(kind: WidgetKind) -> Listing {
+pub(super) fn upcoming(days: i64) -> Option<Vec<Event>> {
     let now = local_now();
     let today = now.div_euclid(DAY);
-    let ahead = match kind {
-        WidgetKind::Events => MONTH_AHEAD,
-        _ => WEEK_AHEAD,
-    };
-    let mut calendars: Vec<_> = folder(kind)
+    let mut calendars: Vec<_> = folder(WidgetKind::Events)
         .iter()
         .flat_map(|folder| entries(folder))
         .filter(|path| has_extension(path, &["ics"]))
@@ -322,55 +319,11 @@ pub(super) fn listing(kind: WidgetKind) -> Listing {
         .iter()
         .enumerate()
         .filter_map(|(number, path)| Some((number, text_within(path, LONGEST_CALENDAR)?)))
-        .flat_map(|(number, text)| events_in(&text, number, today, today + ahead))
+        .flat_map(|(number, text)| events_in(&text, number, today, today + days))
         .filter(|event| event.end > now || event.start >= now)
         .collect();
-    events.sort_by_key(|event| (event.start.max(today * DAY), !event.whole_day));
-    let full_day = MenuBar::load().clock_24_hour;
-    let day_name = |event: &Event| {
-        let day = event.start.div_euclid(DAY).max(today);
-        match day - today {
-            0 => tr!("today").to_owned(),
-            1 => tr!("widget-tomorrow").to_owned(),
-            2..7 => weekday(day * DAY),
-            _ => {
-                let (_, month, day) = civil(day);
-                tr!("clock-date", month = month, day = day)
-            }
-        }
-    };
-    let hours = |event: &Event| match (event.whole_day, event.end > event.start) {
-        (true, _) => tr!("widget-all-day").to_owned(),
-        (false, true) => format!(
-            "{} – {}",
-            time_name(event.start, full_day),
-            time_name(event.end, full_day)
-        ),
-        (false, false) => time_name(event.start, full_day),
-    };
-    let empty = match calendars.is_empty() {
-        true => tr!("widget-events-no-calendars"),
-        false => tr!("widget-events-empty"),
-    };
-    Listing {
-        heading: match kind {
-            WidgetKind::Events => tr!("calendar").to_owned(),
-            _ => tr!("widget-up-next").to_owned(),
-        },
-        rows: events
-            .iter()
-            .take(MOST_ROWS)
-            .map(|event| Row {
-                lead: Lead::Mark(event.calendar),
-                title: event.title.clone(),
-                detail: format!("{}, {}", day_name(event), hours(event)),
-                ..Row::default()
-            })
-            .collect(),
-        whole: Some(Action::Folder(kind)),
-        empty,
-        ..Listing::default()
-    }
+    events.sort_by_key(|event| (event.day(today), !event.whole_day, event.start));
+    (!calendars.is_empty()).then_some(events)
 }
 
 #[cfg(test)]

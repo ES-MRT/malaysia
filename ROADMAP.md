@@ -888,7 +888,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Mac, and News, Now Playing, Top Albums and Top Movies take Calendar's
   background, for want of a capture. Of the skies only the cloudy day is
   macOS's. Tips and the band of Notes are written in dark, where macOS writes in
-  white, which reads badly on yellow. What the cards hold still differs in most:
+  white, which reads badly on yellow. Calendar's widgets are
+  measured in macOS's own gallery; an event with hours, List and the lower half
+  of Date were not seen there. What the cards hold still differs in most:
   macOS colors each app's heading and draws tiles in Shortcuts, dials in City
   Digital and round pictures in Contacts. How Notification Center's widgets look
   there in the Clear and Tinted styles was not seen. The extra large size is two
