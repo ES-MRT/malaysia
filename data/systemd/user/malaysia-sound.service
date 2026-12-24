@@ -1,0 +1,7 @@
+[Unit]
+Description=Malaysia sound enhancements
+PartOf=malaysia-session.target
+
+[Service]
+ExecStart=@bindir@/malaysia-sound
+Restart=on-failure

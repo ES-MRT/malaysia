@@ -41,6 +41,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
+| `malaysia-sound` | The engine of Settings › Sound › Sound Enhancements. While they are on it runs PipeWire's own `filter-chain`, in a `pipewire` process of its own, as a WirePlumber smart filter in front of the selected output, starts it again when it or PipeWire ends, and sends each change with `pw-cli`. While they are off it runs nothing. A user unit starts it with the session. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
 | `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
@@ -961,7 +962,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   sound, from the installed freedesktop sound themes, its volume and its
   device; interface sounds (the screenshot shutter, and GTK 3's event sounds
   through the settings portal); volume feedback; and the output and input
-  devices with volume, mute, balance and the input's level.
+  devices with volume, mute, balance and the input's level. Its Sound
+  Enhancements page is an equalizer for everything that plays on the selected
+  output: a switch, off at first, with the output's name; the presets Flat,
+  Bass, Voice and Cinema; Bass and Treble (shelves at 200 Hz and 4 kHz); a
+  preamp; and ten bands from 32 Hz to 16 kHz. Each goes from −12 to 12 dB in
+  half steps, a double click returns it to 0 and Reset returns them all. Moving
+  a band makes the preset Custom. Apps keep playing to the real output and no
+  new device shows in any list. It needs PipeWire with WirePlumber 0.5 or
+  later; on PulseAudio the page says so.
 - **General:** About, Storage, Date & Time, Language & Region and Login Items,
   over hostnamed, timedated and localed.
 - **Haibara:** which results it shows, Clear Search
@@ -1054,7 +1063,7 @@ the workspace. The package does not run the tests; the [check](#check) does.
 
 `dev.sh` builds and starts, on a session bus of its own, the compositor, the
 menu bar, [Greetings](#greetings) until it is done and then the Dock, Haibara,
-the notifications and the widgets, `foot` and, when given a
+the notifications and the widgets, `malaysia-sound`, `foot` and, when given a
 picture, the wallpaper, with the built binaries on `PATH`. It serves
 `haibarad` and `malaysia-prefsd` by D-Bus activation, the desktop entries and the Malaysia icons,
 and Fushi when its D-Bus service file is installed. The log is
@@ -1233,7 +1242,7 @@ for GTK 4 through a `settings.ini` of its own in `XDG_CONFIG_DIRS`. It starts
 the compositor on DRM with `WAYLAND_DISPLAY` and `DISPLAY` unset, hands the
 compositor's values to D-Bus activation and the systemd user manager, and
 starts `malaysia-session.target`, which brings up `graphical-session.target`
-`malaysia-wallpaper.service` and one `malaysia-shell@<component>.service` for
+`malaysia-wallpaper.service`, `malaysia-sound.service` and one `malaysia-shell@<component>.service` for
 the menu bar, Greetings and the authentication agent; `malaysia-desktop.path` starts
 `malaysia-desktop.target`, with the Dock, Haibara, the notifications and the widgets, once
 `greetings-done` exists. Its `malaysia-login-items.service` opens once the apps with an entry
@@ -1272,6 +1281,13 @@ AdwaitaLegacy to hicolor, and Noto and DejaVu fonts.
    nix develop -c cargo clippy -- -D warnings
    nix develop -c cargo test
    ```
+
+   `nix develop -c cargo test -p malaysia-sound -- --ignored` also checks
+   Sound Enhancements for real: it starts a PipeWire and a WirePlumber of its
+   own with a null output, plays tones into it and measures them at that
+   output, with them off, with Bass or Treble at 6 dB and off again. Its
+   WirePlumber has the audio hardware turned off, so it makes no sound and
+   leaves the session's audio alone.
 
 2. Run the NixOS machine check: `nix build .#checks.<system>.vm`. On a Mac,
    run `./vm.sh test /tmp/shots` to get its screenshots.
@@ -1364,6 +1380,10 @@ default. Every key is read live unless the table says otherwise.
 | | `effects-output` | the device alerts play on | the selected output |
 | | `alert-volume` | 0 to 1 | `1` |
 | | `interface-sounds`, `volume-feedback` | `true`, `false` | `true`, `false` |
+| | `enhancements.enabled` | `true`, `false` | `false` |
+| | `enhancements.preset` | `flat`, `bass`, `voice`, `cinema`, `custom` | `flat` |
+| | `enhancements.bass`, `enhancements.treble`, `enhancements.preamp` | −12 to 12, in dB | `0` |
+| | `enhancements.equalizer` | the filters of the `custom` preset, at most 64: tables of `type` (`peaking`, `low-shelf`, `high-shelf`), `frequency` (20 to 20000 Hz), `gain` (−12 to 12 dB) and `q` (0.1 to 10) | ten flat `peaking` bands |
 | `screen-time` | `app-activity` | `true`, `false`; the domain also keeps the limits, the downtime and the apps always allowed | `false` |
 | `game-mode` | `mode` | `automatic`, `on`, `off` | `automatic` |
 | | `performance-profile`, `silence-notifications`, `pause-indexing` | `true`, `false` | `true` |
@@ -1949,7 +1969,9 @@ sees.
 The NixOS module sets up polkit, Adwaita Sans, the graphics drivers,
 `pactl` and makes Fushi open folders when `programs.malaysia.fushi.package` is
 set. It also turns on the services behind Settings, each with `mkDefault` so
-that the system can turn it off: PipeWire (unless PulseAudio is on), CUPS,
+that the system can turn it off: PipeWire (unless PulseAudio is on; Sound
+Enhancements need it, WirePlumber 0.5 or later and `pipewire`, `pw-cli` and
+`pw-metadata` on the `PATH`), CUPS,
 Avahi (which opens the mDNS port), GeoClue, GNOME Online Accounts and its
 keyring, GameMode and power-profiles-daemon (unless TLP is on).
 AccountsService is always on.

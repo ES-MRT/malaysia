@@ -131,6 +131,9 @@ SETTINGS_STORAGE_BAR_HEIGHT f32 settings-general.storage-bar-height
 SETTINGS_STORAGE_BAR_RADIUS f32 settings-general.storage-bar-radius
 SETTINGS_STORAGE_DOT f32 settings-general.storage-dot
 SETTINGS_USAGE_CHART_HEIGHT f32 settings-general.usage-chart-height
+SETTINGS_EQUALIZER_FADER f32 settings-general.equalizer-fader
+SETTINGS_EQUALIZER_BAND f32 settings-general.equalizer-band
+SETTINGS_EQUALIZER_VALUE f32 settings-general.equalizer-value
 SPACES_LABEL_PILL_TOP i32 spaces-strip.label-pill-top
 SPACES_LABEL_PILL_RADIUS f32 spaces-strip.label-pill-radius
 SPACES_LABEL_PILL_LIFT f32 spaces-strip.label-pill-lift

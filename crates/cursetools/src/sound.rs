@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use ctappearance::xdg::{data_dirs, data_home};
 use futures_channel::mpsc::UnboundedSender;
-use malaysia_config::Sound;
+use malaysia_config::{Enhancements, Sound};
 
 use crate::bus::{Feed, SETTLE};
 
@@ -159,6 +159,10 @@ pub fn pactl(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+pub fn on_pipewire() -> bool {
+    pactl(&["info"]).is_some_and(|info| info.contains("PipeWire"))
+}
+
 pub fn read() -> Feed<Volume> {
     let volume = || {
         let (level, _) = stored_volume(SINK, DEFAULT_SINK)?;
@@ -173,10 +177,11 @@ pub fn read() -> Feed<Volume> {
 }
 
 fn plays(sink_inputs: &str) -> bool {
+    let engine = format!("node.name = \"{}", Enhancements::NODE);
     sink_inputs
         .split("Sink Input #")
         .skip(1)
-        .any(|input| !input.contains("media.role = \"event\""))
+        .any(|input| !input.contains("media.role = \"event\"") && !input.contains(&engine))
 }
 
 fn read_recording() -> Feed<Vec<String>> {
@@ -337,6 +342,7 @@ fn listed_devices(listed: &str, current: &str) -> Vec<Output> {
             }
         }
     }
+    outputs.retain(|output| output.name != Enhancements::NODE);
     outputs
 }
 
@@ -540,6 +546,20 @@ mod tests {
         }
         assert_eq!(channel_volumes(2.0, None), ["65536"]);
         assert_eq!(level_and_balance("Volume: none"), None);
+    }
+
+    #[test]
+    fn the_sound_engine_is_neither_a_device_nor_something_playing() {
+        let listed = "Sink #33\n\tName: speakers\n\tDescription: Speakers\n\tMute: no\nSink #53\n\tName: malaysia.sound-enhancements\n\tDescription: Malaysia Sound Enhancements\n\tMute: yes\n";
+        let names: Vec<String> = listed_devices(listed, "speakers")
+            .into_iter()
+            .map(|device| device.name)
+            .collect();
+        assert_eq!(names, ["speakers"]);
+        let engine = "Sink Input #54\n\tProperties:\n\t\tnode.name = \"malaysia.sound-enhancements.output\"\n";
+        let music = "Sink Input #9\n\tProperties:\n\t\tnode.name = \"music\"\n";
+        assert!(!plays(engine));
+        assert!(plays(&format!("{engine}{music}")));
     }
 
     #[test]

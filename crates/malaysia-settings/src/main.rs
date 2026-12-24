@@ -34,6 +34,7 @@ mod privacy;
 mod screen_time;
 mod shortcuts;
 mod sound;
+mod sound_enhancements;
 mod storage;
 mod users;
 mod wallpaper;

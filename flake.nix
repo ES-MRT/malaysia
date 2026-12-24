@@ -797,7 +797,9 @@
               dbus
               foot
               mold
+              pipewire
               rustfmt
+              wireplumber
               xwayland-satellite
             ];
             inherit (self.packages.${system}.default) SKIA_BINARIES_URL;

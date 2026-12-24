@@ -18,6 +18,7 @@ use crate::controls::{
     use_synced,
 };
 use crate::localize::tr;
+use crate::sound_enhancements;
 
 const DOMAIN: &str = "sound";
 const EFFECTS_OUTPUT: &str = "effects-output";
@@ -45,6 +46,7 @@ pub fn pane(devices: Live<Devices>) -> Pane {
         ),
         Pane::topic,
     )
+    .page(sound_enhancements::page(devices))
 }
 
 fn alert_label(name: &str) -> Cow<'static, str> {
@@ -175,11 +177,13 @@ impl Component for SoundSettings {
             (None, _) => None,
         };
         let form = Form::new().section(effects).section(listed);
-        embedded(match controls {
+        let form = match controls {
             Some(controls) => form.section(controls),
             None => form,
-        })
-        .into_element()
+        };
+        let enhancements = Row::page(tr!("sound-enhancements"), sound_enhancements::ID)
+            .symbol(Symbol::SlidersVertical, RED);
+        embedded(form.section(Section::new().row(enhancements))).into_element()
     }
 }
 

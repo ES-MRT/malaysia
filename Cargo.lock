@@ -2500,6 +2500,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-sound"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "malaysia-config",
+]
+
+[[package]]
 name = "malaysia-tools"
 version = "0.1.0"
 dependencies = [

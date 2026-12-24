@@ -26,8 +26,10 @@ export XDG_CONFIG_DIRS="$PWD/data/session:${XDG_CONFIG_DIRS:-/etc/xdg}"
 log="$XDG_RUNTIME_DIR/malaysia/demo.log"
 "$bin/malaysia-compositor" >"$log" 2>&1 &
 compositor=$!
+"$bin/malaysia-sound" &
+sound=$!
 client=
-trap 'kill "$compositor" $client 2>/dev/null || true; wait "$compositor" 2>/dev/null || true' EXIT
+trap 'kill "$compositor" "$sound" $client 2>/dev/null || true; wait "$compositor" 2>/dev/null || true' EXIT
 trap exit INT TERM
 socket=
 while [ -z "$socket" ]; do

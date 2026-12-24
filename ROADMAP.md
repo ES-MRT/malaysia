@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-23.
+Last update: 2026-12-24.
 
 ## Status
 
@@ -955,7 +955,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS 27 Mac compared opened at 865 × 890, which may be a size it
   remembered, so the default height is not measured.
 - Sound: no startup sound;
-  the balance is lost when the volume goes through 0. Brightness needs a kernel
+  the balance is lost when the volume goes through 0. Sound Enhancements has
+  the equalizer only: no limiter yet, so a boost can clip a signal that is
+  already loud; no Night mode, Clarity or boost over 100 %; no volume, output
+  or exclusion per app; no import of presets; no headphone surround; and one
+  setting for every output. Its chain is stereo. An app that asks for one
+  device by name plays around it, and an app that records what plays gets the
+  sound from before the effects. The Bass, Voice and Cinema curves are a first
+  guess, not tuned by ear. Brightness needs a kernel
   backlight: no automatic brightness and no DDC/CI for external displays.
 - Keyboard, Mouse, Trackpad and Printers: no
   input-source item in the menu bar, no double-click speed and no scanners;
@@ -1376,6 +1383,23 @@ scale, on a rotated output, or in the NixOS machine check.
   that their service is missing, or against stand-ins. Not run: sound,
   brightness, printers, a fingerprint reader, AccountsService, GeoClue's agent,
   the portal's permissions, GNOME Online Accounts and GameMode on real hardware.
+- Sound Enhancements: seen only in the box, against a PipeWire 1.6.11 and a
+  WirePlumber 0.5.19 of its own with a null output. Measured at that output
+  with a tone of amplitude 0.1 at 100 Hz, 1 kHz and 10 kHz: off, and on and
+  flat, −23.01 dB each; Bass at 6 dB, −17.38, −23.00 and −23.01 dB; Treble at
+  6 dB, −23.00, −22.99 and −17.11 dB; off again, −23.01 dB each. With it off
+  no engine process runs and the output is the only device. The engine came
+  back within 5 s after its process was killed, and after PipeWire was killed
+  and started again. On screen, in light and dark, in English and Spanish:
+  the switch, the presets, a band, Bass and the preamp dragged, a double
+  click, Reset, each value read back from the running engine, and the Sound
+  pane listing only the real output while the engine ran. Not checked: real
+  speakers or headphones and how it sounds, Bluetooth and a device plugged in
+  or out while it runs, suspend and resume, a 5.1 stream or a surround
+  output, PipeWire restarted by systemd, the user unit in a NixOS session,
+  the page's notice on PulseAudio, the menu bar's Sound panel and Control
+  Center while the engine runs, its CPU use, and the level check on a machine
+  with real audio devices.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

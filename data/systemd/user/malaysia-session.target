@@ -3,4 +3,4 @@ Description=Malaysia session
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
-Wants=malaysia-shell@menubar.service malaysia-shell@greetings.service malaysia-shell@auth.service malaysia-wallpaper.service malaysia-desktop.path
+Wants=malaysia-shell@menubar.service malaysia-shell@greetings.service malaysia-shell@auth.service malaysia-wallpaper.service malaysia-sound.service malaysia-desktop.path
