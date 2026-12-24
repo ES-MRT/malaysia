@@ -333,7 +333,10 @@ Bluetooth's devices, Focus, Display (brightness and the same Dark Mode and
 Night Shift toggles as the menu bar's Display item), Sound (volume,
 output device, `pactl set-default-sink`, and the same Sound Enhancements row
 and page as the menu bar's Sound item), Now Playing, Battery or Fast
-User Switching. Escape goes back, one page at a time. Sizes follow macOS
+User Switching. Escape goes back, one page at a time. A card ends as macOS
+27.3's do at 1x: 6 points under its slider or toggles and 5 under its last
+row. Tab reaches each module that a press acts on, with the kit's focus ring
+around it, and Space or Return presses it. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
 in a 1×1 module, a title over a subtitle of up to two lines (the network,
 On or Off; Off also when the backend is missing), Display and Sound as

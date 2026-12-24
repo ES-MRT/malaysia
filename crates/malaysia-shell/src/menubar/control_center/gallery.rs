@@ -306,6 +306,7 @@ impl Component for GalleryItem {
                         feeds: self.feeds,
                         backlight: self.backlight.clone(),
                         expand: None,
+                        live: false,
                     }))
                     .child(
                         rect()

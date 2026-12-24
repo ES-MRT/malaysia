@@ -1,3 +1,4 @@
+use bk::interaction::{Interaction, use_interaction};
 use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
@@ -95,15 +96,24 @@ pub(super) struct Tile {
     pub(super) feeds: Feeds,
     pub(super) backlight: Option<Backlight>,
     pub(super) expand: Option<Callback<(), ()>>,
+    pub(super) live: bool,
 }
 
 impl Component for Tile {
     fn render(&self) -> impl IntoElement {
         let feeds = self.feeds;
+        let interaction = use_interaction();
+        let mut pressed = use_state(|| false);
+        let _ = *pressed.read();
         match (self.control, self.size) {
             (Control::NowPlaying, size) => match self.expand.clone() {
-                Some(expand) => rect()
-                    .expanded()
+                Some(expand) => interaction
+                    .focus_ring(
+                        interaction.attach(rect().expanded(), true),
+                        CONTROL_CENTER_MODULE / 2.0,
+                    )
+                    .a11y_role(AccessibilityRole::Button)
+                    .a11y_alt(self.control.title())
                     .on_press(move |_| expand.call(()))
                     .child(playing(feeds, size))
                     .into_element(),
@@ -157,7 +167,16 @@ impl Component for Tile {
                     },
                     None => look,
                 };
-                module(control, size, look)
+                let look = Look {
+                    press: look.press.map(|press| {
+                        Callback::new(move |_| {
+                            press.call(());
+                            pressed.toggle();
+                        })
+                    }),
+                    ..look
+                };
+                module(control, size, look, self.live.then_some(interaction))
             }
         }
     }
@@ -423,7 +442,12 @@ pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
         .child(glyph.image(ink, font))
 }
 
-pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element {
+pub(super) fn module(
+    control: Control,
+    size: ModuleSize,
+    look: Look,
+    focus: Option<Interaction>,
+) -> Element {
     let menu = over_glass(resolved().menu);
     let title = control.title();
     let labels = rect()
@@ -493,10 +517,14 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
             true => 1.0,
             false => CONTROL_CENTER_DISABLED_OPACITY,
         });
-    match look.expand.or(look.press).filter(|_| look.enabled) {
-        Some(press) => shown.on_press(move |_| press.call(())).into_element(),
-        None => shown.into_element(),
-    }
+    let Some(press) = look.expand.or(look.press).filter(|_| look.enabled) else {
+        return shown.into_element();
+    };
+    let shown = match focus {
+        Some(focus) => focus.focus_ring(focus.attach(shown, true), CONTROL_CENTER_MODULE / 2.0),
+        None => shown,
+    };
+    shown.on_press(move |_| press.call(())).into_element()
 }
 
 fn playing(feeds: Feeds, size: ModuleSize) -> Element {

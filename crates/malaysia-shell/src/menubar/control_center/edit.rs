@@ -437,6 +437,7 @@ impl Component for Grid {
                     expand: (!editing)
                         .then(|| self.expanded.opener(control, size))
                         .flatten(),
+                    live: !editing,
                 },
             }
             .into_element()

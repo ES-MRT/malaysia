@@ -9,7 +9,7 @@ use cursetools::sound::{self, Output};
 use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
-    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISPLAY_TOGGLES, CONTROL_CENTER_GAP,
+    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISPLAY_TOGGLES, CONTROL_CENTER_LABEL_GAP,
     CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
     MENUBAR_STATUS_MENU_WIDTH,
 };
@@ -238,7 +238,7 @@ impl Expanded {
             });
         let card = (
             width + 2.0 * CONTROL_CENTER_PADDING,
-            height + 2.0 * CONTROL_CENTER_PADDING,
+            height + CONTROL_CENTER_PADDING + MENU_POPOVER.padding,
         );
         let between = |from: f32, to: f32| from + (to - from) * progress;
         let size = (between(grid_size.0, card.0), between(grid_size.1, card.1));
@@ -250,7 +250,12 @@ impl Expanded {
             )
             .width(Size::px(between(from.2, card.0)))
             .height(Size::px(between(from.3, card.1)))
-            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+            .padding(Gaps::new(
+                CONTROL_CENTER_PADDING,
+                CONTROL_CENTER_PADDING,
+                MENU_POPOVER.padding,
+                CONTROL_CENTER_PADDING,
+            ))
             .corner_radius(CONTROL_CENTER_CARD_RADIUS)
             .overflow(Overflow::Clip)
             .on_sized(measure)
@@ -269,7 +274,7 @@ impl Expanded {
         let (top, rows) = self.content(control, backlight);
         let top_height = top
             .as_ref()
-            .map_or(0.0, |(_, height)| height + CONTROL_CENTER_GAP);
+            .map_or(0.0, |(_, height)| height + CONTROL_CENTER_LABEL_GAP);
         let width = panel_width() - 2.0 * CONTROL_CENTER_PADDING;
         let height = top_height + rows.iter().map(Row::height).sum::<f32>();
         let first = rect()
@@ -278,7 +283,7 @@ impl Expanded {
                 rect()
                     .width(Size::fill())
                     .height(Size::px(height))
-                    .margin(Gaps::new(0.0, 0.0, CONTROL_CENTER_GAP, 0.0))
+                    .margin(Gaps::new(0.0, 0.0, CONTROL_CENTER_LABEL_GAP, 0.0))
                     .child(top)
             }))
             .children(rows.into_iter().map(|row| {

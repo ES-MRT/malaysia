@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use bk::interaction::use_interaction;
 use bk::platform::Timers;
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedReceiver;
@@ -139,10 +140,12 @@ impl Component for Ticking {
         use_drop(move || ticks.invalidate());
         now.read();
         let tile = &self.0;
+        let interaction = use_interaction();
         module(
             tile.control,
             tile.size,
             look(tile.control, tile.feeds, &tile.backlight),
+            tile.live.then_some(interaction),
         )
     }
 }
