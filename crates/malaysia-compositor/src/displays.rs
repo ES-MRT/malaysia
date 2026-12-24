@@ -194,7 +194,7 @@ pub fn secondary_elements(
         layers,
         expansion,
         shell_shown,
-        scale,
+        (scale, None),
         frame,
     );
     for (surface, geometry) in wallpapers(layers, shown_desktop) {

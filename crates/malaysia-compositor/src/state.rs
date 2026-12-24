@@ -435,7 +435,7 @@ pub fn elements(
         layers,
         expansion,
         shell_shown,
-        scale,
+        (scale, still_wallpaper.is_none().then_some(stride)),
         frame,
     );
     for (index, desktop) in desktops.iter().enumerate() {

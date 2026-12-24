@@ -115,7 +115,7 @@ pub struct ShellShown {
     bar: f64,
     dock: f64,
     desktop: f32,
-    bar_per_desktop: [(f64, f64); 2],
+    per_desktop: [(f64, f64); 2],
     pictured: bool,
 }
 
@@ -227,19 +227,26 @@ pub fn push_desktop(
     layers: &LayerMap,
     expansion: &Expansion,
     shell: ShellShown,
-    scale: f64,
+    (scale, stride): (f64, Option<i32>),
     frame: &mut Vec<Element>,
 ) {
+    let copies = match stride {
+        Some(stride) => shell
+            .per_desktop
+            .map(|(offset, shown)| ((offset * f64::from(stride)).round() as i32, shown)),
+        None => [(0, 1.0), (0, 0.0)],
+    };
     for (surface, location) in desktop_layers(layers, expansion, shell) {
-        let location = location.to_physical_precise_round(scale);
-        effects.push_layer(
-            renderer,
-            surface,
-            location,
-            shell.desktop * bar_alpha(expansion),
-            scale,
-            frame,
-        );
+        for (x, _) in copies.into_iter().filter(|(_, shown)| *shown > 0.0) {
+            effects.push_layer(
+                renderer,
+                surface,
+                location.to_physical_precise_round(scale) + Point::from((x, 0)),
+                shell.desktop * bar_alpha(expansion),
+                scale,
+                frame,
+            );
+        }
     }
 }
 
@@ -264,7 +271,7 @@ pub fn push_shell(
     for (surface, alpha) in shown(layers, expansion, shell) {
         let copies = match is_dock(surface) || surface.layer() != Layer::Top {
             true => [(0.0, 1.0), (0.0, 0.0)],
-            false => shell.bar_per_desktop,
+            false => shell.per_desktop,
         };
         for (desktop_offset, bar) in copies.into_iter().filter(|(_, bar)| *bar > 0.0) {
             let Some(drawn_at) = drawn_at(surface, layers, ShellShown { bar, ..shell }) else {
@@ -367,7 +374,7 @@ impl State {
                 pictured,
                 bar: revealed,
                 dock: is_desktop(self.current_desktop),
-                bar_per_desktop: [(0.0, revealed), (0.0, 0.0)],
+                per_desktop: [(0.0, revealed), (0.0, 0.0)],
             };
         };
         let sliding = slide.position.value;
@@ -381,7 +388,7 @@ impl State {
             pictured,
             bar: desktop_share.max(self.bar_reveal.drawn),
             dock: desktop_share,
-            bar_per_desktop: [
+            per_desktop: [
                 (left - sliding, is_desktop(left as usize)),
                 (
                     right - sliding,

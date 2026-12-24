@@ -231,9 +231,9 @@ greyed. The first letter typed sends `AboutToShow` to every D-Bus submenu not
 yet filled, so items of menus never opened are found too. Up and Down light a
 result while the field keeps the caret, Return chooses it, Escape clears the
 text and a second Escape closes the menu; ⇧⌘? opens Help with the field
-focused. Each Desktop carries the bar: switching
-Desktops slides it with its Desktop, and a full-screen Space slides in
-without one, while the Dock stays in place.
+focused. Each Desktop carries the bar, the widgets and Fushi's icons:
+switching Desktops slides them with their Desktop, and a full-screen Space
+slides in without them, while the Dock stays in place.
 
 The status items sit right of the menus, 36 points apart. `menubar.domain`
 shows or hides each one live; by default, as on macOS 27, Wi‑Fi, Battery and
@@ -567,7 +567,8 @@ a capture shows.
 
 `malaysia-shell widgets` draws the desktop's widgets on a layer surface of its
 own per display, above the wallpaper and Fushi's icons and under every window.
-A click beside a widget goes to what lies under it.
+A click beside a widget goes to what lies under it. Switching Desktops draws
+them once on each Desktop in view, so they travel with it as the menu bar does.
 
 - The kinds are those of macOS whose data Malaysia has:
 

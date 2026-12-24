@@ -1176,7 +1176,11 @@ scale, on a rotated output, or in the NixOS machine check.
   in that alert, right or wrong, dragging it, the
   lock client being reaped after an unlock, a request closed in the same
   millisecond it is made (its `Close` still finds no object), and whether
-  the Dock's glass can show one frame early when its surface shrinks.
+  the Dock's glass can show one frame early when its surface shrinks. Seen
+  nested: the widgets travelling with their Desktop while Desktops switch
+  and into a full-screen Space, and staying still while a window grows to
+  full screen. Not checked: that slide on a second display, where the
+  widgets stay in place, directly on DRM, or with icons on Fushi's desktop.
 - The login session ran only in the session check, through GDM's automatic
   login on QEMU's virtio GPU. Choosing Malaysia in GDM on a real machine,
   logging out, Fushi and the Malaysia icon theme through the module, and
