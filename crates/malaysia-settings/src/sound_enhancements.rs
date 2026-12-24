@@ -25,6 +25,7 @@ use crate::localize::tr;
 use crate::sound::{off_the_ui_thread, type_label};
 
 pub const ID: &str = "sound-enhancements";
+const LARGEST_IMPORT: u64 = 64 * 1024;
 const ZERO_LINE_DASHES: usize = 160;
 
 pub fn page(devices: Live<Devices>) -> Pane {
@@ -236,6 +237,40 @@ impl Component for AppVolume {
     }
 }
 
+#[derive(PartialEq)]
+struct Import {
+    settings: Enhancements,
+    refused: State<bool>,
+}
+
+impl Component for Import {
+    fn render(&self) -> impl IntoElement {
+        let mut choosing = use_state(|| false);
+        let (settings, mut refused) = (self.settings.clone(), self.refused);
+        rect()
+            .child(
+                Button::new(tr!("equalizer-import"))
+                    .style(ButtonStyle::link)
+                    .on_press(move |_| choosing.set(true)),
+            )
+            .file_importer(
+                choosing,
+                vec![ContentType::extension("txt")],
+                false,
+                move |files: Vec<PathBuf>| {
+                    let imported = files
+                        .first()
+                        .filter(|file| {
+                            std::fs::metadata(file).is_ok_and(|file| file.len() <= LARGEST_IMPORT)
+                        })
+                        .and_then(|file| std::fs::read_to_string(file).ok())
+                        .and_then(|text| settings.with_imported(&text));
+                    refused.set(imported.is_none_or(|imported| kept(imported).is_err()));
+                },
+            )
+    }
+}
+
 fn per_app(apps: Vec<Playing>, outputs: &[Output]) -> Section {
     let section = Section::titled(tr!("volume-per-app")).footer(tr!("volume-per-app-detail"));
     if apps.is_empty() {
@@ -266,6 +301,7 @@ impl Component for SoundEnhancements {
         use_hook(move || live.start(sound::watch_devices));
         let playing = use_live::<Vec<Playing>>();
         use_hook(move || playing.start(sound::watch_playing));
+        let refused = use_state(|| false);
         let mut on_pipewire = use_state(|| None::<bool>);
         use_hook(|| {
             run_in_background(sound::on_pipewire, move |found| {
@@ -353,6 +389,15 @@ impl Component for SoundEnhancements {
             .child(scale())
             .child(gain(Knob::Preamp))
             .children((0..EQUALIZER_BANDS.len()).map(|band| gain(Knob::Band(band)).into_element()));
+        let import = Import {
+            settings: settings.clone(),
+            refused,
+        };
+        let imported = match (*refused.read(), settings.filters_off_the_bands()) {
+            (true, _) => Some(tr!("equalizer-import-refused").to_owned()),
+            (false, 0) => None,
+            (false, filters) => Some(tr!("equalizer-imported", count = filters)),
+        };
         let reset = Button::new(tr!("equalizer-reset"))
             .style(ButtonStyle::link)
             .on_press(move |_| {
@@ -369,7 +414,11 @@ impl Component for SoundEnhancements {
                     .child(zero_line())
                     .child(faders),
             )
-            .row(Row::new("").control(reset));
+            .row(Row::new("").control(trailing(vec![import.into_element(), reset.into_element()])));
+        let equalizer = match imported {
+            Some(imported) => equalizer.footer(imported),
+            None => equalizer,
+        };
         embedded(
             Form::new()
                 .section(main)

@@ -127,6 +127,7 @@ pub const EQUALIZER_BANDS: [f32; 10] = [
 const FREQUENCY: RangeInclusive<f32> = 20.0..=20000.0;
 const Q: RangeInclusive<f32> = 0.1..=10.0;
 const MOST_FILTERS: usize = 64;
+const BAND_REACH: f32 = 0.05;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -208,6 +209,69 @@ impl Enhancements {
             equalizer: self.filters(),
             ..self.clone()
         }
+    }
+
+    pub fn with_imported(&self, equalizer_apo: &str) -> Option<Enhancements> {
+        let within = |number: &str, range: RangeInclusive<f32>| {
+            number.parse().ok().filter(|number| range.contains(number))
+        };
+        let mut preamp = 0.0;
+        let mut equalizer = Vec::new();
+        for line in equalizer_apo.trim_start_matches('\u{feff}').lines() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let filter = match words[..] {
+                [] => continue,
+                [comment, ..] if comment.starts_with('#') => continue,
+                ["Preamp:", gain, "dB"] => {
+                    preamp = within(gain, EQUALIZER_GAIN)?;
+                    continue;
+                }
+                ["Filter:", ref filter @ ..] | ["Filter", _, ref filter @ ..] => filter,
+                _ => return None,
+            };
+            match *filter {
+                ["OFF", ..] => {}
+                [
+                    "ON",
+                    kind,
+                    "Fc",
+                    frequency,
+                    "Hz",
+                    "Gain",
+                    gain,
+                    "dB",
+                    "Q",
+                    q,
+                ] => {
+                    equalizer.push(Filter {
+                        kind: match kind {
+                            "PK" => FilterKind::Peaking,
+                            "LSC" => FilterKind::LowShelf,
+                            "HSC" => FilterKind::HighShelf,
+                            _ => return None,
+                        },
+                        frequency: within(frequency, FREQUENCY)?,
+                        gain: within(gain, EQUALIZER_GAIN)?,
+                        q: within(q, Q)?,
+                    });
+                }
+                _ => return None,
+            }
+        }
+        (1..=MOST_FILTERS)
+            .contains(&equalizer.len())
+            .then(|| Enhancements {
+                preset: EqualizerPreset::Custom,
+                preamp,
+                equalizer,
+                ..self.clone()
+            })
+    }
+
+    pub fn filters_off_the_bands(&self) -> usize {
+        let filters = self.filters();
+        let on_a_band = |band: &&f32| filters.iter().any(|filter| filter.is_band(**band));
+        filters.len() - EQUALIZER_BANDS.iter().filter(on_a_band).count()
     }
 
     pub fn with_preamp(&self, gain: f32) -> Enhancements {
@@ -301,7 +365,7 @@ impl Filter {
     }
 
     fn is_band(&self, frequency: f32) -> bool {
-        self.kind == FilterKind::Peaking && self.frequency == frequency
+        self.kind == FilterKind::Peaking && (self.frequency / frequency - 1.0).abs() < BAND_REACH
     }
 }
 
@@ -449,5 +513,69 @@ equalizer = [
         assert_eq!(added.band_gains()[5], 2.0);
         let written = toml::Table::try_from(&moved).unwrap();
         assert_eq!(written.try_into::<Enhancements>().unwrap(), moved);
+    }
+
+    #[test]
+    fn an_equalizer_apo_text_becomes_a_custom_equalizer_with_its_preamp_and_filters_and_one_that_cannot_play_as_written_is_refused()
+     {
+        let before = Enhancements {
+            enabled: true,
+            bass: 3.0,
+            ..Enhancements::default()
+        };
+        let auto_eq = "\u{feff}Preamp: -6.4 dB\r\nFilter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\r\nFilter 2: ON PK Fc 1000 Hz Gain -2.6 dB Q 1.41\r\n# a note\r\n\r\nFilter 3: OFF PK Fc 50 Hz Gain 20 dB Q 1\r\nFilter: ON HSC Fc 10000 Hz Gain 3 dB Q 0.7\r\n";
+        let imported = before.with_imported(auto_eq).unwrap();
+        assert_eq!(imported.preset, EqualizerPreset::Custom);
+        assert!(imported.enabled);
+        assert_eq!(imported.bass, 3.0);
+        assert_eq!(imported.preamp_gain(), -6.4);
+        let filter = |kind, frequency, gain, q| Filter {
+            kind,
+            frequency,
+            gain,
+            q,
+        };
+        assert_eq!(
+            imported.filters(),
+            [
+                filter(FilterKind::LowShelf, 105.0, 6.5, 0.7),
+                filter(FilterKind::Peaking, 1000.0, -2.6, 1.41),
+                filter(FilterKind::HighShelf, 10000.0, 3.0, 0.7),
+            ]
+        );
+        assert_eq!(imported.band_gains()[5], -2.6);
+        assert_eq!(imported.filters_off_the_bands(), 2);
+        assert_eq!(before.filters_off_the_bands(), 0);
+        let written = toml::Table::try_from(&imported).unwrap();
+        assert_eq!(written.try_into::<Enhancements>().unwrap(), imported);
+        for refused in [
+            "",
+            "Preamp: -3 dB\n",
+            "Filter 1: OFF PK Fc 50 Hz Gain 2 dB Q 1\n",
+            "Filter 1: ON PK Fc 50 Hz Gain 12.5 dB Q 1\n",
+            "Preamp: -13 dB\nFilter 1: ON PK Fc 50 Hz Gain 2 dB Q 1\n",
+            "Filter 1: ON PK Fc 10 Hz Gain 2 dB Q 1\n",
+            "Filter 1: ON PK Fc 50 Hz Gain 2 dB Q 0\n",
+            "Filter 1: ON PK Fc 50 Hz Gain NaN dB Q 1\n",
+            "Filter 1: ON NO Fc 50 Hz\n",
+            "Filter 1: ON LS Fc 50 Hz Gain 2 dB\n",
+            "Filter 1: ON PK Fc 50 Hz Gain 2 dB BW Oct 0.5\n",
+            "GraphicEQ: 20 -0.5; 21 -0.5\n",
+            "Channel: L\nFilter 1: ON PK Fc 50 Hz Gain 2 dB Q 1\n",
+        ] {
+            assert_eq!(before.with_imported(refused), None, "{refused}");
+        }
+        let too_many = "Filter: ON PK Fc 50 Hz Gain 2 dB Q 1\n".repeat(MOST_FILTERS + 1);
+        assert_eq!(before.with_imported(&too_many), None);
+        let fixed_band = before
+            .with_imported("Filter 1: ON PK Fc 31 Hz Gain 5 dB Q 1.41\n")
+            .unwrap();
+        assert_eq!(fixed_band.band_gains()[0], 5.0);
+        assert_eq!(fixed_band.filters_off_the_bands(), 0);
+        assert_eq!(fixed_band.filters()[0].frequency, 31.0);
+        assert_eq!(
+            fixed_band.with_band(0, 2.0).filters(),
+            [Filter::band(32.0, 2.0)]
+        );
     }
 }

@@ -574,6 +574,12 @@ treble = Treble
 equalizer = Equalizer
 equalizer-preamp = Preamp
 equalizer-reset = Reset
+equalizer-import = Import…
+equalizer-import-refused = The file was not imported. It must be Equalizer APO or AutoEq parametric text: a Preamp and PK, LSC or HSC filters with Fc, Gain and Q, each gain within 12 dB.
+equalizer-imported = { $count ->
+    [one] { $count } more imported filter is in use that the bands do not show. Reset removes it.
+   *[other] { $count } more imported filters are in use that the bands do not show. Reset removes them.
+}
 decibels = { $gain } dB
 decibels-unit = dB
 hertz = { $frequency } Hz

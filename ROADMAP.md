@@ -990,7 +990,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   but the first peak it catches is bent. Night Mode, Clarity and Ambience
   have one control each and their other values are fixed, chosen by
   measurement and not by ear. Boost at 0 % is silence while the volume shows
-  as before. No import of presets; and one setting
+  as before. Import reads only Equalizer APO's parametric lines with PK, LSC
+  and HSC filters that give Fc, Gain and Q: a GraphicEQ line, a shelf given
+  by its slope, a bandwidth in octaves, a channel or an include makes the
+  file refused, and so does a gain beyond 12 dB, since clamping it would
+  change the curve. FxSound's `.fac` and other apps' presets are not read:
+  no real file was at hand to check a reader against. One setting
   for every output. Its page in the menu bar's Sound panel and in Control
   Center has no Reset and shows no scale. Its chain is stereo. An app that
   asks for one device by name plays around it, and an app that records what
@@ -1527,7 +1532,20 @@ scale, on a rotated output, or in the NixOS machine check.
   nothing in the box's sway; real apps, their names and icons; an app with
   several streams, which only the parsing test covers; and an app's volume
   and output coming back the next time it plays, which is WirePlumber's own
-  stream restore.
+  stream restore. Import, in light Spanish, through the session's own
+  FileChooser portal (xdg-desktop-portal with its GTK backend) on the lab's
+  bus: a file with a low shelf, a peak and a high shelf was stored as
+  written, the engine restarted with those three filters, and a 0.1 tone
+  read +2.58, −0.07, −8.98, −3.52, −1.06 and +0.82 dB at 100, 200, 1000,
+  2000, 5000 and 10000 Hz, each within 0.01 dB of the formulas in PipeWire's
+  `biquad.c`; a file with a 14 dB gain was refused with its message and
+  nothing changed; a band moved after an import kept the other filters;
+  Reset returned to Flat; and, in dark English, a ten-band file at 31, 62,
+  125 … 16000 Hz showed on all ten faders while the engine kept 31 and
+  62 Hz. Not checked: a file written by Equalizer APO or
+  AutoEq themselves, only ones typed by hand in their layout; the same file
+  played by Equalizer APO on Windows; and the portal's chooser of a real
+  session.
 - Control Center's corners: seen only in the box, nested at 1280x800 on
   llvmpipe, in dark and light Spanish over a photo: the grid with its 4×1
   sliders, the Sound card with its Sound Enhancements page, Escape back to the

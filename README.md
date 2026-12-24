@@ -1012,7 +1012,11 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   bands from 32 Hz to 16 kHz. Each goes from −12 to 12 dB in whole steps, a
   double click returns it to 0 and Reset returns the preamp and the bands.
   Moving the preamp or a band leaves no preset chosen (`custom` in the
-  settings). Boost goes from 0 to 150 % in steps of 5; a limiter keeps every
+  settings). Import… reads the parametric text of Equalizer APO and AutoEq
+  (`Preamp: -6.4 dB`, `Filter 1: ON PK Fc 105 Hz Gain 6.5 dB Q 0.70`, with
+  PK, LSC and HSC) and plays its filters as written, up to 64; the ones on a
+  band show on its fader and the page says how many do not. A file with
+  anything else, or with a gain beyond 12 dB, is refused whole. Boost goes from 0 to 150 % in steps of 5; a limiter keeps every
   sample under −1 dBFS, whether Boost or the equalizer raised it. The Effects
   are Ambience, a small room's reverberation, and Clarity, the treble above
   3 kHz added back softly saturated, both from 0 to 100 %, and Night Mode,
