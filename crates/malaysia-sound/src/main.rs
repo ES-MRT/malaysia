@@ -49,11 +49,24 @@ struct Engine {
     controls: String,
 }
 
+fn effects_plugin() -> Option<PathBuf> {
+    let beside = std::env::current_exe().ok()?.parent()?.to_owned();
+    let found = [beside.join("../lib"), beside]
+        .into_iter()
+        .map(|folder| folder.join("libmalaysia_effects.so"))
+        .find(|file| file.exists());
+    if found.is_none() {
+        eprintln!("the sound engine's effects plugin is not installed beside it");
+    }
+    found
+}
+
 fn started(nodes: &[chain::Node], labels: Vec<&'static str>, controls: String) -> Option<Engine> {
     let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("malaysia");
     let file = folder.join("sound-enhancements.conf");
+    let graph = chain::config(nodes, &effects_plugin()?);
     std::fs::create_dir_all(folder)
-        .and_then(|()| std::fs::write(&file, chain::config(nodes)))
+        .and_then(|()| std::fs::write(&file, graph))
         .inspect_err(|error| eprintln!("the sound engine's graph was not written: {error}"))
         .ok()?;
     let daemon_watch = Process::start(

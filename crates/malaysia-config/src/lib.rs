@@ -63,7 +63,8 @@ pub use screenshot::Screenshot;
 pub use settings::{DOMAINS, Domain, value_at};
 pub use shortcuts::{Action, Chord, Held, SHORTCUTS, Shortcut, ShortcutGroup, pressed_keys};
 pub use sound::{
-    EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter, FilterKind, Sound,
+    BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,
+    FilterKind, Sound,
 };
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};

@@ -41,7 +41,8 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
 | `malaysia-settings` | [Settings](#settings). |
 | `malaysia-wallpaper` | The [wallpaper](#wallpaper-and-portals) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
-| `malaysia-sound` | The engine of Settings › Sound › Sound Enhancements. While they are on it runs PipeWire's own `filter-chain`, in a `pipewire` process of its own, as a WirePlumber smart filter in front of the selected output, starts it again when it or PipeWire ends, and sends each change with `pw-cli`. While they are off it runs nothing. A user unit starts it with the session. |
+| `malaysia-sound` | The engine of Settings › Sound › Sound Enhancements. While they are on it runs PipeWire's own `filter-chain`, in a `pipewire` process of its own, as a WirePlumber smart filter in front of the selected output, starts it again when it or PipeWire ends, and sends each change with `pw-cli`. The chain is PipeWire's own filters for each channel and then `malaysia-effects`. While they are off it runs nothing. A user unit starts it with the session. |
+| `malaysia-effects` | The effects of Sound Enhancements, as the LADSPA plugin `libmalaysia_effects.so` that the engine's `filter-chain` loads from beside `malaysia-sound` or from `../lib`: Clarity, Ambience, Night Mode, Boost and a limiter at −1 dBFS, in that order, on both channels together. It adds no delay and allocates nothing while it plays. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
 | `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
@@ -268,8 +269,9 @@ or Space presses the one in focus.
   with the output devices (a click selects one), Sound Enhancements and,
   under a wider hairline, Sound Settings… (`pactl`). On PipeWire the Sound
   Enhancements row shows the preset in use, or Off, and slides the panel to a
-  second, larger page: the switch with the output's name, the presets, Bass
-  and Treble, the preamp and the ten bands, and Sound Enhancements Settings….
+  second, larger page: the switch with the output's name, the presets, Bass,
+  Treble and Boost, Night Mode, the preamp and the ten bands, and Sound
+  Enhancements Settings….
   The chevron at its top left, or Escape, slides back.
 - **Focus:** a moon, or the glyph of the Focus that is on; its menu turns each
   Focus on, for an hour, until this evening or until turned off.
@@ -1005,7 +1007,12 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   bands from 32 Hz to 16 kHz. Each goes from −12 to 12 dB in whole steps, a
   double click returns it to 0 and Reset returns the preamp and the bands.
   Moving the preamp or a band leaves no preset chosen (`custom` in the
-  settings). Apps keep playing to the real output and no new device shows in
+  settings). Boost goes from 0 to 150 % in steps of 5; a limiter keeps every
+  sample under −1 dBFS, whether Boost or the equalizer raised it. The Effects
+  are Ambience, a small room's reverberation, and Clarity, the treble above
+  3 kHz added back softly saturated, both from 0 to 100 %, and Night Mode,
+  which lowers loud sounds and raises quiet ones. Choosing the Night preset
+  turns Night Mode on and choosing another preset turns it off. Apps keep playing to the real output and no new device shows in
   any list. It needs PipeWire with WirePlumber 0.5 or later; on PulseAudio
   the page says so. The same controls are a page of the menu bar's Sound
   panel and of Control Center's Sound.
@@ -1331,7 +1338,8 @@ AdwaitaLegacy to hicolor, and Noto and DejaVu fonts.
    `nix develop -c cargo test -p malaysia-sound -- --ignored` also checks
    Sound Enhancements for real: it starts a PipeWire and a WirePlumber of its
    own with a null output, plays tones into it and measures them at that
-   output, with them off, with Bass or Treble at 6 dB and off again. Its
+   output, with them off, with Bass or Treble at 6 dB, with Boost at 150 %
+   and off again. Its
    WirePlumber has the audio hardware turned off, so it makes no sound and
    leaves the session's audio alone.
 

@@ -74,6 +74,26 @@ impl Sound {
             ValueKind::List,
             "The custom equalizer: up to 64 filters, each with a type (peaking, low-shelf or high-shelf), a frequency in hertz, a gain from -12 to 12 decibels and a width q.",
         ),
+        Setting::new(
+            "enhancements.boost",
+            ValueKind::Number(0.0, 150.0),
+            "Boost, in percent of the sound's own level; above 100 a limiter keeps it from clipping.",
+        ),
+        Setting::new(
+            "enhancements.night",
+            ValueKind::Switch,
+            "Night Mode: loud sounds are lowered and quiet ones raised.",
+        ),
+        Setting::new(
+            "enhancements.clarity",
+            ValueKind::Number(0.0, 100.0),
+            "Clarity, in percent: how much of the treble is added back, softly saturated.",
+        ),
+        Setting::new(
+            "enhancements.ambience",
+            ValueKind::Number(0.0, 100.0),
+            "Ambience, in percent: how much of a small room's reverberation is added.",
+        ),
     ];
 
     pub fn load() -> Sound {
@@ -99,6 +119,8 @@ fn alert_volume<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Er
 }
 
 pub const EQUALIZER_GAIN: RangeInclusive<f32> = -12.0..=12.0;
+pub const BOOST: RangeInclusive<f32> = 0.0..=150.0;
+pub const EFFECT_AMOUNT: RangeInclusive<f32> = 0.0..=100.0;
 pub const EQUALIZER_BANDS: [f32; 10] = [
     32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
 ];
@@ -119,6 +141,13 @@ pub struct Enhancements {
     pub preamp: f32,
     #[serde(deserialize_with = "valid_filters")]
     pub equalizer: Vec<Filter>,
+    #[serde(deserialize_with = "boost")]
+    pub boost: f32,
+    pub night: bool,
+    #[serde(deserialize_with = "effect_amount")]
+    pub clarity: f32,
+    #[serde(deserialize_with = "effect_amount")]
+    pub ambience: f32,
 }
 
 impl Default for Enhancements {
@@ -130,6 +159,10 @@ impl Default for Enhancements {
             treble: 0.0,
             preamp: 0.0,
             equalizer: bands([0.0; 10]),
+            boost: 100.0,
+            night: false,
+            clarity: 0.0,
+            ambience: 0.0,
         }
     }
 }
@@ -158,6 +191,14 @@ impl Enhancements {
                 .find(|filter| filter.is_band(frequency))
                 .map_or(0.0, |filter| filter.gain)
         })
+    }
+
+    pub fn with_preset(&self, preset: EqualizerPreset) -> Enhancements {
+        Enhancements {
+            preset,
+            night: preset == EqualizerPreset::Night,
+            ..self.clone()
+        }
     }
 
     fn custom(&self) -> Enhancements {
@@ -284,6 +325,14 @@ fn gain<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, EQUALIZER_GAIN)
 }
 
+fn boost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, BOOST)
+}
+
+fn effect_amount<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, EFFECT_AMOUNT)
+}
+
 fn frequency<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, FREQUENCY)
 }
@@ -317,6 +366,18 @@ mod tests {
         let loud = stored("[enhancements]\nenabled = true\nbass = 40\ntreble = -40\npreamp = 3");
         assert!(loud.enabled);
         assert_eq!((loud.bass, loud.treble, loud.preamp), (12.0, -12.0, 3.0));
+    }
+
+    #[test]
+    fn boost_and_the_effects_stay_in_their_percent_and_only_the_night_preset_turns_night_mode_on() {
+        let plain = Enhancements::default();
+        assert_eq!((plain.boost, plain.night), (100.0, false));
+        assert_eq!((plain.clarity, plain.ambience), (0.0, 0.0));
+        let far = stored("[enhancements]\nboost = 400\nclarity = -3\nambience = 250");
+        assert_eq!((far.boost, far.clarity, far.ambience), (150.0, 0.0, 100.0));
+        let night = far.with_preset(EqualizerPreset::Night);
+        assert!(night.night);
+        assert!(!night.with_preset(EqualizerPreset::Cinema).night);
     }
 
     #[test]

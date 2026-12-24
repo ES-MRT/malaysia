@@ -970,12 +970,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the balance is lost when the volume goes through 0. In the menu bar's
   panel the left speaker is the kit's one-wave symbol and the Output header
   its 11-point caption: the kit has no plain speaker and no 12-point
-  semibold, which macOS 27 draws there. Sound Enhancements has
-  the equalizer only. Of its design the page has the switch, the presets, Tone
-  and the Equalizer; Amplification, the Effects group (headphone surround,
-  Ambience, Clarity, Night mode) and Volume per app are not built, so Cinema
-  and Night are their curves alone. There is no limiter yet, so a boost can
-  clip a signal that is already loud; no import of presets; and one setting
+  semibold, which macOS 27 draws there. Of Sound Enhancements'
+  design, headphone surround and Volume per app are not built, so Cinema is
+  its curve alone. The limiter does not look ahead: no sample passes −1 dBFS,
+  but the first peak it catches is bent. Night Mode, Clarity and Ambience
+  have one control each and their other values are fixed, chosen by
+  measurement and not by ear. Boost at 0 % is silence while the volume shows
+  as before. No import of presets; and one setting
   for every output. Its page in the menu bar's Sound panel and in Control
   Center has no Reset and shows no scale. Its chain is stereo. An app that
   asks for one device by name plays around it, and an app that records what
@@ -1489,7 +1490,20 @@ scale, on a rotated output, or in the NixOS machine check.
   Spanish and dark English; the volume dragged and moved with the arrow keys
   and the left speaker's mute, each read back with `pactl`. Not checked: in
   light next to macOS, which was measured in dark, and the slide caught half
-  way after this change.
+  way after this change. The effects, through the same PipeWire of its own:
+  the chain loads `libmalaysia_effects.so`, and Boost, Ambience, Clarity,
+  Night Mode, the Cinema and Night presets and a double click, in Settings
+  and in the panel, each read back from the engine. Measured at the null
+  output with a 1 kHz tone unless said: at rest 0.1 comes out 0.1; Boost at
+  150 % raises 0.1 by 3.52 dB and holds 0.8 at 0.8913 (−1.00 dBFS) from its
+  first 100 ms; Boost at 0 % is silence; Night Mode raises 0.01 by 9.0 dB
+  and 0.1 by 2.7 dB, lowers 0.8 by 9.4 dB and stops its first peak at
+  0.8913; Clarity at 100 % adds nothing at 100 Hz, 0.9 dB at 1 kHz, 4.5 dB
+  at 6 kHz and 4.9 dB at 12 kHz to a 0.1 tone; Ambience at 100 % adds
+  0.16 dB to a steady 0.1 tone. Not checked: how any of it sounds, the tail
+  of Ambience, the plugin's CPU use, the Effects group in dark and in
+  English, and a built package, where crane's install step is what puts the
+  plugin in `lib/` beside `bin/`.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

@@ -579,6 +579,13 @@ decibels-unit = dB
 hertz = { $frequency } Hz
 kilohertz = { $frequency } kHz
 kilohertz-short = { $frequency }k
+boost = Amplificación
+effects = Efectos
+ambience = Ambiente
+clarity = Claridad
+night-mode = Modo noche
+night-mode-detail = Baja lo fuerte y sube lo suave
+percent = { $value } %
 brightness = Brillo
 
 haibara-description = Haibara te ayuda a encontrar rápidamente apps, archivos, acciones y ajustes de este equipo, y resuelve cálculos.

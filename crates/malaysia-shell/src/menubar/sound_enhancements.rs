@@ -9,13 +9,11 @@ use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use cursetools::bus::Feed;
-use cursetools::equalizer::{Knob, decibels, fader, gain_slider, use_zero_on_double_click};
+use cursetools::equalizer::{Knob, decibels};
 use cursetools::sound;
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedSender;
-use malaysia_config::{
-    Change, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Sound, subscribe,
-};
+use malaysia_config::{Change, EQUALIZER_BANDS, Enhancements, EqualizerPreset, Sound, subscribe};
 use malaysia_design::{
     MENUBAR_SOUND_ENHANCEMENTS_FADER, MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL,
     MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE, MENUBAR_SOUND_ENHANCEMENTS_WIDTH,
@@ -80,6 +78,7 @@ fn knob_label(knob: Knob) -> String {
             }
             hertz => tr!("hertz", frequency = hertz.to_string()),
         },
+        _ => tr!("boost").to_owned(),
     }
 }
 
@@ -109,7 +108,7 @@ pub(super) fn page_size() -> (f32, f32) {
     (
         MENUBAR_SOUND_ENHANCEMENTS_WIDTH,
         4.0 * MENU_POPOVER.item_height
-            + 3.0 * MENUBAR_STATUS_MENU_ROW
+            + 5.0 * MENUBAR_STATUS_MENU_ROW
             + MENUBAR_SOUND_ENHANCEMENTS_FADER
             + last_rows,
     )
@@ -142,26 +141,28 @@ struct Gain {
 impl Component for Gain {
     fn render(&self) -> impl IntoElement {
         let knob = self.knob;
-        let low = *EQUALIZER_GAIN.start();
         let step = use_mirror(
-            self.gain - low,
+            knob.step(self.gain),
             Callback::new(move |step: f32| {
-                kept(|settings| *settings = knob.moved(settings, step + low))
+                kept(|settings| *settings = knob.moved(settings, knob.at(step)))
             }),
         );
+        let gain = knob.at(*step.read());
         let menu = over_glass(resolved().menu);
         let upright = matches!(knob, Knob::Preamp | Knob::Band(_));
         let slider = match upright {
-            true => fader(knob_label(knob), step, MENUBAR_SOUND_ENHANCEMENTS_FADER),
-            false => gain_slider(knob_label(knob), step).style(|style| SliderStyle {
-                width: MENUBAR_SOUND_ENHANCEMENTS_WIDTH
-                    - 2.0 * (MENU_POPOVER.separator_inset + MENU_POPOVER.padding)
-                    - MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL
-                    - MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE,
-                ..style
-            }),
+            true => knob.fader(knob_label(knob), step, MENUBAR_SOUND_ENHANCEMENTS_FADER),
+            false => knob
+                .slider(knob_label(knob), step)
+                .style(|style| SliderStyle {
+                    width: MENUBAR_SOUND_ENHANCEMENTS_WIDTH
+                        - 2.0 * (MENU_POPOVER.separator_inset + MENU_POPOVER.padding)
+                        - MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL
+                        - MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE,
+                    ..style
+                }),
         };
-        let slider = use_zero_on_double_click(step, slider);
+        let slider = knob.use_rest_on_double_click(step, slider);
         match upright {
             true => rect()
                 .width(Size::flex(1.0))
@@ -181,7 +182,10 @@ impl Component for Gain {
                         .width(Size::px(MENUBAR_SOUND_ENHANCEMENTS_TONE_VALUE))
                         .cross_align(Alignment::End)
                         .child(text(
-                            tr!("decibels", gain = decibels(*step.read() + low)),
+                            match knob.in_percent() {
+                                true => tr!("percent", value = gain.to_string()),
+                                false => tr!("decibels", gain = decibels(gain)),
+                            },
                             BODY,
                             menu.shortcut_color,
                         )),
@@ -240,9 +244,13 @@ impl Component for Page {
                 .unwrap_or(EqualizerPreset::NAMED.len()),
             Callback::new(|chosen: usize| {
                 if let Some(preset) = EqualizerPreset::NAMED.get(chosen) {
-                    kept(|settings| settings.preset = *preset);
+                    kept(|settings| *settings = settings.with_preset(*preset));
                 }
             }),
+        );
+        let night = use_mirror(
+            settings.night,
+            Callback::new(|night| kept(|settings| settings.night = night)),
         );
         let menu = over_glass(resolved().menu);
         let gain = |knob: Knob| {
@@ -289,6 +297,13 @@ impl Component for Page {
             )
             .child(gain(Knob::Bass))
             .child(gain(Knob::Treble))
+            .child(gain(Knob::Boost))
+            .child(
+                row(MENUBAR_STATUS_MENU_ROW)
+                    .child(text(tr!("night-mode"), BODY, menu.fg))
+                    .child(rect().width(Size::flex(1.0)))
+                    .child(Switch::new(tr!("night-mode"), night).size(ControlSize::Small)),
+            )
             .child(menu_row(Row::Header(tr!("equalizer").to_owned())))
             .child(
                 row(MENUBAR_SOUND_ENHANCEMENTS_FADER + MENU_POPOVER.item_height).children(

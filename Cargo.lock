@@ -2402,6 +2402,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-effects"
+version = "0.1.0"
+
+[[package]]
 name = "malaysia-mcp"
 version = "0.1.0"
 dependencies = [

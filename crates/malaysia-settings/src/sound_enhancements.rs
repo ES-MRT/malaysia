@@ -5,7 +5,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::HAIRLINE;
 use cursetools::bus::{Feed, Live, run_in_background};
-use cursetools::equalizer::{Knob, decibels, fader, gain_slider, use_zero_on_double_click};
+use cursetools::equalizer::{Knob, decibels};
 use cursetools::sound::{self, Devices};
 use malaysia_config::{
     EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Sound, domain_path,
@@ -30,6 +30,10 @@ pub fn page(devices: Live<Devices>) -> Pane {
         tr!("equalizer-preset"),
         tr!("bass"),
         tr!("treble"),
+        tr!("boost"),
+        tr!("ambience"),
+        tr!("clarity"),
+        tr!("night-mode"),
     ]
     .into_iter()
     .fold(
@@ -70,6 +74,9 @@ fn knob_label(knob: Knob) -> String {
         Knob::Bass => tr!("bass").to_owned(),
         Knob::Treble => tr!("treble").to_owned(),
         Knob::Preamp => tr!("equalizer-preamp").to_owned(),
+        Knob::Boost => tr!("boost").to_owned(),
+        Knob::Ambience => tr!("ambience").to_owned(),
+        Knob::Clarity => tr!("clarity").to_owned(),
         Knob::Band(band) => match EQUALIZER_BANDS[band] {
             hertz if hertz >= 1000.0 => {
                 tr!("kilohertz", frequency = (hertz / 1000.0).to_string())
@@ -100,20 +107,21 @@ struct Gain {
 impl Component for Gain {
     fn render(&self) -> impl IntoElement {
         let (knob, settings) = (self.knob, self.settings.clone());
-        let low = *EQUALIZER_GAIN.start();
-        let step = use_synced(knob.gain(&settings) - low, move |step: f32| {
-            kept(knob.moved(&settings, step + low))
+        let step = use_synced(knob.step(knob.gain(&settings)), move |step: f32| {
+            kept(knob.moved(&settings, knob.at(step)))
         });
-        let gain = *step.read() + low;
+        let gain = knob.at(*step.read());
         let upright = matches!(knob, Knob::Preamp | Knob::Band(_));
         let slider = match upright {
-            true => fader(knob_label(knob), step, SETTINGS_EQUALIZER_FADER),
-            false => gain_slider(knob_label(knob), step).style(|style| SliderStyle {
-                width: style.width - SETTINGS_EQUALIZER_VALUE - SPACE_2,
-                ..style
-            }),
+            true => knob.fader(knob_label(knob), step, SETTINGS_EQUALIZER_FADER),
+            false => knob
+                .slider(knob_label(knob), step)
+                .style(|style| SliderStyle {
+                    width: style.width - SETTINGS_EQUALIZER_VALUE - SPACE_2,
+                    ..style
+                }),
         };
-        let slider = use_zero_on_double_click(step, slider);
+        let slider = knob.use_rest_on_double_click(step, slider);
         match upright {
             true => VStack::new()
                 .width(match knob {
@@ -133,7 +141,10 @@ impl Component for Gain {
                     rect()
                         .width(Size::px(SETTINGS_EQUALIZER_VALUE))
                         .cross_align(Alignment::End)
-                        .child(Text::new(tr!("decibels", gain = decibels(gain)))),
+                        .child(Text::new(match knob.in_percent() {
+                            true => tr!("percent", value = gain.to_string()),
+                            false => tr!("decibels", gain = decibels(gain)),
+                        })),
                 )
                 .into_element(),
         }
@@ -209,13 +220,17 @@ impl Component for SoundEnhancements {
                 .position(|preset| *preset == settings.preset)
                 .unwrap_or(EqualizerPreset::NAMED.len()),
             move |chosen: usize| match EqualizerPreset::NAMED.get(chosen) {
-                Some(preset) => kept(Enhancements {
-                    preset: *preset,
-                    ..stored.clone()
-                }),
+                Some(preset) => kept(stored.with_preset(*preset)),
                 None => Ok(()),
             },
         );
+        let stored = settings.clone();
+        let night = use_synced(settings.night, move |night| {
+            kept(Enhancements {
+                night,
+                ..stored.clone()
+            })
+        });
         let output = match (live.feed.read().clone(), on_pipewire()) {
             (Feed::Loading, _) | (_, None) => return rect().into_element(),
             (Feed::Missing, _) => return unavailable(tr!("sound-unavailable")).into_element(),
@@ -257,7 +272,12 @@ impl Component for SoundEnhancements {
             .row(Row::new(tr!("equalizer-preset")).control(presets));
         let tone = Section::titled(tr!("tone"))
             .row(Row::new(tr!("bass")).control(gain(Knob::Bass)))
-            .row(Row::new(tr!("treble")).control(gain(Knob::Treble)));
+            .row(Row::new(tr!("treble")).control(gain(Knob::Treble)))
+            .row(Row::new(tr!("boost")).control(gain(Knob::Boost)));
+        let effects = Section::titled(tr!("effects"))
+            .row(Row::new(tr!("ambience")).control(gain(Knob::Ambience)))
+            .row(Row::new(tr!("clarity")).control(gain(Knob::Clarity)))
+            .row(Row::toggle(tr!("night-mode"), night).detail(tr!("night-mode-detail")));
         let faders = HStack::new()
             .width(Size::fill())
             .main_align(Alignment::SpaceBetween)
@@ -281,6 +301,13 @@ impl Component for SoundEnhancements {
                     .child(faders),
             )
             .row(Row::new("").control(reset));
-        embedded(Form::new().section(main).section(tone).section(equalizer)).into_element()
+        embedded(
+            Form::new()
+                .section(main)
+                .section(tone)
+                .section(equalizer)
+                .section(effects),
+        )
+        .into_element()
     }
 }

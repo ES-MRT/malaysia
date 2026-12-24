@@ -190,7 +190,7 @@ impl Lab {
 
 #[test]
 #[ignore = "needs pipewire, wireplumber and their tools on PATH"]
-fn bass_and_treble_raise_their_tone_by_their_decibels_at_the_output_and_off_is_as_before() {
+fn bass_treble_and_boost_raise_the_output_by_their_amount_and_off_is_as_before() {
     let mut lab = Lab::new();
     lab.start("pipewire");
     lab.wait_until("pipewire did not start", |lab| {
@@ -218,7 +218,7 @@ fn bass_and_treble_raise_their_tone_by_their_decibels_at_the_output_and_off_is_a
 
     lab.store("[enhancements]\nenabled = true\nbass = 6\n");
     lab.wait_until("bass was not applied", |lab| {
-        lab.control("bass:Gain") == Some(6.0)
+        lab.control("bassL:Gain") == Some(6.0)
     });
     let bass = [lab.level(100.0), lab.level(1000.0), lab.level(10000.0)];
     println!("bass +6: {bass:.2?} dB");
@@ -228,13 +228,21 @@ fn bass_and_treble_raise_their_tone_by_their_decibels_at_the_output_and_off_is_a
 
     lab.store("[enhancements]\nenabled = true\ntreble = 6\n");
     lab.wait_until("treble was not applied", |lab| {
-        lab.control("bass:Gain") == Some(0.0) && lab.control("treble:Gain") == Some(6.0)
+        lab.control("bassL:Gain") == Some(0.0) && lab.control("trebleR:Gain") == Some(6.0)
     });
     let treble = [lab.level(100.0), lab.level(1000.0), lab.level(10000.0)];
     println!("treble +6: {treble:.2?} dB");
     assert!((treble[0] - off[0]).abs() < 0.1);
     assert!((treble[1] - off[1]).abs() < 0.2);
     assert!((treble[2] - off[2] - 5.9).abs() < 0.5);
+
+    lab.store("[enhancements]\nenabled = true\nboost = 150\n");
+    lab.wait_until("boost was not applied", |lab| {
+        lab.control("trebleR:Gain") == Some(0.0) && lab.control("effects:Boost") == Some(1.5)
+    });
+    let boosted = lab.level(1000.0);
+    println!("boost 150 %: {boosted:.2} dB at 1 kHz");
+    assert!((boosted - off[1] - 3.52).abs() < 0.2);
 
     lab.store("[enhancements]\nenabled = false\ntreble = 6\n");
     lab.wait_until("the engine did not leave the output", |lab| {

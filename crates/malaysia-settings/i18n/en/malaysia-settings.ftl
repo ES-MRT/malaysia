@@ -579,6 +579,13 @@ decibels-unit = dB
 hertz = { $frequency } Hz
 kilohertz = { $frequency } kHz
 kilohertz-short = { $frequency }k
+boost = Boost
+effects = Effects
+ambience = Ambience
+clarity = Clarity
+night-mode = Night Mode
+night-mode-detail = Lowers loud sounds and raises quiet ones
+percent = { $value } %
 brightness = Brightness
 
 haibara-description = Haibara helps you quickly find apps, files, actions and settings on this computer, and answers calculations.
