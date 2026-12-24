@@ -384,7 +384,8 @@ impl Component for Networks {
                         },
                         tr!("join"),
                         move |_| {
-                            if let Some(secret) = password.write().take() {
+                            let secret = password.write().take();
+                            if let Some(secret) = secret.filter(|secret| !secret.is_empty()) {
                                 confirm(secret);
                             }
                             password.write().reset();
@@ -435,6 +436,7 @@ impl Component for Networks {
                             let name = hidden_name.peek().clone();
                             let ssid = name.as_bytes().to_vec();
                             let secret = password.write().take();
+                            let secret = secret.filter(|secret| !secret.is_empty());
                             password.write().reset();
                             hidden_name.set(String::new());
                             other.set(false);

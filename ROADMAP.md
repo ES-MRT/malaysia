@@ -1162,7 +1162,7 @@ scale, on a rotated output, or in the NixOS machine check.
   destroys refused, a screenshot through the tools with everything allowed,
   and `open_settings_pane` opening Settings inside the nested session. Not
   checked: the alert being allowed by a person, an empty password at the
-  lock screen (BarrierKit's fix is not pinned yet), and Fluid Ink's new cost
+  lock screen, which the pinned BarrierKit now sends, and Fluid Ink's new cost
   directly on DRM. From the third round, seen nested beside a running
   Malaysia session: `dev.sh` leaving that session's display files, settings
   and data as they were and no process behind, the portal's access dialog

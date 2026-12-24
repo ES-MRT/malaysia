@@ -116,7 +116,7 @@ pub fn agreed(
     let again = verify.write().take();
     new.write().reset();
     verify.write().reset();
-    secret.filter(|secret| again.as_ref() == Some(secret))
+    secret.filter(|secret| !secret.is_empty() && again.as_ref() == Some(secret))
 }
 
 pub fn sheet_footer(busy: bool, told: Option<&'static str>) -> Option<Element> {

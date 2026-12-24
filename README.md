@@ -753,7 +753,9 @@ field, Allow and Don't Allow, one above the other. It is the window the
 and lines of a window, as wide as an alert and as tall as its content, no
 title bar, moved by dragging, above the other windows and not listed among
 them, the desktop behind it not dimmed, and no pointer or keys for agents
-while it shows. The
+while it shows. The password field has the keys when the window opens, with
+its focus ring and insertion point, and the pointer over a field is the
+text one. The
 password goes only to polkit's helper, through
 `/run/polkit/agent-helper.socket` (polkit 127 and later), and is zeroed after
 use; a wrong one clears the field, shakes the window and tells why, and the

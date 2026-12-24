@@ -229,10 +229,11 @@ impl Component for AccountSheet {
                             .control(spinner(tr!("account-verifying"))),
                         false => Row::button(tr!("account-sign-in"), move |_| {
                             let mut password = password;
-                            let Some(secret) = password.write().take() else {
+                            let secret = password.write().take();
+                            password.write().reset();
+                            let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
                                 return;
                             };
-                            password.write().reset();
                             busy.set(true);
                             let account = renewed.clone();
                             run_on(
@@ -440,10 +441,11 @@ impl Component for AddAccount {
                 let known = known.clone();
                 let add = move |_| {
                     let mut password = draft.password;
-                    let Some(secret) = password.write().take() else {
+                    let secret = password.write().take();
+                    password.write().reset();
+                    let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
                         return failed.set(Some(tr!("account-password-missing")));
                     };
-                    password.write().reset();
                     let account = match draft.account(provider, secret) {
                         Ok(account) => account,
                         Err(message) => return failed.set(Some(message)),
