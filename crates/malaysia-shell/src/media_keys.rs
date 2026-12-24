@@ -35,7 +35,6 @@ use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::focuses::{self, FocusOn};
 use crate::menubar::mpris;
-use crate::menubar::sound::speaker_glyph;
 use crate::notifications::view::veil;
 
 const NAME: &str = "org.malaysia.MediaKeys";
@@ -48,6 +47,10 @@ const TOP: f32 = MENUBAR_HEIGHT as f32 + INDICATOR_TOP;
 const SUN: &[u8] = include_bytes!("menubar/symbols/sun.svg");
 const KEYBOARD: &[u8] = include_bytes!("menubar/symbols/bar-keyboard-brightness.svg");
 const MOON: &[u8] = include_bytes!("menubar/symbols/bar-focus.svg");
+const WAVE_CENTRE: (f32, f32) = (21.2, 22.8);
+const WAVE_RADII: [f32; 3] = [9.3, 15.1, 20.9];
+const WAVE_COS: f32 = 0.857;
+const WAVE_SIN: f32 = 0.515;
 
 pub fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -241,6 +244,27 @@ fn control_player(method: &'static str) {
     }
 }
 
+fn speaker(volume: Volume) -> String {
+    let (centre, middle) = WAVE_CENTRE;
+    let waves: String = match volume.muted {
+        true => r#"<path d="M8.8 8.8 37.2 37.2"/>"#.to_owned(),
+        false => WAVE_RADII
+            .iter()
+            .take((volume.level * WAVE_RADII.len() as f32).ceil() as usize)
+            .map(|radius| {
+                let x = centre + radius * WAVE_COS;
+                let (top, bottom) = (middle - radius * WAVE_SIN, middle + radius * WAVE_SIN);
+                format!(
+                    r#"<path d="M{x:.2} {top:.2}A{radius} {radius} 0 0 1 {x:.2} {bottom:.2}"/>"#
+                )
+            })
+            .collect(),
+    };
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 46"><path fill="currentColor" d="M11.7 17.65H15.45L21.53 12.04A1.3 1.3 0 0 1 22.41 11.7H22.8A1.3 1.3 0 0 1 24.1 13V32.6A1.3 1.3 0 0 1 22.8 33.9H22.41A1.3 1.3 0 0 1 21.53 33.56L15.45 27.95H11.7A2.7 2.7 0 0 1 9 25.25V20.35A2.7 2.7 0 0 1 11.7 17.65Z"/><g fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">{waves}</g></svg>"#
+    )
+}
+
 fn ink() -> Rgba {
     match resolved().scheme.is_dark() {
         true => INDICATOR_INK_DARK,
@@ -253,7 +277,7 @@ impl Indicator {
         let (image, size) = match self {
             Indicator::Display(_) => (Image::data(SUN), INDICATOR_SUN),
             Indicator::Keyboard(_) => (Image::data(KEYBOARD), INDICATOR_SYMBOL),
-            Indicator::Volume(volume) => (Image::data(speaker_glyph(volume)), INDICATOR_SYMBOL),
+            Indicator::Volume(volume) => (Image::data(speaker(volume)), INDICATOR_SYMBOL),
             Indicator::DoNotDisturb(_) => (Image::data(MOON), INDICATOR_SYMBOL),
         };
         image
@@ -395,6 +419,24 @@ impl App for MediaKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_speaker_draws_one_wave_per_third_of_the_volume_and_only_a_slash_when_muted() {
+        let paths = |level, muted| {
+            let volume = Volume {
+                level,
+                muted,
+                playing: false,
+            };
+            speaker(volume).matches("<path d=").count()
+        };
+        assert_eq!(paths(0.0, false), 0);
+        assert_eq!(paths(0.0625, false), 1);
+        assert_eq!(paths(0.375, false), 2);
+        assert_eq!(paths(0.6875, false), 3);
+        assert_eq!(paths(1.0, false), 3);
+        assert_eq!(paths(1.0, true), 1);
+    }
 
     #[test]
     fn a_press_moves_to_the_next_of_sixteen_steps_from_any_level_and_stops_at_the_ends() {
