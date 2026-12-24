@@ -5,7 +5,7 @@ use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::{Element, Id, RenderElement};
 use smithay::backend::renderer::gles::{
     Capability, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
-    UniformName, UniformType,
+    UniformName, UniformType, ffi,
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::backend::renderer::{
@@ -167,14 +167,35 @@ fn texture(
             .rposition(|kept| fits_spare(kept.size(), size))?;
         Some(spare.swap_remove(found))
     });
-    match reused {
-        Some(texture) => Ok(texture),
-        None => Offscreen::<GlesTexture>::create_buffer(
-            renderer,
-            Fourcc::Abgr8888,
-            Size::from((size.w, size.h)),
-        ),
+    if let Some(texture) = reused {
+        return Ok(texture);
     }
+    let created: GlesTexture =
+        renderer.create_buffer(Fourcc::Abgr8888, never_a_power_of_two(size))?;
+    sample_within_edges(renderer, &created)?;
+    Ok(created)
+}
+
+fn never_a_power_of_two(size: Size<i32, Physical>) -> Size<i32, Buffer> {
+    Size::from((size.w | 1, size.h | 1))
+}
+
+fn sample_within_edges(
+    renderer: &mut GlesRenderer,
+    texture: &GlesTexture,
+) -> Result<(), GlesError> {
+    renderer.with_context(|gl| unsafe {
+        gl.BindTexture(ffi::TEXTURE_2D, texture.tex_id());
+        for (name, value) in [
+            (ffi::TEXTURE_MIN_FILTER, ffi::LINEAR),
+            (ffi::TEXTURE_MAG_FILTER, ffi::LINEAR),
+            (ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE),
+            (ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE),
+        ] {
+            gl.TexParameteri(ffi::TEXTURE_2D, name, value as i32);
+        }
+        gl.BindTexture(ffi::TEXTURE_2D, 0);
+    })
 }
 
 pub(in crate::effects) struct Atlas(pub(in crate::effects) GlesTexture);

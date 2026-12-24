@@ -262,16 +262,6 @@ fn bound(
         for (unit, texture) in [ffi::TEXTURE1, ffi::TEXTURE2].into_iter().zip(textures) {
             gl.ActiveTexture(unit);
             gl.BindTexture(ffi::TEXTURE_2D, texture);
-            if texture != 0 {
-                for (name, value) in [
-                    (ffi::TEXTURE_MIN_FILTER, ffi::LINEAR),
-                    (ffi::TEXTURE_MAG_FILTER, ffi::LINEAR),
-                    (ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE),
-                    (ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE),
-                ] {
-                    gl.TexParameteri(ffi::TEXTURE_2D, name, value as i32);
-                }
-            }
         }
         gl.ActiveTexture(ffi::TEXTURE0);
     })
@@ -708,9 +698,8 @@ impl RenderElement<GlesRenderer> for Glass {
             Uniform::new(UNIFORMS[index].0, value)
         });
         let transform = frame.transformation();
-        if let Some((textures, _)) = field {
-            bound(frame, textures)?;
-        }
+        let textures = field.map_or([captured.tex_id(); 2], |(textures, _)| textures);
+        bound(frame, textures)?;
         let drawn = frame.render_texture_from_to(
             captured,
             src,
@@ -722,9 +711,7 @@ impl RenderElement<GlesRenderer> for Glass {
             Some(&self.program),
             &uniforms,
         );
-        if field.is_some() {
-            bound(frame, [0; 2])?;
-        }
+        bound(frame, [0; 2])?;
         drawn
     }
 }
