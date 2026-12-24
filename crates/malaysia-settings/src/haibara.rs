@@ -23,57 +23,54 @@ pub fn pane() -> Pane {
     let settings = use_watched(|| vec![domain_path(DOMAIN)], Haibara::load);
     let settings = settings.read().clone();
     let results = [
-        ("actions", tr!("spotlight-actions"), settings.actions),
-        ("apps", tr!("spotlight-apps"), settings.apps),
-        ("files", tr!("spotlight-files"), settings.files),
-        (
-            "calculator",
-            tr!("spotlight-calculator"),
-            settings.calculator,
-        ),
-        ("folders", tr!("spotlight-folders"), settings.folders),
+        ("actions", tr!("haibara-actions"), settings.actions),
+        ("apps", tr!("haibara-apps"), settings.apps),
+        ("files", tr!("haibara-files"), settings.files),
+        ("calculator", tr!("haibara-calculator"), settings.calculator),
+        ("folders", tr!("haibara-folders"), settings.folders),
         (
             "system-settings",
             tr!("system-settings"),
             settings.system_settings,
         ),
     ];
-    let form = Form::new()
-        .section(
-            Section::new().row(
-                Row::new(tr!("spotlight"))
-                    .symbol(Symbol::MagnifyingGlass, BLUE)
-                    .detail(tr!("spotlight-description")),
-            ),
-        )
-        .section(Section::new().row(Row::new(tr!("spotlight-history")).control(ClearHistory)))
-        .section(results.into_iter().fold(
-            Section::new().row(
-                Row::new(tr!("spotlight-results")).detail(tr!("spotlight-results-description")),
-            ),
-            |section, (key, label, on)| {
-                section.row(Row::new(label).control(StoredSwitch {
-                    domain: DOMAIN,
-                    key,
-                    label,
-                    on,
-                }))
-            },
-        ))
-        .section(Section::new().header(Indexing {
-            on: !settings.paused,
-        }))
-        .section(Section::new().header(SearchPrivacy {
-            excluded: settings.excluded,
-        }));
+    let form =
+        Form::new()
+            .section(
+                Section::new().row(
+                    Row::new(tr!("haibara"))
+                        .symbol(Symbol::MagnifyingGlass, BLUE)
+                        .detail(tr!("haibara-description")),
+                ),
+            )
+            .section(Section::new().row(Row::new(tr!("haibara-history")).control(ClearHistory)))
+            .section(results.into_iter().fold(
+                Section::new().row(
+                    Row::new(tr!("haibara-results")).detail(tr!("haibara-results-description")),
+                ),
+                |section, (key, label, on)| {
+                    section.row(Row::new(label).control(StoredSwitch {
+                        domain: DOMAIN,
+                        key,
+                        label,
+                        on,
+                    }))
+                },
+            ))
+            .section(Section::new().header(Indexing {
+                on: !settings.paused,
+            }))
+            .section(Section::new().header(SearchPrivacy {
+                excluded: settings.excluded,
+            }));
     Pane::new(
-        "spotlight",
-        tr!("spotlight"),
+        "haibara",
+        tr!("haibara"),
         Symbol::MagnifyingGlass,
         GRAY,
         form,
     )
-    .topic(tr!("spotlight-indexing"))
+    .topic(tr!("haibara-indexing"))
     .topic(tr!("search-privacy"))
 }
 
@@ -95,14 +92,14 @@ impl Component for ClearHistory {
         let mut confirming = use_state(|| false);
         rect()
             .child(
-                Button::new(tr!("clear-spotlight-history")).on_press(move |_| confirming.set(true)),
+                Button::new(tr!("clear-haibara-history")).on_press(move |_| confirming.set(true)),
             )
             .alert(confirming, || {
                 Alert::new(
-                    tr!("clear-spotlight-history-question"),
-                    tr!("clear-spotlight-history-detail"),
+                    tr!("clear-haibara-history-question"),
+                    tr!("clear-haibara-history-detail"),
                 )
-                .confirm(tr!("clear-spotlight-history-confirm"), |_| {
+                .confirm(tr!("clear-haibara-history-confirm"), |_| {
                     let _ = saved("the search history", clear_history());
                 })
                 .destructive()
@@ -149,19 +146,19 @@ impl Component for Indexing {
         );
         let on = use_synced(self.on, |on| keep(DOMAIN, "paused", !on));
         let detail = match &*index.read() {
-            None => tr!("spotlight-index-unavailable").to_owned(),
+            None => tr!("haibara-index-unavailable").to_owned(),
             Some(index) => match index.state.as_str() {
-                "crawling" => tr!("spotlight-index-working", count = index.items),
-                "paused" => tr!("spotlight-index-paused", count = index.items),
-                _ => tr!("spotlight-index-ready", count = index.items),
+                "crawling" => tr!("haibara-index-working", count = index.items),
+                "paused" => tr!("haibara-index-paused", count = index.items),
+                _ => tr!("haibara-index-ready", count = index.items),
             },
         };
         embedded(
             Form::new().section(
                 Section::new().row(
-                    Row::new(tr!("spotlight-indexing")).detail(detail).control(
-                        Switch::new(tr!("spotlight-indexing"), on).size(ControlSize::Mini),
-                    ),
+                    Row::new(tr!("haibara-indexing"))
+                        .detail(detail)
+                        .control(Switch::new(tr!("haibara-indexing"), on).size(ControlSize::Mini)),
                 ),
             ),
         )

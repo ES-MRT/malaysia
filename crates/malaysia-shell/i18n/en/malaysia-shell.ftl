@@ -717,7 +717,7 @@ auth-user-name = Username
 auth-password = Password
 auth-ok = OK
 
-pane-spotlight = Spotlight
+pane-haibara = Haibara
 pane-keyboard = Keyboard
 pane-mouse = Mouse
 pane-trackpad = Trackpad

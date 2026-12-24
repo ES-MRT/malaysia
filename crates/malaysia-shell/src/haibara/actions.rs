@@ -27,7 +27,7 @@ const PANES: [(&str, Label); 27] = [
     ("menubar", || tr!("pane-menubar")),
     ("notifications", || tr!("pane-notifications")),
     ("sound", || tr!("pane-sound")),
-    ("spotlight", || tr!("pane-spotlight")),
+    ("haibara", || tr!("pane-haibara")),
     ("keyboard", || tr!("pane-keyboard")),
     ("mouse", || tr!("pane-mouse")),
     ("trackpad", || tr!("pane-trackpad")),

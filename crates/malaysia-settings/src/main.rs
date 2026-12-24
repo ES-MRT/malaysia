@@ -16,6 +16,7 @@ mod freedesktop;
 mod game_controllers;
 mod game_mode;
 mod general;
+mod haibara;
 mod input_sources;
 mod internet_accounts;
 mod keyboard;
@@ -33,7 +34,6 @@ mod privacy;
 mod screen_time;
 mod shortcuts;
 mod sound;
-mod spotlight;
 mod storage;
 mod users;
 mod wallpaper;
@@ -117,7 +117,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(wallpaper::pane())
         .pane(displays::pane())
         .pane(assistant::pane())
-        .pane(spotlight::pane());
+        .pane(haibara::pane());
     let attention = PaneGroup::new(None)
         .pane(notifications::pane())
         .pane(sound::pane(use_live()))

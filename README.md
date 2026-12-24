@@ -805,7 +805,7 @@ missing. In tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 Settings), opened from the system menu. `malaysia-settings x-malaysia-settings:<pane>`
 opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
 `energy`, `general`, `accessibility`, `appearance`, `menubar`, `desktop-dock`,
-`wallpaper`, `displays`, `assistant`, `spotlight`, `notifications`, `sound`,
+`wallpaper`, `displays`, `assistant`, `haibara`, `notifications`, `sound`,
 `focus`, `screen-time`, `lock-screen`, `privacy`, `password`, `users`,
 `internet-accounts`, `game-mode`, `keyboard`, `mouse`, `trackpad` or
 `printers`. The local
@@ -930,7 +930,7 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   devices with volume, mute, balance and the input's level.
 - **General:** About, Storage, Date & Time, Language & Region and Login Items,
   over hostnamed, timedated and localed.
-- **Spotlight,** the settings of Haibara: which results it shows, Clear Search
+- **Haibara:** which results it shows, Clear Search
   History…, Index files and the folders it leaves out.
 - **Screen Time:** App & Website Activity (off until turned on), usage by app,
   app limits, downtime and the apps always allowed. A limit or downtime only
