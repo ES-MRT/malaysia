@@ -459,7 +459,7 @@ pub(super) fn module(control: Control, size: ModuleSize, look: Look) -> Element 
             .child(labels),
         ModuleSize::Large => tile_fill()
             .expanded()
-            .corner_radius(CONTROL_CENTER_MODULE / 2.0 - CONTROL_CENTER_GAP / 2.0)
+            .corner_radius(CONTROL_CENTER_MODULE / 2.0)
             .padding(Gaps::new_all(
                 CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0,
             ))
@@ -495,7 +495,7 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
     };
     let tile = tile_fill()
         .expanded()
-        .corner_radius(CONTROL_CENTER_MODULE / 2.0 - CONTROL_CENTER_GAP / 2.0)
+        .corner_radius(CONTROL_CENTER_MODULE / 2.0)
         .content(Content::flex())
         .padding(Gaps::new(inset, inset, bottom, inset));
     match (feeds.playing.feed.read().clone(), size) {

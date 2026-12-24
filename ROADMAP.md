@@ -785,8 +785,18 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Playing takes the menu's material and corner. Against macOS 27.2.1 at 1x in
   dark, Malaysia's own symbols differ in shape: Sound's ends are outlined, not
   filled, the play symbol is 12×13 against 17×18, and AirDrop has no slash
-  when off; the artwork's own corner and the 2×2 module's corner are not
-  measured.
+  when off; the artwork's own corner is not measured. The corners are macOS
+  27.3's at 1x, fitted on window captures that read a known capsule 0.6
+  points low. Not measured: a 2×1 slider and a 2×1 Now Playing, which stay
+  capsules; the shapes under Reduce Transparency, where an expanded card
+  keeps the panel's 40-point corner; and the inside of a card, whose rows
+  start 19 points from its edge against the Mac's 14 and whose slider block
+  is taller than the Mac's. The glass takes the card's corner at once when a
+  module expands; the Mac's transition is not captured. The menu bar's panels
+  keep the menu's 12.5-point corner against the Mac's 16, which BarrierKit
+  fixes for every menu popup; Display's and Keyboard Brightness's are 308
+  points wide against the Mac's 310 and keep Control Center's slider, not
+  the Sound panel's.
 - GTK reads `gtk_shell1`'s capabilities once, so a GTK app started before the
   menu bar keeps its menus in its window until it restarts.
 - The libadwaita fork mirrors the enabled state of the actions a window
@@ -1504,6 +1514,15 @@ scale, on a rotated output, or in the NixOS machine check.
   of Ambience, the plugin's CPU use, the Effects group in dark and in
   English, and a built package, where crane's install step is what puts the
   plugin in `lib/` beside `bin/`.
+- Control Center's corners: seen only in the box, nested at 1280x800 on
+  llvmpipe, in dark and light Spanish over a photo: the grid with its 4×1
+  sliders, the Sound card with its Sound Enhancements page, Escape back to the
+  grid and a click outside closing the panel, Edit Controls with its gallery,
+  and the grid and the card under Reduce Transparency. Not seen: the cards of
+  Wi‑Fi, Bluetooth, Focus, Display, Battery, Now Playing and Fast User
+  Switching, the menu bar's Display and Keyboard Brightness panels and a 2×2
+  toggle (the session there had no backend or layout for them), a screen at
+  2x and a real GPU.
 - Menu bar status items: seen in the box against python-dbusmock's
   NetworkManager, BlueZ, UPower and power-profiles-daemon, a mock MPRIS player,
   a `pactl` stand-in and, in the tray, `malaysia-shell tray-item`: the

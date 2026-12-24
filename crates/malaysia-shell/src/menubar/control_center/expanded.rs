@@ -9,8 +9,8 @@ use cursetools::sound::{self, Output};
 use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
-    CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
-    MENUBAR_STATUS_MENU_WIDTH,
+    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING,
+    CONTROL_CENTER_REFLOW_MS, MENUBAR_STATUS_MENU_WIDTH,
 };
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
@@ -185,12 +185,6 @@ impl Expanded {
         }
     }
 
-    pub(super) fn collapse(self) -> impl Fn(Event<PressEventData>) {
-        move |_| {
-            self.back();
-        }
-    }
-
     pub(super) fn use_sound_page(self) -> f32 {
         use_animated(
             f32::from(u8::from(*self.sound_page.read() == SoundPage::Enhancements)),
@@ -241,19 +235,22 @@ impl Expanded {
                     span(rows as f32),
                 )
             });
-        let between = |from: f32, to: f32| from + (to - from) * progress;
-        let size = (
-            between(grid_size.0, width + 2.0 * CONTROL_CENTER_PADDING),
-            between(grid_size.1, height + 2.0 * CONTROL_CENTER_PADDING),
+        let card = (
+            width + 2.0 * CONTROL_CENTER_PADDING,
+            height + 2.0 * CONTROL_CENTER_PADDING,
         );
+        let between = |from: f32, to: f32| from + (to - from) * progress;
+        let size = (between(grid_size.0, card.0), between(grid_size.1, card.1));
         let detail = rect()
             .position(
                 Position::new_absolute()
-                    .left(between(from.0, 0.0))
-                    .top(between(from.1, 0.0)),
+                    .left(between(from.0, -CONTROL_CENTER_PADDING))
+                    .top(between(from.1, -CONTROL_CENTER_PADDING)),
             )
-            .width(Size::px(between(from.2, width)))
-            .height(Size::px(between(from.3, height)))
+            .width(Size::px(between(from.2, card.0)))
+            .height(Size::px(between(from.3, card.1)))
+            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+            .corner_radius(CONTROL_CENTER_CARD_RADIUS)
             .overflow(Overflow::Clip)
             .on_sized(measure)
             .opacity(progress)

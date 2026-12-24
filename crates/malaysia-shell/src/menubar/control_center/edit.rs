@@ -13,9 +13,9 @@ use freya_core::prelude::*;
 use malaysia_config::{ControlCenter as ControlCenterLayout, MenuBar, Module, ModuleSize, Shown};
 use malaysia_design::{
     CONTROL_CENTER_BADGE, CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_BADGE_INK,
-    CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_GAP, CONTROL_CENTER_LIFT_SCALE,
-    CONTROL_CENTER_MODULE, CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT,
-    CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
+    CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_LIFT_SCALE, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING,
+    CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_SLIDER_RADIUS,
 };
 use torin::prelude::{Area, Point2D, Position, Size, Size2D};
 
@@ -550,7 +550,7 @@ impl Component for Slot {
             _ => {}
         };
         let radius = match self.tile.size {
-            ModuleSize::Large => CONTROL_CENTER_MODULE / 2.0 - CONTROL_CENTER_GAP / 2.0,
+            ModuleSize::Wide => CONTROL_CENTER_SLIDER_RADIUS,
             _ => CONTROL_CENTER_MODULE / 2.0,
         };
         let overlay = rect()

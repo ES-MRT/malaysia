@@ -37,8 +37,8 @@ use malaysia_config::{
     ControlCenter as ControlCenterLayout, Enhancements, Module as Placement, ModuleSize,
 };
 use malaysia_design::{
-    CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
-    CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_EDIT_BOTTOM,
+    CONTROL_CENTER_EDIT_GAP, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
     CONTROL_CENTER_OFF_GLASS_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
     CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND,
@@ -168,10 +168,9 @@ pub(super) fn off_fill() -> Rgba {
 }
 
 pub(super) fn module_fill() -> Rgba {
-    match (well(), try_consume_context::<OnGlass>()) {
-        (Some(_), Some(_)) => Rgba::TRANSPARENT,
-        (Some(well), None) => well,
-        (None, _) => module(),
+    match well() {
+        Some(_) => Rgba::TRANSPARENT,
+        None => module(),
     }
 }
 
@@ -237,6 +236,8 @@ impl Glasses {
                 rect: pixels(area),
                 radius: match key {
                     GALLERY => CONTROLS_GALLERY_CORNER,
+                    CARD => CONTROL_CENTER_CARD_RADIUS,
+                    _ if key != COLUMN && area.width() > span(3.0) => CONTROL_CENTER_SLIDER_RADIUS,
                     _ => CONTROL_CENTER_MODULE / 2.0,
                 } as u32,
                 clip: clip.map(pixels),
@@ -553,7 +554,6 @@ impl App for ControlCenter {
                         )))
                     })
                     .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
-                    .on_press(expanded.collapse())
                     .child(content),
             )
     }
@@ -638,21 +638,12 @@ impl App for ModulePanel {
                 .into_element(),
             ),
         };
-        module_panel()
+        rect()
+            .expanded()
+            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
             .on_global_key_down(closes_on_escape)
             .maybe_child(slider)
     }
-}
-
-fn module_panel() -> Rect {
-    rect()
-        .expanded()
-        .corner_radius(CORNER_CONTROL_CENTER.fitted)
-        .background(color(scheme(
-            CONTROL_CENTER_TINT_LIGHT,
-            CONTROL_CENTER_TINT_DARK,
-        )))
-        .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
 }
 
 fn padded(size: (f32, f32)) -> (f32, f32) {
@@ -694,6 +685,14 @@ fn slider_module(
 ) -> Element {
     let menu = over_glass(resolved().menu);
     let fill = menu.fg;
+    let (tile, radius, inset) = match try_consume_context::<OnGlass>() {
+        Some(_) => (
+            module_fill(),
+            CONTROL_CENTER_SLIDER_RADIUS,
+            2.0 * CONTROL_CENTER_PADDING,
+        ),
+        None => (Rgba::TRANSPARENT, 0.0, MENU_POPOVER.separator_inset),
+    };
     let slider = LevelSlider::new(title, value).style(move |style| LevelSliderStyle {
         height: SLIDER.mini.track,
         track_height: SLIDER.mini.track,
@@ -703,14 +702,14 @@ fn slider_module(
     });
     rect()
         .expanded()
-        .background(color(module_fill()))
+        .background(color(tile))
         .content(Content::flex())
-        .corner_radius(CONTROL_CENTER_SLIDER_RADIUS)
+        .corner_radius(radius)
         .padding(Gaps::new(
             CONTROL_CENTER_SLIDER_TOP,
-            2.0 * CONTROL_CENTER_PADDING,
+            inset,
             CONTROL_CENTER_PADDING,
-            2.0 * CONTROL_CENTER_PADDING,
+            inset,
         ))
         .child(text(title, HEADLINE, menu.fg))
         .child(

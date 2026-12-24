@@ -262,7 +262,8 @@ or Space presses the one in focus.
   Percentage, the percentage inside it. Its menu has the power source, Low
   Power Mode (power-profiles-daemon) and Battery Settings….
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
-- **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`).
+- **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`),
+  flat on a menu like the other items'.
 - **Sound:** a sheet like the other status menus, laid out as macOS 27.3
   draws it, measured at 1x: the title, the volume slider with a speaker at
   each end and no card around it (the left one mutes), a hairline, Output
@@ -312,15 +313,19 @@ and packs first-fit in reading order. The apps recording from the microphone
 while a client captures the screen. With transparency on each
 module floats as its own clear Liquid Glass, the same in Light and Dark, and
 its labels turn white or black by the brightness behind it, as the menu bar's
-do; under Reduce Transparency the panel is solid. Its 34 controls follow macOS 27's categories; those with a backend
+do; under Reduce Transparency the panel is solid. Each shape has the corner
+macOS 27.3 draws at 1x: a 1×1 module is a circle, a 2×1 a capsule, a 2×2 has
+a 32-point corner, a 4×1 a 24-point one and an expanded card a 16-point one.
+Its 34 controls follow macOS 27's categories; those with a backend
 work (NetworkManager, BlueZ, MPRIS, `SetBrightness`, `pactl`,
 power-profiles-daemon, UPower, Do Not Disturb, the Dock's autohide, an
 in-shell Timer and Stopwatch, Haibara's Apps view, the Screenshot toolbar) and the rest are dimmed.
-A click on a module's label expands it in place: Wi‑Fi's networks,
+A click on a module's label expands it in place into a card as wide as the
+panel, where a slider is drawn flat over its rows: Wi‑Fi's networks,
 Bluetooth's devices, Focus, Display (brightness, Dark Mode), Sound (volume,
 output device, `pactl set-default-sink`, and the same Sound Enhancements row
 and page as the menu bar's Sound item), Now Playing, Battery or Fast
-User Switching. Escape or a click outside goes back, one page at a time. Sizes follow macOS
+User Switching. Escape goes back, one page at a time. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
 in a 1×1 module, a title over a subtitle of up to two lines (the network,
 On or Off; Off also when the backend is missing), Display and Sound as

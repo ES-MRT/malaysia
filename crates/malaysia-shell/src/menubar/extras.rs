@@ -595,7 +595,7 @@ fn module(read: impl Fn() -> Option<Module> + 'static) -> Opener {
             area,
             module: read()?,
         });
-        Some(panel(area, module_panel_size(), dismissed, content, true))
+        Some(panel(area, module_panel_size(), dismissed, content, false))
     })
 }
 
