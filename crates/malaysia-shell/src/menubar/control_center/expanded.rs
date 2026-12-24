@@ -1,4 +1,5 @@
 use bk::animation::use_animated;
+use bk::prelude::ScrollView;
 use bk::styles::Animation;
 use bk::symbol::Symbol;
 use ctdesign::MENU_POPOVER;
@@ -317,23 +318,34 @@ impl Expanded {
             }),
             _ => None,
         };
-        let rows = bar_rows(volume.is_some(), self.content(Control::Sound, &None).1);
+        let mut rows = bar_rows(volume.is_some(), self.content(Control::Sound, &None).1);
         let (width, height) = bar_size(volume.is_some(), &rows);
         let size = match card {
             true => (panel_width() - 2.0 * MENU_POPOVER.padding, height),
             false => (width, height),
         };
-        let first =
-            rect()
-                .width(Size::px(size.0))
-                .maybe_child(volume)
-                .children(rows.into_iter().map(|row| {
-                    MenuRow {
-                        row,
-                        stays_open: true,
-                    }
-                    .into_element()
-                }));
+        let mut listed = rows.split_off(usize::from(volume.is_some()));
+        let below = listed.split_off(1 + self.outputs.read().len());
+        let room =
+            Platform::get().current_window().root_size.read().height - 2.0 * MENU_POPOVER.padding;
+        let list = listed.iter().map(Row::height).sum::<f32>() - (height - room).floor().max(0.0);
+        let row = |row| {
+            MenuRow {
+                row,
+                stays_open: true,
+            }
+            .into_element()
+        };
+        let first = rect()
+            .width(Size::px(size.0))
+            .maybe_child(volume)
+            .children(rows.into_iter().map(row))
+            .child(
+                rect()
+                    .height(Size::px(list.max(0.0)))
+                    .child(ScrollView::new().children(listed.into_iter().map(row))),
+            )
+            .children(below.into_iter().map(row));
         self.paged(first, size, page)
     }
 

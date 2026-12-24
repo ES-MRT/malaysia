@@ -343,7 +343,9 @@ Night Shift toggles as the menu bar's Display item), Sound (the menu bar
 Sound item's panel, row for row, as macOS 27.3's card is: the title, the
 volume slider (filled with the ink here, with the accent in the menu bar),
 Output with the devices, `pactl set-default-sink`, and the same
-Sound Enhancements row and page), Now Playing, Battery or Fast
+Sound Enhancements row and page; Output and its devices sit in a scroll area,
+as the Mac's do, so on a screen too short for all of them they scroll and the
+rows under them stay in place), Now Playing, Battery or Fast
 User Switching. Escape goes back, one page at a time. A card takes the status
 menus' 5-point padding on every side, so it is laid out as the module's menu
 bar panel, as macOS 27.3's are at 1x, with 6 points under its slider or
