@@ -14,6 +14,7 @@ use bk::platform::RunError;
 use bk::prelude::{Animation, ScrollView, use_animated};
 use bk::style::text;
 use bk::symbol::Symbol;
+use bk::theme::resolved;
 use ctdesign::HEADLINE;
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -22,7 +23,7 @@ use futures_util::StreamExt;
 use malaysia_design::{
     NOTIFICATION_CLOSE, NOTIFICATION_EMPTY_GAP, NOTIFICATION_EMPTY_TOP, NOTIFICATION_GAP,
     NOTIFICATION_MARGIN, NOTIFICATION_RADIUS, NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_SLIDE_OUT_MS,
-    NOTIFICATION_TOP, NOTIFICATION_WIDTH, WIDGET_GAP,
+    NOTIFICATION_TOP, NOTIFICATION_WIDTH, WIDGET_GAP, WIDGET_RADIUS,
 };
 use torin::prelude::{Alignment, Area, Direction, Gaps, Point2D, Position, Size, Size2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -31,10 +32,10 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::apps::App as DesktopApp;
-use crate::layer::{self, Strip, StripHandle};
+use crate::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle};
 use crate::localize::tr;
 use crate::widgets::menu::{Choice, widget_menu};
-use crate::widgets::{self, Editing, WidgetView, flowed, points};
+use crate::widgets::{self, Editing, WidgetView, flowed, on_glass, points};
 use malaysia_config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
@@ -45,6 +46,7 @@ use view::{Card, Shown, StackHeader, over_wallpaper};
 
 const COLUMN: f32 = NOTIFICATION_WIDTH + 2.0 * NOTIFICATION_MARGIN;
 const MAX_PLATES: usize = 32;
+const WIDGET: &str = "widget-";
 const EDIT_WIDGETS: &str = "edit-widgets";
 const CLEAR_ALL: &str = "clear-all";
 
@@ -56,8 +58,8 @@ pub fn run() -> Result<(), RunError> {
         size: (0, 0),
         exclusive_zone: 0,
         keyboard: KeyboardInteractivity::None,
-        plate: Some((NOTIFICATION_RADIUS as u32, 0)),
-        glass: false,
+        plate: None,
+        glass: true,
     };
     layer::run(strip, |_, strip| {
         strip.show(false);
@@ -97,6 +99,7 @@ struct Session {
     glasses: Glasses,
     screen: State<(f32, f32)>,
     widgets: State<Vec<Widget>>,
+    widgets_on_glass: State<bool>,
 }
 
 impl Session {
@@ -306,15 +309,23 @@ impl Session {
                 area.height().round() as i32,
             ]
         };
-        let plates: Vec<[i32; 4]> = glasses
+        let plates: Vec<([i32; 4], u32)> = glasses
             .iter()
             .filter(|(key, _)| !key.starts_with(StackHeader::HEADER))
-            .filter_map(|(_, area)| area.intersection(&surface))
-            .map(edges)
+            .filter_map(|(key, area)| {
+                let (area, radius) = match key.starts_with(WIDGET) {
+                    true if *self.widgets_on_glass.peek() => (*area, WIDGET_RADIUS),
+                    true => {
+                        let hidden = -GLASS_OUTLINE_ROOM as f32;
+                        (area.inflate(hidden, hidden), WIDGET_RADIUS)
+                    }
+                    false => (*area, NOTIFICATION_RADIUS),
+                };
+                Some((edges(area.intersection(&surface)?), radius as u32))
+            })
             .take(MAX_PLATES)
             .collect();
-        let radius = NOTIFICATION_RADIUS as u32;
-        self.strip.plate(radius, &plates, 1.0);
+        self.strip.tinted_glass(-1.0, &plates);
         if *self.phase.peek() == Phase::Closed {
             let reach = (NOTIFICATION_CLOSE / 2.0).round() as i32;
             let touchable: Vec<[i32; 4]> = glasses
@@ -357,7 +368,15 @@ impl App for Center {
             glasses: use_hook(Glasses::default),
             screen: use_state(|| (0.0f32, 0.0f32)),
             widgets: use_state(|| Widgets::load().notification_center),
+            widgets_on_glass: use_state(|| false),
         };
+        use_side_effect_with_deps(&on_glass(&resolved()), {
+            let mut session = session.clone();
+            move |&on_glass| {
+                session.widgets_on_glass.set(on_glass);
+                session.publish();
+            }
+        });
         use_hook(|| {
             let session = session.clone();
             let received = received.borrow_mut().take();
@@ -585,7 +604,7 @@ impl App for Center {
 }
 
 fn widget_key(index: usize) -> String {
-    format!("widget-{index}")
+    format!("{WIDGET}{index}")
 }
 
 fn nothing_recent() -> Element {
@@ -646,8 +665,6 @@ fn widget_column(session: &Session, widgets: &[Widget], notified: Vec<u32>) -> E
                 .child(WidgetView {
                     widget,
                     dimmed: 0.0,
-                    plate: Some(view::face()),
-                    radius: NOTIFICATION_RADIUS,
                 })
                 .into_element()
         });

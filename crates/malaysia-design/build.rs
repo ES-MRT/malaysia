@@ -401,6 +401,10 @@ NOTIFICATION_VEIL_LIGHT Rgba shell.notifications.veil-light
 NOTIFICATION_VEIL_DARK Rgba shell.notifications.veil-dark
 WIDGET_SMALL f32 shell.widget.small
 WIDGET_RADIUS f32 shell.widget.radius
+WIDGET_LIGHT_OPACITY f32 shell.widget.light-opacity
+WIDGET_LIGHT_WIDTH f32 shell.widget.light-width
+WIDGET_LIGHT_BLUR f32 shell.widget.light-blur
+WIDGET_LIGHT_POWER f32 shell.widget.light-power
 WIDGET_PADDING f32 shell.widget.padding
 WIDGET_GAP f32 shell.widget.gap
 WIDGET_SNAP f32 shell.widget.snap

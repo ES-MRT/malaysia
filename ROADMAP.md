@@ -843,8 +843,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Focus: no people, filters, custom kinds, start by place or app, or sharing
   between devices. Urgent notifications come through until turned off, where
   macOS starts with that off.
-- Widgets: of macOS 27's, Home and Find My are missing, for want of a service
-  or an account that holds their data, and so are the Clock app's alarms, which
+- Widgets: of macOS 27's, Home and Find My are missing, for want of a service or
+  an account that holds their data, and so are the Clock app's alarms, which
   need something that wakes the computer. Stocks shows daily closes of six
   indexes and ten currency pairs: no shares, no crypto and no prices of the
   moment, which need a key. Calendar, Reminders, Notes, Contacts, Journal,
@@ -853,11 +853,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   counts an app in front though nobody is at the computer, until the session
   locks. TV shows Apple's movie chart, not what one was watching. A city is
   chosen among 52, not searched. The weather has no place of its own beyond
-  them: it does not ask GeoClue. The skies' colors,
-  the icons and the layout are Malaysia's, drawn after public captures and not
-  measured, and a widget without colors shows the sky's words and drawings in
-  one ink. An album is a folder of Pictures. Photos keep their colors when the
-  other widgets lose theirs. The extra large size is two large ones side by
+  them: it does not ask GeoClue. The skies' colors, the icons and the layout are
+  Malaysia's, drawn after public captures and not measured, and a widget without
+  colors shows the sky's words and drawings in one ink. An album is a folder of
+  Pictures. Photos keep their colors when the other widgets lose theirs. The
+  light of the cards' edges, their corner and their full color in Notification
+  Center are measured on public captures of macOS 27, and the light's strength
+  on a Mac at 1x; the light is white, where macOS tones it a little with the
+  card's color. How Notification Center's widgets look there in the Clear and
+  Tinted styles was not seen. The extra large size is two large ones side by
   side and the gap, not measured, and does not go in Notification Center, as
   people report of macOS 27; macOS also has an upright one, which is missing.
 - Widget gallery: its size, list, previews, dial and rings are measured on

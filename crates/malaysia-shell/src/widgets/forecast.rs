@@ -8,10 +8,10 @@ use ctdesign::{BODY, CAPTION, CAPTION_2, HAIRLINE, HEADLINE, LARGE_TITLE, Rgba};
 use freya_core::prelude::*;
 use malaysia_config::{City, MenuBar, WidgetKind, WidgetSize};
 use malaysia_design::{
-    WIDGET_DAY_BAR, WIDGET_DIGITS, WIDGET_PADDING, WIDGET_RAIN, WIDGET_SKY_CLEAR_DAY,
-    WIDGET_SKY_CLEAR_NIGHT, WIDGET_SKY_CLOUDY_DAY, WIDGET_SKY_CLOUDY_NIGHT, WIDGET_SKY_INK,
-    WIDGET_SKY_LINE_OPACITY, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL, WIDGET_SUN,
-    WIDGET_SUN_PATH, WIDGET_WEATHER_ICON,
+    WIDGET_DAY_BAR, WIDGET_DIGITS, WIDGET_PADDING, WIDGET_RADIUS, WIDGET_RAIN,
+    WIDGET_SKY_CLEAR_DAY, WIDGET_SKY_CLEAR_NIGHT, WIDGET_SKY_CLOUDY_DAY, WIDGET_SKY_CLOUDY_NIGHT,
+    WIDGET_SKY_INK, WIDGET_SKY_LINE_OPACITY, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
+    WIDGET_SUN, WIDGET_SUN_PATH, WIDGET_WEATHER_ICON,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
@@ -592,10 +592,8 @@ pub struct Forecast {
     pub kind: WidgetKind,
     pub size: WidgetSize,
     pub city: City,
-    pub radius: f32,
     pub tones: Tones,
     pub faded: f32,
-    pub on_plate: bool,
 }
 
 impl Component for Forecast {
@@ -623,10 +621,8 @@ impl Component for Forecast {
             .width(Size::px(points.width))
             .height(Size::px(points.height))
             .padding(WIDGET_PADDING)
-            .corner_radius(continuous_corner(self.radius))
-            .maybe(!self.on_plate, |sky| {
-                sky.background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
-            })
+            .corner_radius(continuous_corner(WIDGET_RADIUS))
+            .background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
             .child(match &*weather {
                 Some(weather) => match self.kind {
                     WidgetKind::DailyForecast => daily(weather, inks),

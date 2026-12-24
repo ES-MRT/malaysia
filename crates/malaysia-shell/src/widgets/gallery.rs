@@ -445,8 +445,6 @@ impl Component for Preview {
             .child(WidgetView {
                 widget,
                 dimmed: 0.0,
-                plate: None,
-                radius: WIDGET_RADIUS,
             });
         let card = interaction
             .attach(rect(), true)

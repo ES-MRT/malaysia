@@ -97,7 +97,7 @@ pub struct StripHandle {
     input: WlRegion,
 }
 
-const GLASS_OUTLINE_ROOM: i32 = 2;
+pub(crate) const GLASS_OUTLINE_ROOM: i32 = 2;
 
 #[derive(Clone)]
 pub(crate) struct Under {

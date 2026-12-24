@@ -7,6 +7,7 @@ mod feed;
 mod files;
 mod forecast;
 mod gallery;
+mod light;
 mod listing;
 pub(crate) mod menu;
 mod music;
@@ -32,10 +33,11 @@ use freya_core::prelude::*;
 use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
     NOTIFICATION_WIDTH, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET,
-    WIDGET_PADDING, WIDGET_SMALL,
+    WIDGET_PADDING, WIDGET_RADIUS, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
+use self::light::edge_light;
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, tint};
 
@@ -145,6 +147,10 @@ fn keeps_one_color(style: IconStyle) -> bool {
     matches!(style, IconStyle::Clear | IconStyle::Tinted)
 }
 
+pub(crate) fn on_glass(current: &Resolved) -> bool {
+    !current.reduce_transparency && keeps_one_color(current.icon_style)
+}
+
 fn follow_icon_style(config: &mut AppearanceConfig) {
     let was_dark = config.color_scheme.is_dark();
     let dark = config.icon_style.dark(config.icon_tone, was_dark);
@@ -160,6 +166,7 @@ fn follow_icon_style(config: &mut AppearanceConfig) {
 struct Tones {
     background: Rgba,
     behind_dial: Rgba,
+    edge_light: f32,
     label: Rgba,
     text: Rgba,
     secondary: Rgba,
@@ -178,6 +185,7 @@ impl Tones {
             behind_dial: palette
                 .content_background
                 .mix(palette.label, palette.system_fill.a),
+            edge_light: 1.0,
             label: palette.label,
             text: palette.label,
             secondary: palette.secondary_label,
@@ -210,6 +218,7 @@ impl Tones {
         Tones {
             background,
             behind_dial: background,
+            edge_light: f32::from(u8::from(opaque)),
             label: ink,
             text: current.menu.glass_fg,
             secondary: current.menu.glass_shortcut_color,
@@ -225,6 +234,7 @@ impl Tones {
         Tones {
             background: self.background.blend(other.background, amount),
             behind_dial: self.behind_dial.blend(other.behind_dial, amount),
+            edge_light: self.edge_light + (other.edge_light - self.edge_light) * amount,
             label: self.label.blend(other.label, amount),
             text: self.text.blend(other.text, amount),
             secondary: self.secondary.blend(other.secondary, amount),
@@ -244,20 +254,15 @@ impl Tones {
 pub struct WidgetView {
     pub widget: Widget,
     pub dimmed: f32,
-    pub plate: Option<Rgba>,
-    pub radius: f32,
 }
 
 impl Component for WidgetView {
     fn render(&self) -> impl IntoElement {
-        let on_plate = self.plate.is_some();
-        use_appearance(move |config| {
-            if !on_plate {
-                follow_icon_style(config);
-            }
-        });
-        let one_color = !on_plate && keeps_one_color(resolved().icon_style);
-        let dimmed = if one_color { 1.0 } else { self.dimmed };
+        use_appearance(follow_icon_style);
+        let dimmed = match keeps_one_color(resolved().icon_style) {
+            true => 1.0,
+            false => self.dimmed,
+        };
         let tones = Tones::full().toward(Tones::one_color(), dimmed);
         let Widget {
             kind,
@@ -269,7 +274,7 @@ impl Component for WidgetView {
         let [city, ..] = cities.0;
         let seconds = dimmed < 1.0;
         let points = points(size);
-        rect()
+        let content = rect()
             .a11y_role(AccessibilityRole::Group)
             .a11y_alt(title(kind))
             .width(Size::px(points.width))
@@ -283,12 +288,12 @@ impl Component for WidgetView {
                 weather if weather.is_weather() => 0.0,
                 _ => WIDGET_PADDING,
             })
-            .corner_radius(continuous_corner(self.radius))
-            .background(color(self.plate.unwrap_or(match kind {
+            .corner_radius(continuous_corner(WIDGET_RADIUS))
+            .background(color(match kind {
                 WidgetKind::Clock | WidgetKind::City | WidgetKind::WorldClock => tones.behind_dial,
                 weather if weather.is_weather() => Rgba::TRANSPARENT,
                 _ => tones.background,
-            })))
+            }))
             .child(match kind {
                 WidgetKind::Battery => battery::Battery { size, tones }.into_element(),
                 WidgetKind::Calendar => calendar::Calendar { size, tones }.into_element(),
@@ -309,7 +314,6 @@ impl Component for WidgetView {
                 WidgetKind::Photos | WidgetKind::Album => photos::Photos {
                     size,
                     album: source,
-                    radius: self.radius,
                     tones,
                 }
                 .into_element(),
@@ -325,10 +329,8 @@ impl Component for WidgetView {
                     kind,
                     size,
                     city,
-                    radius: self.radius,
                     tones,
-                    faded: if on_plate { 1.0 } else { dimmed },
-                    on_plate,
+                    faded: dimmed,
                 }
                 .into_element(),
                 _ => listing::List {
@@ -338,6 +340,11 @@ impl Component for WidgetView {
                     tones,
                 }
                 .into_element(),
-            })
+            });
+        rect()
+            .width(Size::px(points.width))
+            .height(Size::px(points.height))
+            .child(content)
+            .child(edge_light(tones.edge_light))
     }
 }

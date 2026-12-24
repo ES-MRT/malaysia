@@ -9,10 +9,11 @@ use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use freya_engine::prelude::{SkData, SkImage};
 use malaysia_config::{Source, WidgetSize};
-use malaysia_design::WIDGET_INSET;
+use malaysia_design::{WIDGET_INSET, WIDGET_RADIUS};
 use torin::prelude::Size;
 
 use super::files::{entries, has_extension, user_folder};
+use super::light::edge_light;
 use super::{Tones, points};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
@@ -66,7 +67,6 @@ fn photo(album: Source, turn: usize) -> Option<PathBuf> {
 pub struct Photos {
     pub size: WidgetSize,
     pub album: Source,
-    pub radius: f32,
     pub tones: Tones,
 }
 
@@ -90,12 +90,16 @@ impl Component for Photos {
         });
         let room = points(size);
         if let Some(picture) = &*picture.read() {
-            return image(picture.clone())
+            let picture = image(picture.clone())
                 .width(Size::px(room.width))
                 .height(Size::px(room.height))
                 .aspect_ratio(AspectRatio::Max)
                 .image_cover(ImageCover::Center)
-                .corner_radius(continuous_corner(self.radius))
+                .corner_radius(continuous_corner(WIDGET_RADIUS));
+            return rect()
+                .expanded()
+                .child(picture)
+                .child(edge_light(1.0 - tones.edge_light))
                 .into_element();
         }
         rect()

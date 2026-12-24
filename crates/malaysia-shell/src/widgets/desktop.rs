@@ -21,8 +21,8 @@ use malaysia_config::{
     DimWidgets, ScreenTime, Widget, WidgetKind, WidgetSize, Widgets, display_identity,
 };
 use malaysia_design::{
-    CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_RADIUS,
-    NOTIFICATION_WIDTH, WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
+    CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_WIDTH,
+    WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
 };
 use torin::prelude::{Alignment, Area, Point2D, Position, Size, Size2D, Vector2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer as Shelf;
@@ -613,12 +613,9 @@ impl App for Desktop {
         let gallery_open = ready && covers_dock;
         let gallery_edges =
             gallery_open.then(|| edges(gallery_area(surface, gallery_right, gallery)));
-        let rects: Vec<([i32; 4], bool)> = placed
+        let rects: Vec<[i32; 4]> = placed
             .iter()
-            .map(|(spot, widget)| {
-                let on_veil = matches!(spot, Some(Spot::Column(_)));
-                (edges(area_of(widget)), on_veil)
-            })
+            .map(|(_, widget)| edges(area_of(widget)))
             .collect();
         let veiled = !current.reduce_transparency;
         let whole = edges(Area::from(surface));
@@ -627,30 +624,27 @@ impl App for Desktop {
             move |(rects, glass, veiled, editing, whole, gallery)| {
                 let shapes: Vec<([i32; 4], u32)> = rects
                     .iter()
-                    .filter_map(|&(rect, on_veil)| match on_veil {
-                        true => veiled.then_some((rect, NOTIFICATION_RADIUS as u32)),
-                        false => glass.then_some((rect, WIDGET_RADIUS as u32)),
-                    })
+                    .filter(|_| *glass)
+                    .map(|&rect| (rect, WIDGET_RADIUS as u32))
                     .collect();
                 strip.tinted_glass(-1.0, &shapes);
                 let (behind, opacity) = gallery
                     .filter(|_| *veiled)
                     .map_or(([0; 4], 0.0), |rect| (rect, 1.0));
                 strip.backdrop(behind, WIDGET_GALLERY_CORNER as u32, opacity);
-                let touched: Vec<[i32; 4]> = rects.iter().map(|(rect, _)| *rect).collect();
                 strip.input(match editing {
                     true => std::slice::from_ref(whole),
-                    false => &touched,
+                    false => rects,
                 });
             }
         });
-        let outline = landing.map(|(spot, place)| {
+        let outline = landing.map(|(_, place)| {
             let Size2D { width, height, .. } = points(place.size);
             rect()
                 .position(Position::new_absolute().left(place.at.0).top(place.at.1))
                 .width(Size::px(width))
                 .height(Size::px(height))
-                .corner_radius(continuous_corner(radius_at(Some(spot))))
+                .corner_radius(continuous_corner(WIDGET_RADIUS))
                 .border(
                     Border::new()
                         .width(WIDGET_OUTLINE)
@@ -753,13 +747,6 @@ impl App for Desktop {
     }
 }
 
-fn radius_at(spot: Option<Spot>) -> f32 {
-    match spot {
-        Some(Spot::Column(_)) => NOTIFICATION_RADIUS,
-        _ => WIDGET_RADIUS,
-    }
-}
-
 #[derive(PartialEq)]
 struct Slot {
     spot: Option<Spot>,
@@ -783,19 +770,16 @@ impl Component for Slot {
         let (edit, widget) = (self.edit, self.widget);
         let interaction = use_interaction();
         let (left, top) = widget.at;
-        let radius = radius_at(self.spot);
         let Size2D { width, height, .. } = points(widget.size);
         let slot = rect()
             .position(Position::new_absolute().left(left).top(top))
             .width(Size::px(width))
             .height(Size::px(height))
-            .corner_radius(continuous_corner(radius))
+            .corner_radius(continuous_corner(WIDGET_RADIUS))
             .maybe(self.lifted, |slot| slot.layer(Layer::Overlay));
         let view = WidgetView {
             widget,
             dimmed: self.dimmed,
-            plate: matches!(self.spot, Some(Spot::Column(_))).then(veil),
-            radius,
         };
         let Some(spot) = self.spot else {
             return slot.child(view);
@@ -847,6 +831,6 @@ impl Component for Slot {
                     .a11y_alt(tr!("widgets-remove"))
                     .on_press(move |_| edit.remove(spot))
             }));
-        interaction.focus_ring(slot, radius)
+        interaction.focus_ring(slot, WIDGET_RADIUS)
     }
 }
