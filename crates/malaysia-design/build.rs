@@ -225,6 +225,9 @@ CONTROL_CENTER_TOP_GAP f32 shell.menubar.control-center.top-gap
 CONTROL_CENTER_SCREEN_MARGIN f32 shell.menubar.control-center.screen-margin
 CONTROL_CENTER_SLIDER_RADIUS f32 shell.menubar.control-center.slider-radius
 CONTROL_CENTER_CARD_RADIUS f32 shell.menubar.control-center.card-radius
+CONTROL_CENTER_DISPLAY_TOGGLES f32 shell.menubar.control-center.display-toggles
+CONTROL_CENTER_DISPLAY_TOGGLES_GAP f32 shell.menubar.control-center.display-toggles-gap
+CONTROL_CENTER_DISPLAY_TOGGLE_LABEL_GAP f32 shell.menubar.control-center.display-toggle-label-gap
 CONTROL_CENTER_PILL_HEIGHT f32 shell.menubar.control-center.pill-height
 CONTROL_CENTER_PRIVACY_BAND f32 shell.menubar.control-center.privacy-band
 CONTROL_CENTER_EDIT_GAP f32 shell.menubar.control-center.edit-gap

@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 use bk::animation::{use_animated, use_animated_opacity};
 use bk::gesture::{DragGesture, DragValue};
+use bk::interaction::use_interaction;
 use bk::level::LevelSlider;
 use bk::modifiers::ViewModifiers;
 use bk::platform::{GlassShape, PopupHandle};
@@ -21,7 +22,8 @@ use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{
-    ACCENT_SWATCHES, CAPTION, CORNER_CONTROL_CENTER, HEADLINE, MENU_POPOVER, Rgba, SLIDER, TITLE_3,
+    ACCENT_SWATCHES, CAPTION, CORNER_CONTROL_CENTER, Font, HEADLINE, MENU_POPOVER, Rgba, SLIDER,
+    SUBHEADLINE, TITLE_3,
 };
 use cursetools::backlight::{self, Backlight};
 use cursetools::bluez::Bluetooth;
@@ -37,17 +39,20 @@ use malaysia_config::{
     ControlCenter as ControlCenterLayout, Enhancements, Module as Placement, ModuleSize,
 };
 use malaysia_design::{
-    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_EDIT_BOTTOM,
-    CONTROL_CENTER_EDIT_GAP, CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_DISABLED_OPACITY,
+    CONTROL_CENTER_DISPLAY_TOGGLE_LABEL_GAP, CONTROL_CENTER_DISPLAY_TOGGLES,
+    CONTROL_CENTER_DISPLAY_TOGGLES_GAP, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
+    CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
     CONTROL_CENTER_OFF_GLASS_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
     CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND,
     CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP,
-    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
-    CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_CORNER,
-    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP, DOCK_HEIGHT, MENUBAR_MENU_GAP,
-    MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER, MENUBAR_STATUS_MENU_SLIDER_GAP,
-    MENUBAR_STATUS_MENU_SLIDER_ROW, MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
+    CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
+    CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
+    CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP,
+    DOCK_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER,
+    MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
+    MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
@@ -56,8 +61,9 @@ use super::Requests;
 use super::capture::Capturing;
 use super::focuses::FocusOn;
 use super::mpris::Playing;
+use super::settings_pane;
 use super::status::{Glyph, closes_on_escape, use_fitted};
-use super::status_menu::use_mirror;
+use super::status_menu::{MenuRow, Row, use_mirror};
 use crate::localize::tr;
 use catalog::Control;
 use grid::{COLUMNS, Cell};
@@ -609,42 +615,138 @@ pub(super) enum Module {
     Keyboard(Backlight),
 }
 
-pub(super) fn module_panel_size() -> (f32, f32) {
+fn display_rows() -> [Row; 2] {
+    [
+        Row::Separator,
+        Row::action(tr!("display-settings"), || settings_pane("displays")),
+    ]
+}
+
+pub(super) fn module_panel_size(module: &Module) -> (f32, f32) {
+    let below = match module {
+        Module::Display(_) => {
+            CONTROL_CENTER_DISPLAY_TOGGLES
+                + CONTROL_CENTER_LABEL_GAP
+                + display_rows().iter().map(Row::height).sum::<f32>()
+                + MENU_POPOVER.padding
+        }
+        Module::Keyboard(_) => CONTROL_CENTER_PADDING,
+    };
     (
         panel_width(),
-        CONTROL_CENTER_MODULE + 2.0 * CONTROL_CENTER_PADDING,
+        CONTROL_CENTER_PADDING + CONTROL_CENTER_MODULE + below,
     )
 }
 
 pub(super) struct ModulePanel {
     pub(super) area: Area,
+    pub(super) feeds: Feeds,
     pub(super) module: Module,
 }
 
 impl App for ModulePanel {
     fn render(&self) -> impl IntoElement {
-        use_fitted(self.area, module_panel_size());
-        let slider = match &self.module {
-            Module::Display(backlight) => Some(
-                DisplaySlider {
-                    title: tr!("display"),
-                    backlight: backlight.clone(),
-                }
-                .into_element(),
-            ),
-            Module::Keyboard(backlight) => Some(
-                DisplaySlider {
-                    title: tr!("keyboard-brightness"),
-                    backlight: backlight.clone(),
-                }
-                .into_element(),
-            ),
+        use_fitted(self.area, module_panel_size(&self.module));
+        let (title, backlight, feeds) = match &self.module {
+            Module::Display(backlight) => (tr!("display"), backlight, Some(self.feeds)),
+            Module::Keyboard(backlight) => (tr!("keyboard-brightness"), backlight, None),
         };
+        let below = feeds.map(|feeds| {
+            let toggles = rect()
+                .width(Size::fill())
+                .height(Size::px(CONTROL_CENTER_DISPLAY_TOGGLES))
+                .padding(Gaps::new_symmetric(0.0, CONTROL_CENTER_PADDING))
+                .direction(Direction::Horizontal)
+                .content(Content::flex())
+                .spacing(CONTROL_CENTER_DISPLAY_TOGGLES_GAP)
+                .children(
+                    [Control::DarkMode, Control::NightShift]
+                        .map(|control| LookToggle { control, feeds }.into_element()),
+                );
+            let rows = rect()
+                .width(Size::fill())
+                .padding(Gaps::new(
+                    CONTROL_CENTER_LABEL_GAP,
+                    MENU_POPOVER.padding,
+                    0.0,
+                    MENU_POPOVER.padding,
+                ))
+                .children(display_rows().map(|row| {
+                    MenuRow {
+                        row,
+                        stays_open: false,
+                    }
+                    .into_element()
+                }));
+            rect().width(Size::fill()).child(toggles).child(rows)
+        });
         rect()
             .expanded()
-            .padding(Gaps::new_all(CONTROL_CENTER_PADDING))
+            .padding(Gaps::new(CONTROL_CENTER_PADDING, 0.0, 0.0, 0.0))
             .on_global_key_down(closes_on_escape)
-            .maybe_child(slider)
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(CONTROL_CENTER_MODULE))
+                    .padding(Gaps::new_symmetric(0.0, MENU_POPOVER.padding))
+                    .child(DisplaySlider {
+                        title,
+                        backlight: backlight.clone(),
+                    }),
+            )
+            .maybe_child(below)
+    }
+}
+
+#[derive(PartialEq)]
+struct LookToggle {
+    control: Control,
+    feeds: Feeds,
+}
+
+impl Component for LookToggle {
+    fn render(&self) -> impl IntoElement {
+        let mut stored = use_state(|| false);
+        let _ = *stored.read();
+        let look = tiles::look(self.control, self.feeds, &None);
+        let interaction = use_interaction();
+        let menu = over_glass(resolved().menu);
+        let title = self.control.title();
+        let state = match look.lit {
+            true => tr!("on"),
+            false => tr!("off"),
+        };
+        let name = Font {
+            weight: HEADLINE.weight,
+            ..SUBHEADLINE
+        };
+        let press = look.press;
+        let toggle = interaction
+            .attach(rect(), look.enabled)
+            .a11y_role(AccessibilityRole::Button)
+            .a11y_alt(format!("{title}, {state}"))
+            .width(Size::flex(1.0))
+            .height(Size::fill())
+            .main_align(Alignment::End)
+            .cross_align(Alignment::Center)
+            .on_press(move |_| {
+                if let Some(press) = &press {
+                    press.call(());
+                    stored.toggle();
+                }
+            })
+            .child(
+                tiles::circle(&look.glyph, look.lit, false, CONTROL_CENTER_CIRCLE).margin(
+                    Gaps::new(0.0, 0.0, CONTROL_CENTER_DISPLAY_TOGGLE_LABEL_GAP, 0.0),
+                ),
+            )
+            .child(text(title, name, menu.fg))
+            .child(text(
+                state,
+                SUBHEADLINE,
+                scheme(menu.shortcut_color, CONTROL_CENTER_SUBTITLE_DARK),
+            ));
+        interaction.focus_ring(toggle, MENU_POPOVER.item_radius)
     }
 }
 

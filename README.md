@@ -266,7 +266,11 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   Power Mode (power-profiles-daemon) and Battery Settings….
 - **VPN:** a switch per NetworkManager VPN or WireGuard profile.
 - **Display and Keyboard Brightness:** a slider (logind's `SetBrightness`),
-  flat on a menu like the other items'.
+  flat on a menu like the other items'. Display's panel is laid out as macOS
+  27.3 draws it, measured at 1x: under the slider two round toggles, Dark
+  Mode and Night Shift (on or off until its schedule's next end, as in
+  Settings), each with its name and its state below it, then Displays
+  Settings….
 - **Sound:** a sheet like the other status menus, laid out as macOS 27.3
   draws it, measured at 1x: the title, the volume slider with a speaker at
   each end and no card around it (the left one mutes), a hairline, Output

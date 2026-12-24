@@ -742,8 +742,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Control Center: the controls without a Linux backend in Malaysia are drawn
   dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home, Quick
   Note, Voice Memo, Music Recognition, Hearing, Voice Control, Alarm (no time picker),
-  Text Size, Accessibility Shortcuts, Calculator, Camera, Night Shift (no
-  gamma in the compositor) and Lock Screen. The 1×1 glyph beside Dark Mode is
+  Text Size, Accessibility Shortcuts, Calculator, Camera and Lock Screen. In
+  the bar's Display panel the two toggles were captured off only: lit, they
+  take Control Center's colors, and their hover is not drawn. Control Center's
+  Display card still lists Dark Mode and Night Shift as rows where the Mac
+  draws the same two toggles, and Keyboard Brightness's panel was not captured
+  (the Mac at hand has no keyboard backlight). The 1×1 glyph beside Dark Mode is
   taken as Automatically Hide and Show the Dock, not checked on the Mac. Extra
   pages all use Control Center's own glyph (the icons macOS offers for a page
   were not captured), open at Control Center's place at the right of the

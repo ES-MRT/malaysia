@@ -359,7 +359,7 @@ impl Component for Extras {
                 bar(DISPLAY),
                 None,
                 tr!("display"),
-                module(|| backlight::display().map(Module::Display)),
+                module(feeds, || backlight::display().map(Module::Display)),
             ));
         }
         if shows.keyboard_brightness && backlit.1 {
@@ -368,7 +368,7 @@ impl Component for Extras {
                 bar(KEYBOARD_BRIGHTNESS),
                 None,
                 tr!("keyboard-brightness"),
-                module(|| backlight::keyboard().map(Module::Keyboard)),
+                module(feeds, || backlight::keyboard().map(Module::Keyboard)),
             ));
         }
         if let Feed::Ready(level) = &*volume.feed.read()
@@ -589,13 +589,16 @@ fn ready<T: Clone + Default>(feed: &Feed<T>) -> T {
     }
 }
 
-fn module(read: impl Fn() -> Option<Module> + 'static) -> Opener {
+fn module(feeds: Feeds, read: impl Fn() -> Option<Module> + 'static) -> Opener {
     Callback::new(move |(area, dismissed): (Area, Dismissed)| {
+        let module = read()?;
+        let size = module_panel_size(&module);
         let content = AppComponent::new(ModulePanel {
             area,
-            module: read()?,
+            feeds,
+            module,
         });
-        Some(panel(area, module_panel_size(), dismissed, content, false))
+        Some(panel(area, size, dismissed, content, false))
     })
 }
 

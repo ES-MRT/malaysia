@@ -8,7 +8,7 @@ use cursetools::bus::{Feed, report, run};
 use cursetools::nm::{self, Link};
 use cursetools::power::POWER_SAVER;
 use freya_core::prelude::*;
-use malaysia_config::{Dock, ModuleSize};
+use malaysia_config::{Displays, Dock, ModuleSize, local_minute};
 use malaysia_design::{
     CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE,
     CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
@@ -172,6 +172,19 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
             Look::toggle(Glyph::Symbol(Symbol::CircleHalf), dark, None, move || {
                 if let Err(error) = malaysia_config::store_scheme(false, !dark) {
                     eprintln!("the appearance was not saved: {error}");
+                }
+            })
+        }
+        Control::NightShift => {
+            let (minute, now) = local_minute();
+            let night = Displays::load().night_shift;
+            let on = night.on(minute, now);
+            let ends = night.schedule_end(minute, now);
+            Look::toggle(glyph(control), on, None, move || {
+                if let Err(error) = Displays::store_night_shift("manual-on", !on)
+                    .and(Displays::store_night_shift("manual-until", ends))
+                {
+                    eprintln!("Night Shift was not saved: {error}");
                 }
             })
         }
