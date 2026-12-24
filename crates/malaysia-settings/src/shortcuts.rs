@@ -21,7 +21,7 @@ const GROUPS: [(&str, Symbol); 6] = [
     ("windows", Symbol::MacWindowOnRectangle),
     ("keyboard", Symbol::Keyboard),
     ("screenshots", Symbol::Camera),
-    ("spotlight", Symbol::MagnifyingGlass),
+    ("haibara", Symbol::MagnifyingGlass),
     ("apps", Symbol::AppStore),
 ];
 

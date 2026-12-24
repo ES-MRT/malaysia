@@ -11,7 +11,7 @@ pub enum ShortcutGroup {
     Windows,
     Keyboard,
     Screenshots,
-    Spotlight,
+    Haibara,
     Apps,
 }
 
@@ -21,7 +21,7 @@ impl ShortcutGroup {
         Self::Windows,
         Self::Keyboard,
         Self::Screenshots,
-        Self::Spotlight,
+        Self::Haibara,
         Self::Apps,
     ];
 
@@ -146,7 +146,7 @@ const fn shortcut(
 
 pub const SHORTCUTS: [Shortcut; 38] = {
     use Action::*;
-    use ShortcutGroup::{Apps, Keyboard, Screenshots, Spotlight, Windows};
+    use ShortcutGroup::{Apps, Haibara, Keyboard, Screenshots, Windows};
     const SPACES: ShortcutGroup = ShortcutGroup::MissionControl;
     [
         shortcut(MissionControl, "mission-control", SPACES, "Control+Up"),
@@ -213,7 +213,7 @@ pub const SHORTCUTS: [Shortcut; 38] = {
             "Control+Shift+Super+4",
         ),
         shortcut(CaptureTool, "capture-tool", Screenshots, "Shift+Super+5"),
-        shortcut(Search, "search", Spotlight, "Super+space"),
+        shortcut(Search, "search", Haibara, "Super+space"),
         shortcut(Help, "help", Apps, "Shift+Super+?"),
         shortcut(HideApp, "hide-app", Apps, "Super+h"),
         shortcut(HideOthers, "hide-others", Apps, "Alt+Super+h"),
