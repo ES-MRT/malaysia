@@ -49,6 +49,9 @@ pub const CAPTURE_INTERFACE: &str = "org.malaysia.Capture1";
 const DOMAIN: &str = Screenshot::DOMAIN;
 const OTHER_LOCATION: &str = "other-location";
 const RECORDER: &str = "malaysia-record";
+const LINE_LAYER: i16 = 1;
+const HANDLE_LAYER: i16 = 2;
+const BAR_LAYER: i16 = 4;
 type Title = fn() -> &'static str;
 
 const SWITCHES: [(&str, Title); 3] = [
@@ -683,12 +686,17 @@ fn marks(shown: &Open, (width, height): Point) -> Vec<Rect> {
         .width(SCREENSHOT_BORDER_WIDTH as f32)
         .alignment(BorderAlignment::Outer)
         .fill(color(SCREENSHOT_BORDER));
-    marks.push(placed(shown.area).border(line));
+    marks.push(placed(shown.area).layer(LINE_LAYER).border(line));
     let half = SCREENSHOT_HANDLE / 2.0;
+    let solid = Rgba {
+        a: 1.0,
+        ..SCREENSHOT_BORDER
+    };
     marks.extend(handles(shown.area).map(|(x, y)| {
         placed([x - half, y - half, SCREENSHOT_HANDLE, SCREENSHOT_HANDLE])
+            .layer(HANDLE_LAYER)
             .corner_radius(half)
-            .background(color(SCREENSHOT_BORDER))
+            .background(color(solid))
             .border(
                 Border::new()
                     .width(HAIRLINE)
@@ -706,6 +714,7 @@ fn marks(shown: &Open, (width, height): Point) -> Vec<Rect> {
                         .left(x + wide + SCREENSHOT_GAP)
                         .top(y + tall + SCREENSHOT_GAP),
                 )
+                .layer(LINE_LAYER)
                 .interactive(false)
                 .padding(Gaps::new_all(SCREENSHOT_GAP))
                 .corner_radius(SCREENSHOT_GAP)
@@ -749,6 +758,7 @@ impl Component for Thumbnail {
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(tr!("screenshot-thumbnail"))
             .position(Position::new_absolute().left(x).top(y))
+            .layer(BAR_LAYER)
             .width(Size::px(wide))
             .height(Size::px(tall))
             .center()
@@ -958,6 +968,7 @@ impl App for Toolbar {
                 .a11y_alt(tr!("screenshot-toolbar"))
                 .opacity(if bar_width > 0.0 { 1.0 } else { 0.0 })
                 .position(Position::new_absolute().left(bar_at[0]).top(bar_at[1]))
+                .layer(BAR_LAYER)
                 .height(Size::px(SCREENSHOT_BAR_HEIGHT))
                 .padding(Gaps::new(
                     0.0,
