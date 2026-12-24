@@ -236,7 +236,6 @@ pub(super) fn notes() -> Listing {
     let notes = newest_first(WidgetKind::Notes);
     Listing {
         heading: tr!("widget-notes").to_owned(),
-        note: notes.len().to_string(),
         rows: notes
             .into_iter()
             .take(super::listing::MOST_ROWS)

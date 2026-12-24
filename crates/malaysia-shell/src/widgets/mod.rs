@@ -32,8 +32,10 @@ use ctdesign::Rgba;
 use freya_core::prelude::*;
 use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
-    NOTIFICATION_WIDTH, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET,
-    WIDGET_PADDING, WIDGET_RADIUS, WIDGET_SMALL,
+    NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
+    WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
+    WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET, WIDGET_PADDING, WIDGET_RADIUS,
+    WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
@@ -164,8 +166,7 @@ fn follow_icon_style(config: &mut AppearanceConfig) {
 
 #[derive(Clone, Copy, PartialEq)]
 struct Tones {
-    background: Rgba,
-    behind_dial: Rgba,
+    background: [Rgba; 2],
     edge_light: f32,
     label: Rgba,
     text: Rgba,
@@ -177,21 +178,84 @@ struct Tones {
     faces: [(Rgba, Rgba); 2],
 }
 
+fn blended(colors: [Rgba; 2], others: [Rgba; 2], amount: f32) -> [Rgba; 2] {
+    [0, 1].map(|end| colors[end].blend(others[end], amount))
+}
+
+fn shaded([top, bottom]: [Rgba; 2]) -> LinearGradient {
+    LinearGradient::new()
+        .stop((color(top), 0.0))
+        .stop((color(bottom), 100.0))
+}
+
+fn banded([top, bottom]: [Rgba; 2], height: f32, faded: f32) -> LinearGradient {
+    let share = WIDGET_BAND / height;
+    let [above, below] = blended(WIDGET_BAND_NOTES, [top; 2], faded);
+    LinearGradient::new()
+        .stop((color(above), 0.0))
+        .stop((color(below), 100.0 * share))
+        .stop((color(top.blend(bottom, share)), 100.0 * share))
+        .stop((color(bottom), 100.0))
+}
+
+fn card(kind: WidgetKind, palette: &Palette) -> [Rgba; 2] {
+    let dial = matches!(
+        kind,
+        WidgetKind::Clock | WidgetKind::City | WidgetKind::WorldClock
+    );
+    let plain = palette.content_background;
+    match kind {
+        WidgetKind::Tips => WIDGET_CARD_TIPS,
+        WidgetKind::CityDigital => [WIDGET_CLOCK_DAY; 2],
+        _ if !resolved().scheme.is_dark() => match dial {
+            true => [plain.mix(palette.label, palette.system_fill.a); 2],
+            false => [plain; 2],
+        },
+        WidgetKind::Battery | WidgetKind::Clock | WidgetKind::Contact | WidgetKind::Shortcuts => {
+            WIDGET_CARD_FLAT
+        }
+        WidgetKind::City
+        | WidgetKind::WorldClock
+        | WidgetKind::Note
+        | WidgetKind::Notes
+        | WidgetKind::QuickNote
+        | WidgetKind::ReadingList
+        | WidgetKind::ScreenTime => WIDGET_CARD_GRAY,
+        WidgetKind::Podcasts => WIDGET_CARD_PODCASTS,
+        WidgetKind::Journal => WIDGET_CARD_JOURNAL,
+        _ => WIDGET_CARD_BLACK,
+    }
+}
+
+fn has_band(kind: WidgetKind) -> bool {
+    matches!(
+        kind,
+        WidgetKind::Note | WidgetKind::Notes | WidgetKind::QuickNote
+    )
+}
+
 impl Tones {
-    fn full() -> Tones {
+    fn full(kind: WidgetKind) -> Tones {
         let palette = Palette::system();
+        let background = card(kind, &palette);
+        let bright = matches!(kind, WidgetKind::Tips | WidgetKind::CityDigital);
+        let ink = bright.then(|| ink_on(background[0]));
+        let label = ink.unwrap_or(palette.label);
         Tones {
-            background: palette.content_background,
-            behind_dial: palette
-                .content_background
-                .mix(palette.label, palette.system_fill.a),
+            background,
             edge_light: 1.0,
-            label: palette.label,
-            text: palette.label,
-            secondary: palette.secondary_label,
+            label,
+            text: label,
+            secondary: ink.map_or(palette.secondary_label, |ink| Rgba {
+                a: WIDGET_SKY_SECONDARY_OPACITY,
+                ..ink
+            }),
             fill: palette.system_fill,
             good: tint(GREEN),
-            accent: palette.destructive,
+            accent: match has_band(kind) {
+                true => ink_on(WIDGET_BAND_NOTES[0]),
+                false => ink.unwrap_or(palette.destructive),
+            },
             on_accent: palette.on_accent,
             faces: [
                 (WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT),
@@ -212,12 +276,11 @@ impl Tones {
             _ => current.menu.glass_fg,
         };
         let background = match opaque {
-            true => current.surfaces.content,
-            false => Rgba::TRANSPARENT,
+            true => [current.surfaces.content; 2],
+            false => [Rgba::TRANSPARENT; 2],
         };
         Tones {
             background,
-            behind_dial: background,
             edge_light: f32::from(u8::from(opaque)),
             label: ink,
             text: current.menu.glass_fg,
@@ -232,8 +295,7 @@ impl Tones {
 
     fn toward(self, other: Tones, amount: f32) -> Tones {
         Tones {
-            background: self.background.blend(other.background, amount),
-            behind_dial: self.behind_dial.blend(other.behind_dial, amount),
+            background: blended(self.background, other.background, amount),
             edge_light: self.edge_light + (other.edge_light - self.edge_light) * amount,
             label: self.label.blend(other.label, amount),
             text: self.text.blend(other.text, amount),
@@ -263,7 +325,6 @@ impl Component for WidgetView {
             true => 1.0,
             false => self.dimmed,
         };
-        let tones = Tones::full().toward(Tones::one_color(), dimmed);
         let Widget {
             kind,
             size,
@@ -271,9 +332,15 @@ impl Component for WidgetView {
             source,
             ..
         } = self.widget;
+        let tones = Tones::full(kind).toward(Tones::one_color(), dimmed);
         let [city, ..] = cities.0;
         let seconds = dimmed < 1.0;
         let points = points(size);
+        let background = match kind {
+            note if has_band(note) => banded(tones.background, points.height, dimmed),
+            weather if weather.is_weather() => shaded([Rgba::TRANSPARENT; 2]),
+            _ => shaded(tones.background),
+        };
         let content = rect()
             .a11y_role(AccessibilityRole::Group)
             .a11y_alt(title(kind))
@@ -289,11 +356,7 @@ impl Component for WidgetView {
                 _ => WIDGET_PADDING,
             })
             .corner_radius(continuous_corner(WIDGET_RADIUS))
-            .background(color(match kind {
-                WidgetKind::Clock | WidgetKind::City | WidgetKind::WorldClock => tones.behind_dial,
-                weather if weather.is_weather() => Rgba::TRANSPARENT,
-                _ => tones.background,
-            }))
+            .background(background)
             .child(match kind {
                 WidgetKind::Battery => battery::Battery { size, tones }.into_element(),
                 WidgetKind::Calendar => calendar::Calendar { size, tones }.into_element(),

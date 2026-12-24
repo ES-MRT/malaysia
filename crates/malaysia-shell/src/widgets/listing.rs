@@ -11,13 +11,14 @@ use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
 use malaysia_config::{Source, WidgetKind, WidgetSize};
 use malaysia_design::{
-    WIDGET_AVATAR, WIDGET_DAY_BAR, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PICTURE,
+    WIDGET_AVATAR, WIDGET_BAND, WIDGET_DAY_BAR, WIDGET_GAP, WIDGET_LIST_GAP, WIDGET_PADDING,
+    WIDGET_PICTURE,
 };
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::net::{picture, use_refreshed};
 use super::photos::decoded;
-use super::{Tones, events, feed, files, points, tips, usage};
+use super::{Tones, events, feed, files, has_band, points, tips, usage};
 use crate::menubar::control_center::{BLUE, GREEN, ORANGE, PINK, tint};
 use crate::thumbnails::{thumbnail, use_made};
 
@@ -343,8 +344,13 @@ impl Component for List {
                 .center()
                 .child(text(listing.initials.clone(), TITLE_2, tones.label))
         });
+        let under_heading = match has_band(kind) {
+            true => WIDGET_BAND - WIDGET_PADDING - HEADLINE.line_height as f32,
+            false => 0.0,
+        };
         let heading = rect()
             .width(Size::fill())
+            .padding((0.0, 0.0, under_heading, 0.0))
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
@@ -365,7 +371,8 @@ impl Component for List {
                 true => (listing.empty.to_owned(), tones.secondary),
                 false => (body.clone(), tones.text),
             };
-            let room = points(self.size).height - 2.0 * WIDGET_PADDING - WIDGET_LIST_GAP;
+            let room =
+                points(self.size).height - 2.0 * WIDGET_PADDING - WIDGET_LIST_GAP - under_heading;
             let lines = (room - HEADLINE.line_height as f32) / BODY.line_height as f32;
             let all = rect()
                 .expanded()
@@ -380,6 +387,7 @@ impl Component for List {
             return acting(all, Size::fill(), &listing.heading, whole, changes);
         }
         let taken = HEADLINE.line_height as f32
+            + under_heading
             + avatar
                 .as_ref()
                 .map_or(0.0, |_| WIDGET_AVATAR + WIDGET_LIST_GAP);

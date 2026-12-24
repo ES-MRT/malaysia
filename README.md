@@ -633,6 +633,12 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   | Screen Time | small, medium, large | how long each app was in front today |
   | Tips | small, medium | one tip about Malaysia a day |
 
+  Each card has macOS 27's light along its top and bottom edges, which fades
+  inward and around the corners, and in the dark appearance its app's
+  background: Calendar, Reminders and Stocks go from dark gray to black, Clock's
+  cities, Reading List and Screen Time are a lighter gray, Batteries, Contacts
+  and Shortcuts are flat. Notes have a yellow band and Tips a yellow card.
+
   They redraw when what they show changes, and look again every minute. Clock
   and City move their second hand once a second, in full color only.
 - Malaysia has no accounts, so the personal widgets read plain files, in folders

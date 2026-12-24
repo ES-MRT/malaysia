@@ -865,17 +865,24 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   counts an app in front though nobody is at the computer, until the session
   locks. TV shows Apple's movie chart, not what one was watching. A city is
   chosen among 52, not searched. The weather has no place of its own beyond
-  them: it does not ask GeoClue. The skies' colors, the icons and the layout are
-  Malaysia's, drawn after public captures and not measured, and a widget without
-  colors shows the sky's words and drawings in one ink. An album is a folder of
-  Pictures. Photos keep their colors when the other widgets lose theirs. The
-  light of the cards' edges, their corner and their full color in Notification
-  Center are measured on public captures of macOS 27, and the light's strength
-  on a Mac at 1x; the light is white, where macOS tones it a little with the
-  card's color. How Notification Center's widgets look there in the Clear and
-  Tinted styles was not seen. The extra large size is two large ones side by
-  side and the gap, not measured, and does not go in Notification Center, as
-  people report of macOS 27; macOS also has an upright one, which is missing.
+  them: it does not ask GeoClue. The icons and the layout are Malaysia's, drawn
+  after public captures and not measured, and a widget without colors shows the
+  sky's words and drawings in one ink. An album is a folder of Pictures. Photos
+  keep their colors when the other widgets lose theirs. The cards' corner and
+  their full color in Notification Center are measured on public captures of
+  macOS 27; the light of their edges and their backgrounds, on a Mac at 1x in
+  the dark appearance. The light is white, where macOS tones it a little with
+  the card's color. In the light appearance the cards stay plain, not seen on a
+  Mac, and News, Now Playing, Top Albums and Top Movies take Calendar's
+  background, for want of a capture. Of the skies only the cloudy day is
+  macOS's. Tips and the band of Notes are written in dark, where macOS writes in
+  white, which reads badly on yellow. What the cards hold still differs in most:
+  macOS colors each app's heading and draws tiles in Shortcuts, dials in City
+  Digital and round pictures in Contacts. How Notification Center's widgets look
+  there in the Clear and Tinted styles was not seen. The extra large size is two
+  large ones side by side and the gap, not measured, and does not go in
+  Notification Center, as people report of macOS 27; macOS also has an upright
+  one, which is missing.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. Its place over the Dock and its

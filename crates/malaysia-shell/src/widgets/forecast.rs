@@ -18,7 +18,7 @@ use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 use super::clock::city_name;
 use super::net::TERRITORY;
 use super::weather::{Day, Hour, QUARTERS, Sky, Weather, is_european, use_air, use_weather};
-use super::{Tones, points};
+use super::{Tones, blended, points, shaded};
 use crate::localize::tr;
 use crate::menubar::clock::{time, use_clock};
 
@@ -609,20 +609,19 @@ impl Component for Forecast {
         let now = weather.as_ref().map(|weather| weather.hours[0]);
         let is_day = now.is_none_or(|now| now.is_day);
         let clear = now.is_none_or(|now| matches!(now.sky, Sky::Clear | Sky::PartlyCloudy));
-        let [top, bottom] = match (clear, is_day) {
+        let sky = match (clear, is_day) {
             (true, true) => WIDGET_SKY_CLEAR_DAY,
             (true, false) => WIDGET_SKY_CLEAR_NIGHT,
             (false, true) => WIDGET_SKY_CLOUDY_DAY,
             (false, false) => WIDGET_SKY_CLOUDY_NIGHT,
-        }
-        .map(|sky| color(sky.blend(self.tones.background, self.faded)));
+        };
         let points = points(self.size);
         rect()
             .width(Size::px(points.width))
             .height(Size::px(points.height))
             .padding(WIDGET_PADDING)
             .corner_radius(continuous_corner(WIDGET_RADIUS))
-            .background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
+            .background(shaded(blended(sky, self.tones.background, self.faded)))
             .child(match &*weather {
                 Some(weather) => match self.kind {
                     WidgetKind::DailyForecast => daily(weather, inks),
