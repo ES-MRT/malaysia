@@ -340,7 +340,8 @@ and page as the menu bar's Sound item), Now Playing, Battery or Fast
 User Switching. Escape goes back, one page at a time. A card takes the status
 menus' 5-point padding on every side, so it is laid out as the module's menu
 bar panel, as macOS 27.3's are at 1x, with 6 points under its slider or
-toggles. Tab reaches each module that a press acts on and Edit Controls, with
+toggles. While nothing plays, Now Playing's card is macOS 27.3's: 76 points
+tall, with an empty artwork, Not Playing and dimmed play and next buttons. Tab reaches each module that a press acts on and Edit Controls, with
 the kit's focus ring around it, and Space or Return presses it. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
 in a 1×1 module, a title over a subtitle of up to two lines (the network,

@@ -749,9 +749,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   293: the rows take the kit's menu inset of 11 points where the Mac shows 9.
   Sound's card keeps the grid's slider over its rows, so its Output heading
   sits 5 points lower than the Mac's, which draws the menu bar panel's slider
-  and a rule there, and it ends 2 points taller. Now Playing's idle card is
-  the menu bar panel's, where the Mac's is 76 points tall with the artwork,
-  the title and the transport. Tab does not reach Sound's output button.
+  and a rule there, and it ends 2 points taller. In Now Playing's idle card
+  play sits 2 points left of the Mac's and next 1 point left, and both take
+  one dimmed ink where the Mac draws play brighter than next; its card of a
+  playing player was not captured. Tab does not reach Sound's output button.
   Focus has no Reduce Interruptions, which the Mac's card lists, and in
   Spanish Sleep reads Descanso where the Mac writes Sueño. Keyboard Brightness's panel
   was not captured (the Mac at hand has no keyboard backlight). In Spanish the

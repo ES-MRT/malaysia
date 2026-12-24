@@ -121,6 +121,7 @@ impl Component for Playback {
                         Some(&playing),
                         NOW_PLAYING_GLYPH,
                         NOW_PLAYING_SKIP_GLYPH,
+                        true,
                     )),
             )
             .into_element()
@@ -176,7 +177,12 @@ pub(crate) fn artwork(playing: &Playing, side: f32, radius: f32) -> Element {
         .into_element()
 }
 
-pub(super) fn transport(playing: Option<&Playing>, play: Font, skip: Font) -> Element {
+pub(super) fn transport(
+    playing: Option<&Playing>,
+    play: Font,
+    skip: Font,
+    previous: bool,
+) -> Element {
     let menu = palette();
     let ink = match playing {
         Some(_) => menu.fg,
@@ -207,12 +213,9 @@ pub(super) fn transport(playing: Option<&Playing>, play: Font, skip: Font) -> El
         .direction(Direction::Horizontal)
         .main_align(Alignment::SpaceAround)
         .cross_align(Alignment::Center)
-        .child(button(
-            Symbol::Backward,
-            skip,
-            tr!("previous-track"),
-            "Previous",
-        ))
+        .maybe_child(
+            previous.then(|| button(Symbol::Backward, skip, tr!("previous-track"), "Previous")),
+        )
         .child(button(symbol, play, label, "PlayPause"))
         .child(button(Symbol::Forward, skip, tr!("next-track"), "Next"))
         .into_element()

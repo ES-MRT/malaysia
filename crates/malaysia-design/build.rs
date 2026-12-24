@@ -252,6 +252,9 @@ CONTROL_CENTER_SLIDER_TOP f32 shell.menubar.control-center.slider-top
 CONTROL_CENTER_OUTPUT_BUTTON f32 shell.menubar.control-center.output-button
 CONTROL_CENTER_ARTWORK f32 shell.menubar.control-center.artwork
 CONTROL_CENTER_ARTWORK_RADIUS f32 shell.menubar.control-center.artwork-radius
+CONTROL_CENTER_TRANSPORT f32 shell.menubar.control-center.transport
+CONTROL_CENTER_IDLE_PLAYING_CARD f32 shell.menubar.control-center.idle-playing-card
+CONTROL_CENTER_PLAY_GLYPH Font shell.menubar.control-center.play-glyph
 CONTROL_CENTER_DISABLED_OPACITY f32 shell.menubar.control-center.disabled-opacity
 CONTROL_CENTER_LIFT_SCALE f32 shell.menubar.control-center.lift-scale
 CONTROL_CENTER_BADGE_FILL Rgba shell.menubar.control-center.badge-fill

@@ -10,9 +10,9 @@ use cursetools::sound::{self, DeviceType, Output};
 use freya_core::prelude::*;
 use malaysia_config::{Enhancements, ModuleSize};
 use malaysia_design::{
-    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISPLAY_TOGGLES, CONTROL_CENTER_LABEL_GAP,
-    CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING, CONTROL_CENTER_REFLOW_MS,
-    MENUBAR_STATUS_MENU_WIDTH,
+    CONTROL_CENTER_CARD_RADIUS, CONTROL_CENTER_DISPLAY_TOGGLES, CONTROL_CENTER_IDLE_PLAYING_CARD,
+    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING,
+    CONTROL_CENTER_REFLOW_MS, MENUBAR_STATUS_MENU_WIDTH,
 };
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
@@ -24,7 +24,7 @@ use super::super::{
 };
 use super::catalog::Control;
 use super::edit::reflow;
-use super::tiles::WAVEFORM;
+use super::tiles::{WAVEFORM, idle_playing};
 use super::{
     BarVolume, DisplaySlider, Feeds, Placed, SoundSlider, bar_volume_height, display_rows,
     display_toggles, panel_width, pitch, span,
@@ -280,9 +280,11 @@ impl Expanded {
         page: f32,
     ) -> ((f32, f32), Element) {
         let (top, rows) = self.content(control, backlight);
-        let top_height = top
-            .as_ref()
-            .map_or(0.0, |(_, height)| height + CONTROL_CENTER_LABEL_GAP);
+        let gap = match rows.is_empty() {
+            true => 0.0,
+            false => CONTROL_CENTER_LABEL_GAP,
+        };
+        let top_height = top.as_ref().map_or(0.0, |(_, height)| height + gap);
         let width = panel_width() - 2.0 * MENU_POPOVER.padding;
         let height = top_height + rows.iter().map(Row::height).sum::<f32>();
         let first = rect()
@@ -291,7 +293,7 @@ impl Expanded {
                 rect()
                     .width(Size::fill())
                     .height(Size::px(height))
-                    .margin(Gaps::new(0.0, 0.0, CONTROL_CENTER_LABEL_GAP, 0.0))
+                    .margin(Gaps::new(0.0, 0.0, gap, 0.0))
                     .child(top)
             }))
             .children(rows.into_iter().map(|row| {
@@ -400,16 +402,22 @@ impl Expanded {
                 },
             ),
             Control::FastUserSwitching => (None, fast_user::rows()),
-            Control::NowPlaying => (
-                Some((
-                    Playback {
-                        live: feeds.playing,
-                    }
-                    .into_element(),
-                    now_playing::panel_size().1,
-                )),
-                Vec::new(),
-            ),
+            Control::NowPlaying => {
+                let top = match &*feeds.playing.feed.read() {
+                    Feed::Ready(_) => (
+                        Playback {
+                            live: feeds.playing,
+                        }
+                        .into_element(),
+                        now_playing::panel_size().1,
+                    ),
+                    _ => (
+                        idle_playing(),
+                        CONTROL_CENTER_IDLE_PLAYING_CARD - 2.0 * MENU_POPOVER.padding,
+                    ),
+                };
+                (Some(top), Vec::new())
+            }
             Control::Display => {
                 let slider = backlight.clone().map(|backlight| {
                     rect()

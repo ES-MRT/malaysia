@@ -2,7 +2,7 @@ use bk::interaction::{Interaction, use_interaction};
 use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use ctdesign::{CAPTION, HEADLINE};
+use ctdesign::{CAPTION, HEADLINE, MENU_POPOVER};
 use cursetools::backlight::{self, Backlight};
 use cursetools::bluez;
 use cursetools::bus::{Feed, report, run};
@@ -14,8 +14,9 @@ use malaysia_design::{
     CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE,
     CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
     CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_SMALL_GLYPH,
-    CONTROL_CENTER_SUBTITLE_DARK, shell_palette,
+    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_PLAY_GLYPH,
+    CONTROL_CENTER_SMALL_GLYPH, CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TRANSPORT,
+    shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
@@ -527,6 +528,42 @@ pub(super) fn module(
     shown.on_press(move |_| press.call(())).into_element()
 }
 
+fn empty_artwork() -> Rect {
+    rect()
+        .width(Size::px(CONTROL_CENTER_ARTWORK))
+        .height(Size::px(CONTROL_CENTER_ARTWORK))
+        .corner_radius(CONTROL_CENTER_ARTWORK_RADIUS)
+        .background(color(shell_palette(&resolved()).tile))
+}
+
+pub(super) fn idle_playing() -> Element {
+    let inset = CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0;
+    rect()
+        .expanded()
+        .padding(Gaps::new_symmetric(0.0, inset - MENU_POPOVER.padding))
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .spacing(inset)
+        .child(empty_artwork())
+        .child(rect().width(Size::flex(1.0)).child(text(
+            tr!("not-playing"),
+            HEADLINE,
+            over_glass(resolved().menu).fg,
+        )))
+        .child(
+            rect()
+                .width(Size::px(2.0 * CONTROL_CENTER_TRANSPORT))
+                .child(transport(
+                    None,
+                    CONTROL_CENTER_PLAY_GLYPH,
+                    CONTROL_CENTER_GLYPH,
+                    false,
+                )),
+        )
+        .into_element()
+}
+
 fn playing(feeds: Feeds, size: ModuleSize) -> Element {
     let menu = over_glass(resolved().menu);
     let inset = CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0;
@@ -554,20 +591,20 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
                 Some(&playing),
                 CONTROL_CENTER_GLYPH,
                 CONTROL_CENTER_GLYPH,
+                true,
             ))
             .into_element(),
         (_, ModuleSize::Large) => tile
-            .child(
-                rect()
-                    .width(Size::px(CONTROL_CENTER_ARTWORK))
-                    .height(Size::px(CONTROL_CENTER_ARTWORK))
-                    .corner_radius(CONTROL_CENTER_ARTWORK_RADIUS)
-                    .background(color(shell_palette(&resolved()).tile)),
-            )
+            .child(empty_artwork())
             .child(rect().height(Size::flex(1.0)))
             .child(text(tr!("not-playing"), HEADLINE, menu.fg))
             .child(rect().height(Size::flex(1.0)))
-            .child(transport(None, CONTROL_CENTER_GLYPH, CONTROL_CENTER_GLYPH))
+            .child(transport(
+                None,
+                CONTROL_CENTER_GLYPH,
+                CONTROL_CENTER_GLYPH,
+                true,
+            ))
             .into_element(),
         (Feed::Ready(playing), _) => tile
             .direction(Direction::Horizontal)
