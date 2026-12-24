@@ -3,7 +3,7 @@ use std::io;
 
 use bk::app::use_watched;
 use bk::indicator::CapacityIndicator;
-use bk::patterns::settings::{PageLink, Pane};
+use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::table::Table;
 use ctdesign::{SETTINGS, TABLE};
@@ -14,8 +14,8 @@ use futures_util::StreamExt;
 use malaysia_config::{Sound, domain_path, unset};
 
 use crate::controls::{
-    RED, StoredSwitch, between_symbols, embedded, keep, pane_form, saved, symbol, trailing,
-    unavailable, use_synced,
+    RED, StoredSwitch, between_symbols, embedded, keep, pane_form, saved, trailing, unavailable,
+    use_synced,
 };
 use crate::localize::tr;
 use crate::sound_enhancements;
@@ -188,26 +188,10 @@ impl Component for SoundSettings {
             ),
             false => tr!("off").to_owned(),
         };
-        let link = PageLink::current();
-        let open = Button::new(state.clone())
-            .label(move || {
-                trailing(vec![
-                    Text::new(state.clone())
-                        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-                        .into_element(),
-                    symbol(Symbol::ChevronRight).font(CAPTION).into_element(),
-                ])
-            })
-            .style(ButtonStyle::plain)
-            .on_press(move |_| {
-                if let Some(link) = link {
-                    link.open(sound_enhancements::ID);
-                }
-            });
-        let enhancements = Row::new(tr!("sound-enhancements"))
+        let enhancements = Row::page(tr!("sound-enhancements"), sound_enhancements::ID)
             .symbol(Symbol::Waveform, RED)
             .detail(tr!("sound-enhancements-summary"))
-            .control(open);
+            .badge(state);
         embedded(form.section(Section::new().row(enhancements))).into_element()
     }
 }

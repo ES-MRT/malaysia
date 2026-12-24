@@ -10,11 +10,11 @@ license = "MIT"
 [workspace.dependencies]
 smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libei", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false }
-ctdesign = { git = "https://github.com/ES-MRT/barrierkit", rev = "de83de06b5271476240915928d2b2e78324ace19", default-features = false }
-ctappearance = { git = "https://github.com/ES-MRT/barrierkit", rev = "de83de06b5271476240915928d2b2e78324ace19", default-features = false }
-bk = { git = "https://github.com/ES-MRT/barrierkit", rev = "de83de06b5271476240915928d2b2e78324ace19", default-features = false, features = ["a11y", "shell"] }
-simple = { git = "https://github.com/ES-MRT/barrierkit", rev = "de83de06b5271476240915928d2b2e78324ace19", default-features = false, features = ["text"] }
-limitless = { git = "https://github.com/ES-MRT/barrierkit", rev = "de83de06b5271476240915928d2b2e78324ace19", default-features = false, features = ["client", "server"] }
+ctdesign = { git = "https://github.com/ES-MRT/barrierkit", rev = "7a3b19890c0e9be94ff3eb87808c20c9bb065ab0", default-features = false }
+ctappearance = { git = "https://github.com/ES-MRT/barrierkit", rev = "7a3b19890c0e9be94ff3eb87808c20c9bb065ab0", default-features = false }
+bk = { git = "https://github.com/ES-MRT/barrierkit", rev = "7a3b19890c0e9be94ff3eb87808c20c9bb065ab0", default-features = false, features = ["a11y", "shell"] }
+simple = { git = "https://github.com/ES-MRT/barrierkit", rev = "7a3b19890c0e9be94ff3eb87808c20c9bb065ab0", default-features = false, features = ["text"] }
+limitless = { git = "https://github.com/ES-MRT/barrierkit", rev = "7a3b19890c0e9be94ff3eb87808c20c9bb065ab0", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }
 cursetools = { path = "crates/cursetools" }

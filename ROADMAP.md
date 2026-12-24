@@ -1009,9 +1009,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Center has no Reset and shows no scale. Its chain is stereo. An app that
   asks for one device by name plays around it, and an app that records what
   plays gets the sound from before the effects. The preset curves come from
-  the design's sketch, not tuned by ear. Its row in the Sound pane opens the
-  page from the state and the chevron at its right, not from the whole row:
-  BarrierKit's page row has no place for a value. Brightness needs a kernel
+  the design's sketch, not tuned by ear. Brightness needs a kernel
   backlight: no automatic brightness and no DDC/CI for external displays.
 - Keyboard, Mouse, Trackpad and Printers: no
   input-source item in the menu bar, no double-click speed and no scanners;
