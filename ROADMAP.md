@@ -918,6 +918,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Privacy: no microphone permission, which the portal does not keep, and no
   automatic time zone. An app outside a sandbox that asks for the location
   through the desktop portal gets it whenever Location Services is on.
+- General on NixOS: the computer's name and the region are declared in the
+  system's configuration, so hostnamed and localed refuse the change and the
+  page says why; the time zone and the clock do change. Seen in the session
+  machine.
 - Internet Accounts: Google and Microsoft 365 need GNOME Online Accounts' own
   sign-in window (`libgoa-backend`), which Malaysia does not open.
 - Game Mode: no content-type hint, no skipping of color filters for direct
