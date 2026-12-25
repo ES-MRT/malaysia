@@ -159,8 +159,8 @@ impl Session {
             let post = store.peek().find(id).map(|kept| kept.post);
             if post.is_some_and(|post| store.write().dismiss_banner(id, post)) {
                 let _ = self.replies.unbounded_send(Reply::Closed(id, DISMISSED));
-                self.unhover(&[id]);
             }
+            self.unhover(&[id]);
         }
     }
 
