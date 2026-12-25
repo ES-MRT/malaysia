@@ -377,6 +377,10 @@ struct Apps {
 }
 
 impl Component for Apps {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.permission.page)
+    }
+
     fn render(&self) -> impl IntoElement {
         let permission = self.permission;
         let mut listed = use_state(|| None::<Result<Vec<Entry>, ()>>);
