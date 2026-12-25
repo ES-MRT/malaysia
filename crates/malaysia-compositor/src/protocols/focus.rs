@@ -81,7 +81,7 @@ pub fn follows_focus(surface: &WlSurface) -> bool {
         states
             .data_map
             .get::<Followers>()
-            .is_some_and(|followers| !followers.resources.borrow().is_empty())
+            .is_some_and(|followers| followers.resources.borrow().iter().any(Resource::is_alive))
     })
 }
 
@@ -265,7 +265,9 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
             if resource.version() >= limitless_focus_surface_v1::EVT_WALLPAPER_SINCE {
                 with_states(&surface, |states| {
                     let followers = states.data_map.get_or_insert(Followers::default);
-                    followers.resources.borrow_mut().push(resource);
+                    let mut resources = followers.resources.borrow_mut();
+                    resources.retain(Resource::is_alive);
+                    resources.push(resource);
                     followers.wallpaper.set(None);
                 });
                 state.retint_windows();
