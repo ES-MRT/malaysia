@@ -16,7 +16,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, MessageStream};
 
-use super::bus::within;
+use super::bus::{properties, within};
 use super::items::app_menu;
 use super::status::Glyph;
 use crate::apps::themed_icon;
@@ -26,7 +26,6 @@ const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const ITEM: &str = "org.kde.StatusNotifierItem";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const DBUSMENU: &str = "com.canonical.dbusmenu";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const TEMPLATE_SUFFIXES: [&str; 2] = ["-symbolic", "-panel"];
 const MAX_ICON_BYTES: u64 = 1 << 20;
 pub(crate) const MAX_PICTURE_BYTES: u64 = 32 << 20;
@@ -237,13 +236,7 @@ fn register(
 }
 
 async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<TrayItem> {
-    let properties: Properties =
-        within(bus.call_method(Some(service), path, Some(PROPERTIES), "GetAll", &(ITEM,)))
-            .await
-            .ok()?
-            .body()
-            .deserialize()
-            .ok()?;
+    let properties = properties(bus, service, path, ITEM).await?;
     if get::<String>(&properties, "Status").as_deref() == Some("Passive") {
         return None;
     }
