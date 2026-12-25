@@ -526,7 +526,7 @@ impl App for ControlCenter {
             false => Vec::new(),
         });
         let glass = glass_shown();
-        let opened = expanded.opened();
+        let opened = expanded.opened() && glasses.0.read().iter().any(|(key, _)| *key == CARD);
         use_glass_effect(match (glass, is_editing) {
             (false, true) => glasses.rects(|key| key == GALLERY || key == COLUMN),
             (false, false) => Vec::new(),

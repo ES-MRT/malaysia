@@ -826,7 +826,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   keeps the panel's 40-point corner; and the inside of a card, whose rows
   start 19 points from its edge against the Mac's 14 and whose slider block
   is taller than the Mac's. The glass takes the card's corner at once when a
-  module expands; the Mac's transition is not captured. The menu bar's panels
+  module expands, and the modules keep theirs until the card's first frame
+  is laid out; the Mac's transition is not captured. For one frame a card
+  opened after another takes the glass of the other's last place, and a
+  closing one leaves glass only under Edit Controls. The menu bar's panels
   take the Mac's 16-point corner through BarrierKit's menu bar extra surface,
   and a real menu keeps its 12.5. In light, on the alpha taken from captures
   over white and over black, the Sound panel fits 16.0 at the top and 15.7 at
