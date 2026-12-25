@@ -2,7 +2,7 @@ mod app_info;
 pub mod panel;
 
 use bk::WindowGlass;
-use bk::app::Launch;
+use bk::app::{Instance, Launch};
 use bk::platform::WindowControls;
 use bk::prelude::*;
 use bk::style::text;
@@ -22,12 +22,16 @@ use crate::localize::tr;
 pub const APP_ID: &str = "org.malaysia.About";
 
 pub fn run() -> Result<(), RunError> {
-    if let Ok(Launch::Forwarded) = bk::app::launch(APP_ID) {
-        return Ok(());
-    }
+    let instance = match bk::app::launch(APP_ID) {
+        Ok(Launch::Forwarded) => return Ok(()),
+        Ok(Launch::Primary(instance)) => Some(instance),
+        Err(_) => None,
+    };
     let size = (ABOUT_WIDTH, ABOUT_HEIGHT);
     Application::new(APP_ID)
-        .window(tr!("about-this-computer"), about_view)
+        .window(tr!("about-this-computer"), move || {
+            about_view(instance.clone())
+        })
         .options(move |window| {
             window
                 .size(size)
@@ -76,7 +80,8 @@ fn specs() -> Vec<(String, String)> {
     .collect()
 }
 
-fn about_view() -> impl IntoElement {
+fn about_view(instance: Option<Instance>) -> impl IntoElement {
+    use_hook(|| instance.as_ref().map(Instance::listen));
     let (specs, model) = use_hook(|| (specs(), computer::model()));
     let palette = Palette::current();
     let secondary = palette.secondary_label;

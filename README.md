@@ -839,7 +839,8 @@ the bus. The gtk Inhibit portal uses it.
   screen size from the built-in panel's EDID, the processor, the memory, the
   startup disk, the serial number when DMI, hostnamed or the device tree give
   one, the system from `os-release` and Malaysia's version. The compositor
-  keeps it out of the Dock, Expansion and the menu bar.
+  keeps it out of the Dock, Expansion and the menu bar. With the window
+  already open, choosing it again in the system menu brings it forward.
 - `malaysia-shell about-app <app-id>` is the standard About panel, as
   macOS's `orderFrontStandardAboutPanel`. The menu bar puts About «App» first
   in every app menu, using the app's own About when it exports one. It shows
