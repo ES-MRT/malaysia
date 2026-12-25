@@ -399,7 +399,7 @@ pub fn elements(
                     expansion: factor,
                     ringed: Some(window) == hovered && !moving,
                     title: if expansion.app.is_some() {
-                        still.then_some(Title::Below)
+                        (still && !expansion.attached(window)).then_some(Title::Below)
                     } else {
                         (Some(window) == hovered && still).then_some(Title::Centred)
                     },

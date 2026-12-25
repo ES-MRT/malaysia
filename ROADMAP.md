@@ -465,7 +465,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A sheet that changes its size is centered on its parent again, but it does
   not move with its parent. A click on the parent raises the
   sheet and gives it the keyboard. Tiling and full-screen keys act on the
-  sheet, and Expansion shows it as a window. A GTK or Qt modal dialog with a
+  sheet. Expansion shows it on its window, at the window's scale, but still
+  as a window of its own: it has its own ring and title, and a drag of the
+  window leaves it behind; not seen on screen. A GTK or Qt modal dialog with a
   parent gets the sheet's shadow.
 - A panel that takes the keyboard is drawn active while its app's main window
   keeps its active lights, as AppKit's key and main windows; the color panel

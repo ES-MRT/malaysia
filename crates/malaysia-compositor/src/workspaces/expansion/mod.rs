@@ -1,4 +1,5 @@
 pub mod layout;
+mod sheets;
 pub mod strip;
 
 use std::cell::Cell;
@@ -16,7 +17,7 @@ use crate::effects::{app_id, with_text};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::sheet::system_window;
+use crate::windows::sheet::{sheet_parent, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
 use crate::workspaces::full_screen::{
@@ -188,6 +189,7 @@ struct Slot {
     before_growth: Cell<(Point<f64, Logical>, f64)>,
     off_slot: Cell<(Point<f64, Logical>, f64)>,
     opening: Cell<u32>,
+    attached: Cell<bool>,
 }
 
 pub fn of_app(window: &Window, app: Option<&Window>) -> bool {
@@ -296,6 +298,10 @@ impl Expansion {
             return (loc, scale);
         }
         mixed((loc, scale), self.preview_target, self.previewing.value)
+    }
+
+    pub fn attached(&self, window: &Window) -> bool {
+        self.slot_of(window).is_some_and(|slot| slot.attached.get())
     }
 
     fn slot_of<'a>(&self, window: &'a Window) -> Option<&'a Slot> {
@@ -1286,13 +1292,20 @@ impl State {
             .iter()
             .map(|frame| home(*frame, screens.iter().map(|(screen, _)| *screen)))
             .collect();
+        let parents: Vec<Option<usize>> = laid_out(desktop, expansion.app.as_ref())
+            .map(|(sheet, _)| {
+                let parent = sheet_parent(sheet)?;
+                laid_out(desktop, expansion.app.as_ref())
+                    .position(|(window, _)| *window.toplevel().unwrap().wl_surface() == parent)
+            })
+            .collect();
         let mut placed = vec![(Rectangle::default(), 1.0); homes.len()];
         for (index, (_, area)) in screens.iter().enumerate() {
             let (homed, frames): (Vec<usize>, Vec<_>) = homes
                 .iter()
                 .zip(&expansion.frames)
                 .enumerate()
-                .filter(|(_, (home, _))| **home == index)
+                .filter(|(at, (home, _))| **home == index && parents[*at].is_none())
                 .map(|(at, (_, frame))| (at, *frame))
                 .unzip();
             let scale = if expansion.app.is_some() {
@@ -1304,19 +1317,33 @@ impl State {
                 placed[at] = (*slot, scale);
             }
         }
+        for sheet in 0..placed.len() {
+            let window = iter::successors(Some(sheet), |window| parents[*window])
+                .last()
+                .unwrap_or(sheet);
+            if window != sheet {
+                let (slot, scale) = placed[window];
+                let frames = &expansion.frames;
+                let loc = sheets::beside(slot.loc, scale, frames[window].loc, frames[sheet].loc);
+                placed[sheet] = (Rectangle::new(loc, slot.size), scale);
+            }
+        }
         if settling {
             expansion.unsettle(&self.desktops, self.start_time.elapsed());
         }
         let before_growth = !expansion.strip.grown;
-        for ((window, frame), (slot, scale)) in
-            laid_out(desktop, expansion.app.as_ref()).zip(placed)
+        for (((window, frame), (slot, scale)), parent) in laid_out(desktop, expansion.app.as_ref())
+            .zip(placed)
+            .zip(parents)
         {
             let kept = window.user_data().get_or_insert(|| Slot {
                 loc: Cell::new((slot.loc, scale)),
                 before_growth: Cell::new((slot.loc, scale)),
                 off_slot: Cell::default(),
                 opening: Cell::default(),
+                attached: Cell::default(),
             });
+            kept.attached.set(parent.is_some());
             let was = expansion.drawn(window, frame);
             let arranged_before = kept.opening.replace(expansion.openings) == expansion.openings;
             kept.loc.set((slot.loc, scale));
