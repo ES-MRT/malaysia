@@ -385,7 +385,7 @@ pub fn pane() -> Pane {
     Pane::new(
         "appearance",
         tr!("appearance"),
-        Symbol::CircleHalf,
+        Symbol::Appearance,
         BLACK,
         form,
     )

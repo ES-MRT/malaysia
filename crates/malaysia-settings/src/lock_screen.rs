@@ -111,7 +111,7 @@ pub fn pane(battery: bool) -> Pane {
     Pane::new(
         DOMAIN,
         tr!("place-lock-screen"),
-        Symbol::LockFill,
+        Symbol::LockScreen,
         BLACK,
         form,
     )

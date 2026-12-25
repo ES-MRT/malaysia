@@ -59,7 +59,7 @@ pub fn pane() -> Pane {
             Section::new().row(
                 Row::new(tr!("notifications"))
                     .detail(tr!("notifications-description"))
-                    .symbol(Symbol::Bell, RED),
+                    .symbol(Symbol::BellBadgeFill, RED),
             ),
         )
         .section(
@@ -82,7 +82,7 @@ pub fn pane() -> Pane {
         Pane::new(
             "notifications",
             tr!("notifications"),
-            Symbol::Bell,
+            Symbol::BellBadgeFill,
             RED,
             form,
         ),
@@ -126,7 +126,7 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
         ));
     let header = match &app.icon {
         Some(icon) => header.icon(app_icon(icon)),
-        None => header.symbol(Symbol::Bell, RED),
+        None => header.symbol(Symbol::BellBadgeFill, RED),
     };
     let places = Places {
         desktop: toggle(app_id, "desktop", tr!("place-desktop"), app.desktop, None),
@@ -210,7 +210,13 @@ fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
                 .row(Row::new(tr!("show-previews")).control(previews))
                 .row(Row::new(tr!("notification-grouping")).control(grouping)),
         );
-    Pane::new(page_id(app_id), app.name.clone(), Symbol::Bell, RED, form)
+    Pane::new(
+        page_id(app_id),
+        app.name.clone(),
+        Symbol::BellBadgeFill,
+        RED,
+        form,
+    )
 }
 
 fn toggle(

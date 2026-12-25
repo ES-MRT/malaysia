@@ -938,7 +938,12 @@ account sits at the top. Each pane's sidebar tile has malaysia-main's color
 Notifications, pink for Sound, indigo for Assistant; Menu Bar keeps macOS's grey), its symbol centred to the pixel
 in every icon style. A tile is drawn as macOS 27 draws it: lighter at the top than
 at the bottom, a light on its top and bottom rows, a soft shadow under it and
-a ring on a black one. Each pane starts its service the first time it shows
+a ring on a black one, with its symbol at the size System Settings gives that
+symbol. Notifications, Screen Time, Privacy & Security, Network, VPN, Lock
+Screen and Appearance draw the glyph System Settings draws: a bell with a
+badge, an hourglass, a raised hand, the network globe, that globe on a line, a
+lock over four dots and a half-filled circle with an inner disc; Language &
+Region keeps the plain globe. Each pane starts its service the first time it shows
 and follows its signals. The pane's title bar has the pane's color at rest;
 once the form scrolls under it, or while the window is inactive, it is an even
 blurred band that ends sharp at its bottom, as macOS 27's.

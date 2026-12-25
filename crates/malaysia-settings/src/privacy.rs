@@ -106,7 +106,7 @@ const PERMISSIONS: [Permission; 7] = [
             on: YES,
             off: NO,
         },
-        symbol: Symbol::Bell,
+        symbol: Symbol::BellBadgeFill,
         tint: RED,
     },
     Permission {
@@ -199,7 +199,7 @@ pub fn pane() -> Pane {
         Pane::new(
             "privacy",
             tr!("privacy-security"),
-            Symbol::Eye,
+            Symbol::HandRaisedFill,
             BLUE,
             pane_form(Overview),
         )
@@ -267,7 +267,7 @@ impl Component for Overview {
                 Section::new().row(
                     Row::new(tr!("privacy"))
                         .detail(tr!("privacy-description"))
-                        .symbol(Symbol::Eye, BLUE),
+                        .symbol(Symbol::HandRaisedFill, BLUE),
                 ),
             )
             .section(

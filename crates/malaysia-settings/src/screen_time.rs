@@ -36,7 +36,7 @@ pub fn pane() -> Pane {
     Pane::new(
         "screen-time",
         tr!("screen-time"),
-        Symbol::Timer,
+        Symbol::Hourglass,
         INDIGO,
         pane_form(Overview),
     )
@@ -138,7 +138,7 @@ impl Component for Overview {
         let intro = Section::new().row(
             Row::new(tr!("screen-time"))
                 .detail(tr!("screen-time-description"))
-                .symbol(Symbol::Timer, INDIGO),
+                .symbol(Symbol::Hourglass, INDIGO),
         );
         let form = Form::new().section(intro);
         let form = match settings.app_activity {

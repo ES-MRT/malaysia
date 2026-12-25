@@ -48,7 +48,7 @@ pub fn pane() -> Pane {
         .section(
             Section::new()
                 .row(link(tr!("date-time"), DATE_TIME, Symbol::Calendar))
-                .row(link(tr!("language-region"), LANGUAGE, Symbol::Network))
+                .row(link(tr!("language-region"), LANGUAGE, Symbol::Globe))
                 .row(link(tr!("login-items"), LOGIN_ITEMS, Symbol::ListBullet)),
         );
     let page = |id: &'static str, title: &'static str, glyph: Symbol, form: Form| {
@@ -80,7 +80,7 @@ pub fn pane() -> Pane {
             page(
                 LANGUAGE,
                 tr!("language-region"),
-                Symbol::Network,
+                Symbol::Globe,
                 pane_form(LanguageRegion),
             )
             .topic(tr!("preferred-language"))

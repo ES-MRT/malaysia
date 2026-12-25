@@ -306,7 +306,7 @@ pub(super) fn reading_list(
     let header = across()
         .spacing(WIDGET_LIST_GAP)
         .child(
-            Image::system(Symbol::Network)
+            Image::system(Symbol::Globe)
                 .size(TITLE_2.size as f32)
                 .color(tones.secondary),
         )

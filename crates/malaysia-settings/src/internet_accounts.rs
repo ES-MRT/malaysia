@@ -177,7 +177,7 @@ impl Component for AccountList {
 fn provider_symbol(provider: &str) -> Symbol {
     match provider {
         IMAP_SMTP => Symbol::Envelope,
-        _ => Symbol::Network,
+        _ => Symbol::Globe,
     }
 }
 
