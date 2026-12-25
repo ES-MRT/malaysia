@@ -47,6 +47,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
+use limitless::server::backdrop::limitless_backdrop_v1::limitless_backdrop_manager_v1::LimitlessBackdropManagerV1;
 use limitless::server::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
 use limitless::server::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use limitless::server::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
@@ -105,6 +106,7 @@ use crate::layers::BarReveal;
 use crate::lock::Lock;
 use crate::protocols::appmenu::AppmenuManager;
 use crate::protocols::arrange::Arrange;
+use crate::protocols::backdrop::Backdrop;
 use crate::protocols::effects::EffectsManager;
 use crate::protocols::expansion_toggle::ExpansionToggle;
 use crate::protocols::focus::{FocusManager, GlobalMenu};
@@ -232,6 +234,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     display_handle
         .create_global::<State, LimitlessArrangeV1, _>(protocols::arrange::VERSION, Arrange);
+    display_handle.create_global::<State, LimitlessBackdropManagerV1, _>(
+        protocols::backdrop::VERSION,
+        Backdrop,
+    );
     display_handle.create_global::<State, LimitlessExpansionV1, _>(
         protocols::expansion_toggle::VERSION,
         ExpansionToggle,
@@ -366,6 +372,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
         toplevels_changed: false,
+        backdrop_followers: Vec::new(),
         minimized: Vec::new(),
         hidden: Vec::new(),
         dock: malaysia_config::Dock::load(),

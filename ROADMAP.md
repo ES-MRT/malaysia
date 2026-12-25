@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-24.
+Last update: 2026-12-25.
 
 ## Status
 
@@ -651,6 +651,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   frames the shown picture for every display at once, through a 16:10
   frame, and it reads the 320 px miniature, so a large zoom looks coarse in
   the pane but not on the display.
+- Shaders over the wallpaper were seen only nested in the box, on llvmpipe:
+  their cost on a real GPU was not measured, nor two displays, scale 2 or a
+  Desktop with its own shader. Under a full-screen or covering window they
+  drop to one frame a second with the wallpaper. The snow lies behind the
+  windows, so what settles on one shows above its top edge, and the snow on
+  a window falls when it closes or is moved fast, not when it is resized. A
+  shader file that does not compile is reported only in the log of
+  `malaysia-wallpaper` and draws nothing; a file edited while it is chosen
+  shows after another choice. A shader file has no options of its own in
+  Settings, and reads the frames of 32 windows at most. Add Shader… was not
+  tried, since the box has no FileChooser portal.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

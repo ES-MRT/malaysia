@@ -52,6 +52,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
+| `malaysia-snow` | The crate that simulates the snow of [Shaders](#shaders), its flakes, weather and drifts, for the wallpaper and for the preview in Settings. |
 | `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2 and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
@@ -1044,7 +1045,7 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   (Edit… opens it again): the picture with a 16:10 frame to drag, its
   corners to pull, thirds guides, Zoom up to 4×, Review in Now, Light and
   Dark for a dynamic one, a desktop preview with menu bar and Dock, Reset,
-  Cancel and Apply. A video or animated wallpaper has Play, which holds it
+  Cancel and Apply. A video, an animated wallpaper or one under a shader has Play, which holds it
   still on that Desktop as Reduce Motion does; a shuffle shows its pool's
   name "at Random". Under them Screen Saver… (opens Energy, as there is no
   screen saver yet) and Clock Appearance… (opens Menu Bar's clock), then
@@ -1063,7 +1064,12 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   until the daemon has made a still of the ink in those colors, which the
   pane looks for every half second; then Shadertoy-style
   GLSL `.frag` files, which the daemon draws every frame with `iResolution`
-  and `iTime`, as malaysia-main's Tide), Your
+  and `iTime`, as malaysia-main's Tide), [Shaders](#shaders), drawn over any
+  wallpaper (led by Add Shader…, which copies `.frag` files into the shaders
+  folder; then None, Snow and each file, whose right-click offers Move to
+  Trash; while Snow is chosen, Options… opens a sheet with a live preview
+  that the pointer stirs, Weather, Amount, Wind, Settle on windows and the
+  Dock, and React to the pointer), Your
   Photos (led by Add Photo…, which opens the FileChooser portal and whose
   right-click offers Add Folder… and Empty Collection…),
   a row for each added folder with its Remove button, Pictures,
@@ -1802,6 +1808,7 @@ Previous Size) and Full Screen Tile.
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
 | `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (10), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
+| `limitless_backdrop_v1` (1) | The frames of the windows and the Dock, and where the pointer is, only to `malaysia-wallpaper` and only while it draws a shader. |
 | `limitless_expansion_v1` (3) | `toggle` only from `malaysia-expansion`; `show_app_windows`, `hide_app` and `edit_controls` only from `malaysia-shell`. |
 
 A client is identified by the file behind `/proc/<pid>/exe`, which must be the
@@ -1971,6 +1978,22 @@ place of the shared ones on that Desktop, its thumbnail and its slide. The
 compositor writes the number of the Desktop shown to
 `$XDG_RUNTIME_DIR/malaysia/desktop`.
 
+`shader` is what it draws over the wallpaper, whichever that is: `none`,
+`snow` or the path of a shader of yours (see [Shaders](#shaders)). The snow is
+simulated on the CPU by `malaysia-snow`, up to 5000 flakes stepped once a
+frame, and drawn in one pass on Vulkan. Its table `snow` holds the `weather`
+(`changing`, `flurries`, `snowfall` or `storm`), `amount` and `wind` (0 to 1),
+`settles` and `follows-pointer`. `changing` goes at random between five
+spells: clear, flurries, snowfall, heavy snow and storm, each with its own
+number and size of flakes, wind, gusts and haze and its own odds of what comes
+next, one to nine minutes long and mixed into the next over about twenty
+seconds; the other three stay, with their gusts. Snow piles up at the bottom
+and, with `settles`, on the windows and the Dock, up to a limit; it slumps,
+melts slowly, drifts in a strong wind, falls off a window that is moved fast,
+minimized or closed, and waits on the windows of another Desktop. With
+`follows-pointer` the pointer pushes flakes away and sweeps the snow it
+touches. `paused` or Reduce Motion holds it still.
+
 `data/portal` holds `malaysia.portal`, `malaysia-compositor.portal`,
 `malaysia-prefsd.portal` and `malaysia-portals.conf`, which keeps gtk for every other portal. With
 `XDG_DESKTOP_PORTAL_DIR` set, xdg-desktop-portal reads
@@ -2077,6 +2100,98 @@ compositor writes the number of the Desktop shown to
   shows its access dialog the first time an app asks for a picture without
   the toolbar and keeps the answer. A request the portal closes ends: the
   loupe goes away, and the toolbar's next picture is no longer its answer.
+
+### Shaders
+
+Anyone can add a shader to Settings › Wallpaper › Shaders, as shader packs are
+added to a game: with Add Shader…, or by leaving a `.frag` file in
+`~/.local/share/malaysia/shaders`, where Settings finds it by its file name.
+It is drawn over any wallpaper, on every display, and knows where the windows,
+the Dock and the pointer are.
+
+A shader is GLSL with the entry point of Shadertoy. The color it gives goes
+over the wallpaper by its alpha, so an alpha of 0 leaves the wallpaper as it
+is. `at` is in pixels from the bottom left corner, and so is every position
+below:
+
+```glsl
+void mainImage(out vec4 color, in vec2 at) {
+    float glow = 0.0;
+    for (int i = 0; i < int(iWindowCount); i++) {
+        vec4 window = iWindows[i];
+        vec2 middle = window.xy + window.zw / 2.0;
+        vec2 outside = max(abs(at - middle) - window.zw / 2.0, 0.0);
+        glow = max(glow, exp(-length(outside) / (24.0 * iScale)));
+    }
+    color = vec4(0.45, 0.7, 1.0, glow * (0.6 + 0.4 * sin(iTime)));
+}
+```
+
+| Input | What it holds |
+| --- | --- |
+| `vec3 iResolution` | The display's width and height in pixels, then 1. |
+| `float iTime`, `float iTimeDelta` | Seconds since the shader was chosen and since the last frame, at most 0.05. Both stop while the wallpaper is paused. |
+| `float iFrame` | Frames drawn, from 0. |
+| `float iScale` | Pixels in one point: multiply sizes by it so they look the same on every display. |
+| `vec4 iMouse` | Where the pointer is, then its speed in pixels a second. |
+| `float iWindowCount` | How many windows the Desktop shows, at most 32; 0 while Desktops slide, in Expansion and in full screen. |
+| `vec4 iWindows[32]` | Each window's left, bottom, width and height, the front one first. |
+| `vec4 iWindowSpeeds[32]` | How fast the same window moves, across and up, in `xy`. |
+| `vec4 iDock` | The Dock's left, bottom, width and height; a width of 0 when it is not there. |
+| `vec4 wallpaper(vec2 at)` | The wallpaper's color at a place, to bend it as water or glass does. |
+| `vec4 memory(vec2 at)` | What `mainMemory` left there in the last frame. |
+
+Things that pile up, spread, bounce or leave a trail need to remember. A
+shader that also has `mainMemory` gets four numbers for each pixel, kept
+between frames, 0 at first and free to go past 0 and 1. It runs before
+`mainImage`, which reads its result with `memory`. This one makes rain that
+splashes on the windows and the Dock, and wets what it hits:
+
+```glsl
+float chance(float seed) {
+    return fract(sin(seed * 91.3458) * 47453.5453);
+}
+
+float above(vec4 area, vec2 at) {
+    vec2 place = at - vec2(area.x, area.y + area.w);
+    bool over = place.x > 0.0 && place.x < area.z && place.y > 0.0;
+    return over ? place.y / iScale : 1e6;
+}
+
+void mainMemory(out vec4 kept, in vec2 at) {
+    float nearest = above(iDock, at);
+    for (int i = 0; i < int(iWindowCount); i++) {
+        nearest = min(nearest, above(iWindows[i], at));
+    }
+    float hit = chance(floor(at.x / iScale / 3.0) + floor(iTime * 15.0) * 57.0);
+    float splash = step(0.93, hit) * smoothstep(9.0, 0.0, nearest);
+    float wet = memory(at + vec2(0.0, 1.0)).x * exp(-6.0 * iTimeDelta);
+    kept = vec4(max(splash, wet), 0.0, 0.0, 0.0);
+}
+
+void mainImage(out vec4 color, in vec2 at) {
+    vec2 point = at / iScale;
+    float column = floor(point.x / 5.0);
+    float speed = 1.4 + chance(column);
+    float fall = fract(point.y / 420.0 + iTime * speed + chance(column + 7.0));
+    float streak = smoothstep(0.08, 0.0, fall) * step(0.6, chance(column + 3.0));
+    color = vec4(0.82, 0.9, 1.0, max(streak * 0.35, memory(at).x * 0.8));
+}
+```
+
+The windows are drawn over the shader, so what falls on one is seen on the
+wallpaper just above its edge. A shader runs on the GPU for every pixel of
+every frame: keep loops short, since a heavy one slows the whole desktop, and
+add only shaders from people you trust. Vulkan GLSL 4.50 is accepted; textures
+other than the wallpaper, sound and Shadertoy's `iChannel` inputs are not
+there. A shader with an error is not drawn and its tile stays grey:
+`malaysia-wallpaper` writes why in its log. After changing a file, choose None and then the shader again.
+
+A `.frag` file added as a wallpaper, with Add Photo…, is drawn alone instead,
+with only `iResolution` and `iTime`.
+
+The windows and the pointer come through `limitless_backdrop_v1`, which only
+`malaysia-wallpaper` gets; shaders run inside it and cannot send them anywhere.
 
 ### Search
 

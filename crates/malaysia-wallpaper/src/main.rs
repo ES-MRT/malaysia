@@ -1,7 +1,10 @@
+mod above;
+mod custom;
 mod dynamic;
 mod gpu;
 mod ink;
 mod portal;
+mod snow;
 
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
@@ -15,9 +18,14 @@ use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
+use limitless::client::backdrop::limitless_backdrop_v1::limitless_backdrop_manager_v1::LimitlessBackdropManagerV1;
+use limitless::client::backdrop::limitless_backdrop_v1::limitless_backdrop_v1::{
+    Event as BackdropEvent, LimitlessBackdropV1,
+};
 use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
 use malaysia_config::{
-    CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, WallpaperScale, pick,
+    CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow, WallpaperScale,
+    WallpaperShader, pick,
 };
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
@@ -42,6 +50,7 @@ use sctk::{delegate_dispatch2, delegate_registry, registry_handlers};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
+use crate::above::Above;
 use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
@@ -64,6 +73,8 @@ struct Wallpaper {
     destination: (u32, u32),
     buffer: (u32, u32),
     awaiting_frame: bool,
+    above: Above,
+    backdrop: Option<LimitlessBackdropV1>,
 }
 
 impl Wallpaper {
@@ -97,13 +108,42 @@ impl Wallpaper {
         let request_frame = || {
             surface.frame(qh, FrameCallbackData(surface.clone()));
         };
-        self.awaiting_frame = gpu.draw(&self.target, buffer, request_frame) || {
+        self.above.size = [self.size.0 as f32, self.size.1 as f32];
+        let above = &mut self.above;
+        self.awaiting_frame = gpu.draw(&self.target, buffer, above, request_frame) || {
             gpu.configure(&self.target, buffer);
-            gpu.draw(&self.target, buffer, request_frame)
+            gpu.draw(&self.target, buffer, above, request_frame)
         };
         if !self.awaiting_frame {
             self.size = (0, 0);
         }
+    }
+
+    fn follow_backdrop(
+        &mut self,
+        manager: Option<&LimitlessBackdropManagerV1>,
+        followed: bool,
+        qh: &QueueHandle<App>,
+    ) {
+        if !followed {
+            self.leave_backdrop();
+        } else if self.backdrop.is_none() {
+            let surface = self.layer.wl_surface();
+            self.backdrop =
+                manager.map(|manager| manager.get_backdrop(surface, qh, Follows(surface.clone())));
+        }
+    }
+
+    fn leave_backdrop(&mut self) {
+        if let Some(backdrop) = self.backdrop.take() {
+            backdrop.destroy();
+        }
+    }
+}
+
+impl Drop for Wallpaper {
+    fn drop(&mut self) {
+        self.leave_backdrop();
     }
 }
 
@@ -133,6 +173,7 @@ struct App {
     wallpapers: Vec<Wallpaper>,
     own_desktop: Option<u32>,
     window_style: Option<LimitlessWindowStyleV1>,
+    backdrops: Option<LimitlessBackdropManagerV1>,
     own_desktops: Vec<(u32, Child)>,
 }
 
@@ -346,6 +387,14 @@ impl App {
         };
         self.paused = chosen.paused;
         self.hold_still();
+        if self.gpu.set_overlay(&chosen.shader, &chosen.snow) {
+            let followed = self.gpu.overlaid();
+            for wallpaper in &mut self.wallpapers {
+                wallpaper.above.clear();
+                wallpaper.follow_backdrop(self.backdrops.as_ref(), followed, qh);
+            }
+            self.redraw(qh);
+        }
         if let Some(ink) = chosen.ink {
             self.show_ink(ink, chosen.dark, qh);
             return;
@@ -439,6 +488,8 @@ struct Chosen {
     scale: WallpaperScale,
     crop: Option<[f32; 4]>,
     paused: bool,
+    shader: WallpaperShader,
+    snow: Snow,
 }
 
 fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
@@ -461,6 +512,8 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         crop: selection.crop,
         paused: selection.paused,
         shuffle: selection.shuffle,
+        shader: selection.shader,
+        snow: selection.snow,
     }
 }
 
@@ -477,15 +530,17 @@ fn make_all_thumbnails(gpu: &Gpu) {
         .gallery()
         .into_iter()
         .partition(|file| malaysia_config::is_shader(file));
-    for shader in shaders {
-        if let Err(error) = make_shader_thumbnail(gpu, &shader) {
-            tracing::warn!(file = %shader.display(), %error, "the wallpaper has no thumbnail");
+    let wallpapers = shaders.iter().map(|file| (file, false));
+    let overlays = malaysia_config::shaders();
+    for (shader, overlay) in wallpapers.chain(overlays.iter().map(|file| (file, true))) {
+        if let Err(error) = make_shader_thumbnail(gpu, shader, overlay) {
+            tracing::warn!(file = %shader.display(), %error, "the shader has no thumbnail");
         }
     }
     make_thumbnails(files);
 }
 
-fn make_shader_thumbnail(gpu: &Gpu, file: &Path) -> Result<(), Box<dyn Error>> {
+fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<(), Box<dyn Error>> {
     let Some(paths) = malaysia_config::thumbnail_path(file, false)
         .zip(malaysia_config::frame_path(file, false))
         .filter(|(small, frame)| !small.exists() || !frame.exists())
@@ -493,7 +548,10 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path) -> Result<(), Box<dyn Error>> {
         return Ok(());
     };
     let (width, height) = THUMBNAIL;
-    let pixels = gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?;
+    let pixels = match overlay {
+        true => gpu.custom_snapshot(file, THUMBNAIL)?,
+        false => gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
+    };
     let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
     store_pictures(&paths, &(still.clone(), still))
 }
@@ -852,6 +910,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         wallpapers: Vec::new(),
         own_desktop,
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
+        backdrops: globals.bind(&qh, 1..=1, NoEvents).ok(),
         own_desktops: Vec::new(),
     };
     app.select(&qh);
@@ -979,7 +1038,7 @@ impl OutputHandler for App {
             .viewporter
             .get_viewport(layer.wl_surface(), qh, NoEvents);
         let pixels = self.outputs.info(&output).as_ref().and_then(mode_pixels);
-        self.wallpapers.push(Wallpaper {
+        let mut wallpaper = Wallpaper {
             target,
             layer,
             viewport,
@@ -989,7 +1048,11 @@ impl OutputHandler for App {
             destination: (0, 0),
             buffer: (0, 0),
             awaiting_frame: false,
-        });
+            above: Above::default(),
+            backdrop: None,
+        };
+        wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.overlaid(), qh);
+        self.wallpapers.push(wallpaper);
     }
 
     fn update_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
@@ -1095,6 +1158,28 @@ struct NoEvents;
 
 impl<I: Proxy> Dispatch2<I, App> for NoEvents {
     fn event(&self, _: &mut App, _: &I, _: I::Event, _: &Connection, _: &QueueHandle<App>) {}
+}
+
+struct Follows(WlSurface);
+
+impl Dispatch2<LimitlessBackdropV1, App> for Follows {
+    fn event(
+        &self,
+        app: &mut App,
+        _: &LimitlessBackdropV1,
+        event: BackdropEvent,
+        _: &Connection,
+        _: &QueueHandle<App>,
+    ) {
+        let Some(wallpaper) = wallpaper_of(&mut app.wallpapers, &self.0) else {
+            return;
+        };
+        match event {
+            BackdropEvent::Frames { space, frames } => wallpaper.above.read_frames(space, &frames),
+            BackdropEvent::Pointer { x, y } => wallpaper.above.pointer = Some([x as f32, y as f32]),
+            _ => {}
+        }
+    }
 }
 
 delegate_registry!(App);

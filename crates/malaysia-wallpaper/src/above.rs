@@ -1,0 +1,124 @@
+use std::hash::{BuildHasher, RandomState};
+use std::time::Instant;
+
+use malaysia_snow::{Ledge, Snow};
+
+use crate::custom::{Custom, Layers};
+use crate::snow::SnowPainter;
+
+const LONGEST_STEP: f32 = 1.0 / 20.0;
+
+pub enum Overlay {
+    Snow(SnowPainter),
+    Custom(Custom),
+}
+
+impl Overlay {
+    pub fn set_format(&mut self, format: wgpu::TextureFormat) {
+        match self {
+            Overlay::Snow(snow) => snow.set_format(format),
+            Overlay::Custom(custom) => custom.set_format(format),
+        }
+    }
+
+    pub fn formatted(&self) -> bool {
+        match self {
+            Overlay::Snow(snow) => snow.formatted(),
+            Overlay::Custom(custom) => custom.formatted(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub id: u32,
+    pub area: [f32; 4],
+}
+
+#[derive(Default)]
+pub struct Above {
+    pub size: [f32; 2],
+    pub space: u32,
+    pub frames: Vec<Frame>,
+    pub pointer: Option<[f32; 2]>,
+    pub snow: Option<Snow>,
+    pub layers: Option<Layers>,
+    pub stepped: Option<Instant>,
+}
+
+impl Above {
+    pub fn clear(&mut self) {
+        self.snow = None;
+        self.layers = None;
+        self.stepped = None;
+    }
+
+    pub fn read_frames(&mut self, space: u32, bytes: &[u8]) {
+        self.space = space;
+        self.frames.clear();
+        let (words, _) = bytes.as_chunks::<4>();
+        let (frames, _) = words.as_chunks::<5>();
+        self.frames.extend(frames.iter().map(|frame| {
+            let [id, area @ ..] = frame.map(i32::from_ne_bytes);
+            Frame {
+                id: id as u32,
+                area: area.map(|side| side as f32),
+            }
+        }));
+    }
+
+    pub fn delta(&mut self, still: bool) -> f32 {
+        let now = (!still).then(Instant::now);
+        match (now, std::mem::replace(&mut self.stepped, now)) {
+            (Some(now), Some(before)) => (now - before).as_secs_f32().min(LONGEST_STEP),
+            _ => 0.0,
+        }
+    }
+
+    pub fn snowing(&mut self, options: &malaysia_config::Snow, delta: f32) -> &Snow {
+        let snow = self.snow.get_or_insert_with(|| {
+            Snow::new(self.size, options, 1.0, RandomState::new().hash_one(0))
+        });
+        let ledges = self.frames.iter().map(|frame| Ledge {
+            id: frame.id,
+            left: frame.area[0],
+            top: frame.area[1],
+            width: frame.area[2],
+        });
+        snow.resize(self.size);
+        snow.follow(self.space, ledges);
+        snow.point_at(self.pointer);
+        snow.step(options, delta);
+        snow
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_frames_read_are_the_ones_the_compositor_wrote_and_a_cut_one_is_left_out() {
+        let words = [0, 300, 700, 680, 74, -5, 10, 40, 800, 500, 9, 9];
+        let bytes: Vec<u8> = words
+            .iter()
+            .flat_map(|word: &i32| word.to_ne_bytes())
+            .collect();
+        let mut above = Above::default();
+        above.read_frames(2, &bytes);
+        assert_eq!(above.space, 2);
+        assert_eq!(
+            above.frames,
+            [
+                Frame {
+                    id: 0,
+                    area: [300.0, 700.0, 680.0, 74.0]
+                },
+                Frame {
+                    id: -5i32 as u32,
+                    area: [10.0, 40.0, 800.0, 500.0]
+                },
+            ]
+        );
+    }
+}

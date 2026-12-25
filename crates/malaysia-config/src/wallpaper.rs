@@ -1,5 +1,5 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 7] = [
+const OWN: [&str; 9] = [
     "picture",
     "color",
     "fluid-ink",
@@ -17,8 +17,11 @@ const OWN: [&str; 7] = [
     "scale",
     "crop",
     "paused",
+    "shader",
+    SNOW,
 ];
 const FLUID_INK: &str = "fluid-ink";
+const SNOW: &str = "snow";
 pub const MOST_INKS: usize = 6;
 pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
@@ -72,6 +75,8 @@ pub struct Wallpaper {
     #[serde(deserialize_with = "shown_part")]
     pub crop: Option<[f32; 4]>,
     pub paused: bool,
+    pub shader: WallpaperShader,
+    pub snow: Snow,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -140,7 +145,37 @@ impl Wallpaper {
         Setting::new(
             "paused",
             ValueKind::Switch,
-            "A video or animated wallpaper is paused.",
+            "A video or animated wallpaper is paused, and so is the shader over it.",
+        ),
+        Setting::new(
+            "shader",
+            ValueKind::Text,
+            "The effect drawn over the wallpaper, whichever it is: none, snow or the path of a .frag file of ~/.local/share/malaysia/shaders.",
+        ),
+        Setting::new(
+            "snow.weather",
+            ValueKind::Choice(&["changing", "flurries", "snowfall", "storm"]),
+            "How it snows: changing goes at random from clear spells to storms; the others stay.",
+        ),
+        Setting::new(
+            "snow.amount",
+            ValueKind::Number(0.0, 1.0),
+            "How many flakes fall, from 0 (none) to 1.",
+        ),
+        Setting::new(
+            "snow.wind",
+            ValueKind::Number(0.0, 1.0),
+            "How strongly the wind and its gusts carry the snow, from 0 (still air) to 1.",
+        ),
+        Setting::new(
+            "snow.settles",
+            ValueKind::Switch,
+            "Snow piles up on the windows and the Dock, not only at the bottom of the screen.",
+        ),
+        Setting::new(
+            "snow.follows-pointer",
+            ValueKind::Switch,
+            "The pointer pushes the flakes away and sweeps the snow it touches.",
         ),
         Setting::new(
             "photos",
@@ -181,7 +216,7 @@ impl Wallpaper {
 pub struct FluidInk {
     pub shown: bool,
     pub palette: InkPalette,
-    #[serde(deserialize_with = "swirl")]
+    #[serde(deserialize_with = "part")]
     pub swirl: f32,
     #[serde(deserialize_with = "inks")]
     pub inks: Vec<[u8; 3]>,
@@ -211,7 +246,70 @@ impl FluidInk {
     }
 }
 
-fn swirl<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+#[derive(Debug, Default, Deserialize, Serialize, Clone, PartialEq)]
+#[serde(from = "String", into = "String")]
+pub enum WallpaperShader {
+    #[default]
+    None,
+    Snow,
+    File(PathBuf),
+}
+
+impl From<String> for WallpaperShader {
+    fn from(name: String) -> WallpaperShader {
+        match name.as_str() {
+            "none" => WallpaperShader::None,
+            "snow" => WallpaperShader::Snow,
+            _ => WallpaperShader::File(name.into()),
+        }
+    }
+}
+
+impl From<WallpaperShader> for String {
+    fn from(shader: WallpaperShader) -> String {
+        match shader {
+            WallpaperShader::None => "none".into(),
+            WallpaperShader::Snow => "snow".into(),
+            WallpaperShader::File(file) => file.to_string_lossy().into_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SnowWeather {
+    #[default]
+    Changing,
+    Flurries,
+    Snowfall,
+    Storm,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Snow {
+    pub weather: SnowWeather,
+    #[serde(deserialize_with = "part")]
+    pub amount: f32,
+    #[serde(deserialize_with = "part")]
+    pub wind: f32,
+    pub settles: bool,
+    pub follows_pointer: bool,
+}
+
+impl Default for Snow {
+    fn default() -> Snow {
+        Snow {
+            weather: SnowWeather::default(),
+            amount: 0.5,
+            wind: 0.5,
+            settles: true,
+            follows_pointer: true,
+        }
+    }
+}
+
+fn part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, 0.0..=1.0)
 }
 
@@ -391,6 +489,48 @@ impl Wallpaper {
     pub fn store_ink_swirl(desktop: Option<u32>, swirl: f32) -> io::Result<()> {
         edit_on(desktop, |table| {
             crate::set(table, &[FLUID_INK, "swirl"], f64::from(swirl).into());
+        })
+    }
+
+    pub fn store_shader(desktop: Option<u32>, shader: &WallpaperShader) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.insert("shader".into(), String::from(shader.clone()).into());
+        })
+    }
+
+    pub fn add_shader(file: &Path) -> io::Result<PathBuf> {
+        let name = file.file_stem().ok_or(io::ErrorKind::InvalidInput)?;
+        let folder = shaders_folder().ok_or(io::ErrorKind::NotFound)?;
+        if file.parent() == Some(&folder) {
+            return Ok(file.to_owned());
+        }
+        std::fs::create_dir_all(&folder)?;
+        let source = std::fs::read(file)?;
+        let name = name.to_string_lossy();
+        let mut number = 1;
+        loop {
+            let copy = folder.join(match number {
+                1 => format!("{name}.frag"),
+                _ => format!("{name} {number}.frag"),
+            });
+            match std::fs::File::create_new(&copy) {
+                Ok(mut created) => {
+                    created.write_all(&source)?;
+                    return Ok(copy);
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    pub fn store_snow(
+        desktop: Option<u32>,
+        key: &str,
+        value: impl Into<toml::Value>,
+    ) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            crate::set(table, &[SNOW, key], value.into());
         })
     }
 
@@ -768,6 +908,16 @@ pub fn wallpapers_in(folder: &Path) -> Vec<PathBuf> {
         .collect();
     wallpapers.sort();
     wallpapers
+}
+
+pub fn shaders_folder() -> Option<PathBuf> {
+    Some(xdg::data_home()?.join("malaysia/shaders"))
+}
+
+pub fn shaders() -> Vec<PathBuf> {
+    let mut shaders = shaders_folder().map_or_else(Vec::new, |folder| wallpapers_in(&folder));
+    shaders.retain(|file| is_shader(file));
+    shaders
 }
 
 pub fn system_wallpapers() -> Vec<PathBuf> {

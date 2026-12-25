@@ -486,7 +486,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=b4ff84ec9ea33dafc348055fc036efea26148dc0#b4ff84ec9ea33dafc348055fc036efea26148dc0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=5c2471824a516d0f99a325c170ee5373ebb65393#5c2471824a516d0f99a325c170ee5373ebb65393"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -908,7 +908,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=b4ff84ec9ea33dafc348055fc036efea26148dc0#b4ff84ec9ea33dafc348055fc036efea26148dc0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=5c2471824a516d0f99a325c170ee5373ebb65393#5c2471824a516d0f99a325c170ee5373ebb65393"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -923,7 +923,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=b4ff84ec9ea33dafc348055fc036efea26148dc0#b4ff84ec9ea33dafc348055fc036efea26148dc0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=5c2471824a516d0f99a325c170ee5373ebb65393#5c2471824a516d0f99a325c170ee5373ebb65393"
 dependencies = [
  "serde",
  "serde_json",
@@ -2285,7 +2285,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=b4ff84ec9ea33dafc348055fc036efea26148dc0#b4ff84ec9ea33dafc348055fc036efea26148dc0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=5c2471824a516d0f99a325c170ee5373ebb65393#5c2471824a516d0f99a325c170ee5373ebb65393"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -2478,6 +2478,7 @@ dependencies = [
  "i18n-embed-fl",
  "malaysia-config",
  "malaysia-design",
+ "malaysia-snow",
  "rust-embed",
  "serde_json",
  "torin",
@@ -2520,6 +2521,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-snow"
+version = "0.1.0"
+dependencies = [
+ "malaysia-config",
+]
+
+[[package]]
 name = "malaysia-sound"
 version = "0.1.0"
 dependencies = [
@@ -2550,6 +2558,7 @@ dependencies = [
  "limitless",
  "malaysia-config",
  "malaysia-design",
+ "malaysia-snow",
  "smithay-client-toolkit 0.21.1",
  "tracing",
  "tracing-subscriber",
@@ -4033,7 +4042,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=b4ff84ec9ea33dafc348055fc036efea26148dc0#b4ff84ec9ea33dafc348055fc036efea26148dc0"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=5c2471824a516d0f99a325c170ee5373ebb65393#5c2471824a516d0f99a325c170ee5373ebb65393"
 dependencies = [
  "aes",
  "crc32fast",

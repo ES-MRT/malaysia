@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::path::Path;
 use std::pin::pin;
 use std::ptr::NonNull;
 use std::task::{Context, Poll, Waker};
@@ -11,9 +12,13 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use malaysia_config::{FluidInk, WallpaperScale, uv_window};
+use malaysia_config::{FluidInk, Snow, WallpaperScale, WallpaperShader, uv_window};
+use malaysia_design::SHADER_THUMBNAIL;
 
+use crate::above::{Above, Frame, Overlay};
+use crate::custom::Custom;
 use crate::ink::{Ink, THUMBNAIL_ROWS};
+use crate::snow::SnowPainter;
 
 type YuvToRgb = [[f32; 4]; 3];
 
@@ -25,7 +30,7 @@ pub enum Picture<'a> {
     },
 }
 
-const SHADER_VERTEX: &str = "#version 450
+pub const SHADER_VERTEX: &str = "#version 450
 void main() {
     vec2 corner = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
     gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
@@ -35,7 +40,14 @@ const SHADER_PRELUDE: &str = "#version 450
 layout(set = 0, binding = 0) uniform Frame { vec3 iResolution; float iTime; };
 layout(location = 0) out vec4 malaysia_color;
 ";
-const SNAPSHOT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub const SNAPSHOT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const SNAPSHOT_REDUCTION: f32 = 4.0;
+const SNAPSHOT_WINDOW: Frame = Frame {
+    id: 1,
+    area: [320.0, 220.0, 640.0, 360.0],
+};
+const SNAPSHOT_FRAMES: usize = 90;
+const SNAPSHOT_STEP: f32 = 1.0 / 30.0;
 const SHADER_MAIN: &str = "
 void main() {
     vec4 color = vec4(0.0);
@@ -75,6 +87,8 @@ pub struct Gpu {
     bind_group: Option<wgpu::BindGroup>,
     shader: Option<Shader>,
     ink: Option<Ink>,
+    overlay: Option<Overlay>,
+    overlay_shown: WallpaperShader,
     pub still: bool,
 }
 
@@ -126,6 +140,8 @@ impl Gpu {
             bind_group: None,
             shader: None,
             ink: None,
+            overlay: None,
+            overlay_shown: WallpaperShader::None,
             still: false,
         };
         if let Picture::Video { frame, .. } = picture {
@@ -164,7 +180,70 @@ impl Gpu {
     }
 
     pub fn animated(&self) -> bool {
-        self.shader.is_some() || self.ink.is_some()
+        self.shader.is_some() || self.ink.is_some() || self.overlay.is_some()
+    }
+
+    pub fn overlaid(&self) -> bool {
+        self.overlay.is_some()
+    }
+
+    pub fn set_overlay(&mut self, shader: &WallpaperShader, options: &Snow) -> bool {
+        if self.overlay_shown == *shader {
+            if let Some(Overlay::Snow(snow)) = &mut self.overlay {
+                snow.options.clone_from(options);
+            }
+            return false;
+        }
+        self.overlay_shown.clone_from(shader);
+        self.overlay = match shader {
+            WallpaperShader::None => None,
+            WallpaperShader::Snow => Some(Overlay::Snow(SnowPainter::new(
+                &self.device,
+                &self.queue,
+                options,
+            ))),
+            WallpaperShader::File(file) => self
+                .custom(file)
+                .inspect_err(|error| {
+                    tracing::warn!(file = %file.display(), %error, "the shader is not shown")
+                })
+                .ok()
+                .map(Overlay::Custom),
+        };
+        true
+    }
+
+    fn custom(&self, file: &Path) -> Result<Custom, Box<dyn Error>> {
+        let source = std::fs::read_to_string(file)?;
+        Custom::new(&self.device, &self.queue, &self.sampler, &source)
+    }
+
+    pub fn custom_snapshot(
+        &self,
+        file: &Path,
+        size: (u32, u32),
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let mut custom = self.custom(file)?;
+        custom.set_format(SNAPSHOT);
+        let mut above = Above {
+            size: [
+                size.0 as f32 * SNAPSHOT_REDUCTION,
+                size.1 as f32 * SNAPSHOT_REDUCTION,
+            ],
+            frames: vec![SNAPSHOT_WINDOW],
+            ..Above::default()
+        };
+        custom.fit(&mut above, size);
+        let wallpaper = above.layers.as_ref().ok_or("no layers")?.wallpaper.clone();
+        let [r, g, b] = SHADER_THUMBNAIL.map(f64::from);
+        let mut pixels = Vec::new();
+        for _ in 0..SNAPSHOT_FRAMES {
+            pixels = self.snapshot(size, |encoder, view| {
+                clearing(encoder, &wallpaper, wgpu::Color { r, g, b, a: 1.0 });
+                custom.draw(encoder, view, &mut above, SNAPSHOT_STEP);
+            })?;
+        }
+        Ok(pixels)
     }
 
     pub fn shader_snapshot(
@@ -320,12 +399,16 @@ impl Gpu {
         if let Some(ink) = &mut self.ink {
             ink.set_format(format);
         }
+        if let Some(overlay) = &mut self.overlay {
+            overlay.set_format(format);
+        }
     }
 
     pub fn draw(
         &mut self,
         target: &wgpu::Surface,
         size: (u32, u32),
+        above: &mut Above,
         committing: impl FnOnce(),
     ) -> bool {
         let Some(pipeline) = &self.pipeline else {
@@ -336,6 +419,10 @@ impl Gpu {
             .as_ref()
             .is_some_and(|shader| shader.drawn.is_none())
             || self.ink.as_ref().is_some_and(|ink| !ink.formatted())
+            || self
+                .overlay
+                .as_ref()
+                .is_some_and(|overlay| !overlay.formatted())
         {
             return false;
         }
@@ -347,7 +434,17 @@ impl Gpu {
                 return false;
             }
         };
-        let view = frame.texture.create_view(&Default::default());
+        let shown = frame.texture.create_view(&Default::default());
+        let view = match &self.overlay {
+            Some(Overlay::Custom(custom)) => {
+                custom.fit(above, size);
+                match &above.layers {
+                    Some(layers) => layers.wallpaper.clone(),
+                    None => shown.clone(),
+                }
+            }
+            _ => shown.clone(),
+        };
         let mut encoder = self.device.create_command_encoder(&Default::default());
         match (&mut self.ink, &self.shader) {
             (Some(ink), _) => ink.draw(&mut encoder, &view, size, self.still),
@@ -393,6 +490,16 @@ impl Gpu {
                 encode(&mut encoder, &view, pipeline, bind_group);
             }
         }
+        let delta = above.delta(self.still);
+        match &mut self.overlay {
+            Some(Overlay::Snow(painter)) => {
+                let shape = above.size;
+                let snow = above.snowing(&painter.options, delta);
+                painter.draw(&mut encoder, &shown, shape, snow);
+            }
+            Some(Overlay::Custom(custom)) => custom.draw(&mut encoder, &shown, above, delta),
+            None => {}
+        }
         self.queue.submit([encoder.finish()]);
         committing();
         self.queue.present(frame);
@@ -436,39 +543,59 @@ pub fn encode(
     pipeline: &wgpu::RenderPipeline,
     bind_group: &wgpu::BindGroup,
 ) {
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        ..Default::default()
-    });
+    let mut pass = clearing(encoder, view, wgpu::Color::BLACK);
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bind_group, &[]);
     pass.draw(0..3, 0..1);
 }
 
-fn shader(device: &wgpu::Device, source: &str) -> Result<Shader, Box<dyn Error>> {
-    let glsl = |code: String, stage| {
-        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+fn clearing<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    color: wgpu::Color,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(color),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    })
+}
+
+pub fn glsl_module(
+    device: &wgpu::Device,
+    code: String,
+    stage: wgpu::naga::ShaderStage,
+) -> Result<wgpu::ShaderModule, String> {
+    checked(device, || {
+        device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
             source: wgpu::ShaderSource::Glsl {
                 shader: code.into(),
                 stage,
                 defines: &[],
             },
-        });
-        match ready(scope.pop()).flatten() {
-            Some(error) => Err(format!("the shader does not compile: {error}")),
-            None => Ok(module),
-        }
-    };
+        })
+    })
+}
+
+pub fn checked<T>(device: &wgpu::Device, create: impl FnOnce() -> T) -> Result<T, String> {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let created = create();
+    match ready(scope.pop()).flatten() {
+        Some(error) => Err(format!("the shader does not compile: {error}")),
+        None => Ok(created),
+    }
+}
+
+fn shader(device: &wgpu::Device, source: &str) -> Result<Shader, Box<dyn Error>> {
+    let glsl = |code, stage| glsl_module(device, code, stage);
     Ok(Shader {
         vertex: glsl(SHADER_VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
         fragment: glsl(

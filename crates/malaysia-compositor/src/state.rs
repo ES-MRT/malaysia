@@ -759,6 +759,7 @@ pub struct State {
     pub global_menu: GlobalMenu,
     pub toplevel_followers: Vec<Follower>,
     pub toplevels_changed: bool,
+    pub backdrop_followers: Vec<crate::protocols::backdrop::Follower>,
     pub bar_reveal: BarReveal,
     pub arrivals: Vec<(LayerSurface, Spring)>,
     pub edit_space: crate::windows::edit_space::EditSpace,
@@ -978,6 +979,7 @@ impl State {
                 surface_primary_scanout_output,
             );
         }
+        self.send_backdrop(&output);
         send_wallpaper_frames(&output, time);
         if let Some(surface) = self.lock.surface_on(&output) {
             let drawn_here = |_: &WlSurface, _: &SurfaceData| Some(output.clone());

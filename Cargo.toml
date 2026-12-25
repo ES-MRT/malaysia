@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-record", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility", "crates/malaysia-sound", "crates/malaysia-effects", "crates/malaysia-darling"]
+members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-snow", "crates/malaysia-wallpaper", "crates/malaysia-record", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility", "crates/malaysia-sound", "crates/malaysia-effects", "crates/malaysia-darling"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,16 +10,17 @@ license = "MIT"
 [workspace.dependencies]
 smithay = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = ["backend_gbm", "backend_libei", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "wayland_frontend"] }
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false }
-ctdesign = { git = "https://github.com/ES-MRT/barrierkit", rev = "b4ff84ec9ea33dafc348055fc036efea26148dc0", default-features = false }
-ctappearance = { git = "https://github.com/ES-MRT/barrierkit", rev = "b4ff84ec9ea33dafc348055fc036efea26148dc0", default-features = false }
-bk = { git = "https://github.com/ES-MRT/barrierkit", rev = "b4ff84ec9ea33dafc348055fc036efea26148dc0", default-features = false, features = ["a11y", "shell"] }
-simple = { git = "https://github.com/ES-MRT/barrierkit", rev = "b4ff84ec9ea33dafc348055fc036efea26148dc0", default-features = false, features = ["text"] }
-limitless = { git = "https://github.com/ES-MRT/barrierkit", rev = "b4ff84ec9ea33dafc348055fc036efea26148dc0", default-features = false, features = ["client", "server"] }
+ctdesign = { git = "https://github.com/ES-MRT/barrierkit", rev = "5c2471824a516d0f99a325c170ee5373ebb65393", default-features = false }
+ctappearance = { git = "https://github.com/ES-MRT/barrierkit", rev = "5c2471824a516d0f99a325c170ee5373ebb65393", default-features = false }
+bk = { git = "https://github.com/ES-MRT/barrierkit", rev = "5c2471824a516d0f99a325c170ee5373ebb65393", default-features = false, features = ["a11y", "shell"] }
+simple = { git = "https://github.com/ES-MRT/barrierkit", rev = "5c2471824a516d0f99a325c170ee5373ebb65393", default-features = false, features = ["text"] }
+limitless = { git = "https://github.com/ES-MRT/barrierkit", rev = "5c2471824a516d0f99a325c170ee5373ebb65393", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }
 cursetools = { path = "crates/cursetools" }
 malaysia-config = { path = "crates/malaysia-config" }
 malaysia-design = { path = "crates/malaysia-design" }
+malaysia-snow = { path = "crates/malaysia-snow" }
 malaysia-tools = { path = "crates/malaysia-tools" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }

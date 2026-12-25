@@ -35,6 +35,7 @@ mod pointers;
 mod printers;
 mod privacy;
 mod screen_time;
+mod shaders;
 mod shortcuts;
 mod sound;
 mod sound_enhancements;

@@ -12,9 +12,10 @@ use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use cursetools::poll::use_polled;
 use malaysia_config::{
     COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShuffleEvery, WALLPAPER_COLORS,
-    Wallpaper, WallpaperAppearance, WallpaperScale, current_desktop, current_desktop_path,
-    domain_path, fluid_ink_thumbnail, frame_path, is_shader, is_video, system_wallpapers,
-    thumbnail_path, thumbnails_made_path, wallpapers_in,
+    Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader, current_desktop,
+    current_desktop_path, domain_path, fluid_ink_thumbnail, frame_path, is_shader, is_video,
+    shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    wallpapers_in,
 };
 use malaysia_design::{
     FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_ORCHARD,
@@ -27,14 +28,15 @@ use crate::collection::{CollectionEditor, Draft};
 use crate::controls::{CYAN, done_sheet, saved, symbol, trailing, use_synced};
 use crate::crop::CropSheet;
 use crate::localize::tr;
+use crate::shaders::ShaderRow;
 
 const ROW_TILES: usize = 5;
-const GAP: f32 = 10.0;
+pub const GAP: f32 = 10.0;
 const ROW_WIDTH: f32 = (SETTINGS.window_width - SETTINGS.sidebar_width) as f32
     - LIST_GROUP.padding[1]
     - LIST_GROUP.padding[3];
 const TILE_WIDTH: f32 = (ROW_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
-const TILE: (f32, f32) = (TILE_WIDTH, TILE_WIDTH * 70.0 / 108.0);
+pub const TILE: (f32, f32) = (TILE_WIDTH, TILE_WIDTH * 70.0 / 108.0);
 const PREVIEW: (f32, f32) = (160.0, 100.0);
 const HEADER_BUTTONS_GAP: f32 = 8.0;
 const HEADER_INSETS: (f32, f32) = (5.0, 10.0);
@@ -43,8 +45,8 @@ const SWATCH: f32 = 38.0;
 const SWATCH_GAP: f32 = 12.0;
 const SWATCH_RING: f32 = 2.0;
 const SWATCHES_PER_LINE: usize = ((ROW_WIDTH + SWATCH_GAP) / (SWATCH + SWATCH_GAP)) as usize;
-const ROW_BOTTOM: f32 = 20.0;
-const NOT_IN_ROW: usize = usize::MAX;
+pub const ROW_BOTTOM: f32 = 20.0;
+pub const NOT_IN_ROW: usize = usize::MAX;
 const BADGE: f32 = 11.0;
 const BADGE_INSET: f32 = 5.0;
 const BADGE_INK: Rgba = Rgba::rgba8(255, 255, 255, 1.0);
@@ -70,7 +72,7 @@ const INK_PALETTES: [(InkPalette, &str); 5] = [
 ];
 const INK_DOTS_PER_HEIGHT: f32 = 7.0;
 const INK_WELL_SHAPE: f32 = 1.5;
-const INK_SHEET_PREVIEW: (f32, f32) = (PREVIEW.0 * 2.0, PREVIEW.1 * 2.0);
+pub const INK_SHEET_PREVIEW: (f32, f32) = (PREVIEW.0 * 2.0, PREVIEW.1 * 2.0);
 const INK_SHEET_HEIGHT: f32 = 384.0;
 const THUMBNAILS_LOOK_AGAIN: Duration = Duration::from_millis(500);
 const APPEARANCES: [(WallpaperAppearance, &str); 3] = [
@@ -96,7 +98,7 @@ enum Source {
 }
 
 #[derive(Clone, PartialEq)]
-struct Tile {
+pub struct Tile {
     source: Source,
     look: Look,
     thumbnail: Option<PathBuf>,
@@ -171,7 +173,7 @@ impl Tile {
         }
     }
 
-    fn name(&self) -> String {
+    pub fn name(&self) -> String {
         match &self.source {
             Source::File(file) => file
                 .file_stem()
@@ -196,7 +198,7 @@ impl Tile {
         saved("the wallpaper", stored)
     }
 
-    fn picture(&self, dark: bool, (width, height): (f32, f32)) -> Rect {
+    pub fn picture(&self, dark: bool, (width, height): (f32, f32)) -> Rect {
         let shown = match dark {
             true => self.dark_thumbnail.as_ref().or(self.thumbnail.as_ref()),
             false => self.thumbnail.as_ref(),
@@ -285,6 +287,7 @@ struct Gallery {
     folders: Vec<(PathBuf, Vec<Tile>)>,
     collections: Vec<(Draft, Vec<Tile>)>,
     colors: Vec<Tile>,
+    shaders: Vec<(PathBuf, Tile)>,
 }
 
 impl Gallery {
@@ -358,6 +361,10 @@ impl Gallery {
                 )
                 .chain(WALLPAPER_COLORS.map(|color| Tile::color(color, false)))
                 .collect(),
+            shaders: shaders()
+                .into_iter()
+                .map(|file| (file.clone(), Tile::of(&file)))
+                .collect(),
             desktop: current_desktop(),
             shared: edited.is_none(),
             selection,
@@ -396,12 +403,14 @@ impl Gallery {
 }
 
 pub fn pane() -> Pane {
-    let made = || {
-        std::fs::metadata(thumbnails_made_path()?)
-            .and_then(|mark| mark.modified())
-            .ok()
+    let modified = |path: Option<PathBuf>| std::fs::metadata(path?).ok()?.modified().ok();
+    let seen = move || {
+        (
+            modified(thumbnails_made_path()),
+            modified(shaders_folder()),
+            current_desktop(),
+        )
     };
-    let seen = move || (made(), current_desktop());
     let seen = use_polled(THUMBNAILS_LOOK_AGAIN, seen, seen);
     let gallery = use_watched(
         || {
@@ -425,6 +434,7 @@ pub fn pane() -> Pane {
         shuffle: gallery.selection.shuffle.clone(),
         ink: gallery.selection.fluid_ink.clone(),
         paused: gallery.selection.paused,
+        overlaid: gallery.selection.shader != WallpaperShader::None,
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
@@ -486,6 +496,13 @@ pub fn pane() -> Pane {
             false,
             None,
         ),
+        Some(Section::new().header(ShaderRow {
+            shader: gallery.selection.shader.clone(),
+            snow: gallery.selection.snow.clone(),
+            files: gallery.shaders.clone(),
+            ground: gallery.chosen().cloned(),
+            dark,
+        })),
         row(
             titled(tr!("wallpaper-your-photos")),
             &gallery.photos,
@@ -538,6 +555,7 @@ struct Header {
     shuffle: Option<String>,
     ink: FluidInk,
     paused: bool,
+    overlaid: bool,
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
@@ -713,7 +731,8 @@ impl Component for Header {
                     .control(Slider::new(tr!("wallpaper-ink-swirl"), swirl)),
             );
         }
-        if inked || matches!(file, Some((Look::Video | Look::Animated, _))) {
+        let moves = matches!(file, Some((Look::Video | Look::Animated, _)));
+        if inked || moves || self.overlaid {
             rows.push(
                 Row::new(tr!("wallpaper-play"))
                     .control(Switch::new(tr!("wallpaper-play"), playing).size(ControlSize::Mini)),
@@ -1253,7 +1272,7 @@ impl Component for AddPhoto {
     }
 }
 
-fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
+pub fn add_tile(title: &'static str, symbol: Symbol) -> VStack {
     VStack::new()
         .width(Size::px(TILE.0))
         .height(Size::px(TILE.1))
