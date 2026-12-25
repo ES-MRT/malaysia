@@ -116,6 +116,13 @@ impl Component for PrinterList {
             reason: use_hook(|| State::create_global(String::new())),
             shown: use_hook(|| State::create_global(false)),
         };
+        let mut removing = use_state(|| None::<String>);
+        use_side_effect(move || {
+            let Some(queue) = removing.read().clone() else {
+                return;
+            };
+            failure.watch(move || cups::remove(&queue), || {});
+        });
         let mut shown = use_state(|| None::<String>);
         let mut showing = use_state(|| false);
         let mut adding = use_state(|| false);
@@ -244,8 +251,8 @@ impl Component for PrinterList {
                     tr!("remove-printer-detail"),
                 )
                 .confirm(tr!("remove-printer-confirm"), move |_| {
-                    if let Some(printer) = printer.clone() {
-                        failure.watch(move || cups::remove(&printer.queue), || {});
+                    if let Some(printer) = &printer {
+                        removing.set(Some(printer.queue.clone()));
                     }
                 })
                 .destructive()

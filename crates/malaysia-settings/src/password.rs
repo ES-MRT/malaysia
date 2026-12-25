@@ -226,7 +226,27 @@ impl Component for Fingerprints {
         let mut reader = self.reader;
         let mut adding = use_state(|| false);
         let mut deleting = use_state(|| None::<String>);
+        let mut deleted = use_state(|| None::<String>);
         let mut confirming = use_state(|| false);
+        let device = self.found.device.clone();
+        use_side_effect(move || {
+            let Some(finger) = deleted.read().clone() else {
+                return;
+            };
+            let device = device.clone();
+            run_authorized(
+                move |bus| {
+                    fprint::delete(bus, &device, &finger)?;
+                    fprint::reader(bus)
+                },
+                move |found| match found {
+                    Ok(found) => reader.set(Some(found)),
+                    Err(error) => {
+                        report::<()>("fingerprint deletion")(Err(error));
+                    }
+                },
+            );
+        });
         let free: Vec<&'static str> = FINGERS
             .into_iter()
             .filter(|finger| !self.found.enrolled.iter().any(|known| known == finger))
@@ -258,7 +278,7 @@ impl Component for Fingerprints {
                         .on_press(move |_| adding.set(true)),
                 ),
             );
-        let (device, enrolling) = (self.found.device.clone(), self.found.device.clone());
+        let enrolling = self.found.device.clone();
         rect()
             .width(Size::fill())
             .child(embedded(Form::new()).section(section))
@@ -272,7 +292,6 @@ impl Component for Fingerprints {
                 .into_element()
             })
             .alert(confirming, move || {
-                let device = device.clone();
                 let name = deleting.peek().as_deref().map(finger_name);
                 Alert::new(
                     tr!(
@@ -282,22 +301,8 @@ impl Component for Fingerprints {
                     tr!("fingerprint-delete-note"),
                 )
                 .confirm(tr!("fingerprint-delete-confirm"), move |_| {
-                    let Some(finger) = deleting.peek().clone() else {
-                        return;
-                    };
-                    let device = device.clone();
-                    run_authorized(
-                        move |bus| {
-                            fprint::delete(bus, &device, &finger)?;
-                            fprint::reader(bus)
-                        },
-                        move |found| match found {
-                            Ok(found) => reader.set(Some(found)),
-                            Err(error) => {
-                                report::<()>("fingerprint deletion")(Err(error));
-                            }
-                        },
-                    );
+                    let finger = deleting.peek().clone();
+                    deleted.set(finger);
                 })
                 .destructive()
             })

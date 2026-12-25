@@ -311,6 +311,28 @@ impl Component for DateTime {
                 }
             }
         };
+        let mut zone_wanted = use_state(|| None::<String>);
+        use_side_effect(move || {
+            let Some(zone) = zone_wanted.read().clone() else {
+                return;
+            };
+            let done = apply(
+                |clock, zone, _| clock.zone = zone.to_owned(),
+                zone.clone(),
+                false,
+            );
+            run(move |bus| timedate::set_zone(bus, &zone), done);
+        });
+        let mut time_wanted = use_state(|| None::<[i32; 5]>);
+        use_side_effect(move || {
+            let Some(time) = *time_wanted.read() else {
+                return;
+            };
+            run(
+                move |bus| timedate::set_local_time(bus, time),
+                apply(|_, _, _| {}, String::new(), false),
+            );
+        });
         let hours = Section::new().row(Row::new(tr!("time-24-hour")).control(StoredSwitch {
             domain: "menubar",
             key: "clock-24-hour",
@@ -373,13 +395,7 @@ impl Component for DateTime {
                     chosen: zones.iter().position(|zone| *zone == chosen_zone),
                     open: choosing_zone,
                     on_pick: Callback::new(move |index: usize| {
-                        let zone = zones[index].clone();
-                        let done = apply(
-                            |clock, zone, _| clock.zone = zone.to_owned(),
-                            zone.clone(),
-                            false,
-                        );
-                        run(move |bus| timedate::set_zone(bus, &zone), done);
+                        zone_wanted.set(Some(zones[index].clone()))
                     }),
                 }
                 .into_element()
@@ -387,12 +403,7 @@ impl Component for DateTime {
             .sheet(setting, move || {
                 TimeSheet {
                     open: setting,
-                    on_set: Callback::new(move |time: [i32; 5]| {
-                        run(
-                            move |bus| timedate::set_local_time(bus, time),
-                            apply(|_, _, _| {}, String::new(), false),
-                        )
-                    }),
+                    on_set: Callback::new(move |time: [i32; 5]| time_wanted.set(Some(time))),
                 }
                 .into_element()
             })
@@ -466,6 +477,23 @@ impl Component for LanguageRegion {
                 },
             )
         });
+        let mut wanted = use_state(|| None::<usize>);
+        use_side_effect(move || {
+            let Some(index) = *wanted.read() else {
+                return;
+            };
+            let locale = regions.peek()[index].locale.clone();
+            run_while_shown(
+                move || system().and_then(|bus| locale::set_region(&bus, &locale)),
+                move |result| match result {
+                    Ok(()) => {
+                        failure.set(None);
+                        current.set(Some(index));
+                    }
+                    Err(error) => failure.set(Some(not_changed(&error))),
+                },
+            );
+        });
         let language = Section::new()
             .row(Row::new(tr!("preferred-language")).control(LanguagePicker::system()));
         let mut form = Form::new().section(language);
@@ -504,19 +532,7 @@ impl Component for LanguageRegion {
                         .collect(),
                     chosen: *current.read(),
                     open: choosing,
-                    on_pick: Callback::new(move |index: usize| {
-                        let locale = regions.peek()[index].locale.clone();
-                        run(
-                            move |bus| locale::set_region(bus, &locale),
-                            move |result| match result {
-                                Ok(()) => {
-                                    failure.set(None);
-                                    current.set(Some(index));
-                                }
-                                Err(error) => failure.set(Some(not_changed(&error))),
-                            },
-                        );
-                    }),
+                    on_pick: Callback::new(move |index: usize| wanted.set(Some(index))),
                 }
                 .into_element()
             })

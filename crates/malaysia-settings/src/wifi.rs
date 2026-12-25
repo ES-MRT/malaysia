@@ -121,6 +121,36 @@ impl Component for Networks {
         let joining = use_state(|| None::<Vec<u8>>);
         let password = use_state(bk::password::PasswordField::default);
         let hidden_name = use_state(String::new);
+        let mut wanted = use_state(|| None::<(Join, String, Option<Network>)>);
+        use_side_effect(move || {
+            if wanted.read().is_none() {
+                return;
+            }
+            let Some((request, name, network)) = wanted.write().take() else {
+                return;
+            };
+            let (mut joining, mut failed, mut failing) = (joining, failed, failing);
+            run_while_shown(
+                move || system().and_then(|bus| nm::join(&bus, request)),
+                move |result| {
+                    joining.set(None);
+                    match (result, network) {
+                        (Ok(Joined::Connected), _) => {}
+                        (Ok(Joined::WrongPassword), Some(network)) => {
+                            asked.set(Some(Asked {
+                                network,
+                                wrong: true,
+                            }));
+                            asking.set(true);
+                        }
+                        _ => {
+                            failed.set(Some(name));
+                            failing.set(true);
+                        }
+                    }
+                },
+            );
+        });
         let feed = live.feed.read().clone();
         let nm = match feed {
             Feed::Loading => return rect().into_element(),
@@ -156,8 +186,7 @@ impl Component for Networks {
         let join = {
             let device = device.clone();
             move |network: Network, secret: Option<Zeroizing<String>>| {
-                let (mut joining, mut asked, mut asking, mut failed, mut failing) =
-                    (joining, asked, asking, failed, failing);
+                let (mut joining, mut wanted) = (joining, wanted);
                 joining.set(Some(network.ssid.clone()));
                 let request = Join {
                     device: device.clone(),
@@ -166,26 +195,7 @@ impl Component for Networks {
                     profile: network.profile.clone(),
                     password: secret,
                 };
-                run(
-                    move |bus| nm::join(bus, request),
-                    move |result| {
-                        joining.set(None);
-                        match result {
-                            Ok(Joined::Connected) => {}
-                            Ok(Joined::WrongPassword) => {
-                                asked.set(Some(Asked {
-                                    network,
-                                    wrong: true,
-                                }));
-                                asking.set(true);
-                            }
-                            Ok(Joined::Failed) | Err(_) => {
-                                failed.set(Some(network.name));
-                                failing.set(true);
-                            }
-                        }
-                    },
-                );
+                wanted.set(Some((request, network.name.clone(), Some(network))));
             }
         };
         let choose = {
@@ -447,18 +457,9 @@ impl Component for Networks {
                                 profile: None,
                                 password: secret,
                             };
-                            let (mut joining, mut failed, mut failing) = (joining, failed, failing);
+                            let mut joining = joining;
                             joining.set(Some(request.ssid.clone()));
-                            run(
-                                move |bus| nm::join(bus, request),
-                                move |result| {
-                                    joining.set(None);
-                                    if !matches!(result, Ok(Joined::Connected)) {
-                                        failed.set(Some(name));
-                                        failing.set(true);
-                                    }
-                                },
-                            );
+                            wanted.set(Some((request, name, None)));
                         },
                     ))
                     .into_element()
