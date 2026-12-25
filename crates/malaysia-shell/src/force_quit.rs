@@ -131,7 +131,14 @@ impl
     }
 }
 
-fn use_running_apps() -> State<Vec<String>> {
+fn rows_of_the_same_apps(before: &[String], now: &[String], rows: &[usize]) -> Vec<usize> {
+    rows.iter()
+        .filter_map(|row| before.get(*row))
+        .filter_map(|app| now.iter().position(|other| other == app))
+        .collect()
+}
+
+fn use_running_apps(mut selected: State<Vec<usize>>) -> State<Vec<String>> {
     let mut apps = use_state(Vec::new);
     use_hook(move || {
         let (running, mut changed) = unbounded();
@@ -142,7 +149,10 @@ fn use_running_apps() -> State<Vec<String>> {
         });
         spawn(async move {
             while let Some(running) = changed.next().await {
-                apps.set_if_modified(running);
+                let shown: Vec<String> = listed(&running).into_iter().map(|app| app.id).collect();
+                let rows = rows_of_the_same_apps(&apps.peek(), &shown, &selected.peek());
+                selected.set_if_modified(rows);
+                apps.set_if_modified(shown);
             }
         });
     });
@@ -188,8 +198,8 @@ fn listed(apps: &[String]) -> Vec<Running> {
 }
 
 fn force_quit_view() -> impl IntoElement {
-    let running = use_running_apps();
     let selected = use_state(Vec::<usize>::new);
+    let running = use_running_apps(selected);
     let listed = std::rc::Rc::new(listed(&running.read()));
     let chosen = selected
         .read()
@@ -294,5 +304,14 @@ mod tests {
             running_apps(ids.iter()),
             ["app.Notes", "foot", "org.malaysia.Fushi"]
         );
+    }
+
+    #[test]
+    fn the_chosen_row_follows_its_app_and_is_dropped_when_the_app_is_gone() {
+        let apps = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+        let before = apps(&["files", "foot", "notes"]);
+        let with_one_more = apps(&["calc", "files", "foot", "notes"]);
+        assert_eq!(rows_of_the_same_apps(&before, &with_one_more, &[2]), [3]);
+        assert!(rows_of_the_same_apps(&before, &apps(&["files", "foot"]), &[2]).is_empty());
     }
 }
