@@ -19,7 +19,8 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const SERVICES: &[&str] = &["*.service"];
 const DEFAULT_LINES: u64 = 20;
 const MOST_LINES: u64 = 100;
-const REFUSED: [&str; 20] = [
+const REFUSED: [&str; 21] = [
+    "systemd-exit.service",
     "systemd-poweroff.service",
     "systemd-reboot.service",
     "systemd-halt.service",
@@ -79,11 +80,7 @@ pub(super) fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
             .min(MOST_LINES);
         return status(&bus, &service, Some((journal, lines)));
     }
-    if REFUSED.contains(&service.as_str())
-        || REFUSED_PREFIXES
-            .iter()
-            .any(|prefix| service.starts_with(prefix))
-    {
+    if refused(&service) {
         return Err(format!(
             "{service} keeps the session, the desktop or the computer running and is not changed here"
         ));
@@ -103,6 +100,13 @@ pub(super) fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
         other => return Err(format!("there is no tool named {other}")),
     })?;
     status(&bus, &service, None)
+}
+
+fn refused(service: &str) -> bool {
+    REFUSED.contains(&service)
+        || REFUSED_PREFIXES
+            .iter()
+            .any(|prefix| service.starts_with(prefix))
 }
 
 fn unit_name(given: &str) -> Result<String, String> {
@@ -250,5 +254,13 @@ mod tests {
         assert!(unit_name("getty@.service").is_err());
         assert!(unit_name("a b").is_err());
         assert!(unit_name("../x").is_err());
+    }
+
+    #[test]
+    fn a_service_that_ends_the_session_or_the_computer_is_refused() {
+        assert!(refused("systemd-exit.service"));
+        assert!(refused("systemd-poweroff.service"));
+        assert!(refused("user@1000.service"));
+        assert!(!refused("syncthing.service"));
     }
 }
