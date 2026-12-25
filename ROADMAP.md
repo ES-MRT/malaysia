@@ -341,8 +341,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - A portal dialog (Save As) has no parent until xdg-foreign, so over a
   full-screen app it goes to Desktop 1.
 - The row holds 16 entries; with 16, full screen is answered without the
-  state. Expansion draws no black behind a full-screen window and has no
-  button to leave full screen; a full-screen Space is named by its app's
+  state. Expansion draws the shared wallpaper behind a full-screen window, not
+  black, and has no button to leave full screen; a full-screen Space is named by its app's
   desktop entry, or by its `app_id` when it has none.
 - An app that draws its own bar without `set_overlay` is not moved down when
   the menu bar comes down.

@@ -449,7 +449,8 @@ pub fn elements(
             Some(_) => continue,
             None => strip_x_of(index),
         };
-        if x.abs() >= width || desktop.outputs().next().is_none() || !shows_wallpaper(&index) {
+        let behind = shows_wallpaper(&index) || expansion.progress.value > 0.0;
+        if x.abs() >= width || desktop.outputs().next().is_none() || !behind {
             continue;
         }
         let number = desktop_of(desktops, index);
