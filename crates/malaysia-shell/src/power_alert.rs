@@ -12,8 +12,8 @@ use ctdesign::{
     SPACE_4,
 };
 use malaysia_design::{
-    POWER_ALERT_DISC, POWER_ALERT_DISC_FILL, POWER_ALERT_INK, POWER_ALERT_POWER_POINTS,
-    POWER_ALERT_RESTART_POINTS,
+    POWER_ALERT_DISC, POWER_ALERT_DISC_FILL, POWER_ALERT_INK, POWER_ALERT_LOG_OUT_BACK,
+    POWER_ALERT_LOG_OUT_POINTS, POWER_ALERT_POWER_POINTS, POWER_ALERT_RESTART_POINTS,
 };
 use torin::prelude::{Content, Direction, Gaps};
 
@@ -60,28 +60,35 @@ fn texts(power: Power, seconds: u32) -> (&'static str, String, &'static str) {
 }
 
 fn icon(power: Power) -> Element {
-    let (symbol, points) = match power {
-        Power::Restart => (Symbol::Restart, POWER_ALERT_RESTART_POINTS),
-        Power::LogOut => {
-            return Image::data(cursetools::computer::drawing())
-                .frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON)
-                .into();
-        }
-        _ => (Symbol::Power, POWER_ALERT_POWER_POINTS),
+    let disc = |size: f32, fill| {
+        rect()
+            .width(Size::px(size))
+            .height(Size::px(size))
+            .corner_radius(size / 2.0)
+            .background(color(fill))
+            .center()
     };
-    rect()
-        .width(Size::px(POWER_ALERT_DISC))
-        .height(Size::px(POWER_ALERT_DISC))
+    let line = |symbol, points| {
+        Image::system(symbol)
+            .font_size(points)
+            .font_weight(SymbolWeight::Light)
+            .color(POWER_ALERT_INK)
+            .into()
+    };
+    let figure: Element = match power {
+        Power::Restart => line(Symbol::Restart, POWER_ALERT_RESTART_POINTS),
+        Power::LogOut => disc(POWER_ALERT_LOG_OUT_BACK, POWER_ALERT_INK)
+            .child(
+                Image::system(Symbol::PersonCropCircleFill)
+                    .font_size(POWER_ALERT_LOG_OUT_POINTS)
+                    .color(POWER_ALERT_DISC_FILL),
+            )
+            .into(),
+        _ => line(Symbol::Power, POWER_ALERT_POWER_POINTS),
+    };
+    disc(POWER_ALERT_DISC, POWER_ALERT_DISC_FILL)
         .margin(Gaps::new_all((DIALOG_ALERT_ICON - POWER_ALERT_DISC) / 2.0))
-        .corner_radius(POWER_ALERT_DISC / 2.0)
-        .background(color(POWER_ALERT_DISC_FILL))
-        .center()
-        .child(
-            Image::system(symbol)
-                .font_size(points)
-                .font_weight(SymbolWeight::Light)
-                .color(POWER_ALERT_INK),
-        )
+        .child(figure)
         .into()
 }
 

@@ -414,6 +414,8 @@ POWER_ALERT_DISC_FILL Rgba shell.power-alert.disc-fill
 POWER_ALERT_INK Rgba shell.power-alert.ink
 POWER_ALERT_POWER_POINTS f32 shell.power-alert.power-points
 POWER_ALERT_RESTART_POINTS f32 shell.power-alert.restart-points
+POWER_ALERT_LOG_OUT_POINTS f32 shell.power-alert.log-out-points
+POWER_ALERT_LOG_OUT_BACK f32 shell.power-alert.log-out-back
 AUTH_PANEL_INSET f32 shell.auth.panel-inset
 AUTH_PANEL_TEXT_GAP f32 shell.auth.panel-text-gap
 AUTH_PANEL_FIELDS_TOP f32 shell.auth.panel-fields-top

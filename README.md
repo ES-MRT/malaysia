@@ -857,8 +857,8 @@ the bus. The gtk Inhibit portal uses it.
   [authentication agent](#authentication) uses: an alert's glass, layout and
   width, centred with a quarter of the free height above it, moved by
   dragging, the desktop behind it not dimmed, and no pointer or keys for
-  agents while it shows. Restart and Shut Down show their symbol in white on
-  a grey disc, the same in light and dark; Log Out shows the computer's drawing.
+  agents while it shows. Each shows its symbol in white on a grey disc, the
+  same in light and dark: a triangle, the power symbol and a person.
 
 ### Authentication
 
