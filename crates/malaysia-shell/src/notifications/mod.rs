@@ -437,6 +437,14 @@ impl App for Center {
             true => store.banners.clone(),
             false => store.all_ids(),
         };
+        use_side_effect_with_deps(&replying.filter(|id| !shown_ids.contains(id)), {
+            let session = session.clone();
+            move |gone: &Option<u32>| {
+                if gone.is_some() {
+                    session.set_replying(None);
+                }
+            }
+        });
         for group in groups {
             let app_id = group[0].app_id.clone();
             let group_ids: Vec<u32> = group.iter().map(|kept| kept.id).collect();
