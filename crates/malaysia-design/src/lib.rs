@@ -1,7 +1,9 @@
 use ctappearance::{ColorScheme, Resolved};
-use ctdesign::{BoxShadow, Font, Rgba};
+use ctdesign::{ACCENTS, BoxShadow, Font, Rgba, SYSTEM_COLORS, SYSTEM_COLORS_DARK};
 
 include!(concat!(env!("OUT_DIR"), "/tokens.rs"));
+
+const SYSTEM_BLUE: usize = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ShellPalette {
@@ -34,8 +36,22 @@ pub fn shell_palette(resolved: &Resolved) -> ShellPalette {
         (ColorScheme::DarkTint, false) => SHELL_DARK_TINT,
         (ColorScheme::DarkTint, true) => SHELL_DARK_TINT_OPAQUE,
     };
-    palette.tile_active = resolved.accent;
+    palette.tile_active = lit_circle(resolved);
     palette
+}
+
+fn lit_circle(resolved: &Resolved) -> Rgba {
+    let dark = resolved.scheme.is_dark();
+    let named = ACCENTS
+        .iter()
+        .any(|accent| accent.colors(dark, false).control == resolved.control_accent);
+    match resolved.automatic_accent {
+        _ if resolved.contrast => resolved.accent,
+        true if dark => SYSTEM_COLORS_DARK[SYSTEM_BLUE],
+        true => SYSTEM_COLORS[SYSTEM_BLUE],
+        false if named => resolved.control_accent,
+        false => resolved.accent,
+    }
 }
 
 #[cfg(test)]
@@ -48,7 +64,6 @@ mod tests {
         let light = resolve(&AppearanceConfig::default(), None, false);
         let palette = shell_palette(&light);
         assert_eq!(palette.bar, SHELL_LIGHT.bar);
-        assert_eq!(palette.tile_active, light.accent);
         let reduced = resolve(
             &AppearanceConfig {
                 reduce_transparency: true,
@@ -83,5 +98,36 @@ mod tests {
         let palette = shell_palette(&tinted);
         assert!(tinted.bar_tint.is_some());
         assert_ne!(palette.bar_fill(&tinted), palette.bar);
+    }
+
+    #[test]
+    fn a_lit_circle_is_system_blue_until_an_accent_is_chosen() {
+        let lit = |color_scheme, accent_color, contrast| {
+            let look = resolve(
+                &AppearanceConfig {
+                    color_scheme,
+                    accent_color,
+                    contrast,
+                    ..AppearanceConfig::default()
+                },
+                None,
+                false,
+            );
+            (shell_palette(&look).tile_active, look)
+        };
+        let (light, _) = lit(ColorScheme::Light, None, false);
+        assert_eq!(light, Rgba::rgb8(0x00, 0x88, 0xff));
+        let (dark, _) = lit(ColorScheme::Dark, None, false);
+        assert_eq!(dark, Rgba::rgb8(0x00, 0x91, 0xff));
+        for accent in ACCENTS {
+            let control = accent.light.control;
+            let chosen = Some([control.r, control.g, control.b]);
+            assert_eq!(lit(ColorScheme::Light, chosen, false).0, control);
+            assert_eq!(lit(ColorScheme::Dark, chosen, false).0, accent.dark.control);
+        }
+        let (pale, look) = lit(ColorScheme::Light, Some([0.95, 0.95, 0.9]), false);
+        assert_eq!(pale, look.accent);
+        let (contrasted, look) = lit(ColorScheme::Light, None, true);
+        assert_eq!(contrasted, look.accent);
     }
 }

@@ -814,8 +814,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   fills behind the glyphs of the modules and of the cards' rows (white at 25%
   while off, white while on, read on captures of 27.3 in light and 27.2.1 in
   dark); over glass bright enough for dark ink they keep a black well and the
-  accent in light, and in dark the white disc does not show, neither compared
-  with the Mac. The empty artwork is macOS's fixed step of 20 levels only over
+  status menus' lit color in light, and in dark the white disc does not show,
+  neither compared with the Mac. That lit color is system blue while no accent
+  is chosen (#0088ff, read on 27.3's Sound, Bluetooth and Wi-Fi panels in
+  light) and the accent once one is. Two cases come from Apple's rule and were
+  not compared with a capture: dark, which takes system blue's own #0091ff,
+  and a chosen accent, which takes AppKit's control accent. The empty artwork
+  is macOS's fixed step of 20 levels only over
   glass as light as in those captures, and the edit space's empty cells are
   black at 12%, a mean of one dark capture whose tint is not flat; under
   Reduce Transparency it is the menu

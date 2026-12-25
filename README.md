@@ -363,7 +363,8 @@ toggles. A status menu is 308 points wide, as a card and the Mac's panels
 are. In a card and in a status menu, a row, its rule and a title start 9
 points inside that padding, so a rule runs from 14 to 293 as the Mac's
 does, the wide rule over Sound Settings… fills the padding's width, from 5
-to 302, and a slider's row keeps the kit's 11. While nothing plays, Now Playing's card is macOS 27.3's: 76 points
+to 302, and a slider's row keeps the kit's 11. In a status menu a lit circle is macOS's
+system blue under a white symbol, and the accent once one is chosen. While nothing plays, Now Playing's card is macOS 27.3's: 76 points
 tall, with an empty artwork, Not Playing and dimmed play and next buttons. Tab reaches each module that a press acts on, Sound's output button and Edit Controls, with
 the kit's focus ring around it, and Space or Return presses it. Sizes follow macOS
 27.2.1 measured at 1x: a 17-point symbol in a 36-point circle (white at 25% while
