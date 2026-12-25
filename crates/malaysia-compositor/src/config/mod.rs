@@ -15,6 +15,30 @@ use crate::displays::{identity, mirror_scale};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{Backend, State};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Reader {
+    Keyboard,
+    Pointers,
+    Dock,
+    Agents,
+    Idle,
+    Displays,
+    Accessibility,
+}
+
+fn readers(domain: &str) -> &'static [Reader] {
+    match domain {
+        "keyboard" => &[Reader::Keyboard],
+        "mouse" | "trackpad" => &[Reader::Pointers],
+        "dock" => &[Reader::Dock],
+        "privacy" => &[Reader::Agents],
+        "lock-screen" => &[Reader::Idle],
+        "displays" => &[Reader::Displays, Reader::Accessibility],
+        "accessibility" | "appearance" => &[Reader::Accessibility],
+        _ => &[],
+    }
+}
+
 pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std::error::Error>> {
     let mut dominant = ctappearance::preferences::appearance().dominant;
     loop_handle.insert_source(malaysia_config::changes(), move |event, _, state| {
@@ -26,30 +50,45 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 let wallpaper_replaced = appearance.dominant != dominant;
                 dominant = appearance.dominant;
                 state.restyle(wallpaper_replaced);
+                state.apply_accessibility();
             }
-            Change::Keys { .. } => {
-                state.reload_keyboard();
-                state.mouse = Mouse::load();
-                state.trackpad = Trackpad::load();
-                state.dock = malaysia_config::Dock::load();
-                state.forbid_agents();
-                state.idle.settings = malaysia_config::LockScreen::load();
-                state.watch_idle();
-                state.apply_refresh();
-                state.apply_rotation();
-                state.apply_scale();
-                state.arrange_outputs();
-                if let Backend::Drm(drm) = &mut state.backend {
-                    drm.configure_pointers(&state.mouse, &state.trackpad);
+            Change::Keys { domain, .. } => {
+                for reader in readers(&domain) {
+                    state.reload(*reader);
                 }
             }
         }
-        state.apply_accessibility();
     })?;
     Ok(())
 }
 
 impl State {
+    fn reload(&mut self, reader: Reader) {
+        match reader {
+            Reader::Keyboard => self.reload_keyboard(),
+            Reader::Pointers => {
+                self.mouse = Mouse::load();
+                self.trackpad = Trackpad::load();
+                if let Backend::Drm(drm) = &mut self.backend {
+                    drm.configure_pointers(&self.mouse, &self.trackpad);
+                }
+            }
+            Reader::Dock => self.dock = malaysia_config::Dock::load(),
+            Reader::Agents => self.forbid_agents(),
+            Reader::Idle => {
+                self.idle.settings = malaysia_config::LockScreen::load();
+                self.watch_idle();
+            }
+            Reader::Displays => {
+                self.apply_refresh();
+                self.apply_rotation();
+                self.apply_scale();
+                self.arrange_outputs();
+            }
+            Reader::Accessibility => self.apply_accessibility(),
+        }
+    }
+
     fn apply_accessibility(&mut self) {
         let accessibility = Accessibility::load();
         self.shake.enabled = accessibility.shake_to_locate;
@@ -185,5 +224,23 @@ impl State {
         };
         effects.restyle(&appearance);
         self.needs_redraw = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stored_key_reloads_only_what_reads_its_domain() {
+        assert_eq!(readers("dock"), [Reader::Dock]);
+        assert_eq!(readers("mouse"), readers("trackpad"));
+        assert_eq!(
+            readers("displays"),
+            [Reader::Displays, Reader::Accessibility]
+        );
+        assert_eq!(readers("appearance"), [Reader::Accessibility]);
+        assert!(readers("sound").is_empty());
+        assert!(readers("wallpaper").is_empty());
     }
 }
