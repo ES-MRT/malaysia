@@ -19,6 +19,8 @@ use crate::localize::tr;
 const MENUS: &str = "org.gtk.Menus";
 const ACTIONS: &str = "org.gtk.Actions";
 const START_ROUNDS: usize = 16;
+const MAX_MENU_DEPTH: usize = 32;
+const MAX_MENUS: usize = 4096;
 pub const GTK_ACTION: &str = "gtk:";
 const ADW_APP_MENU: &str = "x-adw-app-menu";
 const FILE_WORDS: [&str; 5] = ["new-window", "new-tab", "new", "open", "save"];
@@ -92,6 +94,7 @@ struct Builder<'a> {
     app: Vec<MenuItem>,
     submenus: usize,
     open: Vec<(u32, u32)>,
+    built: usize,
 }
 
 enum Slot {
@@ -320,6 +323,7 @@ impl Session {
             app: Vec::new(),
             submenus: 0,
             open: Vec::new(),
+            built: 0,
         };
         let mut app_items = builder.items(&self.exports[0], (0, 0));
         let mut titles = builder.titles(&self.exports[1], (0, 0));
@@ -348,7 +352,21 @@ impl Session {
 }
 
 impl Builder<'_> {
+    fn enter(&mut self, menu: (u32, u32)) -> bool {
+        let free = !self.open.contains(&menu)
+            && self.open.len() < MAX_MENU_DEPTH
+            && self.built < MAX_MENUS;
+        if free {
+            self.open.push(menu);
+            self.built += 1;
+        }
+        free
+    }
+
     fn titles(&mut self, export: &Export, menu: (u32, u32)) -> Vec<AppMenu> {
+        if !self.enter(menu) {
+            return Vec::new();
+        }
         let mut titles = Vec::new();
         for attributes in export.items(menu) {
             if let Some(section) = attributes.get(":section").and_then(link) {
@@ -366,14 +384,14 @@ impl Builder<'_> {
                 }
             }
         }
+        self.open.pop();
         titles
     }
 
     fn items(&mut self, export: &Export, menu: (u32, u32)) -> Vec<MenuItem> {
-        if self.open.contains(&menu) {
+        if !self.enter(menu) {
             return Vec::new();
         }
-        self.open.push(menu);
         let mut items = Vec::new();
         for attributes in export.items(menu) {
             if attributes.contains_key("custom") {
@@ -638,6 +656,7 @@ mod tests {
             app: Vec::new(),
             submenus: 0,
             open: Vec::new(),
+            built: 0,
         };
         let titles = builder.titles(&menubar, (0, 0));
         assert_eq!(titles[0].title, "Preferences");
@@ -690,6 +709,7 @@ mod tests {
             app: Vec::new(),
             submenus: 0,
             open: Vec::new(),
+            built: 0,
         };
         let titles = builder.titles(&menubar, (0, 0));
         let titled: Vec<(&str, Option<&str>)> = titles
@@ -704,6 +724,37 @@ mod tests {
             ]
         );
         assert_eq!(builder.app[0].label(), Some(tr!("about-word")));
+    }
+
+    #[test]
+    fn a_menu_that_links_to_itself_ends_and_shared_or_deep_menus_are_cut() {
+        let actions = HashMap::new();
+        let builder = || Builder {
+            actions: &actions,
+            targets: Vec::new(),
+            app: Vec::new(),
+            submenus: 0,
+            open: Vec::new(),
+            built: 0,
+        };
+        let mut looped = Export::default();
+        looped
+            .menus
+            .insert((0, 0), vec![row(vec![(":section", owned((0u32, 0u32)))])]);
+        assert!(builder().titles(&looped, (0, 0)).is_empty());
+
+        let (mut shared, mut chain) = (Export::default(), Export::default());
+        for menu in 0..40u32 {
+            let next = || row(vec![(":submenu", owned((0u32, menu + 1)))]);
+            shared.menus.insert((0, menu), vec![next(), next()]);
+            chain.menus.insert((0, menu), vec![next()]);
+        }
+        let mut wide = builder();
+        wide.items(&shared, (0, 0));
+        assert_eq!(wide.built, MAX_MENUS);
+        let mut deep = builder();
+        deep.items(&chain, (0, 0));
+        assert_eq!(deep.built, MAX_MENU_DEPTH);
     }
 
     #[test]
