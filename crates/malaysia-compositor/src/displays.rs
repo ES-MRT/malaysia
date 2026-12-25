@@ -80,6 +80,16 @@ pub fn rescued(
     ))
 }
 
+fn rescue(
+    frame: Rectangle<i32, Logical>,
+    gone: Rectangle<i32, Logical>,
+    shown: &[Rectangle<i32, Logical>],
+    area: Rectangle<i32, Logical>,
+) -> Option<Point<i32, Logical>> {
+    (frame.overlaps(gone) && !shown.iter().any(|screen| screen.overlaps(frame)))
+        .then(|| rescued(frame, gone, area))
+}
+
 pub fn identity(output: &Output) -> String {
     let physical = output.physical_properties();
     let named = [physical.make, physical.model]
@@ -462,14 +472,22 @@ impl State {
                 .elements()
                 .filter_map(|window| {
                     let geometry = desktop.element_geometry(window)?;
-                    (geometry.overlaps(gone)
-                        && !shown.iter().any(|screen| screen.overlaps(geometry)))
-                    .then(|| (window.clone(), rescued(geometry, gone, area)))
+                    Some((window.clone(), rescue(geometry, gone, &shown, area)?))
                 })
                 .collect();
             for (window, location) in lost {
                 desktop.relocate_element(&window, location);
             }
+        }
+        let stored = |window: &Window, location: Point<i32, Logical>| {
+            let frame = Rectangle::new(location, window.geometry().size);
+            rescue(frame, gone, &shown, area)
+        };
+        for minimized in &mut self.minimized {
+            minimized.rescue(stored);
+        }
+        for hidden in &mut self.hidden {
+            hidden.rescue(stored);
         }
     }
 
@@ -502,6 +520,22 @@ mod tests {
         assert_eq!(rescued(centred, lost, work_area), Point::from((760, 405)));
         let top_left = rectangle(1920, 0, 400, 300);
         assert_eq!(rescued(top_left, lost, work_area), Point::from((0, 30)));
+    }
+
+    #[test]
+    fn a_frame_is_rescued_only_when_it_was_on_the_lost_display_and_no_display_left_shows_it() {
+        let lost = rectangle(1920, 0, 2560, 1440);
+        let shown = [rectangle(0, 0, 1920, 1080)];
+        let work_area = rectangle(0, 30, 1920, 1050);
+        let stranded = rectangle(1920 + 1080, 570, 400, 300);
+        assert_eq!(
+            rescue(stranded, lost, &shown, work_area),
+            Some(Point::from((760, 405)))
+        );
+        let straddling = rectangle(1800, 100, 400, 300);
+        assert_eq!(rescue(straddling, lost, &shown, work_area), None);
+        let elsewhere = rectangle(100, 100, 400, 300);
+        assert_eq!(rescue(elsewhere, lost, &shown, work_area), None);
     }
 
     #[test]

@@ -53,6 +53,19 @@ impl Minimized {
         self.moved(now) < 1.0
     }
 
+    pub fn rescue(
+        &mut self,
+        rescued: impl Fn(&Window, Point<i32, Logical>) -> Option<Point<i32, Logical>>,
+    ) {
+        if let Some(location) = rescued(&self.window, self.location) {
+            self.area.loc += location - self.location;
+            self.location = location;
+        }
+        for (sheet, location) in &mut self.sheets {
+            *location = rescued(sheet, *location).unwrap_or(*location);
+        }
+    }
+
     fn target(
         &self,
         layers: &LayerMap,

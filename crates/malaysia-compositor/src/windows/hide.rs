@@ -17,6 +17,15 @@ pub struct Hidden {
     location: Point<i32, Logical>,
 }
 
+impl Hidden {
+    pub fn rescue(
+        &mut self,
+        rescued: impl Fn(&Window, Point<i32, Logical>) -> Option<Point<i32, Logical>>,
+    ) {
+        self.location = rescued(&self.window, self.location).unwrap_or(self.location);
+    }
+}
+
 pub fn app_id_of(window: &Window) -> Option<String> {
     let toplevel = window.toplevel()?;
     with_states(toplevel.wl_surface(), |states| {
