@@ -29,9 +29,6 @@ const MINUTE: u64 = 60;
 const HOUR: u64 = 3600;
 
 pub fn pane() -> Pane {
-    let page = |id: &'static str, title: &'static str, glyph: Symbol, tint: Rgba, form: Form| {
-        Pane::new(id, title, glyph, tint, form)
-    };
     Pane::new(
         "screen-time",
         tr!("screen-time"),
@@ -40,28 +37,28 @@ pub fn pane() -> Pane {
         pane_form(Overview),
     )
     .topic(tr!("app-activity"))
-    .page(page(
+    .page(Pane::new(
         USAGE,
         tr!("app-activity"),
         Symbol::SquareGrid,
         BLUE,
         pane_form(Usage),
     ))
-    .page(page(
+    .page(Pane::new(
         DOWNTIME,
         tr!("downtime"),
         Symbol::Clock,
         INDIGO,
         pane_form(Downtime),
     ))
-    .page(page(
+    .page(Pane::new(
         LIMITS,
         tr!("app-limits"),
         Symbol::Timer,
         ORANGE,
         pane_form(Limits),
     ))
-    .page(page(
+    .page(Pane::new(
         ALWAYS_ALLOWED,
         tr!("always-allowed"),
         Symbol::CheckmarkCircle,

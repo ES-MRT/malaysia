@@ -60,9 +60,7 @@ pub fn pane() -> Pane {
             .section(Section::new().header(Indexing {
                 on: !settings.paused,
             }))
-            .section(Section::new().header(SearchPrivacy {
-                excluded: settings.excluded,
-            }));
+            .section(Section::new().header(SearchPrivacy));
     Pane::new(
         "haibara",
         tr!("haibara"),
@@ -166,9 +164,7 @@ impl Component for Indexing {
 }
 
 #[derive(PartialEq)]
-struct SearchPrivacy {
-    excluded: Vec<PathBuf>,
-}
+struct SearchPrivacy;
 
 impl Component for SearchPrivacy {
     fn render(&self) -> impl IntoElement {

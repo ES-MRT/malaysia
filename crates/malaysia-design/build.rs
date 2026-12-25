@@ -377,7 +377,6 @@ LOCK_PLACEHOLDER_INK Rgba shell.lock.placeholder-ink
 LOCK_DOT f32 shell.lock.dot
 LOCK_DOT_GAP f32 shell.lock.dot-gap
 LOCK_BUTTON f32 shell.lock.button
-LOCK_BUTTON_GAP f32 shell.lock.button-gap
 LOCK_BUTTON_STROKE f32 shell.lock.button-stroke
 LOCK_BUTTON_INK Rgba shell.lock.button-ink
 LOCK_BANNER_WIDTH f32 shell.lock.banner-width
@@ -406,7 +405,6 @@ LOCK_POWER_BUTTON f32 shell.lock.power-button
 LOCK_POWER_SYMBOL f32 shell.lock.power-symbol
 LOCK_POWER_GAP f32 shell.lock.power-gap
 LOCK_POWER_WIDTH f32 shell.lock.power-width
-AUTH_FIELD_GAP f32 shell.auth.field-gap
 AUTH_PANEL_INSET f32 shell.auth.panel-inset
 AUTH_PANEL_TEXT_GAP f32 shell.auth.panel-text-gap
 AUTH_PANEL_FIELDS_TOP f32 shell.auth.panel-fields-top
