@@ -1,5 +1,6 @@
 use std::any::TypeId;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_channel::oneshot;
@@ -33,6 +34,8 @@ const ESCAPE: Keycode = Keycode::new(9);
 const SECOND_ESCAPE: Duration = Duration::from_millis(malaysia_design::CURSOR_AGENT_RELEASE_MS);
 const KEPT_OUT: Duration = Duration::from_secs(5);
 
+static CONTROLLED: AtomicBool = AtomicBool::new(false);
+
 pub enum Request {
     Connect(UnixStream, String, oneshot::Sender<bool>),
     Release,
@@ -57,7 +60,6 @@ struct Link {
 
 struct AgentInput {
     requests: Sender<Request>,
-    controlled: bool,
 }
 
 #[zbus::interface(name = "org.malaysia.AgentInput1")]
@@ -99,7 +101,7 @@ impl AgentInput {
 
     #[zbus(property)]
     fn controlled(&self) -> bool {
-        self.controlled
+        CONTROLLED.load(Ordering::Relaxed)
     }
 }
 
@@ -125,13 +127,7 @@ fn allowed(privacy: &Privacy, client: &str) -> bool {
 pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connection> {
     zbus::blocking::connection::Builder::session()?
         .name(NAME)?
-        .serve_at(
-            PATH,
-            AgentInput {
-                requests,
-                controlled: false,
-            },
-        )?
+        .serve_at(PATH, AgentInput { requests })?
         .build()
 }
 
@@ -231,16 +227,15 @@ impl State {
             .text_input()
             .set_compositor_input_method(controlled);
         self.needs_redraw = true;
+        if CONTROLLED.swap(controlled, Ordering::Relaxed) == controlled {
+            return;
+        }
         let Some(bus) = &self.agent.bus else {
             return;
         };
         let Ok(input) = bus.object_server().interface::<_, AgentInput>(PATH) else {
             return;
         };
-        if input.get().controlled == controlled {
-            return;
-        }
-        input.get_mut().controlled = controlled;
         if let Err(error) = zbus::block_on(input.get().controlled_changed(input.signal_emitter())) {
             tracing::warn!(%error, "the agent indicator was not told");
         }
