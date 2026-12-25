@@ -1014,8 +1014,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   window, not by process, and kills an app by the program of its `Exec` (a
   wrapper such as `flatpak` is not found). A window that opens later covers
   it, since its window does not ask to float; its shortcut activates the open
-  window (restores it, and shows its Desktop when `switch-on-activate` is on),
-  not seen on screen, and its menu item does not. Restart, Shut Down and Log Out do
+  window (restores it, and shows its Desktop when `switch-on-activate` is on;
+  the change of Desktop is not seen on screen), and its menu item does not. Restart, Shut Down and Log Out do
   not ask apps to quit first, and their alert has no
   «Reopen windows when logging back in» (Malaysia restores no session) and
   shows the computer's drawing where macOS 27 has a grey disc with the
