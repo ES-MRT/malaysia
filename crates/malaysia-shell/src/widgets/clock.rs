@@ -125,9 +125,18 @@ impl Moment {
     }
 }
 
+fn stays_in_the_zone_folders(zone: &str) -> bool {
+    Path::new(zone)
+        .components()
+        .all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
 fn read_zone(zone: &str) -> Option<TimeZone> {
     if zone.is_empty() {
         return TimeZone::local().ok();
+    }
+    if !stays_in_the_zone_folders(zone) {
+        return None;
     }
     std::env::var_os("TZDIR")
         .iter()
@@ -514,5 +523,12 @@ mod tests {
         };
         assert_eq!(west.day(), tr!("yesterday"));
         assert_eq!(west.hours_ahead(), "−2");
+    }
+
+    #[test]
+    fn a_zone_named_by_a_calendar_is_read_only_from_the_zone_folders() {
+        assert!(stays_in_the_zone_folders("Europe/Madrid"));
+        assert!(!stays_in_the_zone_folders("/dev/zero"));
+        assert!(!stays_in_the_zone_folders("../../dev/zero"));
     }
 }
