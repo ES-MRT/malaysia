@@ -373,6 +373,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         toplevel_followers: Vec::new(),
         toplevels_changed: false,
         backdrop_followers: Vec::new(),
+        backdrop_pictures: Vec::new(),
         minimized: Vec::new(),
         hidden: Vec::new(),
         dock: malaysia_config::Dock::load(),

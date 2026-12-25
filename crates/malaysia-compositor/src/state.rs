@@ -59,7 +59,7 @@ use crate::protocols::toplevels::Follower;
 use crate::screenshot::{CROSSHAIR, Destination, Selection, Shot};
 use crate::shake::Shake;
 use crate::spring::Spring;
-use crate::theme_fade::ThemeFade;
+use crate::theme_fade::{Picture, ThemeFade, picture_element};
 use crate::wallpaper::tint::{Reading, Sample};
 use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
 use crate::windows::closing::Closing;
@@ -111,6 +111,7 @@ pub struct Row<'a> {
     pub desktops: &'a [Space<Window>],
     pub current: usize,
     pub slide: Option<&'a Slide>,
+    pub backdrop_pictures: &'a [(u32, Picture)],
     pub growth: &'a [Growth],
     pub expansion: &'a Expansion,
     pub tile_drag: &'a TileDrag,
@@ -248,6 +249,7 @@ pub fn elements(
         desktops,
         current,
         slide,
+        backdrop_pictures,
         growth,
         expansion,
         pointer,
@@ -451,7 +453,13 @@ pub fn elements(
             continue;
         }
         let number = desktop_of(desktops, index);
-        push_wallpapers(renderer, layers, number, x, 1.0, scale, frame);
+        match backdrop_pictures
+            .iter()
+            .find(|(kept, (shown, ..))| Some(*kept) == number && shown == output && slide.is_some())
+        {
+            Some((_, picture)) => frame.push(picture_element(picture, x, 1.0)),
+            None => push_wallpapers(renderer, layers, number, x, 1.0, scale, frame),
+        }
     }
     if let Some(vacated) = vacated
         && expansion.progress.value <= 0.0
@@ -473,7 +481,7 @@ pub fn elements(
     }
 }
 
-fn push_wallpapers(
+pub fn push_wallpapers(
     renderer: &mut GlesRenderer,
     layers: &LayerMap,
     desktop: Option<u32>,
@@ -760,6 +768,7 @@ pub struct State {
     pub toplevel_followers: Vec<Follower>,
     pub toplevels_changed: bool,
     pub backdrop_followers: Vec<crate::protocols::backdrop::Follower>,
+    pub backdrop_pictures: Vec<(u32, Picture)>,
     pub bar_reveal: BarReveal,
     pub arrivals: Vec<(LayerSurface, Spring)>,
     pub edit_space: crate::windows::edit_space::EditSpace,
@@ -934,6 +943,7 @@ impl State {
             desktops: &self.desktops,
             current: self.current_desktop,
             slide: self.slide.as_ref(),
+            backdrop_pictures: &self.backdrop_pictures,
             growth: &self.growth,
             expansion: &self.expansion,
             tile_drag: &self.tile_drag,

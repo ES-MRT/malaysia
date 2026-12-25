@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use smithay::desktop::{LayerMap, layer_map_for_output};
@@ -20,7 +21,8 @@ use crate::layers::is_dock;
 use crate::protocols::effects;
 use crate::protocols::sibling;
 use crate::protocols::window_style::wallpaper_desktop;
-use crate::state::State;
+use crate::state::{State, push_wallpapers};
+use crate::wallpaper::wallpapers;
 use crate::workspaces::full_screen::desktop_of;
 
 pub const VERSION: u32 = 1;
@@ -50,6 +52,15 @@ impl Frames {
             self.count += 1;
         }
     }
+}
+
+fn beside(current: usize, position: f64, count: usize) -> usize {
+    let next = match position.partial_cmp(&(current as f64)) {
+        Some(Ordering::Greater) => current + 1,
+        Some(Ordering::Less) => current.saturating_sub(1),
+        _ => current,
+    };
+    next.min(count - 1)
 }
 
 fn window_id(surface: &WlSurface) -> i32 {
@@ -124,15 +135,26 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
 
 impl State {
     pub fn send_backdrop(&mut self, output: &Output) {
+        if self.slide.is_none() {
+            self.backdrop_pictures.clear();
+        }
         if self.backdrop_followers.is_empty() {
             return;
         }
-        let Some(area) = self.desktops[self.current_desktop].output_geometry(output) else {
+        let index = self.facing_desktop();
+        let Some(area) = self.desktops[index].output_geometry(output) else {
             return;
         };
+        let locked = self.lock.locked();
+        let in_place = !locked && self.windows_in_place();
+        let number = desktop_of(&self.desktops, index);
+        if in_place && (number.is_none() || !self.growth.is_empty()) {
+            return;
+        }
+        self.keep_backdrop(number, output);
         let location = self.seat.get_pointer().unwrap().current_location();
         let pointer = location.to_i32_round() - area.loc;
-        let shown = self.resting_desktop();
+        let shown = number.filter(|_| in_place);
         let mut followers = std::mem::take(&mut self.backdrop_followers);
         let layers = layer_map_for_output(output);
         for follower in &mut followers {
@@ -143,11 +165,10 @@ impl State {
                 continue;
             }
             let own = wallpaper_desktop(&follower.surface);
-            let frames = self.frames_over(
-                shown.filter(|shown| own == 0 || own == *shown),
-                &layers,
-                output,
-            );
+            if !locked && own != 0 && Some(own) != number {
+                continue;
+            }
+            let frames = self.frames_over(index, shown, &layers, output);
             if follower.frames != Some(frames) {
                 follower.frames = Some(frames);
                 let words = frames.list[..frames.count].as_flattened();
@@ -163,21 +184,82 @@ impl State {
         self.backdrop_followers = followers;
     }
 
-    fn resting_desktop(&self) -> Option<u32> {
-        let at_rest = self.slide.is_none()
-            && self.growth.is_empty()
-            && !self.expansion.open
-            && self.expansion.progress.value <= 0.0
-            && self.edit_space.windows_shown() >= 1.0;
-        desktop_of(&self.desktops, self.current_desktop).filter(|_| at_rest)
+    fn facing_desktop(&self) -> usize {
+        let held = self.slide.as_ref().filter(|_| self.slide_held());
+        held.map_or(self.current_desktop, |slide| {
+            beside(
+                self.current_desktop,
+                slide.position.value,
+                self.desktops.len(),
+            )
+        })
     }
 
-    fn frames_over(&self, shown: Option<u32>, layers: &LayerMap, output: &Output) -> Frames {
+    fn windows_in_place(&self) -> bool {
+        !self.expansion.open
+            && self.expansion.progress.value <= 0.0
+            && self.edit_space.windows_shown() >= 1.0
+    }
+
+    fn keep_backdrop(&mut self, next: Option<u32>, output: &Output) {
+        if self.slide.is_none() {
+            return;
+        }
+        let layers = layer_map_for_output(output);
+        let shared = self.backdrop_followers.iter().find(|follower| {
+            wallpaper_desktop(&follower.surface) == 0
+                && layers
+                    .layers()
+                    .any(|layer| *layer.wl_surface() == follower.surface)
+        });
+        let Some(drawn) = shared
+            .and_then(|follower| Some(follower.frames?.space))
+            .filter(|drawn| *drawn != 0 && Some(*drawn) != next)
+        else {
+            return;
+        };
+        let kept = self
+            .backdrop_pictures
+            .iter()
+            .any(|(kept, (shown, ..))| *kept == drawn && shown == output);
+        let has_own = wallpapers(&layers, Some(drawn))
+            .any(|(surface, _)| wallpaper_desktop(surface) == drawn);
+        if kept || has_own {
+            return;
+        }
+        let scale = output.current_scale().fractional_scale();
+        let renderer = self.backend.renderer();
+        push_wallpapers(
+            renderer,
+            &layers,
+            None,
+            0,
+            1.0,
+            scale,
+            &mut self.frame_elements,
+        );
+        drop(layers);
+        let picture = self.picture_of(output);
+        self.frame_elements.clear();
+        self.backdrop_pictures
+            .extend(picture.map(|picture| (drawn, picture)));
+    }
+
+    fn frames_over(
+        &self,
+        index: usize,
+        shown: Option<u32>,
+        layers: &LayerMap,
+        output: &Output,
+    ) -> Frames {
         let mut frames = Frames {
             space: shown.unwrap_or(0),
             ..Frames::default()
         };
-        for dock in layers.layers().filter(|layer| is_dock(layer)) {
+        let docks = layers
+            .layers()
+            .filter(|layer| is_dock(layer) && !self.lock.locked());
+        for dock in docks {
             let plate = with_states(dock.wl_surface(), |states| {
                 effects::committed(states).rects[0]
             });
@@ -187,7 +269,7 @@ impl State {
                 frames.push(DOCK, Rectangle::new(area.loc + plate.loc, plate.size));
             }
         }
-        let desktop = &self.desktops[self.current_desktop];
+        let desktop = &self.desktops[index];
         let Some(screen) = desktop.output_geometry(output).filter(|_| shown.is_some()) else {
             return frames;
         };
@@ -201,5 +283,19 @@ impl State {
             }
         }
         frames
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_swipe_faces_the_desktop_it_uncovers_and_never_one_past_the_ends() {
+        assert_eq!(beside(1, 1.0, 3), 1);
+        assert_eq!(beside(1, 1.2, 3), 2);
+        assert_eq!(beside(1, 0.8, 3), 0);
+        assert_eq!(beside(0, -0.03, 3), 0);
+        assert_eq!(beside(2, 2.03, 3), 2);
     }
 }

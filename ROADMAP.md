@@ -656,7 +656,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Desktop with its own shader. Under a full-screen or covering window they
   drop to one frame a second with the wallpaper. The snow lies behind the
   windows, so what settles on one shows above its top edge, and the snow on
-  a window falls when it closes or is moved fast, not when it is resized. A
+  a window falls when it closes or is moved fast, not when it is resized.
+  While Desktops slide, the one leaving shows a still of its wallpaper, so
+  its flakes stop for that moment and the Dock's snow slides with it.
+  Windows' and Dock's snow back after an unlock was not seen on screen. A
   shader file that does not compile is reported only in the log of
   `malaysia-wallpaper` and draws nothing; a file edited while it is chosen
   shows after another choice. A shader file has no options of its own in

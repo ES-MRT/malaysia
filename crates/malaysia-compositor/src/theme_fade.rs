@@ -17,9 +17,11 @@ use crate::windows::closing::snapshot;
 const WAIT_MAX: Duration = Duration::from_millis(malaysia_design::THEME_FADE_WAIT_MS);
 pub const DURATION: Duration = Duration::from_millis(ctdesign::DURATION_SLOW_MS);
 
+pub type Picture = (Output, TextureBuffer<GlesTexture>, Size<i32, Logical>);
+
 pub struct ThemeFade {
     duration: Duration,
-    pictures: Vec<(Output, TextureBuffer<GlesTexture>, Size<i32, Logical>)>,
+    pictures: Vec<Picture>,
     undrawn: Vec<WlSurface>,
     held_since: Duration,
     fading_since: Option<Duration>,
@@ -61,16 +63,20 @@ impl ThemeFade {
     }
 
     pub fn element(&self, output: &Output, now: Duration) -> Option<Element> {
-        let (_, picture, area) = self.pictures.iter().find(|(shown, ..)| shown == output)?;
-        Some(Element::Faded(TextureRenderElement::from_texture_buffer(
-            Point::default(),
-            picture,
-            Some(self.opacity(now)),
-            None,
-            Some(*area),
-            Kind::Unspecified,
-        )))
+        let picture = self.pictures.iter().find(|(shown, ..)| shown == output)?;
+        Some(picture_element(picture, 0, self.opacity(now)))
     }
+}
+
+pub fn picture_element((_, picture, area): &Picture, x: i32, opacity: f32) -> Element {
+    Element::Faded(TextureRenderElement::from_texture_buffer(
+        Point::from((f64::from(x), 0.0)),
+        picture,
+        Some(opacity),
+        None,
+        Some(*area),
+        Kind::Unspecified,
+    ))
 }
 
 impl State {
@@ -112,15 +118,12 @@ impl State {
         });
     }
 
-    fn picture_of(
-        &mut self,
-        output: &Output,
-    ) -> Option<(Output, TextureBuffer<GlesTexture>, Size<i32, Logical>)> {
+    pub fn picture_of(&mut self, output: &Output) -> Option<Picture> {
         let scale = output.current_scale().fractional_scale();
         let size = transformed_size(output)?;
         let renderer = self.backend.renderer();
         let texture = snapshot(renderer, &self.frame_elements, size, scale)
-            .inspect_err(|error| tracing::warn!(%error, "the appearance changes without a fade"))
+            .inspect_err(|error| tracing::warn!(%error, "the screen has no picture to change from"))
             .ok()?;
         let picture = TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None);
         let area = size.to_f64().to_logical(scale).to_i32_round();

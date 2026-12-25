@@ -2137,7 +2137,7 @@ void mainImage(out vec4 color, in vec2 at) {
 | `float iFrame` | Frames drawn, from 0. |
 | `float iScale` | Pixels in one point: multiply sizes by it so they look the same on every display. |
 | `vec4 iMouse` | Where the pointer is, then its speed in pixels a second. |
-| `float iWindowCount` | How many windows the Desktop shows, at most 32; 0 while Desktops slide, in Expansion and in full screen. |
+| `float iWindowCount` | How many windows the Desktop shows, at most 32; 0 in Expansion and while locked. While Desktops slide, those of the one arriving. |
 | `vec4 iWindows[32]` | Each window's left, bottom, width and height, the front one first. |
 | `vec4 iWindowSpeeds[32]` | How fast the same window moves, across and up, in `xy`. |
 | `vec4 iDock` | The Dock's left, bottom, width and height; a width of 0 when it is not there. |
