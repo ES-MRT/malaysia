@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use bk::prelude::*;
 use ctappearance::desktop_entry::DesktopEntry;
-use cursetools::apps::{entry, generic_icon, themed_icon};
+use cursetools::apps::{app_id, entry, generic_icon, themed_icon};
 
 use crate::controls::{GRAY, app_icon};
 
@@ -17,7 +17,7 @@ pub struct ListedApp {
 impl From<DesktopEntry> for ListedApp {
     fn from(entry: DesktopEntry) -> ListedApp {
         ListedApp {
-            id: entry.id.trim_end_matches(".desktop").to_owned(),
+            id: app_id(&entry.id).to_owned(),
             icon: entry
                 .icon
                 .as_deref()
@@ -44,7 +44,7 @@ pub fn named(id: &str) -> ListedApp {
 pub fn installed_except(left_out: &[String]) -> Vec<DesktopEntry> {
     let mut apps = cursetools::apps::installed();
     apps.retain(|app| {
-        let id = app.id.trim_end_matches(".desktop");
+        let id = app_id(&app.id);
         !left_out.iter().any(|left_out| left_out == id)
     });
     apps.sort_by_key(|app| app.name.to_lowercase());

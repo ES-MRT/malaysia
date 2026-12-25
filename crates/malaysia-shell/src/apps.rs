@@ -28,7 +28,7 @@ impl From<DesktopEntry> for App {
     fn from(entry: DesktopEntry) -> App {
         App {
             name: entry.name.clone(),
-            id: entry.id.trim_end_matches(".desktop").to_owned(),
+            id: cursetools::apps::app_id(&entry.id).to_owned(),
             entry,
         }
     }

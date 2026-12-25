@@ -18,6 +18,12 @@ pub fn current_desktops() -> Vec<String> {
     desktops.split(':').map(str::to_owned).collect()
 }
 
+pub fn app_id(desktop_file: &str) -> &str {
+    desktop_file
+        .strip_suffix(".desktop")
+        .unwrap_or(desktop_file)
+}
+
 pub fn entry(id: &str) -> Option<DesktopEntry> {
     if id.contains('/') {
         return None;
@@ -63,4 +69,19 @@ pub fn themed_icon(name: &str) -> Option<PathBuf> {
 
 pub fn generic_icon() -> Option<PathBuf> {
     themed_icon("org.malaysia.GenericApp")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_id;
+
+    #[test]
+    fn an_app_id_drops_the_desktop_ending_once_so_org_telegram_desktop_keeps_its_name() {
+        assert_eq!(
+            app_id("org.telegram.desktop.desktop"),
+            "org.telegram.desktop"
+        );
+        assert_eq!(app_id("foot.desktop"), "foot");
+        assert_eq!(app_id("foot"), "foot");
+    }
 }

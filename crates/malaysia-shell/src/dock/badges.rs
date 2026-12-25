@@ -72,9 +72,7 @@ pub async fn follow(mut badges: State<Badges>) -> zbus::Result<()> {
 }
 
 fn apply(badges: &mut Badges, uri: &str, properties: &HashMap<String, OwnedValue>) -> String {
-    let id = uri
-        .trim_start_matches("application://")
-        .trim_end_matches(".desktop");
+    let id = cursetools::apps::app_id(uri.trim_start_matches("application://"));
     let badge = badges.entry(id.to_owned()).or_default();
     if let Some(count) = properties
         .get("count")

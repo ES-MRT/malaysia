@@ -123,7 +123,7 @@ pub fn list_apps(catalog: &Catalog, privacy: &Privacy) -> Value {
     let apps: Vec<Value> = installed
         .iter()
         .map(|entry| {
-            let app_id = entry.id.trim_end_matches(".desktop");
+            let app_id = entry.id.strip_suffix(".desktop").unwrap_or(&entry.id);
             let tools = catalog
                 .providers
                 .iter()

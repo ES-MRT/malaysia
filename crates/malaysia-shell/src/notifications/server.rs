@@ -85,7 +85,7 @@ impl Freedesktop {
         };
         let app_name = shortened(app_name, LONGEST_LINE);
         let app = text(&hints, "desktop-entry")
-            .and_then(|id| App::find(id.trim_end_matches(".desktop")))
+            .and_then(|id| App::find(&id).or_else(|| App::find(cursetools::apps::app_id(&id))))
             .or_else(|| App::find(&app_name));
         let icon = app.as_ref().and_then(App::icon);
         let sent = icon_file(&app_icon);
