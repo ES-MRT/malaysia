@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use bk::app::use_watched;
 use bk::choices::ChoiceCards;
 use bk::patterns::settings::Pane;
 use bk::platform::Timers;
@@ -10,7 +11,7 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use ctdesign::{SETTINGS, TABLE};
 use cursetools::backlight::{self, Backlight};
-use malaysia_config::{Displays, Layout, Offer, RefreshRate, offers};
+use malaysia_config::{Displays, Layout, Offer, RefreshRate, domain_path, offers};
 
 use crate::arrange::{DisplayStrip, Screen, current_layout};
 use crate::controls::{BLUE, between_symbols, done_sheet, saved, unavailable, use_synced};
@@ -24,7 +25,8 @@ const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
 const KEEP_SECONDS: u32 = 15;
 
 pub fn pane() -> Pane {
-    let stored = Displays::load();
+    let stored = use_watched(|| vec![domain_path("displays")], Displays::load);
+    let stored = stored.read().clone();
     let offered = offers();
     let (_, layout) = current_layout();
     let selected = use_state(|| None::<String>);
