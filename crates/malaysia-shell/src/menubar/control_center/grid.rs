@@ -1,5 +1,6 @@
 pub(super) const COLUMNS: usize = malaysia_design::CONTROL_CENTER_COLUMNS as usize;
 pub(super) const SPARE_ROWS: usize = 2;
+pub(super) const FARTHEST_ROW: usize = 255;
 
 pub(super) type Cell = (usize, usize);
 
@@ -10,7 +11,12 @@ pub(super) fn pack(spans: &[Cell], wanted: &[Option<Cell>]) -> Vec<Cell> {
         .enumerate()
         .map(|(index, &(columns, rows))| {
             let columns = columns.min(COLUMNS);
-            let (start_column, start_row) = wanted.get(index).copied().flatten().unwrap_or((0, 0));
+            let (start_column, start_row) = wanted
+                .get(index)
+                .copied()
+                .flatten()
+                .filter(|&(_, row)| row <= FARTHEST_ROW)
+                .unwrap_or((0, 0));
             let fits = |taken: &Vec<[bool; COLUMNS]>, column: usize, row: usize| {
                 (row..row + rows).all(|r| {
                     taken
@@ -114,5 +120,11 @@ mod tests {
         let spans = [(1, 1), (1, 1), (1, 1), (2, 1)];
         let wanted = [Some((1, 0)), Some((0, 0)), Some((1, 0)), Some((3, 2))];
         assert_eq!(pack(&spans, &wanted), [(1, 0), (0, 0), (2, 0), (2, 2)]);
+    }
+
+    #[test]
+    fn a_wanted_cell_past_the_farthest_row_is_packed_like_no_cell() {
+        assert_eq!(pack(&[(1, 1)], &[Some((2, FARTHEST_ROW))]), [(2, 255)]);
+        assert_eq!(pack(&[(1, 1)], &[Some((2, usize::MAX))]), [(0, 0)]);
     }
 }

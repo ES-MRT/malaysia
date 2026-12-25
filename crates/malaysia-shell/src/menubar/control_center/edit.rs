@@ -22,7 +22,7 @@ use torin::prelude::{Area, Point2D, Position, Size, Size2D};
 use super::super::status::Glyph;
 use super::catalog::Control;
 use super::expanded::Expanded;
-use super::grid::{self, COLUMNS, Cell, SPARE_ROWS};
+use super::grid::{self, COLUMNS, Cell, FARTHEST_ROW, SPARE_ROWS};
 use super::tiles::Tile;
 use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, scheme, span, well};
 use crate::localize::tr;
@@ -191,7 +191,7 @@ fn nudged(items: &[Item], control: Control, (columns, rows): (isize, isize)) -> 
     let column = column
         .saturating_add_signed(columns)
         .min(COLUMNS - size.cells().0);
-    let row = row.saturating_add_signed(rows);
+    let row = row.saturating_add_signed(rows).min(FARTHEST_ROW);
     items.insert(0, (control, size, Some((column, row))));
     Some(items)
 }
