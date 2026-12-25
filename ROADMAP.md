@@ -813,9 +813,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   own regular Liquid Glass, each with its own corner and at most 32 of them,
   as is each gallery preview in view, which keeps its whole shape and is cut
   flat where the gallery's scroll area ends, as on the Mac at rest (whether
-  the Mac fades that edge while scrolling is not measured), with off glyph
-  circles and empty cells as translucent wells
-  whose tint is not measured; under Reduce Transparency it is the menu
+  the Mac fades that edge while scrolling is not measured), with macOS's
+  fills behind the glyphs of the modules and of the cards' rows (white at 25%
+  while off, white while on, read on captures of 27.3 in light and 27.2.1 in
+  dark); over glass bright enough for dark ink they keep a black well and the
+  accent in light, and in dark the white disc does not show, neither compared
+  with the Mac. The empty artwork is macOS's fixed step of 20 levels only over
+  glass as light as in those captures, and the edit space's empty cells are
+  black at 12%, a mean of one dark capture whose tint is not flat; under
+  Reduce Transparency it is the menu
   material under Control Center's own tint and corner, and in the edit space
   the column and the gallery are regular glass's reduced fill under that
   tint, not compared with the Mac. Its light colors and

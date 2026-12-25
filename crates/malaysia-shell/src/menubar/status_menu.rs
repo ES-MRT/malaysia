@@ -11,12 +11,14 @@ use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use cursetools::portrait::portrait;
 use freya_core::prelude::*;
 use malaysia_design::{
-    MENUBAR_STATUS_MENU_HEADER, MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
+    CONTROL_CENTER_LIT, CONTROL_CENTER_OFF_GLASS, MENUBAR_STATUS_MENU_HEADER,
+    MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
     MENUBAR_STATUS_MENU_ICON_INK_LIGHT, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
     MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_WIDTH, shell_palette,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
+use super::control_center::dark_glass;
 use super::status::{Glyph, closes_on_escape, use_fitted};
 
 const ICON_GAP: f32 = MENU_POPOVER.padding + 3.0;
@@ -238,6 +240,8 @@ impl Component for MenuRow {
 fn circle(glyph: &Glyph, lit: bool, ink: ctdesign::Rgba) -> Element {
     let shell = shell_palette(&resolved());
     let (fill, glyph_ink) = match (lit, ink.luma() < 0.5) {
+        (true, false) if dark_glass(ink) => (CONTROL_CENTER_LIT, resolved().control_accent),
+        (false, false) if dark_glass(ink) => (CONTROL_CENTER_OFF_GLASS, ink),
         (true, _) => (shell.tile_active, shell.tile_text_active),
         (false, true) => (
             MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,

@@ -44,7 +44,7 @@ use malaysia_design::{
     CONTROL_CENTER_DISPLAY_TOGGLES_GAP, CONTROL_CENTER_EDIT_BOTTOM, CONTROL_CENTER_EDIT_GAP,
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
-    CONTROL_CENTER_OFF_GLASS_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
+    CONTROL_CENTER_OFF_GLASS, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
     CONTROL_CENTER_PADDING, CONTROL_CENTER_PANEL_SLIDER_BOTTOM, CONTROL_CENTER_PANEL_SLIDER_TOP,
     CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
     CONTROL_CENTER_SLIDER_BOTTOM, CONTROL_CENTER_SLIDER_GAP, CONTROL_CENTER_SLIDER_INSET,
@@ -168,9 +168,14 @@ pub(super) fn well() -> Option<Rgba> {
         .then(|| scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_WELL_DARK))
 }
 
-pub(super) fn off_fill() -> Rgba {
+pub(super) fn dark_glass(ink: Rgba) -> bool {
+    well().is_some() && (resolved().scheme.is_dark() || ink.luma() >= 0.5)
+}
+
+pub(super) fn off_fill(ink: Rgba) -> Rgba {
     match well() {
-        Some(_) => scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_OFF_GLASS_DARK),
+        Some(_) if dark_glass(ink) => CONTROL_CENTER_OFF_GLASS,
+        Some(well) => well,
         None => scheme(CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OFF_DARK),
     }
 }
@@ -1001,7 +1006,7 @@ fn output_button(ink: Rgba, output: Option<Callback<(), ()>>) -> Rect {
         .width(Size::px(CONTROL_CENTER_OUTPUT_BUTTON))
         .height(Size::px(CONTROL_CENTER_OUTPUT_BUTTON))
         .corner_radius(CONTROL_CENTER_OUTPUT_BUTTON / 2.0)
-        .background(color(off_fill()))
+        .background(color(off_fill(ink)))
         .center()
         .a11y_role(AccessibilityRole::Button)
         .a11y_alt(tr!("sound-output"))

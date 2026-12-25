@@ -291,11 +291,14 @@ CONTROL_CENTER_TINT_LIGHT Rgba shell.menubar.control-center.tint-light
 CONTROL_CENTER_TINT_DARK Rgba shell.menubar.control-center.tint-dark
 CONTROL_CENTER_MODULE_LIGHT Rgba shell.menubar.control-center.module-light
 CONTROL_CENTER_MODULE_DARK Rgba shell.menubar.control-center.module-dark
-CONTROL_CENTER_LIT_DARK Rgba shell.menubar.control-center.lit-dark
+CONTROL_CENTER_LIT Rgba shell.menubar.control-center.lit
+CONTROL_CENTER_LIT_INK Rgba shell.menubar.control-center.lit-ink
 CONTROL_CENTER_SUBTITLE_DARK Rgba shell.menubar.control-center.subtitle-dark
 CONTROL_CENTER_OFF_LIGHT Rgba shell.menubar.control-center.off-light
 CONTROL_CENTER_OFF_DARK Rgba shell.menubar.control-center.off-dark
-CONTROL_CENTER_OFF_GLASS_DARK Rgba shell.menubar.control-center.off-glass-dark
+CONTROL_CENTER_OFF_GLASS Rgba shell.menubar.control-center.off-glass
+CONTROL_CENTER_ARTWORK_LIGHT Rgba shell.menubar.control-center.artwork-light
+CONTROL_CENTER_ARTWORK_DARK Rgba shell.menubar.control-center.artwork-dark
 CONTROL_CENTER_WELL_LIGHT Rgba shell.menubar.control-center.well-light
 CONTROL_CENTER_WELL_DARK Rgba shell.menubar.control-center.well-dark
 CONTROL_CENTER_PANEL_BLUR f32 shell.menubar.control-center.panel-blur

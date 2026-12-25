@@ -366,7 +366,8 @@ does, the wide rule over Sound Settings… fills the padding's width, from 5
 to 302, and a slider's row keeps the kit's 11. While nothing plays, Now Playing's card is macOS 27.3's: 76 points
 tall, with an empty artwork, Not Playing and dimmed play and next buttons. Tab reaches each module that a press acts on, Sound's output button and Edit Controls, with
 the kit's focus ring around it, and Space or Return presses it. Sizes follow macOS
-27.2.1 measured at 1x: a 17-point symbol in a 36-point circle, a 22-point one
+27.2.1 measured at 1x: a 17-point symbol in a 36-point circle (white at 25% while
+off, white under an accent symbol while on, in light and in dark), a 22-point one
 in a 1×1 module (Dark Mode's swaps its halves with the state, Stage Manager's
 and Screenshot's dim their frame), a title over a subtitle of up to two lines (the network,
 On or Off; Off also when the backend is missing), Display and Sound as

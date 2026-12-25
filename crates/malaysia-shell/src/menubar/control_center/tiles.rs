@@ -11,12 +11,12 @@ use cursetools::power::POWER_SAVER;
 use freya_core::prelude::*;
 use malaysia_config::{Displays, Dock, ModuleSize, local_minute};
 use malaysia_design::{
-    CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE,
-    CONTROL_CENTER_DISABLED_OPACITY, CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH,
-    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
-    CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_PLAY_GLYPH,
-    CONTROL_CENTER_SMALL_GLYPH, CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TRANSPORT,
-    CONTROL_CENTER_TRANSPORT_GAP, shell_palette,
+    CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_DARK, CONTROL_CENTER_ARTWORK_LIGHT,
+    CONTROL_CENTER_ARTWORK_RADIUS, CONTROL_CENTER_CIRCLE, CONTROL_CENTER_DISABLED_OPACITY,
+    CONTROL_CENTER_GAP, CONTROL_CENTER_GLYPH, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT,
+    CONTROL_CENTER_LIT_INK, CONTROL_CENTER_MODULE, CONTROL_CENTER_PADDING,
+    CONTROL_CENTER_PLAY_GLYPH, CONTROL_CENTER_SMALL_GLYPH, CONTROL_CENTER_SUBTITLE_DARK,
+    CONTROL_CENTER_TRANSPORT, CONTROL_CENTER_TRANSPORT_GAP, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
@@ -25,7 +25,8 @@ use super::super::{battery, capture, fast_user, focuses};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{
-    DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, module_fill, off_fill, scheme,
+    DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, dark_glass, module_fill, off_fill,
+    scheme,
 };
 use crate::localize::tr;
 
@@ -423,13 +424,13 @@ fn tile_fill() -> Rect {
 pub(super) fn circle(glyph: &Glyph, lit: bool, small: bool, side: f32) -> Rect {
     let shell = shell_palette(&resolved());
     let menu = over_glass(resolved().menu);
-    let dark = resolved().scheme.is_dark();
-    let (fill, ink) = match (lit, dark) {
+    let white = resolved().scheme.is_dark() || dark_glass(menu.fg);
+    let (fill, ink) = match (lit, white) {
         (false, _) if small => (module_fill(), menu.fg),
-        (false, _) => (off_fill(), menu.fg),
+        (false, _) => (off_fill(menu.fg), menu.fg),
         (true, false) => (shell.tile_active, shell.tile_text_active),
-        (true, true) if !small => (CONTROL_CENTER_LIT_DARK, shell.tile_active),
-        (true, true) => (CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE_DARK),
+        (true, true) if !small => (CONTROL_CENTER_LIT, resolved().control_accent),
+        (true, true) => (CONTROL_CENTER_LIT, CONTROL_CENTER_LIT_INK),
     };
     let font = match small {
         true => CONTROL_CENTER_SMALL_GLYPH,
@@ -530,11 +531,15 @@ pub(super) fn module(
 }
 
 fn empty_artwork() -> Rect {
+    let fill = match dark_glass(over_glass(resolved().menu).fg) {
+        true => scheme(CONTROL_CENTER_ARTWORK_LIGHT, CONTROL_CENTER_ARTWORK_DARK),
+        false => shell_palette(&resolved()).tile,
+    };
     rect()
         .width(Size::px(CONTROL_CENTER_ARTWORK))
         .height(Size::px(CONTROL_CENTER_ARTWORK))
         .corner_radius(CONTROL_CENTER_ARTWORK_RADIUS)
-        .background(color(shell_palette(&resolved()).tile))
+        .background(color(fill))
 }
 
 pub(super) fn idle_playing() -> Element {
