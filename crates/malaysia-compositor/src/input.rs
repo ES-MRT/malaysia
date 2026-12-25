@@ -780,11 +780,14 @@ impl State {
         if exclusive.is_some() {
             self.show_menu_of(Some(&surface));
         }
-        self.seat.get_keyboard().unwrap().set_focus(
-            self,
-            Some(exclusive.unwrap_or(surface)),
-            serial,
-        );
+        let keys = exclusive.unwrap_or(surface);
+        if let Some((_, after_popup)) = &mut self.popup_return_focus {
+            *after_popup = Some(keys.clone());
+        }
+        self.seat
+            .get_keyboard()
+            .unwrap()
+            .set_focus(self, Some(keys), serial);
         self.needs_redraw = true;
     }
 

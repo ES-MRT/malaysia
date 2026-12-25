@@ -431,6 +431,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   from a popup with no grab is refused. A grabless popup that goes away leaves
   the pointer on it until the next motion; an unmapped grabbing popup keeps
   its grab.
+- A window that opens or comes forward while a menu of the bar or the Dock
+  still holds the keyboard (a BarrierKit menu stays 205 ms after a choice)
+  gets the keys when the menu goes; not seen on screen. A choice that leaves
+  no window (the last one hidden, minimized or closed) is not covered, and
+  neither is a window that opens while an app's own menu is open.
 - A popover grows (312 ms, bounce 0.19) from its anchor with a flat fill until
   full size, and nothing is drawn when it goes. It does not carry child popups,
   does not grow again when remapped, and grows after showing whole if the

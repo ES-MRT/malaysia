@@ -193,7 +193,8 @@ impl CompositorHandler for State {
             } else if !window.geometry().size.is_empty()
                 && window.user_data().insert_if_missing(|| Mapped)
                 && !self.expansion.open
-                && !self.seat.get_keyboard().unwrap().is_grabbed()
+                && (self.popup_return_focus.is_some()
+                    || !self.seat.get_keyboard().unwrap().is_grabbed())
             {
                 self.focus_window(&window, SERIAL_COUNTER.next_serial());
             }
