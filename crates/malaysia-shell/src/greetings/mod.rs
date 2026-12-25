@@ -1954,6 +1954,7 @@ fn join(
     password: Option<Zeroizing<String>>,
     advance: Callback<(), ()>,
     mut failure: State<Option<&'static str>>,
+    mut field: State<bk::password::PasswordField>,
 ) {
     let request = Join {
         device,
@@ -1964,10 +1965,23 @@ fn join(
     };
     bus::run(
         move |bus| nm::join(bus, request),
-        move |joined| match joined {
-            Ok(Joined::Connected) => advance.call(()),
-            Ok(Joined::WrongPassword) => failure.set(Some(tr!("greetings-wifi-wrong"))),
-            Ok(Joined::Failed) | Err(_) => failure.set(Some(tr!("greetings-wifi-failed"))),
+        move |joined| {
+            let words = match joined {
+                Ok(Joined::Connected) => None,
+                Ok(Joined::WrongPassword) => Some(tr!("greetings-wifi-wrong")),
+                Ok(Joined::Failed) | Err(_) => Some(tr!("greetings-wifi-failed")),
+            };
+            let Some(mut shown) = failure.try_write() else {
+                return;
+            };
+            *shown = words;
+            drop(shown);
+            if words.is_none() {
+                return advance.call(());
+            }
+            if let Some(mut field) = field.try_write() {
+                field.reset();
+            }
         },
     );
 }
@@ -1996,7 +2010,7 @@ impl Component for WifiNetworks {
                 match (open, nm.wifi, preview) {
                     (Some(_), _, true) => advance.call(()),
                     (Some(network), Some(device), false) => {
-                        join(device, network, None, advance.clone(), failure)
+                        join(device, network, None, advance.clone(), failure, password)
                     }
                     _ => {}
                 }
@@ -2043,6 +2057,7 @@ impl Component for WifiNetworks {
                             Some(secret),
                             advance.clone(),
                             failure,
+                            password,
                         ),
                         (None, false) => {}
                     })
