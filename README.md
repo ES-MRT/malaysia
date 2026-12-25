@@ -1486,7 +1486,7 @@ as defaults of `programs.firefox.preferences`, and installs Malaysia's Qt platfo
 `malaysia-session` loads with `QT_QPA_PLATFORMTHEME=malaysia` and whose base,
 Qt's generic Unix theme, publishes a Qt app's menus over D-Bus, with Breeze's
 icons installed; QGnomePlatform's `gnome` theme publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
-after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi and
+after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi, linked as `bin/fushi` in Malaysia's package so that the compositor lets it draw the desktop, and
 `programs.malaysia.iconTheme.package` the Malaysia icon theme. Until a
 wallpaper is chosen in Settings, `environment.sessionVariables.MALAYSIA_WALLPAPER`
 names the picture or video shown.

@@ -152,7 +152,16 @@
         { config, lib, pkgs, ... }:
         let
           cfg = config.programs.malaysia;
-          malaysia = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          malaysia =
+            if cfg.fushi.package == null then
+              package
+            else
+              package.overrideAttrs (old: {
+                postInstall = old.postInstall + ''
+                  ln -s ${cfg.fushi.package}/bin/fushi $out/bin/fushi
+                '';
+              });
           fushi = lib.optional (cfg.fushi.package != null) cfg.fushi.package;
           appmenu = appmenuGtkModule pkgs;
           optionalPackage = lib.mkOption {

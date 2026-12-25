@@ -183,6 +183,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no text. Outside the NixOS module nothing makes it the apps' default. The
   machine check does not install it, because its OCR then misses the text
   editor, so its names use DejaVu Sans.
+- The NixOS module links Fushi as `bin/fushi` in Malaysia's package when
+  `programs.malaysia.fushi.package` is set, so each new Fushi builds
+  Malaysia's own crates again. Evaluated only: the package was not built, and
+  the session check sets no Fushi.
 - The render time is read from the render fence when the driver exports one;
   otherwise the fence is waited on and the time includes the CPU work.
   Nested, the host paces the frames; the render time is not used there.
