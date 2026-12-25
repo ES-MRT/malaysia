@@ -742,8 +742,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Screen recording: the recorder gets `wl_shm` buffers, so the compositor
   draws each recorded picture again and reads it back, which costs frames
   (see [Not verified](#shell-and-wallpaper)); recording from dmabuf waits for
-  dmabuf capture. Without VA-API the software encoder takes a display of at
-  most 3840×2160. The sound is the microphone only, as Opus, which AVFoundation
+  dmabuf capture. The encoder is software only and takes a display of at
+  most 3840×2160: ferricast's VA-API encoder hands the driver a pointer to a
+  box instead of its packed header parameters, so it is not used until that
+  is fixed there. The sound is the microphone only, as Opus, which AVFoundation
   plays; AAC needs an encoder that is not free. The thumbnail and the menu
   bar's stop item are in the recording. The stop item ends every capture,
   another client's too, shows no elapsed time and does not name the client.
@@ -1608,8 +1610,7 @@ scale, on a rotated output, or in the NixOS machine check.
   pasted three times as one PNG, and recordings of the display
   and of a portion, stopped from the menu bar and from Control Center.
   AVFoundation plays their files with the length recorded (11.9 s of 11.9;
-  24.0 s with the test tone of a stand-in `parec`). Not checked: VA-API (the
-  box has no GPU), a real microphone, Shift, Option and Space on a selection
+  24.0 s with the test tone of a stand-in `parec`). Not checked: a real microphone, Shift, Option and Space on a selection
   (unit tests only), Other Location, a click on the thumbnail (no portal in the
   box), the portal's `interactive` end to end and a request closed beside
   it, a lock or an unplugged display

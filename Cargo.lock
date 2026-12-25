@@ -1277,7 +1277,6 @@ version = "0.1.2"
 source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
 dependencies = [
  "bytes",
- "cros-libva",
  "fast_image_resize",
  "ferricast-codec",
  "ferricast-core",

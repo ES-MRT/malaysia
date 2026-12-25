@@ -5,11 +5,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use ferricast_codec::bitstream::nal_units;
-use ferricast_core::{
-    AudioCodec, AudioEncoder, AudioEncoderConfig, AudioFrame, CapturedFrame, Damage, EncoderConfig,
-    PixelFormat, RawFrame, VideoEncoder,
-};
-use ferricast_encoder::h264::H264Encoder;
+use ferricast_core::{AudioCodec, AudioEncoder, AudioEncoderConfig, AudioFrame};
 use ferricast_encoder::opus::OpusEncoder;
 use openh264::OpenH264API;
 use openh264::encoder::{
@@ -51,32 +47,13 @@ fn video_ticks(elapsed: Duration) -> u64 {
     (elapsed.as_micros() * u128::from(VIDEO_TICKS.get()) / 1_000_000) as u64
 }
 
-enum Encoder {
-    Hardware(Box<H264Encoder>),
-    Software(Box<SoftwareEncoder>, YuvPlanarImageMut<'static, u8>),
+struct Encoder {
+    software: SoftwareEncoder,
+    picture: YuvPlanarImageMut<'static, u8>,
 }
 
 impl Encoder {
     fn open([width, height]: [u32; 2]) -> Result<Encoder, Failure> {
-        let mut hardware = Box::new(H264Encoder::default());
-        let config = EncoderConfig {
-            width,
-            height,
-            bitrate_kbps: bits_per_second([width, height]) / 1000,
-            fps: FRAMES_PER_SECOND,
-            keyframe_interval_secs: KEYFRAME_INTERVAL.as_secs_f32(),
-            ..EncoderConfig::default()
-        };
-        match hardware.configure(&config) {
-            Ok(()) => Ok(Encoder::Hardware(hardware)),
-            Err(error) => {
-                eprintln!("the video is encoded in software: {error}");
-                Encoder::software([width, height])
-            }
-        }
-    }
-
-    fn software([width, height]: [u32; 2]) -> Result<Encoder, Failure> {
         let config = SoftwareConfig::new()
             .usage_type(UsageType::ScreenContentRealTime)
             .rate_control_mode(RateControlMode::Bitrate)
@@ -86,13 +63,10 @@ impl Encoder {
             .adaptive_quantization(false)
             .background_detection(false)
             .vui(VuiConfig::bt709());
-        Ok(Encoder::Software(
-            Box::new(SoftwareEncoder::with_api_config(
-                OpenH264API::from_source(),
-                config,
-            )?),
-            YuvPlanarImageMut::alloc(width, height, YuvChromaSubsampling::Yuv420),
-        ))
+        Ok(Encoder {
+            software: SoftwareEncoder::with_api_config(OpenH264API::from_source(), config)?,
+            picture: YuvPlanarImageMut::alloc(width, height, YuvChromaSubsampling::Yuv420),
+        })
     }
 
     fn encode(
@@ -102,63 +76,33 @@ impl Encoder {
         keyframe: bool,
         packet: &mut Vec<u8>,
     ) -> Result<bool, Failure> {
-        match self {
-            Encoder::Hardware(encoder) => {
-                if keyframe {
-                    encoder.request_keyframe();
-                }
-                let encoded = encoder.encode(CapturedFrame::Cpu(RawFrame {
-                    width,
-                    height,
-                    stride,
-                    format: PixelFormat::Bgra,
-                    data: pixels.clone(),
-                    timestamp_us: 0,
-                    colour: None,
-                    hdr: None,
-                    damage: Damage::Full,
-                }));
-                match encoded {
-                    Ok(encoded) => {
-                        packet.extend_from_slice(&encoded.data);
-                        Ok(encoded.is_keyframe)
-                    }
-                    Err(error) => {
-                        eprintln!("the video goes on encoded in software: {error}");
-                        *self = Encoder::software([width, height])?;
-                        self.encode(Picture { pixels, stride }, [width, height], false, packet)
-                    }
-                }
-            }
-            Encoder::Software(encoder, picture) => {
-                bgra_to_yuv420(
-                    picture,
-                    &pixels,
-                    stride,
-                    YuvRange::Limited,
-                    YuvStandardMatrix::Bt709,
-                    YuvConversionMode::Balanced,
-                )?;
-                if keyframe {
-                    encoder.force_intra_frame();
-                }
-                let encoded = encoder.encode(&YUVSlices::new(
-                    (
-                        picture.y_plane.borrow(),
-                        picture.u_plane.borrow(),
-                        picture.v_plane.borrow(),
-                    ),
-                    (width as usize, height as usize),
-                    (
-                        picture.y_stride as usize,
-                        picture.u_stride as usize,
-                        picture.v_stride as usize,
-                    ),
-                ))?;
-                encoded.write_vec(packet);
-                Ok(encoded.frame_type() == FrameType::IDR)
-            }
+        let picture = &mut self.picture;
+        bgra_to_yuv420(
+            picture,
+            &pixels,
+            stride,
+            YuvRange::Limited,
+            YuvStandardMatrix::Bt709,
+            YuvConversionMode::Balanced,
+        )?;
+        if keyframe {
+            self.software.force_intra_frame();
         }
+        let encoded = self.software.encode(&YUVSlices::new(
+            (
+                picture.y_plane.borrow(),
+                picture.u_plane.borrow(),
+                picture.v_plane.borrow(),
+            ),
+            (width as usize, height as usize),
+            (
+                picture.y_stride as usize,
+                picture.u_stride as usize,
+                picture.v_stride as usize,
+            ),
+        ))?;
+        encoded.write_vec(packet);
+        Ok(encoded.frame_type() == FrameType::IDR)
     }
 }
 

@@ -608,9 +608,8 @@ picture.
 
 Record starts `malaysia-record`, a client of `ext-image-copy-capture` that
 writes H.264 in an MP4 file named as macOS names it, «Screen Recording
-2026-12-23 at 9.04.50 PM.mp4». It encodes on the GPU through VA-API with
-[ferricast](https://github.com/SergioRibera/ferricast) and, where no encoder
-opens, in software with OpenH264. It asks for at most 30 pictures a second
+2026-12-23 at 9.04.50 PM.mp4». It encodes in software with OpenH264. It asks
+for at most 30 pictures a second
 and gets one only when the screen changed, so a still screen costs nothing.
 With the microphone on, `parec` gives the sound, written as an Opus track.
 SIGTERM, SIGINT and the end of its capture all finish the file.
