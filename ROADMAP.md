@@ -1259,8 +1259,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   find apps installed as Flatpaks or Claude Desktop, whose Linux configuration
   path is not published; Gemini CLI's and Codex's connection were read from
   their source, not run.
-- A query holds at most 10 000 rows, the first in index order, not the most
-  relevant.
+- A query holds at most 10 000 rows, the ones with the shortest names, not
+  the most relevant.
 - Contents are matched word by word: a pattern with a space, such as a
   phrase, matches no document.
 - A live query runs again in full after each change the index applies, at

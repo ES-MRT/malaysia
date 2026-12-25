@@ -2126,7 +2126,7 @@ then `Gathered` (`tb`: total, and whether the index covers the whole scope
 and every match was sent), then live changes, at most four times a second: a
 rename or a move is `Removed` and `Added`, a new size, date or tag is
 `Changed`; `Failed` (`ss`) when its scope goes away. A query holds at most
-10 000 rows, the first in index order. `Stop` ends it, as does the caller
+10 000 rows, the ones with the shortest names. `Stop` ends it, as does the caller
 leaving the bus.
 
 `data/dbus-1/services` and `data/systemd/user` hold the D-Bus service file
