@@ -281,9 +281,12 @@ impl App {
     }
 
     fn shuffle_when_due(&mut self, qh: &QueueHandle<App>) {
+        if self.shuffle.is_none() {
+            return;
+        }
         let selection = malaysia_config::Wallpaper::load();
         let periodic = selection.shuffle_every != ShuffleEvery::Login;
-        if self.shuffle.is_some() && periodic && selection.shuffle_due(SystemTime::now()) {
+        if periodic && selection.shuffle_due(SystemTime::now()) {
             self.shuffle_now();
             self.select(qh);
         }
