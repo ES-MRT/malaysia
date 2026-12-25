@@ -1134,8 +1134,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   read and write, so a picture set there shows here too. Your own is also
   copied to `~/.face`, for the programs that read only that file, and an older
   `~/.face` or `~/.face.icon` is set aside as `.bak`, since SDDM shows the
-  second before the account's icon. The lock screen and Fast User Switching
-  show the picture; without one, the initials.
+  second before the account's icon. System Settings' sidebar, the lock
+  screen and Fast User Switching show the picture; without one, the initials.
 - **Internet Accounts** on GNOME Online Accounts: the accounts it holds, what
   each is used for, and new mail, Nextcloud and WebDAV accounts.
 - **Game Mode** turns on while a game fills the screen in front. It holds the

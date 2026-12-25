@@ -1,6 +1,8 @@
 use std::os::unix::fs::MetadataExt;
 
 use bk::adornments::initials;
+use cursetools::accounts::User;
+use cursetools::bus::{Feed, Live};
 
 #[derive(Clone)]
 pub struct Account {
@@ -18,6 +20,14 @@ impl Account {
             initials: initials(&name),
             name,
         }
+    }
+}
+
+pub fn own(users: Live<Vec<User>>) -> Option<User> {
+    let id = own_id().map(u64::from);
+    match &*users.feed.read() {
+        Feed::Ready(users) => users.iter().find(|user| Some(user.id) == id).cloned(),
+        _ => None,
     }
 }
 

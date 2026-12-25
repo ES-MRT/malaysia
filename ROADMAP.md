@@ -1127,10 +1127,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   cannot be remapped: Linux has no remapping that games honour, SDL and Steam
   Input remap inside each game.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
-  nobody can reset another user's password, automatic login needs GDM, the
-  sidebar shows initials and not the account's picture (BarrierKit's
-  `SettingsWindow` takes no picture), and Never does not stop the lock before
-  sleep.
+  nobody can reset another user's password, automatic login needs GDM, and
+  Never does not stop the lock before sleep.
 - The picture picker has no Memoji, which are Apple's, no camera and no HEIC
   photos, which Skia does not read. `~/.face` is written only for your own
   account and only when the picture is set here, and an old `~/.face.icon` in

@@ -49,6 +49,7 @@ use bk::patterns::settings::{PaneGroup, SEARCH, SettingsWindow};
 use bk::prelude::*;
 use bk::views::navigation::{GO_BACK, GO_FORWARD};
 use ctdesign::SETTINGS;
+use cursetools::accounts;
 use cursetools::bus::use_live;
 use cursetools::gamepads::use_gamepads;
 use cursetools::pointers::use_pointers;
@@ -128,6 +129,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     let reader = use_state(|| None);
     use_hook(move || password::find_reader(reader));
     let users = use_live();
+    use_hook(move || users.start(accounts::watch));
+    let picture = account::own(users).and_then(|user| user.picture);
     let security = PaneGroup::new(None)
         .pane(lock_screen::pane(battery))
         .pane(privacy::pane())
@@ -153,6 +156,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     SettingsWindow::new()
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))
+        .account_picture(picture)
         .sidebar_toggle(false)
         .sidebar_resizable(false)
         .suggestions(&["displays", "bluetooth", "menubar"])

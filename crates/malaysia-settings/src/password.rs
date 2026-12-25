@@ -6,12 +6,12 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use cursetools::accounts::{self, User};
-use cursetools::bus::{Feed, Live, report, run, run_authorized, run_while_shown};
+use cursetools::bus::{Live, report, run, run_authorized, run_while_shown};
 use cursetools::fprint::{self, Enrollment, FINGERS, Reader, Scan};
 use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
-use crate::account::own_id;
+use crate::account::own;
 use crate::controls::{GRAY, embedded, pane_form, spinner};
 use crate::localize::tr;
 use crate::passwd::{self, Refusal};
@@ -65,13 +65,7 @@ impl Component for Password {
         let users = self.users;
         use_hook(move || users.start(accounts::watch));
         let mut changing = use_state(|| false);
-        let has_password = match &*users.feed.read() {
-            Feed::Ready(users) => users
-                .iter()
-                .find(|user| Some(user.id) == own_id().map(u64::from))
-                .is_none_or(|user| user.has_password),
-            _ => true,
-        };
+        let has_password = own(users).is_none_or(|user| user.has_password);
         let text = match has_password {
             true => tr!("password-is-set"),
             false => tr!("password-is-not-set"),
