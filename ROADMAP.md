@@ -265,7 +265,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   size, no `tiled` state. Once a window has answered a size it was asked for,
   each later configure carries the size it has, never 0x0, because GTK 3 goes
   back to its saved size at 0x0; a change of decoration mode can still send
-  0x0. Not seen on screen. No tile follows a display size change.
+  0x0. Seen on screen for a GTK 3 window in a tile, not for the other cases.
+  No tile follows a display size change.
   `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.
 - Tiling quirks: an answer that arrives after a new move still lands the tile;
   a tile asked before a Return to Previous Size is answered saves the tiled
