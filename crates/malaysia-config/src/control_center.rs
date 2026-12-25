@@ -31,8 +31,21 @@ impl ControlCenter {
 pub struct Module {
     pub control: String,
     pub size: ModuleSize,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "near_cell",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cell: Option<(usize, usize)>,
+}
+
+const FARTHEST_ROW: usize = 255;
+
+fn near_cell<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<(usize, usize)>, D::Error> {
+    let cell = Option::<(usize, usize)>::deserialize(deserializer)?;
+    Ok(cell.filter(|&(_, row)| row <= FARTHEST_ROW))
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -170,5 +183,15 @@ mod tests {
             .collect();
         assert_eq!(kept, ["wifi", "focus"]);
         assert_eq!(read.modules[1].cell, Some((2, 0)));
+    }
+
+    #[test]
+    fn a_cell_too_far_down_is_forgotten_and_its_control_stays() {
+        let read: ControlCenter = toml::from_str(
+            r#"modules = [{ control = "wifi", size = "small", cell = [0, 4000000000] }]"#,
+        )
+        .unwrap();
+        assert_eq!(read.modules.len(), 1);
+        assert_eq!(read.modules[0].cell, None);
     }
 }
