@@ -14,6 +14,7 @@ use super::listing::{Tap, covered};
 use super::photos::decoded;
 use crate::localize::tr;
 use crate::menubar::mpris::{self, Playing};
+use crate::menubar::tray::{MAX_PICTURE_BYTES, file_within};
 
 #[derive(PartialEq)]
 struct Artwork {
@@ -99,7 +100,9 @@ impl Component for NowPlaying {
                     .text_overflow(TextOverflow::Ellipsis),
             );
         let artwork = |side| Artwork {
-            path: playing.and_then(|playing| playing.artwork.clone()),
+            path: playing
+                .and_then(|playing| playing.artwork.clone())
+                .filter(|path| file_within(path, MAX_PICTURE_BYTES)),
             side,
             tones,
         };
