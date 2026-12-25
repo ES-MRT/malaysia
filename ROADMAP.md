@@ -60,11 +60,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `cursetools` proxies to logind, localed and accountsservice.
 - [macOS apps](README.md#macos-apps): Darling itself is not packaged, since
   nixpkgs dropped it in 25.05 and its nightly builds expect `/opt/darling`
-  and Ubuntu's libraries. `sync` runs only when called. Fushi shows an
-  `.app` bundle as a folder. Force Quit does not find an app Darling runs,
-  whose process is not the entry's `Exec`. The document kinds are read but
-  not written as `MimeType`, and an `.icns` file without PNG pictures gives
-  no icon.
+  and Ubuntu's libraries. `sync` runs only when called, and reads the apps
+  of Darling's own image (`/opt/darling/libexec/darling/Applications`) only
+  when that folder is named. Fushi shows an `.app` bundle as a folder. Force
+  Quit lists an app Darling runs but does not end it: its process is not the
+  entry's `Exec`. In the app's menu, Darling's own Hide item stands beside
+  the menu bar's. The document kinds are read but not written as `MimeType`,
+  and a kind named only by `LSItemContentTypes` has no file extension. An
+  `.icns` file without PNG pictures gives no icon.
 
 ### Session, hardware and output
 
@@ -1337,14 +1340,16 @@ scale, on a rotated output, or in the NixOS machine check.
   UPower, power-profiles-daemon, UDisks2, systemd, an MPRIS player and
   `pactl`, and their read side against the real buses; NetworkManager's and
   BlueZ's changes were tried only to their errors.
-- `malaysia-darling` was checked in the `vm.sh` box with bundles its tests
-  make and with its three commands on a made-up bundle. No macOS app was
-  started: Darling unpacks to 1.6 GB and does not fit the box. The arguments
-  of `darling open`, the `app_id` and the menu title of a Darling app, its
-  menu reaching the menu bar over `org_kde_kwin_appmenu` and
-  `com.canonical.dbusmenu`, and its window taking the compositor's frame come
-  from Darling's documentation and source of 2026-12-13. The Dock and
-  Haibara were not watched listing an entry.
+- `malaysia-darling` was checked on 2026-12-25 in the Mac's podman machine
+  with Darling's arm64 nightly of 2026-12-21. Darling ran in an Ubuntu 26.04
+  container of its own that shared the `vm.sh` box's process table and the
+  desk's Wayland and D-Bus sockets, and a lab script stood in for `darling`
+  in the box. System Preferences and TextEdit, which Darling ships, opened
+  from Haibara, from the Dock and with a file through `malaysia-darling
+  open`, with the compositor's frame, their menus in the menu bar and their
+  icons in the Dock. Not verified: Darling installed beside Malaysia on one
+  system, an x86_64 computer, an app built only for Intel, an app Darling
+  does not ship, and `.dmg` or `.pkg` files.
 
 ### Hardware and session
 
