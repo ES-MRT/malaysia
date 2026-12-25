@@ -1026,7 +1026,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   not ask apps to quit first, and their alert has no
   «Reopen windows when logging back in» (Malaysia restores no session) and
   shows the computer's drawing where macOS 27 has a grey disc with the
-  action's symbol (BarrierKit has no power or restart symbol), unlike
+  action's symbol, unlike
   macOS. About This Computer has no More Info… and no model year, and names an
   Apple core only up to M2; its glass was checked nested over Sonoma, not on
   DRM. The standard About panel finds an app's own About by its label in the
