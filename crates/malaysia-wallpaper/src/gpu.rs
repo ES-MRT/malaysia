@@ -159,6 +159,8 @@ impl Gpu {
             .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, false))
             .show(ink, dark);
         self.shader = None;
+        self.source = Source::Still(texture(&self.device, wgpu::TextureFormat::Rgba8Unorm, 1, 1));
+        self.bind_group = None;
     }
 
     pub fn animated(&self) -> bool {
