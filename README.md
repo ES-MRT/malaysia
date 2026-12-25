@@ -240,7 +240,9 @@ program's name, without the wrapper's `.` and `-wrapped`, which KWin keeps
 for every Wayland window as its resource name. The menu holds macOS's items: About, Settings…, Services, Hide, Hide Others,
 Show All and Quit. The app's own About, Settings or Preferences and Quit (or
 Exit), labelled in the session's language or in English, move into it under
-those names, and Settings… is greyed when the app has none. The
+those names, and Settings… is greyed when the app has none. An app's own
+Services, Hide, Hide Others and Show All in its first menu are left out, so
+they are not there twice. The
 Window menu, the app's or one the bar adds, ends with the app's windows, the
 focused one checked; the added one also has Close and Bring All to Front. The
 Help menu, the app's or one the bar adds, starts with a search field that
@@ -849,8 +851,10 @@ the bus. The gtk Inhibit portal uses it.
   `share` or a Snap's `snap.yaml`).
 - `malaysia-shell force-quit` is Force Quit Applications
   (`org.malaysia.ForceQuit.desktop`): the running apps by name; Force Quit or
-  Return kills the chosen app's processes in this session, and for Fushi the
-  button reads Relaunch. With the window already open, Alt+Super+Escape
+  Return kills the chosen app's processes in this session, those that run
+  the entry's `Exec` and those whose program is named as the entry, which is
+  how an app a launcher left running is found; for Fushi the button reads
+  Relaunch. With the window already open, Alt+Super+Escape
   brings it forward.
 - `malaysia-shell power restart|shut-down|log-out` is the alert of the
   system menu's power items, in the window the
@@ -1239,7 +1243,8 @@ processors it is built for. The icon is the widest PNG picture of the
 `.icns` file. The entry is `<program>.desktop` and carries the name above,
 because a Darling window's `app_id` is its process name and Darling titles
 the app's own first menu with that name: the Dock then matches the windows
-to the entry, and the menu bar joins that menu with its own.
+to the entry, Force Quit finds the process, and the menu bar joins that menu
+with its own.
 
 ### Design decisions
 

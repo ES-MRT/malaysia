@@ -167,7 +167,20 @@ pub(super) fn titled(app: ActiveApp, mut menus: Vec<AppMenu>) -> Vec<AppMenu> {
         MenuItem::Action { shortcut: None, .. } => with_keys(quit, Action::QuitApp),
         _ => quit,
     };
-    let own = std::mem::take(&mut menus[0].items);
+    let hide = tr!("hide-app", app = name);
+    let english_hide = ctappearance::tr!(ENGLISH, "hide-app", app = name);
+    let standard = [
+        hide.as_str(),
+        english_hide.as_str(),
+        tr!("hide-others"),
+        ctappearance::tr!(ENGLISH, "hide-others"),
+        tr!("show-all"),
+        ctappearance::tr!(ENGLISH, "show-all"),
+        tr!("services"),
+        ctappearance::tr!(ENGLISH, "services"),
+    ];
+    let mut own = std::mem::take(&mut menus[0].items);
+    own.retain(|item| !item.label().is_some_and(|label| named(label, &standard)));
     let about = about.map(|about| relabelled(about, tr!("about-app", app = name)));
     let mut items: Vec<MenuItem> = about.or(standard_about).into_iter().collect();
     items.extend([MenuItem::Separator, settings]);
@@ -333,6 +346,32 @@ mod tests {
             ..app()
         };
         assert_eq!(ids(&titled(unlisted, Vec::new())[0].items)[0], "");
+    }
+
+    #[test]
+    fn an_apps_own_services_hide_and_show_all_do_not_double_the_standard_ones() {
+        let own = titled(
+            app(),
+            vec![menu(
+                "X",
+                vec![
+                    MenuItem::action("1", "About X"),
+                    MenuItem::action("2", "Check for Updates"),
+                    MenuItem::submenu("Services", Vec::new()),
+                    MenuItem::Separator,
+                    MenuItem::action("3", "Hide X"),
+                    MenuItem::action("4", "Hide Others"),
+                    MenuItem::action("5", "Show All"),
+                    MenuItem::Separator,
+                    MenuItem::action("6", "Quit X"),
+                ],
+            )],
+        );
+        let standard = ["1", "-", "", "2", "-", ">", "-"];
+        let standard = standard
+            .into_iter()
+            .chain([HIDE_APP, HIDE_OTHERS, SHOW_ALL, "-", "6"]);
+        assert_eq!(ids(&own[0].items), standard.collect::<Vec<_>>());
     }
 
     #[test]

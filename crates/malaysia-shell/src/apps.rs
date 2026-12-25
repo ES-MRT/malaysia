@@ -231,7 +231,8 @@ impl App {
                     .split(|byte| *byte == 0)
                     .any(|entry| entry == variable.as_slice())
             });
-            if runs_command(&command, &argv) && ours && pid != own {
+            if (runs_command(&command, &argv) || is_named(&command, &self.id)) && ours && pid != own
+            {
                 let _ = std::process::Command::new("kill")
                     .args(["-KILL", pid])
                     .status();
@@ -249,6 +250,10 @@ fn runs_command(command: &[u8], argv: &[OsString]) -> bool {
         && rest
             .iter()
             .all(|argument| running.next() == Some(argument.as_bytes()))
+}
+
+fn is_named(command: &[u8], id: &str) -> bool {
+    command.split(|byte| *byte == 0).next().and_then(program) == Some(std::ffi::OsStr::new(id))
 }
 
 fn program(path: &[u8]) -> Option<&std::ffi::OsStr> {
@@ -308,5 +313,18 @@ mod tests {
             &["firefox".into()]
         ));
         assert!(!runs_command(b"", &["firefox".into()]));
+    }
+
+    #[test]
+    fn force_quit_finds_an_app_its_launcher_left_running_by_the_name_of_its_program() {
+        assert!(is_named(
+            b"/Volumes/SystemRoot/Applications/Text Edit.app/Contents/MacOS/Text Edit\0\0",
+            "Text Edit"
+        ));
+        assert!(!is_named(
+            b"/usr/bin/malaysia-darling\0open\0Text Edit\0",
+            "Text Edit"
+        ));
+        assert!(!is_named(b"", ""));
     }
 }

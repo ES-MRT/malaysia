@@ -62,12 +62,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   nixpkgs dropped it in 25.05 and its nightly builds expect `/opt/darling`
   and Ubuntu's libraries. `sync` runs only when called, and reads the apps
   of Darling's own image (`/opt/darling/libexec/darling/Applications`) only
-  when that folder is named. Fushi shows an `.app` bundle as a folder. Force
-  Quit lists an app Darling runs but does not end it: its process is not the
-  entry's `Exec`. In the app's menu, Darling's own Hide item stands beside
-  the menu bar's. The document kinds are read but not written as `MimeType`,
-  and a kind named only by `LSItemContentTypes` has no file extension. An
-  `.icns` file without PNG pictures gives no icon.
+  when that folder is named. Fushi shows an `.app` bundle as a folder. The
+  document kinds are read but not written as `MimeType`, and a kind named
+  only by `LSItemContentTypes` has no file extension. An `.icns` file
+  without PNG pictures gives no icon.
 
 ### Session, hardware and output
 
@@ -1347,9 +1345,14 @@ scale, on a rotated output, or in the NixOS machine check.
   in the box. System Preferences and TextEdit, which Darling ships, opened
   from Haibara, from the Dock and with a file through `malaysia-darling
   open`, with the compositor's frame, their menus in the menu bar and their
-  icons in the Dock. Not verified: Darling installed beside Malaysia on one
-  system, an x86_64 computer, an app built only for Intel, an app Darling
-  does not ship, and `.dmg` or `.pkg` files.
+  icons in the Dock. TextEdit's app menu showed each standard item once, and
+  Force Quit ended TextEdit and left System Preferences running; for that
+  the desk ran with the same privileges as the lab's Darling, since Force
+  Quit reads the environment of a process to know it is of this session. Not
+  verified: Darling installed beside Malaysia on one system, where its
+  processes must let the shell read that environment, an x86_64 computer, an
+  app built only for Intel, an app Darling does not ship, and `.dmg` or
+  `.pkg` files.
 
 ### Hardware and session
 
