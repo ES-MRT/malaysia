@@ -1,7 +1,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use ctappearance::xdg::{home, user_dirs};
 use futures_channel::oneshot;
@@ -43,6 +43,8 @@ pub struct Picture {
     size: Size<i32, Buffer>,
     rgba: Vec<u8>,
 }
+
+pub type CopiedPng = Arc<OnceLock<Vec<u8>>>;
 
 pub enum Destination {
     Folder,
@@ -250,7 +252,15 @@ pub fn deliver(
 ) {
     match destination {
         Destination::Clipboard => {
-            set_data_device_selection(display, seat, vec![PNG.to_owned()], Arc::new(picture))
+            let copied = CopiedPng::default();
+            set_data_device_selection(display, seat, vec![PNG.to_owned()], copied.clone());
+            std::thread::spawn(move || {
+                let mut png = Vec::new();
+                if let Err(error) = picture.write_png(&mut png) {
+                    tracing::warn!(%error, "the copied screenshot could not be encoded");
+                }
+                let _ = copied.set(png);
+            });
         }
         Destination::Folder => {
             std::thread::spawn(move || match save_named(&picture, save_folder()) {
@@ -390,9 +400,9 @@ impl State {
     }
 }
 
-pub fn send_png(picture: Arc<Picture>, file: File) {
+pub fn send_png(copied: CopiedPng, mut file: File) {
     std::thread::spawn(move || {
-        if let Err(error) = picture.write_png(BufWriter::new(file)) {
+        if let Err(error) = file.write_all(copied.wait()) {
             tracing::warn!(%error, "the screenshot could not be pasted");
         }
     });

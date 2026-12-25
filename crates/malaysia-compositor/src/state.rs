@@ -711,7 +711,7 @@ pub struct State {
     pub readbacks: Vec<Readback>,
     pub shots: Vec<Shot>,
     pub capture_bus: Option<zbus::blocking::Connection>,
-    pub portal_shot: Option<Destination>,
+    pub portal_shot: Option<(zbus::zvariant::OwnedObjectPath, Destination)>,
     pub selection: Option<Selection>,
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,

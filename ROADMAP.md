@@ -696,8 +696,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Color picking: the loupe samples one display.
 - Screenshots: Shift+Super+4 keeps the compositor's own selection, with no
   camera pointer, no size readout and no constrained drag (Shift, Option); the
-  toolbar's selection has them. A picture copied with
-  Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
+  toolbar's selection has them.
 - Screenshot toolbar: it shows on the main display only, so a portion or a
   window of another display cannot be picked. No Markup: a click on the
   thumbnail opens the file with its app. A recording that fills the disk
@@ -724,10 +723,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   bar's stop item are in the recording. The stop item ends every capture,
   another client's too, shows no elapsed time and does not name the client.
 - Screen capture: open to every unsandboxed client; the menu bar and Control
-  Center show that the screen is captured. Only the whole display, no window source (it needs
+  Center show that the screen is captured while a session lasts, so a session
+  of one frame comes and goes unseen. Only a picture the person keeps plays
+  the shutter: a frame through the protocol, a portal screenshot and an AI
+  app's `take_screenshot` play none. Only the whole display, no window source (it needs
   `ext-foreign-toplevel-list`), no dmabuf buffers and no wlr-screencopy. A
   frame is drawn again from the scene after the display's frame, so each
-  capturing session costs one more render. Nested, the pointer is the host's
+  capturing session costs one more render, and the frame is read back and
+  copied whole whatever changed. Nested, the pointer is the host's
   and is never in the picture.
 - `limitless_focus_surface_v1`'s `desktop` and `glass` events are not sent;
   `limitless_window_style_v1`'s `set_cards` and `set_plates` are ignored.
@@ -1553,14 +1556,15 @@ scale, on a rotated output, or in the NixOS machine check.
   capture saved in Documents, the window alone under another window with and
   without its shadow, the selection's handles, move and new drag, the timer
   and its cancel, the thumbnail and its drag into foot, both Control Center
-  controls, the stop item and the privacy pill, and recordings of the display
+  controls, the stop item and the privacy pill, a capture to the Clipboard
+  pasted three times as one PNG, and recordings of the display
   and of a portion, stopped from the menu bar and from Control Center.
   AVFoundation plays their files with the length recorded (11.9 s of 11.9;
   24.0 s with the test tone of a stand-in `parec`). Not checked: VA-API (the
   box has no GPU), a real microphone, Shift, Option and Space on a selection
-  (unit tests only), what a capture to the Clipboard holds (the box has no
-  `wl-paste`), Other Location, a click on the thumbnail (no portal in the
-  box), the portal's `interactive` end to end, a lock or an unplugged display
+  (unit tests only), Other Location, a click on the thumbnail (no portal in the
+  box), the portal's `interactive` end to end and a request closed beside
+  it, a lock or an unplugged display
   during a recording (they end it; read in the code only), and QuickTime Player's own reading of Opus in MP4.
 - Screenshot toolbar's look: measured on macOS 27 in a virtual machine, in
   the light appearance only, to a point either way: the bar's height,

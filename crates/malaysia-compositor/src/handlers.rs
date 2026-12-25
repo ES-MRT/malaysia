@@ -1,7 +1,6 @@
 use std::cell::Cell;
 use std::fs::File;
 use std::os::fd::OwnedFd;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -59,7 +58,7 @@ use crate::displays::output_geometry;
 use crate::effects::DESTROYED_POPUP_FADE;
 use crate::layers::bar_bottom;
 use crate::protocols::{sibling, window_style};
-use crate::screenshot::{PNG, Picture, send_png};
+use crate::screenshot::{CopiedPng, PNG, send_png};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::{self, Window};
@@ -634,7 +633,7 @@ impl TabletSeatHandler for State {
 }
 
 impl SelectionHandler for State {
-    type SelectionUserData = Arc<Picture>;
+    type SelectionUserData = CopiedPng;
 
     fn send_selection(
         &mut self,
@@ -642,10 +641,10 @@ impl SelectionHandler for State {
         mime_type: String,
         fd: OwnedFd,
         _seat: Seat<Self>,
-        picture: &Arc<Picture>,
+        copied: &CopiedPng,
     ) {
         if mime_type == PNG {
-            send_png(picture.clone(), File::from(fd));
+            send_png(copied.clone(), File::from(fd));
         }
     }
 }

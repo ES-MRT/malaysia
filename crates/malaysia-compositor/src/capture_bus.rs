@@ -233,7 +233,8 @@ impl State {
     }
 
     fn asked_destination(&mut self, copy: bool) -> Destination {
-        self.portal_shot.take().unwrap_or_else(|| destination(copy))
+        let asked = self.portal_shot.take();
+        asked.map_or_else(|| destination(copy), |(_, portal)| portal)
     }
 
     pub fn publish_capturing(&mut self) {

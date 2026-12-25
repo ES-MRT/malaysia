@@ -44,7 +44,7 @@ pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 pub enum Request {
     Start(OwnedObjectPath, Reply),
     Close(OwnedObjectPath),
-    Screenshot(oneshot::Sender<Option<PathBuf>>, bool),
+    Screenshot(OwnedObjectPath, oneshot::Sender<Option<PathBuf>>, bool),
 }
 
 pub struct Pick {
@@ -136,7 +136,8 @@ impl Portal {
         };
         let asks = option("interactive") || !option("permission_store_checked");
         let (reply, saved) = oneshot::channel();
-        let saved = match self.0.send(Request::Screenshot(reply, asks)) {
+        let asked = Request::Screenshot(handle.clone(), reply, asks);
+        let saved = match self.0.send(asked) {
             Ok(()) => saved.await.ok().flatten(),
             Err(_) => None,
         };
@@ -346,15 +347,15 @@ impl State {
             Request::Close(handle) => {
                 match self.pick.as_ref().is_some_and(|pick| pick.handle == handle) {
                     true => self.finish_pick(false),
-                    false => self.portal_shot = None,
+                    false => drop(self.portal_shot.take_if(|(asked, _)| *asked == handle)),
                 }
             }
             Request::Screenshot(..) if self.lock.locked() => {}
-            Request::Screenshot(reply, true) => {
-                self.portal_shot = Some(Destination::Portal(reply));
+            Request::Screenshot(handle, reply, true) => {
+                self.portal_shot = Some((handle, Destination::Portal(reply)));
                 let _ = self.shell_calls.send(&OPEN_SCREENSHOT);
             }
-            Request::Screenshot(reply, false) => {
+            Request::Screenshot(_, reply, false) => {
                 self.take_screenshot(Destination::Portal(reply), None)
             }
         }
