@@ -316,6 +316,7 @@ impl App for Bar {
             });
         let time = clock::label(*clock.read(), &menu_bar.read());
         let allowed = use_allowed();
+        let system_menu = use_hook(|| Rc::new(RefCell::new(None)));
         let greets = matches!(&*greeting.feed.read(), Feed::Ready(Greeting(true)));
         let greeted = use_hook(|| Rc::new(Cell::new(false)));
         let width = Platform::get().current_window().root_size.read().width;
@@ -382,7 +383,20 @@ impl App for Bar {
                 index: 0,
                 count,
                 menu_id: None,
-                items: Callback::new(move |_| system_items(*allowed.read())),
+                items: Callback::new(move |_| {
+                    let open = (
+                        opened.peek().as_ref().map(|(_, popup)| *popup),
+                        *allowed.read(),
+                    );
+                    let mut built = system_menu.borrow_mut();
+                    if !matches!(&*built, Some((key, _)) if *key == open) {
+                        *built = Some((open, system_items(open.1)));
+                    }
+                    built
+                        .as_ref()
+                        .map(|(_, items)| items.clone())
+                        .unwrap_or_default()
+                }),
                 on_choose: Callback::new(|id: String| choose_system(&id)),
                 on_will_open: Callback::new(|_| {}),
                 opened,
