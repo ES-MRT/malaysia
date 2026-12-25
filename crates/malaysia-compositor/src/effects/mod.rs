@@ -8,6 +8,7 @@ mod focus_fade;
 mod genie;
 mod label;
 mod lines;
+mod pile;
 mod shaded;
 mod shadow;
 mod strip;
@@ -54,6 +55,7 @@ pub use clip::{Clipped, Magnified, round_edges};
 pub use genie::Genie;
 pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
+pub use pile::{Pile, drop_pile, keep_pile};
 pub use shadow::Shadow;
 
 use crate::layers::is_haibara;
@@ -90,6 +92,7 @@ pub struct Effects {
     pub genie: GlesTexProgram,
     pub display_filter: GlesTexProgram,
     clip: GlesTexProgram,
+    pile: GlesTexProgram,
     lines: GlesPixelProgram,
     shadow: GlesPixelProgram,
     badge: GlesPixelProgram,
@@ -515,6 +518,7 @@ impl Effects {
             genie: genie::compile(renderer)?,
             display_filter: crate::display_filter::compile(renderer)?,
             clip: clip::compile(renderer)?,
+            pile: pile::compile(renderer)?,
             lines: lines::compile(renderer)?,
             shadow: shadow::compile(renderer)?,
             badge: badge::compile(renderer)?,
@@ -854,6 +858,7 @@ impl Effects {
             return;
         }
         let shadow_scale = scale * expansion;
+        self.push_pile(surface, shape.bounds.loc, shadow_scale, opacity, frame);
         let mut shadow = Shadow::new(
             drawn.shadow.clone(),
             drawn.commit,
@@ -865,6 +870,17 @@ impl Effects {
         );
         shadow.opacity *= opacity * roundness;
         frame.push(Element::Shadow(shadow));
+    }
+
+    pub fn push_pile(
+        &self,
+        surface: &WlSurface,
+        corner: Point<i32, Physical>,
+        scale: f64,
+        opacity: f32,
+        frame: &mut Vec<Element>,
+    ) {
+        frame.extend(Pile::on(surface, corner, scale, opacity, &self.pile).map(Element::Pile));
     }
 
     fn layer_cut(&self, opacity: f32) -> Cut {

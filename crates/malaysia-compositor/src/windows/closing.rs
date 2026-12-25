@@ -184,7 +184,9 @@ impl State {
         shadowed: bool,
     ) -> Option<(GlesTexture, Rectangle<i32, Logical>, Option<Glass>)> {
         let scale = self.output.current_scale().fractional_scale();
-        let kept = |element: &Element| shadowed || !matches!(element, Element::Shadow(_));
+        let kept = |element: &Element| {
+            shadowed || !matches!(element, Element::Shadow(_) | Element::Pile(_))
+        };
         let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();
         let placement = |desktop_offset| Placement {

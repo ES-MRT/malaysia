@@ -3,6 +3,7 @@ mod custom;
 mod dynamic;
 mod gpu;
 mod ink;
+mod piles;
 mod portal;
 mod snow;
 
@@ -27,6 +28,7 @@ use malaysia_config::{
     CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow, WallpaperScale,
     WallpaperShader, pick,
 };
+use malaysia_snow::{BURIED, CELL};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
@@ -117,6 +119,17 @@ impl Wallpaper {
         if !self.awaiting_frame {
             self.size = (0, 0);
         }
+        self.tell_piles(gpu.snow_with_windows());
+    }
+
+    fn tell_piles(&mut self, with_windows: bool) {
+        let Some(backdrop) = &self.backdrop else {
+            return;
+        };
+        let snow = self.above.snow.as_ref().filter(|_| with_windows);
+        self.above.piles.tell(snow, |frame, cells| {
+            backdrop.pile(frame as i32, CELL as u32, BURIED as u32, cells.to_vec());
+        });
     }
 
     fn follow_backdrop(
@@ -137,6 +150,7 @@ impl Wallpaper {
     fn leave_backdrop(&mut self) {
         if let Some(backdrop) = self.backdrop.take() {
             backdrop.destroy();
+            self.above.piles.clear();
         }
     }
 }
@@ -387,6 +401,7 @@ impl App {
         };
         self.paused = chosen.paused;
         self.hold_still();
+        let with_windows = self.gpu.snow_with_windows();
         if self.gpu.set_overlay(&chosen.shader, &chosen.snow) {
             let followed = self.gpu.overlaid();
             for wallpaper in &mut self.wallpapers {
@@ -394,6 +409,8 @@ impl App {
                 wallpaper.follow_backdrop(self.backdrops.as_ref(), followed, qh);
             }
             self.redraw(qh);
+        } else if with_windows != self.gpu.snow_with_windows() {
+            self.draw_ready(qh);
         }
         if let Some(ink) = chosen.ink {
             self.show_ink(ink, chosen.dark, qh);
@@ -910,7 +927,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         wallpapers: Vec::new(),
         own_desktop,
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
-        backdrops: globals.bind(&qh, 1..=1, NoEvents).ok(),
+        backdrops: globals.bind(&qh, 2..=2, NoEvents).ok(),
         own_desktops: Vec::new(),
     };
     app.select(&qh);

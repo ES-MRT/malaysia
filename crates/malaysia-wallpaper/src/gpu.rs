@@ -187,6 +187,10 @@ impl Gpu {
         self.overlay.is_some()
     }
 
+    pub fn snow_with_windows(&self) -> bool {
+        matches!(&self.overlay, Some(Overlay::Snow(snow)) if snow.options.with_windows)
+    }
+
     pub fn set_overlay(&mut self, shader: &WallpaperShader, options: &Snow) -> bool {
         if self.overlay_shown == *shader {
             if let Some(Overlay::Snow(snow)) = &mut self.overlay {

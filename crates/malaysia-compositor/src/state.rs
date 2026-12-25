@@ -48,8 +48,8 @@ use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::secondary_elements;
 use crate::effects::{
-    Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Placement,
-    Shadow, Title, round_edges,
+    Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
+    Placement, Shadow, Title, round_edges,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell, shell_layer};
@@ -97,6 +97,7 @@ render_elements! {
     Closing=RescaleRenderElement<TextureRenderElement<GlesTexture>>,
     Faded=TextureRenderElement<GlesTexture>,
     Genie=Genie,
+    Pile=Pile,
     Loupe=Magnified,
     Filtered=Filtered,
 }

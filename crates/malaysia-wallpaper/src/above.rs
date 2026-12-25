@@ -4,6 +4,7 @@ use std::time::Instant;
 use malaysia_snow::{Ledge, Snow};
 
 use crate::custom::{Custom, Layers};
+use crate::piles::Piles;
 use crate::snow::SnowPainter;
 
 const LONGEST_STEP: f32 = 1.0 / 20.0;
@@ -42,6 +43,7 @@ pub struct Above {
     pub frames: Vec<Frame>,
     pub pointer: Option<[f32; 2]>,
     pub snow: Option<Snow>,
+    pub piles: Piles,
     pub layers: Option<Layers>,
     pub stepped: Option<Instant>,
 }
@@ -84,6 +86,7 @@ impl Above {
             left: frame.area[0],
             top: frame.area[1],
             width: frame.area[2],
+            height: frame.area[3],
         });
         snow.resize(self.size);
         snow.follow(self.space, ledges);

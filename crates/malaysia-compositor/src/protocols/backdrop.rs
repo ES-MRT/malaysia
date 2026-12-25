@@ -7,7 +7,6 @@ use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
 use smithay::utils::{Logical, Point, Rectangle};
-use smithay::wayland::compositor::with_states;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use limitless::server::backdrop::limitless_backdrop_v1::limitless_backdrop_manager_v1::{
@@ -17,15 +16,15 @@ use limitless::server::backdrop::limitless_backdrop_v1::limitless_backdrop_v1::{
     self, LimitlessBackdropV1,
 };
 
-use crate::layers::is_dock;
-use crate::protocols::effects;
+use crate::effects::{drop_pile, keep_pile};
+use crate::layers::{dock_plate, is_dock};
 use crate::protocols::sibling;
 use crate::protocols::window_style::wallpaper_desktop;
 use crate::state::{State, push_wallpapers};
 use crate::wallpaper::wallpapers;
 use crate::workspaces::full_screen::desktop_of;
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const MOST_FRAMES: usize = 32;
 
 const DOCK: i32 = 0;
@@ -117,23 +116,63 @@ impl Dispatch2<LimitlessBackdropManagerV1, State> for Granted {
 impl Dispatch2<LimitlessBackdropV1, State> for Followed {
     fn request(
         &self,
-        _state: &mut State,
+        state: &mut State,
         _client: &Client,
-        _resource: &LimitlessBackdropV1,
-        _request: limitless_backdrop_v1::Request,
+        resource: &LimitlessBackdropV1,
+        request: limitless_backdrop_v1::Request,
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
+        if let limitless_backdrop_v1::Request::Pile {
+            frame,
+            cell,
+            depth,
+            cells,
+        } = request
+            && let Some(surface) = state.piled_surface(resource, frame)
+        {
+            let renderer = state.backend.renderer();
+            _ = keep_pile(renderer, &surface, resource.id(), (cell, depth), &cells)
+                .inspect_err(|error| tracing::warn!(%error, "a pile is not drawn"));
+            state.needs_redraw = true;
+        }
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &LimitlessBackdropV1) {
         state
             .backdrop_followers
             .retain(|follower| follower.resource != *resource);
+        for surface in state.by_surface.keys() {
+            drop_pile(surface, &resource.id());
+        }
+        for output in state.outputs() {
+            for dock in layer_map_for_output(output).layers().filter(|l| is_dock(l)) {
+                drop_pile(dock.wl_surface(), &resource.id());
+            }
+        }
+        state.needs_redraw = true;
     }
 }
 
 impl State {
+    fn piled_surface(&self, teller: &LimitlessBackdropV1, frame: i32) -> Option<WlSurface> {
+        let follower = self
+            .backdrop_followers
+            .iter()
+            .find(|follower| follower.resource == *teller)?;
+        let output = self.layer_output(&follower.surface)?;
+        if frame == DOCK {
+            let layers = layer_map_for_output(&output);
+            let dock = layers.layers().find(|layer| is_dock(layer))?;
+            return Some(dock.wl_surface().clone());
+        }
+        self.by_surface
+            .iter()
+            .find(|(surface, _)| window_id(surface) == frame)
+            .filter(|(_, window)| self.window_output(window) == output)
+            .map(|(surface, _)| surface.clone())
+    }
+
     pub fn send_backdrop(&mut self, output: &Output) {
         if self.slide.is_none() {
             self.backdrop_pictures.clear();
@@ -260,9 +299,7 @@ impl State {
             .layers()
             .filter(|layer| is_dock(layer) && !self.lock.locked());
         for dock in docks {
-            let plate = with_states(dock.wl_surface(), |states| {
-                effects::committed(states).rects[0]
-            });
+            let plate = dock_plate(dock);
             if let Some(area) = layers.layer_geometry(dock)
                 && plate.size.w > 0
             {

@@ -129,7 +129,7 @@ impl SnowPainter {
         self.queue
             .write_buffer(&self.scene, 0, scene.map(f32::to_ne_bytes).as_flattened());
         self.bytes.clear();
-        write_marks(snow, size, &mut self.bytes);
+        write_marks(snow, size, self.options.with_windows, &mut self.bytes);
         let written = self.bytes.len() as u64;
         if written > self.marks.size() {
             self.marks = marks_buffer(&self.device, written.next_power_of_two());
@@ -157,7 +157,7 @@ impl SnowPainter {
     }
 }
 
-fn write_marks(snow: &Snow, size: [f32; 2], bytes: &mut Vec<u8>) {
+fn write_marks(snow: &Snow, size: [f32; 2], floor_only: bool, bytes: &mut Vec<u8>) {
     let mut push = |mark: Mark| {
         bytes.extend_from_slice(mark.map(f32::to_ne_bytes).as_flattened());
     };
@@ -176,7 +176,8 @@ fn write_marks(snow: &Snow, size: [f32; 2], bytes: &mut Vec<u8>) {
             0.0,
         ]);
     }
-    for drift in snow.drifts() {
+    let drifts = snow.drifts().iter();
+    for drift in drifts.filter(|drift| drift.floor || !floor_only) {
         let buried = if drift.floor { 0.0 } else { BURIED };
         for (cell, thick) in drift.heights.windows(2).enumerate() {
             let sides = [drift.surface(cell), drift.surface(cell + 1)];

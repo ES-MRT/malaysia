@@ -1074,7 +1074,7 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   folder; then None, Snow and each file, whose right-click offers Move to
   Trash; while Snow is chosen, Options… opens a sheet with a live preview
   that the pointer stirs, Weather, Amount, Wind, Settle on windows and the
-  Dock, and React to the pointer), Your
+  Dock, Draw the snow with each window, and React to the pointer), Your
   Photos (led by Add Photo…, which opens the FileChooser portal and whose
   right-click offers Add Folder… and Empty Collection…),
   a row for each added folder with its Remove button, Pictures,
@@ -1813,7 +1813,7 @@ Previous Size) and Full Screen Tile.
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
 | `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (10), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
-| `limitless_backdrop_v1` (1) | The frames of the windows and the Dock, and where the pointer is, only to `malaysia-wallpaper` and only while it draws a shader. |
+| `limitless_backdrop_v1` (2) | The frames of the windows and the Dock, and where the pointer is, only to `malaysia-wallpaper` and only while it draws a shader; back from it, the snow that lies on each one, which the compositor draws. |
 | `limitless_expansion_v1` (3) | `toggle` only from `malaysia-expansion`; `show_app_windows`, `hide_app` and `edit_controls` only from `malaysia-shell`. |
 
 A client is identified by the file behind `/proc/<pid>/exe`, which must be the
@@ -1988,14 +1988,20 @@ compositor writes the number of the Desktop shown to
 simulated on the CPU by `malaysia-snow`, up to 5000 flakes stepped once a
 frame, and drawn in one pass on Vulkan. Its table `snow` holds the `weather`
 (`changing`, `flurries`, `snowfall` or `storm`), `amount` and `wind` (0 to 1),
-`settles` and `follows-pointer`. `changing` goes at random between five
+`settles`, `with-windows` and `follows-pointer`. `changing` goes at random between five
 spells: clear, flurries, snowfall, heavy snow and storm, each with its own
 number and size of flakes, wind, gusts and haze and its own odds of what comes
 next, one to nine minutes long and mixed into the next over about twenty
 seconds; the other three stay, with their gusts. Snow piles up at the bottom
 and, with `settles`, on the windows and the Dock, up to a limit; it slumps,
 melts slowly, drifts in a strong wind, falls off a window that is moved fast,
-minimized or closed, and waits on the windows of another Desktop. With
+minimized or closed, waits on the windows of another Desktop, and none lands
+on the part of a window that another covers. With `with-windows` the wallpaper
+sends the compositor the height of the snow on each one, two bytes every three
+pixels, and the compositor draws it with that window or the Dock: in front of
+the widgets, the desktop's icons and the windows behind, and along with it in a
+slide and in Expansion. Without it that snow is part of the wallpaper, under
+all of them. The flakes that fall are always behind the windows. With
 `follows-pointer` the pointer pushes flakes away and sweeps the snow it
 touches. `paused` or Reduce Motion holds it still.
 

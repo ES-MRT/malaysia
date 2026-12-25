@@ -25,7 +25,7 @@ const WEATHERS: [(SnowWeather, &str); 4] = [
     (SnowWeather::Snowfall, "snowfall"),
     (SnowWeather::Storm, "storm"),
 ];
-const SHEET_HEIGHT: f32 = 444.0;
+const SHEET_HEIGHT: f32 = 481.0;
 const PREVIEW_REDUCTION: f32 = 0.5;
 const TILE_REDUCTION: f32 = 0.35;
 const PREVIEW_PACE: f32 = 8.0;
@@ -66,6 +66,7 @@ impl Place {
             left: self.left / PREVIEW_REDUCTION,
             top: self.top / PREVIEW_REDUCTION,
             width: self.width / PREVIEW_REDUCTION,
+            height: self.height / PREVIEW_REDUCTION,
         }
     }
 
@@ -367,6 +368,9 @@ impl Component for SnowSheet {
             store("wind", f64::from(wind))
         });
         let settles = use_synced(self.options.settles, |on: bool| store("settles", on));
+        let with_windows = use_synced(self.options.with_windows, |on: bool| {
+            store("with-windows", on)
+        });
         let follows_pointer = use_synced(self.options.follows_pointer, |on: bool| {
             store("follows-pointer", on)
         });
@@ -399,6 +403,13 @@ impl Component for SnowSheet {
             .row(slider(tr!("snow-amount"), amount))
             .row(slider(tr!("snow-wind"), wind))
             .row(switch(tr!("snow-settles"), settles))
+            .row(
+                Row::new(tr!("snow-with-windows")).control(
+                    Switch::new(tr!("snow-with-windows"), with_windows)
+                        .size(ControlSize::Mini)
+                        .disabled(!*settles.read()),
+                ),
+            )
             .row(switch(tr!("snow-follows-pointer"), follows_pointer));
         rect()
             .height(Size::px(SHEET_HEIGHT))

@@ -173,6 +173,11 @@ impl Wallpaper {
             "Snow piles up on the windows and the Dock, not only at the bottom of the screen.",
         ),
         Setting::new(
+            "snow.with-windows",
+            ValueKind::Switch,
+            "The snow on a window or the Dock is drawn with it, in front of the widgets, the desktop's icons and the windows behind; off, it is part of the wallpaper.",
+        ),
+        Setting::new(
             "snow.follows-pointer",
             ValueKind::Switch,
             "The pointer pushes the flakes away and sweeps the snow it touches.",
@@ -294,6 +299,7 @@ pub struct Snow {
     #[serde(deserialize_with = "part")]
     pub wind: f32,
     pub settles: bool,
+    pub with_windows: bool,
     pub follows_pointer: bool,
 }
 
@@ -304,6 +310,7 @@ impl Default for Snow {
             amount: 0.5,
             wind: 0.5,
             settles: true,
+            with_windows: true,
             follows_pointer: true,
         }
     }

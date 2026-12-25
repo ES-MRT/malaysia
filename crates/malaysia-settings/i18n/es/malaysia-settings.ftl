@@ -223,6 +223,7 @@ snow-storm = Tormenta
 snow-amount = Cantidad
 snow-wind = Viento
 snow-settles = Posarse en las ventanas y el Dock
+snow-with-windows = Dibujar la nieve con cada ventana
 snow-follows-pointer = Reaccionar al puntero
 displays = Pantallas
 displays-unavailable = Malaysia no se ejecuta directamente en una pantalla.

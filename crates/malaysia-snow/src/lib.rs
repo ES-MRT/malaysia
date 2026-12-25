@@ -40,6 +40,13 @@ pub struct Ledge {
     pub left: f32,
     pub top: f32,
     pub width: f32,
+    pub height: f32,
+}
+
+impl Ledge {
+    fn covers(&self, other: &Ledge) -> bool {
+        self.top <= other.top && other.top < self.top + self.height
+    }
 }
 
 pub struct Mark {
@@ -72,6 +79,7 @@ pub struct Drift {
     pub floor: bool,
     pub limit: f32,
     pub heights: Vec<f32>,
+    covered: Vec<[f32; 2]>,
     seen_at: [f32; 2],
     speed: [f32; 2],
 }
@@ -83,6 +91,7 @@ impl Drift {
             floor,
             limit: 0.0,
             heights: Vec::new(),
+            covered: Vec::new(),
             seen_at: [ledge.left, ledge.top],
             speed: [0.0; 2],
         };
@@ -118,7 +127,8 @@ impl Drift {
     fn catches(&self, x: f32, from: f32, to: f32) -> bool {
         self.cell(x).is_some_and(|cell| {
             let surface = self.ledge.top - self.heights[cell];
-            from <= surface + 3.0 && to >= surface
+            let covered = |[left, right]: &[f32; 2]| (*left..*right).contains(&x);
+            from <= surface + 3.0 && to >= surface && !self.covered.iter().any(covered)
         })
     }
 
@@ -273,6 +283,7 @@ impl Snow {
             left: 0.0,
             top: size[1],
             width: size[0],
+            height: 0.0,
         };
         match self.drifts.first_mut() {
             Some(drift) => drift.fit(floor),
@@ -305,7 +316,7 @@ impl Snow {
                 }
             }
         }
-        for ledge in ledges {
+        for ledge in ledges.clone() {
             let known = self.drifts[1..]
                 .iter()
                 .any(|drift| drift.ledge.id == ledge.id);
@@ -319,6 +330,23 @@ impl Snow {
             }
             self.drifts.push(drift);
         }
+        for drift in &mut self.drifts[1..] {
+            let ledge = drift.ledge;
+            let in_front = ledges.clone().take_while(|front| front.id != ledge.id);
+            drift.covered.clear();
+            drift.covered.extend(
+                in_front
+                    .filter(|front| front.covers(&ledge))
+                    .map(|front| [front.left, front.left + front.width]),
+            );
+        }
+    }
+
+    pub fn holds(&self, id: u32) -> bool {
+        self.drifts[1..]
+            .iter()
+            .chain(&self.away)
+            .any(|drift| drift.ledge.id == id)
     }
 
     pub fn point_at(&mut self, at: Option<[f32; 2]>) {
@@ -517,6 +545,7 @@ mod tests {
         left: 217.0,
         top: 143.0,
         width: 845.0,
+        height: 500.0,
     };
 
     fn options(weather: SnowWeather) -> Options {
@@ -546,6 +575,27 @@ mod tests {
             assert!(highest(drift) > 2.0 && highest(drift) <= drift.limit);
             assert!(drift.heights.iter().all(|height| *height >= 0.0));
         }
+    }
+
+    #[test]
+    fn no_snow_lands_on_the_part_of_a_window_that_another_covers() {
+        let snowing = options(SnowWeather::Snowfall);
+        let mut snow = Snow::new(SIZE, &snowing, 1.0, 5);
+        let front = Ledge {
+            id: 2,
+            left: 0.0,
+            top: 60.0,
+            width: 640.0,
+            height: 300.0,
+        };
+        snow.follow(1, [front, WINDOW].into_iter());
+        run(&mut snow, &snowing, 120.0);
+        let behind = &snow.drifts()[2];
+        assert_eq!(behind.ledge, WINDOW);
+        let covered = ((front.width - WINDOW.left) / CELL) as usize;
+        let mean = |cells: &[f32]| cells.iter().sum::<f32>() / cells.len() as f32;
+        let (hidden, open) = behind.heights.split_at(covered);
+        assert!(mean(open) > 1.0 && mean(&hidden[..covered / 2]) < mean(open) / 10.0);
     }
 
     #[test]

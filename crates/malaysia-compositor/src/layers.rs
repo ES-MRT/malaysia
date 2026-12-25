@@ -12,7 +12,8 @@ use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
 use smithay::reexports::wayland_server::{Client, Resource};
-use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Size};
+use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
+use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::wlr_layer::{
     Anchor, ExclusiveZone, KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface,
     LayerSurfaceCachedState, WlrLayerShellHandler, WlrLayerShellState,
@@ -20,7 +21,7 @@ use smithay::wayland::shell::wlr_layer::{
 use smithay::wayland::shell::xdg::PopupSurface;
 
 use crate::effects::Effects;
-use crate::protocols::{focus, sibling};
+use crate::protocols::{effects, focus, sibling};
 use crate::spring::Spring;
 use crate::state::{Element, State};
 use crate::windows::frame::{BAR, Window};
@@ -144,6 +145,12 @@ fn shown<'a>(
 
 pub fn is_dock(surface: &LayerSurface) -> bool {
     surface.namespace() == "dock"
+}
+
+pub fn dock_plate(dock: &LayerSurface) -> Rectangle<i32, Logical> {
+    with_states(dock.wl_surface(), |states| {
+        effects::committed(states).rects[0]
+    })
 }
 
 pub fn shell_layer<'l>(
@@ -298,6 +305,10 @@ pub fn push_shell(
             }
             effects.push_plates(surface, location, alpha, is_dock(surface), scale, frame);
             effects.push_notifications_veil(surface, location, alpha, scale, frame);
+            if is_dock(surface) {
+                let plate = dock_plate(surface).loc.to_physical_precise_round(scale);
+                effects.push_pile(surface.wl_surface(), location + plate, scale, alpha, frame);
+            }
         }
     }
     for (surface, location) in desktop_layers(layers, expansion, shell) {

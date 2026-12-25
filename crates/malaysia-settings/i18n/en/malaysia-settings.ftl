@@ -223,6 +223,7 @@ snow-storm = Storm
 snow-amount = Amount
 snow-wind = Wind
 snow-settles = Settle on windows and the Dock
+snow-with-windows = Draw the snow with each window
 snow-follows-pointer = React to the pointer
 displays = Displays
 displays-unavailable = Malaysia is not running directly on a display.
