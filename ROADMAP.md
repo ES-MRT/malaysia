@@ -641,8 +641,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   first one drawn and cut to fill the others. Its tile, the Appearance cards,
   the menu bar's ink and the window tint come from a small still made once
   for each palette, not from the live flow, so in dark a bright part of the
-  ink can pass under the menu bar's white text; after a light or dark switch
-  the menu bar kept its old ink until it next drew itself, up to a minute.
+  ink can pass under the menu bar's white text.
   A custom palette's menu bar ink and window tint come from its background
   alone, and its paper or glow follows the brightness of that background,
   not the system's light or dark. Every change a color well sends writes

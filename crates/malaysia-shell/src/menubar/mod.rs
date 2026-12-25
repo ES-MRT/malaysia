@@ -46,7 +46,7 @@ use ctappearance::desktop_entry::DesktopEntry;
 use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use malaysia_config::{Action, Keyboard, MenuBar};
+use malaysia_config::{Action, Change, Keyboard, MenuBar};
 use malaysia_design::{
     MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X,
     MENUBAR_LARGE_TEXT, MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
@@ -198,6 +198,7 @@ impl App for Bar {
         game_mode::use_front(toplevels, self.followed.pid);
         let clock = use_clock();
         let menu_bar = use_menu_bar();
+        let bar_luma = use_bar_luma();
         let (body, headline) = faces(menu_bar.read().large_text);
         let palette = shell_palette(&resolved());
         let solid_pill = resolved().menu.bar_title_open_bg;
@@ -205,8 +206,8 @@ impl App for Bar {
             let ink = palette.full_screen_text;
             (palette.full_screen_bar, ink, MENUBAR_TITLE_OPEN_OVER_DARK)
         } else if palette.bar.a == 0.0 {
-            let (ink, pill) = ink_over_wallpaper(ctappearance::load_bar_luma())
-                .unwrap_or((palette.text, solid_pill));
+            let (ink, pill) =
+                ink_over_wallpaper(*bar_luma.read()).unwrap_or((palette.text, solid_pill));
             (palette.bar, ink, pill)
         } else {
             let fill = palette.bar_fill(&resolved());
@@ -328,8 +329,8 @@ impl App for Bar {
             status::close(opened, popup);
         }
         if greets {
-            let (ink, pill) = ink_over_wallpaper(ctappearance::load_bar_luma())
-                .unwrap_or((palette.text, solid_pill));
+            let (ink, pill) =
+                ink_over_wallpaper(*bar_luma.read()).unwrap_or((palette.text, solid_pill));
             let shows = MenuBar {
                 clock_day_of_week: false,
                 clock_date: false,
@@ -543,6 +544,29 @@ async fn follow_menu_bar(mut menu_bar: State<MenuBar>) {
     let mut changes = crate::domain_changes("menubar");
     while changes.next().await.is_some() {
         menu_bar.set_if_modified(MenuBar::load());
+    }
+}
+
+fn use_bar_luma() -> State<Option<f32>> {
+    let bar_luma = use_state(ctappearance::load_bar_luma);
+    use_hook(|| {
+        spawn(async move {
+            follow_bar_luma(bar_luma).await;
+        })
+    });
+    bar_luma
+}
+
+async fn follow_bar_luma(mut bar_luma: State<Option<f32>>) {
+    let (changed, mut changes) = unbounded();
+    malaysia_config::subscribe(move |change| {
+        if let Change::Appearance(appearance) = change {
+            let _ = changed.unbounded_send(appearance.bar_luma);
+        }
+    });
+    bar_luma.set_if_modified(ctappearance::load_bar_luma());
+    while let Some(luma) = changes.next().await {
+        bar_luma.set_if_modified(luma);
     }
 }
 
