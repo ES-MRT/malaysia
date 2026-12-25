@@ -368,14 +368,9 @@ impl StripHandle {
     }
 
     pub fn show(&self, shown: bool) {
-        let keyboard = match shown {
-            true => KeyboardInteractivity::Exclusive,
-            false => KeyboardInteractivity::None,
-        };
-        self.layer.set_keyboard_interactivity(keyboard);
         self.surface
             .set_input_region((!shown).then_some(&self.no_input));
-        self.surface.commit();
+        self.take_keys(shown);
     }
 }
 
@@ -698,7 +693,12 @@ no_shell_events!(
     (WlShm, wl_shm),
     (WlShmPool, wl_shm_pool),
     (WlBuffer, wl_buffer),
-    (WlSurface, wl_surface)
+    (WlSurface, wl_surface),
+    (LimitlessExpansionV1, limitless_expansion_v1),
+    (WlCompositor, wl_compositor),
+    (WlRegion, wl_region),
+    (ExtIdleNotifierV1, ext_idle_notifier_v1),
+    (ZwlrLayerShellV1, zwlr_layer_shell_v1)
 );
 
 #[derive(Debug)]
@@ -734,54 +734,6 @@ impl ExtensionRole for LayerRole {
     }
 }
 
-impl Dispatch<LimitlessExpansionV1, Shell> for Runtime {
-    fn event(
-        _: &mut Self,
-        _: &LimitlessExpansionV1,
-        _: limitless_expansion_v1::Event,
-        _: &Shell,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<WlCompositor, Shell> for Runtime {
-    fn event(
-        _: &mut Self,
-        _: &WlCompositor,
-        _: wl_compositor::Event,
-        _: &Shell,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<WlRegion, Shell> for Runtime {
-    fn event(
-        _: &mut Self,
-        _: &WlRegion,
-        _: wl_region::Event,
-        _: &Shell,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ExtIdleNotifierV1, Shell> for Runtime {
-    fn event(
-        _: &mut Self,
-        _: &ExtIdleNotifierV1,
-        _: ext_idle_notifier_v1::Event,
-        _: &Shell,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
 impl Dispatch<ExtIdleNotificationV1, Shell> for Runtime {
     fn event(
         rt: &mut Self,
@@ -796,18 +748,6 @@ impl Dispatch<ExtIdleNotificationV1, Shell> for Runtime {
             *idle.write() = matches!(event, ext_idle_notification_v1::Event::Idled);
             rt.ping.ping();
         }
-    }
-}
-
-impl Dispatch<ZwlrLayerShellV1, Shell> for Runtime {
-    fn event(
-        _: &mut Self,
-        _: &ZwlrLayerShellV1,
-        _: zwlr_layer_shell_v1::Event,
-        _: &Shell,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
     }
 }
 
