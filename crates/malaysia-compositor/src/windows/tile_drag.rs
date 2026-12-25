@@ -297,9 +297,10 @@ impl State {
         }
         let desktop = &self.desktops[self.current_desktop];
         let (top, _) = desktop.element_under(location)?;
-        if PopupManager::popups_for_surface(top.toplevel().unwrap().wl_surface())
-            .next()
-            .is_some()
+        if !tiled(top)
+            || PopupManager::popups_for_surface(top.toplevel().unwrap().wl_surface())
+                .next()
+                .is_some()
         {
             return None;
         }
