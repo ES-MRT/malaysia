@@ -7,6 +7,7 @@ const DOMAIN: &str = "keyboard";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShortcutGroup {
+    Dock,
     MissionControl,
     Windows,
     Keyboard,
@@ -16,7 +17,8 @@ pub enum ShortcutGroup {
 }
 
 impl ShortcutGroup {
-    pub const ALL: [ShortcutGroup; 6] = [
+    pub const ALL: [ShortcutGroup; 7] = [
+        Self::Dock,
         Self::MissionControl,
         Self::Windows,
         Self::Keyboard,
@@ -47,13 +49,17 @@ fn store_changed(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    ToggleDockHiding,
+    ShowApps,
     MissionControl,
     AppWindows,
     ShowDesktop,
     PreviousSpace,
     NextSpace,
+    NotificationCenter,
     DoNotDisturb,
     Minimize,
+    Zoom,
     Fill,
     Center,
     RestoreSize,
@@ -61,10 +67,15 @@ pub enum Action {
     TileRight,
     TileTop,
     TileBottom,
+    TileTopLeft,
+    TileTopRight,
+    TileBottomLeft,
+    TileBottomRight,
     TileLeftRight,
     TileRightLeft,
     TileTopBottom,
     TileBottomTop,
+    TileQuarters,
     FullScreen,
     SplitLeft,
     SplitRight,
@@ -145,18 +156,22 @@ const fn shortcut(
     }
 }
 
-pub const SHORTCUTS: [Shortcut; 38] = {
+pub const SHORTCUTS: [Shortcut; 47] = {
     use Action::*;
-    use ShortcutGroup::{Apps, Haibara, Keyboard, Screenshots, Windows};
+    use ShortcutGroup::{Apps, Dock, Haibara, Keyboard, Screenshots, Windows};
     const SPACES: ShortcutGroup = ShortcutGroup::MissionControl;
     [
+        shortcut(ToggleDockHiding, "toggle-dock-hiding", Dock, "Alt+Super+d"),
+        shortcut(ShowApps, "show-apps", Dock, ""),
         shortcut(MissionControl, "mission-control", SPACES, "Control+Up"),
         shortcut(AppWindows, "app-windows", SPACES, "Control+Down"),
         shortcut(ShowDesktop, "show-desktop", SPACES, "Super+F11"),
         shortcut(PreviousSpace, "previous-space", SPACES, "Control+Left"),
         shortcut(NextSpace, "next-space", SPACES, "Control+Right"),
+        shortcut(NotificationCenter, "notification-center", SPACES, ""),
         shortcut(DoNotDisturb, "do-not-disturb", SPACES, ""),
         shortcut(Minimize, "minimize", Windows, "Super+m"),
+        shortcut(Zoom, "zoom", Windows, ""),
         shortcut(Fill, "fill", Windows, "Control+Super+f"),
         shortcut(Center, "center", Windows, "Control+Super+c"),
         shortcut(RestoreSize, "restore-size", Windows, "Control+Super+r"),
@@ -164,6 +179,10 @@ pub const SHORTCUTS: [Shortcut; 38] = {
         shortcut(TileRight, "tile-right", Windows, "Control+Super+Right"),
         shortcut(TileTop, "tile-top", Windows, "Control+Super+Up"),
         shortcut(TileBottom, "tile-bottom", Windows, "Control+Super+Down"),
+        shortcut(TileTopLeft, "tile-top-left", Windows, ""),
+        shortcut(TileTopRight, "tile-top-right", Windows, ""),
+        shortcut(TileBottomLeft, "tile-bottom-left", Windows, ""),
+        shortcut(TileBottomRight, "tile-bottom-right", Windows, ""),
         shortcut(
             TileLeftRight,
             "tile-left-right",
@@ -188,6 +207,7 @@ pub const SHORTCUTS: [Shortcut; 38] = {
             Windows,
             "Control+Shift+Super+Down",
         ),
+        shortcut(TileQuarters, "tile-quarters", Windows, ""),
         shortcut(FullScreen, "full-screen", Windows, "Control+Alt+f"),
         shortcut(SplitLeft, "split-left", Windows, "Control+Alt+Left"),
         shortcut(SplitRight, "split-right", Windows, "Control+Alt+Right"),
@@ -402,8 +422,11 @@ impl Shortcut {
     }
 
     pub fn on(&self, keyboard: &Keyboard) -> bool {
-        !keyboard.shortcuts_off.iter().any(|id| id == self.id)
-            && Chord::parse(self.keys(keyboard)).is_some_and(|chord| chord.is_a_shortcut())
+        !keyboard.shortcuts_off.iter().any(|id| id == self.id) && self.has_chord(keyboard)
+    }
+
+    fn has_chord(&self, keyboard: &Keyboard) -> bool {
+        Chord::parse(self.keys(keyboard)).is_some_and(|chord| chord.is_a_shortcut())
     }
 
     pub fn store_keys(&self, keys: &str) -> io::Result<()> {
@@ -417,6 +440,12 @@ impl Shortcut {
     }
 
     pub fn store_on(&self, on: bool) -> io::Result<()> {
+        if on && !self.has_chord(&Keyboard::load()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "it has no keys yet",
+            ));
+        }
         store_changed(|_, off| {
             off.retain(|id| id != self.id);
             if !on {

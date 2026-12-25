@@ -1620,10 +1620,12 @@ works on layouts where it types another character. The Mission Control key is
 The shortcuts are one table with defaults. Settings › Keyboard › Keyboard
 Shortcuts… shows it by group: a checkbox turns a shortcut off, a click on its
 keys and a press of the new ones changes it, a warning marks two actions with
-the same keys, and Restore Defaults returns the group shown. The compositor
-follows a change at once and every menu shows the keys in use. A stored
-shortcut needs Control, Alt or Super, unless its key is a function key or
-Print; any other binds nothing. While that
+the same keys and their groups, and Restore Defaults returns the group shown.
+Show Apps, Notification Center, Do Not Disturb, Zoom, the four quarters and
+Arrange in Quarters have no keys at first, and stay off until they get some.
+The compositor follows a change at once and every menu shows the keys in use.
+A stored shortcut needs Control, Alt or Super, unless its key is a function
+key or Print; any other binds nothing. While that
 sheet records, the desktop's own shortcuts reach it as keys
 (`zwp_keyboard_shortcuts_inhibit_manager_v1`). The rows from «Volume keys» to
 the end of the table are fixed.
@@ -1671,6 +1673,7 @@ function row itself, each key with its printed feature; it never writes
 | Alt+Print, Ctrl+Alt+Print | Pick a window, as Space does after Shift+Super+4, to save or to copy it. |
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
+| Alt+Super+D | Turn the Dock's hiding on or off. |
 | Super+H, Alt+Super+H | Hide the front app, or the others. |
 | Super+Q | Quit the front app, through its own Quit item when it has one. |
 | Alt+Super+Escape | Force Quit. |

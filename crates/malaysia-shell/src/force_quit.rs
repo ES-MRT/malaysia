@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use bk::app::{Launch, Shortcut};
+use bk::menu::format_shortcut;
 use bk::platform::WindowControls;
 use bk::prelude::*;
 use bk::style::text;
@@ -9,6 +10,7 @@ use bk::theme::color;
 use ctdesign::FOOTNOTE;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use malaysia_config::{Action, Keyboard};
 use malaysia_design::{
     FORCE_QUIT_GAP, FORCE_QUIT_HEIGHT, FORCE_QUIT_ICON, FORCE_QUIT_PADDING, FORCE_QUIT_ROW_HEIGHT,
     FORCE_QUIT_WIDTH,
@@ -196,6 +198,11 @@ fn force_quit_view() -> impl IntoElement {
         .map(|app| app.id.clone());
     let relaunch = chosen.as_deref() == Some(FUSHI);
     let palette = Palette::current();
+    let hint = use_hook(|| {
+        let keyboard = Keyboard::load();
+        let keys = keyboard.keys_of(Action::ForceQuit).map(format_shortcut);
+        keys.map(|keys| tr!("force-quit-hint", keys = keys))
+    });
     let names = listed.iter().map(|app| app.name.clone()).collect();
     VStack::new()
         .padding(FORCE_QUIT_PADDING)
@@ -255,7 +262,7 @@ fn force_quit_view() -> impl IntoElement {
                 .cross_align(Alignment::Center)
                 .main_align(Alignment::SpaceBetween)
                 .child(text(
-                    tr!("force-quit-hint"),
+                    hint.unwrap_or_default(),
                     FOOTNOTE,
                     palette.secondary_label,
                 ))

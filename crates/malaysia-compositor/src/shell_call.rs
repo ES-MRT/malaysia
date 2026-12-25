@@ -13,10 +13,26 @@ pub const TOGGLE_SEARCH: ShellCall = ShellCall {
     member: "Toggle",
 };
 
+pub const SHOW_APPS: ShellCall = ShellCall {
+    member: "ShowApps",
+    ..TOGGLE_SEARCH
+};
+
 pub const FOCUS_DOCK: ShellCall = ShellCall {
     name: "org.malaysia.Dock",
     path: "/org/malaysia/Dock",
     member: "Focus",
+};
+
+pub const TOGGLE_DOCK_HIDING: ShellCall = ShellCall {
+    member: "ToggleHiding",
+    ..FOCUS_DOCK
+};
+
+pub const TOGGLE_NOTIFICATION_CENTER: ShellCall = ShellCall {
+    name: "org.malaysia.Notifications",
+    path: "/org/malaysia/Notifications",
+    member: "Toggle",
 };
 
 pub const OPEN_SCREENSHOT: ShellCall = ShellCall {

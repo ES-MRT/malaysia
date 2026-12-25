@@ -496,7 +496,7 @@ impl State {
         }
     }
 
-    fn reveal_bar(&mut self) {
+    pub fn reveal_bar(&mut self) {
         let windows = self.uncovered_full_screen_windows();
         if windows[0].is_none() {
             return;

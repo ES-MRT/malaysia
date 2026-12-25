@@ -1,5 +1,6 @@
 use std::any::Any;
 
+use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::Layout;
 use malaysia_config::Action;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
@@ -30,13 +31,13 @@ use crate::shell_call::{
     BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK, FORCE_QUIT, HIDE_FRONT_APP,
     HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP, LOCK_SCREEN, LOG_OUT,
     LOG_OUT_NOW, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE, PREVIOUS_APP,
-    PREVIOUS_TRACK, QUIT_FRONT_APP, SEARCH_HELP, ShellCall, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
+    PREVIOUS_TRACK, QUIT_FRONT_APP, SEARCH_HELP, SHOW_APPS, ShellCall, TOGGLE_DOCK_HIDING,
+    TOGGLE_NOTIFICATION_CENTER, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
 };
 use crate::state::{Backend, State};
 use crate::windows::app_switcher::switcher_call;
 use crate::windows::frame::Window;
 use crate::windows::sheet::{child_below, floating_below, main_window, modal_child};
-use crate::windows::tiling::{BOTTOM_TOP, LEFT_RIGHT, RIGHT_LEFT, TOP_BOTTOM, Tile};
 use crate::workspaces::desktops::{Direction, send_changed_state};
 use crate::workspaces::full_screen::nth_desktop;
 use crate::workspaces::swipe::{self, Swipe};
@@ -44,7 +45,10 @@ use crate::workspaces::swipe::{self, Swipe};
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
 
-const SHELL_CALLS: [(Action, &ShellCall); 22] = [
+const SHELL_CALLS: [(Action, &ShellCall); 25] = [
+    (Action::ToggleDockHiding, &TOGGLE_DOCK_HIDING),
+    (Action::ShowApps, &SHOW_APPS),
+    (Action::NotificationCenter, &TOGGLE_NOTIFICATION_CENTER),
     (Action::CaptureTool, &OPEN_SCREENSHOT),
     (Action::DoNotDisturb, &DO_NOT_DISTURB),
     (Action::FocusDock, &FOCUS_DOCK),
@@ -68,19 +72,26 @@ const SHELL_CALLS: [(Action, &ShellCall); 22] = [
     (Action::VolumeDown, &VOLUME_DOWN),
     (Action::VolumeUp, &VOLUME_UP),
 ];
-const TILES: [(Action, Tile); 6] = [
-    (Action::Fill, Tile::Fill),
-    (Action::Center, Tile::Center),
-    (Action::TileLeft, Tile::Left),
-    (Action::TileRight, Tile::Right),
-    (Action::TileTop, Tile::Top),
-    (Action::TileBottom, Tile::Bottom),
-];
-const TILE_PAIRS: [(Action, &[Tile]); 4] = [
-    (Action::TileLeftRight, LEFT_RIGHT),
-    (Action::TileRightLeft, RIGHT_LEFT),
-    (Action::TileTopBottom, TOP_BOTTOM),
-    (Action::TileBottomTop, BOTTOM_TOP),
+const LAYOUTS: [(Action, Layout); 19] = [
+    (Action::Zoom, Layout::Zoom),
+    (Action::Fill, Layout::Fill),
+    (Action::Center, Layout::Center),
+    (Action::RestoreSize, Layout::Restore),
+    (Action::TileLeft, Layout::Left),
+    (Action::TileRight, Layout::Right),
+    (Action::TileTop, Layout::Top),
+    (Action::TileBottom, Layout::Bottom),
+    (Action::TileTopLeft, Layout::TopLeft),
+    (Action::TileTopRight, Layout::TopRight),
+    (Action::TileBottomLeft, Layout::BottomLeft),
+    (Action::TileBottomRight, Layout::BottomRight),
+    (Action::TileLeftRight, Layout::LeftRight),
+    (Action::TileRightLeft, Layout::RightLeft),
+    (Action::TileTopBottom, Layout::TopBottom),
+    (Action::TileBottomTop, Layout::BottomTop),
+    (Action::TileQuarters, Layout::Quarters),
+    (Action::SplitLeft, Layout::FullScreenLeft),
+    (Action::SplitRight, Layout::FullScreenRight),
 ];
 
 #[derive(Debug, PartialEq)]
@@ -217,15 +228,15 @@ impl State {
     }
 
     fn run_shortcut(&mut self, shortcut: Action, back: bool, time: InputTime) {
+        if shortcut == Action::Help {
+            self.reveal_bar();
+        }
         if let Some((_, call)) = SHELL_CALLS.iter().find(|(action, _)| *action == shortcut) {
             let _ = self.shell_calls.send(call);
             return;
         }
-        if let Some((_, tile)) = TILES.iter().find(|(action, _)| *action == shortcut) {
-            return self.tile(*tile);
-        }
-        if let Some((_, tiles)) = TILE_PAIRS.iter().find(|(action, _)| *action == shortcut) {
-            return self.tile_together(tiles);
+        if let Some((_, layout)) = LAYOUTS.iter().find(|(action, _)| *action == shortcut) {
+            return self.arrange(*layout);
         }
         let copies = matches!(
             shortcut,
@@ -250,10 +261,7 @@ impl State {
                     self.minimize(&window);
                 }
             }
-            Action::RestoreSize => self.restore_tiled(),
             Action::FullScreen => self.toggle_full_screen(),
-            Action::SplitLeft => self.request_split(Direction::Left),
-            Action::SplitRight => self.request_split(Direction::Right),
             Action::NextWindow => self.cycle_windows(back),
             Action::SwitchApps if back => self.call_switcher(&PREVIOUS_APP),
             Action::SwitchApps => self.call_switcher(&NEXT_APP),

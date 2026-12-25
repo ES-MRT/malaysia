@@ -879,8 +879,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   item, as macOS does; the result shows its menu path instead.
 - The app-name menu's Services submenu is always empty. Show All brings
   hidden apps back by activating each app's latest window and then the focused
-  one again, so the order of the other apps' windows changes. Hide, Hide
-  Others, Quit and Close show no shortcut, as the compositor binds none.
+  one again, so the order of the other apps' windows changes. Close shows no
+  shortcut, as the compositor binds none.
 - When the bar is short, app menus that do not fit hide from the right (the
   app's own menu stays) and status items from the left (Control Center
   stays), with no way to reach them.
@@ -1115,9 +1115,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   real machine, and the copy of Ctrl+Shift+Print was not read back. Not
   built: finer volume steps (Shift+Option), the microphone and dictation
   keys, an action for the fn or globe key, the indicator over the lock
-  screen, shortcuts the user adds for an app's menu items, and the groups of
-  macOS's sheet Malaysia has nothing for (Launchpad, Input Sources, Presenter
-  Overlay, Services, Accessibility). The indicator's sizes, place,
+  screen, shortcuts the user adds for an app's menu items, and what else
+  macOS's sheet lists: Switch to Desktop 1 to 16, the focus on the menu bar,
+  the status menus and a window's toolbar, the display's brightness on keys of
+  one's choice, the input sources (their keys are chosen in Input Sources),
+  Stage Manager, Quick Note, Presenter Overlay, Services, Accessibility, Live
+  Speech, Live Captions and Game Overlay. The indicator's sizes, place,
   segments, speaker and white ink come from three pictures of macOS's volume
   indicator in dark mode, at about one pixel per point: its colours in light
   mode, its brightness symbols, its muted speaker and the third wave of its

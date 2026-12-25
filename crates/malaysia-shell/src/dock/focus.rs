@@ -17,6 +17,12 @@ impl Dock {
         let _ = self.0.unbounded_send(());
     }
 
+    fn toggle_hiding(&self) {
+        if let Err(error) = Settings::store("autohide", !Settings::load().autohide) {
+            eprintln!("the Dock hiding was not saved: {error}");
+        }
+    }
+
     fn add_folder(&self, path: String) {
         let path = PathBuf::from(path);
         if path.is_absolute() {

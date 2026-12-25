@@ -16,7 +16,8 @@ use crate::localize::{LOADER, tr};
 use torin::prelude::{Content, Gaps};
 
 const DOMAIN: &str = "keyboard";
-const GROUPS: [(&str, Symbol); 6] = [
+const GROUPS: [(&str, Symbol); 7] = [
+    ("dock", Symbol::MenubarDockRectangle),
     ("mission-control", Symbol::SquaresBelowRectangle),
     ("windows", Symbol::MacWindowOnRectangle),
     ("keyboard", Symbol::Keyboard),
@@ -31,6 +32,13 @@ fn group_title(index: usize) -> String {
 
 fn title(shortcut: &Shortcut) -> String {
     LOADER.get(&format!("shortcut-{}", shortcut.id))
+}
+
+fn warning() -> Image {
+    symbol(Symbol::ExclamationMarkTriangleFill).style(|style| ImageStyle {
+        foreground: StateValue::new(ShapeStyle::System(SystemColor::Yellow)),
+        ..style
+    })
 }
 
 #[derive(PartialEq)]
@@ -56,18 +64,19 @@ impl Component for Sheet {
         let keyboard = keyboard.read().clone();
         let checks = SHORTCUTS.each_ref().map(|shortcut| {
             let id = shortcut.id;
-            use_synced(
-                !keyboard.shortcuts_off.iter().any(|off| off == id),
-                move |on| {
-                    let stored =
-                        Shortcut::named(id).map_or(Ok(()), |shortcut| shortcut.store_on(on));
-                    saved(id, stored)
-                },
-            )
+            use_synced(shortcut.on(&keyboard), move |on| {
+                let stored = Shortcut::named(id).map_or(Ok(()), |shortcut| shortcut.store_on(on));
+                saved(id, stored)
+            })
         });
         let chosen = use_state(|| vec![0]);
         let group = chosen.read().first().copied().unwrap_or_default();
         let conflicts = keyboard.conflicting_shortcuts();
+        let conflicting = ShortcutGroup::ALL.map(|group| {
+            SHORTCUTS
+                .iter()
+                .any(|shortcut| shortcut.group == group && conflicts.contains(&shortcut.id))
+        });
         let rows = SHORTCUTS
             .iter()
             .zip(checks)
@@ -83,15 +92,22 @@ impl Component for Sheet {
                         }),
                 )
             });
-        let rows = match conflicts.is_empty() {
-            true => rows.footer(tr!("shortcuts-footer")),
-            false => rows.footer(tr!("shortcuts-conflict")),
-        };
+        let rows = rows.footer(match conflicting[group] {
+            true => tr!("shortcuts-conflict"),
+            false => tr!("shortcuts-footer"),
+        });
         let groups = List::new(
             tr!("keyboard-shortcuts"),
             (0..GROUPS.len()).map(group_title).collect(),
         )
-        .row(|index| Label::new(group_title(index), GROUPS[index].1))
+        .row(move |index| {
+            HStack::new()
+                .width(Size::fill())
+                .cross_align(Alignment::Center)
+                .child(Label::new(group_title(index), GROUPS[index].1))
+                .child(Spacer::new())
+                .maybe_child(conflicting[index].then(warning))
+        })
         .style(|_| TableStyle::bordered_list())
         .selection(chosen)
         .width(Size::px(SETTINGS_SHORTCUT_GROUPS_WIDTH))
@@ -209,12 +225,7 @@ impl Component for Recorder {
         HStack::new()
             .spacing(SPACE_1)
             .cross_align(Alignment::Center)
-            .maybe_child(self.conflict.then(|| {
-                symbol(Symbol::ExclamationMarkTriangleFill).style(|style| ImageStyle {
-                    foreground: StateValue::new(ShapeStyle::System(SystemColor::Yellow)),
-                    ..style
-                })
-            }))
+            .maybe_child(self.conflict.then(warning))
             .child(interaction.focus_ring(field, SETTINGS_SHORTCUT_RADIUS))
     }
 }

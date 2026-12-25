@@ -68,7 +68,7 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>, windows: Vec<MenuItem>) -> Vec<
                 MenuItem::action("minimize", tr!("minimize")),
                 Action::Minimize,
             ),
-            arrange(Layout::Zoom, tr!("zoom"), None, None),
+            arrange(Layout::Zoom, tr!("zoom"), Action::Zoom, None),
         ];
         items.extend(system_items());
         items.extend([
@@ -93,8 +93,8 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>, windows: Vec<MenuItem>) -> Vec<
 fn system_items() -> [MenuItem; 5] {
     let divided = [[0.0, 0.0, 0.47, 1.0, 0.45], [0.53, 0.0, 0.47, 1.0, 0.45]];
     [
-        arrange(Layout::Fill, tr!("fill"), Some(Action::Fill), None),
-        arrange(Layout::Center, tr!("center"), Some(Action::Center), None),
+        arrange(Layout::Fill, tr!("fill"), Action::Fill, None),
+        arrange(Layout::Center, tr!("center"), Action::Center, None),
         MenuItem::Separator,
         MenuItem::submenu(tr!("move-and-resize"), move_and_resize())
             .with_icon(icon(&[[0.0, 0.0, 0.5, 1.0, 1.0]])),
@@ -104,13 +104,13 @@ fn system_items() -> [MenuItem; 5] {
                 arrange(
                     Layout::FullScreenLeft,
                     tr!("tile-left-of-screen"),
-                    Some(Action::SplitLeft),
+                    Action::SplitLeft,
                     None,
                 ),
                 arrange(
                     Layout::FullScreenRight,
                     tr!("tile-right-of-screen"),
-                    Some(Action::SplitRight),
+                    Action::SplitRight,
                     None,
                 ),
             ],
@@ -125,33 +125,39 @@ fn move_and_resize() -> Vec<MenuItem> {
     let (left, right) = (cell(0.0, 0.0, 0.5, 1.0), cell(0.5, 0.0, 0.5, 1.0));
     let (top, bottom) = (cell(0.0, 0.0, 1.0, 0.5), cell(0.0, 0.5, 1.0, 0.5));
     let quarter = |x, y| cell(x, y, 0.5, 0.5);
-    let with =
-        |layout, label, keys, shape: [f32; 5]| arrange(layout, label, keys, Some(icon(&[shape])));
+    let with = |layout, label, action, shape: [f32; 5]| {
+        arrange(layout, label, action, Some(icon(&[shape])))
+    };
     vec![
         MenuItem::header(tr!("halves")),
-        with(Layout::Left, tr!("left"), Some(Action::TileLeft), left),
-        with(Layout::Right, tr!("right"), Some(Action::TileRight), right),
-        with(Layout::Top, tr!("top"), Some(Action::TileTop), top),
-        with(
-            Layout::Bottom,
-            tr!("bottom"),
-            Some(Action::TileBottom),
-            bottom,
-        ),
+        with(Layout::Left, tr!("left"), Action::TileLeft, left),
+        with(Layout::Right, tr!("right"), Action::TileRight, right),
+        with(Layout::Top, tr!("top"), Action::TileTop, top),
+        with(Layout::Bottom, tr!("bottom"), Action::TileBottom, bottom),
         MenuItem::Separator,
         MenuItem::header(tr!("quarters")),
-        with(Layout::TopLeft, tr!("top-left"), None, quarter(0.0, 0.0)),
-        with(Layout::TopRight, tr!("top-right"), None, quarter(0.5, 0.0)),
+        with(
+            Layout::TopLeft,
+            tr!("top-left"),
+            Action::TileTopLeft,
+            quarter(0.0, 0.0),
+        ),
+        with(
+            Layout::TopRight,
+            tr!("top-right"),
+            Action::TileTopRight,
+            quarter(0.5, 0.0),
+        ),
         with(
             Layout::BottomLeft,
             tr!("bottom-left"),
-            None,
+            Action::TileBottomLeft,
             quarter(0.0, 0.5),
         ),
         with(
             Layout::BottomRight,
             tr!("bottom-right"),
-            None,
+            Action::TileBottomRight,
             quarter(0.5, 0.5),
         ),
         MenuItem::Separator,
@@ -159,31 +165,31 @@ fn move_and_resize() -> Vec<MenuItem> {
         arrange(
             Layout::LeftRight,
             tr!("left-and-right"),
-            Some(Action::TileLeftRight),
+            Action::TileLeftRight,
             Some(pair(left, right)),
         ),
         arrange(
             Layout::RightLeft,
             tr!("right-and-left"),
-            Some(Action::TileRightLeft),
+            Action::TileRightLeft,
             Some(pair(right, left)),
         ),
         arrange(
             Layout::TopBottom,
             tr!("top-and-bottom"),
-            Some(Action::TileTopBottom),
+            Action::TileTopBottom,
             Some(pair(top, bottom)),
         ),
         arrange(
             Layout::BottomTop,
             tr!("bottom-and-top"),
-            Some(Action::TileBottomTop),
+            Action::TileBottomTop,
             Some(pair(bottom, top)),
         ),
         arrange(
             Layout::Quarters,
             tr!("in-quarters"),
-            None,
+            Action::TileQuarters,
             Some(icon(&[
                 quarter(0.0, 0.0),
                 [0.5, 0.0, 0.5, 0.5, 0.45],
@@ -195,7 +201,7 @@ fn move_and_resize() -> Vec<MenuItem> {
         arrange(
             Layout::Restore,
             tr!("return-to-previous-size"),
-            Some(Action::RestoreSize),
+            Action::RestoreSize,
             None,
         ),
     ]
@@ -204,14 +210,11 @@ fn move_and_resize() -> Vec<MenuItem> {
 fn arrange(
     layout: Layout,
     label: &'static str,
-    keys: Option<Action>,
+    action: Action,
     icon: Option<MenuIcon>,
 ) -> MenuItem {
-    let item = MenuItem::action(format!("{ARRANGE}{}", layout as u32), label).with_icon(icon);
-    match keys {
-        Some(action) => with_keys(item, action),
-        None => item,
-    }
+    let item = MenuItem::action(format!("{ARRANGE}{}", layout as u32), label);
+    with_keys(item.with_icon(icon), action)
 }
 
 fn icon(cells: &[[f32; 5]]) -> MenuIcon {
