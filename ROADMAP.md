@@ -1609,6 +1609,16 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- Now Playing's time was compared in the box with Firefox 162 playing a local
+  page's audio and video elements and with the example player
+  (`crates/malaysia-shell/examples/mpris.rs`): play and pause, a seek, a rate
+  of 2, a player that seeks without `Seeked`, two players and the play key.
+  A track that loops in Firefox stays at its end in the panel, because
+  Firefox reports the end and sends no signal until it is paused. Not tried:
+  a streaming site, a stalled stream and a player with no length. The menu
+  bar, the lock screen, the widget and the media keys each remember the
+  followed player, so one started while two players are paused can follow
+  the other.
 - Screenshot toolbar and recording: seen in the box only, nested at 1280x800
   on llvmpipe, in light and dark, with foot. Seen: the three captures, a
   capture saved in Documents, the window alone under another window with and

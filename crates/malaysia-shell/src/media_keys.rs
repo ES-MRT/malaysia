@@ -80,6 +80,7 @@ enum Key {
     Volume { up: bool },
     Mute,
     Player(&'static str),
+    Followed(Option<String>),
     DoNotDisturb,
 }
 
@@ -149,6 +150,7 @@ enum Indicator {
 
 fn act(pressed: Receiver<Key>, indicators: UnboundedSender<Indicator>) {
     let mut last_volume = None;
+    let mut player = None::<String>;
     for key in pressed {
         let indicator = match key {
             Key::Display { up } => dim(backlight::display(), up, 1).map(Indicator::Display),
@@ -167,7 +169,13 @@ fn act(pressed: Receiver<Key>, indicators: UnboundedSender<Indicator>) {
                 })
             }),
             Key::Player(method) => {
-                std::thread::spawn(move || control_player(method));
+                if let Some(player) = &player {
+                    mpris::control(player, method);
+                }
+                None
+            }
+            Key::Followed(followed) => {
+                player = followed;
                 None
             }
             Key::DoNotDisturb => {
@@ -236,17 +244,6 @@ fn next_level(level: u32, max: u32, up: bool, lowest_step: u32) -> u32 {
     match up {
         true => grid.find(|step| *step > level).unwrap_or(max),
         false => grid.rfind(|step| *step < level).unwrap_or(level),
-    }
-}
-
-fn control_player(method: &'static str) {
-    match mpris::listed() {
-        Ok(players) => {
-            if let Some(playing) = mpris::followed(players) {
-                mpris::control(&playing.player, method);
-            }
-        }
-        Err(error) => eprintln!("the players were not listed: {error}"),
     }
 }
 
@@ -347,6 +344,16 @@ impl App for MediaKeys {
         use_hook(|| {
             let (keys, pressed) = channel();
             let (indicators, mut changed) = unbounded();
+            let followed = keys.clone();
+            std::thread::spawn(move || {
+                mpris::watch_with(move |shown| {
+                    let player = match shown {
+                        Feed::Ready(playing) => Some(playing.player),
+                        _ => None,
+                    };
+                    followed.send(Key::Followed(player)).is_ok()
+                })
+            });
             std::thread::spawn(move || {
                 if let Err(error) = async_io::block_on(serve(keys)) {
                     eprintln!("The media keys do nothing: {error}");

@@ -25,7 +25,7 @@ use crate::apps::FUSHI;
 use crate::toplevels::Toplevel;
 
 const DBUSMENU: &str = "com.canonical.dbusmenu";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+pub(super) const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
 const TITLES_HOLD: Duration = Duration::from_millis(400);
 pub const DEBOUNCE: Duration = Duration::from_millis(50);
@@ -323,6 +323,11 @@ pub struct Named {
     prefix: &'static str,
 }
 
+pub struct Heard {
+    pub at: Instant,
+    pub signals: Vec<zbus::Message>,
+}
+
 impl Named {
     pub async fn follow(
         bus: &zbus::Connection,
@@ -341,20 +346,24 @@ impl Named {
         })
     }
 
-    pub async fn changed(&mut self) -> bool {
+    pub async fn changed(&mut self) -> Option<Heard> {
+        let mut signals = Vec::new();
         loop {
             futures_util::select! {
-                signal = self.signals.next().fuse() => if signal.is_some() { break } else { return false },
+                signal = self.signals.next().fuse() => { signals.extend(signal?.ok()); break },
                 change = self.owners.next().fuse() => match change {
                     Some(change) if change.args().is_ok_and(|args| args.name().starts_with(self.prefix)) => break,
                     Some(_) => continue,
-                    None => return false,
+                    None => return None,
                 },
             }
         }
+        let at = Instant::now();
         async_io::Timer::after(SETTLE).await;
-        while let Some(Some(_)) = self.signals.next().now_or_never() {}
-        true
+        while let Some(Some(signal)) = self.signals.next().now_or_never() {
+            signals.extend(signal.ok());
+        }
+        Some(Heard { at, signals })
     }
 }
 

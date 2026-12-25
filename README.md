@@ -347,7 +347,12 @@ and Dark, centred under the capsule.
   a waveform, or an ellipsis when paused. The panel has the artwork, the
   title over the artist, the elapsed and the remaining time around the track,
   and previous, play or pause and next. Set to always show, it is a plain
-  symbol while nothing plays.
+  symbol while nothing plays. The time follows the player: it runs at the
+  player's rate, starts from the exact position a `Seeked` signal carries,
+  changes its second when the track does, and takes a position re-read each
+  second once that is 1.5 seconds away. Of two players the playing one is
+  followed, and a paused one stays followed until another plays; the lock
+  screen, the widget and the media keys follow the same way.
 
 **Control Center** is macOS 27's panel: a grid of four 64-point columns laid
 out from `control-center.domain`, where each module is 1×1, 2×1, 2×2 or 4×1

@@ -77,7 +77,7 @@ async fn follow(sender: &UnboundedSender<Feed<Vec<Agent>>>) -> zbus::Result<()> 
                 });
             }
         }
-        if sender.unbounded_send(Feed::Ready(found)).is_err() || !agents.changed().await {
+        if sender.unbounded_send(Feed::Ready(found)).is_err() || agents.changed().await.is_none() {
             return Ok(());
         }
     }

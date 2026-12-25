@@ -64,7 +64,7 @@ pub(crate) struct Playback {
 
 impl Component for Playback {
     fn render(&self) -> impl IntoElement {
-        let now = use_ticking_clock();
+        let now = use_ticking_clock(self.live);
         let menu = palette();
         let Feed::Ready(playing) = self.live.feed.read().clone() else {
             return rect()
@@ -124,20 +124,26 @@ impl Component for Playback {
     }
 }
 
-fn use_ticking_clock() -> State<Instant> {
+fn use_ticking_clock(live: Live<Playing>) -> State<Instant> {
     let now = use_state(Instant::now);
-    use_hook(move || tick(Timers::get(), now));
+    use_hook(move || tick(Timers::get(), now, live));
     now
 }
 
-fn tick(timers: Timers, mut now: State<Instant>) {
+fn tick(timers: Timers, mut now: State<Instant>, live: Live<Playing>) {
     let Some(mut shown) = now.try_write() else {
         return;
     };
-    *shown = Instant::now();
+    let at = Instant::now();
+    *shown = at;
     drop(shown);
+    let second_ends_in = match &*live.feed.peek() {
+        Feed::Ready(playing) => playing.second_ends_in(at),
+        _ => None,
+    };
+    let wait = second_ends_in.unwrap_or(TICK).clamp(TICK / 20, TICK);
     let next = timers.clone();
-    next.after(TICK, move || tick(timers.clone(), now));
+    next.after(wait, move || tick(timers.clone(), now, live));
 }
 
 pub(super) fn picture(playing: &Playing) -> Option<&PathBuf> {
