@@ -1199,7 +1199,9 @@ impl Component for Picture {
                 })
             }
         });
-        let full = use_state(|| trash_directory().as_deref().is_some_and(has_items));
+        let full = use_state(|| {
+            matches!(item, Item::Trash) && trash_directory().as_deref().is_some_and(has_items)
+        });
         let pile = use_state(Vec::<Bytes>::new);
         let (sort, display, _) = match &item {
             Item::Folder(folder) => folder_options(&self.settings.read(), folder),
