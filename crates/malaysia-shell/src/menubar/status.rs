@@ -7,7 +7,7 @@ use bk::platform::{
     PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupHandle, PopupId, PopupSpec, Popups,
 };
 use bk::style::text;
-use bk::symbol::{Image, Symbol, TemplateRenderingMode};
+use bk::symbol::{Image, Symbol, SymbolRenderingMode, TemplateRenderingMode};
 use bk::theme::color;
 use bk::transition::ContentTransition;
 use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
@@ -31,6 +31,7 @@ pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
 #[derive(Clone, PartialEq)]
 pub(super) enum Glyph {
     Symbol(Symbol),
+    Layered(Symbol),
     Idle(Symbol),
     Svg(&'static [u8]),
     Wide(&'static [u8]),
@@ -44,6 +45,9 @@ impl Glyph {
     pub(super) fn image(&self, ink: Rgba, font: Font) -> Image {
         let image = match self {
             Glyph::Symbol(symbol) | Glyph::Idle(symbol) => Image::system(*symbol),
+            Glyph::Layered(symbol) => {
+                Image::system(*symbol).symbol_rendering_mode(SymbolRenderingMode::Hierarchical)
+            }
             Glyph::Svg(svg) | Glyph::Wide(svg) => {
                 Image::data(*svg).rendering_mode(TemplateRenderingMode::Template)
             }
@@ -76,7 +80,9 @@ impl Glyph {
         let image = self.image(ink, BODY);
         match self {
             Glyph::Symbol(Symbol::Bluetooth) => image.font_size(MENUBAR_STATUS_BLUETOOTH),
-            Glyph::Symbol(_) | Glyph::Idle(_) => image.font_size(MENUBAR_STATUS_SYMBOL),
+            Glyph::Symbol(_) | Glyph::Layered(_) | Glyph::Idle(_) => {
+                image.font_size(MENUBAR_STATUS_SYMBOL)
+            }
             Glyph::Owned(..) | Glyph::Pixels(..) => image.size(MENUBAR_TRAY_ICON),
             _ => image,
         }

@@ -769,18 +769,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   was not captured (the Mac at hand has no keyboard backlight). In Spanish the
   Settings… rows take the Mac's capitals where a capture shows them (Displays,
   Sound, Wi‑Fi, Bluetooth, Focus); Battery's, VPN's, the Dock's and Game
-  Mode's were not captured. The 1×1 glyph beside Dark Mode is
-  taken as Automatically Hide and Show the Dock, not checked on the Mac. Extra
+  Mode's were not captured. The 1×1 module beside Dark Mode is
+  Automatically Hide and Show the Dock here and Capture Screen on the Mac at
+  hand. Stage Manager's, Capture Screen's and Dark Mode's glyphs are macOS's, their
+  lines thinner than its medium weight. Extra
   pages all use Control Center's own glyph (the icons macOS offers for a page
   were not captured), open at Control Center's place at the right of the
   screen rather than under their item, and may hold a control that another
   page also holds; the "+" button is 30 points wide where the Mac's is 32, and
   the motion of adding a page is not measured. Control Center and the Sound
   panel do not scroll: on a screen shorter than them, or with more outputs
-  than fit, their last rows are cut. A menu of the menu bar taller than the
-  screen does not scroll either: BarrierKit asks the compositor to slide it
-  and never to shorten it, so it covers the bar and its last rows stay off
-  the screen. A drop lands at the next
+  than fit, their last rows are cut. A menu of the Dock taller than the room
+  over it does not scroll either: it asks the compositor to slide it and never
+  to shorten it. A drop lands at the next
   place in reading order, not on the exact free cell; a click outside the
   editor, the Dock included, does nothing, since Apple's guide only says to
   click Done. The gallery takes the Mac's sizes at 1x (738 by 899 points, a

@@ -30,7 +30,6 @@ use super::{
 use crate::localize::tr;
 
 const DOCK: &[u8] = include_bytes!("../symbols/cc-dock.svg");
-const STAGE_MANAGER: &[u8] = include_bytes!("../symbols/cc-stage-manager.svg");
 const AIRDROP: &[u8] = include_bytes!("../symbols/cc-airdrop.svg");
 const HEARING: &[u8] = include_bytes!("../symbols/cc-hearing.svg");
 pub(super) const RECORD: &[u8] = include_bytes!("../symbols/cc-record.svg");
@@ -187,7 +186,11 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
         Control::Bluetooth => bluetooth(feeds),
         Control::DarkMode => {
             let dark = resolved().scheme.is_dark();
-            Look::toggle(Glyph::Symbol(Symbol::CircleHalf), dark, None, move || {
+            let symbol = match dark {
+                true => Symbol::Appearance,
+                false => Symbol::AppearanceInverse,
+            };
+            Look::toggle(Glyph::Symbol(symbol), dark, None, move || {
                 if let Err(error) = malaysia_config::store_scheme(false, !dark) {
                     eprintln!("the appearance was not saved: {error}");
                 }
@@ -334,7 +337,8 @@ fn percent(level: f32) -> String {
 fn glyph(control: Control) -> Glyph {
     let svg = match control {
         Control::DockHiding => DOCK,
-        Control::StageManager => STAGE_MANAGER,
+        Control::StageManager => return Glyph::Layered(Symbol::SquaresLeadingRectangle),
+        Control::Screenshot => return Glyph::Layered(Symbol::MenubarDockRectangle),
         Control::AirDrop => AIRDROP,
         Control::Hearing => HEARING,
         Control::ScreenRecording => RECORD,
@@ -349,7 +353,6 @@ fn glyph(control: Control) -> Glyph {
                 Control::OpenApp => Symbol::SquareGrid,
                 Control::LockScreen => Symbol::LockFill,
                 Control::FastUserSwitching => Symbol::PersonCropCircle,
-                Control::Screenshot => Symbol::RectangleDashed,
                 Control::Home => Symbol::House,
                 Control::ScreenMirroring => Symbol::RectangleOnRectangle,
                 Control::Vpn => Symbol::Vpn,
