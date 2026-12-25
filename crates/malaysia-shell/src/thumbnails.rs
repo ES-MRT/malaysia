@@ -43,10 +43,11 @@ pub fn use_made(mut on_made: impl FnMut() + 'static) -> State<usize> {
     let mut made = use_state(|| 0);
     use_hook(move || {
         let (watcher, mut thumbnails) = unbounded();
-        WATCHERS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(watcher);
+        {
+            let mut watchers = WATCHERS.lock().unwrap_or_else(PoisonError::into_inner);
+            watchers.retain(|watcher| !watcher.is_closed());
+            watchers.push(watcher);
+        }
         spawn(async move {
             while thumbnails.next().await.is_some() {
                 on_made();
