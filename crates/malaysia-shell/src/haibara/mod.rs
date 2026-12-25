@@ -244,7 +244,7 @@ impl Session {
     fn escape(mut self, strip: &StripHandle) {
         if *self.looking.peek() {
             self.looking.set(false);
-        } else if *self.view.peek() != View::Search {
+        } else if escape_returns_to_search(*self.view.peek()) {
             self.browse(View::Search);
             self.refocus();
         } else if !self.query.peek().is_empty() || !self.tokens.peek().is_empty() {
@@ -254,6 +254,10 @@ impl Session {
             self.close(strip, HAIBARA_CLOSE_MS);
         }
     }
+}
+
+fn escape_returns_to_search(view: View) -> bool {
+    !matches!(view, View::Search | View::Apps)
 }
 
 fn launch(strip: &StripHandle, hit: &Hit, history: &mut State<History>, typed: &str) {
@@ -1309,5 +1313,19 @@ impl App for Haibara {
             })
             .maybe_child((phase != Phase::Hidden).then_some(group))
             .maybe_child(quick_look.filter(|_| phase != Phase::Hidden))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escape_returns_to_the_search_field_from_a_browsed_view_and_closes_apps() {
+        assert!(escape_returns_to_search(View::Files));
+        assert!(escape_returns_to_search(View::Actions));
+        assert!(escape_returns_to_search(View::Clipboard));
+        assert!(!escape_returns_to_search(View::Search));
+        assert!(!escape_returns_to_search(View::Apps));
     }
 }
