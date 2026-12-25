@@ -30,7 +30,6 @@ uniform float luma_cap;
 
 float shape_distance(vec2 position, vec2 size, float corner_radius);
 bool turned();
-vec2 unturned_size(vec2 size);
 vec2 unturned(vec2 position, vec2 centre);
 
 float through(float distance) {
