@@ -3,7 +3,7 @@ use bk::prelude::*;
 use bk::style::continuous_corner;
 use cursetools::bus::{Feed, Live};
 use malaysia_design::{
-    LOCK_BUTTON_INK, LOCK_PANEL_BLUR, LOCK_PANEL_GAP, LOCK_PANEL_RADIUS, LOCK_PILL_ARTWORK,
+    LOCK_PANEL_BLUR, LOCK_PANEL_GAP, LOCK_PANEL_RADIUS, LOCK_PILL_ARTWORK,
     LOCK_PILL_ARTWORK_RADIUS, LOCK_PILL_HEIGHT, LOCK_PILL_PADDING, LOCK_PILL_VEIL, LOCK_STATUS_GAP,
 };
 use torin::prelude::{Direction, Gaps, Position};
@@ -11,7 +11,8 @@ use torin::prelude::{Direction, Gaps, Position};
 use super::{INK, Piece, Shapes};
 use crate::localize::tr;
 use crate::menubar::mpris::Playing;
-use crate::menubar::now_playing::{Playback, artwork, panel_size, status_symbol};
+use crate::menubar::now_playing::{Playback, artwork, panel_size};
+use crate::menubar::waveform::Waveform;
 use crate::notifications::view::{blur_beneath, veil};
 
 #[derive(PartialEq)]
@@ -27,11 +28,6 @@ impl Component for NowPlaying {
             shapes.place(Piece::Pill, None);
             shapes.place(Piece::Panel, None);
             return rect().into_element();
-        };
-        let symbol = status_symbol(&playing);
-        let ink = match playing.playing {
-            true => INK,
-            false => LOCK_BUTTON_INK,
         };
         let shown = *open.read();
         if !shown {
@@ -62,7 +58,11 @@ impl Component for NowPlaying {
                 LOCK_PILL_ARTWORK,
                 LOCK_PILL_ARTWORK_RADIUS,
             ))
-            .child(Image::system(symbol).size(LOCK_PILL_ARTWORK).color(ink));
+            .child(Waveform {
+                playing: playing.playing,
+                artwork: playing.artwork.clone(),
+                ink: INK,
+            });
         let (width, height) = panel_size();
         rect()
             .cross_align(Alignment::End)

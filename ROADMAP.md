@@ -142,8 +142,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The lock screen was matched against a default macOS 26 VM (light mode
   only) in the box at 1920×1200: date, time, field, name, banners, the stack
   and the Now Playing pill measure within 2 pixels. It has no help
-  button, Wi‑Fi or input source items and no timer pills, its waveform is white
-  rather than tinted by the artwork. The clock is glass in the shape of its digits, its
+  button, Wi‑Fi or input source items and no timer pills. The clock is glass in the shape of its digits, its
   color, edges and spacing measured over one smooth sky at scale 1; how much macOS blurs a
   busier wallpaper under it was not measured. The Now Playing panel is
   the menu bar's light one, not macOS's darker lock panel; a banner's bell
@@ -1102,8 +1101,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with only minimized windows gets the latest one back. Super+Q, Super+H and
   Alt+Super+H act on the app the menu bar shows, and only the first display's
   menu bar takes them, as with Shift+Super+?.
-- The menu bar's capsules: the waveform is a still symbol that the artwork
-  does not tint, a long title ends in an ellipsis and does not scroll, the
+- The menu bar's capsules: a long title ends in an ellipsis and does not scroll, the
   skip buttons do not dim when the player cannot skip, and the open capsule
   does not grow half a point as the Mac's does. An artwork that is not square
   sits at the top of its tile, where the Mac centres it: BarrierKit's `Image`
@@ -1615,6 +1613,14 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- Now Playing's waveform was seen in the box with a test rhythm on a null
+  sink, from the example player and from Firefox 162, with an orange, a blue,
+  a grey and no artwork, in the menu bar, its panel and the lock screen. Only
+  stills of the Mac's were measured (six bars 2 points wide, 1 apart, up to
+  13 high, the middle ones taller, dots when paused): how fast its bars
+  rise and fall, how much shorter the outer ones are and the lightness of
+  its tint are estimates. Not tried: real hardware and an output that
+  changes while a player plays. The bars still move under Reduce Motion.
 - Now Playing's time was compared in the box with Firefox 162 playing a local
   page's audio and video elements and with the example player
   (`crates/malaysia-shell/examples/mpris.rs`): play and pause, a seek, a rate

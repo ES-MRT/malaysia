@@ -353,6 +353,13 @@ NOW_PLAYING_TRANSPORT f32 shell.menubar.now-playing.transport
 NOW_PLAYING_TRANSPORT_PITCH f32 shell.menubar.now-playing.transport-pitch
 NOW_PLAYING_GLYPH Font shell.menubar.now-playing.glyph
 NOW_PLAYING_SKIP_GLYPH Font shell.menubar.now-playing.skip-glyph
+WAVEFORM_BARS usize shell.menubar.waveform.bars
+WAVEFORM_BAR f32 shell.menubar.waveform.bar
+WAVEFORM_GAP f32 shell.menubar.waveform.gap
+WAVEFORM_HEIGHT f32 shell.menubar.waveform.height
+WAVEFORM_TAPER f32 shell.menubar.waveform.taper
+WAVEFORM_LIGHTNESS f32 shell.menubar.waveform.lightness
+WAVEFORM_PAUSED_OPACITY f32 shell.menubar.waveform.paused-opacity
 LOCK_DATE_TOP f32 shell.lock.date-top
 LOCK_DATE_FONT Font shell.lock.date-font
 LOCK_DATE_INK Rgba shell.lock.date-ink

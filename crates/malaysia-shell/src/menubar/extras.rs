@@ -44,6 +44,7 @@ use super::status::{
 };
 use super::status_menu::{Row, StatusMenu, menu_size};
 use super::tray::{self, TrayItem, Twin};
+use super::waveform::{WAVEFORM_WIDTH, Waveform};
 use super::{fast_user, sound_enhancements, vpn, wifi};
 use crate::haibara;
 use crate::localize::tr;
@@ -281,7 +282,7 @@ impl Component for Extras {
         if let Some(playing) = &player
             && shows.now_playing.shows(true)
         {
-            let width = 2.0 * MENUBAR_CAPSULE_CONTENT + MENUBAR_CAPSULE_GAP;
+            let width = MENUBAR_CAPSULE_CONTENT + MENUBAR_CAPSULE_GAP + WAVEFORM_WIDTH;
             capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
             capsules.push(capsule_item(
                 "now-playing",
@@ -299,11 +300,11 @@ impl Component for Extras {
                             .color(MENUBAR_CAPSULE_INK)
                             .into_element(),
                     })
-                    .child(
-                        Image::system(now_playing::status_symbol(playing))
-                            .size(MENUBAR_CAPSULE_CONTENT)
-                            .color(MENUBAR_CAPSULE_INK),
-                    ),
+                    .child(Waveform {
+                        playing: playing.playing,
+                        artwork: playing.artwork.clone(),
+                        ink: MENUBAR_CAPSULE_INK,
+                    }),
                 width,
                 now_playing.clone(),
             ));

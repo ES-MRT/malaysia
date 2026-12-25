@@ -11,9 +11,9 @@ use ctdesign::{BODY, Font, HEADLINE, SUBHEADLINE, TITLE_2};
 use cursetools::bus::{Feed, Live};
 use freya_core::prelude::*;
 use malaysia_design::{
-    MENUBAR_CAPSULE_CONTENT, NOW_PLAYING_ARTWORK, NOW_PLAYING_ARTWORK_RADIUS, NOW_PLAYING_GLYPH,
-    NOW_PLAYING_PADDING, NOW_PLAYING_PROGRESS_GAP, NOW_PLAYING_SKIP_GLYPH, NOW_PLAYING_TEXT_GAP,
-    NOW_PLAYING_TIME_GAP, NOW_PLAYING_TRACK, NOW_PLAYING_TRANSPORT, NOW_PLAYING_TRANSPORT_GAP,
+    NOW_PLAYING_ARTWORK, NOW_PLAYING_ARTWORK_RADIUS, NOW_PLAYING_GLYPH, NOW_PLAYING_PADDING,
+    NOW_PLAYING_PROGRESS_GAP, NOW_PLAYING_SKIP_GLYPH, NOW_PLAYING_TEXT_GAP, NOW_PLAYING_TIME_GAP,
+    NOW_PLAYING_TRACK, NOW_PLAYING_TRANSPORT, NOW_PLAYING_TRANSPORT_GAP,
     NOW_PLAYING_TRANSPORT_PITCH, NOW_PLAYING_WIDTH, shell_palette,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
@@ -22,6 +22,7 @@ use super::capsule::{self, palette};
 use super::mpris::{self, Playing};
 use super::status::use_fitted;
 use super::tray::{MAX_PICTURE_BYTES, file_within};
+use super::waveform::Waveform;
 use crate::localize::tr;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -36,13 +37,6 @@ pub(crate) fn panel_size() -> (f32, f32) {
             + NOW_PLAYING_TRANSPORT_GAP
             + NOW_PLAYING_TRANSPORT,
     )
-}
-
-pub(crate) fn status_symbol(playing: &Playing) -> Symbol {
-    match playing.playing {
-        true => Symbol::Waveform,
-        false => Symbol::Ellipsis,
-    }
 }
 
 pub(super) struct NowPlaying {
@@ -103,11 +97,11 @@ impl Component for Playback {
                         NOW_PLAYING_ARTWORK_RADIUS,
                     ))
                     .child(titles)
-                    .child(
-                        Image::system(status_symbol(&playing))
-                            .size(MENUBAR_CAPSULE_CONTENT)
-                            .color(menu.shortcut_color),
-                    ),
+                    .child(Waveform {
+                        playing: playing.playing,
+                        artwork: playing.artwork.clone(),
+                        ink: menu.shortcut_color,
+                    }),
             )
             .child(rect().height(Size::px(NOW_PLAYING_PROGRESS_GAP - time_slack)))
             .child(progress(elapsed, playing.length))

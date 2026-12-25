@@ -344,7 +344,12 @@ and Dark, centred under the capsule.
   the location, who reads the keyboard or the pointer on its own, or which app
   automates another, so the panel lists none of them.
 - **Now Playing,** while an MPRIS player plays or is paused: its artwork and
-  a waveform, or an ellipsis when paused. The panel has the artwork, the
+  a waveform of six bars in the artwork's most vivid color, white without an
+  artwork. The bars move with the sound the default output plays, the low
+  pitches in the middle, and are six dots when paused or silent. They are
+  BarrierKit's `simple::sound` spectrum of `parec` on the output's monitor,
+  heard only while a player plays; that stream does not count as an app
+  that uses the microphone. The panel has the artwork, the
   title over the artist, the elapsed and the remaining time around the track,
   and previous, play or pause and next. Set to always show, it is a plain
   symbol while nothing plays. The time follows the player: it runs at the
@@ -821,7 +826,7 @@ signal and show as 344-point banners at the top right, one card per app:
 with previews off, the app's name and «Notification», and later ones stack
 on that card as «N notifications» with an edge peeking under it and move it
 to the top. A playing MPRIS player shows a Now Playing pill at the top right
-(artwork and a waveform, an ellipsis when paused); a click opens the menu
+(artwork and the menu bar's waveform); a click opens the menu
 bar's Now Playing panel under it.
 
 Locking fails closed: the compositor holds input at once, before the lock

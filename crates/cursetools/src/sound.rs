@@ -261,11 +261,16 @@ fn read_recording() -> Feed<Vec<String>> {
 
 fn recording_apps(listing: &str) -> Vec<String> {
     let mut apps: Vec<String> = Vec::new();
-    for app in listing.lines().filter_map(|line| {
-        line.trim()
-            .strip_prefix("application.name = \"")?
-            .strip_suffix('"')
-    }) {
+    for app in listing
+        .split("Source Output #")
+        .filter(|stream| !stream.contains("stream.capture.sink = \"true\""))
+        .flat_map(str::lines)
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("application.name = \"")?
+                .strip_suffix('"')
+        })
+    {
         if !apps.iter().any(|seen| seen == app) {
             apps.push(app.to_owned());
         }
@@ -709,8 +714,9 @@ mod tests {
     }
 
     #[test]
-    fn the_recording_apps_are_each_source_output_application_name_once_in_order() {
-        let listing = "Source Output #7\n\tProperties:\n\t\tapplication.name = \"Boom 3D\"\n\t\tmedia.name = \"mic\"\nSource Output #9\n\tProperties:\n\t\tapplication.name = \"Claude\"\nSource Output #10\n\tProperties:\n\t\tapplication.name = \"Boom 3D\"\n";
+    fn the_recording_apps_are_each_source_output_application_name_once_and_not_what_records_an_output()
+     {
+        let listing = "Source Output #7\n\tProperties:\n\t\tapplication.name = \"Boom 3D\"\n\t\tmedia.name = \"mic\"\nSource Output #9\n\tProperties:\n\t\tapplication.name = \"Claude\"\nSource Output #10\n\tProperties:\n\t\tapplication.name = \"Boom 3D\"\nSource Output #11\n\tProperties:\n\t\tapplication.name = \"Malaysia\"\n\t\tstream.capture.sink = \"true\"\n";
         assert_eq!(recording_apps(listing), ["Boom 3D", "Claude"]);
         assert!(recording_apps("").is_empty());
     }

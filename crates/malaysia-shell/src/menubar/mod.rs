@@ -30,6 +30,7 @@ pub(crate) mod system_menu;
 mod title;
 pub(crate) mod tray;
 mod vpn;
+pub(crate) mod waveform;
 pub(crate) mod wifi;
 mod window;
 
