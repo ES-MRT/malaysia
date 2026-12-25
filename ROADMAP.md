@@ -293,6 +293,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The red button keeps an app running only where Malaysia sees the press: on
   its own title bars and in libadwaita. GTK 3, plain GTK 4, Firefox and other
   apps that draw their own button still close, and so does Ctrl+W.
+- An app that states no decoration mode and still draws its own title bar
+  gets Malaysia's bar above it; only GTK apps are told apart, by `gtk_shell1`.
 - With a dialog open the red light turns grey on Malaysia's title bars and in
   libadwaita. GTK 3, plain GTK 4 and Firefox bars, and a libadwaita header bar
   outside an `AdwWindow`, keep it red. The lights of GTK and Firefox were not
@@ -1524,7 +1526,9 @@ scale, on a rotated output, or in the NixOS machine check.
 - Title bars (step 69): Split View, sheets and corners. A window that destroys
   its decoration object keeps the bar; hover and cursor update only on motion.
   A title is drawn again on resize only while it is cut short; until the fonts
-  load, titles and labels are left out for those frames.
+  load, titles and labels are left out for those frames. The bar of an app
+  that states no decoration mode was seen on `weston-simple-shm`, which states
+  none as WezTerm does without `TITLE`; WezTerm itself was not run.
 - Full-screen title bar (step 75): the box's VNC drops plain moves, so hovering
   the lights was checked with clicks.
 

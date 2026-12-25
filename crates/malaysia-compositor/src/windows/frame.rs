@@ -18,6 +18,7 @@ use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use super::sheet::sheet_parent;
 use super::tiling::size_limits;
+use crate::protocols::gtk_shell::is_gtk;
 use crate::protocols::window_style::{self, Panel};
 
 pub const BAR: i32 = TITLEBAR.thickness as i32;
@@ -32,7 +33,7 @@ pub fn shown(surface: &WlSurface) -> bool {
 pub struct Window(desktop::Window);
 
 #[derive(Clone, Copy, Default)]
-pub struct KdeServerSide(pub bool);
+pub struct KdeServerSide(pub Option<bool>);
 
 #[derive(Default)]
 struct BarRevealed {
@@ -115,9 +116,13 @@ impl Window {
     fn decorated_as(&self, mode: Option<Mode>) -> bool {
         match mode {
             Some(mode) => mode == Mode::ServerSide,
-            None => with_states(self.toplevel().unwrap().wl_surface(), |states| {
-                states.cached_state.get::<KdeServerSide>().current().0
-            }),
+            None => {
+                let surface = self.toplevel().unwrap().wl_surface();
+                with_states(surface, |states| {
+                    states.cached_state.get::<KdeServerSide>().current().0
+                })
+                .unwrap_or_else(|| !is_gtk(surface))
+            }
         }
     }
 

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::atomic::Ordering;
 
 use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -6,7 +7,7 @@ use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, R
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
-use crate::state::State;
+use crate::state::{ClientState, State};
 use generated::gtk_shell1::{self, Capability, GtkShell1};
 use generated::gtk_surface1::{self, GtkSurface1};
 
@@ -54,15 +55,26 @@ fn set_address(state: &mut State, surface: &WlSurface, address: [String; 5]) {
     state.send_menu();
 }
 
+pub fn is_gtk(surface: &WlSurface) -> bool {
+    surface.client().is_some_and(|client| {
+        client
+            .get_data::<ClientState>()
+            .is_some_and(|data| data.gtk.load(Ordering::Relaxed))
+    })
+}
+
 impl GlobalDispatch2<GtkShell1, State> for GtkShell {
     fn bind(
         &self,
         state: &mut State,
         _handle: &DisplayHandle,
-        _client: &Client,
+        client: &Client,
         resource: New<GtkShell1>,
         data_init: &mut DataInit<'_, State>,
     ) {
+        if let Some(data) = client.get_data::<ClientState>() {
+            data.gtk.store(true, Ordering::Relaxed);
+        }
         let shell = data_init.init(resource, GtkShell);
         let menus = Capability::GlobalAppMenu as u32 | Capability::GlobalMenuBar as u32;
         shell.capabilities(if state.menus_followed() { menus } else { 0 });

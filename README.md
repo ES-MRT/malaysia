@@ -68,7 +68,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   title bar (`xdg-decoration`, or `org_kde_kwin_server_decoration` for GTK 3
   apps with no header bar) get macOS's 32-point bar from `ctdesign`, with
   its buttons in the order and on the side of `button_layout`. GTK 4,
-  libadwaita and BarrierKit apps keep their own bar.
+  libadwaita and BarrierKit apps keep their own bar. An app that states no
+  decoration mode at all, such as WezTerm without `TITLE` in its
+  `window_decorations`, gets the bar too, unless it is a GTK app.
 - **Popups.** The compositor draws the outline and shadow of menus and
   popovers, and a popover's arrow. A popover grows from its button with
   macOS's spring. A dismissed menu stays drawn while its app fades it out,

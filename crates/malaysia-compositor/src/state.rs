@@ -791,6 +791,7 @@ pub struct State {
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
     pub sandboxed: bool,
+    pub gtk: std::sync::atomic::AtomicBool,
 }
 
 impl ClientData for ClientState {}

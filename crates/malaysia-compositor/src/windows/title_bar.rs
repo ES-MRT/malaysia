@@ -124,7 +124,7 @@ fn advance(motion: &LightsMotion, pointer: TrafficPointer, now: Duration) -> Lig
     }
 }
 
-fn set_kde_server_side(surface: &WlSurface, server_side: bool) {
+fn set_kde_server_side(surface: &WlSurface, server_side: Option<bool>) {
     with_states(surface, |states| {
         states.cached_state.get::<KdeServerSide>().pending().0 = server_side;
     });
@@ -331,7 +331,7 @@ impl KdeDecorationHandler for State {
         mode: WEnum<KdeMode>,
     ) {
         let server_side = mode == WEnum::Value(KdeMode::Server);
-        set_kde_server_side(surface, server_side);
+        set_kde_server_side(surface, Some(server_side));
         decoration.mode(if server_side {
             KdeMode::Server
         } else {
@@ -340,6 +340,6 @@ impl KdeDecorationHandler for State {
     }
 
     fn release(&mut self, _decoration: &OrgKdeKwinServerDecoration, surface: &WlSurface) {
-        set_kde_server_side(surface, false);
+        set_kde_server_side(surface, None);
     }
 }
