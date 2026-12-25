@@ -941,6 +941,7 @@ dependencies = [
  "futures-util",
  "libc",
  "malaysia-config",
+ "memmap2",
  "torin",
  "zbus",
  "zeroize",

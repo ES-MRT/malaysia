@@ -28,6 +28,7 @@ fushi=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "${XDG_DATA_HOME:-$HOME/.local/share}/
 mkdir -p "$share/applications"
 ln -sf "$PWD"/crates/*/*.desktop "$share/applications/"
 ln -sfn "$PWD/data/icons" "$share/icons"
+ln -sfn "$PWD/data/pixmaps" "$share/pixmaps"
 mkdir -p "$share/malaysia"
 ln -sfn "$PWD/data/tool-providers" "$share/malaysia/tool-providers"
 fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}

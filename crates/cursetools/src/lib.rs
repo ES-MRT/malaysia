@@ -3,6 +3,7 @@ pub mod apps;
 pub mod backlight;
 pub mod bluez;
 pub mod bus;
+pub mod camera;
 pub mod computer;
 pub mod cups;
 pub mod equalizer;

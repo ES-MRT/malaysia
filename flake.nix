@@ -127,6 +127,7 @@
               install -Dm644 crates/malaysia-compositor/org.malaysia.Expansion.desktop -t $out/share/applications
               install -Dm644 crates/malaysia-shell/org.malaysia.Apps.desktop crates/malaysia-shell/org.malaysia.About.desktop crates/malaysia-shell/org.malaysia.ForceQuit.desktop crates/malaysia-shell/org.malaysia.Haibara.desktop crates/malaysia-shell/org.malaysia.Shell.desktop crates/malaysia-shell/org.malaysia.System.desktop crates/malaysia-settings/org.malaysia.Settings.desktop crates/malaysia-accessibility/org.malaysia.Accessibility.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
+              install -Dm644 data/pixmaps/faces/* -t $out/share/pixmaps/faces
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefsd.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
               install -Dm644 data/dbus-1/services/* -t $out/share/dbus-1/services

@@ -13,6 +13,7 @@ futures-channel = "0.3"
 futures-util = "0.3"
 libc = "0.2"
 malaysia-config.workspace = true
+memmap2 = "0.9"
 torin = "=0.5.4"
 zbus.workspace = true
 zeroize = "1"

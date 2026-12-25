@@ -7,7 +7,6 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use bk::adornments::initials;
 use bk::choices::{ColorWell, swatch_name};
 use bk::gesture::{DragGesture, DragValue};
-use bk::image_well::is_image;
 use bk::prelude::*;
 use bk::symbol::{fit_png, overlay_text, pixel_size};
 use bk::views::collection::CollectionView;
@@ -31,6 +30,7 @@ use malaysia_design::{
 use torin::prelude::Content;
 
 use crate::account::own_id;
+use crate::camera::Camera;
 use crate::crop::over;
 use crate::localize::tr;
 use crate::password::sheet_footer;
@@ -44,7 +44,7 @@ const CENTRE: (f32, f32) = (0.5, 0.5);
 const EMOJI_SIZE: f32 = 0.6;
 const LETTERS_SIZE: f32 = 0.42;
 const MOST_LETTERS: usize = 2;
-const TYPES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+const TYPES: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
 const INSTALLED: [&str; 2] = ["pixmaps/faces", "plasma/avatars"];
 const FACE: char = '😀';
 const EMOJI: [RangeInclusive<char>; 7] = [
@@ -64,12 +64,13 @@ static THUMBNAILS: LazyLock<Mutex<HashMap<PathBuf, Option<Bytes>>>> = LazyLock::
 enum Kind {
     Emoji,
     Monogram,
+    Camera,
     Photos,
     Suggestions,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-struct Editor {
+pub struct Editor {
     picture: State<Option<Bytes>>,
     zoom: State<f32>,
     centre: State<(f32, f32)>,
@@ -77,7 +78,7 @@ struct Editor {
 }
 
 impl Editor {
-    fn show(mut self, picture: Option<Vec<u8>>) {
+    pub fn show(mut self, picture: Option<Vec<u8>>) {
         let Some(picture) = picture else {
             return self.failed.set(Some(tr!("users-picture-failed")));
         };
@@ -131,6 +132,7 @@ impl Component for PicturePicker {
         let kinds = [
             (!emoji.is_empty()).then_some((Kind::Emoji, tr!("picture-emoji"), Symbol::FaceSmiling)),
             Some((Kind::Monogram, tr!("picture-monogram"), Symbol::Pencil)),
+            Some((Kind::Camera, tr!("camera"), Symbol::Camera)),
             Some((Kind::Photos, tr!("picture-photos"), Symbol::Photo)),
             (!installed.read().is_empty()).then_some((
                 Kind::Suggestions,
@@ -192,6 +194,7 @@ impl Component for PicturePicker {
                 editor,
             }
             .into_element(),
+            Some(Kind::Camera) => Camera { editor }.into_element(),
             Some(Kind::Photos) => Photos { editor }.into_element(),
             _ => Monogram {
                 name: self.user.name.clone(),
@@ -319,6 +322,11 @@ impl Component for Preview {
                     })
                     .on_ended(move |_| held.set(None)),
             )
+            .drop_destination(move |files: Vec<PathBuf>| {
+                if let Some(file) = files.into_iter().next() {
+                    run_while_shown(move || fitted(&file), move |picture| editor.show(picture));
+                }
+            })
             .child(match picture {
                 Some(picture) => over(-x * drawn.0, -y * drawn.1, drawn.0, drawn.1)
                     .background(Color::WHITE)
@@ -478,10 +486,10 @@ impl Component for Files {
             if let [index] = selection.read()[..] {
                 let file = files.peek()[index].clone();
                 run_while_shown(
-                    move || fit_png(&std::fs::read(file).ok()?, EDITED_SIDE),
-                    move |fitted| {
+                    move || fitted(&file),
+                    move |picture| {
                         if selection.peek()[..] == [index] {
-                            editor.show(fitted);
+                            editor.show(picture);
                         }
                     },
                 );
@@ -607,13 +615,24 @@ fn pictures_in(folder: &Path) -> Vec<PathBuf> {
             }
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 folders.push(path);
-            } else if is_image(&path) {
+            } else if is_picture(&path) {
                 found.push(path);
             }
         }
     }
     found.sort();
     found
+}
+
+fn is_picture(file: &Path) -> bool {
+    let extension = file.extension().unwrap_or_default();
+    TYPES
+        .iter()
+        .any(|kind| extension.eq_ignore_ascii_case(kind))
+}
+
+fn fitted(file: &Path) -> Option<Vec<u8>> {
+    fit_png(&std::fs::read(file).ok()?, EDITED_SIDE)
 }
 
 fn emoji() -> Vec<String> {

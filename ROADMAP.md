@@ -1134,11 +1134,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   nobody can reset another user's password, automatic login needs GDM, and
   Never does not stop the lock before sleep.
-- The picture picker has no Memoji, which are Apple's, no camera and no HEIC
-  photos, which Skia does not read. `~/.face` is written only for your own
-  account and only when the picture is set here, and an old `~/.face.icon` in
-  another user's home still hides the new picture in SDDM. The login screens
-  were read in their code, not run. A file dropped on a picture does nothing.
+- The picture picker has no Memoji, which are Apple's, and no HEIC photos,
+  which Skia does not read. Its camera is the first that gives MJPEG or YUYV
+  through V4L2: there is no choice between two, and the ones that only
+  libcamera drives, such as Intel's IPU6, do not show. `~/.face` is written
+  only for your own account and only when the picture is set here, and an old
+  `~/.face.icon` in another user's home still hides the new picture in SDDM.
+  The login screens were read in their code, not run. Dropping a file on the
+  picker's preview has not been seen, nor the camera with real frames.
 - Privacy: no microphone permission, which the portal does not keep, and no
   automatic time zone. An app outside a sandbox that asks for the location
   through the desktop portal gets it whenever Location Services is on.

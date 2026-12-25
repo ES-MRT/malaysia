@@ -1129,9 +1129,13 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   fingerprints.
 - **Users & Groups** on AccountsService: names, administrators, new and
   deleted users, and automatic login where the login screen is GDM. A press on
-  a picture opens macOS's picker: an emoji on a color, the initials, the
-  pictures of the Pictures folder or any file, and those the system installs
-  in `pixmaps/faces` or `plasma/avatars`, moved and zoomed in a circle. It is
+  a picture opens macOS's picker: an emoji on a color, the initials, a photo
+  taken with the camera, the pictures of the Pictures folder or any file,
+  chosen or dropped on the preview, and Suggestions, moved and zoomed in a
+  circle. Suggestions has twenty-four pictures drawn for Malaysia, installed in
+  `share/pixmaps/faces`, where GNOME's Settings looks too, and those of the
+  system in `pixmaps/faces` and `plasma/avatars`. The camera is read through
+  V4L2, only while its section is open, and shown as a mirror. The picture is
   saved as the account's icon, which GNOME, Plasma and the login screens also
   read and write, so a picture set there shows here too. Your own is also
   copied to `~/.face`, for the programs that read only that file, and an older
