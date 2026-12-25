@@ -759,8 +759,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the module the large one sits 4 points further from the output button. The
   muted speaker was not captured on the Mac. The Mac's
   capture shows five outputs filling its scroll area of 187 points; that a
-  sixth scrolls there, as it does here, was not captured. A card that reaches
-  the screen's edge ends there without its bottom corners. In Now Playing's idle card
+  sixth scrolls there, as it does here, was not captured. A popup the
+  compositor shortens ends 5 points above the screen's bottom; the Mac's
+  figure is not measured. A shortened card has no bottom corners, and in a
+  shortened Sound panel or card the Output header can be cut. In Now Playing's idle card
   play sits 2 points left of the Mac's and next 1 point left, and both take
   one dimmed ink where the Mac draws play brighter than next; its card of a
   playing player was not captured. In its large tile previous and next sit 5

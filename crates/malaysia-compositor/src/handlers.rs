@@ -579,9 +579,11 @@ impl State {
         }
         let layer = self.shell_layer(&root)?;
         let screen = self.layer_output(&root)?;
-        let output = output_geometry(&screen);
+        let mut output = output_geometry(&screen);
         let layer_origin = layer_map_for_output(&screen).layer_geometry(&layer)?.loc;
-        Some((output, output.loc + layer_origin))
+        let origin = output.loc + layer_origin;
+        output.size.h -= malaysia_design::MENUBAR_POPUP_MARGIN;
+        Some((output, origin))
     }
 }
 

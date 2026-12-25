@@ -177,6 +177,7 @@ MENUBAR_INSET_X f32 shell.menubar.inset-x
 MENUBAR_LARGE_TEXT u32 shell.menubar.large-text
 MENUBAR_ITEM_PADDING_X f32 shell.menubar.item-padding-x
 MENUBAR_MENU_GAP f32 shell.menubar.menu-gap
+MENUBAR_POPUP_MARGIN i32 shell.menubar.popup-margin
 MENUBAR_DARK_INK_ABOVE f32 shell.menubar.dark-ink-above
 MENUBAR_INK_OVER_LIGHT Rgba shell.menubar.ink-over-light
 MENUBAR_INK_OVER_DARK Rgba shell.menubar.ink-over-dark

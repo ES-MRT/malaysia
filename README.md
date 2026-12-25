@@ -353,7 +353,8 @@ Output with the devices, `pactl set-default-sink`, and the same
 Sound Enhancements row and page; Output and its devices sit in a scroll area
 as tall as the Mac's, 187 points, so five devices show and a sixth scrolls,
 the rows under them stay in place, and on a screen shorter than the panel the
-area gives up the difference), Now Playing, Battery or Fast
+area gives up the difference and the panel ends 5 points above the screen's
+bottom), Now Playing, Battery or Fast
 User Switching. Escape goes back, one page at a time. A card takes the status
 menus' 5-point padding on every side, so it is laid out as the module's menu
 bar panel, as macOS 27.3's are at 1x, with 6 points under its slider or
