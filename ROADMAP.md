@@ -819,7 +819,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   under Reduce Transparency it is the menu material under that panel's veil
   made opaque, at the menu bar panels' corner. Against macOS 27.2.1 at 1x in
   dark, Malaysia's own symbols differ in shape: AirDrop has no slash
-  when off. The play symbol is 17×20 against macOS 27.3's 18×20. The corners are macOS
+  when off. The corners are macOS
   27.3's at 1x, fitted on window captures that read a known capsule 0.6
   points low. Not measured: a 2×1 slider and a 2×1 Now Playing, which stay
   capsules; the shapes under Reduce Transparency, where an expanded card
@@ -1138,8 +1138,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sign-in window (`libgoa-backend`), which Malaysia does not open.
 - Game Mode: no content-type hint, no skipping of color filters for direct
   scanout, and no tearing until Smithay supports it.
-- BarrierKit has no mouse, trackpad, game controller, at sign or raised hand
-  symbol: those tiles take the nearest one.
+- BarrierKit has no trackpad or at sign symbol, and the Mouse tile does not
+  take its mouse yet: those tiles take the nearest one.
 - Layout: the window, sidebar, search field, rows, cards and bar follow
   macOS 27.2's in dark at 1x; the font is not SF Pro, there are no help (?)
   buttons, no Obtain details links and no device pictures, and light mode and
