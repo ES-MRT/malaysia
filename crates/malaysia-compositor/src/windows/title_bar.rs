@@ -282,7 +282,7 @@ impl State {
     fn decorate(&self, toplevel: &ToplevelSurface, mode: Mode) {
         let bar = if mode == Mode::ServerSide { BAR } else { 0 };
         let bounds = self
-            .work_area()
+            .work_area_of(&self.active_output())
             .map(|area| area.size - Size::from((0, bar)));
         toplevel.with_pending_state(|state| {
             state.decoration_mode = Some(mode);

@@ -244,7 +244,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Desktop and placed; otherwise it joins the cascade.
 - Every new window opens on the current Desktop and takes the focus, even a
   window of an app on a hidden Desktop (full screen is below). Its bounds are
-  the display's size, not sent again when the display changes, and GTK 3 does
+  the work area of the display it opens on, not sent again when the display
+  changes, and GTK 3 does
   not read them.
 - Move and resize start only from the bar and edges the compositor draws: no
   modifier drag, touch or tablet drag, or drag to the next Desktop. A window
