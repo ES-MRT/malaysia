@@ -198,10 +198,29 @@ pub fn forget_size(toplevel: &ToplevelSurface) {
     });
 }
 
-pub fn leave_maximized(window: &Window) -> Option<Size<i32, Logical>> {
-    if !mark_maximized(window.toplevel().unwrap(), false) {
-        return None;
+pub fn tile_target(
+    window: &Window,
+    frame: Rectangle<i32, Logical>,
+    tile: Tile,
+    free: Rectangle<i32, Logical>,
+) -> Option<Rectangle<i32, Logical>> {
+    let target = tile_frame(free, frame, tile, fixed_width(window));
+    fits(window, window.client_size(target.size)).then_some(target)
+}
+
+pub fn tiled(window: &Window) -> bool {
+    let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
+    saved.is_some_and(|(_, tile)| tile != Tile::Fill)
+}
+
+pub fn forget_tile(window: &Window) {
+    if let Some(saved) = window.user_data().get::<SavedFrame>() {
+        saved.set(None);
     }
+}
+
+pub fn leave_tile(window: &Window) -> Option<Size<i32, Logical>> {
+    mark_maximized(window.toplevel().unwrap(), false);
     let (saved, _) = window.user_data().get::<SavedFrame>()?.take()?;
     Some(saved.size)
 }
@@ -247,13 +266,30 @@ impl State {
     }
 
     fn tile_window(&mut self, window: &Window, frame: Rectangle<i32, Logical>, tile: Tile) {
-        let Some(free) = self.work_area_of(&self.window_output(window)) else {
-            return;
-        };
-        let target = tile_frame(free, frame, tile, fixed_width(window));
-        if !fits(window, window.client_size(target.size)) {
-            return;
+        let free = self.work_area_of(&self.window_output(window));
+        if let Some(target) = free.and_then(|free| tile_target(window, frame, tile, free)) {
+            self.tile_at(window, frame, tile, target);
         }
+    }
+
+    pub fn drop_on_tile(
+        &mut self,
+        window: &Window,
+        untiled: Rectangle<i32, Logical>,
+        (tile, target): (Tile, Rectangle<i32, Logical>),
+    ) {
+        let dropped = self.desktops[self.current_desktop].element_geometry(window);
+        self.tile_at(window, untiled, tile, target);
+        self.animate_frame(window, dropped.unwrap_or(untiled), false);
+    }
+
+    fn tile_at(
+        &mut self,
+        window: &Window,
+        frame: Rectangle<i32, Logical>,
+        tile: Tile,
+        target: Rectangle<i32, Logical>,
+    ) {
         if tile != Tile::Center {
             let saved = window.user_data().get_or_insert(SavedFrame::default);
             let untiled = saved.get().map_or(frame, |(untiled, _)| untiled);

@@ -11,6 +11,7 @@ mod lines;
 mod shaded;
 mod shadow;
 mod strip;
+mod tile_drag;
 
 use std::cell::{Cell, RefCell, RefMut};
 use std::rc::Rc;
@@ -114,6 +115,7 @@ pub struct Effects {
     no_windows: Id,
     split_handle: Id,
     agent_halo: Id,
+    tile_drag: [Id; 4],
     strip: Chrome,
     labels: RefCell<Labels>,
     lines_scheme: ctdesign::FrameLines,
@@ -538,6 +540,7 @@ impl Effects {
             no_windows: Id::new(),
             split_handle: Id::new(),
             agent_halo: Id::new(),
+            tile_drag: std::array::from_fn(|_| Id::new()),
             strip: Chrome::new(),
             labels: RefCell::new(Labels::new(loop_handle)),
             lines_scheme: ctdesign::FRAME_LINES_LIGHT,

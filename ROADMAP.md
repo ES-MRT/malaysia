@@ -26,7 +26,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ## Next
 
-1. Quarters by key, then restoring a tiled window when it is dragged away.
+1. The margins between tiled windows, and the look of the outline and the
+   handle in light mode.
 2. Liquid Glass, in order:
    1. The shadow of a large glass, from the outer rim table; a large glass in
       a window that is not main, once `ctdesign` gives the inactive look its
@@ -236,22 +237,29 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the display's size, not sent again when the display changes, and GTK 3 does
   not read them.
 - Move and resize start only from the bar and edges the compositor draws: no
-  modifier drag, touch or tablet drag, edge snapping or drag to the display
-  edge. A window can be dragged until only the held point is on screen.
+  modifier drag, touch or tablet drag, or drag to the next Desktop. A window
+  can be dragged until only the held point is on screen.
+- Tiling by drag: the outline's line, corner and color and the handle come from
+  two pictures of macOS 27 in dark mode, at one pixel per point. Not measured:
+  their light mode, their fades (ours take the tile's spring), how near a
+  corner gives a quarter (100 points) and how near an edge is with Option held
+  (a quarter of the display). A second tile does not take the size the first
+  one left, a fast throw toward an edge does not tile, and Alt pressed with the
+  pointer still counts from its next move. A half beside two quarters moves
+  with both; whether macOS does so is not known.
 - After a drag, the pointer focus and position are one motion behind until the
   next motion. A move started before a resize's last commit can leave the
   window displaced.
 - A tile and Zoom scale the window's picture between the two frames until the
-  client answers; there are no quarters by key; a window dragged away
-  keeps its tiled size, except after Fill or Zoom. Those two send `maximized`;
-  the other tiles send only a size, no `tiled` state. No tile follows a display
-  size change. `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.
+  client answers. Fill and Zoom send `maximized`; the other tiles send only a
+  size, no `tiled` state. No tile follows a display size change.
+  `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.
 - Tiling quirks: an answer that arrives after a new move still lands the tile;
   a tile asked before a Return to Previous Size is answered saves the tiled
-  frame; Return to Previous Size ignores later manual moves; a focus change
-  between a resize's end and a tile's commit sends 0x0 first; a terminal
-  leaves a gap of up to its cell size; a window whose minimum size is above a
-  quarter ignores a quarter tile.
+  frame; a window dragged away or resized by hand has no Previous Size left; a
+  focus change between a resize's end and a tile's commit sends 0x0 first; a
+  terminal leaves a gap of up to its cell size; a window whose minimum size is
+  above a quarter ignores a quarter tile.
 - Ours restores position and size and refuses a tile outside the client's
   minimum and maximum; what macOS does in both cases is not measured.
 - The line under a server-side bar is the bar's last row, where macOS draws it

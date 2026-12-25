@@ -25,6 +25,7 @@ use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
 use crate::windows::frame::{BAR, KdeServerSide, Part, Window};
 use crate::windows::sheet::{eased, modal_child};
+use crate::windows::tile_drag::Seam;
 use crate::windows::tiling::{filled, fixed_width};
 use crate::windows::window_grab::Drag;
 use crate::workspaces::full_screen::{double_click, is_full_screen};
@@ -151,12 +152,18 @@ impl State {
     }
 
     pub fn track_frame(&mut self, location: Point<f64, Logical>) {
-        let under = self.part_under(location);
         let pointer = self.seat.get_pointer().unwrap();
-        if pointer.current_focus().is_none() && !pointer.is_grabbed() {
+        let grabbed = pointer.is_grabbed();
+        let seam = self.handle_under(location).filter(|_| !grabbed);
+        let on_seam = seam.as_ref().map(Seam::icon);
+        if !grabbed {
+            self.tile_drag.handle.show(seam, self.start_time.elapsed());
+        }
+        let under = self.part_under(location).filter(|_| on_seam.is_none());
+        if pointer.current_focus().is_none() && !grabbed {
             let icon = CursorImageStatus::Named(match under {
                 Some((_, Part::Edge(direction))) => resize_icon(direction),
-                _ => CursorIcon::Default,
+                _ => on_seam.unwrap_or(CursorIcon::Default),
             });
             if self.cursor_status != icon {
                 let seat = self.seat.clone();
@@ -225,10 +232,7 @@ impl State {
         }
         if let Some(initial_location) = self.desktops[self.current_desktop].element_location(window)
         {
-            let drag = Drag::Move {
-                initial_location,
-                pinned_since: None,
-            };
+            let drag = Drag::moving(window, initial_location);
             self.grab_window(window.clone(), drag, button, serial);
         }
     }

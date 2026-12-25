@@ -479,7 +479,13 @@ impl State {
                     && !self.lock.locked()
                 {
                     self.move_pointer(pointer.current_location(), event.time());
+                    let seam = self
+                        .handle_under(pointer.current_location())
+                        .filter(|_| event.button() == Some(MouseButton::Left));
                     match self.shell_under(pointer.current_location()) {
+                        None if seam.is_some() => {
+                            self.press_handle(seam.unwrap(), event.button_code(), serial)
+                        }
                         Some((layer, ..))
                             if layer.cached_state().keyboard_interactivity
                                 == KeyboardInteractivity::Exclusive =>
@@ -539,6 +545,7 @@ impl State {
                 if event.button() == Some(MouseButton::Left) {
                     if state == ButtonState::Released {
                         self.release_lights();
+                        self.track_frame(pointer.current_location());
                     }
                     let picking =
                         expansion_open && state == ButtonState::Released && self.expansion.pressed;
@@ -842,6 +849,9 @@ impl State {
         }
         if let Some(popup) = self.desktop_under(location, WindowSurfaceType::POPUP) {
             return Some(popup);
+        }
+        if self.handle_under(location).is_some() {
+            return None;
         }
         let Some((window, window_location)) =
             self.desktops[self.current_desktop].element_under(location)

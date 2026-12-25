@@ -67,6 +67,7 @@ use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
 use crate::windows::sheet::main_window;
+use crate::windows::tile_drag::TileDrag;
 use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, stride};
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
@@ -112,6 +113,7 @@ pub struct Row<'a> {
     pub slide: Option<&'a Slide>,
     pub growth: &'a [Growth],
     pub expansion: &'a Expansion,
+    pub tile_drag: &'a TileDrag,
     pub pointer: Point<f64, Logical>,
     pub layers: &'a LayerMap,
     pub shell_shown: ShellShown,
@@ -240,6 +242,7 @@ pub fn elements(
         return secondary_elements(renderer, effects, row, output, frame);
     }
     push_shell_over_minimized(renderer, effects, &row, output, frame);
+    effects.push_tile_drag(&row, output, frame);
     let pick = row.pick.take();
     let Row {
         desktops,
@@ -759,6 +762,7 @@ pub struct State {
     pub bar_reveal: BarReveal,
     pub arrivals: Vec<(LayerSurface, Spring)>,
     pub edit_space: crate::windows::edit_space::EditSpace,
+    pub tile_drag: TileDrag,
     pub pick: Option<Pick>,
     pub mirrors: Vec<(Output, Output)>,
     pub by_surface: HashMap<WlSurface, Window>,
@@ -798,6 +802,7 @@ impl State {
             self.advance_bar(now);
             self.advance_arrivals(now);
             self.advance_edit_space(now);
+            self.advance_tile_drag(now);
             self.advance_popovers(now);
             self.advance_panels(now);
             self.advance_closing(now);
@@ -930,6 +935,7 @@ impl State {
             slide: self.slide.as_ref(),
             growth: &self.growth,
             expansion: &self.expansion,
+            tile_drag: &self.tile_drag,
             pointer,
             layers: &layers,
             shell_shown: self.shell_shown(),

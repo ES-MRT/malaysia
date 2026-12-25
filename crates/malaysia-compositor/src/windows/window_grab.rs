@@ -9,13 +9,13 @@ use smithay::input::pointer::{
 };
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::{self, ResizeEdge};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point, Serial, Size};
+use smithay::utils::{Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::tiling::{forget_size, leave_maximized, size_limits};
+use crate::windows::tiling::{Tile, forget_size, forget_tile, leave_tile, size_limits};
 
 #[derive(Clone, Copy)]
 struct Resize {
@@ -32,21 +32,106 @@ pub struct WindowGrab {
 
 pub enum Drag {
     Move {
-        initial_location: Point<i32, Logical>,
+        initial: Rectangle<i32, Logical>,
         pinned_since: Option<Duration>,
+        aimed: Option<(Tile, Rectangle<i32, Logical>)>,
     },
-    Resize {
-        direction: Point<i32, Logical>,
-        initial_size: Size<i32, Logical>,
-        size: Size<i32, Logical>,
-    },
+    Resize(Vec<Stretch>),
     Divider {
         initial_width: i32,
         width: i32,
     },
 }
 
+pub struct Stretch {
+    window: Window,
+    direction: Point<i32, Logical>,
+    initial: Size<i32, Logical>,
+    size: Size<i32, Logical>,
+}
+
+impl Stretch {
+    fn new(window: &Window, direction: Point<i32, Logical>) -> Stretch {
+        let size = window.client_geometry().size;
+        window
+            .user_data()
+            .get_or_insert(|| Cell::new(None::<Resize>))
+            .set(Some(Resize {
+                direction,
+                size,
+                last: None,
+            }));
+        Stretch {
+            window: window.clone(),
+            direction,
+            initial: size,
+            size,
+        }
+    }
+
+    fn allowed(&self, data: &State, delta: Point<i32, Logical>) -> Point<i32, Logical> {
+        let (min, mut max) = size_limits(&self.window);
+        if self.direction.y < 0
+            && let Some(room) = room_above(data, &self.window)
+        {
+            max.h = if max.h == 0 { room } else { max.h.min(room) };
+        }
+        let along = |initial: i32, direction: i32, delta: i32, min: i32, max: i32| match direction {
+            0 => delta,
+            _ => direction * (resized_length(initial, direction, delta, min, max) - initial),
+        };
+        Point::from((
+            along(self.initial.w, self.direction.x, delta.x, min.w, max.w),
+            along(self.initial.h, self.direction.y, delta.y, min.h, max.h),
+        ))
+    }
+
+    fn stretch(&mut self, delta: Point<i32, Logical>) -> bool {
+        let size = Size::from((
+            self.initial.w + self.direction.x * delta.x,
+            self.initial.h + self.direction.y * delta.y,
+        ));
+        if size == self.size {
+            return false;
+        }
+        self.size = size;
+        let toplevel = self.window.toplevel().unwrap();
+        toplevel.with_pending_state(|state| {
+            state.states.set(xdg_toplevel::State::Resizing);
+            state.states.unset(xdg_toplevel::State::Maximized);
+            state.size = Some(size);
+        });
+        send_if_all_acked(toplevel);
+        true
+    }
+
+    fn settle(&self) {
+        let toplevel = self.window.toplevel().unwrap();
+        toplevel.with_pending_state(|state| {
+            state.states.unset(xdg_toplevel::State::Resizing);
+        });
+        let last = toplevel.send_pending_configure();
+        let Some(cell) = self.window.user_data().get::<Cell<Option<Resize>>>() else {
+            return;
+        };
+        cell.set(last.and_then(|last| {
+            cell.get().map(|resize| Resize {
+                last: Some(last),
+                ..resize
+            })
+        }));
+    }
+}
+
 impl Drag {
+    pub fn moving(window: &Window, from: Point<i32, Logical>) -> Self {
+        Self::Move {
+            initial: Rectangle::new(from, window.geometry().size),
+            pinned_since: None,
+            aimed: None,
+        }
+    }
+
     pub fn resize(window: &Window, edges: ResizeEdge) -> Option<Self> {
         let direction = match edges {
             ResizeEdge::Top => (0, -1),
@@ -63,20 +148,16 @@ impl Drag {
     }
 
     pub fn resize_toward(window: &Window, direction: Point<i32, Logical>) -> Self {
-        let initial_size = window.client_geometry().size;
-        window
-            .user_data()
-            .get_or_insert(|| Cell::new(None::<Resize>))
-            .set(Some(Resize {
-                direction,
-                size: initial_size,
-                last: None,
-            }));
-        Self::Resize {
-            direction,
-            initial_size,
-            size: initial_size,
-        }
+        Self::resize_together([(window, direction)])
+    }
+
+    pub fn resize_together<'a>(
+        windows: impl IntoIterator<Item = (&'a Window, Point<i32, Logical>)>,
+    ) -> Self {
+        let stretched = windows
+            .into_iter()
+            .map(|(window, direction)| Stretch::new(window, direction));
+        Self::Resize(stretched.collect())
     }
 }
 
@@ -205,23 +286,25 @@ impl PointerGrab<State> for WindowGrab {
         handle.motion(data, None, event);
         match &mut self.drag {
             Drag::Move {
-                initial_location,
+                initial,
                 pinned_since,
+                aimed,
             } => {
                 let moved: Point<i32, Logical> =
                     (event.location - self.start_data.location).to_i32_round();
                 if moved != Point::default()
-                    && let Some(size) = leave_maximized(&self.window)
+                    && let Some(size) = leave_tile(&self.window)
                 {
-                    initial_location.x = left_under_pointer(
-                        initial_location.x,
-                        self.window.geometry().size.w,
+                    initial.loc.x = left_under_pointer(
+                        initial.loc.x,
+                        initial.size.w,
                         size.w,
                         self.start_data.location.x,
                     );
+                    initial.size = size;
                     send_size(&self.window, self.window.client_size(size));
                 }
-                let mut location = (initial_location.to_f64()
+                let mut location = (initial.loc.to_f64()
                     + (event.location - self.start_data.location))
                     .to_i32_round::<i32>();
                 if let Some(area) = data.work_area_of(&data.active_output()) {
@@ -229,6 +312,9 @@ impl PointerGrab<State> for WindowGrab {
                 }
                 data.desktops[data.current_desktop].relocate_element(&self.window, location);
                 data.needs_redraw = true;
+                if moved != Point::default() {
+                    *aimed = data.aim_tile(&self.window, event.location);
+                }
                 let pinned = data.dock.top_window_drag
                     && data
                         .output_geometry()
@@ -239,34 +325,17 @@ impl PointerGrab<State> for WindowGrab {
                     *pinned_since = Some(data.arm_carry());
                 }
             }
-            Drag::Resize {
-                direction,
-                initial_size,
-                size: requested,
-            } => {
-                let toplevel = self.window.toplevel().unwrap();
-                let (min, mut max) = size_limits(&self.window);
-                if direction.y < 0
-                    && let Some(room) = room_above(data, &self.window)
-                {
-                    max.h = if max.h == 0 { room } else { max.h.min(room) };
+            Drag::Resize(stretched) => {
+                let delta = stretched.iter().fold(
+                    (event.location - self.start_data.location).to_i32_round(),
+                    |delta, stretched| stretched.allowed(data, delta),
+                );
+                let alone = stretched.len() == 1;
+                for stretched in stretched {
+                    if stretched.stretch(delta) && alone {
+                        forget_tile(&stretched.window);
+                    }
                 }
-                let delta: Point<i32, Logical> =
-                    (event.location - self.start_data.location).to_i32_round();
-                let size = Size::from((
-                    resized_length(initial_size.w, direction.x, delta.x, min.w, max.w),
-                    resized_length(initial_size.h, direction.y, delta.y, min.h, max.h),
-                ));
-                if size == *requested {
-                    return;
-                }
-                *requested = size;
-                toplevel.with_pending_state(|state| {
-                    state.states.set(xdg_toplevel::State::Resizing);
-                    state.states.unset(xdg_toplevel::State::Maximized);
-                    state.size = Some(size);
-                });
-                send_if_all_acked(toplevel);
             }
             Drag::Divider {
                 initial_width,
@@ -297,6 +366,14 @@ impl PointerGrab<State> for WindowGrab {
     ) {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
+            if let Drag::Move {
+                initial,
+                aimed: Some(aimed),
+                ..
+            } = self.drag
+            {
+                data.drop_on_tile(&self.window, initial, aimed);
+            }
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }
@@ -391,24 +468,14 @@ impl PointerGrab<State> for WindowGrab {
     }
 
     fn unset(&mut self, data: &mut State) {
-        if let Drag::Divider { width, .. } = self.drag {
-            data.resize_split(&self.window, width, false);
-        }
-        if let Drag::Resize { .. } = self.drag {
-            let toplevel = self.window.toplevel().unwrap();
-            toplevel.with_pending_state(|state| {
-                state.states.unset(xdg_toplevel::State::Resizing);
-            });
-            let last = toplevel.send_pending_configure();
-            let Some(cell) = self.window.user_data().get::<Cell<Option<Resize>>>() else {
-                return;
-            };
-            cell.set(last.and_then(|last| {
-                cell.get().map(|resize| Resize {
-                    last: Some(last),
-                    ..resize
-                })
-            }));
+        match &self.drag {
+            Drag::Divider { width, .. } => data.resize_split(&self.window, *width, false),
+            Drag::Resize(stretched) => stretched.iter().for_each(Stretch::settle),
+            Drag::Move { .. } => {
+                let now = data.start_time.elapsed();
+                data.tile_drag.preview.show(None, now);
+                data.needs_redraw = true;
+            }
         }
     }
 }

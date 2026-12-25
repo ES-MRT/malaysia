@@ -180,6 +180,15 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   2-point reveal strip. When that area changes, every window gets new
   `configure_bounds`, a zoomed or tiled window refits, and a window that was
   inside it moves or shrinks to stay inside.
+- **Tiling by drag.** While a window is dragged with the pointer at the left or
+  right edge, a corner or the menu bar, a white outline shows the half, the
+  quarter or the whole work area it takes when it is dropped there. With Alt
+  held the outline shows a quarter of the display before the edge. Settings ›
+  Desktop & Dock turns each of the three off. A tiled window dragged away
+  returns to the size it had before. Where two tiles meet, a small handle
+  shows under the pointer at the middle of the edge they share: dragging it
+  resizes both, and with them every tile on that edge, down to the smallest
+  size each allows; anywhere else on the edge only one window is resized.
 
 ### Menu bar
 
@@ -1524,6 +1533,8 @@ default. Every key is read live unless the table says otherwise.
 | | `switch-on-activate` | `true`, `false`: activating an app shows the Desktop that holds its window | `true` |
 | | `mru-spaces` | `true`, `false`: that Desktop first moves beside the current one | `true` |
 | | `top-window-drag` | `true`, `false`: a window held at the top edge opens Expansion | `true` |
+| | `tile-by-edge-drag`, `tile-by-menu-bar-drag` | `true`, `false`: a window dragged to a side edge or a corner tiles, one dragged to the menu bar fills the screen | `true` |
+| | `tile-by-option-drag` | `true`, `false`: with Alt held, a window tiles before it reaches the edge | `true` |
 | | `tilesize` | 16 to 128 points | `64` |
 | | `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` |
 | | `orientation` | `left`, `bottom`, `right` | `bottom` |

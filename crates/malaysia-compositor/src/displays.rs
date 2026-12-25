@@ -141,6 +141,7 @@ pub fn secondary_elements(
     frame: &mut Vec<Element>,
 ) {
     push_shell_over_minimized(renderer, effects, &row, output, frame);
+    effects.push_tile_drag(&row, output, frame);
     let shown_desktop = row.shown_desktop();
     let Row {
         desktops,

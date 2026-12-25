@@ -7,6 +7,7 @@ pub mod minimize;
 pub mod placement;
 pub mod popover;
 pub mod sheet;
+pub mod tile_drag;
 pub mod tiling;
 pub mod title_bar;
 pub mod window_grab;

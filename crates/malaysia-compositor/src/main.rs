@@ -379,6 +379,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bar_reveal: BarReveal::default(),
         arrivals: Vec::new(),
         edit_space: Default::default(),
+        tile_drag: Default::default(),
         pick: None,
         mirrors: Vec::new(),
         lock,

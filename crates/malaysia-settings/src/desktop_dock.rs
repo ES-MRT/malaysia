@@ -179,6 +179,27 @@ pub fn pane() -> Pane {
         )
         .section(widgets_section())
         .section(
+            Section::titled(tr!("windows"))
+                .row(switch(
+                    "tile-by-edge-drag",
+                    tr!("tile-by-edge-drag"),
+                    dock.tile_by_edge_drag,
+                ))
+                .row(switch(
+                    "tile-by-menu-bar-drag",
+                    tr!("tile-by-menu-bar-drag"),
+                    dock.tile_by_menu_bar_drag,
+                ))
+                .row(switch(
+                    "tile-by-option-drag",
+                    match bk::theme::resolved().mac_key_labels {
+                        true => tr!("tile-by-option-drag"),
+                        false => tr!("tile-by-option-drag-generic"),
+                    },
+                    dock.tile_by_option_drag,
+                )),
+        )
+        .section(
             Section::titled(tr!("mission-control"))
                 .row(switch("mru-spaces", tr!("mru-spaces"), dock.mru_spaces))
                 .row(switch(

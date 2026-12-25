@@ -31,6 +31,9 @@ pub struct Dock {
     pub switch_on_activate: bool,
     pub mru_spaces: bool,
     pub top_window_drag: bool,
+    pub tile_by_edge_drag: bool,
+    pub tile_by_menu_bar_drag: bool,
+    pub tile_by_option_drag: bool,
 }
 
 impl Dock {
@@ -136,6 +139,21 @@ impl Dock {
             "top-window-drag",
             ValueKind::Switch,
             "Dragging a window to the top of the screen opens Mission Control.",
+        ),
+        Setting::new(
+            "tile-by-edge-drag",
+            ValueKind::Switch,
+            "Dragging a window to the left or right edge of the screen, or to a corner, tiles it.",
+        ),
+        Setting::new(
+            "tile-by-menu-bar-drag",
+            ValueKind::Switch,
+            "Dragging a window to the menu bar fills the screen with it.",
+        ),
+        Setting::new(
+            "tile-by-option-drag",
+            ValueKind::Switch,
+            "Holding Option (Alt) while dragging a window near an edge tiles it.",
         ),
     ];
 }
@@ -290,6 +308,9 @@ impl Default for Dock {
             switch_on_activate: true,
             mru_spaces: true,
             top_window_drag: true,
+            tile_by_edge_drag: true,
+            tile_by_menu_bar_drag: true,
+            tile_by_option_drag: true,
         }
     }
 }
