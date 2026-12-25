@@ -41,7 +41,7 @@ use crate::widgets::{self, Editing, WidgetView, flowed, on_glass, points};
 use malaysia_config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
-use server::{DISMISSED, EXPIRED, Incoming, Reply, closed_by_call};
+use server::{DISMISSED, EXPIRED, Incoming, Reply, UNDEFINED, closed_by_call};
 pub use server::{FDO_NAME, FDO_PATH, Listed, NAME, PATH};
 use store::{Alert, DEFAULT_ACTION, Notification, Store, alert};
 use view::{Card, Shown, StackHeader, over_wallpaper};
@@ -107,7 +107,9 @@ struct Session {
 impl Session {
     fn open(&self) {
         let (mut store, mut phase) = (self.store, self.phase);
+        let before = store.peek().all_ids();
         store.write().set_center_open(true);
+        self.tell_dropped(before);
         phase.set(Phase::Open);
         self.strip.show(true);
         ask_widgets(Editing::Off);
@@ -144,6 +146,13 @@ impl Session {
         let mut store = self.store;
         store.write().remove(&ids);
         self.unhover(&ids);
+    }
+
+    fn tell_dropped(&self, before: impl IntoIterator<Item = u32>) {
+        let store = self.store.peek();
+        for id in before.into_iter().filter(|id| store.find(*id).is_none()) {
+            let _ = self.replies.unbounded_send(Reply::Closed(id, UNDEFINED));
+        }
     }
 
     fn unhover(&self, ids: &[u32]) {
@@ -230,6 +239,7 @@ impl Session {
             Incoming::Posted(mut notification, expire_timeout) => {
                 let (settings, previews) = app_settings(&notification);
                 if !settings.allow {
+                    self.tell_dropped([notification.id]);
                     return;
                 }
                 notification.critical &= settings.urgent;
@@ -260,7 +270,9 @@ impl Session {
                     notification.picture = None;
                 }
                 let (id, millis) = (notification.id, notification.alert.millis());
+                let before: HashSet<u32> = store.peek().all_ids().into_iter().chain([id]).collect();
                 let post = store.write().post(*notification);
+                self.tell_dropped(before);
                 if let Some(millis) = millis
                     && store.peek().banners.contains(&id)
                 {

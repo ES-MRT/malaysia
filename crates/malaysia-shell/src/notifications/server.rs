@@ -23,6 +23,7 @@ pub const NAME: &str = "org.malaysia.Notifications";
 pub const PATH: &str = "/org/malaysia/Notifications";
 pub const EXPIRED: u32 = 1;
 pub const DISMISSED: u32 = 2;
+pub const UNDEFINED: u32 = 4;
 const CLOSED_BY_CALL: u32 = 3;
 const CAPABILITIES: [&str; 6] = [
     "actions",
