@@ -439,7 +439,7 @@ impl State {
         }
     }
 
-    fn drop_title_bars(&mut self) {
+    pub fn drop_title_bars(&mut self) {
         let Some(output) = self.output_geometry() else {
             return;
         };

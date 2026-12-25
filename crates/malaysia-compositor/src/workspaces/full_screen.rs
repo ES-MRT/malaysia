@@ -720,6 +720,7 @@ impl State {
             (false, Some(_)) if tiled => self.join_split(window, own),
             (true, _) if full_screen || tiled => {
                 self.place_in_space(window, own);
+                self.drop_title_bars();
                 send_if_all_acked(toplevel);
                 if tiled && drop_target(&self.desktops[own]).is_some() {
                     self.join_drop(own);
