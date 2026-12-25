@@ -849,7 +849,8 @@ the bus. The gtk Inhibit portal uses it.
 - `malaysia-shell force-quit` is Force Quit Applications
   (`org.malaysia.ForceQuit.desktop`): the running apps by name; Force Quit or
   Return kills the chosen app's processes in this session, and for Fushi the
-  button reads Relaunch.
+  button reads Relaunch. With the window already open, Alt+Super+Escape
+  brings it forward.
 - `malaysia-shell power restart|shut-down|log-out` is the alert of the
   system menu's power items, in the window the
   [authentication agent](#authentication) uses: an alert's glass, layout and

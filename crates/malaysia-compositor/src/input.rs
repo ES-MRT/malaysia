@@ -235,6 +235,11 @@ impl State {
         if shortcut == Action::Help {
             self.reveal_bar();
         }
+        if shortcut == Action::ForceQuit
+            && let Some(open) = self.open_force_quit()
+        {
+            return self.activate_toplevel(&open);
+        }
         if let Some((_, call)) = SHELL_CALLS.iter().find(|(action, _)| *action == shortcut) {
             let _ = self.shell_calls.send(call);
             return;

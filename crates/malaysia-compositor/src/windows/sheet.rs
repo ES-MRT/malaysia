@@ -22,7 +22,8 @@ const ALERTS: [&str; 3] = [
     "org.malaysia.Authenticate",
     "org.malaysia.Power",
 ];
-const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
+const FORCE_QUIT: &str = "org.malaysia.ForceQuit";
+const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", FORCE_QUIT];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct ShellOwned;
@@ -233,6 +234,21 @@ pub fn center_sheets(desktop: &mut Space<Window>, window: &Window) {
 }
 
 impl State {
+    pub fn open_force_quit(&self) -> Option<Window> {
+        self.desktops
+            .iter()
+            .flat_map(Space::elements)
+            .chain(self.minimized.iter().map(|minimized| &minimized.window))
+            .find(|window| {
+                window.alive()
+                    && shell_owned(window)
+                    && with_text(window.toplevel().unwrap().wl_surface(), app_id, |id| {
+                        id == FORCE_QUIT
+                    }) == Some(true)
+            })
+            .cloned()
+    }
+
     pub fn modal_motion_held(&self) -> bool {
         REDUCED_MOTION.load(Ordering::Relaxed)
             || self.expansion.progress.value > 0.0
