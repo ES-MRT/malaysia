@@ -25,6 +25,8 @@ const ALERTS: [&str; 3] = [
 const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
+struct ShellOwned;
+
 struct Presenting {
     started: Duration,
     drawn: Cell<Option<Presented>>,
@@ -148,19 +150,29 @@ pub fn attached(window: &Window) -> bool {
     named || panel_effect(window).is_some()
 }
 
+pub fn mark_shell_owned(window: &Window) {
+    window.user_data().insert_if_missing(|| ShellOwned);
+}
+
+fn shell_owned(window: &Window) -> bool {
+    window.user_data().get::<ShellOwned>().is_some()
+}
+
 pub fn system_window(window: &Window) -> bool {
-    window.toplevel().is_some_and(|toplevel| {
-        with_text(toplevel.wl_surface(), app_id, |id| {
-            SYSTEM_WINDOWS.contains(&id) || ALERTS.contains(&id) || id.starts_with(ABOUT_PANELS)
+    shell_owned(window)
+        && window.toplevel().is_some_and(|toplevel| {
+            with_text(toplevel.wl_surface(), app_id, |id| {
+                SYSTEM_WINDOWS.contains(&id) || ALERTS.contains(&id) || id.starts_with(ABOUT_PANELS)
+            })
+            .unwrap_or(false)
         })
-        .unwrap_or(false)
-    })
 }
 
 pub fn asks_the_person(window: &Window) -> bool {
-    window.toplevel().is_some_and(|toplevel| {
-        with_text(toplevel.wl_surface(), app_id, |id| ALERTS.contains(&id)).unwrap_or(false)
-    })
+    shell_owned(window)
+        && window.toplevel().is_some_and(|toplevel| {
+            with_text(toplevel.wl_surface(), app_id, |id| ALERTS.contains(&id)).unwrap_or(false)
+        })
 }
 
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {

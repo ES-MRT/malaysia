@@ -58,13 +58,13 @@ use smithay::wayland::xdg_activation::{
 use crate::displays::output_geometry;
 use crate::effects::DESTROYED_POPUP_FADE;
 use crate::layers::bar_bottom;
-use crate::protocols::window_style;
+use crate::protocols::{sibling, window_style};
 use crate::screenshot::{PNG, Picture, send_png};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::{self, Window};
 use crate::windows::hide::name_unnamed;
-use crate::windows::sheet::{attached, main_window, modal_child, system_window};
+use crate::windows::sheet::{attached, main_window, mark_shell_owned, modal_child, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
@@ -253,7 +253,13 @@ impl XdgShellHandler for State {
             .map(|area| area.size);
         surface.with_pending_state(|state| state.bounds = bounds);
         name_unnamed(&surface, &self.display_handle);
+        let shell_owned = surface.wl_surface().client().is_some_and(|client| {
+            sibling::runs_sibling(&client, &self.display_handle, "malaysia-shell")
+        });
         let window = Window::new(surface);
+        if shell_owned {
+            mark_shell_owned(&window);
+        }
         self.desktops[self.current_desktop].map_element(window.clone(), (0, 0), false);
         self.by_surface
             .insert(window.toplevel().unwrap().wl_surface().clone(), window);
