@@ -38,9 +38,9 @@ use malaysia_config::{Widget, WidgetKind, WidgetSize};
 use malaysia_design::{
     NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
     WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
-    WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_GAP, WIDGET_INSET,
-    WIDGET_LINE_OPACITY, WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS,
-    WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
+    WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_DIMMED_INK,
+    WIDGET_DIMMED_LABEL, WIDGET_DIMMED_VEIL, WIDGET_GAP, WIDGET_INSET, WIDGET_LINE_OPACITY,
+    WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use torin::prelude::{Size, Size2D};
 
@@ -208,11 +208,15 @@ fn banded([top, bottom]: [Rgba; 2], height: f32, faded: f32) -> LinearGradient {
         .stop((color(bottom), 100.0))
 }
 
-fn card(kind: WidgetKind, palette: &Palette) -> [Rgba; 2] {
-    let dial = matches!(
+fn has_dial(kind: WidgetKind) -> bool {
+    matches!(
         kind,
         WidgetKind::Clock | WidgetKind::City | WidgetKind::WorldClock
-    );
+    )
+}
+
+fn card(kind: WidgetKind, palette: &Palette) -> [Rgba; 2] {
+    let dial = has_dial(kind);
     let plain = palette.content_background;
     match kind {
         WidgetKind::Tips => WIDGET_CARD_TIPS,
@@ -293,7 +297,7 @@ impl Tones {
         }
     }
 
-    fn one_color() -> Tones {
+    fn one_color(kind: WidgetKind) -> Tones {
         let current = resolved();
         let glass_is_dark = consume_root_context::<State<Resolved>>()
             .read()
@@ -304,21 +308,35 @@ impl Tones {
             IconStyle::Tinted => current.icon_tint,
             _ => current.menu.glass_fg,
         };
-        let background = match opaque {
-            true => [current.surfaces.content; 2],
-            false => [Rgba::TRANSPARENT; 2],
+        let veiled = !opaque && glass_is_dark && !keeps_one_color(current.icon_style);
+        let background = match (opaque, veiled) {
+            (true, _) => [current.surfaces.content; 2],
+            (_, true) => [WIDGET_DIMMED_VEIL; 2],
+            _ => [Rgba::TRANSPARENT; 2],
         };
+        let [strong, quiet] = match kind.is_weather() || has_dial(kind) {
+            true => [1.0, WIDGET_SKY_SECONDARY_OPACITY],
+            false => WIDGET_DIMMED_LABEL,
+        };
+        let dim = |share: f32, plain: Rgba| match veiled {
+            true => Rgba {
+                a: share * WIDGET_DIMMED_INK,
+                ..current.menu.glass_fg
+            },
+            false => plain,
+        };
+        let label = dim(strong, ink);
         Tones {
             background,
             edge_light: f32::from(u8::from(opaque)),
-            label: ink,
-            text: current.menu.glass_fg,
-            secondary: current.menu.glass_shortcut_color,
+            label,
+            text: dim(strong, current.menu.glass_fg),
+            secondary: dim(quiet, current.menu.glass_shortcut_color),
             fill: Palette::system().system_fill,
-            good: ink,
-            accent: ink,
+            good: label,
+            accent: label,
             on_accent: ink_on(ink),
-            faces: [(Palette::system().system_fill, ink); 2],
+            faces: [(Palette::system().system_fill, label); 2],
             faded: 1.0,
         }
     }
@@ -381,7 +399,7 @@ impl Component for WidgetView {
             source,
             ..
         } = self.widget;
-        let tones = Tones::full(kind).toward(Tones::one_color(), dimmed);
+        let tones = Tones::full(kind).toward(Tones::one_color(kind), dimmed);
         let [city, ..] = cities.0;
         let seconds = dimmed < 1.0;
         let points = points(size);

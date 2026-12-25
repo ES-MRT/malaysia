@@ -980,7 +980,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   chosen among 52, not searched. The weather has no place of its own beyond
   them: it does not ask GeoClue. The icons and the layout are Malaysia's, drawn
   after public captures and not measured, and a widget without colors shows the
-  sky's words and drawings in one ink. An album is a folder of Pictures. Photos
+  sky's words and drawings in one ink. The veil and the inks of a dimmed card
+  are measured on one Mac capture in the dark appearance over a dark
+  wallpaper; over a bright one macOS may pass more of its color, and the light
+  appearance is not measured and has no veil. An album is a folder of Pictures. Photos
   keep their colors when the other widgets lose theirs. The cards' corner and
   their full color in Notification Center are measured on public captures of
   macOS 27; the light of their edges and their backgrounds, on a Mac at 1x in

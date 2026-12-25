@@ -495,6 +495,9 @@ WIDGET_MONTH_ROW f32 shell.widget.month-row
 WIDGET_HOURS f32 shell.widget.hours
 WIDGET_LINE f32 shell.widget.line
 WIDGET_LINE_OPACITY f32 shell.widget.line-opacity
+WIDGET_DIMMED_VEIL Rgba shell.widget.dimmed-veil
+WIDGET_DIMMED_INK f32 shell.widget.dimmed-ink
+WIDGET_DIMMED_LABEL [f32;2] shell.widget.dimmed-label
 WIDGET_EVENT_FILL f32 shell.widget.event-fill
 WIDGET_CLOCK_DAY Rgba shell.widget.clock-day
 WIDGET_CLOCK_NIGHT Rgba shell.widget.clock-night

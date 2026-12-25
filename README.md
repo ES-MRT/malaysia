@@ -785,7 +785,10 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   display they are drawn inside it and apart, without changing what is stored.
 - They show full color on the bare desktop and one color on Liquid Glass while
   a window is focused, or always, or never. The Clear and Tinted icon styles
-  always show one color; Dark draws them dark. Notification Center shows the
+  always show one color; Dark draws them dark. In the dark appearance a dimmed
+  card darkens its glass with a veil and draws its ink at three quarters of
+  white, the labels of a plain card fainter than a sky's or a dial's, as
+  macOS 27 does. Notification Center shows the
   same cards, always in full color but for those two styles. In full color a
   card has the light of the Dock's icons along its top and bottom edges; on
   glass, the glass has its own.
