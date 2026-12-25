@@ -1811,7 +1811,7 @@ Previous Size) and Full Screen Tile.
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
 | `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
 | `wp_linux_drm_syncobj_manager_v1` | Explicit sync, only directly on a display whose driver has syncobj eventfds. |
-| wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. A surface goes on the display it asks for, else on the main display. |
+| wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. A surface goes on the display it asks for, else on the main display. The menu bar takes its place before the Dock, whichever opens first, so it keeps the display's full width. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
 | `gtk_shell1` (4) | A GTK window's `set_dbus_properties` gives the menu bar its `org.gtk.Menus` and `org.gtk.Actions`; of two `gtk_surface1` for one surface the newest wins. The app menu and menu bar capabilities go only to a client that binds it while the menu bar runs. |

@@ -866,7 +866,17 @@ impl WlrLayerShellHandler for State {
                 surface.user_data().insert_if_missing(|| Placed);
                 self.output.clone()
             });
-        let mapped = layer_map_for_output(&output).map_layer(&surface);
+        let mut layers = layer_map_for_output(&output);
+        let docks: Vec<_> = layers
+            .layers()
+            .filter(|other| surface.namespace() == "menubar" && is_dock(other))
+            .cloned()
+            .collect();
+        docks.iter().for_each(|dock| layers.unmap_layer(dock));
+        let mapped = std::iter::once(&surface)
+            .chain(&docks)
+            .try_for_each(|surface| layers.map_layer(surface));
+        drop(layers);
         match mapped {
             Ok(()) if layer == Layer::Top => self.arrive(&surface),
             Ok(()) => {}
