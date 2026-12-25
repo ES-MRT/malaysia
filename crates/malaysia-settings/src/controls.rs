@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use bk::app::use_watched;
 use bk::buttons::MenuButton;
+use bk::date::{CivilDate, CivilDateTime};
+use bk::date_picker::{DateElements, DatePicker};
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
@@ -12,6 +14,7 @@ use malaysia_config::{MenuBar, wallpaper_miniature_path};
 
 use crate::localize::tr;
 
+const HOUR: u16 = 60;
 pub const ORANGE: Rgba = SETTINGS.tile_orange;
 pub const GREEN: Rgba = SETTINGS.tile_green;
 pub const BLUE: Rgba = SETTINGS.tile_blue;
@@ -262,8 +265,27 @@ pub fn not_changed(error: &zbus::Error) -> String {
     tr!("not-changed", reason = reason(error))
 }
 
+pub fn time(minutes: u16) -> CivilDateTime {
+    CivilDateTime {
+        date: CivilDate::today(),
+        hour: u32::from(minutes / HOUR),
+        minute: u32::from(minutes % HOUR),
+    }
+}
+
+pub fn minutes(time: CivilDateTime) -> u16 {
+    (time.hour * u32::from(HOUR) + time.minute) as u16
+}
+
+pub fn time_field(title: &'static str, chosen: State<CivilDateTime>) -> DatePicker {
+    DatePicker::new(title, chosen)
+        .elements(DateElements::Time)
+        .twelve_hour(!MenuBar::load().clock_24_hour)
+        .stepper_field()
+}
+
 pub fn time_label(minutes: u16) -> String {
-    let (hour, minute) = (minutes / 60, minutes % 60);
+    let (hour, minute) = (minutes / HOUR, minutes % HOUR);
     if MenuBar::load().clock_24_hour {
         return format!("{hour:02}:{minute:02}");
     }

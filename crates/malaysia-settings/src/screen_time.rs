@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bk::app::use_watched;
 use bk::charts::{Chart, MarkKind, Series};
-use bk::date::CivilDate;
+use bk::date::{CivilDate, CivilDateTime};
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
@@ -11,12 +11,11 @@ use malaysia_design::SETTINGS_USAGE_CHART_HEIGHT;
 
 use crate::apps::{ListedApp, app_row, named};
 use crate::controls::{
-    BLUE, GREEN, INDIGO, ORANGE, StoredSwitch, embedded, keep, pane_form, saved, trailing,
-    use_synced,
+    BLUE, GREEN, INDIGO, ORANGE, StoredSwitch, embedded, keep, minutes, pane_form, saved, time,
+    time_field, trailing, use_synced,
 };
 use crate::general::AppPicker;
 use crate::localize::tr;
-use crate::night_shift::{HALF_HOUR, times};
 
 const DOMAIN: &str = "screen-time";
 const USAGE: &str = "screen-time-usage";
@@ -286,16 +285,10 @@ impl Component for Downtime {
     fn render(&self) -> impl IntoElement {
         let settings = use_screen_time();
         let store = |key: &'static str| {
-            move |half: usize| keep(DOMAIN, key, half as i64 * i64::from(HALF_HOUR))
+            move |time: CivilDateTime| keep(DOMAIN, key, i64::from(minutes(time)))
         };
-        let from = use_synced(
-            usize::from(settings.downtime_from / HALF_HOUR),
-            store("downtime-from"),
-        );
-        let to = use_synced(
-            usize::from(settings.downtime_to / HALF_HOUR),
-            store("downtime-to"),
-        );
+        let from = use_synced(time(settings.downtime_from), store("downtime-from"));
+        let to = use_synced(time(settings.downtime_to), store("downtime-to"));
         let section = Section::new().row(Row::new(tr!("downtime")).control(StoredSwitch {
             domain: DOMAIN,
             key: "downtime",
@@ -304,8 +297,8 @@ impl Component for Downtime {
         }));
         let section = match settings.downtime {
             true => section
-                .row(Row::new(tr!("downtime-from")).control(times(tr!("downtime-from"), from)))
-                .row(Row::new(tr!("downtime-to")).control(times(tr!("downtime-to"), to))),
+                .row(Row::new(tr!("downtime-from")).control(time_field(tr!("downtime-from"), from)))
+                .row(Row::new(tr!("downtime-to")).control(time_field(tr!("downtime-to"), to))),
             false => section,
         };
         embedded(Form::new().section(section.footer(tr!("downtime-footer"))))

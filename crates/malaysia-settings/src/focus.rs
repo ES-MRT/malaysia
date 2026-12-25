@@ -1,8 +1,6 @@
 use bk::app::use_watched;
 use bk::buttons::MenuButton;
 use bk::compact::{Face, ToggleGroup};
-use bk::date::{CivilDate, CivilDateTime};
-use bk::date_picker::{DateElements, DatePicker};
 use bk::menu::{MenuIcon, MenuItem};
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
@@ -10,12 +8,11 @@ use ctdesign::Rgba;
 use malaysia_config::{Focus, Focuses, Notifications, Schedule, domain_path};
 
 use crate::controls::{
-    BLUE, CYAN, GREEN, INDIGO, app_icon, done_sheet, saved, time_label, use_synced,
+    BLUE, CYAN, GREEN, INDIGO, app_icon, done_sheet, minutes, saved, time, time_field, time_label,
+    use_synced,
 };
 use crate::localize::tr;
 use crate::notifications::SectionHeader;
-
-const HOUR: u16 = 60;
 
 fn title(kind: &str) -> &'static str {
     match kind {
@@ -333,18 +330,6 @@ impl ScheduleSheet {
     }
 }
 
-fn time(minutes: u16) -> CivilDateTime {
-    CivilDateTime {
-        date: CivilDate::today(),
-        hour: u32::from(minutes / HOUR),
-        minute: u32::from(minutes % HOUR),
-    }
-}
-
-fn minutes(time: CivilDateTime) -> u16 {
-    (time.hour * u32::from(HOUR) + time.minute) as u16
-}
-
 impl Component for ScheduleSheet {
     fn render(&self) -> impl IntoElement {
         let (kind, index) = (self.kind, self.index);
@@ -376,25 +361,20 @@ impl Component for ScheduleSheet {
                 group.item(initial.to_uppercase(), Face::Bold, name, on)
             },
         );
-        let form =
-            Form::new()
-                .section(
-                    Section::new().row(
-                        Row::new(tr!("schedule"))
-                            .detail(days_summary(&days.map(|day| *day.read())))
-                            .control(Switch::new(tr!("schedule"), on)),
-                    ),
-                )
-                .section(
-                    Section::new()
-                        .row(Row::new(tr!("focus-from")).control(
-                            DatePicker::new(tr!("focus-from"), from).elements(DateElements::Time),
-                        ))
-                        .row(Row::new(tr!("focus-to")).control(
-                            DatePicker::new(tr!("focus-to"), to).elements(DateElements::Time),
-                        ))
-                        .row(Row::new(tr!("focus-repeat")).control(repeat)),
-                );
+        let form = Form::new()
+            .section(
+                Section::new().row(
+                    Row::new(tr!("schedule"))
+                        .detail(days_summary(&days.map(|day| *day.read())))
+                        .control(Switch::new(tr!("schedule"), on)),
+                ),
+            )
+            .section(
+                Section::new()
+                    .row(Row::new(tr!("focus-from")).control(time_field(tr!("focus-from"), from)))
+                    .row(Row::new(tr!("focus-to")).control(time_field(tr!("focus-to"), to)))
+                    .row(Row::new(tr!("focus-repeat")).control(repeat)),
+            );
         let mut open = self.open;
         let form = form.section(Section::new().row(Row::destructive(
             tr!("focus-remove-schedule"),

@@ -85,7 +85,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   (AirPlay) or ? buttons, and Advanced… has no Link to Mac or iPad: Linux has
   no counterpart for them here. BarrierKit's sheets keep their first size, so
   Night Shift's Done button is cut off at the bottom and Advanced… leaves room
-  below its row. Snapping to aligned edges in
+  below its row. The time fields of Settings were matched to a capture of macOS
+  in dark, so the fill of the one being edited is not compared in light, and
+  General's date and time was not seen with a 12-hour clock: the box has no
+  date service. Snapping to aligned edges in
   the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus, and all of them share one watch of each status item service; only the main

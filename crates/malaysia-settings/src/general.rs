@@ -413,7 +413,11 @@ impl Component for TimeSheet {
             .spacing(SPACE_3)
             .cross_align(Alignment::Start)
             .child(Text::new(tr!("date-and-time")).font(HEADLINE))
-            .child(DatePicker::new(tr!("date-and-time"), time).elements(DateElements::DateAndTime))
+            .child(
+                DatePicker::new(tr!("date-and-time"), time)
+                    .elements(DateElements::DateAndTime)
+                    .twelve_hour(!MenuBar::load().clock_24_hour),
+            )
             .child(SheetButtons::new(
                 tr!("cancel"),
                 move |_| open.set(false),

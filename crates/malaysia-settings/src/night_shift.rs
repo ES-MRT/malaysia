@@ -1,27 +1,18 @@
+use bk::date::CivilDateTime;
 use bk::prelude::*;
 use ctdesign::SETTINGS;
 use malaysia_config::{Displays, local_minute};
 
-use crate::controls::{done_sheet, saved, time_label, use_synced};
+use crate::controls::{done_sheet, minutes, saved, time, time_field, use_synced};
 use crate::localize::tr;
 
-pub const HALF_HOUR: u16 = 30;
-const HALF_HOURS: u16 = 48;
-
-fn store_time(key: &'static str) -> impl Fn(usize) -> std::io::Result<()> {
-    move |half| {
-        let minutes = u16::try_from(half).unwrap_or_default() * HALF_HOUR;
+fn store_time(key: &'static str) -> impl Fn(CivilDateTime) -> std::io::Result<()> {
+    move |time| {
         saved(
             "night shift's schedule",
-            Displays::store_night_shift(key, i64::from(minutes)),
+            Displays::store_night_shift(key, i64::from(minutes(time))),
         )
     }
-}
-
-pub fn times(title: &'static str, chosen: State<usize>) -> PopUpButton {
-    (0..HALF_HOURS).fold(PopUpButton::new(title, chosen), |popup, half| {
-        popup.item(time_label(half * HALF_HOUR))
-    })
 }
 
 #[derive(PartialEq)]
@@ -39,8 +30,8 @@ impl Component for NightShiftSheet {
                 Displays::store_night_shift("scheduled", chosen == 1),
             )
         });
-        let from = use_synced(usize::from(night.from / HALF_HOUR), store_time("from"));
-        let to = use_synced(usize::from(night.to / HALF_HOUR), store_time("to"));
+        let from = use_synced(time(night.from), store_time("from"));
+        let to = use_synced(time(night.to), store_time("to"));
         let manual = use_synced(night.on(minute, now), |on: bool| {
             let (minute, now) = local_minute();
             let ends = Displays::load().night_shift.schedule_end(minute, now);
@@ -76,11 +67,16 @@ impl Component for NightShiftSheet {
                 ),
             );
         let section = match custom {
-            true => section
-                .row(
-                    Row::new(tr!("night-shift-from")).control(times(tr!("night-shift-from"), from)),
-                )
-                .row(Row::new(tr!("night-shift-to")).control(times(tr!("night-shift-to"), to))),
+            true => section.row(
+                Row::new("").control(
+                    HStack::new()
+                        .spacing(SPACE_2)
+                        .child(Text::new(tr!("night-shift-from")))
+                        .child(time_field(tr!("night-shift-from"), from))
+                        .child(Text::new(tr!("night-shift-to")))
+                        .child(time_field(tr!("night-shift-to"), to)),
+                ),
+            ),
             false => section,
         };
         let form = Form::new().section(
