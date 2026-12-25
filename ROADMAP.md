@@ -1038,9 +1038,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Login items have no page in Settings. After Ctrl+F3 a press on the window
   that is already active leaves the keyboard in the Dock until Escape: the
   Dock is not told of that press. A press on the desktop does the same. While
-  a layer holds the keyboard (the Dock, Haibara, a banner's reply field) a
-  window that is pressed or opens becomes the active app for the bar and the
-  Dock, and the keys stay with the layer until it lets go; not seen on screen.
+  the Dock or a banner's reply field holds the keyboard a window that is
+  pressed or opens becomes the active app for the bar and the Dock, and the
+  keys stay with the layer until it lets go: the Dock lets go at once; the
+  reply field is not seen on screen. Haibara's surface covers the display, so
+  a press outside its panel goes to Haibara, which closes: the window below is
+  not pressed and the active app stays the same. A window that opens while
+  Haibara is open becomes the active app; not seen on screen.
   Options ▸ Assign To needs the compositor to keep a desktop per app: a stable
   id for each desktop, the desktop chosen when a window opens and, for All
   Desktops, windows that belong to no single one. A recent file belongs to an
