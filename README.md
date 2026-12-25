@@ -1159,7 +1159,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 - **Printers & Scanners** on CUPS: printers, their queues and the ones nearby.
 
 Its search field lists pane, row and section titles; focused and empty it
-shows Suggestions (the panes visited most) and Recents (the last ten).
+shows Suggestions (the panes visited most) and Recents (the last ten). The
+rows that scroll past the field end in a straight line at its foot, as macOS's.
 
 ### Design decisions
 

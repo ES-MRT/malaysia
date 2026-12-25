@@ -1162,10 +1162,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   buttons, no Obtain details links and no device pictures, and light mode and
   the active window were not measured. The search field is 251 points wide,
   2 narrower than macOS's, so that the sidebar does not clip its rim; the line
-  under it under Reduce Transparency is measured in dark only. All panes fit
-  the window, so the scrolled sidebar was checked on BarrierKit's pattern
-  with more panes. The green button zooms only the height. On one Mac, macOS
-  27.2.1 reported a `visibleFrame` that still left out the Dock's height with
+  under it under Reduce Transparency is measured in dark only. The green
+  button zooms only the height. On one Mac, macOS 27.2.1 reported a `visibleFrame` that still left out the Dock's height with
   auto-hide on; Malaysia follows Apple's documented small boundary area
   instead.
 - Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,
