@@ -83,11 +83,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   backlight code shared with Settings and a check on real hardware. Next to
   macOS 27 the pane has no Color profile, When connected to a TV, + menu
   (AirPlay) or ? buttons, and Advanced… has no Link to Mac or iPad: Linux has
-  no counterpart for them here. BarrierKit's sheets keep their first size, so
-  Night Shift's Done button is cut off at the bottom and Advanced… leaves room
-  below its row. The time fields of Settings were matched to a capture of macOS
-  in dark, so the fill of the one being edited is not compared in light, and
-  General's date and time was not seen with a 12-hour clock: the box has no
+  no counterpart for them here. The time fields of Settings were matched to a
+  capture of macOS in dark, so the fill of the one being edited is not compared
+  in light, and General's date and time was not seen with a 12-hour clock: the box has no
   date service. Snapping to aligned edges in
   the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
@@ -1140,9 +1138,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   photos, which Skia does not read. `~/.face` is written only for your own
   account and only when the picture is set here, and an old `~/.face.icon` in
   another user's home still hides the new picture in SDDM. The login screens
-  were read in their code, not run. A form in a BarrierKit sheet takes the
-  whole height of its window, so the (i) and Add User sheets do not reach their
-  buttons on Linux. A file dropped on a picture does nothing.
+  were read in their code, not run. A file dropped on a picture does nothing.
 - Privacy: no microphone permission, which the portal does not keep, and no
   automatic time zone. An app outside a sandbox that asks for the location
   through the desktop portal gets it whenever Location Services is on.

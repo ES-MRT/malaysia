@@ -97,7 +97,7 @@ impl Component for CollectionEditor {
                 .font(HEADLINE),
             )
             .child(
-                rect()
+                ScrollView::new()
                     .width(Size::fill())
                     .height(Size::px(LIST_GROUP.row_min_height * SHOWN_ROWS))
                     .child(embedded(

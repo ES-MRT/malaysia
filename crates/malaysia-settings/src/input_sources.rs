@@ -239,7 +239,7 @@ impl Editor {
             .spacing(SPACE_3)
             .child(SearchField::new(search, tr!("search-input-sources")).auto_focus(true))
             .child(
-                rect()
+                ScrollView::new()
                     .width(Size::fill())
                     .height(Size::px(LIST_GROUP.row_min_height * SHOWN_ROWS))
                     .child(embedded(Form::new().section(rows))),

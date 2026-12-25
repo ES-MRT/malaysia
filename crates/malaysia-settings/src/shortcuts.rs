@@ -108,7 +108,7 @@ impl Component for Sheet {
                     .cross_align(Alignment::Start)
                     .child(groups)
                     .child(
-                        rect()
+                        ScrollView::new()
                             .width(Size::flex(1.0))
                             .height(Size::px(SETTINGS_SHORTCUTS_HEIGHT))
                             .child(embedded(Form::new().section(rows))),
