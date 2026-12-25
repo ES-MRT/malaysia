@@ -476,7 +476,8 @@ it has no window).
   When its display is unplugged, the Dock returns to the main display. On the
   display it reaches it slides up from below the edge into its place.
 - **Keyboard.** Ctrl+F3 (`org.malaysia.Dock.Focus`) gives it the keyboard:
-  the arrow keys choose an icon, Return opens it and Escape leaves.
+  the arrow keys choose an icon, Return opens it and Escape leaves, as do a
+  press on the Dock and another window becoming active.
 - **Badges.** An app's `com.canonical.Unity.LauncherEntry` count shows as a
   red badge.
 - **Launching.** An entry with `DBusActivatable=true` opens through

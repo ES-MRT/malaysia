@@ -1026,7 +1026,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   another disk (following it there would keep the disk from being ejected); it
   shows "?". The gap, the dark plate over the icon that takes a drop and
   Haibara closing as an app is dragged out are not compared with a Mac.
-  Login items have no page in Settings.
+  Login items have no page in Settings. After Ctrl+F3 a press on the window
+  that is already active leaves the keyboard in the Dock until Escape: the
+  Dock is not told of that press.
   Options ▸ Assign To needs the compositor to keep a desktop per app: a stable
   id for each desktop, the desktop chosen when a window opens and, for All
   Desktops, windows that belong to no single one. A recent file belongs to an

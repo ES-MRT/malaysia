@@ -767,6 +767,10 @@ impl App for Dock {
             let strip = self.strip.clone();
             move |wanted| strip.take_keys(*wanted)
         });
+        use_side_effect_with_deps(
+            &toplevels.iter().map(|toplevel| toplevel.last_active).max(),
+            move |_| focused.set_if_modified(None),
+        );
         if let Some(index) = *focused.read()
             && let Some(at) = placed.get(index)
         {
@@ -849,6 +853,7 @@ impl App for Dock {
                 }
             })
             .on_global_pointer_down(move |_| {
+                focused.set_if_modified(None);
                 if let Some(menu) = drawn_with_menu {
                     dropped.set(true);
                     Popups::get().close(menu);
