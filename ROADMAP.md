@@ -794,9 +794,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   page also holds; the "+" button is 30 points wide where the Mac's is 32, and
   the motion of adding a page is not measured. Control Center and the Sound
   panel do not scroll: on a screen shorter than them, or with more outputs
-  than fit, their last rows are cut. A menu of the Dock taller than the room
-  over it does not scroll either: it asks the compositor to slide it and never
-  to shorten it. A drop lands at the next
+  than fit, their last rows are cut. A menu of the Dock taller than the
+  screen asks the compositor to shorten it and then scrolls like a menu of the
+  bar; under a Dock at the bottom its lower arrow is cut by the height of its
+  tail, and it was not seen on a screen that short. A drop lands at the next
   place in reading order, not on the exact free cell; a click outside the
   editor, the Dock included, does nothing, since Apple's guide only says to
   click Done. The gallery takes the Mac's sizes at 1x (738 by 899 points, a

@@ -527,6 +527,7 @@ fn pop_up_pointing(
         constraint_adjustment: PopupConstraintAdjustment {
             slide_x: true,
             slide_y: true,
+            resize_y: true,
             ..PopupConstraintAdjustment::default()
         },
         grab: true,
