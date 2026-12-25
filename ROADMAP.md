@@ -613,7 +613,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   from several folders or single files, as the old collection sheet did, and
   a folder's row follows its files only when Settings reloads or
   `wallpaper.domain` changes. Custom framing is edited in the pane, not in a
-  sheet as macOS does, since BarrierKit's sheets keep their first size; it
+  sheet as macOS does; it
   frames the shown picture for every display at once, through a 16:10
   frame, and it reads the 320 px miniature, so a large zoom looks coarse in
   the pane but not on the display.
@@ -1132,8 +1132,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   cannot be remapped: Linux has no remapping that games honour, SDL and Steam
   Input remap inside each game.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
-  nobody can reset another user's password, automatic login needs GDM, and
-  Never does not stop the lock before sleep.
+  automatic login needs GDM or LightDM, and Never does not stop the lock before
+  sleep.
+- Users & Groups has no guest user, since only LightDM offers one and
+  AccountsService cannot turn it on, and no sharing-only accounts. A password
+  reset leaves that user's login keyring on the old one. Advanced Options only
+  changes the shell: AccountsService changes neither the ID nor the group, and
+  its new account name or home folder can break the session. On NixOS, every
+  activation, boot included, writes again the full name, the login shell and
+  the home folder of a user declared in `users.users`; with
+  `users.mutableUsers` off it also resets the password and removes the users
+  that are not declared. The picture stays, and Settings does not say this yet.
 - The picture picker has no Memoji, which are Apple's, and no HEIC photos,
   which Skia does not read. Its camera is the first that gives MJPEG or YUYV
   through V4L2: there is no choice between two, and the ones that only

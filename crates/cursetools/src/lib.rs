@@ -11,6 +11,7 @@ pub mod fprint;
 pub mod gamepads;
 pub mod geoclue;
 pub mod goa;
+pub mod groups;
 pub mod hostname;
 pub mod locale;
 pub mod login_items;

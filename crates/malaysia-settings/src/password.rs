@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -15,6 +16,7 @@ use crate::account::own;
 use crate::controls::{GRAY, embedded, pane_form, spinner};
 use crate::localize::tr;
 use crate::passwd::{self, Refusal};
+use crate::users;
 
 const FIELD_WIDTH: f32 = 200.0;
 const FINGERPRINT: &[u8] = include_bytes!("symbols/fingerprint.svg");
@@ -83,6 +85,7 @@ impl Component for Password {
             .sheet(changing, move || {
                 ChangePassword {
                     has_password,
+                    other: None,
                     open: changing,
                 }
                 .into_element()
@@ -125,22 +128,24 @@ pub fn sheet_footer(busy: bool, told: Option<&'static str>) -> Option<Element> {
 }
 
 #[derive(PartialEq)]
-struct ChangePassword {
-    has_password: bool,
-    open: State<bool>,
+pub struct ChangePassword {
+    pub has_password: bool,
+    pub other: Option<User>,
+    pub open: State<bool>,
 }
 
 impl Component for ChangePassword {
     fn render(&self) -> impl IntoElement {
         let mut open = self.open;
-        let has_password = self.has_password;
+        let other = self.other.clone();
+        let asks_old = self.has_password && other.is_none();
         let mut old = use_state(PasswordField::default);
         let new = use_state(PasswordField::default);
         let verify = use_state(PasswordField::default);
         let mut told = use_state(|| None::<&'static str>);
         let mut busy = use_state(|| false);
         let working = *busy.read();
-        let ready = typed(new) && typed(verify) && (typed(old) || !has_password);
+        let ready = typed(new) && typed(verify) && (typed(old) || !asks_old);
         let change = move |_| {
             let Some(secret) = agreed(new, verify) else {
                 told.set(Some(tr!("password-mismatch")));
@@ -150,31 +155,51 @@ impl Component for ChangePassword {
             old.write().reset();
             told.set(None);
             busy.set(true);
-            run_while_shown(
-                move || passwd::change_own(&current, &secret),
-                move |changed| {
-                    busy.set(false);
-                    match changed {
-                        Ok(()) => open.set(false),
-                        Err(refusal) => told.set(Some(match refusal {
+            let mut done = move |changed: Result<(), &'static str>| {
+                busy.set(false);
+                match changed {
+                    Ok(()) => open.set(false),
+                    Err(refusal) => told.set(Some(refusal)),
+                }
+            };
+            match other.clone() {
+                Some(other) => run_authorized(
+                    move |bus| {
+                        let hash = passwd::hash(&secret)
+                            .ok_or_else(|| zbus::Error::Failure("libcrypt gave no hash".into()))?;
+                        accounts::set_password(bus, &other.path, &hash)
+                    },
+                    move |changed| done(changed.map_err(|error| users::told(&error))),
+                ),
+                None => run_while_shown(
+                    move || passwd::change_own(&current, &secret),
+                    move |changed| {
+                        done(changed.map_err(|refusal| match refusal {
                             Refusal::WrongPassword => tr!("password-old-wrong"),
                             Refusal::NewNotAccepted => tr!("password-not-accepted"),
                             Refusal::Failed => tr!("password-failed"),
-                        })),
-                    }
-                },
-            );
+                        }))
+                    },
+                ),
+            }
         };
-        let section = match has_password {
+        let section = match asks_old {
             true => Section::new().row(secret_row(tr!("password-old"), old, true)),
             false => Section::new(),
         };
         let section = section
-            .row(secret_row(tr!("password-new"), new, !has_password))
+            .row(secret_row(tr!("password-new"), new, !asks_old))
             .row(secret_row(tr!("password-verify"), verify, false));
+        let (title, section) = match &self.other {
+            Some(user) => (
+                tr!("password-reset-title", name = user.name.clone()).into(),
+                section.footer(tr!("password-reset-keyring")),
+            ),
+            None => (Cow::from(tr!("password-change-title")), section),
+        };
         VStack::new()
             .spacing(SPACE_3)
-            .child(Text::new(tr!("password-change-title")).font(HEADLINE))
+            .child(Text::new(title).font(HEADLINE))
             .child(embedded(Form::new()).section(section))
             .maybe_child(sheet_footer(working, *told.read()))
             .child(

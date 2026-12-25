@@ -5,7 +5,7 @@ use crate::bus::Feed;
 
 const DRIVERLESS: [&str; 3] = ["ipp://", "ipps://", "dnssd://"];
 const REFUSED: [&str; 3] = ["authori", "authenti", "forbidden"];
-const DISMISSED: &str = "dismissed";
+pub(crate) const DISMISSED: &str = "dismissed";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PrinterState {
@@ -144,7 +144,7 @@ fn administer(program: &str, arguments: &[&str]) -> io::Result<()> {
     }
 }
 
-fn output(program: &str, arguments: &[&str]) -> io::Result<String> {
+pub(crate) fn output(program: &str, arguments: &[&str]) -> io::Result<String> {
     let output = Command::new(program)
         .args(arguments)
         .env("LC_ALL", "C.UTF-8")

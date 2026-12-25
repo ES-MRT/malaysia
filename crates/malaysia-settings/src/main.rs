@@ -17,6 +17,7 @@ mod freedesktop;
 mod game_controllers;
 mod game_mode;
 mod general;
+mod groups;
 mod haibara;
 mod input_sources;
 mod internet_accounts;

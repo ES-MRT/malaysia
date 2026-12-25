@@ -1127,12 +1127,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 - **Password** changes the login password through the system's `passwd`. With a
   reader that fprintd knows, it is Touch ID & Password and adds or removes
   fingerprints.
-- **Users & Groups** on AccountsService: names, administrators, new and
-  deleted users, and automatic login where the login screen is GDM. A press on
-  a picture opens macOS's picker: an emoji on a color, the initials, a photo
-  taken with the camera, the pictures of the Pictures folder or any file,
-  chosen or dropped on the preview, and Suggestions, moved and zoomed in a
-  circle. Suggestions has twenty-four pictures drawn for Malaysia, installed in
+- **Users & Groups** on AccountsService: names, administrators, new and deleted
+  users, another user's password, the login shell in Advanced Options
+  (right-click the user), and automatic login where the login screen is GDM or
+  LightDM. Groups are created, given members and deleted with the system's
+  `groupadd`, `gpasswd` and `groupdel` through `pkexec`. A press on a picture
+  opens macOS's picker: an emoji on a color, the initials, a photo taken with
+  the camera, the pictures of the Pictures folder or any file, chosen or
+  dropped on the preview, and Suggestions, moved and zoomed in a circle.
+  Suggestions has twenty-four pictures drawn for Malaysia, installed in
   `share/pixmaps/faces`, where GNOME's Settings looks too, and those of the
   system in `pixmaps/faces` and `plasma/avatars`. The camera is read through
   V4L2, only while its section is open, and shown as a mirror. The picture is
@@ -1140,8 +1143,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   read and write, so a picture set there shows here too. Your own is also
   copied to `~/.face`, for the programs that read only that file, and an older
   `~/.face` or `~/.face.icon` is set aside as `.bak`, since SDDM shows the
-  second before the account's icon. System Settings' sidebar, the lock
-  screen and Fast User Switching show the picture; without one, the initials.
+  second before the account's icon. System Settings' sidebar, the lock screen
+  and Fast User Switching show the picture; without one, the initials.
 - **Internet Accounts** on GNOME Online Accounts: the accounts it holds, what
   each is used for, and new mail, Nextcloud and WebDAV accounts.
 - **Game Mode** turns on while a game fills the screen in front. It holds the

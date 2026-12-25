@@ -1,4 +1,5 @@
 use bk::choices::RadioGroup;
+use bk::menu::MenuItem;
 use bk::password::PasswordField;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
@@ -10,9 +11,10 @@ use malaysia_design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
 
 use crate::account::{Account, own_id};
 use crate::controls::{BLUE, embedded, pane_form};
+use crate::groups::use_groups;
 use crate::localize::tr;
 use crate::passwd;
-use crate::password::{agreed, secret_row, sheet_footer, typed};
+use crate::password::{ChangePassword, agreed, secret_row, sheet_footer, typed};
 use crate::picture::PicturePicker;
 
 const LOGIN_LIMIT: usize = 32;
@@ -26,6 +28,7 @@ pub fn pane(users: Live<Vec<User>>) -> Pane {
         pane_form(Users { users }),
     )
     .topic(tr!("users-add"))
+    .topic(tr!("groups-add"))
     .topic(tr!("users-automatic-login"))
 }
 
@@ -64,6 +67,15 @@ struct Chosen {
     last_administrator: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct Sheets {
+    info: State<bool>,
+    picture: State<bool>,
+    password: State<bool>,
+    advanced: State<bool>,
+    delete: State<bool>,
+}
+
 #[derive(PartialEq)]
 struct Users {
     users: Live<Vec<User>>,
@@ -75,10 +87,16 @@ impl Component for Users {
         use_hook(move || live.start(accounts::watch));
         let automatic = use_hook(accounts::automatic_login_supported);
         let mut chosen = use_state(|| None::<Chosen>);
-        let mut showing = use_state(|| false);
         let mut adding = use_state(|| false);
-        let mut picturing = use_state(|| false);
-        let deleting = use_state(|| false);
+        let mut sheets = Sheets {
+            info: use_state(|| false),
+            picture: use_state(|| false),
+            password: use_state(|| false),
+            advanced: use_state(|| false),
+            delete: use_state(|| false),
+        };
+        let groups = use_groups();
+        let grouping = use_hook(cursetools::groups::supported);
         let users = match live.feed.read().clone() {
             Feed::Loading => return rect().into_element(),
             Feed::Missing => {
@@ -104,14 +122,20 @@ impl Component for Users {
                     own: Some(user.id) == own,
                     last_administrator: user.administrator && administrators == 1,
                 };
-                let pictured = picked.clone();
+                let (pictured, detailed) = (picked.clone(), picked.clone());
+                let advanced =
+                    MenuItem::action("advanced", tr!("users-advanced", name = user.name.clone()));
                 section.row(
                     Row::new(user.name.clone())
                         .detail(kind(user.administrator))
                         .icon(picture_button(user, ACCOUNT_PICTURE, move || {
                             chosen.set(Some(pictured.clone()));
-                            picturing.set(true);
+                            sheets.picture.set(true);
                         }))
+                        .context_menu(vec![advanced], move |_: String| {
+                            chosen.set(Some(detailed.clone()));
+                            sheets.advanced.set(true);
+                        })
                         .control(
                             IconButton::new(
                                 Symbol::InfoCircle,
@@ -119,58 +143,80 @@ impl Component for Users {
                             )
                             .on_press(move |_| {
                                 chosen.set(Some(picked.clone()));
-                                showing.set(true);
+                                sheets.info.set(true);
                             }),
                         ),
                 )
             });
         let add = HStack::new()
             .child(Spacer::new())
+            .maybe_child(grouping.then(|| groups.add_button()))
             .child(Button::new(tr!("users-add")).on_press(move |_| adding.set(true)));
-        let mut form = embedded(Form::new())
-            .section(list)
-            .section(Section::new().header(add));
+        let mut form = embedded(Form::new()).section(list);
+        if let Some(shared) = groups.section(&users).filter(|_| grouping) {
+            form = form.section(shared);
+        }
+        form = form.section(Section::new().header(add));
+        let people = users.clone();
         if automatic {
             form = form.section(Section::new().row(
                 Row::new(tr!("users-automatic-login")).control(AutomaticLogin { live, users }),
             ));
         }
-        rect()
+        let sheet = move |view: fn(Chosen, Sheets) -> Element| {
+            move || match chosen.read().clone() {
+                Some(chosen) => view(chosen, sheets),
+                None => rect().into_element(),
+            }
+        };
+        let picturing = chosen.read().clone().filter(|_| *sheets.picture.read());
+        let pane = rect()
             .width(Size::fill())
             .child(form)
-            .sheet(showing, move || match chosen.read().clone() {
-                Some(chosen) => UserInfo {
-                    chosen,
-                    open: showing,
-                    picturing,
-                    deleting,
-                }
-                .into_element(),
-                None => rect().into_element(),
-            })
-            .maybe_child(
-                chosen
-                    .read()
-                    .clone()
-                    .filter(|_| *picturing.read())
-                    .map(|chosen| {
-                        let picker = PicturePicker {
-                            user: chosen.user,
-                            open: picturing,
-                        };
-                        rect().child(picker.sheet())
-                    }),
-            )
-            .sheet(deleting, move || match chosen.read().clone() {
-                Some(chosen) => DeleteUser {
+            .maybe_child(picturing.map(|chosen| {
+                let picker = PicturePicker {
                     user: chosen.user,
-                    open: deleting,
-                }
-                .into_element(),
-                None => rect().into_element(),
-            })
-            .sheet(adding, move || AddUser { open: adding }.into_element())
-            .into_element()
+                    open: sheets.picture,
+                };
+                rect().child(picker.sheet())
+            }))
+            .sheet(
+                sheets.info,
+                sheet(|chosen, sheets| UserInfo { chosen, sheets }.into_element()),
+            )
+            .sheet(
+                sheets.password,
+                sheet(|Chosen { user, own, .. }, sheets| {
+                    ChangePassword {
+                        has_password: user.has_password,
+                        other: (!own).then_some(user),
+                        open: sheets.password,
+                    }
+                    .into_element()
+                }),
+            )
+            .sheet(
+                sheets.advanced,
+                sheet(|Chosen { user, .. }, sheets| {
+                    AdvancedOptions {
+                        user,
+                        open: sheets.advanced,
+                    }
+                    .into_element()
+                }),
+            )
+            .sheet(
+                sheets.delete,
+                sheet(|Chosen { user, .. }, sheets| {
+                    DeleteUser {
+                        user,
+                        open: sheets.delete,
+                    }
+                    .into_element()
+                }),
+            )
+            .sheet(adding, move || AddUser { open: adding }.into_element());
+        groups.sheets(pane, people).into_element()
     }
 }
 
@@ -238,14 +284,13 @@ impl Component for AutomaticLogin {
 #[derive(PartialEq)]
 struct UserInfo {
     chosen: Chosen,
-    open: State<bool>,
-    picturing: State<bool>,
-    deleting: State<bool>,
+    sheets: Sheets,
 }
 
 impl Component for UserInfo {
     fn render(&self) -> impl IntoElement {
-        let (mut open, mut picturing, mut deleting) = (self.open, self.picturing, self.deleting);
+        let mut sheets = self.sheets;
+        let mut open = sheets.info;
         let Chosen {
             user,
             own,
@@ -258,9 +303,9 @@ impl Component for UserInfo {
         let working = *busy.read();
         let picture = picture_button(&user, ACCOUNT_PICTURE_LARGE, move || {
             open.set(false);
-            picturing.set(true);
+            sheets.picture.set(true);
         });
-        let login = user.login.clone();
+        let kept_administrator = own && user.administrator;
         let save = move |_| {
             let user = user.clone();
             let wanted = name.peek().trim().to_owned();
@@ -286,21 +331,33 @@ impl Component for UserInfo {
                 },
             );
         };
-        let form = embedded(Form::new()).section(
-            Section::new()
-                .row(
-                    Row::new(tr!("users-full-name"))
-                        .control(TextField::new(name, tr!("users-full-name"))),
-                )
-                .row(Row::value(tr!("users-login"), login))
-                .row(
-                    Row::new(tr!("users-allow-administer")).control(
-                        Switch::new(tr!("users-allow-administer"), administrator)
-                            .size(ControlSize::Mini)
-                            .disabled(last_administrator),
-                    ),
-                ),
+        let change = Button::new(match own {
+            true => tr!("password-change"),
+            false => tr!("password-reset"),
+        })
+        .on_press(move |_| {
+            open.set(false);
+            sheets.password.set(true);
+        });
+        let allow = Row::new(tr!("users-allow-administer")).control(
+            Switch::new(tr!("users-allow-administer"), administrator)
+                .size(ControlSize::Mini)
+                .disabled(kept_administrator || last_administrator),
         );
+        let allow = match kept_administrator {
+            true => allow.detail(tr!("users-keeps-administering")),
+            false => allow,
+        };
+        let form = embedded(Form::new())
+            .section(
+                Section::new()
+                    .row(
+                        Row::new(tr!("users-name"))
+                            .control(TextField::new(name, tr!("users-name"))),
+                    )
+                    .row(Row::new(tr!("password")).control(change)),
+            )
+            .section(Section::new().row(allow));
         let buttons = SheetButtons::new(tr!("cancel"), move |_| open.set(false), tr!("ok"), save)
             .confirm_disabled(name.read().trim().is_empty());
         let buttons = match own || last_administrator {
@@ -310,7 +367,7 @@ impl Component for UserInfo {
                     .style(ButtonStyle::destructive)
                     .on_press(move |_| {
                         open.set(false);
-                        deleting.set(true);
+                        sheets.delete.set(true);
                     }),
             ),
         };
@@ -321,6 +378,101 @@ impl Component for UserInfo {
             .maybe_child(sheet_footer(working, *failed.read()))
             .child(buttons.disabled(working))
     }
+}
+
+#[derive(PartialEq)]
+struct AdvancedOptions {
+    user: User,
+    open: State<bool>,
+}
+
+impl Component for AdvancedOptions {
+    fn render(&self) -> impl IntoElement {
+        let mut open = self.open;
+        let user = self.user.clone();
+        let offered = use_hook(|| shells(&read("/etc/shells"), &user.shell));
+        let stored = offered.iter().position(|shell| *shell == user.shell);
+        let stored = stored.unwrap_or_default();
+        let shell = use_state(|| stored);
+        let group = use_hook(|| {
+            let id = primary_group(&read("/etc/passwd"), &user.login);
+            let groups = cursetools::groups::read();
+            let group = groups.into_iter().find(|group| Some(group.id) == id);
+            group.unwrap_or_default().name
+        });
+        let mut failed = use_state(|| None::<&'static str>);
+        let mut busy = use_state(|| false);
+        let working = *busy.read();
+        let choice = offered.iter().fold(
+            PopUpButton::new(tr!("users-shell"), shell),
+            |popup, shell| popup.item(shell.clone()),
+        );
+        let form = embedded(Form::new()).section(
+            Section::new()
+                .row(Row::value(tr!("users-id"), user.id.to_string()))
+                .row(Row::value(tr!("users-group"), group))
+                .row(Row::value(tr!("users-login"), user.login.clone()))
+                .row(Row::value(tr!("users-full-name"), user.name.clone()))
+                .row(Row::new(tr!("users-shell")).control(choice))
+                .row(Row::value(tr!("users-home"), user.home.clone()))
+                .footer(tr!("users-advanced-warning")),
+        );
+        let save = move |_| {
+            let index = *shell.peek();
+            if index == stored {
+                return open.set(false);
+            }
+            let wanted = offered[index].clone();
+            let path = user.path.clone();
+            failed.set(None);
+            busy.set(true);
+            run_authorized(
+                move |bus| accounts::set_shell(bus, &path, &wanted),
+                move |changed| {
+                    busy.set(false);
+                    match changed {
+                        Ok(()) => open.set(false),
+                        Err(error) => failed.set(Some(told(&error))),
+                    }
+                },
+            );
+        };
+        VStack::new()
+            .spacing(SPACE_3)
+            .child(Text::new(tr!("users-advanced-title")).font(HEADLINE))
+            .child(form)
+            .maybe_child(sheet_footer(working, *failed.read()))
+            .child(
+                SheetButtons::new(tr!("cancel"), move |_| open.set(false), tr!("ok"), save)
+                    .disabled(working),
+            )
+    }
+}
+
+fn read(file: &str) -> String {
+    std::fs::read_to_string(file).unwrap_or_default()
+}
+
+fn shells(file: &str, current: &str) -> Vec<String> {
+    let mut shells: Vec<String> = file
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with('/'))
+        .chain([current])
+        .map(str::to_owned)
+        .collect();
+    shells.sort();
+    shells.dedup();
+    shells
+}
+
+fn primary_group(passwd: &str, login: &str) -> Option<u32> {
+    passwd.lines().find_map(|line| {
+        let fields: Vec<&str> = line.split(':').collect();
+        (*fields.first()? == login)
+            .then(|| fields.get(3)?.parse().ok())
+            .flatten()
+    })
 }
 
 #[derive(PartialEq)]
@@ -481,7 +633,7 @@ fn login_for(name: &str) -> String {
         .collect()
 }
 
-fn login_is_valid(login: &str) -> bool {
+pub fn login_is_valid(login: &str) -> bool {
     login.len() <= LOGIN_LIMIT
         && login.starts_with(|first: char| first.is_ascii_lowercase() || first == '_')
         && login.chars().all(|letter| {

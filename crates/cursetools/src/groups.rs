@@ -1,0 +1,112 @@
+use std::io;
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
+
+use crate::cups::{DISMISSED, output};
+
+const FILE: &str = "/etc/group";
+const PEOPLE: RangeInclusive<u32> = 1000..=29999;
+const TOOLS: [&str; 3] = ["groupadd", "gpasswd", "groupdel"];
+const NOT_AUTHORIZED: &str = "Not authorized";
+const SYSTEM: [&str; 5] = [
+    "/run/current-system/sw/bin",
+    "/usr/sbin",
+    "/usr/bin",
+    "/sbin",
+    "/bin",
+];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Group {
+    pub id: u32,
+    pub name: String,
+    pub members: Vec<String>,
+}
+
+impl Group {
+    pub fn is_shared(&self, logins: &[&str]) -> bool {
+        PEOPLE.contains(&self.id) && !logins.contains(&self.name.as_str())
+    }
+}
+
+pub fn read() -> Vec<Group> {
+    parse(&std::fs::read_to_string(FILE).unwrap_or_default())
+}
+
+fn parse(file: &str) -> Vec<Group> {
+    file.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split(':').collect();
+            Some(Group {
+                name: (*fields.first()?).to_owned(),
+                id: fields.get(2)?.parse().ok()?,
+                members: fields
+                    .get(3)?
+                    .split(',')
+                    .filter(|member| !member.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+pub fn supported() -> bool {
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&folders).any(|folder| folder.join("pkexec").is_file())
+        && TOOLS.iter().all(|tool| installed(tool).is_some())
+}
+
+pub fn create(name: &str) -> io::Result<()> {
+    administer("groupadd", &["--", name])
+}
+
+pub fn set_members(name: &str, members: &[String]) -> io::Result<()> {
+    administer("gpasswd", &["-M", &members.join(","), "--", name])
+}
+
+pub fn delete(name: &str) -> io::Result<()> {
+    administer("groupdel", &["--", name])
+}
+
+pub fn refused(error: &io::Error) -> bool {
+    let reason = error.to_string();
+    [DISMISSED, NOT_AUTHORIZED]
+        .iter()
+        .any(|word| reason.contains(word))
+}
+
+fn administer(tool: &str, arguments: &[&str]) -> io::Result<()> {
+    let tool = installed(tool).ok_or(io::ErrorKind::NotFound)?;
+    output("pkexec", &[&[&*tool.to_string_lossy()], arguments].concat()).map(drop)
+}
+
+fn installed(tool: &str) -> Option<PathBuf> {
+    SYSTEM
+        .iter()
+        .map(|folder| Path::new(folder).join(tool))
+        .find(|path| path.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_people_share_is_neither_of_the_system_nor_one_persons_own() {
+        let groups =
+            parse("wheel:x:10:ana\nana:x:1000:\nfamilia:x:1001:ana,luis\nnixbld:x:30000:nixbld1\n");
+        let shared: Vec<&Group> = groups
+            .iter()
+            .filter(|group| group.is_shared(&["ana", "luis"]))
+            .collect();
+        assert_eq!(
+            shared,
+            [&Group {
+                id: 1001,
+                name: "familia".into(),
+                members: vec!["ana".into(), "luis".into()],
+            }]
+        );
+    }
+}

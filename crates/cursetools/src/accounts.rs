@@ -18,7 +18,7 @@ const ADMINISTRATOR: i32 = 1;
 const PASSWORD_NONE: i32 = 2;
 const PICTURE_LIMIT: u64 = 1 << 23;
 const DISPLAY_MANAGER: &str = "/etc/systemd/system/display-manager.service";
-const GDM: [&str; 2] = ["gdm.service", "gdm3.service"];
+const AUTOMATIC: [&str; 3] = ["gdm.service", "gdm3.service", "lightdm.service"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct User {
@@ -29,6 +29,8 @@ pub struct User {
     pub administrator: bool,
     pub signs_in_automatically: bool,
     pub has_password: bool,
+    pub shell: String,
+    pub home: String,
     pub picture: Option<Bytes>,
 }
 
@@ -70,6 +72,8 @@ fn read_user(bus: &Connection, path: OwnedObjectPath) -> Option<User> {
         administrator: get(&user, "AccountType") == Some(ADMINISTRATOR),
         signs_in_automatically: get(&user, "AutomaticLogin").unwrap_or_default(),
         has_password: get(&user, "PasswordMode") != Some(PASSWORD_NONE),
+        shell: get(&user, "Shell").unwrap_or_default(),
+        home: get(&user, "HomeDirectory").unwrap_or_default(),
         picture: read_picture(&user),
         path,
     })
@@ -115,7 +119,15 @@ pub fn create(
         "CreateUser",
         &(login, name, i32::from(administrator)),
     )?;
-    change(bus, &user, "SetPassword", &(password_hash, ""))
+    set_password(bus, &user, password_hash)
+}
+
+pub fn set_password(bus: &Connection, user: &OwnedObjectPath, hash: &str) -> zbus::Result<()> {
+    change(bus, user, "SetPassword", &(hash, ""))
+}
+
+pub fn set_shell(bus: &Connection, user: &OwnedObjectPath, shell: &str) -> zbus::Result<()> {
+    change(bus, user, "SetShell", &(shell,))
 }
 
 pub fn delete(bus: &Connection, id: u64, home_too: bool) -> zbus::Result<()> {
@@ -195,7 +207,8 @@ pub fn set_automatic_login(bus: &Connection, user: &OwnedObjectPath, on: bool) -
 }
 
 pub fn automatic_login_supported() -> bool {
-    std::fs::read_link(DISPLAY_MANAGER).is_ok_and(|unit| GDM.iter().any(|gdm| unit.ends_with(gdm)))
+    std::fs::read_link(DISPLAY_MANAGER)
+        .is_ok_and(|unit| AUTOMATIC.iter().any(|manager| unit.ends_with(manager)))
 }
 
 fn change<B>(bus: &Connection, user: &OwnedObjectPath, method: &str, body: &B) -> zbus::Result<()>
