@@ -14,7 +14,9 @@ use cursetools::goa::{
 };
 use zeroize::Zeroizing;
 
-use crate::controls::{BLUE, LiveSwitch, app_icon, embedded, pane_form, spinner, unavailable};
+use crate::controls::{
+    BLUE, LiveSwitch, app_icon, embedded, pane_form, put_back, spinner, unavailable,
+};
 use crate::localize::tr;
 
 const ICON_PIXELS: u32 = 256;
@@ -204,12 +206,12 @@ impl Component for AccountSheet {
                     size: ControlSize::Mini,
                     label: service_name(service).into(),
                     on: *on,
-                    toggle: Callback::new(move |on: bool| {
+                    toggle: Callback::new(move |(on, shown): (bool, State<bool>)| {
                         let path = path.clone();
                         run_on(
                             session,
                             move |bus| goa::switch(bus, &path, service, on),
-                            report("Account service"),
+                            put_back(shown, on, "Account service"),
                         )
                     }),
                 }))

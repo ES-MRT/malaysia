@@ -357,7 +357,7 @@ impl Component for DateTime {
                     label: tr!("set-time-automatically").into(),
                     size: ControlSize::Mini,
                     on: current.automatic,
-                    toggle: Callback::new(move |on: bool| {
+                    toggle: Callback::new(move |(on, _): (bool, State<bool>)| {
                         run(
                             move |bus| timedate::set_automatic(bus, on),
                             apply(|clock, _, on| clock.automatic = on, String::new(), on),

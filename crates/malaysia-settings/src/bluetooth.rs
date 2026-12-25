@@ -7,7 +7,7 @@ use cursetools::bus::{Feed, Live, detach, report, run};
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
-    BLUE, LiveSwitch, busy_header, embedded, pane_form, spinner, symbol, unavailable,
+    BLUE, LiveSwitch, busy_header, embedded, pane_form, put_back, spinner, symbol, unavailable,
 };
 use crate::localize::tr;
 
@@ -85,11 +85,11 @@ impl Component for Devices {
                             size: ControlSize::Small,
                             label: tr!("bluetooth").into(),
                             on: bluetooth.powered,
-                            toggle: Callback::new(move |on: bool| {
+                            toggle: Callback::new(move |(on, shown): (bool, State<bool>)| {
                                 let adapter = power_adapter.clone();
                                 run(
                                     move |bus| bluez::power(bus, &adapter, on),
-                                    report("Bluetooth power"),
+                                    put_back(shown, on, "Bluetooth power"),
                                 );
                             }),
                         }),

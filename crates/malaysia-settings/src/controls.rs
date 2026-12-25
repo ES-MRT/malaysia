@@ -10,6 +10,7 @@ use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
 use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
+use cursetools::bus::report;
 use malaysia_config::{MenuBar, wallpaper_miniature_path};
 
 use crate::localize::tr;
@@ -50,7 +51,7 @@ pub struct LiveSwitch {
     pub label: Cow<'static, str>,
     pub size: ControlSize,
     pub on: bool,
-    pub toggle: Callback<bool, ()>,
+    pub toggle: Callback<(bool, State<bool>), ()>,
 }
 
 impl Component for LiveSwitch {
@@ -65,10 +66,25 @@ impl Component for LiveSwitch {
         use_side_effect(move || {
             let wanted = *shown.read();
             if wanted != *last.peek() {
-                toggle.call(wanted);
+                toggle.call((wanted, shown));
             }
         });
         Switch::new(self.label.clone(), shown).size(self.size)
+    }
+}
+
+pub fn put_back<R>(
+    mut shown: State<bool>,
+    on: bool,
+    action: &'static str,
+) -> impl FnOnce(zbus::Result<R>) {
+    move |result| {
+        if result.is_err()
+            && let Some(mut shown) = shown.try_write()
+        {
+            *shown = !on;
+        }
+        report(action)(result)
     }
 }
 

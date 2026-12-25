@@ -446,7 +446,9 @@ impl Component for Apps {
                         label: permission.title().into(),
                         size: ControlSize::Mini,
                         on: entry.allowed,
-                        toggle: Callback::new(move |on: bool| store(changed.clone(), on)),
+                        toggle: Callback::new(move |(on, _): (bool, State<bool>)| {
+                            store(changed.clone(), on)
+                        }),
                     }))
                 }
                 Kept::PerGrant => row.control(

@@ -138,8 +138,10 @@ fn game_row(id: &str, game: &Game) -> Row {
         size: ControlSize::Mini,
         label: name.into(),
         on: game.on,
-        toggle: Callback::new(move |on: bool| {
-            let _ = saved("Game Mode of the game", store_game(&id, "on", on));
+        toggle: Callback::new(move |(on, mut shown): (bool, State<bool>)| {
+            if saved("Game Mode of the game", store_game(&id, "on", on)).is_err() {
+                shown.set(!on);
+            }
         }),
     });
     match &game.icon {

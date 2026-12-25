@@ -10,7 +10,7 @@ use cursetools::nm::{self, Link, Nm, Service};
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
-    BLUE, GRAY, GREEN, LiveSwitch, ORANGE, embedded, more, pane_form, unavailable,
+    BLUE, GRAY, GREEN, LiveSwitch, ORANGE, embedded, more, pane_form, put_back, unavailable,
 };
 use crate::localize::tr;
 use crate::wifi::details_form;
@@ -196,7 +196,7 @@ impl Component for Vpns {
                                 size: ControlSize::Mini,
                                 label: vpn.name.clone().into(),
                                 on: vpn.link != Link::Disconnected,
-                                toggle: Callback::new(move |on: bool| {
+                                toggle: Callback::new(move |(on, shown): (bool, State<bool>)| {
                                     let (profile, active) = (profile.clone(), active.clone());
                                     run(
                                         move |bus| match (on, active) {
@@ -208,7 +208,7 @@ impl Component for Vpns {
                                             }
                                             (false, None) => Ok(()),
                                         },
-                                        report("VPN switch"),
+                                        put_back(shown, on, "VPN switch"),
                                     )
                                 }),
                             })

@@ -12,8 +12,8 @@ use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
 use crate::controls::{
-    BLUE, LiveSwitch, StoredChoice, busy_header, embedded, more, pane_form, signal, spinner,
-    symbol, trailing, unavailable,
+    BLUE, LiveSwitch, StoredChoice, busy_header, embedded, more, pane_form, put_back, signal,
+    spinner, symbol, trailing, unavailable,
 };
 use crate::localize::tr;
 
@@ -82,10 +82,10 @@ fn power_card(on: bool, available: bool) -> Section {
                     size: ControlSize::Small,
                     label: tr!("wifi").into(),
                     on,
-                    toggle: Callback::new(move |on: bool| {
+                    toggle: Callback::new(move |(on, shown): (bool, State<bool>)| {
                         run(
                             move |bus| nm::set_wifi_enabled(bus, on),
-                            report("Wi-Fi power"),
+                            put_back(shown, on, "Wi-Fi power"),
                         )
                     }),
                 }
