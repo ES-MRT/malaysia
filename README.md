@@ -559,15 +559,20 @@ and a portal screenshot that asks open it, through `Open` on
 `org.malaysia.Screenshot`. From the left
 it holds close; Capture Entire Screen, Capture Selected Window and Capture
 Selected Portion; Record Entire Screen and Record Selected Portion; Options;
-and Capture or Record. It starts in the mode used last.
+and Capture or Record. It starts in the mode used last. Its sizes are the
+ones measured on macOS 27: a bar 50 high with corners of 16, tools of 44 by
+36 whose highlight fades from one to the next, and a filled button that the
+window mode leaves out, the bar keeping its left edge while its right edge
+follows.
 
 - **Entire screen:** a click anywhere, the button or Return takes every
   display, one file each.
 - **Window:** the window under the pointer is tinted with the accent color
   and a click takes it alone, with its shadow on a transparent background,
   whatever covers it; with Option held, without the shadow.
-- **Portion:** the rest of the display dims around a selection with eight
-  handles, and a drag shows its size. A drag outside it draws a new one, a
+- **Portion:** the rest of the display dims by half around a selection
+  drawn with white and dark dashes and eight grey handles ringed in white,
+  and a drag shows its size. A drag outside it draws a new one, a
   drag inside moves it and a handle resizes it. Shift on a corner keeps the
   shape, Option resizes around the middle and Space moves the selection
   while it is resized.
@@ -582,8 +587,11 @@ and Capture or Record. It starts in the mode used last.
 - Escape closes the toolbar.
 
 When a screenshot or a recording is saved, by the toolbar or by the keys, its
-thumbnail floats at the bottom right corner for five seconds. A click opens
-the file and a drag takes it into an app.
+thumbnail, 192 wide in a white frame, fades in at the bottom right above the
+Dock's line, stays five seconds and slides out to the right. A click opens
+the file, a sideways scroll over it sends it away at once, and a drag takes
+it into an app: a smaller picture of it follows the pointer and the thumbnail
+leaves its corner.
 
 The compositor takes the pictures. The toolbar calls `org.malaysia.Capture1`
 on the session bus (`TakeScreen`, `TakeArea`, `TakeWindow`, `Windows`,
@@ -600,6 +608,12 @@ opens, in software with OpenH264. It asks for at most 30 pictures a second
 and gets one only when the screen changed, so a still screen costs nothing.
 With the microphone on, `parec` gives the sound, written as an Opus track.
 SIGTERM, SIGINT and the end of its capture all finish the file.
+
+A recording that fails is told in a notification with its reason: the disk
+is full, read from the recorder's exit status, which is the errno of the
+error that stopped it, or the recorder ended with an error. A file that
+holds pictures is kept and the notification names it, as GNOME keeps a
+screencast that ended in an error; a file with none is removed.
 
 While any client captures the screen, the menu bar shows a stop item that
 ends every capture, and Control Center shows Screen Recording in its privacy

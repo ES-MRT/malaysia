@@ -190,10 +190,8 @@ impl Film {
     pub fn create(path: &str, size: [u32; 2]) -> Result<Film, Failure> {
         let encoder = Encoder::open(size)?;
         let muxer = Mp4FileMuxer::new()?;
-        let mut file = BufWriter::new(File::create(path)?);
-        file.write_all(muxer.initial_boxes_bytes())?;
         Ok(Film {
-            file,
+            file: BufWriter::new(File::create(path)?),
             position: muxer.initial_boxes_bytes().len() as u64,
             muxer,
             encoder,
@@ -218,7 +216,10 @@ impl Film {
             self.keyframe_at = presented;
         }
         self.held_since = presented;
-        self.started.get_or_insert(presented);
+        if self.started.is_none() {
+            self.file.write_all(self.muxer.initial_boxes_bytes())?;
+            self.started = Some(presented);
+        }
         Ok(())
     }
 

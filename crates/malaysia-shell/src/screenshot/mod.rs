@@ -1,30 +1,43 @@
 mod selection;
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 use std::time::Duration;
 
-use bk::canvas::Canvas;
+use bk::canvas::{Canvas, CanvasContext};
 use bk::drag::{DragPayload, use_drag_source};
 use bk::extension::connection;
 use bk::menu::{CheckState, MenuItem, pop_up_tracking};
 use bk::platform::{PopupId, Popups, RunError};
-use bk::prelude::{Button, Palette};
+use bk::prelude::{Animation, Button, ControlSize, Palette, use_animated, use_animated_opacity};
 use bk::style::{continuous_corner, text};
+use bk::styles::{ButtonStyle, CornerStyle, Shape};
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::{color, resolved};
-use ctdesign::{BODY, CAPTION, HAIRLINE, Rgba};
+use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use freya_engine::prelude::{
+    Color4f, EncodedImageFormat, FilterMode, MipmapMode, Paint, PaintStyle, PathEffect, RRect,
+    SamplingOptions, SkData, SkImage, SkRect, raster_n32_premul,
+};
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use malaysia_config::Screenshot;
 use malaysia_design::{
-    SCREENSHOT_BAR_BOTTOM, SCREENSHOT_BAR_HEIGHT, SCREENSHOT_BAR_PADDING, SCREENSHOT_BAR_RADIUS,
-    SCREENSHOT_BORDER, SCREENSHOT_BORDER_WIDTH, SCREENSHOT_DIM, SCREENSHOT_GAP, SCREENSHOT_HANDLE,
-    SCREENSHOT_HANDLE_REACH, SCREENSHOT_THUMBNAIL_MARGIN, SCREENSHOT_THUMBNAIL_MS,
-    SCREENSHOT_THUMBNAIL_RADIUS, SCREENSHOT_THUMBNAIL_WIDTH, SCREENSHOT_TOOL_GLYPH,
+    SCREENSHOT_BAR_BOTTOM, SCREENSHOT_BAR_HEIGHT, SCREENSHOT_BAR_LEADING, SCREENSHOT_BAR_RADIUS,
+    SCREENSHOT_BAR_TRAILING, SCREENSHOT_BORDER, SCREENSHOT_BORDER_GAP, SCREENSHOT_BORDER_WIDTH,
+    SCREENSHOT_CHEVRON, SCREENSHOT_CLOSE, SCREENSHOT_CLOSE_GAP, SCREENSHOT_DASH, SCREENSHOT_DIM,
+    SCREENSHOT_GAP, SCREENSHOT_HANDLE, SCREENSHOT_HANDLE_FILL, SCREENSHOT_HANDLE_REACH,
+    SCREENSHOT_MODE_MS, SCREENSHOT_OPTIONS_GAP, SCREENSHOT_RECORD_GAP, SCREENSHOT_RULE_GAP,
+    SCREENSHOT_RULE_HEIGHT, SCREENSHOT_THUMBNAIL_BORDER, SCREENSHOT_THUMBNAIL_BOTTOM,
+    SCREENSHOT_THUMBNAIL_DRAG_SCALE, SCREENSHOT_THUMBNAIL_EDGE, SCREENSHOT_THUMBNAIL_FADE_MS,
+    SCREENSHOT_THUMBNAIL_LEAVE_MS, SCREENSHOT_THUMBNAIL_MARGIN, SCREENSHOT_THUMBNAIL_MS,
+    SCREENSHOT_THUMBNAIL_RADIUS, SCREENSHOT_THUMBNAIL_SHADOW, SCREENSHOT_THUMBNAIL_SHADOW_BLUR,
+    SCREENSHOT_THUMBNAIL_SHADOW_Y, SCREENSHOT_THUMBNAIL_WIDTH, SCREENSHOT_TOOL_GLYPH,
     SCREENSHOT_TOOL_HEIGHT, SCREENSHOT_TOOL_RADIUS, SCREENSHOT_TOOL_WIDTH, SCREENSHOT_WINDOW_TINT,
 };
 use torin::prelude::{Alignment, Area as Bounds, Direction, Gaps, Position, Size};
@@ -38,6 +51,7 @@ use zbus::{MatchRule, MessageStream};
 use crate::haibara::edge;
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
+use crate::menubar::control_center::notify;
 use crate::notifications::view::veil;
 use selection::{Area, Drag, Keys, Point, contains, dragged, grabbed, handles, rounded};
 
@@ -52,6 +66,17 @@ pub(crate) const RECORDER: &str = "malaysia-record";
 const LINE_LAYER: i16 = 1;
 const HANDLE_LAYER: i16 = 2;
 const BAR_LAYER: i16 = 4;
+const TOOLS_LAYER: i16 = 5;
+const DRAG_PICTURE_DENSITY: f32 = 2.0;
+const MODE_CHANGE: Animation = Animation::Ease {
+    duration_ms: SCREENSHOT_MODE_MS,
+};
+const THUMBNAIL_FADE: Animation = Animation::Ease {
+    duration_ms: SCREENSHOT_THUMBNAIL_FADE_MS,
+};
+const THUMBNAIL_LEAVE: Animation = Animation::Ease {
+    duration_ms: SCREENSHOT_THUMBNAIL_LEAVE_MS,
+};
 type Title = fn() -> &'static str;
 
 const SWITCHES: [(&str, Title); 3] = [
@@ -196,6 +221,39 @@ where
     });
 }
 
+fn disk_filled(recorder_exit: Option<i32>) -> bool {
+    recorder_exit.is_some_and(|errno| {
+        matches!(
+            std::io::Error::from_raw_os_error(errno).kind(),
+            std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded
+        )
+    })
+}
+
+fn tell_of_failed_recording(path: &Path, disk_filled: bool) {
+    let reason = match disk_filled {
+        true => tr!("screenshot-recording-full"),
+        false => tr!("screenshot-recording-error"),
+    };
+    let (summary, body) = match std::fs::metadata(path).is_ok_and(|file| file.len() > 0) {
+        true => (
+            tr!("screenshot-recording-stopped"),
+            tr!(
+                "screenshot-recording-kept",
+                reason = reason,
+                file = path.file_name().unwrap_or_default().to_string_lossy()
+            ),
+        ),
+        false => {
+            let _ = std::fs::remove_file(path);
+            (tr!("screenshot-recording-failed"), reason.to_owned())
+        }
+    };
+    if let Err(error) = notify(tr!("screenshot-toolbar"), summary, &body) {
+        eprintln!("the failed recording's notification was not posted: {error}");
+    }
+}
+
 fn stored(result: std::io::Result<()>) {
     if let Err(error) = result {
         eprintln!("the Screenshot options were not saved: {error}");
@@ -226,6 +284,7 @@ struct Session {
     screen: State<Point>,
     menu: State<Option<PopupId>>,
     thumbnail: State<Option<PathBuf>>,
+    leaving: State<bool>,
     counted: State<u32>,
     floated: State<u32>,
     display: String,
@@ -495,7 +554,10 @@ impl Session {
                 }
                 ended => {
                     eprintln!("the screen was not recorded: {ended:?}");
-                    let _ = std::fs::remove_file(&path);
+                    tell_of_failed_recording(
+                        Path::new(&path),
+                        disk_filled(ended.ok().and_then(|ended| ended.code())),
+                    );
                 }
             });
         });
@@ -538,15 +600,33 @@ impl Session {
     }
 
     fn float(&self, path: PathBuf) {
-        let (mut thumbnail, mut floated) = (self.thumbnail, self.floated);
+        let (mut thumbnail, mut leaving, mut floated) =
+            (self.thumbnail, self.leaving, self.floated);
         if !Screenshot::load().floating_thumbnail {
             return;
         }
         *floated.write() += 1;
         let floating = *floated.peek();
+        leaving.set(false);
         thumbnail.set(Some(path));
+        let session = self.clone();
         spawn_in_window(async move {
             async_io::Timer::after(Duration::from_millis(SCREENSHOT_THUMBNAIL_MS)).await;
+            if *floated.peek() == floating {
+                session.leave();
+            }
+        });
+    }
+
+    fn leave(&self) {
+        let (mut thumbnail, mut leaving, floated) = (self.thumbnail, self.leaving, self.floated);
+        if *leaving.peek() {
+            return;
+        }
+        let floating = *floated.peek();
+        leaving.set(true);
+        spawn_in_window(async move {
+            async_io::Timer::after(Duration::from_millis(SCREENSHOT_THUMBNAIL_LEAVE_MS)).await;
             if *floated.peek() == floating {
                 thumbnail.set(None);
             }
@@ -555,7 +635,7 @@ impl Session {
 }
 
 fn radio(id: String, label: impl Into<Cow<'static, str>>, chosen: bool) -> MenuItem {
-    MenuItem::action(id, label).with_check(CheckState::Radio(chosen))
+    MenuItem::action(id, label).with_check(CheckState::Checkbox(chosen))
 }
 
 fn options_menu(options: &Screenshot, records: bool) -> Vec<MenuItem> {
@@ -612,9 +692,16 @@ fn options_menu(options: &Screenshot, records: bool) -> Vec<MenuItem> {
         options.remember_selection,
         options.show_pointer,
     ];
-    items.extend(SWITCHES.iter().zip(switched).map(|((id, label), on)| {
+    let mut switches = SWITCHES.iter().zip(switched).map(|((id, label), on)| {
         MenuItem::action(*id, label()).with_check(CheckState::Checkbox(on))
+    });
+    items.extend(switches.by_ref().take(2));
+    items.push(MenuItem::Separator);
+    items.push(MenuItem::header(match records {
+        true => tr!("screenshot-record"),
+        false => tr!("screenshot-capture"),
     }));
+    items.extend(switches);
     items
 }
 
@@ -625,28 +712,64 @@ fn glyph(svg: &'static [u8], ink: Rgba) -> Image {
         .size(SCREENSHOT_TOOL_GLYPH)
 }
 
-fn tool(title: &'static str, chosen: bool, picture: Image, on_press: impl Fn() + 'static) -> Rect {
-    rect()
-        .a11y_role(AccessibilityRole::Button)
-        .a11y_alt(title)
-        .width(Size::px(SCREENSHOT_TOOL_WIDTH))
-        .height(Size::px(SCREENSHOT_TOOL_HEIGHT))
-        .center()
-        .corner_radius(continuous_corner(SCREENSHOT_TOOL_RADIUS))
-        .background(color(match chosen {
-            true => Palette::current().system_fill,
-            false => Rgba::TRANSPARENT,
-        }))
-        .on_press(move |_| on_press())
-        .child(picture)
+#[derive(PartialEq)]
+struct Tool {
+    title: &'static str,
+    chosen: bool,
+    svg: &'static [u8],
+    on_press: Callback<(), ()>,
+}
+
+impl Component for Tool {
+    fn render(&self) -> impl IntoElement {
+        let lit = use_animated_opacity(f32::from(u8::from(self.chosen)), MODE_CHANGE);
+        let palette = Palette::current();
+        let on_press = self.on_press.clone();
+        rect()
+            .a11y_role(AccessibilityRole::Button)
+            .a11y_alt(self.title)
+            .width(Size::px(SCREENSHOT_TOOL_WIDTH))
+            .height(Size::px(SCREENSHOT_TOOL_HEIGHT))
+            .center()
+            .corner_radius(continuous_corner(SCREENSHOT_TOOL_RADIUS))
+            .background(color(Rgba {
+                a: palette.system_fill.a * lit,
+                ..palette.system_fill
+            }))
+            .on_press(move |_| on_press.call(()))
+            .child(glyph(self.svg, palette.label))
+    }
 }
 
 fn rule() -> Rect {
     rect()
         .width(Size::px(HAIRLINE))
-        .height(Size::px(SCREENSHOT_TOOL_HEIGHT - 2.0 * SCREENSHOT_GAP))
-        .margin(Gaps::new(0.0, SCREENSHOT_GAP, 0.0, SCREENSHOT_GAP))
+        .height(Size::px(SCREENSHOT_RULE_HEIGHT))
         .background(color(Palette::current().separator))
+}
+
+fn gap(width: f32) -> Rect {
+    rect().width(Size::px(width))
+}
+
+fn dashes(context: &mut CanvasContext) {
+    let width = SCREENSHOT_BORDER_WIDTH as f32;
+    let bounds = SkRect::from_xywh(
+        width / 2.0,
+        width / 2.0,
+        context.width - width,
+        context.height - width,
+    );
+    let ink = |Rgba { r, g, b, a }| Color4f::new(r, g, b, a);
+    let mut line = Paint::new(ink(SCREENSHOT_BORDER_GAP), None);
+    line.set_style(PaintStyle::Stroke).set_stroke_width(width);
+    context.canvas.draw_rect(bounds, &line);
+    line.set_color4f(ink(SCREENSHOT_BORDER), None)
+        .set_path_effect(PathEffect::dash(
+            &[SCREENSHOT_DASH, SCREENSHOT_DASH],
+            SCREENSHOT_DASH,
+        ));
+    context.canvas.draw_rect(bounds, &line);
 }
 
 fn placed([x, y, wide, tall]: Area) -> Rect {
@@ -682,13 +805,18 @@ fn marks(shown: &Open, (width, height): Point) -> Vec<Rect> {
         .into_iter()
         .map(|dim| placed(dim).background(color(SCREENSHOT_DIM)))
         .collect();
-    let line = Border::new()
-        .width(SCREENSHOT_BORDER_WIDTH as f32)
-        .alignment(BorderAlignment::Outer)
-        .fill(color(SCREENSHOT_BORDER));
-    marks.push(placed(shown.area).layer(LINE_LAYER).border(line));
+    let line = SCREENSHOT_BORDER_WIDTH as f32;
+    let outline = Canvas::new(
+        u64::from(wide.to_bits()) << 32 | u64::from(tall.to_bits()),
+        dashes,
+    );
+    marks.push(
+        placed([x - line, y - line, wide + 2.0 * line, tall + 2.0 * line])
+            .layer(LINE_LAYER)
+            .child(outline),
+    );
     let half = SCREENSHOT_HANDLE / 2.0;
-    let solid = Rgba {
+    let ring = Rgba {
         a: 1.0,
         ..SCREENSHOT_BORDER
     };
@@ -696,12 +824,12 @@ fn marks(shown: &Open, (width, height): Point) -> Vec<Rect> {
         placed([x - half, y - half, SCREENSHOT_HANDLE, SCREENSHOT_HANDLE])
             .layer(HANDLE_LAYER)
             .corner_radius(half)
-            .background(color(solid))
+            .background(color(SCREENSHOT_HANDLE_FILL))
             .border(
                 Border::new()
-                    .width(HAIRLINE)
+                    .width(line)
                     .alignment(BorderAlignment::Inner)
-                    .fill(color(SCREENSHOT_DIM)),
+                    .fill(color(ring)),
             )
     }));
     if shown.drag.is_some() {
@@ -738,52 +866,114 @@ fn picture_shape(path: &Path) -> Option<(f32, f32)> {
     (header.starts_with(b"\x89PNG") && side(20) > 0).then(|| (side(16) as f32, side(20) as f32))
 }
 
+fn drag_picture(path: &Path, wide: f32, tall: f32, fill: Rgba) -> Option<Bytes> {
+    let picture = picture_shape(path)
+        .and_then(|_| SkImage::from_encoded(SkData::new_copy(&std::fs::read(path).ok()?)));
+    let side = wide.max(tall);
+    let pixels = (side * DRAG_PICTURE_DENSITY).ceil() as i32;
+    let mut surface = raster_n32_premul((pixels, pixels))?;
+    let canvas = surface.canvas();
+    canvas.scale((DRAG_PICTURE_DENSITY, DRAG_PICTURE_DENSITY));
+    let card = SkRect::from_xywh((side - wide) / 2.0, (side - tall) / 2.0, wide, tall);
+    let Rgba { r, g, b, a } = fill;
+    let mut edge = Paint::new(Color4f::new(r, g, b, a), None);
+    edge.set_anti_alias(true);
+    let corner = SCREENSHOT_THUMBNAIL_RADIUS;
+    canvas.draw_rrect(RRect::new_rect_xy(card, corner, corner), &edge);
+    let inset = SCREENSHOT_THUMBNAIL_BORDER;
+    if let Some(picture) = picture {
+        canvas.draw_image_rect_with_sampling_options(
+            &picture,
+            None,
+            card.with_inset((inset, inset)),
+            SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
+            &Paint::default(),
+        );
+    }
+    let png = surface
+        .image_snapshot()
+        .encode(None, EncodedImageFormat::PNG, None)?;
+    Some(Bytes::copy_from_slice(&png))
+}
+
 #[derive(PartialEq)]
 struct Thumbnail {
     path: PathBuf,
     area: Area,
+    leaving: bool,
     on_open: Callback<(), ()>,
+    on_leave: Callback<(), ()>,
+    on_taken: Callback<(), ()>,
 }
 
 impl Component for Thumbnail {
     fn render(&self) -> impl IntoElement {
         let drag = use_drag_source();
+        let mut appeared = use_state(|| false);
+        let shown = use_animated_opacity(f32::from(u8::from(*appeared.read())), THUMBNAIL_FADE);
+        use_side_effect(move || appeared.set(true));
+        let left = use_animated(f32::from(u8::from(self.leaving)), THUMBNAIL_LEAVE);
         let [x, y, wide, tall] = self.area;
-        let picture = match picture_shape(&self.path) {
-            Some(_) => Image::contents_of_file(&self.path).frame(wide, tall),
-            None => Image::system(Symbol::Film).size(SCREENSHOT_TOOL_GLYPH),
+        let inset = 2.0 * SCREENSHOT_THUMBNAIL_BORDER;
+        let (picture, fill) = match picture_shape(&self.path) {
+            Some(_) => (
+                Image::contents_of_file(&self.path).frame(wide - inset, tall - inset),
+                SCREENSHOT_THUMBNAIL_EDGE,
+            ),
+            None => (
+                Image::system(Symbol::Film).size(SCREENSHOT_TOOL_GLYPH),
+                Palette::current().content_background,
+            ),
         };
-        let (path, on_open) = (self.path.clone(), self.on_open.clone());
+        let (path, pictured) = (self.path.clone(), self.path.clone());
+        let (on_open, on_leave) = (self.on_open.clone(), self.on_leave.clone());
+        let on_taken = self.on_taken.clone();
+        let off_screen = wide + SCREENSHOT_THUMBNAIL_MARGIN + SCREENSHOT_THUMBNAIL_SHADOW_BLUR;
         let card = rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(tr!("screenshot-thumbnail"))
-            .position(Position::new_absolute().left(x).top(y))
+            .position(Position::new_absolute().left(x + left * off_screen).top(y))
             .layer(BAR_LAYER)
+            .opacity(shown)
             .width(Size::px(wide))
             .height(Size::px(tall))
             .center()
-            .overflow(Overflow::Clip)
             .corner_radius(SCREENSHOT_THUMBNAIL_RADIUS)
-            .background(color(Palette::current().content_background))
-            .border(
-                Border::new()
-                    .width(SCREENSHOT_BORDER_WIDTH as f32)
-                    .alignment(BorderAlignment::Outer)
-                    .fill(color(SCREENSHOT_BORDER)),
+            .background(color(fill))
+            .shadow(
+                Shadow::new()
+                    .y(SCREENSHOT_THUMBNAIL_SHADOW_Y)
+                    .blur(SCREENSHOT_THUMBNAIL_SHADOW_BLUR)
+                    .color(color(SCREENSHOT_THUMBNAIL_SHADOW)),
             )
             .on_press(move |_| on_open.call(()))
+            .on_wheel(move |event: Event<WheelEventData>| {
+                if event.delta_x.abs() > event.delta_y.abs() {
+                    on_leave.call(());
+                }
+            })
             .child(picture);
-        drag.attach(card, move || DragPayload::Files(vec![path.clone()]))
+        drag.attach_with_image(
+            card,
+            move || {
+                on_taken.call(());
+                DragPayload::Files(vec![path.clone()])
+            },
+            move || drag_picture(&pictured, wide, tall, fill),
+            wide.max(tall) * SCREENSHOT_THUMBNAIL_DRAG_SCALE,
+        )
     }
 }
 
 fn thumbnail_area(path: &Path, (width, height): Point) -> Area {
     let (wide, tall) = picture_shape(path).unwrap_or((width, height));
-    let tall = (SCREENSHOT_THUMBNAIL_WIDTH * tall / wide.max(1.0)).round();
+    let fit = SCREENSHOT_THUMBNAIL_WIDTH / wide.max(tall).max(1.0);
+    let edges = 2.0 * SCREENSHOT_THUMBNAIL_BORDER;
+    let (wide, tall) = ((wide * fit).round() + edges, (tall * fit).round() + edges);
     [
-        width - SCREENSHOT_THUMBNAIL_MARGIN - SCREENSHOT_THUMBNAIL_WIDTH,
-        height - SCREENSHOT_THUMBNAIL_MARGIN - tall,
-        SCREENSHOT_THUMBNAIL_WIDTH,
+        width - SCREENSHOT_THUMBNAIL_MARGIN - wide,
+        height - SCREENSHOT_THUMBNAIL_BOTTOM - tall,
+        wide,
         tall,
     ]
 }
@@ -799,9 +989,12 @@ impl App for Toolbar {
         let mut screen = use_state(|| (0.0f32, 0.0f32));
         let mut menu = use_state(|| None::<PopupId>);
         let thumbnail = use_state(|| None::<PathBuf>);
+        let leaving = use_state(|| false);
         let counted = use_state(|| 0u32);
         let floated = use_state(|| 0u32);
         let mut bar_size = use_state(|| (0.0f32, 0.0f32));
+        let bar_left = use_hook(|| Rc::new(Cell::new(None::<f32>)));
+        let width_before = use_hook(|| Rc::new(Cell::new(0.0f32)));
         let mut options_at = use_state(Bounds::default);
         let session = use_hook(|| {
             let (calls, mut called) = unbounded();
@@ -811,6 +1004,7 @@ impl App for Toolbar {
                 screen,
                 menu,
                 thumbnail,
+                leaving,
                 counted,
                 floated,
                 display: self.strip.display.clone(),
@@ -839,16 +1033,27 @@ impl App for Toolbar {
             .read()
             .clone()
             .map(|path| (thumbnail_area(&path, (width, height)), path));
-        let (bar_width, bar_height) = *bar_size.read();
+        let natural = shown.as_ref().map_or(0.0, |_| bar_size.read().0);
+        let centered = ((width - natural) / 2.0).round();
+        match &shown {
+            None => bar_left.set(None),
+            Some(_) if natural > 0.0 && bar_left.get().is_none() => bar_left.set(Some(centered)),
+            Some(_) => {}
+        }
+        let resize = match width_before.replace(natural) > 0.0 {
+            true => MODE_CHANGE,
+            false => Animation::None,
+        };
+        let bar_width = use_animated(natural, resize);
         let bar_at = [
-            ((width - bar_width) / 2.0).round(),
+            bar_left.get().unwrap_or(centered),
             height - SCREENSHOT_BAR_BOTTOM - SCREENSHOT_BAR_HEIGHT,
             bar_width,
-            bar_height,
+            SCREENSHOT_BAR_HEIGHT,
         ];
         let plate = shown
             .as_ref()
-            .filter(|_| bar_width > 0.0)
+            .filter(|_| natural > 0.0)
             .map(|_| bar_at.map(|edge| edge as i32));
         let input = match (&shown, &floating) {
             (Some(_), _) => Some([0, 0, width as i32, height as i32]),
@@ -883,27 +1088,45 @@ impl App for Toolbar {
                         .map(IntoElement::into_element),
                 )
         });
+        let backing = plate.map(|_| {
+            edge(rect(), resolved().scheme.is_dark())
+                .position(Position::new_absolute().left(bar_at[0]).top(bar_at[1]))
+                .layer(BAR_LAYER)
+                .width(Size::px(bar_width))
+                .height(Size::px(SCREENSHOT_BAR_HEIGHT))
+                .corner_radius(continuous_corner(SCREENSHOT_BAR_RADIUS))
+                .background(color(veil()))
+        });
         let bar = shown.as_ref().map(|shown| {
             let records = shown.mode.records();
-            let tools = TOOLS.iter().map(|(mode, svg, title)| {
-                let (session, mode) = (session.clone(), *mode);
-                tool(
-                    title(),
-                    shown.mode == mode,
-                    glyph(svg, palette.label),
-                    move || session.choose(mode),
-                )
-            });
-            let mut tools: Vec<Element> = tools.map(IntoElement::into_element).collect();
-            tools.insert(3, rule().into_element());
+            let group = |tools: &[(Mode, &'static [u8], Title)], between: f32| {
+                rect()
+                    .direction(Direction::Horizontal)
+                    .spacing(between)
+                    .children(tools.iter().map(|(mode, svg, title)| {
+                        let (session, mode) = (session.clone(), *mode);
+                        Tool {
+                            title: title(),
+                            chosen: shown.mode == mode,
+                            svg,
+                            on_press: Callback::new(move |_| session.choose(mode)),
+                        }
+                        .into_element()
+                    }))
+            };
             let close = {
                 let session = session.clone();
-                tool(
-                    tr!("screenshot-close"),
-                    false,
-                    Image::system(Symbol::XMark).size(SCREENSHOT_TOOL_GLYPH),
-                    move || session.close(),
-                )
+                rect()
+                    .a11y_role(AccessibilityRole::Button)
+                    .a11y_alt(tr!("screenshot-close"))
+                    .height(Size::px(SCREENSHOT_TOOL_HEIGHT))
+                    .center()
+                    .on_press(move |_| session.close())
+                    .child(
+                        Image::system(Symbol::XMarkCircleFill)
+                            .color(palette.secondary_label)
+                            .size(SCREENSHOT_CLOSE),
+                    )
             };
             let opens_options = {
                 let (session, items) = (session.clone(), options_menu(&options.read(), records));
@@ -930,16 +1153,9 @@ impl App for Toolbar {
                 .a11y_role(AccessibilityRole::Button)
                 .a11y_alt(tr!("screenshot-options"))
                 .height(Size::px(SCREENSHOT_TOOL_HEIGHT))
-                .padding(Gaps::new(
-                    0.0,
-                    SCREENSHOT_BAR_PADDING,
-                    0.0,
-                    SCREENSHOT_BAR_PADDING,
-                ))
                 .direction(Direction::Horizontal)
                 .cross_align(Alignment::Center)
-                .spacing(SCREENSHOT_GAP)
-                .corner_radius(continuous_corner(SCREENSHOT_TOOL_RADIUS))
+                .spacing(SCREENSHOT_CHEVRON)
                 .on_sized(move |event: Event<SizedEventData>| {
                     options_at.set_if_modified(event.area);
                 })
@@ -947,8 +1163,8 @@ impl App for Toolbar {
                 .child(text(tr!("screenshot-options"), BODY, palette.label))
                 .child(
                     Image::system(Symbol::ChevronDown)
-                        .color(palette.secondary_label)
-                        .size(SCREENSHOT_TOOL_GLYPH / 2.0),
+                        .color(palette.label)
+                        .size(SCREENSHOT_CHEVRON),
                 );
             let label = match (shown.seconds_left, records) {
                 (Some(seconds), _) => seconds.to_string(),
@@ -963,47 +1179,68 @@ impl App for Toolbar {
                     false => session.begin(),
                 }
             };
-            edge(rect(), resolved().scheme.is_dark())
+            let action = (shown.mode != Mode::Window || counting).then(|| {
+                let covered = (natural - bar_width) / SCREENSHOT_TOOL_WIDTH;
+                rect()
+                    .direction(Direction::Horizontal)
+                    .opacity(1.0 - covered.clamp(0.0, 1.0))
+                    .child(
+                        Button::new(label)
+                            .size(ControlSize::ExtraLarge)
+                            .style(|style| ButtonStyle {
+                                shape: Shape::RoundedRectangle {
+                                    radius: SCREENSHOT_TOOL_RADIUS,
+                                    style: CornerStyle::Continuous,
+                                },
+                                font: HEADLINE,
+                                ..style.bordered_prominent()
+                            })
+                            .on_press(begins),
+                    )
+                    .child(gap(SCREENSHOT_BAR_TRAILING))
+            });
+            rect()
                 .a11y_role(AccessibilityRole::Toolbar)
                 .a11y_alt(tr!("screenshot-toolbar"))
-                .opacity(if bar_width > 0.0 { 1.0 } else { 0.0 })
+                .opacity(if natural > 0.0 { 1.0 } else { 0.0 })
                 .position(Position::new_absolute().left(bar_at[0]).top(bar_at[1]))
-                .layer(BAR_LAYER)
+                .layer(TOOLS_LAYER)
                 .height(Size::px(SCREENSHOT_BAR_HEIGHT))
-                .padding(Gaps::new(
-                    0.0,
-                    SCREENSHOT_BAR_PADDING,
-                    0.0,
-                    SCREENSHOT_BAR_PADDING,
-                ))
+                .padding(Gaps::new(0.0, 0.0, 0.0, SCREENSHOT_BAR_LEADING))
                 .direction(Direction::Horizontal)
                 .cross_align(Alignment::Center)
-                .spacing(SCREENSHOT_GAP)
-                .corner_radius(continuous_corner(SCREENSHOT_BAR_RADIUS))
-                .background(color(veil()))
                 .on_sized(move |event: Event<SizedEventData>| {
                     bar_size.set_if_modified((event.area.width(), event.area.height()));
                 })
                 .child(close)
+                .child(gap(SCREENSHOT_CLOSE_GAP))
+                .child(group(&TOOLS[..3], SCREENSHOT_GAP))
+                .child(gap(SCREENSHOT_RULE_GAP))
                 .child(rule())
-                .children(tools)
+                .child(gap(SCREENSHOT_RECORD_GAP))
+                .child(group(&TOOLS[3..], SCREENSHOT_RECORD_GAP))
+                .child(gap(SCREENSHOT_RECORD_GAP))
                 .child(rule())
+                .child(gap(SCREENSHOT_OPTIONS_GAP))
                 .child(options_button)
-                .child(
-                    Button::new(label)
-                        .disabled(shown.mode == Mode::Window)
-                        .on_press(begins),
-                )
+                .child(gap(SCREENSHOT_OPTIONS_GAP))
+                .maybe_child(action)
         });
         let floating = floating.map(|(area, path)| {
-            let opened = path.clone();
+            let (opened, leaves) = (path.clone(), session.clone());
             Thumbnail {
                 path,
                 area,
+                leaving: *leaving.read(),
                 on_open: Callback::new(move |_| {
                     let mut thumbnail = thumbnail;
                     thumbnail.set(None);
                     spawn_in_window(bk::portal::open_file(opened.clone(), false));
+                }),
+                on_leave: Callback::new(move |_| leaves.leave()),
+                on_taken: Callback::new(move |_| {
+                    let mut thumbnail = thumbnail;
+                    thumbnail.set(None);
                 }),
             }
         });
@@ -1028,7 +1265,20 @@ impl App for Toolbar {
             .on_global_key_up(move |event: Event<KeyboardEventData>| lifting.key(&event.key, false))
             .child(glass)
             .maybe_child(surface)
+            .maybe_child(backing)
             .maybe_child(bar)
             .maybe_child(floating)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_read_from_the_errno_the_recorder_exits_with() {
+        assert!(disk_filled(Some(28)));
+        assert!(!disk_filled(Some(1)));
+        assert!(!disk_filled(None));
     }
 }

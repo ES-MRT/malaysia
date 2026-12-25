@@ -30,7 +30,7 @@ use crate::workspaces::full_screen::{
 };
 
 const WIDGETS: &str = "widgets";
-const SCREENSHOT: &str = "screenshot";
+pub const SCREENSHOT: &str = "screenshot";
 
 struct Shell(&'static str);
 

@@ -197,9 +197,17 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
-            ExitCode::FAILURE
+            ExitCode::from(errno_of(error.as_ref()))
         }
     }
+}
+
+fn errno_of(failure: &(dyn Error + Send + Sync + 'static)) -> u8 {
+    failure
+        .downcast_ref::<std::io::Error>()
+        .and_then(std::io::Error::raw_os_error)
+        .and_then(|errno| u8::try_from(errno).ok())
+        .unwrap_or(1)
 }
 
 fn record(arguments: &[String]) -> Result<(), Failure> {
@@ -268,11 +276,9 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     });
     screen.request(0);
     let encoding = thread::spawn(move || {
-        if let Err(error) = shoot(&mut film, &screen, &received) {
-            eprintln!("the recording ends early: {error}");
-        }
+        let shot = shoot(&mut film, &screen, &received);
         wake(&encoded, &encoder_queue);
-        film
+        (film, shot)
     });
     while !recorder.stopped && events.blocking_dispatch(&mut recorder).is_ok() {}
     let ended = now();
@@ -282,7 +288,7 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
         let _ = parec.wait();
     }
     match encoding.join() {
-        Ok(film) => film.finish(ended),
+        Ok((film, shot)) => film.finish(ended).and(shot),
         Err(_) => Err("the encoder failed".into()),
     }
 }
@@ -459,6 +465,14 @@ mod tests {
         for wrong in ["--pointer", "--area 0,0,1 a.mp4", "--loud a.mp4"] {
             assert_eq!(Order::parse(&arguments(wrong)), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn the_recorder_ends_with_the_errno_of_the_error_that_stopped_it() {
+        let full: Failure = std::io::Error::from_raw_os_error(28).into();
+        let other: Failure = "the encoder failed".into();
+        assert_eq!(errno_of(full.as_ref()), 28);
+        assert_eq!(errno_of(other.as_ref()), 1);
     }
 
     #[test]

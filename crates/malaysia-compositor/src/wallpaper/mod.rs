@@ -11,7 +11,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::shell::wlr_layer::Layer;
 
-use crate::layers::is_haibara;
+use crate::layers::{SCREENSHOT, is_haibara};
 use crate::protocols::window_style::wallpaper_desktop;
 
 pub mod tint;
@@ -72,12 +72,12 @@ fn the_output_it_is_drawn_on<'a>(
 
 pub fn send_wallpaper_frames(output: &Output, time: Duration) {
     for layer in layer_map_for_output(output).layers() {
-        let drawn_blurred = is_haibara(layer);
+        let always_due = is_haibara(layer) || layer.namespace() == SCREENSHOT;
         layer.send_frame(
             output,
             time,
             Some(HIDDEN_FRAME_INTERVAL),
-            |surface, states| match drawn_blurred {
+            |surface, states| match always_due {
                 true => Some(output.clone()),
                 false => surface_primary_scanout_output(surface, states),
             },

@@ -700,10 +700,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Ctrl+Shift+Super+3 is kept as raw pixels and encoded again on each paste.
 - Screenshot toolbar: it shows on the main display only, so a portion or a
   window of another display cannot be picked. No Markup: a click on the
-  thumbnail opens the file with its app. A recording that fails, as on a
-  full disk, is deleted without a notice. The thumbnail has no slide, the file is saved at once instead of
-  when the thumbnail leaves, a thumbnail dragged into an app stays until its
-  five seconds end, and a recording's thumbnail is a film symbol. The tint
+  thumbnail opens the file with its app. A recording that fills the disk
+  is kept without its index, which is written last, so it does not play
+  until a repair tool rebuilds it; no space is set aside for the index. The
+  file is saved at once instead
+  of when the thumbnail leaves. A thumbnail dragged and dropped nowhere does
+  not come back to its corner, and a drag to the right is a drag as any
+  other: macOS swipes the thumbnail away with it, here a sideways scroll
+  does. A recording's thumbnail is a film symbol and its dragged picture an
+  empty card. The record tools are two, 13 apart as macOS's three are. The tint
   over a window has square corners, the pointer is not a camera or a
   crosshair, and the countdown is a number on the button. Save to has no
   Mail, Messages or Preview, and Options has no Show Mouse Clicks. A portal
@@ -1556,10 +1561,23 @@ scale, on a rotated output, or in the NixOS machine check.
   (unit tests only), what a capture to the Clipboard holds (the box has no
   `wl-paste`), Other Location, a click on the thumbnail (no portal in the
   box), the portal's `interactive` end to end, a lock or an unplugged display
-  during a recording (they end it; read in the code only), and QuickTime Player's own reading of Opus in MP4. Nothing was
-  measured on a Mac: the toolbar's sizes, glass, symbols and place, the
-  selection's handles and dim, the thumbnail's size and time, and the menu
-  bar item are from memory of macOS.
+  during a recording (they end it; read in the code only), and QuickTime Player's own reading of Opus in MP4.
+- Screenshot toolbar's look: measured on macOS 27 in a virtual machine, in
+  the light appearance only, to a point either way: the bar's height,
+  corners, gaps, highlight and button, its three widths and fixed left edge,
+  the dim, dashes and handles of a selection, the Options menu's sections
+  and checkmarks, and the thumbnail's size, frame, place and fade. Not
+  measured, and set by eye or from Apple's own description: all of it in the
+  dark appearance; the menu while a record tool is chosen; how long each
+  motion takes
+  (the highlight's fade, the bar's resize, the thumbnail's fade and slide);
+  how the bar opens and closes, which here has no motion; the countdown; the
+  window mode's tint and pointer; the size readout; the thumbnail's shadow
+  beyond a rough fit, a thumbnail taller than wide, and its way out, which
+  was not seen. The symbols are Malaysia's own and the menu bar item is from
+  memory of macOS. A recording that fails was seen with stand-ins for the
+  recorder, one that writes and exits 28 and one that exits 1 with nothing
+  written; a disk truly full was not tried.
 - Recording cost: measured only in the box, on llvmpipe, in a debug build
   with a terminal printing without pause, two windows of 15 s each: 33.9 and
   47.2 frames a second without recording, 15.1 and 28.4 while recording at
