@@ -6,7 +6,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
 use bk::views::feedback::SheetButtons;
-use cursetools::bus::{run, run_in_background, system};
+use cursetools::bus::{run, run_while_shown, system};
 use cursetools::computer;
 use cursetools::hostname::{computer_name, set_computer_name};
 use cursetools::locale::{self, Region};
@@ -170,7 +170,7 @@ impl Component for About {
         let mut name = use_state(String::new);
         let mut failure = use_state(|| None::<String>);
         use_hook(move || {
-            run_in_background(Facts::read, move |read| {
+            run_while_shown(Facts::read, move |read| {
                 name.set(read.name.clone().unwrap_or_default());
                 facts.set(read);
             })
@@ -187,6 +187,7 @@ impl Component for About {
                     Ok((set, computer_name(bus)?))
                 },
                 move |changed| match changed {
+                    _ if name.try_peek().is_none() => {}
                     Ok((set, current)) => {
                         name.set(current);
                         failure.set(set.err().map(|error| not_changed(&error)));
@@ -287,13 +288,17 @@ impl Component for DateTime {
         let mut setting = use_state(|| false);
         let menu_bar = use_watched(|| vec![domain_path("menubar")], MenuBar::load);
         use_hook(move || {
-            run(timedate::clock, move |read| {
-                clock.set(Some(read.map_err(drop)))
-            });
-            run_in_background(|| timedate::zones().0, move |read| zones.set(read));
+            run_while_shown(
+                || system().and_then(|bus| timedate::clock(&bus)),
+                move |read| clock.set(Some(read.map_err(drop))),
+            );
+            run_while_shown(|| timedate::zones().0, move |read| zones.set(read));
         });
         let apply = move |change: fn(&mut Clock, &str, bool), zone: String, on: bool| {
             move |result: zbus::Result<()>| {
+                if attempts.try_peek().is_none() {
+                    return;
+                }
                 *attempts.write() += 1;
                 match result {
                     Ok(()) => {
@@ -447,10 +452,10 @@ impl Component for LanguageRegion {
         let mut failure = use_state(|| None::<String>);
         let mut choosing = use_state(|| false);
         use_hook(move || {
-            run(
-                |bus| {
+            run_while_shown(
+                || -> zbus::Result<_> {
                     let regions = locale::regions();
-                    let current = locale::current_region(bus, &regions)?;
+                    let current = locale::current_region(&system()?, &regions)?;
                     Ok((regions, current))
                 },
                 move |read| {

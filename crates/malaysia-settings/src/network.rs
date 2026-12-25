@@ -5,7 +5,7 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
-use cursetools::bus::{Feed, Live, Presence, presence, report, run};
+use cursetools::bus::{Feed, Live, Presence, presence, report, run, run_while_shown, system};
 use cursetools::nm::{self, Link, Nm, Service};
 use zbus::zvariant::OwnedObjectPath;
 
@@ -69,8 +69,8 @@ impl Component for Services {
         use_hook(move || live.start(nm::watch));
         let mut firewall_state = use_state(|| Presence::Missing);
         use_hook(move || {
-            run(
-                |bus| presence(bus, FIREWALL),
+            run_while_shown(
+                || system().and_then(|bus| presence(&bus, FIREWALL)),
                 move |result| firewall_state.set(result.unwrap_or(Presence::Missing)),
             )
         });

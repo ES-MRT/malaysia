@@ -5,7 +5,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
-use cursetools::bus::{Feed, Live, report, run};
+use cursetools::bus::{Feed, Live, report, run, run_while_shown, system};
 use cursetools::nm::{self, Join, Joined, Link, Network, Nm};
 use malaysia_config::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
 use zbus::zvariant::OwnedObjectPath;
@@ -141,8 +141,8 @@ impl Component for Networks {
         if nm.wifi_enabled && scanned_at.peek().is_none() {
             scanned_at.set(Some(nm.last_scan));
             let device = device.clone();
-            run(
-                move |bus| nm::scan(bus, &device),
+            run_while_shown(
+                move || system().and_then(|bus| nm::scan(&bus, &device)),
                 move |scanned| {
                     if scanned.is_err() {
                         scanned_at.set(Some(i64::MIN));

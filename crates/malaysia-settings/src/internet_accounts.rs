@@ -240,8 +240,10 @@ impl Component for AccountSheet {
                                 session,
                                 move |bus| goa::renew(bus, &account, secret),
                                 move |result| {
-                                    busy.set(false);
-                                    failed.set(problem(result));
+                                    if busy.try_peek().is_some() {
+                                        busy.set(false);
+                                        failed.set(problem(result));
+                                    }
                                 },
                             );
                         }),
@@ -463,6 +465,9 @@ impl Component for AddAccount {
                         session,
                         move |bus| goa::add(bus, account),
                         move |result| {
+                            if busy.try_peek().is_none() {
+                                return;
+                            }
                             busy.set(false);
                             let message = problem(result);
                             adding.set(message.is_some() && *adding.peek());

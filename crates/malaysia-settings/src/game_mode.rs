@@ -1,7 +1,7 @@
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use cursetools::bus::{Feed, Live, Presence, presence, run_on, session};
+use cursetools::bus::{Feed, Live, Presence, presence, run_while_shown, session};
 use cursetools::power::{self, PERFORMANCE, Profiles};
 use malaysia_config::{Game, GameMode, GameModeChoice, domain_path, store_game};
 
@@ -37,9 +37,8 @@ impl Component for Options {
         use_hook(move || profiles.start(power::watch_profiles));
         let mut gamemoded = use_state(|| None::<Presence>);
         use_hook(move || {
-            run_on(
-                session,
-                |bus| presence(bus, GAMEMODED),
+            run_while_shown(
+                || session().and_then(|bus| presence(&bus, GAMEMODED)),
                 move |result| gamemoded.set(Some(result.unwrap_or(Presence::Missing))),
             )
         });

@@ -6,7 +6,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::HAIRLINE;
 use cursetools::apps::{generic_icon, themed_icon};
-use cursetools::bus::{Feed, Live, run_in_background, use_live};
+use cursetools::bus::{Feed, Live, run_while_shown, use_live};
 use cursetools::equalizer::{Knob, decibels};
 use cursetools::sound::{self, Devices, Output, Playing};
 use malaysia_config::{
@@ -311,7 +311,7 @@ impl Component for SoundEnhancements {
         let refused = use_state(|| None::<Enhancements>);
         let mut on_pipewire = use_state(|| None::<bool>);
         use_hook(|| {
-            run_in_background(sound::on_pipewire, move |found| {
+            run_while_shown(sound::on_pipewire, move |found| {
                 on_pipewire.set(Some(found))
             })
         });

@@ -2,7 +2,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use bk::prelude::*;
-use cursetools::bus::run_in_background;
+use cursetools::bus::run_while_shown;
 use cursetools::volumes::{Volume, volumes};
 use malaysia_design::{
     SETTINGS_STORAGE_BAR_HEIGHT, SETTINGS_STORAGE_BAR_RADIUS, SETTINGS_STORAGE_DOT,
@@ -124,8 +124,8 @@ impl Component for Storage {
         let mut listed = use_state(Vec::<Volume>::new);
         let mut parts = use_state(|| None::<Vec<Part>>);
         use_hook(move || {
-            run_in_background(volumes, move |read| listed.set(read));
-            run_in_background(home_parts, move |read| parts.set(Some(read)));
+            run_while_shown(volumes, move |read| listed.set(read));
+            run_while_shown(home_parts, move |read| parts.set(Some(read)));
         });
         let listed = listed.read().clone();
         let home = home_volume(&listed);

@@ -167,7 +167,9 @@ impl Component for Devices {
                             run(
                                 move |bus| bluez::pair(bus, device.as_str()),
                                 move |result| {
-                                    busy.write().retain(|path| *path != finished);
+                                    if let Some(mut busy) = busy.try_write() {
+                                        busy.retain(|path| *path != finished);
+                                    }
                                     report("Bluetooth pairing")(result);
                                 },
                             );
