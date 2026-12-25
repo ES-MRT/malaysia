@@ -304,7 +304,7 @@ pub(super) fn twin(id: &str, category: &str) -> Option<Twin> {
 }
 
 pub(crate) fn file_within(path: &Path, largest: u64) -> bool {
-    metadata(path).is_ok_and(|file| file.is_file() && file.len() <= largest)
+    metadata(path).is_ok_and(|file| file.is_file() && (1..=largest).contains(&file.len()))
 }
 
 fn glyph(properties: &Properties) -> Option<Glyph> {
@@ -440,7 +440,18 @@ fn call<F: Future<Output = zbus::Result<()>> + Send>(
 mod tests {
     use std::path::Path;
 
-    use super::{Twin, icon_candidates, is_template, register, twin};
+    use super::{
+        MAX_PICTURE_BYTES, Twin, file_within, icon_candidates, is_template, register, twin,
+    };
+
+    #[test]
+    fn a_file_that_reports_no_length_is_not_taken_as_a_picture() {
+        assert!(!file_within(
+            Path::new("/proc/self/status"),
+            MAX_PICTURE_BYTES
+        ));
+        assert!(file_within(&std::env::current_exe().unwrap(), u64::MAX));
+    }
 
     #[test]
     fn a_tray_icon_takes_its_symbolic_then_panel_variant_before_the_coloured_one() {
