@@ -401,7 +401,8 @@ pub fn pane() -> Pane {
             .and_then(|mark| mark.modified())
             .ok()
     };
-    let made = use_polled(THUMBNAILS_LOOK_AGAIN, made, made);
+    let seen = move || (made(), current_desktop());
+    let seen = use_polled(THUMBNAILS_LOOK_AGAIN, seen, seen);
     let gallery = use_watched(
         || {
             std::iter::once(domain_path("wallpaper"))
@@ -409,7 +410,7 @@ pub fn pane() -> Pane {
                 .collect()
         },
         move || {
-            made.read();
+            seen.read();
             Gallery::load()
         },
     );
