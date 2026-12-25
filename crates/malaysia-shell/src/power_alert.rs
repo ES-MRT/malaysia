@@ -1,33 +1,26 @@
 use std::time::Duration;
 
+use bk::WindowGlass;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
-use bk::views::feedback::Alert;
-use ctdesign::DIALOG_ALERT_ICON;
-use freya_core::integration::AppComponent;
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
-    Anchor, KeyboardInteractivity,
+use bk::style::text;
+use bk::titlebar::use_window_drag;
+use ctdesign::{
+    DIALOG_ALERT_ICON, DIALOG_ALERT_ICON_GAP, DIALOG_ALERT_LINE_HEIGHT, DIALOG_ALERT_PADDING,
+    DIALOG_ALERT_SPACING, DIALOG_ALERT_TEXT_INSET, DIALOG_ALERT_WIDTH, DIALOG_PADDING, SPACE_2,
+    SPACE_4,
 };
+use torin::prelude::{Content, Direction, Gaps};
 
-use crate::layer::{self, Strip};
 use crate::localize::tr;
 use crate::power::{self, Power};
 
+const APP_ID: &str = "org.malaysia.Power";
 const COUNTDOWN_SECONDS: u32 = 60;
 
 pub fn run(power: Power) -> Result<(), RunError> {
-    let strip = Strip {
-        namespace: "power",
-        layer: Layer::Overlay,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        size: (0, 0),
-        exclusive_zone: -1,
-        keyboard: KeyboardInteractivity::Exclusive,
-        plate: None,
-        glass: false,
-    };
-    layer::run(strip, move |_, _| AppComponent::new(Confirm(power)))
+    let (question, ..) = texts(power, COUNTDOWN_SECONDS);
+    crate::auth::open_panel(APP_ID, question.to_string(), move || confirm(power))
 }
 
 fn tick(seconds_left: u32) -> (u32, bool) {
@@ -61,39 +54,91 @@ fn texts(power: Power, seconds: u32) -> (&'static str, String, &'static str) {
     }
 }
 
-struct Confirm(Power);
-
-impl App for Confirm {
-    fn render(&self) -> impl IntoElement {
-        let power = self.0;
-        let seconds_left = use_state(|| COUNTDOWN_SECONDS);
-        use_hook(move || {
-            Timers::get().every(Duration::from_secs(1), move || {
-                let mut seconds_left = seconds_left;
-                let (next, due) = tick(*seconds_left.peek());
-                seconds_left.set(next);
-                if due {
-                    act(power);
-                }
-            });
+fn confirm(power: Power) -> impl IntoElement {
+    let seconds_left = use_state(|| COUNTDOWN_SECONDS);
+    use_hook(move || {
+        Timers::get().every(Duration::from_secs(1), move || {
+            let mut seconds_left = seconds_left;
+            let (next, due) = tick(*seconds_left.peek());
+            seconds_left.set(next);
+            if due {
+                act(power);
+            }
         });
-        let (question, countdown, button) = texts(power, *seconds_left.read());
-        rect()
-            .expanded()
-            .center()
-            .on_global_key_down(move |event: Event<KeyboardEventData>| match event.key {
-                Key::Named(NamedKey::Escape) => std::process::exit(0),
-                Key::Named(NamedKey::Enter) => act(power),
-                _ => {}
-            })
-            .child(
-                Alert::new(question, countdown)
-                    .icon(
-                        Image::data(cursetools::computer::drawing())
-                            .frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON),
-                    )
-                    .confirm(button, move |_| act(power))
-                    .cancel(tr!("cancel"), |_| std::process::exit(0)),
-            )
-    }
+    });
+    let (question, countdown, button) = texts(power, *seconds_left.read());
+    let ink = Palette::current().label;
+    let line = |content: String, font| {
+        let face = Font {
+            line_height: DIALOG_ALERT_LINE_HEIGHT,
+            ..font
+        };
+        text(content, face, ink)
+            .margin(Gaps::new(
+                0.0,
+                DIALOG_ALERT_TEXT_INSET,
+                0.0,
+                DIALOG_ALERT_TEXT_INSET,
+            ))
+            .max_lines(None)
+    };
+    let inset = DIALOG_PADDING - DIALOG_ALERT_PADDING;
+    let content = VStack::new()
+        .spacing(SPACE_4)
+        .width(Size::px(DIALOG_ALERT_WIDTH))
+        .padding(Gaps::new_all(DIALOG_ALERT_PADDING))
+        .a11y_role(AccessibilityRole::AlertDialog)
+        .a11y_alt(question)
+        .a11y_focusable(true)
+        .a11y_auto_focus(true)
+        .on_mouse_down(use_window_drag(true))
+        .on_global_key_down(move |event: Event<KeyboardEventData>| match event.key {
+            Key::Named(NamedKey::Escape) => std::process::exit(0),
+            Key::Named(NamedKey::Enter) => act(power),
+            _ => {}
+        })
+        .child(
+            VStack::new()
+                .spacing(DIALOG_ALERT_SPACING)
+                .cross_align(Alignment::Start)
+                .width(Size::fill())
+                .padding(Gaps::new(inset, inset, 0.0, inset))
+                .child(
+                    rect()
+                        .margin(Gaps::new(
+                            0.0,
+                            0.0,
+                            DIALOG_ALERT_ICON_GAP - DIALOG_ALERT_SPACING,
+                            0.0,
+                        ))
+                        .child(
+                            Image::data(cursetools::computer::drawing())
+                                .frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON),
+                        ),
+                )
+                .child(line(question.to_string(), HEADLINE))
+                .child(line(countdown, BODY)),
+        )
+        .child(
+            rect()
+                .width(Size::fill())
+                .direction(Direction::Horizontal)
+                .content(Content::flex())
+                .spacing(SPACE_2)
+                .on_mouse_down(|event: Event<MouseEventData>| event.stop_propagation())
+                .child(
+                    Button::new(tr!("cancel"))
+                        .size(ControlSize::Large)
+                        .width(Size::flex(1.0))
+                        .on_press(|_| std::process::exit(0)),
+                )
+                .child(
+                    Button::new(button)
+                        .style(|button| button.bordered_prominent())
+                        .size(ControlSize::Large)
+                        .width(Size::flex(1.0))
+                        .on_press(move |_| act(power)),
+                ),
+        );
+    WindowGlass::new(content)
 }

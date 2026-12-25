@@ -17,13 +17,12 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
 
-const PASSWORD_PANELS: [&str; 2] = ["org.malaysia.AgentAlert", "org.malaysia.Authenticate"];
-const SYSTEM_WINDOWS: [&str; 4] = [
-    "org.malaysia.About",
-    "org.malaysia.ForceQuit",
-    PASSWORD_PANELS[0],
-    PASSWORD_PANELS[1],
+const ALERTS: [&str; 3] = [
+    "org.malaysia.AgentAlert",
+    "org.malaysia.Authenticate",
+    "org.malaysia.Power",
 ];
+const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", "org.malaysia.ForceQuit"];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct Presenting {
@@ -152,7 +151,7 @@ pub fn attached(window: &Window) -> bool {
 pub fn system_window(window: &Window) -> bool {
     window.toplevel().is_some_and(|toplevel| {
         with_text(toplevel.wl_surface(), app_id, |id| {
-            SYSTEM_WINDOWS.contains(&id) || id.starts_with(ABOUT_PANELS)
+            SYSTEM_WINDOWS.contains(&id) || ALERTS.contains(&id) || id.starts_with(ABOUT_PANELS)
         })
         .unwrap_or(false)
     })
@@ -160,10 +159,7 @@ pub fn system_window(window: &Window) -> bool {
 
 pub fn asks_the_person(window: &Window) -> bool {
     window.toplevel().is_some_and(|toplevel| {
-        with_text(toplevel.wl_surface(), app_id, |id| {
-            PASSWORD_PANELS.contains(&id)
-        })
-        .unwrap_or(false)
+        with_text(toplevel.wl_surface(), app_id, |id| ALERTS.contains(&id)).unwrap_or(false)
     })
 }
 

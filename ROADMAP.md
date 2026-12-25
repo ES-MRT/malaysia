@@ -715,10 +715,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Shell
 
-- The authentication alert: the screen's veil moves with the alert while it
-  shakes, so a strip as wide as the shake shows at the screen's edge; the
-  password field has no placeholder, as BarrierKit's `SecureField` draws
-  none; there is no Touch ID (fprintd) and no password hint; two requests
+- The authentication alert: the password field has no placeholder, as
+  BarrierKit's `SecureField` draws none; there is no Touch ID (fprintd) and no password hint; two requests
   at once show two alerts.
 - Greetings: the Hello and Welcome are written in Malaysia's own letters, as a
   tube of frosted glass that the compositor lights from below, with the
@@ -996,8 +994,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   greyed; the shell does not know which window was arranged. The system symbol is a stand-in. Force Quit lists apps by
   window, not by process, and kills an app by the program of its `Exec` (a
   wrapper such as `flatpak` is not found). Restart, Shut Down and Log Out do
-  not ask apps to quit first, and their alert dims the screen and has no
-  «Reopen windows when logging back in» (Malaysia restores no session), unlike
+  not ask apps to quit first, and their alert has no
+  «Reopen windows when logging back in» (Malaysia restores no session) and
+  shows the computer's drawing where macOS 27 has a grey disc with the
+  action's symbol (BarrierKit has no power or restart symbol), unlike
   macOS. About This Computer has no More Info… and no model year, and names an
   Apple core only up to M2; its glass was checked nested over Sonoma, not on
   DRM. The standard About panel finds an app's own About by its label in the

@@ -51,6 +51,14 @@ pub fn run<E: IntoElement>(
         let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
         refuse();
     });
+    open(app_id, title, content)
+}
+
+pub fn open<E: IntoElement>(
+    app_id: &'static str,
+    title: String,
+    content: impl Fn() -> E + 'static,
+) -> Result<(), RunError> {
     Application::new(app_id)
         .window(title, content)
         .options(|window| {

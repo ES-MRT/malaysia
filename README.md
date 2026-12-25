@@ -833,7 +833,11 @@ the bus. The gtk Inhibit portal uses it.
   Return kills the chosen app's processes in this session, and for Fushi the
   button reads Relaunch.
 - `malaysia-shell power restart|shut-down|log-out` is the alert of the
-  system menu's power items.
+  system menu's power items, in the window the
+  [authentication agent](#authentication) uses: an alert's glass, layout and
+  width, centred with a quarter of the free height above it, moved by
+  dragging, the desktop behind it not dimmed, and no pointer or keys for
+  agents while it shows.
 
 ### Authentication
 

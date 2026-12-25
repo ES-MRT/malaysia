@@ -9,7 +9,6 @@ use smithay::backend::input::{
     AbsolutePositionEvent, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
 };
 use smithay::backend::libei::{EiInput, EiInputEvent, EiRegion, SpecialEvent};
-use smithay::desktop::layer_map_for_output;
 use smithay::input::keyboard::{Keycode, Keysym};
 use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::calloop::channel::Sender;
@@ -30,7 +29,6 @@ use crate::windows::sheet::asks_the_person;
 
 const NAME: &str = "org.malaysia.AgentInput";
 const PATH: &str = "/org/malaysia/AgentInput";
-const PERSON_ONLY: &str = "power";
 const ESCAPE: Keycode = Keycode::new(9);
 const SECOND_ESCAPE: Duration = Duration::from_millis(malaysia_design::CURSOR_AGENT_RELEASE_MS);
 const KEPT_OUT: Duration = Duration::from_secs(5);
@@ -312,11 +310,6 @@ impl State {
 
     pub fn person_must_answer(&self) -> bool {
         self.lock.locked()
-            || self.frames.iter().any(|frames| {
-                layer_map_for_output(&frames.output)
-                    .layers()
-                    .any(|layer| layer.namespace() == PERSON_ONLY)
-            })
             || self
                 .desktops
                 .iter()
