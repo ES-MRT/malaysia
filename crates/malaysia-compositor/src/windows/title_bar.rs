@@ -15,7 +15,7 @@ use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_k
 };
 use smithay::reexports::wayland_server::WEnum;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point, Serial, Size};
+use smithay::utils::{IsAlive, Logical, Point, Serial, Size};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::kde::decoration::{KdeDecorationHandler, KdeDecorationState};
 use smithay::wayland::shell::xdg::ToplevelSurface;
@@ -24,7 +24,7 @@ use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
 use crate::windows::frame::{BAR, KdeServerSide, Part, Window};
-use crate::windows::sheet::{eased, modal_child};
+use crate::windows::sheet::{eased, sheet_parent};
 use crate::windows::tile_drag::Seam;
 use crate::windows::tiling::{filled, fixed_width};
 use crate::windows::window_grab::Drag;
@@ -245,8 +245,19 @@ impl State {
                 let fade = advance(motion, window.lights().get(), now);
                 motion.drawn.set(fade);
                 moving |= fade != LightsFade::default();
-                let blocked = modal_child(desktop, window).is_some();
-                window.close_blocked().set(blocked);
+                window.close_blocked().set(false);
+            }
+            let parents = desktop
+                .elements()
+                .filter(|sheet| sheet.alive())
+                .filter_map(sheet_parent);
+            for parent in parents {
+                if let Some(window) = desktop
+                    .elements()
+                    .find(|window| window.toplevel().unwrap().wl_surface() == &parent)
+                {
+                    window.close_blocked().set(true);
+                }
             }
         }
         self.needs_redraw |= moving;
