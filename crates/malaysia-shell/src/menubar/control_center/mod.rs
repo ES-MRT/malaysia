@@ -45,14 +45,15 @@ use malaysia_design::{
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_OFF_DARK,
     CONTROL_CENTER_OFF_GLASS_DARK, CONTROL_CENTER_OFF_LIGHT, CONTROL_CENTER_OUTPUT_BUTTON,
-    CONTROL_CENTER_PADDING, CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND,
-    CONTROL_CENTER_SCREEN_MARGIN, CONTROL_CENTER_SLIDER_GAP, CONTROL_CENTER_SLIDER_INSET,
-    CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP, CONTROL_CENTER_SUBTITLE_DARK,
-    CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT, CONTROL_CENTER_TOP_GAP,
-    CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT, CONTROLS_GALLERY_CORNER,
-    CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP, DOCK_HEIGHT, MENUBAR_MENU_GAP,
-    MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER,
-    MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
+    CONTROL_CENTER_PADDING, CONTROL_CENTER_PANEL_SLIDER_BOTTOM, CONTROL_CENTER_PANEL_SLIDER_TOP,
+    CONTROL_CENTER_PILL_HEIGHT, CONTROL_CENTER_PRIVACY_BAND, CONTROL_CENTER_SCREEN_MARGIN,
+    CONTROL_CENTER_SLIDER_BOTTOM, CONTROL_CENTER_SLIDER_GAP, CONTROL_CENTER_SLIDER_INSET,
+    CONTROL_CENTER_SLIDER_OUTPUT_GAP, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP,
+    CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
+    CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
+    CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP,
+    DOCK_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
+    MENUBAR_STATUS_MENU_SLIDER, MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
     MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
 };
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
@@ -797,23 +798,36 @@ fn slider_module(
 ) -> Element {
     let menu = over_glass(resolved().menu);
     let fill = menu.fg;
-    let (tile, radius, inset, slider_inset) = match try_consume_context::<OnGlass>() {
-        Some(_) => (
+    let on_glass = try_consume_context::<OnGlass>().is_some();
+    let (tile, radius, inset, slider_inset) = match on_glass {
+        true => (
             module_fill(),
             CONTROL_CENTER_SLIDER_RADIUS,
             2.0 * CONTROL_CENTER_PADDING,
             CONTROL_CENTER_SLIDER_INSET,
         ),
-        None => (
+        false => (
             Rgba::TRANSPARENT,
             0.0,
             MENUBAR_STATUS_MENU_INSET,
             CONTROL_CENTER_SLIDER_INSET - MENU_POPOVER.padding,
         ),
     };
+    let (top, bottom, track) = match on_glass {
+        true => (
+            CONTROL_CENTER_SLIDER_TOP,
+            CONTROL_CENTER_SLIDER_BOTTOM,
+            SLIDER.mini.track,
+        ),
+        false => (
+            CONTROL_CENTER_PANEL_SLIDER_TOP,
+            CONTROL_CENTER_PANEL_SLIDER_BOTTOM,
+            SLIDER.track,
+        ),
+    };
     let slider = LevelSlider::new(title, value).style(move |style| LevelSliderStyle {
-        height: SLIDER.mini.track,
-        track_height: SLIDER.mini.track,
+        height: track,
+        track_height: track,
         knob_size: None,
         fill: StateValue::new(ShapeStyle::Color(fill)),
         ..style
@@ -823,12 +837,7 @@ fn slider_module(
         .background(color(tile))
         .content(Content::flex())
         .corner_radius(radius)
-        .padding(Gaps::new(
-            CONTROL_CENTER_SLIDER_TOP,
-            0.0,
-            CONTROL_CENTER_PADDING,
-            0.0,
-        ))
+        .padding(Gaps::new(top, 0.0, bottom, 0.0))
         .child(
             rect()
                 .padding(Gaps::new_symmetric(0.0, inset))
@@ -974,7 +983,7 @@ impl Component for SoundSlider {
             rect()
                 .direction(Direction::Horizontal)
                 .cross_align(Alignment::Center)
-                .spacing(CONTROL_CENTER_GAP)
+                .spacing(CONTROL_CENTER_SLIDER_OUTPUT_GAP)
                 .child(Glyph::Symbol(Symbol::SpeakerWave3Fill).image(ink, TITLE_3))
                 .maybe_child(self.output.clone().map(|output| {
                     interaction.focus_ring(

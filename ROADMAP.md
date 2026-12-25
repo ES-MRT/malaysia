@@ -750,13 +750,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Text Size, Accessibility Shortcuts, Calculator, Camera and Lock Screen. In
   the bar's Display panel the two toggles were captured off only: lit, they
   take Control Center's colors, and their hover is not drawn.
-  A brightness slider's track starts
-  1 point before the Mac's, its row sits 1 point higher in a module and 2 in
-  a card or a menu bar panel, and there its track is 4 points tall where the
-  Mac's is 6. In Control Center's Sound module and in Sound's card and menu
-  bar panel the small speaker is 9 by 13 against the Mac's 10 by 14, and in
-  the module the large one sits 4 points further from the output button. The
-  muted speaker was not captured on the Mac. The Mac's
+  A brightness slider's track ends 1 point before the Mac's, and in a card or
+  a menu bar panel its large sun sits 1 point lower. In Control Center's
+  Sound module and in Sound's card and menu bar panel the small speaker is 9
+  by 13 against the Mac's 10 by 14. The muted speaker was not captured on the
+  Mac. The Mac's
   capture shows five outputs filling its scroll area of 187 points; that a
   sixth scrolls there, as it does here, was not captured. A popup the
   compositor shortens ends 5 points above the screen's bottom; the Mac's
@@ -781,7 +779,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   page also holds; the "+" button is 30 points wide where the Mac's is 32, and
   the motion of adding a page is not measured. Control Center and the Sound
   panel do not scroll: on a screen shorter than them, or with more outputs
-  than fit, their last rows are cut. A drop lands at the next
+  than fit, their last rows are cut. A menu of the menu bar taller than the
+  screen does not scroll either: BarrierKit asks the compositor to slide it
+  and never to shorten it, so it covers the bar and its last rows stay off
+  the screen. A drop lands at the next
   place in reading order, not on the exact free cell; a click outside the
   editor, the Dock included, does nothing, since Apple's guide only says to
   click Done. The gallery takes the Mac's sizes at 1x (738 by 899 points, a

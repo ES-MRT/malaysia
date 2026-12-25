@@ -253,8 +253,12 @@ CONTROL_CENTER_REFLOW_MS u64 shell.menubar.control-center.reflow-ms
 CONTROL_CENTER_GLYPH Font shell.menubar.control-center.glyph
 CONTROL_CENTER_SMALL_GLYPH Font shell.menubar.control-center.small-glyph
 CONTROL_CENTER_SLIDER_TOP f32 shell.menubar.control-center.slider-top
+CONTROL_CENTER_SLIDER_BOTTOM f32 shell.menubar.control-center.slider-bottom
 CONTROL_CENTER_SLIDER_GAP f32 shell.menubar.control-center.slider-gap
 CONTROL_CENTER_SLIDER_INSET f32 shell.menubar.control-center.slider-inset
+CONTROL_CENTER_SLIDER_OUTPUT_GAP f32 shell.menubar.control-center.slider-output-gap
+CONTROL_CENTER_PANEL_SLIDER_TOP f32 shell.menubar.control-center.panel-slider-top
+CONTROL_CENTER_PANEL_SLIDER_BOTTOM f32 shell.menubar.control-center.panel-slider-bottom
 CONTROL_CENTER_OUTPUT_BUTTON f32 shell.menubar.control-center.output-button
 CONTROL_CENTER_ARTWORK f32 shell.menubar.control-center.artwork
 CONTROL_CENTER_ARTWORK_RADIUS f32 shell.menubar.control-center.artwork-radius
