@@ -433,7 +433,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its grab.
 - A window that opens or comes forward while a menu of the bar or the Dock
   still holds the keyboard (a BarrierKit menu stays 205 ms after a choice)
-  gets the keys when the menu goes; not seen on screen. A choice that leaves
+  gets the keys when the menu goes. Seen on screen for About This Computer,
+  first open and chosen again, and for Minimize in the bar's Window menu; not
+  for the Dock's menu, Hide, Close or the app switcher. A choice that leaves
   no window (the last one hidden, minimized or closed) is not covered, and
   neither is a window that opens while an app's own menu is open.
 - A popover grows (312 ms, bounce 0.19) from its anchor with a flat fill until
