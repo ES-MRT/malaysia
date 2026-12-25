@@ -727,7 +727,7 @@ them once on each Desktop in view, so they travel with it as the menu bar does.
   | `Shortcuts` | executable files, started through systemd |
 
 - Screen Time counts only while Settings › Screen Time's App & Website Activity
-  is on and the session is not locked. It keeps the seconds of each app for seven days in
+  is on and the session is not locked, nor idle for two minutes. It keeps the seconds of each app for seven days in
   `~/.local/share/malaysia/screen-time.toml`, readable by its owner only.
 - The weather, Stocks, News, Podcasts, Top Albums and Top Movies widgets use the
   network, through `curl`, at most every half hour and only while one is placed
@@ -926,7 +926,7 @@ display above the menu bar:
 
 From step 3 on, as on macOS, the step is a left-aligned column on a white
 card over the blurred wallpaper, a round back button sits at its top left
-(not on Terms), and capsules with a hairline rim at its bottom go on.
+(not on Terms), and Liquid Glass capsules at its bottom go on.
 
 The accepted license and the automatic time zone are kept in
 `greetings.domain` (`license_accepted`, `automatic_time_zone`); nothing

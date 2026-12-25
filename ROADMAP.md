@@ -142,8 +142,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   only) in the box at 1920×1200: date, time, field, name, banners, the stack
   and the Now Playing pill measure within 2 pixels. It has no help
   button, Wi‑Fi or input source items and no timer pills, its waveform is white
-  rather than tinted by the artwork, and a wrong password clears the field
-  without macOS's shake. The clock is glass in the shape of its digits, its
+  rather than tinted by the artwork. The clock is glass in the shape of its digits, its
   color, edges and spacing measured over one smooth sky at scale 1; how much macOS blurs a
   busier wallpaper under it was not measured. The Now Playing panel is
   the menu bar's light one, not macOS's darker lock panel; a banner's bell
@@ -739,8 +738,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS capture of the Korean, Greek and Hindi words was compared, and it was
   not seen on a real GPU. The steps after Language keep a menu bar or Dock
   already running in the old language until they restart; the time zone step
-  has no map and no city menu, and its automatic switch is only kept; the
-  Welcome «Empezar» capsule is an opaque fill, not glass over the wallpaper;
+  has no map and no city menu, and its automatic switch is only kept;
   Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
   laid out as a form, not yet as macOS's own screens. While Greetings
@@ -749,12 +747,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   only the wallpaper and the menu bar and fades the new card in. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
   Settings › Assistant.
-  The capsules and the back button draw their glass in the client, a fill and
-  a hairline rim: the compositor's glass shows what lies under the surface,
-  and under them lies Greetings' own opaque card.
 - The first desktop after Greetings differs from a new macOS 27 account in
-  what Malaysia does not have: widgets on the desktop from the start
-  (Calendar, Weather, Photos at the top left), Click wallpaper to
+  what Malaysia does not have: Click wallpaper to
   reveal desktop, Spaces options (rearrange by use, switch on activate,
   group by app, separate Spaces per display), close windows when quitting an
   app, and tabs when opening documents.
@@ -951,9 +945,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   indexes and ten currency pairs: no shares, no crypto and no prices of the
   moment, which need a key. Calendar, Reminders, Notes, Contacts, Journal,
   Reading List and Shortcuts read files in Documents, not accounts; a calendar's
-  rule with BYSETPOS, or by month or week number, is not followed. Screen Time
-  counts an app in front though nobody is at the computer, until the session
-  locks. TV shows Apple's movie chart, not what one was watching. A city is
+  rule with BYSETPOS, or by month or week number, is not followed.
+  TV shows Apple's movie chart, not what one was watching. A city is
   chosen among 52, not searched. The weather has no place of its own beyond
   them: it does not ask GeoClue. The icons and the layout are Malaysia's, drawn
   after public captures and not measured, and a widget without colors shows the
