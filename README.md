@@ -112,8 +112,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   The compositor's own title bar on other apps (Qt, foot) takes the same
   toolbar color from the wallpaper behind its window.
 - **Sheets, alerts and panels.** A modal child window (`xdg_wm_dialog_v1`) is
-  a sheet and animates in and out; opened from a menu, it takes the keyboard
-  when the menu closes. A BarrierKit panel behaves as `NSPanel`.
+  a sheet: it animates in and out and stays centered on its window when its
+  size changes. Opened from a menu, it takes the keyboard when the menu
+  closes. A BarrierKit panel behaves as `NSPanel`.
 - **Minimize.** A minimized window goes into the Dock with the Genie effect,
   bending toward the edge the Dock sits on; `mineffect = "suck"` (not in the
   Dock's menu, as macOS hides it) pours it through a point instead.

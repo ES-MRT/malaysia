@@ -1,15 +1,19 @@
+use std::cell::Cell;
+
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
 use crate::protocols::window_style::Panel;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
+use crate::windows::sheet::sheet_parent;
+use crate::windows::window_grab::resizing;
 use crate::workspaces::full_screen::is_full_screen;
 
 const STEP: i32 = malaysia_design::WINDOW_CASCADE_STEP;
 const CENTER_TOP: f64 = malaysia_design::WINDOW_CENTER_TOP as f64;
 
-struct Placed;
+struct Placed(Cell<Size<i32, Logical>>);
 
 pub fn placed(window: &Window) -> bool {
     window.user_data().get::<Placed>().is_some()
@@ -56,10 +60,16 @@ pub fn location(
 impl State {
     pub fn place_new_window(&mut self, window: &Window) {
         let size = window.geometry().size;
-        if size.is_empty()
-            || is_full_screen(window)
-            || !window.user_data().insert_if_missing(|| Placed)
-        {
+        if size.is_empty() || is_full_screen(window) {
+            return;
+        }
+        let placed_size = window
+            .user_data()
+            .get_or_insert(|| Placed(Cell::default()))
+            .0
+            .replace(size);
+        let new = placed_size.is_empty();
+        if !new && (placed_size == size || sheet_parent(window).is_none() || resizing(window)) {
             return;
         }
         self.keep_out_of_full_screen(window);
@@ -74,6 +84,9 @@ impl State {
                 .find(|other| placed(other) && *other.toplevel().unwrap().wl_surface() == parent)
         });
         let parent = parent.filter(|_| !centered);
+        if !new && parent.is_none() {
+            return;
+        }
         let display =
             parent.map_or_else(|| self.active_output(), |parent| self.window_output(parent));
         let app_id = app_id_of(window);

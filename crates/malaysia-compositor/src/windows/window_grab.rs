@@ -80,6 +80,13 @@ impl Drag {
     }
 }
 
+pub fn resizing(window: &Window) -> bool {
+    window
+        .user_data()
+        .get::<Cell<Option<Resize>>>()
+        .is_some_and(|resize| resize.get().is_some())
+}
+
 impl State {
     pub fn grab_window(&mut self, window: Window, drag: Drag, button: u32, serial: Serial) {
         let pointer = self.seat.get_pointer().unwrap();
