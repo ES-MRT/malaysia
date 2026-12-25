@@ -89,7 +89,8 @@ impl Freedesktop {
             .or_else(|| App::find(&app_name));
         let icon = app.as_ref().and_then(App::icon);
         let sent = icon_file(&app_icon);
-        let picture = picture(&hints)
+        let mut hints = hints;
+        let picture = picture(&mut hints)
             .or_else(|| icon.as_ref().and(sent.clone()).map(Picture::File))
             .filter(|picture| !matches!((picture, &icon), (Picture::File(path), Some(icon)) if path == icon));
         let notification = Notification {
@@ -271,22 +272,21 @@ fn flag(hints: &HashMap<String, OwnedValue>, key: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn picture(hints: &HashMap<String, OwnedValue>) -> Option<Picture> {
-    let path = |key| text(hints, key).and_then(|icon| icon_file(&icon));
+fn picture(hints: &mut HashMap<String, OwnedValue>) -> Option<Picture> {
     PICTURE_HINTS
         .iter()
-        .find_map(|key| pixels(hints.get(*key)?))
+        .find_map(|key| pixels(hints.remove(*key)?))
         .or_else(|| {
             PICTURE_PATH_HINTS
                 .iter()
-                .find_map(|key| path(key))
+                .find_map(|key| text(hints, key).and_then(|icon| icon_file(&icon)))
                 .map(Picture::File)
         })
 }
 
-fn pixels(value: &OwnedValue) -> Option<Picture> {
+fn pixels(value: OwnedValue) -> Option<Picture> {
     let (width, height, stride, _, bits, channels, bytes) =
-        <(i32, i32, i32, bool, i32, i32, Vec<u8>)>::try_from(value.try_clone().ok()?).ok()?;
+        <(i32, i32, i32, bool, i32, i32, Vec<u8>)>::try_from(value).ok()?;
     if bits != 8 {
         return None;
     }
