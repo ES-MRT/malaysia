@@ -751,13 +751,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Text Size, Accessibility Shortcuts, Calculator, Camera and Lock Screen. In
   the bar's Display panel the two toggles were captured off only: lit, they
   take Control Center's colors, and their hover is not drawn.
-  In Sound's card and menu bar panel the slider's speakers sit 2 points
-  further in on each side than the Mac's. A brightness slider's track starts
+  A brightness slider's track starts
   1 point before the Mac's, its row sits 1 point higher in a module and 2 in
   a card or a menu bar panel, and there its track is 4 points tall where the
-  Mac's is 6. In Control Center's Sound module the small speaker is 9 by 13
-  against the Mac's 10 by 14, and the large one sits 4 points further from
-  the output button. The Mac's
+  Mac's is 6. In Control Center's Sound module and in Sound's card and menu
+  bar panel the small speaker is 9 by 13 against the Mac's 10 by 14, and in
+  the module the large one sits 4 points further from the output button. The
+  muted speaker was not captured on the Mac. The Mac's
   capture shows five outputs filling its scroll area of 187 points; that a
   sixth scrolls there, as it does here, was not captured. A card that reaches
   the screen's edge ends there without its bottom corners. In Now Playing's idle card

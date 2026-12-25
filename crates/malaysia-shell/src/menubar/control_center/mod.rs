@@ -921,10 +921,6 @@ impl Component for BarVolume {
                 rect()
                     .width(Size::fill())
                     .height(Size::px(MENUBAR_STATUS_MENU_SLIDER_ROW))
-                    .padding(Gaps::new_symmetric(
-                        0.0,
-                        MENU_POPOVER.separator_inset - MENUBAR_STATUS_MENU_INSET,
-                    ))
                     .direction(Direction::Horizontal)
                     .main_align(Alignment::SpaceBetween)
                     .cross_align(Alignment::Center)
@@ -934,7 +930,7 @@ impl Component for BarVolume {
                             .a11y_role(AccessibilityRole::Button)
                             .a11y_alt(tr!("mute"))
                             .on_press(|_| sound::toggle_mute())
-                            .child(Glyph::Symbol(quiet).image(menu.fg, CAPTION)),
+                            .child(Glyph::Symbol(quiet).image(menu.fg, TITLE_3)),
                     )
                     .child(
                         Slider::new(tr!("sound"), value).style(move |style| SliderStyle {
