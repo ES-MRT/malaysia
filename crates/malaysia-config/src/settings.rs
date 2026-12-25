@@ -249,4 +249,12 @@ mod tests {
                 .is_err()
         );
     }
+
+    #[test]
+    fn a_tool_saves_captures_to_a_named_place_and_never_to_a_path_of_its_choice() {
+        let screenshot = Domain::named("screenshot").unwrap();
+        let saved_to = |place: &str| screenshot.check("location", Some(&place.into()));
+        assert!(saved_to("documents").is_ok());
+        assert!(saved_to("/tmp").is_err());
+    }
 }

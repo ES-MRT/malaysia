@@ -31,8 +31,8 @@ impl Screenshot {
     pub const SETTINGS: &[Setting] = &[
         Setting::new(
             "location",
-            ValueKind::Text,
-            "Where screenshots and screen recordings are saved: desktop, documents, clipboard (screenshots only) or the absolute path of a folder.",
+            ValueKind::Choice(&[Self::DESKTOP, Self::DOCUMENTS, Self::CLIPBOARD]),
+            "Where screenshots and screen recordings are saved: desktop, documents or clipboard (screenshots only). A folder chosen in the Screenshot toolbar is kept as its absolute path, which a tool cannot set.",
         ),
         Setting::new(
             "timer",

@@ -576,7 +576,9 @@ and Capture or Record. It starts in the mode used last.
   click or Escape cancels; Show Floating Thumbnail; Remember Last Selection;
   Show Mouse Pointer; and, for a recording, the microphone. They are the
   `screenshot` domain of [Preferences](#preferences), and the screenshot
-  keys follow them too. AI apps' tools cannot turn the microphone on.
+  keys follow them too. AI apps' tools cannot turn the microphone on, and they
+  can set Save to only to Desktop, Documents or Clipboard, never to a folder
+  by its path.
 - Escape closes the toolbar.
 
 When a screenshot or a recording is saved, by the toolbar or by the keys, its
