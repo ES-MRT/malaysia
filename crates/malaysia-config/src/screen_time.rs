@@ -134,15 +134,21 @@ pub fn today() -> String {
     day(0)
 }
 
-fn usage() -> BTreeMap<String, Day> {
-    usage_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|days| toml::from_str(&days).ok())
-        .unwrap_or_default()
+fn usage() -> io::Result<BTreeMap<String, Day>> {
+    let path = usage_path().ok_or(io::ErrorKind::NotFound)?;
+    days_in(std::fs::read_to_string(path))
+}
+
+fn days_in(read: io::Result<String>) -> io::Result<BTreeMap<String, Day>> {
+    match read {
+        Ok(days) => toml::from_str(&days).map_err(io::Error::other),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn week_of_usage() -> Vec<Day> {
-    let mut days = usage();
+    let mut days = usage().unwrap_or_default();
     (0..KEPT_DAYS)
         .rev()
         .map(|ago| days.remove(&day(ago)).unwrap_or_default())
@@ -151,7 +157,7 @@ pub fn week_of_usage() -> Vec<Day> {
 
 pub fn record_usage(app_id: &str, seconds: u64) -> io::Result<u64> {
     let path = usage_path().ok_or(io::ErrorKind::NotFound)?;
-    let mut days = usage();
+    let mut days = usage()?;
     let total = add(&mut days, &today(), &day(KEPT_DAYS - 1), app_id, seconds);
     let text = toml::to_string(&days).map_err(io::Error::other)?;
     ctappearance::replace_file(&path, text.as_bytes(), 0o600)?;
@@ -203,6 +209,13 @@ mod tests {
             toml::from_str::<BTreeMap<String, Day>>(&text).unwrap(),
             days
         );
+    }
+
+    #[test]
+    fn a_usage_file_that_cannot_be_read_is_an_error_and_a_missing_one_is_empty() {
+        assert!(days_in(Ok("[2026-12-24]\nfoot = -5\n".to_owned())).is_err());
+        assert!(days_in(Err(io::ErrorKind::PermissionDenied.into())).is_err());
+        assert!(days_in(Err(io::ErrorKind::NotFound.into())).is_ok_and(|days| days.is_empty()));
     }
 
     #[test]
