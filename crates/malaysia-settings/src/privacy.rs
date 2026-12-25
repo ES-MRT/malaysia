@@ -1,7 +1,7 @@
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use cursetools::bus::{Presence, presence, run, run_in_background, run_on, session};
+use cursetools::bus::{Presence, presence, run_on, run_while_shown, session, system};
 use cursetools::permissions::{self, AppPermissions};
 use cursetools::volumes::startup_disk_encrypted;
 use malaysia_config::{Privacy, domain_path};
@@ -242,19 +242,19 @@ impl Component for Overview {
         let mut encrypted = use_state(|| None::<bool>);
         let mut fire = use_state(|| Presence::Missing);
         use_hook(move || {
-            run_on(
-                session,
-                |bus| {
+            run_while_shown(
+                || {
+                    let bus = session()?;
                     PERMISSIONS
                         .iter()
-                        .map(|permission| Ok(allowed_count(&permission.read(bus)?)))
+                        .map(|permission| Ok(allowed_count(&permission.read(&bus)?)))
                         .collect::<zbus::Result<Vec<String>>>()
                 },
                 move |read| counts.set(read.ok()),
             );
-            run_in_background(startup_disk_encrypted, move |read| encrypted.set(read));
-            run(
-                |bus| presence(bus, FIREWALL),
+            run_while_shown(startup_disk_encrypted, move |read| encrypted.set(read));
+            run_while_shown(
+                || system().and_then(|bus| presence(&bus, FIREWALL)),
                 move |read| fire.set(read.unwrap_or(Presence::Missing)),
             );
         });
@@ -345,7 +345,7 @@ impl Component for Location {
     fn render(&self) -> impl IntoElement {
         let mut available = use_state(|| true);
         use_hook(move || {
-            run_in_background(cursetools::geoclue::installed, move |found| {
+            run_while_shown(cursetools::geoclue::installed, move |found| {
                 available.set(found)
             })
         });
@@ -387,9 +387,8 @@ impl Component for Apps {
         let mut failure = use_state(|| None::<String>);
         let mut attempts = use_state(|| 0u32);
         use_hook(move || {
-            run_on(
-                session,
-                move |bus| permission.read(bus),
+            run_while_shown(
+                move || session().and_then(|bus| permission.read(&bus)),
                 move |read| listed.set(Some(read.map_err(drop))),
             )
         });
@@ -421,6 +420,9 @@ impl Component for Apps {
                     Ok((stored, permission.read(bus)?))
                 },
                 move |result| {
+                    if attempts.try_peek().is_none() {
+                        return;
+                    }
                     *attempts.write() += 1;
                     match result {
                         Ok((stored, read)) => {

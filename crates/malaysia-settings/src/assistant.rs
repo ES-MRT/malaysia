@@ -469,8 +469,11 @@ fn connect_in_background(
         let _ = sender.send(failures);
     });
     spawn_in_window(async move {
-        failed.set(finished.await.unwrap_or_default());
-        found.set(scan());
+        let failures = finished.await.unwrap_or_default();
+        if failed.try_peek().is_some() {
+            failed.set(failures);
+            found.set(scan());
+        }
     });
 }
 
