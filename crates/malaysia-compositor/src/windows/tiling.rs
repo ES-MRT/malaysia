@@ -464,7 +464,7 @@ impl State {
             .filter(|frame| !frame.size.is_empty())
     }
 
-    fn move_resize(&mut self, window: &Window, target: Rectangle<i32, Logical>) {
+    pub fn move_resize(&mut self, window: &Window, target: Rectangle<i32, Logical>) {
         let pending = window.user_data().get_or_insert(PendingMove::default);
         let toplevel = window.toplevel().unwrap();
         let in_flight = pending.get().map(|(serial, _)| serial);

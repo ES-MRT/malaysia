@@ -7,6 +7,7 @@ use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
 use crate::windows::sheet::sheet_parent;
+use crate::windows::tiling::fits;
 use crate::windows::window_grab::resizing;
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -26,6 +27,10 @@ fn cascaded(previous: i32, start: i32, free: i32, length: i32) -> i32 {
     } else {
         next
     }
+}
+
+fn cut_to(size: Size<i32, Logical>, free: Size<i32, Logical>) -> Size<i32, Logical> {
+    Size::from((size.w.min(free.w), size.h.min(free.h)))
 }
 
 fn centered_on_display(panel: Option<Panel>) -> bool {
@@ -100,13 +105,18 @@ impl State {
         let Some(free) = self.work_area_of(&display) else {
             return;
         };
+        let cut = Some(cut_to(size, free.size))
+            .filter(|cut| new && *cut != size && fits(window, window.client_size(*cut)));
         let at = location(
             free,
-            size,
+            cut.unwrap_or(size),
             parent.and_then(|parent| desktop.element_geometry(parent)),
             previous.and_then(|previous| desktop.element_location(previous)),
         );
         self.desktops[index].relocate_element(window, at);
+        if let Some(cut) = cut {
+            self.move_resize(window, Rectangle::new(at, cut));
+        }
     }
 }
 
@@ -120,6 +130,14 @@ mod tests {
 
     fn window() -> Size<i32, Logical> {
         (500, 300).into()
+    }
+
+    #[test]
+    fn a_new_window_larger_than_the_free_area_is_cut_to_it_only_on_the_side_that_is_too_long() {
+        let free = Size::from((1280, 743));
+        assert_eq!(cut_to((1200, 900).into(), free), (1200, 743).into());
+        assert_eq!(cut_to((1400, 600).into(), free), (1280, 600).into());
+        assert_eq!(cut_to(window(), free), window());
     }
 
     #[test]

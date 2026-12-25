@@ -1312,7 +1312,8 @@ when the display lights; the bars share one `pactl subscribe`, one watch of
 each D-Bus service and one Fushi restart loop. Expansion opens on every display at once, each
 showing its own windows, with the Spaces bar on the main display. The active display is the one with the
 keyboard focus, or else the pointer, as macOS's active menu bar: new
-windows open on it, centred or cascaded from the app's last window there, a
+windows open on it, centred or cascaded from the app's last window there and
+cut to its work area when they open larger than it, a
 dialog opens over its parent, and Haibara and the other shell panels that
 asked for no display open on it. Tiling and popups keep to the work area of
 their own window's display. Full screen, from the green button or
