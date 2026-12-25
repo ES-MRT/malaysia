@@ -922,7 +922,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), a list taller than
-  the screen scrolls with no scroll bar and glass for at most 16 cards.
+  the screen scrolls with no scroll bar and glass for at most 32 cards and
+  widgets.
   Settings › Notifications has no Learn More link or help button (Malaysia has
   no help pages to open), its Show notifications rows are not indented as
   macOS's, and it has no rows for showing notifications while the display sleeps
