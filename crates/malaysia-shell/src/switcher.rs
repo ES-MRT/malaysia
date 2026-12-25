@@ -8,7 +8,7 @@ use bk::extension::connection;
 use bk::platform::RunError;
 use bk::prelude::Palette;
 use bk::style::{continuous_corner, text};
-use bk::symbol::Image;
+use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{HEADLINE, Rgba};
 use freya_core::integration::AppComponent;
@@ -375,6 +375,15 @@ impl Component for AppCell {
         let cell = self.icon + 2.0 * SWITCHER_CELL_PADDING;
         let name_width = 2.0 * SWITCHER_PADDING + (2 * self.cells_to_edge + 1) as f32 * cell;
         let (on_point, on_open) = (self.on_point.clone(), self.on_open.clone());
+        let picture: Element = match picture {
+            Some(path) => Image::contents_of_file(path)
+                .size(self.icon)
+                .app_icon()
+                .into(),
+            None => Image::system(Symbol::QuestionMark)
+                .size(self.icon / 2.0)
+                .into(),
+        };
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(name.clone())
@@ -395,10 +404,7 @@ impl Component for AppCell {
                         true => palette.system_fill,
                         false => Rgba::TRANSPARENT,
                     }))
-                    .maybe_child(
-                        picture
-                            .map(|path| Image::contents_of_file(path).size(self.icon).app_icon()),
-                    ),
+                    .child(picture),
             )
             .maybe_child(self.selected.then(|| {
                 rect()
