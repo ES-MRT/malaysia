@@ -1152,13 +1152,11 @@ impl Engine {
         else {
             return self.publish_content(ContentState::Disabled);
         };
+        if self.counters.content_pending.load(Ordering::Relaxed) == 0 && !self.content_scan {
+            return self.publish_content(self.resting());
+        }
         if self.held() || !self.quiet() || !system::idle() {
-            return self.publish_content(
-                match self.counters.content_pending.load(Ordering::Relaxed) {
-                    0 if !self.content_scan => self.resting(),
-                    _ => ContentState::Paused,
-                },
-            );
+            return self.publish_content(ContentState::Paused);
         }
         if !std::mem::take(&mut self.content_scan) {
             return self.publish_content(self.resting());
