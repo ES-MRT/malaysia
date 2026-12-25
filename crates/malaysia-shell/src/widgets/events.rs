@@ -174,9 +174,7 @@ impl Rule {
                     && on_month_day()
             }
             "YEARLY" => {
-                (year - first_year) % self.interval == 0
-                    && month == first_month
-                    && month_day == first_day
+                (year - first_year) % self.interval == 0 && month == first_month && on_month_day()
             }
             _ => false,
         }
@@ -367,6 +365,11 @@ mod tests {
             3
         );
         assert_eq!(days("FREQ=YEARLY", day(2020, 12, 24), from, to), [(12, 24)]);
+        let (first, from, to) = (day(2026, 5, 10), day(2027, 5, 1), day(2027, 5, 31));
+        assert_eq!(
+            days("FREQ=YEARLY;BYMONTH=5;BYDAY=2SU", first, from, to),
+            [(5, 9)]
+        );
     }
 
     #[test]
