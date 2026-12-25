@@ -4,11 +4,16 @@ use bk::WindowGlass;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::style::text;
+use bk::theme::color;
 use bk::titlebar::use_window_drag;
 use ctdesign::{
     DIALOG_ALERT_ICON, DIALOG_ALERT_ICON_GAP, DIALOG_ALERT_LINE_HEIGHT, DIALOG_ALERT_PADDING,
     DIALOG_ALERT_SPACING, DIALOG_ALERT_TEXT_INSET, DIALOG_ALERT_WIDTH, DIALOG_PADDING, SPACE_2,
     SPACE_4,
+};
+use malaysia_design::{
+    POWER_ALERT_DISC, POWER_ALERT_DISC_FILL, POWER_ALERT_INK, POWER_ALERT_POWER_POINTS,
+    POWER_ALERT_RESTART_POINTS,
 };
 use torin::prelude::{Content, Direction, Gaps};
 
@@ -52,6 +57,32 @@ fn texts(power: Power, seconds: u32) -> (&'static str, String, &'static str) {
             tr!("shut-down-now"),
         ),
     }
+}
+
+fn icon(power: Power) -> Element {
+    let (symbol, points) = match power {
+        Power::Restart => (Symbol::Restart, POWER_ALERT_RESTART_POINTS),
+        Power::LogOut => {
+            return Image::data(cursetools::computer::drawing())
+                .frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON)
+                .into();
+        }
+        _ => (Symbol::Power, POWER_ALERT_POWER_POINTS),
+    };
+    rect()
+        .width(Size::px(POWER_ALERT_DISC))
+        .height(Size::px(POWER_ALERT_DISC))
+        .margin(Gaps::new_all((DIALOG_ALERT_ICON - POWER_ALERT_DISC) / 2.0))
+        .corner_radius(POWER_ALERT_DISC / 2.0)
+        .background(color(POWER_ALERT_DISC_FILL))
+        .center()
+        .child(
+            Image::system(symbol)
+                .font_size(points)
+                .font_weight(SymbolWeight::Light)
+                .color(POWER_ALERT_INK),
+        )
+        .into()
 }
 
 fn confirm(power: Power) -> impl IntoElement {
@@ -111,10 +142,7 @@ fn confirm(power: Power) -> impl IntoElement {
                             DIALOG_ALERT_ICON_GAP - DIALOG_ALERT_SPACING,
                             0.0,
                         ))
-                        .child(
-                            Image::data(cursetools::computer::drawing())
-                                .frame(DIALOG_ALERT_ICON, DIALOG_ALERT_ICON),
-                        ),
+                        .child(icon(power)),
                 )
                 .child(line(question.to_string(), HEADLINE))
                 .child(line(countdown, BODY)),

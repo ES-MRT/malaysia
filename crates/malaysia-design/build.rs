@@ -409,6 +409,11 @@ LOCK_POWER_BUTTON f32 shell.lock.power-button
 LOCK_POWER_SYMBOL f32 shell.lock.power-symbol
 LOCK_POWER_GAP f32 shell.lock.power-gap
 LOCK_POWER_WIDTH f32 shell.lock.power-width
+POWER_ALERT_DISC f32 shell.power-alert.disc
+POWER_ALERT_DISC_FILL Rgba shell.power-alert.disc-fill
+POWER_ALERT_INK Rgba shell.power-alert.ink
+POWER_ALERT_POWER_POINTS f32 shell.power-alert.power-points
+POWER_ALERT_RESTART_POINTS f32 shell.power-alert.restart-points
 AUTH_PANEL_INSET f32 shell.auth.panel-inset
 AUTH_PANEL_TEXT_GAP f32 shell.auth.panel-text-gap
 AUTH_PANEL_FIELDS_TOP f32 shell.auth.panel-fields-top

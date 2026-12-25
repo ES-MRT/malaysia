@@ -1026,9 +1026,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   window (restores it, and shows its Desktop when `switch-on-activate` is on;
   the change of Desktop is not seen on screen), and its menu item does not. Restart, Shut Down and Log Out do
   not ask apps to quit first, and their alert has no
-  «Reopen windows when logging back in» (Malaysia restores no session) and
-  shows the computer's drawing where macOS 27 has a grey disc with the
-  action's symbol, unlike
+  «Reopen windows when logging back in» (Malaysia restores no session), and
+  Log Out's shows the computer's drawing where the image macOS 27 ships for it
+  is a white person on a grey disc (BarrierKit has only its outline), unlike
   macOS. About This Computer has no More Info… and no model year, and names an
   Apple core only up to M2; its glass was checked nested over Sonoma, not on
   DRM. The standard About panel finds an app's own About by its label in the
