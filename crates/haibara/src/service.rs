@@ -328,10 +328,11 @@ pub fn serve(
         updates,
         next: AtomicU64::new(0),
     };
-    zbus::blocking::connection::Builder::session()?
-        .name(NAME)?
+    let connection = zbus::blocking::connection::Builder::session()?
         .serve_at(PATH, search)?
-        .build()
+        .build()?;
+    connection.request_name_with_flags(NAME, fdo::RequestNameFlags::DoNotQueue.into())?;
+    Ok(connection)
 }
 
 pub fn watch_departures(connection: zbus::blocking::Connection, updates: Sender<Update>) {
