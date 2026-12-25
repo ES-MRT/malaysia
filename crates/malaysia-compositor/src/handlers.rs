@@ -549,6 +549,23 @@ impl State {
                 .is_some_and(|shown| shown.alive() && shown.id().same_client_as(&focused.id()))
     }
 
+    pub fn show_menu_of(&mut self, focused: Option<&WlSurface>) {
+        match focused {
+            None => self.global_menu.toplevel = None,
+            Some(surface) if self.keeps_app_menu(surface) => return,
+            Some(surface)
+                if self.window_for_surface(surface).is_some() || self.is_desktop_layer(surface) =>
+            {
+                let shown = main_window(&self.desktops[self.current_desktop])
+                    .filter(|_| window_style::panel(surface).is_some())
+                    .map_or(surface, |main| main.toplevel().unwrap().wl_surface());
+                self.global_menu.toplevel = Some(shown.clone())
+            }
+            Some(_) => return,
+        }
+        self.send_menu();
+    }
+
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<&Window> {
         self.by_surface.get(surface)
     }
@@ -606,20 +623,7 @@ impl SeatHandler for State {
         let client = focused.and_then(|surface| self.display_handle.get_client(surface.id()).ok());
         set_data_device_focus(&self.display_handle, seat, client.clone());
         set_primary_focus(&self.display_handle, seat, client);
-        match focused {
-            None => self.global_menu.toplevel = None,
-            Some(surface) if self.keeps_app_menu(surface) => return,
-            Some(surface)
-                if self.window_for_surface(surface).is_some() || self.is_desktop_layer(surface) =>
-            {
-                let shown = main_window(&self.desktops[self.current_desktop])
-                    .filter(|_| window_style::panel(surface).is_some())
-                    .map_or(surface, |main| main.toplevel().unwrap().wl_surface());
-                self.global_menu.toplevel = Some(shown.clone())
-            }
-            Some(_) => return,
-        }
-        self.send_menu();
+        self.show_menu_of(focused);
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {

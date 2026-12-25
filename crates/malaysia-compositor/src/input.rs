@@ -770,13 +770,16 @@ impl State {
         for window in desktop.elements() {
             send_changed_state(window);
         }
-        let surface = self
-            .exclusive_layer()
-            .unwrap_or_else(|| focused.toplevel().unwrap().wl_surface().clone());
-        self.seat
-            .get_keyboard()
-            .unwrap()
-            .set_focus(self, Some(surface), serial);
+        let surface = focused.toplevel().unwrap().wl_surface().clone();
+        let exclusive = self.exclusive_layer();
+        if exclusive.is_some() {
+            self.show_menu_of(Some(&surface));
+        }
+        self.seat.get_keyboard().unwrap().set_focus(
+            self,
+            Some(exclusive.unwrap_or(surface)),
+            serial,
+        );
         self.needs_redraw = true;
     }
 
