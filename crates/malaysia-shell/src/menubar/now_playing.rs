@@ -112,18 +112,14 @@ impl Component for Playback {
             .child(rect().height(Size::px(NOW_PLAYING_PROGRESS_GAP - time_slack)))
             .child(progress(elapsed, playing.length))
             .child(rect().height(Size::px(NOW_PLAYING_TRANSPORT_GAP - time_slack)))
-            .child(
-                rect()
-                    .width(Size::px(3.0 * NOW_PLAYING_TRANSPORT_PITCH))
-                    .height(Size::px(NOW_PLAYING_TRANSPORT))
-                    .main_align(Alignment::Center)
-                    .child(transport(
-                        Some(&playing),
-                        NOW_PLAYING_GLYPH,
-                        NOW_PLAYING_SKIP_GLYPH,
-                        true,
-                    )),
-            )
+            .child(transport(
+                Some(&playing),
+                NOW_PLAYING_GLYPH,
+                NOW_PLAYING_SKIP_GLYPH,
+                true,
+                NOW_PLAYING_TRANSPORT,
+                NOW_PLAYING_TRANSPORT_PITCH - NOW_PLAYING_TRANSPORT,
+            ))
             .into_element()
     }
 }
@@ -182,6 +178,8 @@ pub(super) fn transport(
     play: Font,
     skip: Font,
     previous: bool,
+    side: f32,
+    gap: f32,
 ) -> Element {
     let menu = palette();
     let ink = match playing {
@@ -191,6 +189,9 @@ pub(super) fn transport(
     let button = |symbol: Symbol, font: Font, label: &'static str, method: &'static str| {
         let player = playing.map(|playing| playing.player.clone());
         rect()
+            .width(Size::px(side))
+            .height(Size::px(side))
+            .center()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(label)
             .maybe(player.is_some(), |button| {
@@ -211,8 +212,8 @@ pub(super) fn transport(
     rect()
         .width(Size::fill())
         .direction(Direction::Horizontal)
-        .main_align(Alignment::SpaceAround)
-        .cross_align(Alignment::Center)
+        .main_align(Alignment::Center)
+        .spacing(gap)
         .maybe_child(
             previous.then(|| button(Symbol::Backward, skip, tr!("previous-track"), "Previous")),
         )

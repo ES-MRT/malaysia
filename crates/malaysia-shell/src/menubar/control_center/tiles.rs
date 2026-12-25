@@ -16,7 +16,7 @@ use malaysia_design::{
     CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_LIT_DARK, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_PADDING, CONTROL_CENTER_PLAY_GLYPH,
     CONTROL_CENTER_SMALL_GLYPH, CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TRANSPORT,
-    shell_palette,
+    CONTROL_CENTER_TRANSPORT_GAP, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
@@ -557,6 +557,8 @@ pub(super) fn idle_playing() -> Element {
                     CONTROL_CENTER_PLAY_GLYPH,
                     CONTROL_CENTER_GLYPH,
                     false,
+                    CONTROL_CENTER_TRANSPORT,
+                    0.0,
                 )),
         )
         .into_element()
@@ -565,15 +567,11 @@ pub(super) fn idle_playing() -> Element {
 fn playing(feeds: Feeds, size: ModuleSize) -> Element {
     let menu = over_glass(resolved().menu);
     let inset = CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP / 2.0;
-    let bottom = match size {
-        ModuleSize::Large => CONTROL_CENTER_PADDING + CONTROL_CENTER_GAP,
-        _ => inset,
-    };
     let tile = tile_fill()
         .expanded()
         .corner_radius(CONTROL_CENTER_MODULE / 2.0)
         .content(Content::flex())
-        .padding(Gaps::new(inset, inset, bottom, inset));
+        .padding(Gaps::new_all(inset));
     let line = |label: Label| label.max_lines(1).text_overflow(TextOverflow::Ellipsis);
     match (feeds.playing.feed.read().clone(), size) {
         (Feed::Ready(playing), ModuleSize::Large) => tile
@@ -595,18 +593,22 @@ fn playing(feeds: Feeds, size: ModuleSize) -> Element {
                 CONTROL_CENTER_PLAY_GLYPH,
                 CONTROL_CENTER_GLYPH,
                 true,
+                CONTROL_CENTER_TRANSPORT,
+                CONTROL_CENTER_TRANSPORT_GAP,
             ))
             .into_element(),
         (_, ModuleSize::Large) => tile
             .child(empty_artwork())
             .child(rect().height(Size::flex(1.0)))
             .child(text(tr!("not-playing"), HEADLINE, menu.fg))
-            .child(rect().height(Size::flex(1.0)))
+            .child(rect().height(Size::px(CONTROL_CENTER_PADDING)))
             .child(transport(
                 None,
                 CONTROL_CENTER_PLAY_GLYPH,
                 CONTROL_CENTER_GLYPH,
                 true,
+                CONTROL_CENTER_TRANSPORT,
+                CONTROL_CENTER_TRANSPORT_GAP,
             ))
             .into_element(),
         (Feed::Ready(playing), _) => tile

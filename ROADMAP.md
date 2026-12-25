@@ -759,13 +759,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sixth scrolls there, as it does here, was not captured. A popup the
   compositor shortens ends 5 points above the screen's bottom; the Mac's
   figure is not measured. A shortened card has no bottom corners, and in a
-  shortened Sound panel or card the Output header can be cut. In Now Playing's idle card
-  play sits 2 points left of the Mac's and next 1 point left, and both take
-  one dimmed ink where the Mac draws play brighter than next; its card of a
-  playing player was not captured. In its large tile previous and next sit 5
-  points nearer the middle than the Mac's and the three buttons 3 points
-  higher; the Mac's tile of a playing player was not captured, so the title
-  and the artist on one line each are not measured.
+  shortened Sound panel or card the Output header can be cut. In Now Playing's idle card and
+  in its large tile play and next sit 1 point left of the Mac's, and all take
+  one dimmed ink where the Mac draws play brighter than the others. Neither
+  was captured on the Mac with a player playing, so in the large tile the
+  place of the title and the artist, on one line each, is not measured.
   Focus has no Reduce Interruptions, which the Mac's card lists, and in
   Spanish Sleep reads Descanso where the Mac writes Sueño. Keyboard Brightness's panel
   was not captured (the Mac at hand has no keyboard backlight). In Spanish the

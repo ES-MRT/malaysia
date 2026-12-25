@@ -263,6 +263,7 @@ CONTROL_CENTER_OUTPUT_BUTTON f32 shell.menubar.control-center.output-button
 CONTROL_CENTER_ARTWORK f32 shell.menubar.control-center.artwork
 CONTROL_CENTER_ARTWORK_RADIUS f32 shell.menubar.control-center.artwork-radius
 CONTROL_CENTER_TRANSPORT f32 shell.menubar.control-center.transport
+CONTROL_CENTER_TRANSPORT_GAP f32 shell.menubar.control-center.transport-gap
 CONTROL_CENTER_IDLE_PLAYING_CARD f32 shell.menubar.control-center.idle-playing-card
 CONTROL_CENTER_OUTPUTS_AREA f32 shell.menubar.control-center.outputs-area
 CONTROL_CENTER_PLAY_GLYPH Font shell.menubar.control-center.play-glyph
