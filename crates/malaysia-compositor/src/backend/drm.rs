@@ -276,12 +276,21 @@ impl Drm {
         crtc: crtc::Handle,
         display_handle: &DisplayHandle,
     ) -> Result<Monitor, Box<dyn Error>> {
-        let modes = connector.modes().to_vec();
+        let modes: Vec<_> = connector
+            .modes()
+            .iter()
+            .copied()
+            .filter(|mode| {
+                mode.hsync().2 != 0 && mode.vsync().2 != 0 && Mode::from(*mode).refresh > 0
+            })
+            .collect();
         let preferred = modes
             .iter()
             .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
             .unwrap_or_default();
-        let mode = modes[preferred];
+        let Some(&mode) = modes.get(preferred) else {
+            return Err("the display lists no usable mode".into());
+        };
         let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
         let output_mode = Mode::from(mode);
         let scale = automatic_scale((width_mm as i32, height_mm as i32).into(), output_mode.size);

@@ -51,6 +51,7 @@ pub fn choose(
             .filter(|(_, mode)| mode.size == modes[preferred].size)
     };
     let fastest = native()
+        .rev()
         .max_by_key(|(_, mode)| mode.refresh)
         .map_or(preferred, |(index, _)| index);
     match wanted {
@@ -117,6 +118,17 @@ mod tests {
         assert_eq!(choose(&modes, 0, None, true), (1, true));
         assert_eq!(choose(&modes, 5, None, false), (2, false));
         assert_eq!(choose(&modes, 6, None, true), (6, true));
+    }
+
+    #[test]
+    fn between_modes_of_one_rate_the_first_listed_runs_which_is_the_progressive_one() {
+        let modes = [
+            mode(1920, 1080, 60000),
+            mode(1920, 1080, 60000),
+            mode(1920, 1080, 50000),
+        ];
+        assert_eq!(choose(&modes, 0, None, false), (0, false));
+        assert_eq!(choose(&modes, 2, None, false), (0, false));
     }
 
     #[test]

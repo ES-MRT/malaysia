@@ -121,7 +121,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   desktop, not only full screen as KWin's default, and its range comes only
   from an EDID range-limits descriptor. Rates read with a point (59.94), not
   the locale's comma. `wp_fifo` and `wp_commit_timing` are not served.
-- A display mode with a zero total or refresh would panic the compositor.
+- A display mode with a zero total or refresh is left out of the display's
+  modes, and of two modes with one rate the first listed runs, so a
+  progressive mode is chosen before its interlaced twin; neither was tried
+  on hardware.
 - If the session cannot resume, drawing is retried on every refresh with a
   warning each time.
 - Nested works only inside a Wayland host, not X11. The compositor hides the
