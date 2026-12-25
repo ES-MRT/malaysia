@@ -1,4 +1,4 @@
-use bk::style::text;
+use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, Symbol};
 use bk::theme::color;
 use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, LARGE_TITLE, Rgba, TITLE, TITLE_2, TITLE_3};
@@ -6,7 +6,8 @@ use freya_core::prelude::*;
 use malaysia_config::{WidgetKind, WidgetSize};
 use malaysia_design::{
     WIDGET_BADGE, WIDGET_BAND, WIDGET_BIG_COUNT, WIDGET_COVER, WIDGET_GAP, WIDGET_HERO,
-    WIDGET_HERO_COVER, WIDGET_LIST_GAP, WIDGET_NOTE_ROW, WIDGET_PADDING, WIDGET_SKY_INK,
+    WIDGET_HERO_COVER, WIDGET_LIST_GAP, WIDGET_NOTE_ROW, WIDGET_PADDING, WIDGET_RADIUS,
+    WIDGET_SKY_INK,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
@@ -406,11 +407,14 @@ pub(super) fn chart(
             .into_element();
     }
     let columns = if size == WidgetSize::ExtraLarge { 2 } else { 1 };
+    let mut top_corners = continuous_corner(WIDGET_RADIUS);
+    top_corners.fill_bottom(0.0);
     let hero = rect()
         .width(Size::fill())
         .height(Size::px(WIDGET_HERO))
         .padding(WIDGET_PADDING)
         .main_align(Alignment::Center)
+        .corner_radius(top_corners)
         .background(color(tones.pane()))
         .child(covered_row(first, WIDGET_HERO_COVER, tones, changes))
         .child(
