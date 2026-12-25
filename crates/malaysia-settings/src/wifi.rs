@@ -382,7 +382,12 @@ impl Component for Networks {
                             .auto_focus(true)
                             .on_submit({
                                 let submit = submit.clone();
-                                move |secret: Zeroizing<String>| submit(secret)
+                                move |secret: Zeroizing<String>| {
+                                    password.write().reset();
+                                    if !secret.is_empty() {
+                                        submit(secret);
+                                    }
+                                }
                             }),
                     )
                     .child(SheetButtons::new(
@@ -428,13 +433,32 @@ impl Component for Networks {
             })
             .sheet(other, move || {
                 let device = hidden_device.clone();
-                let mut hidden_name = hidden_name;
                 let mut password = password;
+                let join = move |secret: Option<Zeroizing<String>>| {
+                    let (mut hidden_name, mut password, mut other) = (hidden_name, password, other);
+                    let (mut joining, mut wanted) = (joining, wanted);
+                    let name = hidden_name.peek().clone();
+                    let request = Join {
+                        device: device.clone(),
+                        ssid: name.as_bytes().to_vec(),
+                        access_point: None,
+                        profile: None,
+                        password: secret.filter(|secret| !secret.is_empty()),
+                    };
+                    password.write().reset();
+                    hidden_name.set(String::new());
+                    other.set(false);
+                    joining.set(Some(request.ssid.clone()));
+                    wanted.set(Some((request, name, None)));
+                };
                 VStack::new()
                     .spacing(SPACE_3)
                     .child(Text::new(tr!("find-network")).font(HEADLINE))
                     .child(TextField::new(hidden_name, tr!("network-name")))
-                    .child(SecureField::new(password, tr!("password")))
+                    .child(SecureField::new(password, tr!("password")).on_submit({
+                        let join = join.clone();
+                        move |secret: Zeroizing<String>| join(Some(secret))
+                    }))
                     .child(SheetButtons::new(
                         tr!("cancel"),
                         move |_| {
@@ -443,23 +467,8 @@ impl Component for Networks {
                         },
                         tr!("join"),
                         move |_| {
-                            let name = hidden_name.peek().clone();
-                            let ssid = name.as_bytes().to_vec();
                             let secret = password.write().take();
-                            let secret = secret.filter(|secret| !secret.is_empty());
-                            password.write().reset();
-                            hidden_name.set(String::new());
-                            other.set(false);
-                            let request = Join {
-                                device: device.clone(),
-                                ssid,
-                                access_point: None,
-                                profile: None,
-                                password: secret,
-                            };
-                            let mut joining = joining;
-                            joining.set(Some(request.ssid.clone()));
-                            wanted.set(Some((request, name, None)));
+                            join(secret);
                         },
                     ))
                     .into_element()
