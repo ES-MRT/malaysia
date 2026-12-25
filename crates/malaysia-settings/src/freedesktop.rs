@@ -333,23 +333,35 @@ fn gtk4_css() -> PathBuf {
     config_file("gtk-4.0/gtk.css")
 }
 
-fn retire(file: &Path) -> io::Result<()> {
-    if file.is_symlink() {
-        return Err(io::Error::other(format!(
+fn not_a_link(file: &Path) -> io::Result<()> {
+    match file.is_symlink() {
+        true => Err(io::Error::other(format!(
             "{} is a symbolic link; Settings leaves it alone",
             file.display()
-        )));
+        ))),
+        false => Ok(()),
     }
+}
+
+fn backup_of(file: &Path) -> PathBuf {
     let mut backup = file.as_os_str().to_owned();
     backup.push(".bak");
-    fs::rename(file, backup)
+    backup.into()
+}
+
+fn retire(file: &Path) -> io::Result<()> {
+    not_a_link(file)?;
+    fs::rename(file, backup_of(file))
 }
 
 fn import_gtk4_css(file: PathBuf) -> io::Result<()> {
-    let css = gtk4_css();
-    let sheet = fs::read(file)?;
-    if css.exists() {
-        retire(&css)?;
+    replace_sheet(&gtk4_css(), &fs::read(file)?)
+}
+
+fn replace_sheet(css: &Path, sheet: &[u8]) -> io::Result<()> {
+    not_a_link(css)?;
+    if css.exists() && !backup_of(css).exists() {
+        retire(css)?;
     }
     fs::create_dir_all(css.parent().unwrap_or(Path::new("/")))?;
     fs::write(css, sheet)
@@ -384,4 +396,21 @@ fn back_to_malaysia() -> io::Result<()> {
         keep(DOMAIN, key, "")?;
     }
     keep(DOMAIN, "own-themes", false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_imported_sheet_keeps_the_copy_of_the_one_the_first_replaced() {
+        let folder = std::env::temp_dir().join(format!("malaysia-sheets-{}", std::process::id()));
+        let css = folder.join("gtk.css");
+        for sheet in ["own", "first", "second"] {
+            replace_sheet(&css, sheet.as_bytes()).unwrap();
+        }
+        assert_eq!(fs::read(backup_of(&css)).unwrap(), b"own");
+        assert_eq!(fs::read(&css).unwrap(), b"second");
+        fs::remove_dir_all(folder).unwrap();
+    }
 }

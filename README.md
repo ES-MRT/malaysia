@@ -2036,7 +2036,8 @@ compositor writes the number of the Desktop shown to
   classes, which cxx-qt does not generate, so that shim is the one piece of
   C++ and does no color math. Settings › Accessibility › Apps from Other
   Environments › freedesktop Options sets these keys, imports a GTK 4 style
-  sheet into `~/.config/gtk-4.0/gtk.css` (the old one kept as `gtk.css.bak`)
+  sheet into `~/.config/gtk-4.0/gtk.css` (the one the first import replaced
+  is kept as `gtk.css.bak`)
   or a Qt color scheme into `~/.local/share/malaysia/qt-palettes`, opens the
   themes folder, and turns `firefox-traffic-lights` on or off.
 - **Screenshot** (`org.freedesktop.impl.portal.desktop.malaysia.compositor`,
