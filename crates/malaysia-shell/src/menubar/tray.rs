@@ -365,11 +365,12 @@ fn is_template(path: &Path) -> bool {
 
 fn pixmap(properties: &Properties) -> Option<Glyph> {
     let pixmaps: Vec<(i32, i32, Vec<u8>)> = get(properties, "IconPixmap")?;
-    let fits = |(width, height, _): &(i32, i32, Vec<u8>)| {
+    let fits = |(width, height, argb): &(i32, i32, Vec<u8>)| {
         let (Ok(width), Ok(height)) = (u32::try_from(*width), u32::try_from(*height)) else {
             return false;
         };
-        u64::from(width) * u64::from(height) <= MAX_PIXMAP_PIXELS
+        let pixels = u64::from(width) * u64::from(height);
+        pixels <= MAX_PIXMAP_PIXELS && argb.len() as u64 == pixels * 4
     };
     let (width, height, argb) = pixmaps
         .into_iter()
@@ -440,8 +441,11 @@ fn call<F: Future<Output = zbus::Result<()>> + Send>(
 mod tests {
     use std::path::Path;
 
+    use zbus::zvariant::{OwnedValue, Value};
+
     use super::{
-        MAX_PICTURE_BYTES, Twin, file_within, icon_candidates, is_template, register, twin,
+        Glyph, MAX_PICTURE_BYTES, Properties, Twin, file_within, icon_candidates, is_template,
+        pixmap, register, twin,
     };
 
     #[test]
@@ -451,6 +455,20 @@ mod tests {
             MAX_PICTURE_BYTES
         ));
         assert!(file_within(&std::env::current_exe().unwrap(), u64::MAX));
+    }
+
+    #[test]
+    fn a_pixmap_whose_bytes_do_not_match_its_size_is_passed_over() {
+        let pixmaps = vec![
+            (2i32, 2i32, vec![0u8; 8]),
+            (3, 3, vec![0u8; 40]),
+            (1, 1, vec![1, 2, 3, 4]),
+        ];
+        let properties = Properties::from([(
+            "IconPixmap".to_owned(),
+            OwnedValue::try_from(Value::from(pixmaps)).unwrap(),
+        )]);
+        assert!(pixmap(&properties) == Some(Glyph::Pixels(1, 1, vec![2, 3, 4, 1].into())));
     }
 
     #[test]
