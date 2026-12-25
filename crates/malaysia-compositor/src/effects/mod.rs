@@ -103,7 +103,7 @@ pub struct Effects {
     menu_blur: f32,
     dark: bool,
     transparency_reduced: bool,
-    pub windows_shown: std::cell::Cell<f32>,
+    pub windows_shown: Cell<f32>,
     pub regions_fading: Cell<bool>,
     pub probing: Rc<Cell<bool>>,
     wallpaper_tinted: bool,
@@ -527,7 +527,7 @@ impl Effects {
             menu_blur: 1.0,
             blur,
             dark: false,
-            windows_shown: std::cell::Cell::new(1.0),
+            windows_shown: Cell::new(1.0),
             regions_fading: Cell::new(false),
             probing: Rc::default(),
             transparency_reduced: false,
@@ -844,17 +844,8 @@ impl Effects {
         let cut = Cut {
             window: Some(shape),
             expansion,
-            grown_from: None,
-            opacity,
-            blurred,
-            main,
-            commit: drawn.commit,
-            arrow: None,
-            wallpaper: self
-                .wallpaper_tinted
-                .then(|| sent_wallpaper(surface))
-                .flatten(),
             alert,
+            ..base
         };
         self.push_bar(renderer, window, location, &cut, scale, frame);
         self.push_knobs(surface, location, shape.bounds, &cut, scale, frame);
