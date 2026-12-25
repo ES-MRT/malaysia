@@ -27,6 +27,10 @@ impl State {
     }
 
     pub fn track_dock(&mut self, location: Point<f64, Logical>) {
+        if self.frames.len() < 2 {
+            self.dock_push = None;
+            return;
+        }
         let pushed = self.dock().and_then(|(holder, dock)| {
             let screen = self.output_at(location)?;
             let past = past_dock_edge(&dock, screen, location)?;
