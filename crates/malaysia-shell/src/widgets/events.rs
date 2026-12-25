@@ -76,7 +76,8 @@ fn local(written: i64, zone: Option<&str>) -> i64 {
     let Some(zone) = zone else {
         return written;
     };
-    let instant = written - offset(zone, written);
+    let guess = written - offset(zone, written);
+    let instant = written - offset(zone, guess);
     instant + offset("", instant)
 }
 
@@ -427,5 +428,14 @@ mod tests {
         };
         assert_eq!(universal_after_madrid(day(2026, 1, 5)), 0);
         assert_eq!(universal_after_madrid(day(2026, 7, 6)), 3600);
+    }
+
+    #[test]
+    fn an_event_on_the_morning_of_a_change_of_hour_keeps_its_written_clock() {
+        let morning = day(2026, 3, 8) * DAY;
+        assert_eq!(
+            local(morning + 8 * 3600, Some("America/Los_Angeles")),
+            local(morning + 15 * 3600, Some("UTC"))
+        );
     }
 }
