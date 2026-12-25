@@ -1036,7 +1036,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with several windows shows the menu it registered last. The NixOS module's
   `libdbusmenu-glib` for Electron and Firefox's global menu preferences
   (which apply only with `programs.firefox.enable`) are checked in the box,
-  not in a real session. Return to Previous Size is never
+  not in a real session. Firefox's menus with `appmenu-gtk-module` loaded were
+  seen in the box with Firefox 162, the module set by hand in `GTK_MODULES`
+  and the two preferences in a throwaway profile, not through the policy file
+  and not with LibreWolf, Zen or Floorp; a Firefox installed without
+  `programs.firefox.enable` still needs the two preferences set in
+  `about:config`. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The system symbol is a stand-in. Force Quit lists apps by
   window, not by process, and kills an app by the program of its `Exec` (a
   wrapper such as `flatpak` is not found). A window that opens later covers

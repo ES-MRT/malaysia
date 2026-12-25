@@ -121,7 +121,7 @@ fn follow_app_menus(
     let followed = requests.clone();
     Effect::create_global(move || {
         let address = address.read().clone();
-        let gtk = gtk.read().clone();
+        let gtk = gtk_followed(&address, &gtk.read());
         let pid = *pid.read();
         focus.set(focus.get() + 1);
         let held_for = focus.get();
@@ -142,6 +142,14 @@ fn follow_app_menus(
         });
     });
     (shown, requests)
+}
+
+fn gtk_followed(address: &MenuAddress, gtk: &GtkAddress) -> GtkAddress {
+    if address.service.is_empty() {
+        gtk.clone()
+    } else {
+        GtkAddress::default()
+    }
 }
 
 fn served(address: &MenuAddress, pid: u32, windows: &Windows) -> (MenuAddress, bool) {
@@ -517,4 +525,24 @@ async fn fetch(
         top = top_level(menu, revision).await;
     }
     top.into_iter().filter_map(app_menu).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_gives_its_own_menu_address_is_not_followed_by_its_gtk_menus() {
+        let gtk = GtkAddress {
+            bus_name: ":1.26".to_owned(),
+            menubar: "/org/appmenu/gtk/window/menus/menubar/2".to_owned(),
+            ..GtkAddress::default()
+        };
+        let own = MenuAddress {
+            service: ":1.26".to_owned(),
+            path: "/com/canonical/menu/0".to_owned(),
+        };
+        assert!(gtk_followed(&own, &gtk) == GtkAddress::default());
+        assert!(gtk_followed(&MenuAddress::default(), &gtk) == gtk);
+    }
 }

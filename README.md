@@ -223,7 +223,10 @@ xdg-activation token; an item hidden
 when its action is missing or disabled, or on a macOS menu bar, stays hidden.
 When an app's menubar holds two menus with one title, as when
 `appmenu-gtk-module` adds a window's `GtkMenuBar` built from the app's own
-model, the bar keeps the first. A libadwaita app's ☰ menu, which the fork
+model, the bar keeps the first. A window that also gives a D-Bus menu address
+of its own shows that menu and not the GTK one: `appmenu-gtk-module` gives
+Firefox's window an empty GTK menubar, and Firefox publishes its real menus
+through `org_kde_kwin_appmenu`. A libadwaita app's ☰ menu, which the fork
 publishes, is split as on a Mac:
 About, Preferences and Quit go to the app-name menu, help and keyboard
 shortcuts to Help, full screen is left to the window, and the rest becomes File
