@@ -47,6 +47,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
 | `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
 | `malaysia-accessibility` | The [tool provider](#tools-for-agents) that reads and uses other apps through AT-SPI and the compositor's [agent input](#agent-input). D-Bus starts it on the first call, as a user unit that ends with the session. |
+| `malaysia-darling` | The bridge to [Darling](https://www.darlinghq.org), which runs [macOS apps](#macos-apps): it reads `.app` bundles, writes their desktop entries and icons, and starts them with `darling open`. |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
@@ -1184,6 +1185,39 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 Its search field lists pane, row and section titles; focused and empty it
 shows Suggestions (the panes visited most) and Recents (the last ten). The
 rows that scroll past the field end in a straight line at its foot, as macOS's.
+
+### macOS apps
+
+[Darling](https://www.darlinghq.org) runs macOS apps on Linux. Malaysia does
+not ship it; `malaysia-darling` makes those apps known to the desktop and
+starts them.
+
+- `malaysia-darling sync [folder…]` reads every `.app` bundle in the folders
+  and writes one desktop entry per app into `$XDG_DATA_HOME/applications`
+  and its icon, as a PNG file, into `$XDG_DATA_HOME/malaysia-darling`, so
+  the Dock and Haibara list the app as any other. With no folder it reads
+  `~/Applications` and `Applications` in the Darling prefix (`$DPREFIX`,
+  else `~/.darling`). It removes the entry of a bundle that is gone, and
+  never replaces an entry it did not write or hides one of a system folder:
+  such an app is reported and skipped.
+- `malaysia-darling open <app> [file…]` starts the app with `darling open`,
+  taking `darling` from `PATH` and then from `/opt/darling/bin`. When
+  Darling is missing, or the program has no part this computer runs (an
+  Apple silicon app on an x86_64 computer), it starts nothing and says why
+  on the terminal and in a notification.
+- `malaysia-darling info <app>` prints what the other two read and the
+  command `open` would run.
+
+The bundle's `Info.plist`, XML or binary, gives the name
+(`CFBundleDisplayName`, then `CFBundleName`), the program
+(`CFBundleExecutable`, else the bundle's own name), the identifier, the
+version, the document kinds and the icon (`CFBundleIconFile`, else the only
+`.icns` file in `Resources`); the first bytes of the program give the
+processors it is built for. The icon is the widest PNG picture of the
+`.icns` file. The entry is `<program>.desktop` and carries the name above,
+because a Darling window's `app_id` is its process name and Darling titles
+the app's own first menu with that name: the Dock then matches the windows
+to the entry, and the menu bar joins that menu with its own.
 
 ### Design decisions
 

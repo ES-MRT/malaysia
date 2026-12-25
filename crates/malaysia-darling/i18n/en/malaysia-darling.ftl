@@ -1,0 +1,17 @@
+usage = Usage: malaysia-darling sync [folder…] | open <app> [file…] | info <app>
+not-an-app = “{ $path }” is not a macOS app.
+other-processor = You can’t open the application “{ $app }” because it is not supported on this type of computer. It is made for { $made }.
+darling-missing = “{ $app }” is a macOS app. Opening it needs Darling, which is not installed.
+entry-comment = macOS app
+entry-comment-version = macOS app, version { $version }
+entry-added = Added { $app }
+entry-taken = Skipped { $app }: another app already uses its name
+entry-removed = Removed { $app }
+info-window = Windows and menu entry: { $id }
+info-identifier = Identifier: { $value }
+info-version = Version: { $value }
+info-program = Program: { $value }
+info-processors = Processors: { $value }
+info-icon = Icon: { $value }
+info-documents = Opens: { $value }
+info-starts = Starts with: { $command }

@@ -1,0 +1,13 @@
+[package]
+name = "malaysia-darling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ctappearance.workspace = true
+i18n-embed = { version = "0.16", features = ["fluent-system"] }
+i18n-embed-fl = "0.10"
+quick-xml = { version = "0.41", default-features = false }
+rust-embed = "8"
+zbus.workspace = true

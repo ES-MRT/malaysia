@@ -2395,6 +2395,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "malaysia-darling"
+version = "0.1.0"
+dependencies = [
+ "ctappearance",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "quick-xml",
+ "rust-embed",
+ "zbus",
+]
+
+[[package]]
 name = "malaysia-design"
 version = "0.1.0"
 dependencies = [

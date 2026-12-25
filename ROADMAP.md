@@ -58,6 +58,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `pactl`), output management and night light, data control and clipboard
   history, logind's idle hint and the
   `cursetools` proxies to logind, localed and accountsservice.
+- [macOS apps](README.md#macos-apps): Darling itself is not packaged, since
+  nixpkgs dropped it in 25.05 and its nightly builds expect `/opt/darling`
+  and Ubuntu's libraries. `sync` runs only when called. Fushi shows an
+  `.app` bundle as a folder. Force Quit does not find an app Darling runs,
+  whose process is not the entry's `Exec`. The document kinds are read but
+  not written as `MimeType`, and an `.icns` file without PNG pictures gives
+  no icon.
 
 ### Session, hardware and output
 
@@ -1294,6 +1301,14 @@ scale, on a rotated output, or in the NixOS machine check.
   UPower, power-profiles-daemon, UDisks2, systemd, an MPRIS player and
   `pactl`, and their read side against the real buses; NetworkManager's and
   BlueZ's changes were tried only to their errors.
+- `malaysia-darling` was checked in the `vm.sh` box with bundles its tests
+  make and with its three commands on a made-up bundle. No macOS app was
+  started: Darling unpacks to 1.6 GB and does not fit the box. The arguments
+  of `darling open`, the `app_id` and the menu title of a Darling app, its
+  menu reaching the menu bar over `org_kde_kwin_appmenu` and
+  `com.canonical.dbusmenu`, and its window taking the compositor's frame come
+  from Darling's documentation and source of 2026-12-13. The Dock and
+  Haibara were not watched listing an entry.
 
 ### Hardware and session
 
