@@ -17,6 +17,7 @@ pub mod nm;
 pub mod permissions;
 pub mod pointers;
 pub mod poll;
+pub mod portrait;
 pub mod power;
 pub mod sound;
 pub mod timedate;

@@ -11,11 +11,12 @@ use ctappearance::{
     TintStrength, TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
 };
 use ctdesign::{ACCENT_SWATCHES, ICON_PLATE, KNOB_SHADOW, MENU_POPOVER, Rgba, SETTINGS};
+use cursetools::portrait::covering;
 use malaysia_config::{StoredValue, Wallpaper, fluid_ink_thumbnail, thumbnail_path};
 use std::path::PathBuf;
 use torin::prelude::{Gaps, Position};
 
-use crate::controls::{BLACK, WHITE, covering, saved, use_synced, use_wallpaper_miniature};
+use crate::controls::{BLACK, WHITE, saved, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
 
 const DOMAIN: &str = "appearance";

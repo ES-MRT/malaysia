@@ -18,8 +18,8 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use bk::symbol::pixel_size;
 use cursetools::bus::use_live;
+use cursetools::portrait::portrait;
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use freya_engine::prelude::{SkData, SkImage};
@@ -252,7 +252,11 @@ impl App for LockScreen {
                     .maybe_child(settings.show_user.then(|| {
                         rect()
                             .cross_align(Alignment::Center)
-                            .child(picture(extras.read().picture.clone()))
+                            .child(portrait(
+                                extras.read().picture.clone(),
+                                &self.account.name,
+                                LOCK_PICTURE,
+                            ))
                             .child(rect().height(Size::px(LOCK_PICTURE_GAP)))
                             .child(text(self.account.name.clone(), LOCK_NAME_FONT, INK))
                             .child(rect().height(Size::px(LOCK_NAME_GAP)))
@@ -323,33 +327,6 @@ impl Shapes {
         glass.under.glass(&shapes.collect::<Vec<_>>());
         glass.under.commit();
     }
-}
-
-fn picture(file: Option<Bytes>) -> Element {
-    let Some(file) = file else {
-        return Image::system(Symbol::PersonCropCircle)
-            .size(LOCK_PICTURE)
-            .color(INK)
-            .into_element();
-    };
-    let (width, height) = pixel_size(&file).unwrap_or((1, 1));
-    let scale = LOCK_PICTURE / width.min(height).max(1) as f32;
-    let (width, height) = (width as f32 * scale, height as f32 * scale);
-    rect()
-        .width(Size::px(LOCK_PICTURE))
-        .height(Size::px(LOCK_PICTURE))
-        .corner_radius(LOCK_PICTURE / 2.0)
-        .overflow(Overflow::Clip)
-        .child(
-            rect()
-                .position(
-                    Position::new_absolute()
-                        .left((LOCK_PICTURE - width) / 2.0)
-                        .top((LOCK_PICTURE - height) / 2.0),
-                )
-                .child(Image::data(file).frame(width, height)),
-        )
-        .into_element()
 }
 
 fn outline(area: Area) -> [i32; 4] {

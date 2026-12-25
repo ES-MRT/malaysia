@@ -8,6 +8,7 @@ use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
+use cursetools::portrait::portrait;
 use freya_core::prelude::*;
 use malaysia_design::{
     MENUBAR_STATUS_MENU_HEADER, MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
@@ -17,6 +18,8 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
 use super::status::{Glyph, closes_on_escape, use_fitted};
+
+const ICON_GAP: f32 = MENU_POPOVER.padding + 3.0;
 
 #[derive(Clone, PartialEq)]
 pub(super) enum Trailing {
@@ -38,6 +41,11 @@ pub(super) enum Row {
     Header(String),
     Separator,
     Rule,
+    Person {
+        name: String,
+        picture: Option<Bytes>,
+        current: bool,
+    },
     Item {
         leading: Option<(Glyph, bool)>,
         label: String,
@@ -62,6 +70,7 @@ impl Row {
         match self {
             Row::Title { .. }
             | Row::Heading(..)
+            | Row::Person { .. }
             | Row::Item {
                 leading: Some(_), ..
             } => MENUBAR_STATUS_MENU_ROW,
@@ -148,6 +157,18 @@ impl Component for MenuRow {
             Row::Header(label) => row
                 .child(text(label.clone(), CAPTION, menu.shortcut_color))
                 .into_element(),
+            Row::Person {
+                name,
+                picture,
+                current,
+            } => row
+                .spacing(ICON_GAP)
+                .child(portrait(picture.clone(), name, MENUBAR_STATUS_MENU_ICON))
+                .child(rect().width(Size::flex(1.0)).child({
+                    let ink = if *current { menu.fg } else { menu.disabled_fg };
+                    text(name.clone(), BODY, ink).text_overflow(TextOverflow::Ellipsis)
+                }))
+                .into_element(),
             Row::Separator | Row::Rule => {
                 let (below, inset) = match self.row {
                     Row::Rule => (MENUBAR_STATUS_MENU_RULE_GAP, 0.0),
@@ -230,7 +251,7 @@ fn circle(glyph: &Glyph, lit: bool, ink: ctdesign::Rgba) -> Element {
     rect()
         .width(Size::px(MENUBAR_STATUS_MENU_ICON))
         .height(Size::px(MENUBAR_STATUS_MENU_ICON))
-        .margin(Gaps::new(0.0, MENU_POPOVER.padding + 3.0, 0.0, 0.0))
+        .margin(Gaps::new(0.0, ICON_GAP, 0.0, 0.0))
         .corner_radius(MENUBAR_STATUS_MENU_ICON / 2.0)
         .background(color(fill))
         .center()

@@ -1,8 +1,9 @@
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use ctappearance::replace_file;
 use freya_core::prelude::Bytes;
 use futures_channel::mpsc::UnboundedSender;
 use zbus::blocking::Connection;
@@ -163,6 +164,32 @@ pub fn set_picture(bus: &Connection, user: &OwnedObjectPath, picture: &[u8]) -> 
     set
 }
 
+pub fn copy_to_home(home: &Path, before: Option<&[u8]>, picture: &[u8]) -> io::Result<()> {
+    let differs = |face: &Path, from: Option<&[u8]>| {
+        face.symlink_metadata().is_ok()
+            && !std::fs::read(face).is_ok_and(|now| Some(&now[..]) == from)
+    };
+    let (face, sddm_face) = (home.join(".face"), home.join(".face.icon"));
+    if differs(&face, before) {
+        set_aside(&face)?;
+    }
+    replace_file(&face, picture, 0o644)?;
+    match differs(&sddm_face, Some(picture)) {
+        true => set_aside(&sddm_face),
+        false => Ok(()),
+    }
+}
+
+fn set_aside(face: &Path) -> io::Result<()> {
+    let mut free = face.with_added_extension("bak");
+    let mut taken = 1;
+    while free.symlink_metadata().is_ok() {
+        taken += 1;
+        free = face.with_added_extension(format!("bak{taken}"));
+    }
+    std::fs::rename(face, free)
+}
+
 pub fn set_automatic_login(bus: &Connection, user: &OwnedObjectPath, on: bool) -> zbus::Result<()> {
     change(bus, user, "SetAutomaticLogin", &(on,))
 }
@@ -196,5 +223,42 @@ pub fn refusal(error: &zbus::Error) -> Refusal {
         Some("PermissionDenied") => Refusal::NotAllowed,
         Some("UserExists") => Refusal::LoginTaken,
         _ => Refusal::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_copied_to_the_home_sets_aside_the_files_of_the_person_and_keeps_what_a_link_names()
+    {
+        let home = std::env::temp_dir().join(format!("malaysia-face-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let read = |name: &str| std::fs::read_to_string(home.join(name)).unwrap_or_default();
+        std::fs::write(home.join("photo"), "photo").unwrap();
+        std::os::unix::fs::symlink("photo", home.join(".face")).unwrap();
+        copy_to_home(&home, None, b"first").unwrap();
+        assert_eq!(
+            [read(".face"), read(".face.bak"), read("photo")],
+            ["first", "photo", "photo"]
+        );
+
+        std::fs::write(home.join(".face.icon"), "old").unwrap();
+        copy_to_home(&home, Some(b"first"), b"second").unwrap();
+        assert_eq!([read(".face"), read(".face.bak")], ["second", "photo"]);
+        assert_eq!([read(".face.icon"), read(".face.icon.bak")], ["", "old"]);
+
+        std::os::unix::fs::symlink(".face", home.join(".face.icon")).unwrap();
+        copy_to_home(&home, Some(b"second"), b"third").unwrap();
+        assert_eq!(read(".face.icon"), "third");
+
+        std::fs::write(home.join(".face"), "another program").unwrap();
+        copy_to_home(&home, Some(b"third"), b"fourth").unwrap();
+        assert_eq!(
+            [read(".face.bak"), read(".face.bak2")],
+            ["photo", "another program"]
+        );
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

@@ -301,8 +301,8 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
 - **Game Mode,** only while it is on.
 - **Timer** (the time left; a click starts or stops it).
 - **Fast User Switching:** the full name, account name or an icon; its menu
-  lists the accounts that can sign in and Login Window…, which locks the
-  session.
+  lists the accounts that can sign in, with their pictures, and Login
+  Window…, which locks the session.
 - **Haibara** (its `Toggle`) and **Control Center** (macOS 27's two
   switches, `switch.2`). A BarrierKit symbol in the bar is 14 pt, the size
   macOS 27.3 draws its own at, measured at 1x; Bluetooth's mark is 13.4.
@@ -1125,8 +1125,17 @@ blurred band that ends sharp at its bottom, as macOS 27's.
 - **Password** changes the login password through the system's `passwd`. With a
   reader that fprintd knows, it is Touch ID & Password and adds or removes
   fingerprints.
-- **Users & Groups** on AccountsService: names, pictures, administrators, new
-  and deleted users, and automatic login where the login screen is GDM.
+- **Users & Groups** on AccountsService: names, administrators, new and
+  deleted users, and automatic login where the login screen is GDM. A press on
+  a picture opens macOS's picker: an emoji on a color, the initials, the
+  pictures of the Pictures folder or any file, and those the system installs
+  in `pixmaps/faces` or `plasma/avatars`, moved and zoomed in a circle. It is
+  saved as the account's icon, which GNOME, Plasma and the login screens also
+  read and write, so a picture set there shows here too. Your own is also
+  copied to `~/.face`, for the programs that read only that file, and an older
+  `~/.face` or `~/.face.icon` is set aside as `.bak`, since SDDM shows the
+  second before the account's icon. The lock screen and Fast User Switching
+  show the picture; without one, the initials.
 - **Internet Accounts** on GNOME Online Accounts: the accounts it holds, what
   each is used for, and new mail, Nextcloud and WebDAV accounts.
 - **Game Mode** turns on while a game fills the screen in front. It holds the

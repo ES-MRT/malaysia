@@ -1,10 +1,11 @@
+use cursetools::accounts;
+use cursetools::bus::{Feed, live};
+use freya_core::prelude::Bytes;
 use malaysia_config::UserShown;
-
-use freya_core::prelude::{Bytes, Callback};
 use nix::unistd::{User, getuid};
 
 use super::status::Glyph;
-use super::status_menu::{Row, Trailing};
+use super::status_menu::Row;
 use crate::localize::tr;
 use crate::power::{Power, run_in_background};
 
@@ -73,14 +74,22 @@ pub(super) fn rows() -> Vec<Row> {
     if !listed.iter().any(|account| account.login == login) {
         listed.insert(0, own());
     }
+    let users = live::<Vec<accounts::User>>();
+    users.start(accounts::watch);
+    let feed = users.feed.read();
+    let picture = |login: &str| match &*feed {
+        Feed::Ready(users) => {
+            let user = users.iter().find(|user| user.login == login)?;
+            user.picture.clone()
+        }
+        _ => None,
+    };
     let mut rows: Vec<Row> = listed
         .into_iter()
-        .map(|account| Row::Item {
-            leading: Some((Glyph::Bar(Bytes::from_static(USER)), account.login == login)),
-            label: account.name,
-            trailing: Trailing::None,
-            enabled: account.login == login,
-            press: Callback::new(|_| {}),
+        .map(|account| Row::Person {
+            picture: picture(&account.login),
+            current: account.login == login,
+            name: account.name,
         })
         .collect();
     rows.push(Row::Separator);

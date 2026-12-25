@@ -123,6 +123,17 @@ SETTINGS_HERO_TILE_RADIUS f32 settings-general.hero-tile-radius
 SETTINGS_HERO_GLYPH f32 settings-general.hero-glyph
 SETTINGS_PICKER_WIDTH f32 settings-general.picker-width
 SETTINGS_PICKER_HEIGHT f32 settings-general.picker-height
+ACCOUNT_PICTURE f32 settings-general.account-picture
+ACCOUNT_PICTURE_LARGE f32 settings-general.account-picture-large
+PICTURE_SHEET [f32;2] settings-general.picture-sheet
+PICTURE_SECTIONS f32 settings-general.picture-sections
+PICTURE_PREVIEW f32 settings-general.picture-preview
+PICTURE_ZOOM f32 settings-general.picture-zoom
+PICTURE_TILE f32 settings-general.picture-tile
+PICTURE_CHOICE f32 settings-general.picture-choice
+PICTURE_EMOJI f32 settings-general.picture-emoji
+PICTURE_FOOTER f32 settings-general.picture-footer
+PICTURE_ROWS [f32;2] settings-general.picture-rows
 SETTINGS_SHORTCUTS_WIDTH f32 settings-general.shortcuts-width
 SETTINGS_SHORTCUTS_HEIGHT f32 settings-general.shortcuts-height
 SETTINGS_SHORTCUT_GROUPS_WIDTH f32 settings-general.shortcut-groups-width

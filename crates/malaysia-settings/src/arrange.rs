@@ -5,9 +5,10 @@ use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use ctdesign::{Rgba, SETTINGS};
+use cursetools::portrait::covering;
 use malaysia_config::{Displays, Layout, offers, setup};
 
-use crate::controls::{covering, use_wallpaper_miniature};
+use crate::controls::use_wallpaper_miniature;
 use torin::prelude::Position;
 
 use crate::localize::tr;

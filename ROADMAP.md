@@ -128,12 +128,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   before it moves into its scope, and that child stays in the Dock's unit.
 - The lock screen was matched against a default macOS 26 VM (light mode
   only) in the box at 1920×1200: date, time, field, name, banners, the stack
-  and the Now Playing pill measure within 2 pixels. It still draws a
-  symbol instead of the account picture, has no help button, Wi‑Fi or input
-  source items and no timer pills, its waveform is white rather than tinted
-  by the artwork, and a wrong password clears the field without macOS's
-  shake. The clock is glass in the shape of its digits, its color, edges and
-  spacing measured over one smooth sky at scale 1; how much macOS blurs a
+  and the Now Playing pill measure within 2 pixels. It has no help
+  button, Wi‑Fi or input source items and no timer pills, its waveform is white
+  rather than tinted by the artwork, and a wrong password clears the field
+  without macOS's shake. The clock is glass in the shape of its digits, its
+  color, edges and spacing measured over one smooth sky at scale 1; how much macOS blurs a
   busier wallpaper under it was not measured. The Now Playing panel is
   the menu bar's light one, not macOS's darker lock panel; a banner's bell
   (an app with no icon) sits low in its slot, as on the desktop banners.
@@ -1126,8 +1125,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Input remap inside each game.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   nobody can reset another user's password, automatic login needs GDM, the
-  sidebar shows initials and not the account's picture, and Never does not stop
-  the lock before sleep.
+  sidebar shows initials and not the account's picture (BarrierKit's
+  `SettingsWindow` takes no picture), and Never does not stop the lock before
+  sleep.
+- The picture picker has no Memoji, which are Apple's, no camera and no HEIC
+  photos, which Skia does not read. `~/.face` is written only for your own
+  account and only when the picture is set here, and an old `~/.face.icon` in
+  another user's home still hides the new picture in SDDM. The login screens
+  were read in their code, not run. A form in a BarrierKit sheet takes the
+  whole height of its window, so the (i) and Add User sheets do not reach their
+  buttons on Linux. A file dropped on a picture does nothing.
 - Privacy: no microphone permission, which the portal does not keep, and no
   automatic time zone. An app outside a sandbox that asks for the location
   through the desktop portal gets it whenever Location Services is on.

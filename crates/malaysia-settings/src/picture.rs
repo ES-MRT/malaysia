@@ -1,0 +1,706 @@
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+
+use bk::adornments::initials;
+use bk::choices::{ColorWell, swatch_name};
+use bk::gesture::{DragGesture, DragValue};
+use bk::image_well::is_image;
+use bk::prelude::*;
+use bk::symbol::{fit_png, overlay_text, pixel_size};
+use bk::views::collection::CollectionView;
+use bk::views::feedback::{Sheet, SheetButtons};
+use ctappearance::xdg;
+use ctdesign::{ACCENT_SWATCHES, HAIRLINE, Rgba, SETTINGS};
+use cursetools::accounts::{self, User};
+use cursetools::apps::data_dirs;
+use cursetools::bus::{on_a_thread, run_authorized, run_while_shown};
+use cursetools::portrait::portrait;
+use freya_engine::prelude::{
+    EncodedImageFormat, FilterMode, FontMgr, FontStyle, MipmapMode, SamplingOptions, SkData,
+    SkImage, raster_n32_premul,
+};
+use futures_util::lock::Mutex as Turn;
+use malaysia_config::crop_window;
+use malaysia_design::{
+    PICTURE_CHOICE, PICTURE_EMOJI, PICTURE_FOOTER, PICTURE_PREVIEW, PICTURE_ROWS, PICTURE_SECTIONS,
+    PICTURE_SHEET, PICTURE_TILE, PICTURE_ZOOM,
+};
+use torin::prelude::Content;
+
+use crate::account::own_id;
+use crate::crop::over;
+use crate::localize::tr;
+use crate::password::sheet_footer;
+use crate::users::told;
+
+const SAVED_SIDE: u32 = 512;
+const EDITED_SIDE: u32 = 1024;
+const THUMBNAIL_SIDE: u32 = 128;
+const ZOOM: RangeInclusive<f32> = 1.0..=4.0;
+const CENTRE: (f32, f32) = (0.5, 0.5);
+const EMOJI_SIZE: f32 = 0.6;
+const LETTERS_SIZE: f32 = 0.42;
+const MOST_LETTERS: usize = 2;
+const TYPES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+const INSTALLED: [&str; 2] = ["pixmaps/faces", "plasma/avatars"];
+const FACE: char = '😀';
+const EMOJI: [RangeInclusive<char>; 7] = [
+    '\u{1f600}'..='\u{1f64f}',
+    '\u{1f90c}'..='\u{1f9ff}',
+    '\u{1f400}'..='\u{1f4ff}',
+    '\u{1f300}'..='\u{1f3fa}',
+    '\u{1f500}'..='\u{1f5ff}',
+    '\u{1f680}'..='\u{1f6ff}',
+    '\u{1fa70}'..='\u{1faff}',
+];
+
+static DECODING: [Turn<()>; 4] = [const { Turn::new(()) }; 4];
+static THUMBNAILS: LazyLock<Mutex<HashMap<PathBuf, Option<Bytes>>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Emoji,
+    Monogram,
+    Photos,
+    Suggestions,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Editor {
+    picture: State<Option<Bytes>>,
+    zoom: State<f32>,
+    centre: State<(f32, f32)>,
+    failed: State<Option<&'static str>>,
+}
+
+impl Editor {
+    fn show(mut self, picture: Option<Vec<u8>>) {
+        let Some(picture) = picture else {
+            return self.failed.set(Some(tr!("users-picture-failed")));
+        };
+        self.failed.set(None);
+        self.picture.set(Some(picture.into()));
+        self.zoom.set(*ZOOM.start());
+        self.centre.set(CENTRE);
+    }
+
+    fn window(self, image: (u32, u32)) -> [f32; 4] {
+        crop_window(image, (1, 1), *self.zoom.read(), *self.centre.read())
+    }
+}
+
+#[derive(PartialEq)]
+pub struct PicturePicker {
+    pub user: User,
+    pub open: State<bool>,
+}
+
+impl PicturePicker {
+    pub fn sheet(self) -> Sheet {
+        Sheet::new(self).style(|style| SheetStyle {
+            padding: 0.0,
+            ..style
+        })
+    }
+}
+
+impl Component for PicturePicker {
+    fn render(&self) -> impl IntoElement {
+        let mut open = self.open;
+        let user = self.user.clone();
+        let before = user.picture.clone();
+        let editor = Editor {
+            picture: use_state(|| before.clone()),
+            zoom: use_state(|| *ZOOM.start()),
+            centre: use_state(|| CENTRE),
+            failed: use_state(|| None),
+        };
+        let mut busy = use_state(|| false);
+        let working = *busy.read();
+        let emoji = use_hook(emoji);
+        let installed = use_state(|| {
+            data_dirs()
+                .flat_map(|data| INSTALLED.map(|folder| data.join(folder)))
+                .flat_map(|folder| pictures_in(&folder))
+                .collect::<Vec<_>>()
+        });
+        let suggested = use_state(Vec::new);
+        let kinds = [
+            (!emoji.is_empty()).then_some((Kind::Emoji, tr!("picture-emoji"), Symbol::FaceSmiling)),
+            Some((Kind::Monogram, tr!("picture-monogram"), Symbol::Pencil)),
+            Some((Kind::Photos, tr!("picture-photos"), Symbol::Photo)),
+            (!installed.read().is_empty()).then_some((
+                Kind::Suggestions,
+                tr!("picture-suggestions"),
+                Symbol::Folder,
+            )),
+        ];
+        let first = kinds.iter().flatten().next().map(|kind| kind.0);
+        let kind = use_state(|| first);
+        let sections = kinds.into_iter().flatten().map(|(value, title, symbol)| {
+            SidebarItem::new(title)
+                .symbol(symbol)
+                .style(section_style)
+                .tag(kind, Some(value))
+                .into_element()
+        });
+        let changed = *editor.picture.read() != before
+            || *editor.zoom.read() != *ZOOM.start()
+            || *editor.centre.read() != CENTRE;
+        let mut failed = editor.failed;
+        let save = move |_| {
+            let Some(picture) = editor.picture.peek().clone() else {
+                return;
+            };
+            let window = editor.window(pixel_size(&picture).unwrap_or((1, 1)));
+            let path = user.path.clone();
+            let before = user.picture.clone();
+            let home = xdg::home().filter(|_| own_id().map(u64::from) == Some(user.id));
+            failed.set(None);
+            busy.set(true);
+            run_authorized(
+                move |bus| {
+                    let picture = cropped(&picture, window)
+                        .ok_or_else(|| zbus::Error::Failure("the picture was not drawn".into()))?;
+                    accounts::set_picture(bus, &path, &picture)?;
+                    if let Some(home) = home
+                        && let Err(error) =
+                            accounts::copy_to_home(&home, before.as_deref(), &picture)
+                    {
+                        eprintln!("the picture was not copied to ~/.face: {error}");
+                    }
+                    Ok(())
+                },
+                move |saved| {
+                    busy.set(false);
+                    match saved {
+                        Ok(()) => open.set(false),
+                        Err(error) => failed.set(Some(told(&error))),
+                    }
+                },
+            );
+        };
+        let choices = match *kind.read() {
+            Some(Kind::Emoji) => EmojiChoices { emoji, editor }.into_element(),
+            Some(Kind::Suggestions) => Files {
+                title: tr!("picture-suggestions"),
+                files: installed,
+                selection: suggested,
+                editor,
+            }
+            .into_element(),
+            Some(Kind::Photos) => Photos { editor }.into_element(),
+            _ => Monogram {
+                name: self.user.name.clone(),
+                editor,
+            }
+            .into_element(),
+        };
+        let [top, inset] = PICTURE_ROWS;
+        let side = VStack::new()
+            .width(Size::px(PICTURE_SECTIONS))
+            .height(Size::fill())
+            .content(Content::flex())
+            .cross_align(Alignment::Center)
+            .spacing(0.0)
+            .padding((top, inset, SPACE_4, inset))
+            .children(sections)
+            .child(rect().height(Size::flex(1.0)))
+            .child(Preview {
+                name: self.user.name.clone(),
+                editor,
+            })
+            .child(
+                Slider::new(tr!("picture-zoom"), editor.zoom)
+                    .range(ZOOM)
+                    .style(|style| SliderStyle {
+                        width: PICTURE_ZOOM,
+                        ..style
+                    })
+                    .margin((SPACE_4, 0.0, 0.0, 0.0)),
+            );
+        let buttons = SheetButtons::new(
+            tr!("cancel"),
+            move |_| open.set(false),
+            tr!("picture-save"),
+            save,
+        )
+        .confirm_disabled(!changed || working);
+        let buttons = match sheet_footer(working, *failed.read()) {
+            Some(told) => buttons.leading(told),
+            None => buttons,
+        };
+        let [width, height] = PICTURE_SHEET;
+        HStack::new()
+            .width(Size::px(width))
+            .height(Size::px(height))
+            .content(Content::flex())
+            .spacing(0.0)
+            .child(side)
+            .child(
+                Divider::new()
+                    .width(Size::px(HAIRLINE))
+                    .height(Size::fill()),
+            )
+            .child(
+                VStack::new()
+                    .width(Size::flex(1.0))
+                    .height(Size::fill())
+                    .content(Content::flex())
+                    .spacing(0.0)
+                    .child(
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::flex(1.0))
+                            .padding((SPACE_4, SPACE_4, 0.0, SPACE_4))
+                            .child(choices),
+                    )
+                    .child(Divider::new())
+                    .child(
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::px(PICTURE_FOOTER))
+                            .padding((0.0, SPACE_4))
+                            .main_align(Alignment::Center)
+                            .child(buttons),
+                    ),
+            )
+    }
+}
+
+fn section_style(style: SidebarItemStyle) -> SidebarItemStyle {
+    SidebarItemStyle {
+        height: SETTINGS.sidebar_item_height,
+        padding_x: SETTINGS.sidebar_item_padding_x,
+        spacing: SETTINGS.sidebar_item_gap,
+        selected_background: StateValue::new(ShapeStyle::Role(Role::SelectedContentInactive)),
+        selected_label: style.label.clone(),
+        selected_symbol: style.symbol.clone(),
+        ..style
+    }
+}
+
+#[derive(PartialEq)]
+struct Preview {
+    name: String,
+    editor: Editor,
+}
+
+impl Component for Preview {
+    fn render(&self) -> impl IntoElement {
+        let editor = self.editor;
+        let mut centre = editor.centre;
+        let mut held = use_state(|| None::<(f32, f32)>);
+        let picture = editor.picture.read().clone();
+        let size = picture.as_deref().and_then(pixel_size).unwrap_or((1, 1));
+        let [x, y, width, height] = editor.window(size);
+        let drawn = (PICTURE_PREVIEW / width, PICTURE_PREVIEW / height);
+        rect()
+            .a11y_role(AccessibilityRole::Image)
+            .a11y_alt(tr!("picture-preview"))
+            .width(Size::px(PICTURE_PREVIEW))
+            .height(Size::px(PICTURE_PREVIEW))
+            .corner_radius(PICTURE_PREVIEW / 2.0)
+            .overflow(Overflow::Clip)
+            .gesture(
+                DragGesture::new()
+                    .on_changed(move |drag: DragValue| {
+                        let from = held.peek().unwrap_or((x + width / 2.0, y + height / 2.0));
+                        held.set(Some(from));
+                        let inside =
+                            |wanted: f32, shown: f32| wanted.clamp(shown / 2.0, 1.0 - shown / 2.0);
+                        centre.set((
+                            inside(from.0 - drag.translation.0 / drawn.0, width),
+                            inside(from.1 - drag.translation.1 / drawn.1, height),
+                        ));
+                    })
+                    .on_ended(move |_| held.set(None)),
+            )
+            .child(match picture {
+                Some(picture) => over(-x * drawn.0, -y * drawn.1, drawn.0, drawn.1)
+                    .background(Color::WHITE)
+                    .child(Image::data(picture).frame(drawn.0, drawn.1))
+                    .into_element(),
+                None => portrait(None, &self.name, PICTURE_PREVIEW),
+            })
+    }
+}
+
+#[derive(PartialEq)]
+struct EmojiChoices {
+    emoji: Vec<String>,
+    editor: Editor,
+}
+
+impl Component for EmojiChoices {
+    fn render(&self) -> impl IntoElement {
+        let editor = self.editor;
+        let background = use_state(|| Some(0));
+        let selection = use_state(Vec::<usize>::new);
+        let (drawn, offered) = (self.emoji.clone(), self.emoji.clone());
+        use_side_effect(move || {
+            let (_, background) = ACCENT_SWATCHES[background.read().unwrap_or_default()];
+            if let [index] = selection.read()[..] {
+                editor.show(lettered(&offered[index], EMOJI_SIZE, background));
+            }
+        });
+        VStack::new()
+            .height(Size::fill())
+            .content(Content::flex())
+            .cross_align(Alignment::Start)
+            .spacing(SPACE_3)
+            .child(ColorWell::new(
+                tr!("picture-background"),
+                &ACCENT_SWATCHES,
+                background,
+            ))
+            .child(Choices {
+                title: tr!("picture-emoji"),
+                names: self.emoji.clone(),
+                draw: Callback::new(move |index: usize| {
+                    choice(Rgba::rgba8(0, 0, 0, 0.0), &drawn[index], PICTURE_EMOJI)
+                }),
+                selection,
+            })
+    }
+}
+
+#[derive(PartialEq)]
+struct Monogram {
+    name: String,
+    editor: Editor,
+}
+
+impl Component for Monogram {
+    fn render(&self) -> impl IntoElement {
+        let editor = self.editor;
+        let mut letters = use_state(|| initials(&self.name));
+        let selection = use_state(Vec::<usize>::new);
+        use_side_effect(move || {
+            let kept: String = letters
+                .read()
+                .chars()
+                .take(MOST_LETTERS)
+                .flat_map(char::to_uppercase)
+                .collect();
+            if let [index] = selection.read()[..] {
+                editor.show(lettered(&kept, LETTERS_SIZE, ACCENT_SWATCHES[index].1));
+            }
+            letters.set_if_modified(kept);
+        });
+        VStack::new()
+            .height(Size::fill())
+            .content(Content::flex())
+            .cross_align(Alignment::Start)
+            .spacing(SPACE_3)
+            .child(TextField::new(letters, tr!("picture-initials")).auto_focus(true))
+            .child(Choices {
+                title: tr!("picture-background"),
+                names: ACCENT_SWATCHES
+                    .map(|(name, _)| swatch_name(name).to_owned())
+                    .to_vec(),
+                draw: Callback::new(move |index: usize| {
+                    let size = PICTURE_CHOICE * LETTERS_SIZE;
+                    choice(ACCENT_SWATCHES[index].1, &letters.read(), size)
+                }),
+                selection,
+            })
+    }
+}
+
+fn choice(background: Rgba, letters: &str, size: f32) -> Element {
+    rect()
+        .width(Size::px(PICTURE_CHOICE))
+        .height(Size::px(PICTURE_CHOICE))
+        .corner_radius(PICTURE_CHOICE / 2.0)
+        .background(color(background))
+        .center()
+        .child(
+            Text::new(letters.to_owned())
+                .font(LARGE_TITLE.scaled(size / LARGE_TITLE.size as f32))
+                .foreground_style(ShapeStyle::Role(Role::OnAccent)),
+        )
+        .into_element()
+}
+
+#[derive(PartialEq)]
+struct Photos {
+    editor: Editor,
+}
+
+impl Component for Photos {
+    fn render(&self) -> impl IntoElement {
+        let mut choosing = use_state(|| false);
+        let mut photos = use_state(Vec::new);
+        let mut selection = use_state(Vec::new);
+        use_hook(move || run_while_shown(photo_library, move |found| photos.write().extend(found)));
+        VStack::new()
+            .height(Size::fill())
+            .content(Content::flex())
+            .cross_align(Alignment::Start)
+            .spacing(SPACE_3)
+            .child(Button::new(tr!("picture-choose-file")).on_press(move |_| choosing.set(true)))
+            .child(Files {
+                title: tr!("picture-photos"),
+                files: photos,
+                selection,
+                editor: self.editor,
+            })
+            .file_importer(
+                choosing,
+                TYPES.map(ContentType::extension).to_vec(),
+                false,
+                move |files: Vec<PathBuf>| {
+                    if !files.is_empty() {
+                        photos.write().splice(0..0, files);
+                        selection.set(vec![0]);
+                    }
+                },
+            )
+    }
+}
+
+#[derive(PartialEq)]
+struct Files {
+    title: &'static str,
+    files: State<Vec<PathBuf>>,
+    selection: State<Vec<usize>>,
+    editor: Editor,
+}
+
+impl Component for Files {
+    fn render(&self) -> impl IntoElement {
+        let (files, selection, editor) = (self.files, self.selection, self.editor);
+        use_side_effect(move || {
+            if let [index] = selection.read()[..] {
+                let file = files.peek()[index].clone();
+                run_while_shown(
+                    move || fit_png(&std::fs::read(file).ok()?, EDITED_SIDE),
+                    move |fitted| {
+                        if selection.peek()[..] == [index] {
+                            editor.show(fitted);
+                        }
+                    },
+                );
+            }
+        });
+        let name = |file: &PathBuf| {
+            let name = file.file_stem().unwrap_or_default();
+            name.to_string_lossy().into_owned()
+        };
+        Choices {
+            title: self.title,
+            names: files.read().iter().map(name).collect(),
+            draw: Callback::new(move |index: usize| {
+                Thumbnail {
+                    file: files.read()[index].clone(),
+                    turn: index % DECODING.len(),
+                }
+                .into_element()
+            }),
+            selection,
+        }
+    }
+}
+
+#[derive(PartialEq)]
+struct Choices {
+    title: &'static str,
+    names: Vec<String>,
+    draw: Callback<usize, Element>,
+    selection: State<Vec<usize>>,
+}
+
+impl Component for Choices {
+    fn render(&self) -> impl IntoElement {
+        let draw = self.draw.clone();
+        CollectionView::new(self.title)
+            .items(self.names.clone())
+            .icons(move |index| draw.call(index))
+            .selection(self.selection)
+            .style(|style| CollectionViewStyle {
+                tile_width: PICTURE_TILE,
+                tile_height: PICTURE_TILE,
+                icon_size: PICTURE_CHOICE,
+                padding: 0.0,
+                background: StateValue::new(ShapeStyle::Clear),
+                label: StateValue::new(ShapeStyle::Clear),
+                selected_label: StateValue::new(ShapeStyle::Clear),
+                selected_label_background: StateValue::new(ShapeStyle::Clear),
+                ..style
+            })
+            .width(Size::fill())
+            .height(Size::flex(1.0))
+    }
+}
+
+#[derive(PartialEq)]
+struct Thumbnail {
+    file: PathBuf,
+    turn: usize,
+}
+
+impl Component for Thumbnail {
+    fn render(&self) -> impl IntoElement {
+        let (file, turn) = (self.file.clone(), self.turn);
+        let mut picture = use_state(|| thumbnails().get(&file).cloned().flatten());
+        use_hook(move || {
+            spawn(async move {
+                let turn = DECODING[turn].lock().await;
+                let made = on_a_thread(move || {
+                    let _turn = turn;
+                    thumbnail(file)
+                });
+                picture.set_if_modified(made.await.ok().flatten());
+            })
+        });
+        match picture.read().clone() {
+            Some(picture) => portrait(Some(picture), "", PICTURE_CHOICE),
+            None => rect()
+                .width(Size::px(PICTURE_CHOICE))
+                .height(Size::px(PICTURE_CHOICE))
+                .into_element(),
+        }
+    }
+}
+
+fn thumbnails() -> MutexGuard<'static, HashMap<PathBuf, Option<Bytes>>> {
+    THUMBNAILS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn thumbnail(file: PathBuf) -> Option<Bytes> {
+    if let Some(made) = thumbnails().get(&file) {
+        return made.clone();
+    }
+    let read = std::fs::read(&file).ok();
+    let made = read.and_then(|photo| fit_png(&photo, THUMBNAIL_SIDE));
+    let made = made.map(Bytes::from);
+    thumbnails().insert(file, made.clone());
+    made
+}
+
+fn photo_library() -> Vec<PathBuf> {
+    let home = xdg::home();
+    let folder = xdg::user_dirs()
+        .into_iter()
+        .find_map(|(name, path)| (name == "PICTURES").then_some(path))
+        .or_else(|| Some(home.as_ref()?.join("Pictures")))
+        .filter(|folder| Some(folder) != home.as_ref());
+    let mut photos = folder.map_or_else(Vec::new, |folder| pictures_in(&folder));
+    photos.sort_by_cached_key(|photo| {
+        Reverse(photo.metadata().and_then(|photo| photo.modified()).ok())
+    });
+    photos
+}
+
+fn pictures_in(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(path);
+            } else if is_image(&path) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn emoji() -> Vec<String> {
+    let Some(font) = FontMgr::default()
+        .match_family_style_character("", FontStyle::normal(), &["und-Zsye"], FACE as i32)
+        .filter(|font| font.family_name().contains("Emoji"))
+    else {
+        return Vec::new();
+    };
+    EMOJI
+        .into_iter()
+        .flatten()
+        .filter(|&letter| font.unichar_to_glyph(letter as i32) != 0)
+        .map(|letter| format!("{letter}\u{fe0f}"))
+        .collect()
+}
+
+fn lettered(letters: &str, size: f32, background: Rgba) -> Option<Vec<u8>> {
+    let [red, green, blue, _] = background.to_rgba8();
+    let plain = format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'>\
+         <rect width='1' height='1' fill='rgb({red},{green},{blue})'/></svg>"
+    );
+    overlay_text(plain.as_bytes(), SAVED_SIDE, letters, CENTRE, size)
+}
+
+fn cropped(picture: &[u8], [x, y, width, _]: [f32; 4]) -> Option<Vec<u8>> {
+    let picture = SkImage::from_encoded(SkData::new_copy(picture))?;
+    let (across, down) = (picture.width() as f32, picture.height() as f32);
+    let mut surface = raster_n32_premul((SAVED_SIDE as i32, SAVED_SIDE as i32))?;
+    let scale = SAVED_SIDE as f32 / (width * across);
+    surface
+        .canvas()
+        .clear(Color::WHITE)
+        .scale((scale, scale))
+        .draw_image_with_sampling_options(
+            &picture,
+            (-x * across, -y * down),
+            SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
+            None,
+        );
+    let png = surface
+        .image_snapshot()
+        .encode(None, EncodedImageFormat::PNG, None)?;
+    Some(png.as_bytes().to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use freya_engine::prelude::{SkColor, SkRect};
+
+    use super::*;
+
+    fn two_corners(saved: &[u8]) -> [SkColor; 2] {
+        let image = SkImage::from_encoded(SkData::new_copy(saved)).unwrap();
+        let image = image.make_raster_image(None, None).unwrap();
+        let pixels = image.peek_pixels().unwrap();
+        [(10, 10), (500, 500)].map(|at| pixels.get_color(at))
+    }
+
+    #[test]
+    fn a_transparent_picture_is_saved_on_white() {
+        let clear = raster_n32_premul((10, 10)).unwrap().image_snapshot();
+        let clear = clear.encode(None, EncodedImageFormat::PNG, None).unwrap();
+        let saved = cropped(clear.as_bytes(), [0.0, 0.0, 1.0, 1.0]).unwrap();
+        assert_eq!(two_corners(&saved), [SkColor::WHITE; 2]);
+    }
+
+    #[test]
+    fn the_saved_picture_is_the_square_inside_the_circle_and_nothing_else() {
+        let mut halves = raster_n32_premul((200, 100)).unwrap();
+        halves
+            .canvas()
+            .clear(SkColor::RED)
+            .clip_rect(SkRect::from_xywh(100.0, 0.0, 100.0, 100.0), None, None)
+            .clear(SkColor::BLUE);
+        let wide = halves
+            .image_snapshot()
+            .encode(None, EncodedImageFormat::PNG, None)
+            .unwrap();
+        let shown = |window| {
+            let saved = cropped(wide.as_bytes(), window).unwrap();
+            assert_eq!(pixel_size(&saved), Some((SAVED_SIDE, SAVED_SIDE)));
+            two_corners(&saved).map(|color| color.r() == 255)
+        };
+        assert_eq!(shown([0.0, 0.0, 0.5, 1.0]), [true; 2]);
+        assert_eq!(shown([0.5, 0.0, 0.5, 1.0]), [false; 2]);
+        assert_eq!(shown([0.25, 0.0, 0.5, 1.0]), [true, false]);
+    }
+}

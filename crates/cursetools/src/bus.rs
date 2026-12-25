@@ -51,18 +51,20 @@ thread_local! {
 }
 
 pub fn use_live<T: 'static>() -> Live<T> {
-    use_hook(|| {
-        LIVES.with_borrow_mut(|lives| {
-            let live = lives.entry(TypeId::of::<T>()).or_insert_with(|| {
-                Box::new(Live::<T> {
-                    feed: State::create_global(Feed::Loading),
-                    started: State::create_global(false),
-                })
-            });
-            *live
-                .downcast_ref::<Live<T>>()
-                .expect("lives are keyed by their type")
-        })
+    use_hook(live)
+}
+
+pub fn live<T: 'static>() -> Live<T> {
+    LIVES.with_borrow_mut(|lives| {
+        let live = lives.entry(TypeId::of::<T>()).or_insert_with(|| {
+            Box::new(Live::<T> {
+                feed: State::create_global(Feed::Loading),
+                started: State::create_global(false),
+            })
+        });
+        *live
+            .downcast_ref::<Live<T>>()
+            .expect("lives are keyed by their type")
     })
 }
 
@@ -178,7 +180,7 @@ pub fn run_while_shown<R: Send + 'static>(
     });
 }
 
-fn on_a_thread<R: Send + 'static>(
+pub fn on_a_thread<R: Send + 'static>(
     job: impl FnOnce() -> R + Send + 'static,
 ) -> futures_channel::oneshot::Receiver<R> {
     let (sender, result) = futures_channel::oneshot::channel();

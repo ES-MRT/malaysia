@@ -7,12 +7,10 @@ use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
-use bk::symbol::pixel_size;
 use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
 use malaysia_config::{MenuBar, wallpaper_miniature_path};
 
 use crate::localize::tr;
-use torin::prelude::Position;
 
 pub const ORANGE: Rgba = SETTINGS.tile_orange;
 pub const GREEN: Rgba = SETTINGS.tile_green;
@@ -202,19 +200,6 @@ pub fn done_sheet(form: Form, mut open: State<bool>) -> Element {
         .child(Spacer::new())
         .child(Button::new(tr!("done")).on_press(move |_| open.set(false)));
     embedded(form.section(Section::new().header(done))).into_element()
-}
-
-pub fn covering(picture: Vec<u8>, frame_width: f32, frame_height: f32) -> Rect {
-    let (width, height) = pixel_size(&picture).unwrap_or((16, 10));
-    let scale = (frame_width / width as f32).max(frame_height / height as f32);
-    let (width, height) = (width as f32 * scale, height as f32 * scale);
-    rect()
-        .position(
-            Position::new_absolute()
-                .left((frame_width - width) / 2.0)
-                .top((frame_height - height) / 2.0),
-        )
-        .child(Image::data(picture).frame(width, height))
 }
 
 pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {

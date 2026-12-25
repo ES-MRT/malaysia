@@ -28,6 +28,7 @@ mod notifications;
 mod passwd;
 mod password;
 mod picker;
+mod picture;
 mod pointers;
 mod printers;
 mod privacy;

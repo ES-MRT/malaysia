@@ -941,6 +941,7 @@ dependencies = [
  "futures-util",
  "libc",
  "malaysia-config",
+ "torin",
  "zbus",
  "zeroize",
 ]
@@ -2457,6 +2458,7 @@ dependencies = [
  "ctappearance",
  "ctdesign",
  "cursetools",
+ "freya-engine",
  "futures-channel",
  "futures-util",
  "i18n-embed",

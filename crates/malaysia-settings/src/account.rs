@@ -1,5 +1,7 @@
 use std::os::unix::fs::MetadataExt;
 
+use bk::adornments::initials;
+
 #[derive(Clone)]
 pub struct Account {
     pub name: String,
@@ -33,12 +35,4 @@ fn full_name(passwd: &str, uid: u32) -> Option<String> {
             gecos => gecos.to_owned(),
         })
     })
-}
-
-fn initials(name: &str) -> String {
-    name.split_whitespace()
-        .filter_map(|word| word.chars().find(|letter| letter.is_alphanumeric()))
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect()
 }

@@ -1,25 +1,21 @@
-use std::path::PathBuf;
-
 use bk::choices::RadioGroup;
 use bk::password::PasswordField;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
-use bk::symbol::fit_png;
 use bk::views::feedback::{Alert, SheetButtons};
 use cursetools::accounts::{self, Refusal, User};
-use cursetools::bus::{Feed, Live, run_authorized, run_while_shown};
+use cursetools::bus::{Feed, Live, run_authorized};
+use cursetools::portrait::portrait;
+use malaysia_design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
 
 use crate::account::{Account, own_id};
-use crate::controls::{BLUE, covering, embedded, pane_form};
+use crate::controls::{BLUE, embedded, pane_form};
 use crate::localize::tr;
 use crate::passwd;
 use crate::password::{agreed, secret_row, sheet_footer, typed};
+use crate::picture::PicturePicker;
 
-const AVATAR: f32 = 32.0;
-const LARGE_AVATAR: f32 = 64.0;
-const PICTURE_SIDE: u32 = 400;
 const LOGIN_LIMIT: usize = 32;
-const PICTURES: [&str; 5] = ["png", "jpg", "jpeg", "webp", "bmp"];
 
 pub fn pane(users: Live<Vec<User>>) -> Pane {
     Pane::new(
@@ -33,19 +29,14 @@ pub fn pane(users: Live<Vec<User>>) -> Pane {
     .topic(tr!("users-automatic-login"))
 }
 
-fn avatar(picture: Option<Bytes>, side: f32) -> Element {
-    let Some(picture) = picture else {
-        return Image::system(Symbol::PersonCropCircle)
-            .size(side)
-            .into_element();
-    };
+fn picture_button(user: &User, side: f32, press: impl FnMut() + 'static) -> Rect {
+    let mut press = press;
     rect()
-        .width(Size::px(side))
-        .height(Size::px(side))
-        .corner_radius(side / 2.0)
-        .overflow(Overflow::Clip)
-        .child(covering(picture.to_vec(), side, side))
-        .into_element()
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(tr!("users-change-picture", name = user.name.clone()))
+        .a11y_focusable(true)
+        .on_press(move |_| press())
+        .child(portrait(user.picture.clone(), &user.name, side))
 }
 
 fn kind(administrator: bool) -> &'static str {
@@ -55,13 +46,13 @@ fn kind(administrator: bool) -> &'static str {
     }
 }
 
-fn told(error: &zbus::Error) -> Option<&'static str> {
+pub fn told(error: &zbus::Error) -> &'static str {
     match accounts::refusal(error) {
-        Refusal::NotAllowed => None,
-        Refusal::LoginTaken => Some(tr!("users-login-taken")),
+        Refusal::NotAllowed => tr!("users-change-refused"),
+        Refusal::LoginTaken => tr!("users-login-taken"),
         Refusal::Other => {
             eprintln!("AccountsService refused the change: {error}");
-            Some(tr!("users-change-failed"))
+            tr!("users-change-failed")
         }
     }
 }
@@ -86,11 +77,14 @@ impl Component for Users {
         let mut chosen = use_state(|| None::<Chosen>);
         let mut showing = use_state(|| false);
         let mut adding = use_state(|| false);
+        let mut picturing = use_state(|| false);
         let deleting = use_state(|| false);
         let users = match live.feed.read().clone() {
             Feed::Loading => return rect().into_element(),
             Feed::Missing => {
-                let row = Row::new(Account::read().name).icon(avatar(None, AVATAR));
+                let name = Account::read().name;
+                let picture = portrait(None, &name, ACCOUNT_PICTURE);
+                let row = Row::new(name).icon(picture);
                 return embedded(Form::new())
                     .section(Section::new().row(row).footer(tr!("users-unavailable")))
                     .into_element();
@@ -110,10 +104,14 @@ impl Component for Users {
                     own: Some(user.id) == own,
                     last_administrator: user.administrator && administrators == 1,
                 };
+                let pictured = picked.clone();
                 section.row(
                     Row::new(user.name.clone())
                         .detail(kind(user.administrator))
-                        .icon(avatar(user.picture.clone(), AVATAR))
+                        .icon(picture_button(user, ACCOUNT_PICTURE, move || {
+                            chosen.set(Some(pictured.clone()));
+                            picturing.set(true);
+                        }))
                         .control(
                             IconButton::new(
                                 Symbol::InfoCircle,
@@ -144,11 +142,25 @@ impl Component for Users {
                 Some(chosen) => UserInfo {
                     chosen,
                     open: showing,
+                    picturing,
                     deleting,
                 }
                 .into_element(),
                 None => rect().into_element(),
             })
+            .maybe_child(
+                chosen
+                    .read()
+                    .clone()
+                    .filter(|_| *picturing.read())
+                    .map(|chosen| {
+                        let picker = PicturePicker {
+                            user: chosen.user,
+                            open: picturing,
+                        };
+                        rect().child(picker.sheet())
+                    }),
+            )
             .sheet(deleting, move || match chosen.read().clone() {
                 Some(chosen) => DeleteUser {
                     user: chosen.user,
@@ -178,6 +190,7 @@ impl Component for AutomaticLogin {
         let mut selection = use_state(|| current);
         let mut stored = use_state(|| current);
         let mut failing = use_state(|| false);
+        let mut failure = use_state(|| "");
         if *stored.peek() != current {
             stored.set(current);
             selection.set(current);
@@ -202,7 +215,8 @@ impl Component for AutomaticLogin {
                 move |changed| {
                     if let Err(error) = changed {
                         selection.set(before);
-                        failing.set(told(&error).is_some());
+                        failure.set(told(&error));
+                        failing.set(true);
                     }
                 },
             );
@@ -215,8 +229,8 @@ impl Component for AutomaticLogin {
                     |popup, user| popup.item(user.name.clone()),
                 ),
             )
-            .alert(failing, || {
-                Alert::new(tr!("users-change-failed"), "").single_button()
+            .alert(failing, move || {
+                Alert::new(*failure.read(), "").single_button()
             })
     }
 }
@@ -225,12 +239,13 @@ impl Component for AutomaticLogin {
 struct UserInfo {
     chosen: Chosen,
     open: State<bool>,
+    picturing: State<bool>,
     deleting: State<bool>,
 }
 
 impl Component for UserInfo {
     fn render(&self) -> impl IntoElement {
-        let (mut open, mut deleting) = (self.open, self.deleting);
+        let (mut open, mut picturing, mut deleting) = (self.open, self.picturing, self.deleting);
         let Chosen {
             user,
             own,
@@ -238,26 +253,24 @@ impl Component for UserInfo {
         } = self.chosen.clone();
         let name = use_state(|| user.name.clone());
         let administrator = use_state(|| user.administrator);
-        let mut picture = use_state(|| None::<Bytes>);
-        let mut choosing = use_state(|| false);
         let mut failed = use_state(|| None::<&'static str>);
         let mut busy = use_state(|| false);
         let working = *busy.read();
-        let shown = picture.read().clone().or(user.picture.clone());
+        let picture = picture_button(&user, ACCOUNT_PICTURE_LARGE, move || {
+            open.set(false);
+            picturing.set(true);
+        });
         let login = user.login.clone();
         let save = move |_| {
             let user = user.clone();
             let wanted = name.peek().trim().to_owned();
-            let (administrator, picture) = (*administrator.peek(), picture.peek().clone());
+            let administrator = *administrator.peek();
             failed.set(None);
             busy.set(true);
             run_authorized(
                 move |bus| {
                     if wanted != user.name {
                         accounts::rename(bus, &user.path, &wanted)?;
-                    }
-                    if let Some(picture) = picture {
-                        accounts::set_picture(bus, &user.path, &picture)?;
                     }
                     if administrator != user.administrator {
                         accounts::set_administrator(bus, &user.path, administrator)?;
@@ -268,21 +281,13 @@ impl Component for UserInfo {
                     busy.set(false);
                     match saved {
                         Ok(()) => open.set(false),
-                        Err(error) => failed.set(told(&error)),
+                        Err(error) => failed.set(Some(told(&error))),
                     }
                 },
             );
         };
         let form = embedded(Form::new()).section(
             Section::new()
-                .row(
-                    Row::new(tr!("users-picture"))
-                        .icon(avatar(shown, LARGE_AVATAR))
-                        .control(
-                            Button::new(tr!("users-choose-picture"))
-                                .on_press(move |_| choosing.set(true)),
-                        ),
-                )
                 .row(
                     Row::new(tr!("users-full-name"))
                         .control(TextField::new(name, tr!("users-full-name"))),
@@ -311,26 +316,10 @@ impl Component for UserInfo {
         };
         VStack::new()
             .spacing(SPACE_3)
+            .child(picture)
             .child(form)
             .maybe_child(sheet_footer(working, *failed.read()))
             .child(buttons.disabled(working))
-            .file_importer(
-                choosing,
-                PICTURES.map(ContentType::extension).to_vec(),
-                false,
-                move |files: Vec<PathBuf>| {
-                    let Some(file) = files.into_iter().next() else {
-                        return;
-                    };
-                    run_while_shown(
-                        move || fit_png(&std::fs::read(file).ok()?, PICTURE_SIDE),
-                        move |fitted| match fitted {
-                            Some(fitted) => picture.set(Some(fitted.into())),
-                            None => failed.set(Some(tr!("users-picture-failed"))),
-                        },
-                    );
-                },
-            )
     }
 }
 
@@ -358,7 +347,7 @@ impl Component for DeleteUser {
                     busy.set(false);
                     match deleted {
                         Ok(()) => open.set(false),
-                        Err(error) => failed.set(told(&error)),
+                        Err(error) => failed.set(Some(told(&error))),
                     }
                 },
             );
@@ -432,7 +421,7 @@ impl Component for AddUser {
                     busy.set(false);
                     match created {
                         Ok(()) => open.set(false),
-                        Err(error) => failed.set(told(&error)),
+                        Err(error) => failed.set(Some(told(&error))),
                     }
                 },
             );

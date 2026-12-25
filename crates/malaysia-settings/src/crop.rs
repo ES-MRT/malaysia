@@ -53,7 +53,7 @@ fn framing_of(crop: Option<[f32; 4]>, image: (u32, u32)) -> (f32, (f32, f32)) {
     (zoom, (x + width / 2.0, y + height / 2.0))
 }
 
-fn over(left: f32, top: f32, width: f32, height: f32) -> Rect {
+pub fn over(left: f32, top: f32, width: f32, height: f32) -> Rect {
     rect()
         .position(Position::new_absolute().left(left).top(top))
         .width(Size::px(width.max(0.0)))
