@@ -1755,6 +1755,7 @@ function row itself, each key with its printed feature; it never writes
 | Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. |
 | Ctrl+Alt+F | Enter or leave full screen. |
 | Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
+| Ctrl+Super+drag inside a window | Move the window from any point of it. With the secondary or the middle button, resize it toward the third of the window the pointer is in: a corner, an edge, or nothing from the middle. Not in full screen or Split View, and not a sheet. |
 | Super+M | Minimize into the Dock. |
 | Shift+Super+3 | Screenshot of every display, one file each, without the pointer unless the [Screenshot toolbar](#screenshot-toolbar)'s Options show it, saved where they say, the Desktop (`XDG_DESKTOP_DIR`) at first, as macOS names it: «Screenshot 2026-12-15 at 9.04.50 PM.png», «Captura de pantalla 2026-12-15 a las 9.04.50 pm.png». |
 | Ctrl+Shift+Super+3 | A screenshot of the display under the pointer, copied to the clipboard as `image/png`. |

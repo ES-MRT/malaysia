@@ -70,6 +70,17 @@ fn toward(position: f64, length: f64) -> i32 {
     }
 }
 
+pub fn third_toward(point: Point<f64, Logical>, frame: Size<f64, Logical>) -> Point<i32, Logical> {
+    let along = |position: f64, length: f64| {
+        if position < length / 3.0 {
+            -1
+        } else {
+            i32::from(position > length * 2.0 / 3.0)
+        }
+    };
+    (along(point.x, frame.w), along(point.y, frame.h)).into()
+}
+
 fn part(
     point: Point<f64, Logical>,
     frame: Size<f64, Logical>,
@@ -274,6 +285,23 @@ mod tests {
             true,
             &ButtonLayout::default(),
         )
+    }
+
+    #[test]
+    fn a_press_inside_resizes_toward_the_third_it_is_in_and_the_middle_third_resizes_nothing() {
+        let toward = |x, y| {
+            let direction = third_toward((x, y).into(), (300.0, 150.0).into());
+            (direction.x, direction.y)
+        };
+        assert_eq!(toward(99.0, 49.0), (-1, -1));
+        assert_eq!(toward(150.0, 49.0), (0, -1));
+        assert_eq!(toward(201.0, 49.0), (1, -1));
+        assert_eq!(toward(99.0, 75.0), (-1, 0));
+        assert_eq!(toward(201.0, 75.0), (1, 0));
+        assert_eq!(toward(150.0, 101.0), (0, 1));
+        assert_eq!(toward(201.0, 101.0), (1, 1));
+        assert_eq!(toward(100.0, 50.0), (0, 0));
+        assert_eq!(toward(200.0, 100.0), (0, 0));
     }
 
     #[test]

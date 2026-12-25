@@ -510,6 +510,13 @@ impl State {
                                 let point = pointer.current_location() - origin.to_f64();
                                 (window.clone(), window.part_at(point, &self.button_layout))
                             }) {
+                            Some((window, _))
+                                if self.press_inside(
+                                    &window,
+                                    event.button(),
+                                    event.button_code(),
+                                    serial,
+                                ) => {}
                             Some((window, Some(part)))
                                 if event.button() == Some(MouseButton::Left) =>
                             {

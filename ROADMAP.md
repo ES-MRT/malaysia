@@ -247,8 +247,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the work area of the display it opens on, not sent again when the display
   changes, and GTK 3 does
   not read them.
-- Move and resize start only from the bar and edges the compositor draws: no
-  modifier drag, touch or tablet drag, or drag to the next Desktop. A window
+- Move and resize start from the bar and edges the compositor draws, or with
+  Ctrl+Super from inside the window: no touch or tablet drag, or drag to the
+  next Desktop. A window
   can be dragged until only the held point is on screen.
 - Tiling by drag: the outline's line, corner and color and the handle come from
   two pictures of macOS 27 in dark mode, at one pixel per point. Not measured:
@@ -1529,6 +1530,8 @@ scale, on a rotated output, or in the NixOS machine check.
   load, titles and labels are left out for those frames. The bar of an app
   that states no decoration mode was seen on `weston-simple-shm`, which states
   none as WezTerm does without `TITLE`; WezTerm itself was not run.
+- Ctrl+Super+drag inside a window: a real mouse or trackpad, the middle
+  button, GTK 4 and Qt windows.
 - Full-screen title bar (step 75): the box's VNC drops plain moves, so hovering
   the lights was checked with clicks.
 

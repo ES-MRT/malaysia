@@ -5,7 +5,7 @@ use std::time::Duration;
 use ctappearance::traffic::TrafficPointer;
 use ctdesign::ButtonKind;
 use malaysia_config::DoubleClickAction;
-use smithay::backend::input::InputTime;
+use smithay::backend::input::{InputTime, MouseButton};
 use smithay::desktop::Space;
 use smithay::input::SeatHandler;
 use smithay::input::pointer::{ClickGrab, CursorIcon, CursorImageStatus};
@@ -23,7 +23,7 @@ use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 
 use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
-use crate::windows::frame::{BAR, KdeServerSide, Part, Window};
+use crate::windows::frame::{BAR, KdeServerSide, Part, Window, third_toward};
 use crate::windows::sheet::{eased, sheet_parent};
 use crate::windows::tile_drag::Seam;
 use crate::windows::tiling::{filled, fixed_width};
@@ -235,6 +235,44 @@ impl State {
             let drag = Drag::moving(window, initial_location);
             self.grab_window(window.clone(), drag, button, serial);
         }
+    }
+
+    pub fn press_inside(
+        &mut self,
+        window: &Window,
+        button: Option<MouseButton>,
+        code: u32,
+        serial: Serial,
+    ) -> bool {
+        let modifiers = self.seat.get_keyboard().unwrap().modifier_state();
+        let chord = modifiers.ctrl && modifiers.logo && !modifiers.alt && !modifiers.shift;
+        let Some(location) = self.desktops[self.current_desktop].element_location(window) else {
+            return false;
+        };
+        if !chord || is_full_screen(window) || sheet_parent(window).is_some() {
+            return false;
+        }
+        let (drag, icon) = match button {
+            Some(MouseButton::Left) => (Drag::moving(window, location), CursorIcon::Default),
+            Some(MouseButton::Middle | MouseButton::Right) if window.resizable() => {
+                let pointer = self.seat.get_pointer().unwrap().current_location();
+                let frame = window.geometry().size.to_f64();
+                let direction = third_toward(pointer - location.to_f64(), frame);
+                if direction == Point::default() {
+                    return false;
+                }
+                (
+                    Drag::resize_toward(window, direction),
+                    resize_icon(direction),
+                )
+            }
+            _ => return false,
+        };
+        self.focus_window(window, serial);
+        let seat = self.seat.clone();
+        self.cursor_image(&seat, CursorImageStatus::Named(icon));
+        self.grab_window(window.clone(), drag, code, serial);
+        true
     }
 
     pub fn advance_lights(&mut self, now: Duration) {
