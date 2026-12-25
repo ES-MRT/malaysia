@@ -35,7 +35,9 @@ use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::focuses::{self, FocusOn};
 use crate::menubar::mpris;
+use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
 use crate::notifications::view::veil;
+use crate::tools::call;
 
 const NAME: &str = "org.malaysia.MediaKeys";
 const PATH: &str = "/org/malaysia/MediaKeys";
@@ -174,11 +176,15 @@ fn act(pressed: Receiver<Key>, indicators: UnboundedSender<Indicator>) {
                 Some(Indicator::DoNotDisturb(Focuses::load().current().is_some()))
             }
         };
-        if let Some(Indicator::Volume(volume)) = indicator {
-            last_volume = Some((volume, Instant::now()));
-        }
         if let Some(indicator) = indicator {
             let _ = indicators.unbounded_send(indicator);
+        }
+        if let Some(Indicator::Volume(volume)) = indicator {
+            last_volume = Some((volume, Instant::now()));
+            let body = (f64::from(volume.level), volume.muted, volume.playing);
+            if let Err(error) = call(SYSTEM_MENU, SYSTEM_MENU_PATH, "VolumeKeyPressed", &body) {
+                eprintln!("the menu bar did not show the volume: {error}");
+            }
         }
     }
 }

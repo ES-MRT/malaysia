@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
+use cursetools::sound::Volume;
 use freya_core::prelude::*;
 use malaysia_config::Action;
 
@@ -174,6 +175,14 @@ impl Shortcuts {
 
     fn search_help(&self) {
         super::help::request_help();
+    }
+
+    fn volume_key_pressed(&self, level: f64, muted: bool, playing: bool) {
+        super::sound::volume_key_pressed(Volume {
+            level: level as f32,
+            muted,
+            playing,
+        });
     }
 
     fn play_shutter(&self) {

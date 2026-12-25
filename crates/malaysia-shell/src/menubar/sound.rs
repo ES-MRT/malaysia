@@ -1,10 +1,23 @@
 use cursetools::sound::Volume;
+use futures_channel::mpsc::UnboundedReceiver;
+
+use super::Requests;
 
 const WAVE_CENTRE: f32 = 10.4;
 const WAVE_RADII: [f32; 3] = [3.0, 5.6, 8.2];
 const WAVE_COS: f32 = 0.766;
 const WAVE_SIN: f32 = 0.643;
 const UNLIT: f32 = 0.25;
+
+static VOLUME_KEYS: Requests<Volume> = Requests::new();
+
+pub(super) fn volume_keys() -> UnboundedReceiver<Volume> {
+    VOLUME_KEYS.receiver()
+}
+
+pub(super) fn volume_key_pressed(volume: Volume) {
+    VOLUME_KEYS.send_all(volume);
+}
 
 pub(crate) fn speaker_glyph(volume: Volume) -> String {
     let waves: String = match volume.muted {

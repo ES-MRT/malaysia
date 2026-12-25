@@ -1106,10 +1106,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   segments, speaker and white ink come from three pictures of macOS's volume
   indicator in dark mode, at about one pixel per point: its colours in light
   mode, its brightness symbols, its muted speaker and the third wave of its
-  speaker are not measured. It keeps a fixed place instead of sitting under
-  its menu bar item, a level between two steps lights a whole segment, its
-  keyboard light symbol is close to the display's, and it can cover a
-  notification banner. Print and Shift+Super+5 call
+  speaker are not measured. Nor is how macOS turns the Control Center icon
+  into the speaker and back: here they crossfade as the capsule comes and
+  goes, and the brightness keys leave that icon alone. It keeps a fixed place
+  instead of sitting under its menu bar item, a level between two steps lights
+  a whole segment, its keyboard light symbol is close to the display's, and it
+  can cover a notification banner. Print and Shift+Super+5 call
   `org.malaysia.Screenshot`, which the screenshot tool serves. Any app that
   is not sandboxed may take the desktop's shortcuts while it has the
   keyboard, Lock Screen and Force Quit included, and nothing asks first.

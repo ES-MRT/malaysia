@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use bk::menu::pop_up_tracking;
+use bk::prelude::{Animation, with_animation};
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use ctdesign::{HEADLINE, Rgba};
@@ -14,11 +15,12 @@ use cursetools::sound::{self, Volume};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
-use futures_util::future::select;
+use futures_util::future::{Either, select};
 use malaysia_config::{Enhancements, MenuBar};
 use malaysia_design::{
-    MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT, MENUBAR_CAPSULE_COUNT_GAP,
-    MENUBAR_CAPSULE_GAP, MENUBAR_CAPSULE_INK, MENUBAR_CAPSULE_PADDING_X, MENUBAR_STATUS_ITEM_WIDTH,
+    INDICATOR_STAY_MS, MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT,
+    MENUBAR_CAPSULE_COUNT_GAP, MENUBAR_CAPSULE_GAP, MENUBAR_CAPSULE_INK, MENUBAR_CAPSULE_PADDING_X,
+    MENUBAR_STATUS_ITEM_WIDTH, NOTIFICATION_SLIDE_OUT_MS,
 };
 use torin::prelude::{Alignment, Area, Direction, Size};
 
@@ -35,7 +37,7 @@ use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
-use super::sound::speaker_glyph;
+use super::sound::{speaker_glyph, volume_keys};
 use super::status::{
     Dismissed, Glyph, Opened, Opener, StatusItem, capsule_item_width, item_width, label_width,
     panel,
@@ -54,6 +56,10 @@ const TIMER: &[u8] = include_bytes!("symbols/bar-timer.svg");
 const ADD_PAGE: &[u8] = include_bytes!("symbols/bar-add-page.svg");
 const RECORDING: &[u8] = include_bytes!("symbols/bar-recording.svg");
 const TICK: Duration = Duration::from_secs(1);
+const INDICATOR_STAY: Duration = Duration::from_millis(INDICATOR_STAY_MS);
+const INDICATOR_FADE: Animation = Animation::Ease {
+    duration_ms: NOTIFICATION_SLIDE_OUT_MS,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Extras {
@@ -123,6 +129,21 @@ impl Component for Extras {
                     };
                     timer_left.set_if_modified(left);
                     select(toggles.next(), tick).await;
+                }
+            })
+        });
+        let mut volume_shown = use_state(|| None);
+        use_hook(move || {
+            spawn(async move {
+                let mut pressed = volume_keys();
+                while let Some(volume) = pressed.next().await {
+                    with_animation(INDICATOR_FADE, || volume_shown.set(Some(volume)));
+                    while let Either::Left((Some(volume), _)) =
+                        select(pressed.next(), async_io::Timer::after(INDICATOR_STAY)).await
+                    {
+                        volume_shown.set(Some(volume));
+                    }
+                    with_animation(INDICATOR_FADE, || volume_shown.set(None));
                 }
             })
         });
@@ -505,12 +526,19 @@ impl Component for Extras {
         if shows.haibara {
             items.push(haibara(opened, ink, pill).into_element());
         }
+        let volume_over_controls = volume_shown
+            .read()
+            .filter(|volume| !shows.sound.shows(volume.playing))
+            .map(|volume| Glyph::Bar(speaker_glyph(volume).into_bytes().into()));
         let page_item = |page: usize| {
             let id = page_id(page);
             let summoned_here = id.clone();
             StatusItem {
                 id,
-                glyph: Some(Glyph::Symbol(Symbol::Switch2)),
+                glyph: volume_over_controls
+                    .clone()
+                    .filter(|_| page == 0)
+                    .or(Some(Glyph::Symbol(Symbol::Switch2))),
                 label: None,
                 alt: match page {
                     0 => tr!("control-center").to_owned(),

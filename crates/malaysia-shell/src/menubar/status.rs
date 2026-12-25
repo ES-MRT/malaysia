@@ -2,12 +2,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use bk::menu::measure_text_weight;
+use bk::modifiers::StyleModifiers;
 use bk::platform::{
     PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupHandle, PopupId, PopupSpec, Popups,
 };
 use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::color;
+use bk::transition::ContentTransition;
 use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -197,9 +199,10 @@ impl Component for StatusItem {
             .maybe_child(self.glyph.as_ref().map(|glyph| {
                 rect()
                     .width(Size::px(MENUBAR_STATUS_ITEM_WIDTH - MENUBAR_ITEM_PADDING_X))
-                    .height(Size::fill())
+                    .height(Size::px(MENUBAR_HEIGHT as f32))
                     .center()
                     .child(glyph.in_bar(self.ink))
+                    .content_transition(ContentTransition::Opacity)
             }))
     }
 }

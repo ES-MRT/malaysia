@@ -1613,13 +1613,15 @@ with «Apple»; a USB keyboard that only borrows Apple's vendor number does
 not. Settings › Keyboard forces one of the two.
 
 The volume, brightness and keyboard light keys move in sixteen steps, the
-display never below its lowest lit step, and show a glass capsule at the
-top right, under the menu bar, with the key's symbol and one segment per
-step, for 1.5 seconds after the last press. They,
-mute and the track keys are the only keys that work while the screen is
-locked, as in GNOME and KDE. With «Use F1, F2, etc. keys as standard function
-keys» the compositor swaps an Apple keyboard's function row itself, each key
-with its printed feature; it never writes `/sys`.
+display never below its lowest lit step, and show a glass capsule at the top
+right, under the menu bar, with the key's symbol and one segment per step, for
+1.5 seconds after the last press. While Sound is not in the menu bar, the
+Control Center icon turns into the speaker with its level for as long as the
+volume's capsule shows. They, mute and the track keys are the only keys that
+work while the screen is locked, as in GNOME and KDE. With «Use F1, F2, etc.
+keys as standard function keys» the compositor swaps an Apple keyboard's
+function row itself, each key with its printed feature; it never writes
+`/sys`.
 
 | Input | Action |
 |---|---|
