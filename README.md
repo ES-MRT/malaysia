@@ -1677,7 +1677,8 @@ The compositor follows a change at once and every menu shows the keys in use.
 A stored shortcut needs Control, Alt or Super, unless its key is a function
 key or Print; any other binds nothing. While that
 sheet records, the desktop's own shortcuts reach it as keys
-(`zwp_keyboard_shortcuts_inhibit_manager_v1`). The rows from «Volume keys» to
+(`zwp_keyboard_shortcuts_inhibit_manager_v1`), all but Lock Screen and
+Force Quit. The rows from «Volume keys» to
 the end of the table are fixed.
 
 Menus, the sheet and Modifier Keys show ⌃ ⌥ ⇧ ⌘ while the keyboard used last
@@ -1769,7 +1770,7 @@ Previous Size) and Full Screen Tile.
 | `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops; relative motion, accelerated and raw. |
 | `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` | An input method types into the focused text field; its popup is placed against the field. |
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
-| `zwp_keyboard_shortcuts_inhibit_manager_v1` | While an app that is not sandboxed inhibits them, the desktop's shortcuts reach its focused surface as keys; VT switching and Ctrl+Alt+Backspace still work. |
+| `zwp_keyboard_shortcuts_inhibit_manager_v1` | While an app that is not sandboxed inhibits them, the desktop's shortcuts reach its focused surface as keys; Lock Screen, Force Quit, VT switching and Ctrl+Alt+Backspace still work. |
 | `zwlr_virtual_pointer_manager_v1` (2) | `wlrctl` and remote desktops move the pointer, click and scroll. |
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
 | `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (10), `limitless_effects_v1` (9) | BarrierKit's private protocols. |

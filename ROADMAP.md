@@ -1155,7 +1155,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   can cover a notification banner. Print and Shift+Super+5 call
   `org.malaysia.Screenshot`, which the screenshot tool serves. Any app that
   is not sandboxed may take the desktop's shortcuts while it has the
-  keyboard, Lock Screen and Force Quit included, and nothing asks first.
+  keyboard, all but Lock Screen and Force Quit, and nothing asks first; so
+  the sheet that records a shortcut cannot record those two's keys.
 - Game Controllers: not seen with a controller, the box has no input
   devices: the button places and axes of Xbox, PlayStation and Nintendo
   controllers, the battery path in sysfs and the case without permission are

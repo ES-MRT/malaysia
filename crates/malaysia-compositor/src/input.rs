@@ -126,6 +126,10 @@ fn changes_hardware(action: Action) -> bool {
     action.works_while_locked() || matches!(action, Action::DoNotDisturb | Action::Sleep)
 }
 
+fn survives_inhibit(action: Action) -> bool {
+    matches!(action, Action::LockScreen | Action::ForceQuit)
+}
+
 fn is_in_system_menu(action: Action) -> bool {
     matches!(
         action,
@@ -213,7 +217,7 @@ impl State {
         };
         let over_search = self.expansion.open && self.exclusive_layer().is_some();
         let switches = matches!(shortcut, Action::SwitchApps | Action::NextWindow);
-        !self.shortcuts_inhibited()
+        (!self.shortcuts_inhibited() || survives_inhibit(shortcut))
             && (!over_search
                 || shortcut == Action::Search
                 || captures(shortcut)
@@ -887,6 +891,15 @@ mod tests {
     ) -> Option<KeyAction> {
         let bound = bound.map(|action| (action, false));
         key_action(&modifiers, Keysym::new(keysym), 0, bound, expansion_open)
+    }
+
+    #[test]
+    fn only_lock_screen_and_force_quit_run_while_an_app_inhibits_the_shortcuts() {
+        assert!(survives_inhibit(Action::LockScreen));
+        assert!(survives_inhibit(Action::ForceQuit));
+        assert!(!survives_inhibit(Action::LogOut));
+        assert!(!survives_inhibit(Action::MissionControl));
+        assert!(!survives_inhibit(Action::VolumeUp));
     }
 
     #[test]
