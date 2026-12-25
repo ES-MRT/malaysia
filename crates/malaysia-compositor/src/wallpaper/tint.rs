@@ -1,3 +1,4 @@
+use std::cell::LazyCell;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -257,12 +258,17 @@ impl State {
                 .iter_mut()
                 .for_each(|tinted| tinted.frame = None);
         }
-        let steady = (sample.restless >= RESTLESS_SAMPLES)
-            .then(ctappearance::load_dominant)
-            .flatten()
-            .map(|dominant| {
-                packed([dominant.r, dominant.g, dominant.b].map(|part| part * f32::from(u8::MAX)))
-            });
+        let restless = sample.restless >= RESTLESS_SAMPLES;
+        let steady = LazyCell::new(|| {
+            restless
+                .then(ctappearance::load_dominant)
+                .flatten()
+                .map(|dominant| {
+                    packed(
+                        [dominant.r, dominant.g, dominant.b].map(|part| part * f32::from(u8::MAX)),
+                    )
+                })
+        });
         let frames = || {
             self.desktops.iter().flat_map(|desktop| {
                 desktop
