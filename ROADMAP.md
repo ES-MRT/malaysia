@@ -631,6 +631,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   windows), and the Dock has no glass plates under its icons. A Bottom
   surface's materials were seen only with a test BarrierKit desktop, not with
   Fushi's.
+- Settings' Edit menu ends at Select All: macOS adds Writing Tools, AutoFill,
+  Start Dictation… and Emoji & Symbols, which Malaysia does not have.
 - Settings › Wallpaper has no Screen Saver… or Clock
   appearance… buttons, since Malaysia has neither. Add Photo… was not tried
   in the box, which has no FileChooser portal; the photos row was checked

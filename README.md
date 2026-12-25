@@ -972,7 +972,9 @@ opens it or brings it to a pane: `wifi`, `bluetooth`, `network`, `vpn`,
 `focus`, `screen-time`, `lock-screen`, `privacy`, `password`, `users`,
 `internet-accounts`, `game-mode`, `keyboard`, `mouse`, `trackpad` or
 `printers`. The local
-account sits at the top. Each pane's sidebar tile has malaysia-main's color
+account sits at the top. Its View menu is System Settings': Back and Forward,
+enabled while there is a page to go to, Search, and one item per pane sorted by
+title, the shown pane's checked; a choice opens that pane. Each pane's sidebar tile has malaysia-main's color
 (blue, green for Energy, black for Appearance, cyan for Wallpaper, red for
 Notifications, pink for Sound, indigo for Assistant; Menu Bar keeps macOS's grey), its symbol centred to the pixel
 in every icon style. A tile is drawn as macOS 27 draws it: lighter at the top than
