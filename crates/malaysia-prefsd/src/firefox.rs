@@ -12,6 +12,11 @@ const STYLESHEET: &str = "malaysia-traffic-lights.css";
 const IMPORT: &str = "@import url(\"malaysia-traffic-lights.css\");";
 const PREF: &str = "user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);";
 const MARK: &str = " // added by Malaysia for its traffic lights";
+const MENU_PREFS: [&str; 2] = [
+    "user_pref(\"widget.gtk.global-menu.enabled\", true);",
+    "user_pref(\"widget.gtk.global-menu.wayland.enabled\", true);",
+];
+const MENU_MARK: &str = " // added by Malaysia for its menu bar";
 
 #[derive(Clone, Copy)]
 enum Edge {
@@ -20,15 +25,21 @@ enum Edge {
 }
 
 pub fn sync(light: &Resolved, dark: &Resolved) {
-    let shown = OtherDesktops::load().firefox_traffic_lights;
+    let desktops = OtherDesktops::load();
     let css = window_controls::firefox_css(&light.traffic_lights, &dark.traffic_lights);
     for profile in profiles() {
-        let result = match shown {
+        let lights = match desktops.firefox_traffic_lights {
             true => install(&profile, &css),
             false => uninstall(&profile),
         };
-        if let Err(error) = result {
-            tracing::warn!(%error, profile = %profile.display(), "Firefox's traffic lights were not updated");
+        let menu = MENU_PREFS
+            .iter()
+            .try_for_each(|pref| match desktops.firefox_global_menu {
+                true => add_pref(&profile, pref, MENU_MARK),
+                false => remove_pref(&profile, pref, MENU_MARK),
+            });
+        for error in [lights, menu].into_iter().filter_map(Result::err) {
+            tracing::warn!(%error, profile = %profile.display(), "a Firefox profile was not updated");
         }
     }
 }
@@ -55,18 +66,18 @@ fn install(profile: &Path, css: &str) -> io::Result<()> {
     edit(&chrome.join("userChrome.css"), |text| {
         with_line(text, IMPORT, Edge::First)
     })?;
-    let enabled = fs::read_to_string(profile.join("prefs.js"))
-        .is_ok_and(|prefs| prefs.lines().any(|line| line == PREF));
-    if enabled && !has_line(&profile.join("user.js"), &marked()) {
+    add_pref(profile, PREF, MARK)
+}
+
+fn add_pref(profile: &Path, pref: &str, mark: &str) -> io::Result<()> {
+    let marked = format!("{pref}{mark}");
+    let enabled = has_line(&profile.join("prefs.js"), pref);
+    if enabled && !has_line(&profile.join("user.js"), &marked) {
         return Ok(());
     }
     edit(&profile.join("user.js"), |text| {
-        with_line(text, &marked(), Edge::Last)
+        with_line(text, &marked, Edge::Last)
     })
-}
-
-fn marked() -> String {
-    format!("{PREF}{MARK}")
 }
 
 fn has_line(path: &Path, line: &str) -> bool {
@@ -89,17 +100,22 @@ fn uninstall(profile: &Path) -> io::Result<()> {
     if removed && fs::read_dir(&chrome).is_ok_and(|mut entries| entries.next().is_none()) {
         fs::remove_dir(&chrome)?;
     }
+    remove_pref(profile, PREF, MARK)
+}
+
+fn remove_pref(profile: &Path, pref: &str, mark: &str) -> io::Result<()> {
+    let marked = format!("{pref}{mark}");
     let user_js = profile.join("user.js");
-    if !has_line(&user_js, &marked()) || running(profile) {
+    if !has_line(&user_js, &marked) || running(profile) {
         return Ok(());
     }
     edit(&profile.join("prefs.js"), |text| {
         let text = text?;
         text.lines()
-            .any(|line| line == PREF)
-            .then(|| Some(text.replacen(&format!("{PREF}\n"), "", 1)))
+            .any(|line| line == pref)
+            .then(|| Some(text.replacen(&format!("{pref}\n"), "", 1)))
     })?;
-    edit(&user_js, |text| without_line(text?, &marked(), Edge::Last))
+    edit(&user_js, |text| without_line(text?, &marked, Edge::Last))
 }
 
 fn edit(path: &Path, change: impl Fn(Option<&str>) -> Option<Option<String>>) -> io::Result<()> {
@@ -140,8 +156,11 @@ fn without_line(text: &str, line: &str, edge: Edge) -> Option<Option<String>> {
         return Some(None);
     }
     let added = joined(line, edge);
-    text.contains(&added)
-        .then(|| Some(text.replacen(&added, "", 1)))
+    if text.contains(&added) {
+        return Some(Some(text.replacen(&added, "", 1)));
+    }
+    text.strip_prefix(&format!("{line}\n"))
+        .map(|rest| Some(rest.to_string()))
 }
 
 #[cfg(test)]
@@ -166,5 +185,13 @@ mod tests {
             }
             assert_eq!(without_line("a {}\n", "ours", edge), None);
         }
+    }
+
+    #[test]
+    fn a_first_line_is_taken_away_from_under_the_lines_added_after_it() {
+        let ours = with_line(None, "ours", Edge::Last).unwrap();
+        let both = with_line(ours.as_deref(), "theirs", Edge::Last).unwrap();
+        let left = without_line(both.as_deref().unwrap(), "ours", Edge::Last).unwrap();
+        assert_eq!(left.as_deref(), Some("theirs"));
     }
 }

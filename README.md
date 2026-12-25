@@ -1696,6 +1696,7 @@ default. Every key is read live unless the table says otherwise.
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
 | | `apps`, `calculator`, `files`, `folders`, `actions`, `system-settings` | `true`, `false`: the results Haibara shows | `true` |
 | `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
+| `other-desktops` | `firefox-global-menu` | `true`, `false`: prefsd turns on Firefox's global menu in each Firefox profile, and takes away what it added when it is `false` | `false` |
 | | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones, and GTK 3 apps lose the traffic lights, which only Malaysia-Live-A/B draw | `false` |
 | | `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
 | | `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a Qt color scheme file (`[ColorScheme]` with `active_colors`, `inactive_colors` and `disabled_colors`) and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
@@ -2052,7 +2053,13 @@ touches. `paused` or Reduce Motion holds it still.
   the `@import` (the whole `userChrome.css` if prefsd made it) and its
   `user.js` line with the copy Firefox keeps in `prefs.js`. Those last two
   wait while Firefox runs, which would write the copy back, until prefsd's
-  next read of the settings.
+  next read of the settings. With `firefox-global-menu` on (off by default),
+  each profile's `user.js` gets `widget.gtk.global-menu.enabled` and
+  `widget.gtk.global-menu.wayland.enabled` as marked last lines, unless
+  `prefs.js` already has them, so a Firefox the NixOS module's
+  `programs.firefox.preferences` does not reach puts its menus in the menu
+  bar; off, prefsd takes its lines and their copies in `prefs.js` away in the
+  same way.
   `malaysia-portals.conf` lists `malaysia-prefsd;gtk` for Settings, so gtk keeps
   serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:
@@ -2105,7 +2112,8 @@ touches. `paused` or Reduce Motion holds it still.
   sheet into `~/.config/gtk-4.0/gtk.css` (the one the first import replaced
   is kept as `gtk.css.bak`)
   or a Qt color scheme into `~/.local/share/malaysia/qt-palettes`, opens the
-  themes folder, and turns `firefox-traffic-lights` on or off.
+  themes folder, and turns `firefox-traffic-lights` and `firefox-global-menu`
+  on or off.
 - **Screenshot** (`org.freedesktop.impl.portal.desktop.malaysia.compositor`,
   served by the compositor on the session bus it finds at start; the name
   cannot be taken over). Only the owner of `org.freedesktop.portal.Desktop`

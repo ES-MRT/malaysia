@@ -55,6 +55,9 @@ pub fn page() -> Pane {
     let firefox = use_synced(config.firefox_traffic_lights, |on: bool| {
         keep(DOMAIN, "firefox-traffic-lights", on)
     });
+    let firefox_menu = use_synced(config.firefox_global_menu, |on: bool| {
+        keep(DOMAIN, "firefox-global-menu", on)
+    });
 
     let mut icons = Section::titled(tr!("icons")).row(
         Row::new(tr!("unify-icons"))
@@ -120,10 +123,15 @@ pub fn page() -> Pane {
         .section(gtk)
         .section(qt)
         .section(
-            Section::titled(tr!("firefox")).row(
-                Row::toggle(tr!("firefox-traffic-lights"), firefox)
-                    .detail(tr!("firefox-traffic-lights-detail")),
-            ),
+            Section::titled(tr!("firefox"))
+                .row(
+                    Row::toggle(tr!("firefox-traffic-lights"), firefox)
+                        .detail(tr!("firefox-traffic-lights-detail")),
+                )
+                .row(
+                    Row::toggle(tr!("firefox-global-menu"), firefox_menu)
+                        .detail(tr!("firefox-global-menu-detail")),
+                ),
         );
     if own {
         form = form.section(

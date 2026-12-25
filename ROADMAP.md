@@ -1050,8 +1050,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   seen in the box with Firefox 162, the module set by hand in `GTK_MODULES`
   and the two preferences in a throwaway profile, not through the policy file
   and not with LibreWolf, Zen or Floorp; a Firefox installed without
-  `programs.firefox.enable` still needs the two preferences set in
-  `about:config`. Return to Previous Size is never
+  `programs.firefox.enable` gets the two preferences from
+  `firefox-global-menu` (off by default), which writes only the profiles under
+  `mozilla/firefox`, not those of LibreWolf, Zen or Floorp; it was turned on
+  and off in the box with Firefox 162 and a throwaway profile. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The system symbol is a stand-in. Force Quit lists apps by
   window, not by process, and kills an app by the program of its `Exec` (a
   wrapper such as `flatpak` is not found). A window that opens later covers

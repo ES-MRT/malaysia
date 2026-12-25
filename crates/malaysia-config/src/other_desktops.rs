@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default, rename_all = "kebab-case")]
 pub struct OtherDesktops {
     pub firefox_traffic_lights: bool,
+    pub firefox_global_menu: bool,
     pub own_themes: bool,
     pub icon_pack: String,
     pub gtk3_theme: String,
@@ -21,6 +22,11 @@ impl OtherDesktops {
             "firefox-traffic-lights",
             ValueKind::Switch,
             "Firefox's title-bar buttons are drawn as macOS traffic lights; Malaysia adds a stylesheet to each Firefox profile and takes it away when this is off.",
+        ),
+        Setting::new(
+            "firefox-global-menu",
+            ValueKind::Switch,
+            "Firefox puts its menus in the menu bar; Malaysia turns on widget.gtk.global-menu.enabled and widget.gtk.global-menu.wayland.enabled in each Firefox profile and takes them away when this is off.",
         ),
         Setting::new(
             "own-themes",
