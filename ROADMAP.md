@@ -939,16 +939,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the lower half of Date were not seen there. macOS shows a photo in Contacts
   when there is one, which is missing, and the button of Photos plays a memory
   there, where Malaysia opens the photo; its year is the file's, not the
-  camera's. Journal's questions are Malaysia's own. Several marks wait for
-  BarrierKit: Journal has a book where macOS has its colored butterfly,
-  Shortcuts a stack of three layers where macOS has two thick ones, and the
-  phone is an outline where macOS fills it; the laptop and the headphones were
-  not seen there. City Digital's numerals are Malaysia's drawings; only 0, 1
-  and 2 were seen on a Mac. How Notification Center's widgets look there in the
-  Clear and Tinted styles was not seen. The extra large size is two large ones
-  side by side and the gap, not measured, and does not go in Notification
-  Center, as people report of macOS 27; macOS also has an upright one, which is
-  missing.
+  camera's. Journal's questions are Malaysia's own. Journal has a book where
+  macOS has its colored butterfly, and the two layers of Shortcuts have sharper
+  corners than macOS's own glyph, which has no public name, so BarrierKit does
+  not draw it. The phone is an outline where macOS fills it; the laptop and the
+  headphones were not seen there. City Digital's numerals are Malaysia's
+  drawings; only 0, 1 and 2 were seen on a Mac. How Notification Center's
+  widgets look there in the Clear and Tinted styles was not seen. The extra
+  large size is two large ones side by side and the gap, not measured, and does
+  not go in Notification Center, as people report of macOS 27; macOS also has
+  an upright one, which is missing.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. Its place over the Dock and its

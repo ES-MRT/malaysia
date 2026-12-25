@@ -527,6 +527,7 @@ WIDGET_SHORTCUT_INSET f32 shell.widget.shortcut-inset
 WIDGET_SHORTCUT_GAP f32 shell.widget.shortcut-gap
 WIDGET_SHORTCUT_RADIUS f32 shell.widget.shortcut-radius
 WIDGET_SHORTCUT_GLYPH [f32;2] shell.widget.shortcut-glyph
+WIDGET_SHORTCUT_LONE f32 shell.widget.shortcut-lone
 WIDGET_JOURNAL_INK [Rgba;2] shell.widget.journal-ink
 WIDGET_JOURNAL_BUTTON [Rgba;2] shell.widget.journal-button
 WIDGET_TIPS_INK [Rgba;2] shell.widget.tips-ink

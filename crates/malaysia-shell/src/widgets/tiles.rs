@@ -8,8 +8,9 @@ use malaysia_design::{
     WIDGET_APP, WIDGET_AVATAR, WIDGET_AVATAR_SHADE, WIDGET_AVATAR_SHADOW, WIDGET_AVATAR_TOP,
     WIDGET_BADGE, WIDGET_DAY_BAR, WIDGET_GAP, WIDGET_INSET, WIDGET_JOURNAL_BUTTON,
     WIDGET_JOURNAL_INK, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PANE, WIDGET_PANE_OPACITY,
-    WIDGET_SHORTCUT_GAP, WIDGET_SHORTCUT_GLYPH, WIDGET_SHORTCUT_INSET, WIDGET_SHORTCUT_RADIUS,
-    WIDGET_SHORTCUTS, WIDGET_SKY_INK, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_TIPS_INK,
+    WIDGET_SHORTCUT_GAP, WIDGET_SHORTCUT_GLYPH, WIDGET_SHORTCUT_INSET, WIDGET_SHORTCUT_LONE,
+    WIDGET_SHORTCUT_RADIUS, WIDGET_SHORTCUTS, WIDGET_SKY_INK, WIDGET_SKY_SECONDARY_OPACITY,
+    WIDGET_TIPS_INK,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
@@ -134,7 +135,7 @@ pub(super) fn shortcuts(
         ..ink
     };
     let shades = WIDGET_SHORTCUTS.chunks(2);
-    let tile = |index: usize, row: &Row, glyph: f32| {
+    let tile = |index: usize, row: &Row, glyph: f32, further: f32| {
         let shades = shades.clone().nth(index % shades.len()).unwrap_or_default();
         let shades = match *shades {
             [top, bottom] => blended([top, bottom], [tones.fill; 2], tones.faded),
@@ -142,11 +143,14 @@ pub(super) fn shortcuts(
         };
         let shown = rect()
             .expanded()
-            .padding(Gaps::new_symmetric(WIDGET_INSET, WIDGET_PADDING))
+            .padding(Gaps::new_symmetric(
+                WIDGET_INSET + further,
+                WIDGET_PADDING + further,
+            ))
             .main_align(Alignment::SpaceBetween)
             .background(shaded(shades))
             .child(
-                Image::system(Symbol::SquareStack3dUpFill)
+                Image::system(Symbol::Square2Layers3dFill)
                     .size(glyph)
                     .color(faint),
             )
@@ -160,7 +164,7 @@ pub(super) fn shortcuts(
     };
     let [small, large] = WIDGET_SHORTCUT_GLYPH;
     if let (WidgetSize::Small, [only]) = (size, &listing.rows[..]) {
-        let (shown, action) = tile(0, only, large);
+        let (shown, action) = tile(0, only, large, WIDGET_SHORTCUT_LONE);
         return acting(
             shown.corner_radius(continuous_corner(malaysia_design::WIDGET_RADIUS)),
             Size::fill(),
@@ -183,7 +187,7 @@ pub(super) fn shortcuts(
                 let place = rect().width(Size::flex(1.0)).height(Size::fill());
                 match listing.rows.get(index) {
                     Some(row) => {
-                        let (shown, action) = tile(index, row, small);
+                        let (shown, action) = tile(index, row, small, 0.0);
                         let shown = shown.corner_radius(continuous_corner(WIDGET_SHORTCUT_RADIUS));
                         place.child(acting(shown, Size::fill(), &row.title, action, changes))
                     }
