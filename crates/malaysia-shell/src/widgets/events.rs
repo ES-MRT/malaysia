@@ -241,9 +241,6 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
             continue;
         };
         let start = local(written, *zone);
-        if field("STATUS").is_some_and(|(.., status)| *status == "CANCELLED") {
-            continue;
-        }
         let lasts = match (time("DTEND"), field("DURATION")) {
             (Some((end, _)), _) => end - start,
             (None, Some((.., duration))) => length(duration),
@@ -254,6 +251,9 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
         let instead = time("RECURRENCE-ID");
         if let Some((day, _)) = instead {
             moved.insert((uid.clone(), day.div_euclid(DAY)));
+        }
+        if field("STATUS").is_some_and(|(.., status)| *status == "CANCELLED") {
+            continue;
         }
         let (first, clock) = (written.div_euclid(DAY), written.rem_euclid(DAY));
         let skipped: HashSet<i64> = fields
@@ -392,6 +392,20 @@ mod tests {
                 ("Moved", 63, 5400)
             ]
         );
+    }
+
+    #[test]
+    fn a_cancelled_day_of_a_repeated_event_is_not_shown() {
+        let calendar = "BEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Class\r\nDTSTART:20261201T100000\r\n\
+            RRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Class\r\n\
+            RECURRENCE-ID:20261202T100000\r\nDTSTART:20261202T100000\r\nSTATUS:CANCELLED\r\n\
+            END:VEVENT\r\n";
+        let from = day(2026, 12, 1);
+        let days: Vec<i64> = events_in(calendar, 0, from, from + 7)
+            .iter()
+            .map(|event| event.start.div_euclid(DAY) - from)
+            .collect();
+        assert_eq!(days, [0, 2]);
     }
 
     #[test]
