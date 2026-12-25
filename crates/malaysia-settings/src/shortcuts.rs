@@ -137,7 +137,11 @@ impl Component for Sheet {
                         let _ = saved(GROUPS[group].0, restored);
                     }))
                     .child(Spacer::new())
-                    .child(Button::new(tr!("done")).on_press(move |_| open.set(false))),
+                    .child(
+                        Button::new(tr!("done"))
+                            .keyboard_shortcut(bk::app::Shortcut::CANCEL_ACTION)
+                            .on_press(move |_| open.set(false)),
+                    ),
             )
     }
 }
