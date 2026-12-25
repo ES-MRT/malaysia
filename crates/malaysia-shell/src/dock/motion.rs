@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 use bk::theme::color;
 use ctdesign::ease_in_out;
 use freya_core::prelude::*;
+use malaysia_config::Dock as Settings;
 use malaysia_design::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS};
 use torin::prelude::{Position, Size};
 
+use crate::apps::App as DesktopApp;
 use crate::toplevels::Toplevel;
 
 pub const MAGNIFY: Duration = Duration::from_millis(120);
@@ -181,11 +183,42 @@ pub fn bounce_lift(elapsed: Duration) -> f32 {
     1.0 - (1.0 - rise) * (1.0 - rise)
 }
 
-pub fn remembered(recent: &[String], opened: &str) -> Vec<String> {
-    let mut recent: Vec<String> = recent.iter().filter(|id| *id != opened).cloned().collect();
-    recent.insert(0, opened.to_owned());
+pub fn remembered<'a>(
+    recent: &[String],
+    kept: &[String],
+    opened: impl Iterator<Item = &'a str>,
+) -> Vec<String> {
+    let mut recent = recent.to_vec();
+    for id in opened.filter(|id| !kept.iter().any(|kept| kept == id)) {
+        recent.retain(|known| known != id);
+        recent.insert(0, id.to_owned());
+    }
     recent.truncate(RECENTS);
     recent
+}
+
+pub fn use_recent_apps(toplevels: State<Vec<Toplevel>>, settings: State<Settings>) {
+    let running = use_hook(|| Rc::new(RefCell::new(HashSet::<String>::new())));
+    use_side_effect(move || {
+        let toplevels = toplevels.read();
+        let mut running = running.borrow_mut();
+        let settings = settings.peek();
+        let opened = toplevels
+            .iter()
+            .map(|toplevel| toplevel.app_id.as_str())
+            .filter(|id| !id.is_empty() && !running.contains(*id))
+            .filter(|id| DesktopApp::find(id).is_some_and(|app| !app.entry.no_display));
+        let recent = remembered(&settings.recent_apps, &settings.persistent_apps, opened);
+        if recent != settings.recent_apps
+            && let Err(error) = Settings::store("recent-apps", recent)
+        {
+            eprintln!("the Dock's recent apps are not saved: {error}");
+        }
+        *running = toplevels
+            .iter()
+            .map(|toplevel| toplevel.app_id.clone())
+            .collect();
+    });
 }
 
 #[cfg(test)]
@@ -200,10 +233,18 @@ mod tests {
     }
 
     #[test]
-    fn the_latest_app_opened_leads_the_three_recent_apps() {
+    fn the_latest_app_opened_leads_the_three_recent_apps_unless_the_dock_keeps_it() {
         let recent = ["a", "b", "c"].map(str::to_owned);
-        assert_eq!(remembered(&recent, "c"), ["c", "a", "b"]);
-        assert_eq!(remembered(&recent, "d"), ["d", "a", "b"]);
+        let kept = ["k".to_owned()];
+        assert_eq!(
+            remembered(&recent, &kept, ["c"].into_iter()),
+            ["c", "a", "b"]
+        );
+        assert_eq!(
+            remembered(&recent, &kept, ["k", "d"].into_iter()),
+            ["d", "a", "b"]
+        );
+        assert_eq!(remembered(&recent, &kept, ["k"].into_iter()), recent);
     }
 }
 

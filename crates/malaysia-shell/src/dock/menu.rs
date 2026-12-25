@@ -27,7 +27,7 @@ use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::arrange::{self, Landing, Load};
 use super::geometry::Placed;
-use super::motion::{Bounces, remembered};
+use super::motion::Bounces;
 use super::stack::Opened;
 use super::{Item, stored_folder};
 use crate::apps::{APPS, App as DesktopApp, FUSHI};
@@ -58,7 +58,6 @@ pub fn open_item(
                         bounces.peek().start(id, Instant::now());
                         bounces.write();
                     }
-                    remember(settings, id);
                 }
                 (None, None) => {}
             }
@@ -199,15 +198,6 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
         copy_tree(&entry.path(), &to.join(entry.file_name()))?;
     }
     Ok(())
-}
-
-fn remember(settings: &Settings, id: &str) {
-    if settings.persistent_apps.iter().any(|kept| kept == id) {
-        return;
-    }
-    if let Err(error) = Settings::store("recent-apps", remembered(&settings.recent_apps, id)) {
-        eprintln!("the Dock's recent apps are not saved: {error}");
-    }
 }
 
 fn open_trash() {

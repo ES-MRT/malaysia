@@ -360,6 +360,7 @@ impl App for Dock {
     fn render(&self) -> impl IntoElement {
         let mut settings = use_state(Settings::load);
         use_hook(|| spawn(follow_settings(settings)));
+        motion::use_recent_apps(self.toplevels, settings);
         let badges = use_state(Badges::new);
         use_hook(|| {
             spawn(async move {
