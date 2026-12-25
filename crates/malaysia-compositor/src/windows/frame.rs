@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::ops::Deref;
+use std::sync::LazyLock;
 
 use ctappearance::traffic::{ButtonLayout, TrafficPointer, button_rect};
 use ctdesign::{ButtonKind, TITLEBAR, WINDOW_RESIZE};
@@ -20,6 +21,8 @@ use super::tiling::size_limits;
 use crate::protocols::window_style::{self, Panel};
 
 pub const BAR: i32 = TITLEBAR.thickness as i32;
+
+static ANY_LAYOUT: LazyLock<ButtonLayout> = LazyLock::new(ButtonLayout::default);
 
 pub fn shown(surface: &WlSurface) -> bool {
     with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
@@ -231,7 +234,7 @@ impl SpaceElement for Window {
     }
 
     fn is_in_input_region(&self, point: &Point<f64, Logical>) -> bool {
-        self.part_at(*point, &ButtonLayout::default()).is_some() || self.0.is_in_input_region(point)
+        self.part_at(*point, &ANY_LAYOUT).is_some() || self.0.is_in_input_region(point)
     }
 
     fn z_index(&self) -> u8 {
