@@ -78,21 +78,12 @@ fn pill(event: &Event, tones: Tones) -> Rect {
         return shown
             .height(Size::px(PILL))
             .corner_radius(PILL / 2.0)
-            .padding(1.0)
             .cross_align(Alignment::Center)
-            .spacing(WIDGET_DAY_BAR)
+            .spacing(WIDGET_DAY_BAR / 2.0)
             .child(
-                rect()
-                    .width(Size::px(HEADING))
-                    .height(Size::px(HEADING))
-                    .corner_radius(HEADING / 2.0)
-                    .background(color(ink))
-                    .center()
-                    .child(
-                        Image::system(Symbol::StarFill)
-                            .size(HEADING - WIDGET_DAY_BAR)
-                            .color(tones.on_ink()),
-                    ),
+                Image::system(Symbol::StarCircleFill)
+                    .font_size(HEADING)
+                    .color(ink),
             )
             .child(title.width(Size::flex(1.0)));
     }

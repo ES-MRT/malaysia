@@ -8,8 +8,8 @@ use cursetools::power::{Device, DeviceKind, watch_devices};
 use freya_core::prelude::*;
 use malaysia_config::WidgetSize;
 use malaysia_design::{
-    MENUBAR_BATTERY_LOW, WIDGET_CHARGE, WIDGET_INSET, WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_RING,
-    WIDGET_SMALL,
+    MENUBAR_BATTERY_LOW, WIDGET_BATTERY_SYMBOL, WIDGET_CHARGE, WIDGET_INSET, WIDGET_LIST_GAP,
+    WIDGET_PADDING, WIDGET_RING, WIDGET_SMALL,
 };
 use torin::prelude::{Alignment, Content, Direction, Position, Size};
 
@@ -21,7 +21,7 @@ const FULL_TURN: f64 = 0.9999;
 const SLOTS: usize = 4;
 const ROWS: usize = 6;
 const DIAMETER: f32 = (WIDGET_SMALL - 3.0 * WIDGET_INSET) / 2.0;
-const SYMBOL: f32 = DIAMETER * 0.42;
+const COLUMN: f32 = DIAMETER * 0.4;
 const BOLT: f32 = 2.5 * WIDGET_RING;
 
 fn ring(share: f64) -> String {
@@ -48,21 +48,16 @@ fn arc(share: f64, ink: Rgba) -> Rect {
         )
 }
 
-fn drawn(kind: DeviceKind, ink: Rgba) -> Image {
-    let own = |svg: &'static [u8]| {
-        Image::data(svg)
-            .rendering_mode(TemplateRenderingMode::Template)
-            .frame(SYMBOL, SYMBOL)
+fn drawn(kind: DeviceKind, side: f32, ink: Rgba) -> Image {
+    let symbol = match kind {
+        DeviceKind::Computer => Symbol::LaptopComputer,
+        DeviceKind::Headphones => Symbol::Headphones,
+        DeviceKind::Keyboard => Symbol::KeyboardFill,
+        DeviceKind::Mouse => Symbol::ComputerMouseFill,
+        DeviceKind::Phone => Symbol::Iphone,
+        DeviceKind::Other => Symbol::Battery,
     };
-    match kind {
-        DeviceKind::Computer => own(include_bytes!("symbols/laptop.svg")),
-        DeviceKind::Mouse => own(include_bytes!("symbols/mouse.svg")),
-        DeviceKind::Headphones => own(include_bytes!("symbols/headphones.svg")),
-        DeviceKind::Keyboard => Image::system(Symbol::Keyboard).size(SYMBOL),
-        DeviceKind::Phone => Image::system(Symbol::Iphone).size(SYMBOL),
-        DeviceKind::Other => Image::system(Symbol::Battery).size(SYMBOL),
-    }
-    .color(ink)
+    Image::system(symbol).size(side).color(ink)
 }
 
 fn percent(device: &Device) -> String {
@@ -93,11 +88,12 @@ fn gauge(device: Option<&Device>, tones: Tones) -> Rect {
     let Some(device) = device else {
         return gauge;
     };
+    let [_, large] = WIDGET_BATTERY_SYMBOL;
     gauge
         .a11y_role(AccessibilityRole::Label)
         .a11y_alt(format!("{}, {}", name(device), percent(device)))
         .child(arc(device.percentage / 100.0, level_ink(device, tones)))
-        .child(drawn(device.kind, tones.label))
+        .child(drawn(device.kind, large, tones.label))
         .maybe_child(device.charging.then(|| {
             rect()
                 .position(
@@ -137,7 +133,8 @@ fn charge(device: &Device, tones: Tones) -> Rect {
 }
 
 fn listed(index: usize, device: Option<&Device>, tones: Tones) -> Element {
-    let symbol = rect().width(Size::px(SYMBOL)).center();
+    let [small, _] = WIDGET_BATTERY_SYMBOL;
+    let symbol = rect().width(Size::px(COLUMN)).center();
     let row = rect()
         .width(Size::flex(1.0))
         .height(Size::fill())
@@ -152,7 +149,7 @@ fn listed(index: usize, device: Option<&Device>, tones: Tones) -> Element {
     let (symbol, row) = match device {
         None => (symbol, row),
         Some(device) => (
-            symbol.child(drawn(device.kind, tones.label)),
+            symbol.child(drawn(device.kind, small, tones.label)),
             row.child(
                 text(name(device), BODY, tones.label)
                     .width(Size::flex(1.0))

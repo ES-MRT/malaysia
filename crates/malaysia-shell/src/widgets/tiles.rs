@@ -146,7 +146,7 @@ pub(super) fn shortcuts(
             .main_align(Alignment::SpaceBetween)
             .background(shaded(shades))
             .child(
-                Image::system(Symbol::Named("rectangle.stack"))
+                Image::system(Symbol::SquareStack3dUpFill)
                     .size(glyph)
                     .color(faint),
             )
@@ -279,8 +279,8 @@ impl Component for Journal {
                             .text_overflow(TextOverflow::Ellipsis),
                     )
                     .child(
-                        Image::system(Symbol::Named("book"))
-                            .size(TITLE_3.size as f32)
+                        Image::system(Symbol::BookClosedFill)
+                            .size(TITLE.size as f32)
                             .color(tones.label),
                     ),
             )

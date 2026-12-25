@@ -507,6 +507,7 @@ WIDGET_PHOTO_SHADE Rgba shell.widget.photo-shade
 WIDGET_PLAY [f32;2] shell.widget.play
 WIDGET_PLAY_OPACITY f32 shell.widget.play-opacity
 WIDGET_CHARGE [f32;2] shell.widget.charge
+WIDGET_BATTERY_SYMBOL [f32;2] shell.widget.battery-symbol
 WIDGET_AVATAR_SHADE [Rgba;2] shell.widget.avatar-shade
 WIDGET_APP [f32;2] shell.widget.app
 WIDGET_PANE [f32;2] shell.widget.pane

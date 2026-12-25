@@ -208,7 +208,7 @@ pub(super) fn reminders(
             .center()
             .child(
                 Image::system(Symbol::ListBullet)
-                    .size(WIDGET_BADGE / 2.0)
+                    .size(TITLE.size as f32)
                     .color(tones.on_accent),
             )
     };
@@ -304,10 +304,10 @@ pub(super) fn reading_list(
     changes: Changes,
 ) -> Element {
     let header = across()
-        .spacing(WIDGET_LIST_GAP)
+        .spacing(WIDGET_LIST_GAP / 2.0)
         .child(
-            Image::system(Symbol::Globe)
-                .size(TITLE_2.size as f32)
+            Image::system(Symbol::Safari)
+                .font_size(TITLE_2.size as f32)
                 .color(tones.secondary),
         )
         .child(

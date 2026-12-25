@@ -346,10 +346,6 @@ impl Tones {
         color.blend(self.label, self.faded)
     }
 
-    fn on_ink(self) -> Rgba {
-        self.background[0].blend(self.on_accent, self.faded)
-    }
-
     fn pane(self) -> Rgba {
         Rgba {
             a: self.fill.a * WIDGET_PANE_OPACITY,

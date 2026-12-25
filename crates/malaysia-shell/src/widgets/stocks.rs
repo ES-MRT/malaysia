@@ -232,8 +232,8 @@ fn full_name(quote: &Quote) -> String {
 fn named(quote: &Quote, tones: Tones) -> Rect {
     let falls = quote.change().is_some_and(|change| change < 0.0);
     let arrow = match falls {
-        true => Symbol::TriangleDown,
-        false => Symbol::TriangleUp,
+        true => Symbol::ArrowTriangleDownFill,
+        false => Symbol::ArrowTriangleUpFill,
     };
     rect()
         .width(Size::flex(1.0))
@@ -243,7 +243,7 @@ fn named(quote: &Quote, tones: Tones) -> Rect {
         .spacing(WIDGET_LIST_GAP / 2.0)
         .child(
             Image::system(arrow)
-                .size(TITLE_3.size as f32)
+                .font_size(CAPTION.size as f32)
                 .color(ink(quote, tones)),
         )
         .child(
