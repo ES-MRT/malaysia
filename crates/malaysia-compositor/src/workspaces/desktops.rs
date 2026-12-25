@@ -14,6 +14,7 @@ use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::sheet::modal_child;
+use crate::windows::tiling::keep_own_size;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::full_screen::reindex_origins;
 
@@ -88,6 +89,7 @@ pub fn suspend(window: &Window, output: &Output) {
 pub fn send_changed_state(window: &Window) {
     let toplevel = window.toplevel().unwrap();
     if toplevel.is_initial_configure_sent() {
+        keep_own_size(window);
         toplevel.send_pending_configure();
     }
 }

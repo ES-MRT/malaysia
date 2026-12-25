@@ -263,12 +263,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   window displaced.
 - A tile and Zoom scale the window's picture between the two frames until the
   client answers. Fill and Zoom send `maximized`; the other tiles send only a
-  size, no `tiled` state. No tile follows a display size change.
+  size, no `tiled` state. Once a window has answered a size it was asked for,
+  each later configure carries the size it has, never 0x0, because GTK 3 goes
+  back to its saved size at 0x0; a change of decoration mode can still send
+  0x0. Not seen on screen. No tile follows a display size change.
   `WINDOW_TILE_MARGIN` is 0 because macOS's margin is not measured.
 - Tiling quirks: an answer that arrives after a new move still lands the tile;
   a tile asked before a Return to Previous Size is answered saves the tiled
   frame; a window dragged away or resized by hand has no Previous Size left; a
-  focus change between a resize's end and a tile's commit sends 0x0 first; a
   terminal leaves a gap of up to its cell size; a window whose minimum size is
   above a quarter ignores a quarter tile.
 - Ours restores position and size and refuses a tile outside the client's

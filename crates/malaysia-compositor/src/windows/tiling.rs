@@ -10,6 +10,7 @@ use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::location;
 use crate::windows::window_grab::{WindowGrab, acked};
+use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::{Pace, double_click, is_full_screen, zoom_length};
 
 const MARGIN: i32 = malaysia_design::WINDOW_TILE_MARGIN;
@@ -194,6 +195,33 @@ pub fn forget_size(toplevel: &ToplevelSurface) {
     toplevel.with_pending_state(|state| {
         if !state.states.contains(ToplevelState::Maximized) {
             state.size = None;
+        }
+    });
+}
+
+fn own_size(
+    asked: Option<Size<i32, Logical>>,
+    answered: Option<Size<i32, Logical>>,
+    own: Size<i32, Logical>,
+) -> Option<Size<i32, Logical>> {
+    match answered {
+        Some(answered) if asked.is_none_or(|asked| asked == answered) => Some(own),
+        _ => asked,
+    }
+}
+
+pub fn keep_own_size(window: &Window) {
+    let fixed = [ToplevelState::Maximized, ToplevelState::Fullscreen];
+    let toplevel = window.toplevel().unwrap();
+    let answered = toplevel.with_committed_state(|state| {
+        state
+            .filter(|state| !fixed.iter().any(|fixed| state.states.contains(*fixed)))
+            .and_then(|state| state.size)
+    });
+    let own = window.client_geometry().size;
+    toplevel.with_pending_state(|state| {
+        if !fixed.iter().any(|fixed| state.states.contains(*fixed)) {
+            state.size = own_size(state.size, answered, own);
         }
     });
 }
@@ -416,9 +444,7 @@ impl State {
             let toplevel = window.toplevel().unwrap();
             let bounds = after.size - Size::from((0, window.bar()));
             toplevel.with_pending_state(|state| state.bounds = Some(bounds));
-            if toplevel.is_initial_configure_sent() {
-                toplevel.send_pending_configure();
-            }
+            send_changed_state(&window);
             let Some(frame) =
                 frame.filter(|frame| !frame.size.is_empty() && !is_full_screen(&window))
             else {
@@ -599,6 +625,15 @@ mod tests {
         assert_eq!(zoomed.loc, (300, filled.loc.y).into());
         assert_eq!(zoomed.size, (500, filled.size.h).into());
         assert_eq!(filled_frame(free, frame, false), filled);
+    }
+
+    #[test]
+    fn a_window_that_answered_a_size_is_told_the_size_it_has_and_never_none() {
+        let (tile, own) = (Size::from((640, 716)), Size::from((640, 700)));
+        assert_eq!(own_size(None, Some(tile), own), Some(own));
+        assert_eq!(own_size(Some(tile), Some(tile), own), Some(own));
+        assert_eq!(own_size(Some(window()), Some(tile), own), Some(window()));
+        assert_eq!(own_size(None, None, own), None);
     }
 
     #[test]
