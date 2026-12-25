@@ -655,8 +655,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the mark of made thumbnails every half second, as BarrierKit watches only
   the settings and data folders, not the cache folder that holds it.
   Custom colors live in `custom-colors`; the single `custom-color` written
-  before is no longer read. The color panel's add was not driven on screen,
-  only Remove Color and a list written through `malaysia-prefsd`.
+  before is no longer read.
   Collections: the box has no `xdg-desktop-portal` frontend, so Add Folder…
   and Add Images… (as Add Photo…) open nothing there; the editor was checked
   on a collection written through `malaysia-prefsd` (edit, remove a source,

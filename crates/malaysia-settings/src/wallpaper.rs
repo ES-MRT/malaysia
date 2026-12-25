@@ -894,6 +894,10 @@ impl Component for HeaderButtons {
     }
 }
 
+fn added(earlier: Option<[u8; 3]>, color: [u8; 3], kept: &[[u8; 3]]) -> Option<[u8; 3]> {
+    (earlier == Some(color) || !kept.contains(&color)).then_some(color)
+}
+
 #[derive(PartialEq)]
 struct ColorRow {
     swatches: Vec<Tile>,
@@ -918,8 +922,9 @@ impl Component for ColorRow {
             ColorPanel::show(Rgba::rgba8(red, green, blue, 1.0), move |chosen: Rgba| {
                 let [red, green, blue, _] = chosen.to_rgba8();
                 let color = [red, green, blue];
-                let kept_before = Wallpaper::load().custom_colors.contains(&color);
-                if let Some(passed) = added_by_panel.replace((!kept_before).then_some(color)) {
+                let kept = Wallpaper::load().custom_colors;
+                let adds = added(added_by_panel.get(), color, &kept);
+                if let Some(passed) = added_by_panel.replace(adds) {
                     let _ = Wallpaper::remove_custom_color(passed);
                 }
                 let _ = saved(
@@ -1334,4 +1339,32 @@ fn badged(tile: &Tile, dark: bool) -> Rect {
             )
             .child(Image::system(symbol).size(BADGE).color(BADGE_INK))
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::added;
+
+    #[test]
+    fn one_opening_of_the_color_panel_adds_one_color() {
+        let mut kept = vec![[1, 1, 1]];
+        let mut own = None;
+        for color in [
+            [2, 2, 2],
+            [3, 3, 3],
+            [3, 3, 3],
+            [1, 1, 1],
+            [4, 4, 4],
+            [4, 4, 4],
+            [5, 5, 5],
+        ] {
+            let adds = added(own, color, &kept);
+            if let Some(passed) = std::mem::replace(&mut own, adds) {
+                kept.retain(|kept| *kept != passed);
+            }
+            kept.retain(|kept| *kept != color);
+            kept.insert(0, color);
+        }
+        assert_eq!(kept, [[5, 5, 5], [1, 1, 1]]);
+    }
 }

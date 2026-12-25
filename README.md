@@ -1026,7 +1026,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   right-click offers Add Folder… and Empty Collection…),
   a row for each added folder with its Remove button, Pictures,
   Videos and Colors, round swatches led by Shuffle and a + that opens the
-  color panel and adds the color it picks before the others (a right-click
+  color panel and adds one color before the others, the one the panel holds
+  when it closes, while the desktop follows each change (a right-click
   on a color added that way offers Remove Color), each with Show All when it
   has more than fits. Your Photos and Colors start with Shuffle, which
   changes the wallpaper when logging in, every hour or every day, never to
