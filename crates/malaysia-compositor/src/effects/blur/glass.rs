@@ -336,6 +336,13 @@ fn reduced_fill(set: &GlassSet, dark: bool) -> Rgba {
     .mix(look.fill, look.fill.a)
 }
 
+pub fn solid_fill(style: Style, dark: bool, place: Option<Place>) -> Rgba {
+    match place {
+        Some(Place::ToolbarGroup) => REDUCED_TOOLBAR_GROUP[usize::from(dark)].0,
+        _ => reduced_fill(&set(style, dark), dark),
+    }
+}
+
 pub fn outset(scale: f64) -> i32 {
     let pixels = (f64::from(RIM_SHADOW_FROM) * scale).ceil() as i32;
     pixels + pixels % 2
@@ -364,7 +371,7 @@ pub fn look(
     let set = set(style, dark);
     let placed = place == Some(Place::ToolbarGroup) && dark && !solid;
     let reduced_group = place == Some(Place::ToolbarGroup) && solid;
-    let (reduced_fill_color, reduced_outline) = REDUCED_TOOLBAR_GROUP[usize::from(dark)];
+    let (_, reduced_outline) = REDUCED_TOOLBAR_GROUP[usize::from(dark)];
     let ([gain, offset], outline) = TOOLBAR_GROUP[usize::from(main)];
     let adapted = match main {
         true => tint(style, dark).applied(
@@ -388,10 +395,8 @@ pub fn look(
             decayed,
         ]
     };
-    let (face, fill) = if reduced_group {
-        ([0.0, 0.0, 1.0, 1.0], reduced_fill_color)
-    } else if solid {
-        ([0.0, 0.0, 1.0, 1.0], reduced_fill(&set, dark))
+    let (face, fill) = if solid {
+        ([0.0, 0.0, 1.0, 1.0], solid_fill(style, dark, place))
     } else if placed {
         ([offset + gain, offset, 1.0, 1.0], Rgba::TRANSPARENT)
     } else {

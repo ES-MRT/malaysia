@@ -1825,6 +1825,12 @@ impl Effects {
                 .map_or(material, |tinting| material.parted(kind, &tinting))
                 .tinted(kind, self.menu_tint, self.menu_blur)
         });
+        let part = match cut.window {
+            Some(_) => ctappearance::TintPart::Controls,
+            None => ctappearance::TintPart::Menus,
+        };
+        let tinted =
+            |fill: ctdesign::Rgba| tinting.map_or(fill, |tinting| tinting.tint_part(part, fill));
         let probe = match (cut.window, effect.kind, material) {
             (
                 None,
@@ -1843,7 +1849,18 @@ impl Effects {
                     },
                     _ => material,
                 };
-                if let Some(luma) = probe.luma(renderer, &seen) {
+                let luma = match (&self.backdrop, effect.kind) {
+                    (None, Some(effects::Kind::Material(_))) => {
+                        Some(material.flat(self.transparency_reduced).luma())
+                    }
+                    (None, Some(effects::Kind::Glass(style))) if self.transparency_reduced => {
+                        let style = effect.styles[0].unwrap_or(style);
+                        let dark = self.dark && masking.is_none();
+                        Some(tinted(blur::glass::solid_fill(style, dark, effect.place)).luma())
+                    }
+                    _ => probe.luma(renderer, &seen),
+                };
+                if let Some(luma) = luma {
                     send_glass(states, luma);
                 }
                 if probe.resample_due() {
@@ -2011,10 +2028,6 @@ impl Effects {
                 placed(rect, surface.loc, origin, scale, cut.expansion),
                 radius as f32 * glass_scale as f32,
             );
-            let part = match cut.window {
-                Some(_) => ctappearance::TintPart::Controls,
-                None => ctappearance::TintPart::Menus,
-            };
             let tint_amount = effect.tint.unwrap_or(self.glass_tint);
             let looked = |main| {
                 let mut look = blur::glass::look(
@@ -2029,9 +2042,9 @@ impl Effects {
                 if alert && main {
                     blur::glass::keep_whole_blur_fill(&mut look, self.dark, shorter, tint_amount);
                 }
-                if let Some(tinting) = tinting.filter(|_| self.transparency_reduced) {
+                if self.transparency_reduced {
                     let [r, g, b, a] = look[blur::glass::FILL];
-                    let fill = tinting.tint_part(part, ctdesign::Rgba { r, g, b, a });
+                    let fill = tinted(ctdesign::Rgba { r, g, b, a });
                     look[blur::glass::FILL] = [fill.r, fill.g, fill.b, fill.a];
                 }
                 if masking.is_some() && !self.transparency_reduced {

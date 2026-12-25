@@ -87,7 +87,10 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   menu or a glass popup the compositor reads how light its blurred glass is,
   at most four times a second and without waiting on the GPU, and tells the
   app through `limitless_focus_surface_v1.glass` whenever the ink that suits
-  it turns from dark to light or back. When a window gains or loses main, its
+  it turns from dark to light or back. With Reduce Transparency it reports
+  the opaque fill it draws there instead, a menu's reduced fill or a glass's
+  constant color with its wallpaper tint, never what that fill hides. When a
+  window gains or loses main, its
   regions fade between
   their two looks over 250 ms (at once with Reduce Motion). A shell
   surface's plates fade with the surface through

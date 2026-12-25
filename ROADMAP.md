@@ -429,8 +429,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   serial).
 - The glass luma sent to a menu is the average of its blurred backdrop
   passed through the material's saturation, veil, cap and floor, not the
-  pixels the shader draws: its rim and edges are left out. A glass popup drawn
-  as Liquid Glass and a region under Reduce Transparency send none. Seen
+  pixels the shader draws: its rim and edges are left out. Under Reduce
+  Transparency it is the luma of the opaque fill of the surface's first
+  region, so a popup whose regions differ in style takes the first one's ink;
+  seen in the box at 1x with Control Center's grid, card and edit space, in
+  light over a dark wallpaper and in dark with the wallpaper tint. While the
+  shell and the compositor reload an appearance change one after the other
+  (up to 84 ms apart in the box), the luma follows what the compositor draws
+  in between, and the ink can flip twice. Seen
   nested with a BarrierKit app menu in dark (light ink over a dark window,
   dark ink over a white wallpaper); not seen on DRM, at scale above 1, or with
   the backdrop changing under an open menu.
@@ -805,9 +811,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the Mac fades that edge while scrolling is not measured), with off glyph
   circles and empty cells as translucent wells
   whose tint is not measured; under Reduce Transparency it is the menu
-  material under Control Center's own tint and corner. Its light colors and
-  the dark glass over bright wallpapers are not measured against the Mac. Now
-  Playing takes the menu's material and the menu bar panels' corner. Against macOS 27.2.1 at 1x in
+  material under Control Center's own tint and corner, and in the edit space
+  the column and the gallery are regular glass's reduced fill under that
+  tint, not compared with the Mac. Its light colors and
+  the dark glass over bright wallpapers are not measured against the Mac. The
+  menu bar's Now Playing panel is the capsules' dark glass in Light and Dark;
+  under Reduce Transparency it is the menu material under that panel's veil
+  made opaque, at the menu bar panels' corner. Against macOS 27.2.1 at 1x in
   dark, Malaysia's own symbols differ in shape: AirDrop has no slash
   when off. The play symbol is 17×20 against macOS 27.3's 18×20. The corners are macOS
   27.3's at 1x, fitted on window captures that read a known capsule 0.6
