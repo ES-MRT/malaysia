@@ -2052,8 +2052,8 @@ compositor writes the number of the Desktop shown to
 
 `haibarad` is one process per user. Two threads at idle CPU and I/O priority
 read folders; no new crawl starts on battery or while paused. The index keeps
-names, kinds, sizes, dates and `user.xdg.tags`, and skips hidden items, other
-users' homes, and network, FUSE, kernel and snapshot file systems. One file
+names, kinds, sizes, dates and `user.xdg.tags`, and skips hidden items, `/nix`,
+other users' homes, and network, FUSE, kernel and snapshot file systems. One file
 per volume lives in `$XDG_CACHE_HOME/malaysia/haibara/` (folder 0700, files
 0600), with a journal beside it: each change is appended there at once and
 merged into the file after a minute without changes, or ten seconds once the

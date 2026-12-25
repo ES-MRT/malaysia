@@ -1270,6 +1270,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   under 1 ms to 20 ms with one.
 - Folders excluded while the service is not running stay in the saved index
   until they change or `Rebuild` runs.
+- `/nix` is left out only below a root that is the whole disk: a store that
+  is its own mount is still read when a folder inside it is asked for, and a
+  `/nix` indexed before stays in the saved index until `/` changes or
+  `Rebuild` runs.
 - The fanotify, inotify and `/.flatpak-info` checks need a Linux kernel; the
   `vm.sh` box has one, macOS never runs the service.
 

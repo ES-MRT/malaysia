@@ -49,6 +49,7 @@ const HIDDEN_BYTES: u64 = 64 << 10;
 const CACHEDIR_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 const REPOSITORY_MARKS: [&str; 2] = [".git", ".hg"];
 const OPENED: usize = 1024;
+const NIX: &str = "/nix";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FsClass {
@@ -327,6 +328,7 @@ fn list(dir: &Path, device: u64, excluded: &[PathBuf]) -> io::Result<Vec<Child>>
         let name = entry.file_name();
         if name.as_bytes().starts_with(b".")
             || name.to_str().is_some_and(|name| hidden.contains(name))
+            || entry.path() == Path::new(NIX)
             || excluded.iter().any(|path| *path == entry.path())
         {
             continue;
@@ -1995,6 +1997,13 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(names(&index, text("deep")), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_root_that_is_the_whole_disk_leaves_the_nix_store_out() {
+        let device = fs::metadata("/").unwrap().dev();
+        let top = list(Path::new("/"), device, &[]).unwrap();
+        assert!(top.iter().all(|child| child.name != b"nix"));
     }
 
     #[test]
