@@ -239,7 +239,7 @@ impl State {
             }
             "minimize_window" => self.minimize(&window),
             "zoom_window" => {
-                self.bring_forward(&window);
+                self.bring_to_arrange(&window)?;
                 self.arrange(Layout::Zoom);
             }
             "fullscreen_window" => {
@@ -258,7 +258,7 @@ impl State {
                     .iter()
                     .find(|(name, _)| *name == layout)
                     .ok_or_else(|| format!("there is no layout named {layout}"))?;
-                self.bring_forward(&window);
+                self.bring_to_arrange(&window)?;
                 self.arrange(*layout);
             }
             "move_window" => self.move_window_to(&window, arguments)?,
@@ -292,6 +292,14 @@ impl State {
             self.go_to_desktop(entry, time);
             self.focus_window(window, SERIAL_COUNTER.next_serial());
         }
+    }
+
+    fn bring_to_arrange(&mut self, window: &Window) -> Result<(), String> {
+        self.bring_forward(window);
+        if self.is_minimized(window) {
+            return Err("the window is leaving the Dock; ask again once it is shown".into());
+        }
+        Ok(())
     }
 
     fn listed_windows(&self) -> Vec<Value> {
