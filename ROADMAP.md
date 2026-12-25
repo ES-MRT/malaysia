@@ -556,15 +556,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   compositor does. Apps on stock libadwaita and plain GTK 4 apps get no lights.
 - Settings › Appearance has no picture above the Liquid Glass slider, which
   would need the compositor's glass over an image inside the window. Sidebar
-  icon size scales the rows by AppKit's 11, 13 and 15 pt text, not measured
-  on macOS. Folder color is stored, but Fushi's folders follow no system
-  folder color yet. Icon & widget style shows Malaysia's own weather
-  icon, not Apple's; Dark draws dark icons in both schemes, and choosing a
-  style resets its tone. Sidebar tiles keep a plate in every style; the
-  lift that keeps Clear and Tinted visible in dark mode was judged by eye in
-  the box, not measured against macOS. Under Reduce Transparency, Light
-  stays neutral as it does with glass, since the wallpaper tint covers Light
-  only with `wallpaper_tinting_in_light`.
+  icon size scales the rows by AppKit's 11, 13 and 15 pt text, not measured on
+  macOS. The scheme cards are measured on one capture of macOS in the light
+  appearance; their desktop's mark is white, as there, and a pale wallpaper
+  hides it. Folder color is stored, but Fushi's folders follow no system folder
+  color yet. Icon & widget style shows Malaysia's own weather icon, not
+  Apple's; Dark draws dark icons in both schemes, and choosing a style resets
+  its tone. Sidebar tiles keep a plate in every style; the lift that keeps
+  Clear and Tinted visible in dark mode was judged by eye in the box, not
+  measured against macOS. Under Reduce Transparency, Light stays neutral as it
+  does with glass, since the wallpaper tint covers Light only with
+  `wallpaper_tinting_in_light`.
 - Liquid Glass's slider moves app glass along macOS's clear, middle and
   tinted knots, blur included, and the Dock and Control Center's clear glass
   along the clear knots; menus, popovers, HUDs and tooltips move their veil
