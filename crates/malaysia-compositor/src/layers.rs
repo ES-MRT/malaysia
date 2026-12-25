@@ -160,7 +160,7 @@ pub fn is_haibara(surface: &LayerSurface) -> bool {
     surface.namespace() == "haibara"
 }
 
-fn bar_bottom(layers: &LayerMap) -> i32 {
+pub fn bar_bottom(layers: &LayerMap) -> i32 {
     layers
         .layers_on(Layer::Top)
         .filter(|surface| !is_dock(surface))

@@ -250,7 +250,8 @@ active, and the rest are off. A click toggles an item's menu; moving along
 the bar with a menu open opens the next one; each Settings… row opens
 Settings at that pane. In an open menu Tab moves along the rows and Return
 or Space presses the one in focus. A row's label that does not fit ends in an
-ellipsis, a menu taller than the screen scrolls, and a change of the screen's
+ellipsis, a menu taller than the screen stays under the bar and scrolls with
+the wheel or the arrow keys, and a change of the screen's
 size closes the open menu. Each item's panel has the 16-point corner macOS
 27.3 draws at 1x; a tray app's menu keeps a menu's corner.
 
