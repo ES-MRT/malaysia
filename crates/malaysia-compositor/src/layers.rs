@@ -13,7 +13,7 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
 use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
-use smithay::wayland::compositor::with_states;
+use smithay::wayland::compositor::{get_children, with_states};
 use smithay::wayland::shell::wlr_layer::{
     Anchor, ExclusiveZone, KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface,
     LayerSurfaceCachedState, WlrLayerShellHandler, WlrLayerShellState,
@@ -24,7 +24,7 @@ use crate::effects::Effects;
 use crate::protocols::{effects, focus, sibling};
 use crate::spring::Spring;
 use crate::state::{Element, State};
-use crate::windows::frame::{BAR, Window};
+use crate::windows::frame::{self, BAR, Window};
 use crate::workspaces::expansion::Expansion;
 use crate::workspaces::full_screen::{
     borrows_bar, full_screen_window, is_browser, show_own_bar, split_windows,
@@ -74,7 +74,7 @@ fn trusted_binary(layer: Layer, namespace: &str) -> &'static str {
 }
 
 const GREETINGS_FADE: Duration = Duration::from_millis(malaysia_design::GREETINGS_FADE_MS);
-const GREETINGS_DESKTOP_WAIT: Duration =
+pub const GREETINGS_DESKTOP_WAIT: Duration =
     Duration::from_millis(malaysia_design::GREETINGS_DESKTOP_WAIT_MS);
 const GREETINGS_POLL: Duration = Duration::from_millis(malaysia_design::GREETINGS_POLL_MS);
 
@@ -775,15 +775,18 @@ impl State {
 }
 
 impl State {
-    fn hold_greetings(&mut self) {
+    pub fn hold_greetings(&mut self, surface: &WlSurface) {
+        if self
+            .shell_layer(surface)
+            .is_none_or(|layer| layer.namespace() != "greetings")
+        {
+            return;
+        }
         let Some(pid) = self.greetings_pid.take() else {
             return;
         };
         self.greetings_held = true;
-        self.start_theme_fade(GREETINGS_FADE);
-        if let Some(fade) = &mut self.theme_fade {
-            fade.hold();
-        }
+        self.hold_picture();
         let poll = Timer::from_duration(GREETINGS_POLL);
         if let Err(error) = self.loop_handle.insert_source(poll, move |_, _, state| {
             if !state.greetings_held {
@@ -800,10 +803,19 @@ impl State {
         }
     }
 
+    fn hold_picture(&mut self) {
+        self.theme_fade = None;
+        self.start_theme_fade(GREETINGS_FADE);
+        if let Some(fade) = &mut self.theme_fade {
+            fade.hold();
+        }
+    }
+
     fn greetings_ended(&mut self) {
         if layer_map_for_output(&self.output).layers().any(is_dock) {
             return self.release_greetings(None);
         }
+        self.hold_picture();
         let wait = Timer::from_duration(GREETINGS_DESKTOP_WAIT);
         if let Err(error) = self.loop_handle.insert_source(wait, |_, _, state| {
             state.release_greetings(None);
@@ -812,6 +824,20 @@ impl State {
             tracing::warn!(%error, "greetings desktop wait failed");
             self.release_greetings(None);
         }
+    }
+
+    pub fn drawn(&self, root: &WlSurface) -> bool {
+        let greetings = self
+            .shell_layer(root)
+            .is_some_and(|layer| layer.namespace() == "greetings");
+        let veiled = |child: &WlSurface| {
+            with_states(child, |states| {
+                effects::committed(states)
+                    .opacity
+                    .is_some_and(|opacity| opacity > 0.0)
+            })
+        };
+        frame::shown(root) && (!greetings || get_children(root).iter().any(veiled))
     }
 
     fn release_greetings(&mut self, awaited: Option<WlSurface>) {
@@ -893,12 +919,6 @@ impl WlrLayerShellHandler for State {
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
         self.needs_redraw = true;
-        if self
-            .shell_layer(surface.wl_surface())
-            .is_some_and(|layer| layer.namespace() == "greetings")
-        {
-            self.hold_greetings();
-        }
         let layer = self.layer_output(surface.wl_surface()).and_then(|output| {
             let mut layers = layer_map_for_output(&output);
             let layer = layers

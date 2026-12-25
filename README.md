@@ -84,7 +84,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   Center's clear modules over its regular gallery.
   An alert's panel is the regular Liquid Glass without the app asking for it,
   live while the alert grows in and fades out, and an opaque fill while its
-  app is not in front; a sheet's is always opaque.
+  app is not in front; a sheet's is always opaque. It has a window's outer line
+  and a bright inner one, also over a surface that is no window, such as
+  Greetings, where it is a popup.
   With Reduce Transparency each region is an opaque fill instead, which keeps
   the wallpaper tint while Tint window background with wallpaper color is on.
   Under a
@@ -922,9 +924,9 @@ writes that empty file when the user presses Get Started. Until then the
 session runs only Greetings, the menu bar, the wallpaper and the
 authentication agent; the Dock, Haibara and the notifications start when the
 file appears. While Greetings restarts itself in the chosen language, the
-compositor keeps showing only the wallpaper and the menu bar until it is back,
-so the desktop never shows in between. When Greetings ends, the compositor
-keeps that view until the Dock is on screen, at most
+compositor keeps the last picture of it, blur and card included, and fades to
+the next step once that is drawn. When Greetings ends, the compositor
+keeps the wallpaper and the menu bar until the Dock is on screen, at most
 `duration.greetings-desktop-wait-max`, and then fades into the desktop over
 `duration.greetings-fade` (330 ms, as macOS 27 does it). It covers one
 display above the menu bar:
@@ -946,8 +948,7 @@ display above the menu bar:
 6. Personalize Your Look: Light, Dark or Auto, each a small desktop with the
    wallpaper, a window with its sidebar and a Dock; Auto is both halves. As
    on macOS, a choice applies to the whole system at once, so the card and
-   the compositor's glass buttons change together; with `--preview` only the
-   choice shows, and Greetings keeps the system's appearance.
+   the compositor's glass buttons change together.
 7. Location Services: one checkbox, kept as `location-services` in
    `privacy.domain`; Continue without it asks again in an alert. Under it,
    a note says when GeoClue is not running.
@@ -978,8 +979,8 @@ Range, FileVault and the account creation have no step: Greetings runs
 after login, when the account exists.
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and
-can be run again and again: it writes no setting, joins no network and leaves
-no mark. Choosing an open network, or a locked one and its password, goes on
+can be run again and again: it joins no network, leaves no mark and writes no
+setting but the look, which it puts back when it ends. Choosing an open network, or a locked one and its password, goes on
 to the next step. With `--simulate` too, it lists made-up networks, finds
 Location Services available and offers a short list of time zones, so those
 steps can be seen and used where NetworkManager, GeoClue or timedated are

@@ -61,7 +61,7 @@ use crate::protocols::{sibling, window_style};
 use crate::screenshot::{CopiedPng, PNG, send_png};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
-use crate::windows::frame::{self, Window};
+use crate::windows::frame::Window;
 use crate::windows::hide::name_unnamed;
 use crate::windows::sheet::{attached, main_window, mark_shell_owned, modal_child, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
@@ -81,6 +81,10 @@ impl CompositorHandler for State {
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         &client.get_data::<ClientState>().unwrap().compositor_state
+    }
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        self.hold_greetings(surface);
     }
 
     fn new_surface(&mut self, surface: &WlSurface) {
@@ -173,7 +177,10 @@ impl CompositorHandler for State {
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
-        if let Some(fade) = self.theme_fade.as_mut().filter(|_| frame::shown(&root)) {
+        if self.theme_fade.is_some()
+            && self.drawn(&root)
+            && let Some(fade) = &mut self.theme_fade
+        {
             fade.drawn(&root);
         }
         if let Some(window) = self.window_for_surface(&root).cloned() {

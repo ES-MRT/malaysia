@@ -215,7 +215,8 @@ impl State {
         self.button_layout = appearance.button_layout;
         let look = Some((appearance.scheme, appearance.accent));
         let looked = std::mem::replace(&mut self.look, look);
-        if wallpaper_replaced || looked.is_some() && looked != look {
+        let changed = wallpaper_replaced || looked.is_some() && looked != look;
+        if changed && !appearance.reduced_motion {
             self.start_theme_fade(crate::theme_fade::DURATION);
         }
         let effects = match &mut self.backend {

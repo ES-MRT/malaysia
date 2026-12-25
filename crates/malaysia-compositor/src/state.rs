@@ -227,6 +227,7 @@ pub fn elements(
                 .unwrap_or_default()
                 .loc
                 .to_physical_precise_round(scale);
+            effects.push_layer_popups(renderer, surface, location, 1.0, scale, frame);
             effects.push_layer(renderer, surface, location, 1.0, scale, frame);
         }
         push_wallpapers(

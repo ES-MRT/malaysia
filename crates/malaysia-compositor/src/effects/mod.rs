@@ -802,13 +802,15 @@ impl Effects {
             scale,
             frame,
         );
-        let (outline, inner_line) = if main {
-            (self.lines_scheme.outer, self.lines_scheme.inner)
-        } else {
-            (
+        let glass_alert = alert
+            || panel.is_some_and(|panel| panel.kind == Some(effects::Kind::Material(Wire::Alert)));
+        let lining = match main {
+            true if glass_alert => self.alert_lining(),
+            true => Lining::plain(self.lines_scheme.outer, self.lines_scheme.inner),
+            false => Lining::plain(
                 self.lines_scheme.outer_inactive,
                 self.lines_scheme.inner_inactive,
-            )
+            ),
         };
         match title {
             Some(Title::Centred) => self.push_title(renderer, surface, shape.bounds, scale, frame),
@@ -839,7 +841,7 @@ impl Effects {
                 drawn.commit,
                 shape,
                 width,
-                Lining::plain(outline, inner_line),
+                lining,
                 self.lines.clone(),
             );
             lines.opacity = opacity * roundness;
@@ -881,6 +883,19 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         frame.extend(Pile::on(surface, corner, scale, opacity, &self.pile).map(Element::Pile));
+    }
+
+    fn alert_lining(&self) -> Lining {
+        let plain = Lining::plain(self.lines_scheme.outer, self.lines_scheme.inner);
+        match self.dark || self.transparency_reduced {
+            true => plain,
+            false => Lining {
+                side_outline: ctdesign::GLASS_ALERT_SIDE_OUTLINE_LIGHT.premultiplied(),
+                inner_line: [0.0; 4],
+                rim: [ctdesign::GLASS_ALERT_RIM_LIGHT, 0.0, 0.0, 0.0, 0.0],
+                ..plain
+            },
+        }
     }
 
     fn layer_cut(&self, opacity: f32) -> Cut {
@@ -1532,7 +1547,9 @@ impl Effects {
                 self.lines_scheme.outer_inactive,
                 self.lines_scheme.inner_inactive,
             );
+            let alert = effect.kind == Some(effects::Kind::Material(Wire::Alert));
             let (lining, box_shadow) = match (arrow.filter(|_| !menu), self.dark) {
+                _ if alert => (self.alert_lining(), ALERT_SHADOW[usize::from(self.dark)]),
                 (Some(_), true) => (POPOVER_LINING_DARK, POPOVER_SHADOW[1]),
                 (Some(_), false) => (inactive, POPOVER_SHADOW[0]),
                 (None, true) if !tooltip => (MENU_LINING_DARK, ctdesign::GLASS_MENU_DARK_SHADOW),

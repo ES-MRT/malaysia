@@ -492,6 +492,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Glass slider at the tinted end. Not in front, or with Reduce Transparency, it
   is a flat fill; macOS's look there is not measured. Not seen on a real GPU or
   at scale 2.
+- An alert's edge was measured against macOS's Setup Assistant in light; in
+  dark it keeps a window's lines, not measured beside macOS.
 - The alert's settle curve is not measured. Fushi dims a sheet's parent
   itself; the compositor adds none.
 
@@ -783,10 +785,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   has no map and no city menu, and its automatic switch is only kept;
   Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
-  laid out as a form, not yet as macOS's own screens. While Greetings
-  restarts in a new language its card and blur are gone for about half a
-  second: their buffers die with the old process, so the compositor holds
-  only the wallpaper and the menu bar and fades the new card in. The Assistant step
+  laid out as a form, not yet as macOS's own screens. A preview that is
+  killed on the look step leaves the chosen look. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
   Settings › Assistant.
 - The first desktop after Greetings differs from a new macOS 27 account in

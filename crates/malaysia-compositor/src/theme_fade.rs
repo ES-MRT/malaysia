@@ -1,4 +1,3 @@
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use smithay::backend::renderer::element::Kind;
@@ -10,7 +9,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Size, Transform};
 
 use crate::capture::transformed_size;
-use crate::spring::REDUCED_MOTION;
+use crate::layers::GREETINGS_DESKTOP_WAIT;
 use crate::state::{Element, State};
 use crate::windows::closing::snapshot;
 
@@ -24,6 +23,7 @@ pub struct ThemeFade {
     pictures: Vec<Picture>,
     undrawn: Vec<WlSurface>,
     held_since: Duration,
+    wait_max: Duration,
     fading_since: Option<Duration>,
     held: bool,
 }
@@ -40,7 +40,7 @@ impl ThemeFade {
         if self.held {
             return true;
         }
-        let waited = now.saturating_sub(self.held_since) >= WAIT_MAX;
+        let waited = now.saturating_sub(self.held_since) >= self.wait_max;
         if self.fading_since.is_none() && (self.undrawn.is_empty() || waited) {
             self.fading_since = Some(now);
         }
@@ -54,6 +54,7 @@ impl ThemeFade {
     pub fn release(&mut self, now: Duration, awaited: Option<WlSurface>) {
         self.held = false;
         self.held_since = now;
+        self.wait_max = GREETINGS_DESKTOP_WAIT;
         self.undrawn.clear();
         self.undrawn.extend(awaited);
     }
@@ -81,8 +82,7 @@ pub fn picture_element((_, picture, area): &Picture, x: i32, opacity: f32) -> El
 
 impl State {
     pub fn start_theme_fade(&mut self, duration: Duration) {
-        if REDUCED_MOTION.load(Ordering::Relaxed) || self.lock.locked() || self.theme_fade.is_some()
-        {
+        if self.lock.locked() || self.theme_fade.is_some() {
             return;
         }
         let now = self.start_time.elapsed();
@@ -113,6 +113,7 @@ impl State {
             pictures,
             undrawn,
             held_since: now,
+            wait_max: WAIT_MAX,
             fading_since: None,
             held: false,
         });

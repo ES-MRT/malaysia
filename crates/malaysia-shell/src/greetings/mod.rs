@@ -401,6 +401,7 @@ struct Choices {
     category: State<Option<usize>>,
     pointer_size: State<f32>,
     scheme: State<usize>,
+    first_scheme: usize,
     network: State<Vec<usize>>,
     location: State<bool>,
     location_available: bool,
@@ -420,6 +421,10 @@ fn use_choices(preview: bool, simulate: bool) -> Choices {
         .iter()
         .position(|(code, _)| tr!("greetings-language-code") == *code)
         .unwrap_or_default();
+    let first_scheme = match appearance.automatic_scheme {
+        true => 2,
+        false => usize::from(appearance.color_scheme.is_dark()),
+    };
     Choices {
         language: use_state(|| vec![language]),
         text_size: use_state(|| {
@@ -433,10 +438,8 @@ fn use_choices(preview: bool, simulate: bool) -> Choices {
         reduce_transparency: use_state(|| appearance.reduce_transparency),
         category: use_state(|| None),
         pointer_size: use_state(|| accessibility.pointer_size),
-        scheme: use_state(|| match appearance.automatic_scheme {
-            true => 2,
-            false => usize::from(appearance.color_scheme.is_dark()),
-        }),
+        scheme: use_state(|| first_scheme),
+        first_scheme,
         network: use_state(Vec::new),
         location: use_state(|| Privacy::load().location_services),
         location_available: use_hook(move || simulate || cursetools::geoclue::available()),
@@ -463,15 +466,20 @@ impl Choices {
             config.reduced_motion = *self.reduced_motion.read();
             config.reduce_transparency = *self.reduce_transparency.read();
             config.glass_tint = *self.glass.read();
-            if self.preview {
-                return;
-            }
             let scheme = *self.scheme.read();
             config.automatic_scheme = scheme == 2;
             if scheme < 2 {
                 config.color_scheme = [ColorScheme::Light, ColorScheme::Dark][scheme];
             }
         });
+    }
+
+    fn put_back_preview(self) {
+        let mut scheme = self.scheme;
+        if self.preview && *scheme.peek() != self.first_scheme {
+            scheme.set(self.first_scheme);
+            self.store_scheme();
+        }
     }
 
     fn store_scheme(self) {
@@ -579,6 +587,9 @@ impl App for Greetings {
             let mut step = step;
             if !preview {
                 choices.apply(current);
+            }
+            if current == Step::Language || next.is_none() {
+                choices.put_back_preview();
             }
             match (current, next) {
                 (Step::Language, _) => {
@@ -1279,6 +1290,7 @@ fn card(
                 .position(Position::new_absolute().top(0.0).left(0.0))
                 .width(Size::fill())
                 .height(Size::percent(100.0))
+                .layer(i16::MAX / 32)
                 .background_style(sheet_scrim())
         }))
         .alert(asking, move || {
@@ -1620,9 +1632,7 @@ impl Component for Look {
         let choices = self.choices;
         use_side_effect(move || {
             choices.scheme.read();
-            if !choices.preview {
-                choices.store_scheme();
-            }
+            choices.store_scheme();
         });
         let desktop = use_hook(wallpaper_picture);
         let thumbnail = |halves: &[Miniature]| thumbnail(desktop.clone(), halves);
