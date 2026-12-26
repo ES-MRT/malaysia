@@ -509,7 +509,13 @@ impl App {
 
 fn mode_pixels(info: &OutputInfo) -> Option<(u32, u32)> {
     let mode = info.modes.iter().find(|mode| mode.current)?;
-    Some((mode.dimensions.0 as u32, mode.dimensions.1 as u32))
+    let (width, height) = (mode.dimensions.0 as u32, mode.dimensions.1 as u32);
+    Some(match info.transform {
+        Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270 => {
+            (height, width)
+        }
+        _ => (width, height),
+    })
 }
 
 struct Pace {
