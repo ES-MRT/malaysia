@@ -11,7 +11,7 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, Value};
 use zeroize::Zeroizing;
 
 use crate::bus::{Feed, Properties, follow, get, managed_objects, properties, set};
-use crate::nm_profile::{self, ASKED, Eap, Settings, keep_for_this_user, new, put};
+use crate::nm_profile::{self, ASKED, Eap, Settings, keep_for_this_user, new, put, put_secret};
 
 pub const NM: &str = "org.freedesktop.NetworkManager";
 pub(crate) const NM_PATH: &str = "/org/freedesktop/NetworkManager";
@@ -114,7 +114,7 @@ impl Security {
         };
         put(settings, SECURITY, "key-mgmt", management.to_owned());
         if let Some(password) = password.filter(|_| !secret.is_empty()) {
-            put(settings, SECURITY, secret, password.to_owned());
+            put_secret(settings, SECURITY, secret, password);
         }
     }
 }
@@ -212,7 +212,7 @@ pub struct Nm {
 #[derive(Clone, Debug, PartialEq)]
 enum Kind {
     Wifi(Vec<u8>),
-    Hotspot,
+    Hotspot(Vec<u8>),
     Vpn(String),
     Service(u32),
     Other,
@@ -304,8 +304,10 @@ fn profile(bus: &Connection, path: &ObjectPath) -> Option<Profile> {
             .and_then(|values| get(values, "route-metric"))
             .unwrap_or(-1),
         kind: match kind.as_str() {
-            WIFI_TYPE if text(WIFI_TYPE, "mode") == ACCESS_POINT_MODE => Kind::Hotspot,
-            WIFI_TYPE => Kind::Wifi(get(settings.get(WIFI_TYPE)?, "ssid")?),
+            WIFI_TYPE if text(WIFI_TYPE, "mode") == ACCESS_POINT_MODE => {
+                Kind::Hotspot(ssid(&settings)?)
+            }
+            WIFI_TYPE => Kind::Wifi(ssid(&settings)?),
             WIREGUARD => Kind::Vpn(kind),
             "vpn" => Kind::Vpn(text("vpn", "service-type")),
             kind => SERVICE_TYPES
@@ -314,6 +316,10 @@ fn profile(bus: &Connection, path: &ObjectPath) -> Option<Profile> {
                 .map_or(Kind::Other, |(_, kind)| Kind::Service(*kind)),
         },
     })
+}
+
+fn ssid(settings: &Settings) -> Option<Vec<u8>> {
+    get(settings.get(WIFI_TYPE)?, "ssid")
 }
 
 fn hardware_text(bytes: &[u8]) -> String {
@@ -580,7 +586,7 @@ fn read(bus: &Connection, profiles: &HashMap<OwnedObjectPath, Profile>) -> zbus:
     let shares = active_profile
         .as_ref()
         .and_then(|profile| profiles.get(profile))
-        .is_some_and(|profile| profile.kind == Kind::Hotspot);
+        .is_some_and(|profile| matches!(profile.kind, Kind::Hotspot(_)));
     let known_profile = |ssid: &[u8]| {
         let mut matching = profiles
             .iter()
@@ -672,10 +678,13 @@ fn read(bus: &Connection, profiles: &HashMap<OwnedObjectPath, Profile>) -> zbus:
     vpns.sort_by_cached_key(|item| item.name.to_lowercase());
     let hotspot = profiles
         .iter()
-        .filter(|(_, profile)| profile.kind == Kind::Hotspot)
+        .filter_map(|(path, profile)| match &profile.kind {
+            Kind::Hotspot(ssid) => Some((path, ssid)),
+            _ => None,
+        })
         .min_by_key(|(path, _)| (Some(*path) != active_profile.as_ref(), path.as_str()))
-        .map(|(path, profile)| Hotspot {
-            name: profile.name.clone(),
+        .map(|(path, ssid)| Hotspot {
+            name: String::from_utf8_lossy(ssid).into_owned(),
             profile: path.clone(),
             active: wifi
                 .filter(|_| shares)
@@ -835,6 +844,8 @@ pub fn first_time(device: OwnedObjectPath, network: &Network) -> Join {
     }
 }
 
+const WANTS_NEW: u32 = 0x2;
+
 struct Declining;
 
 #[derive(Debug, zbus::DBusError)]
@@ -855,16 +866,29 @@ impl Declining {
         _path: OwnedObjectPath,
         _setting: String,
         _hints: Vec<String>,
-        _flags: u32,
+        flags: u32,
     ) -> Result<Settings, AgentError> {
-        Err(AgentError::UserCanceled("the app asks by itself".into()))
+        Err(match flags & WANTS_NEW {
+            0 => not_here(),
+            _ => AgentError::UserCanceled("the app asks by itself".into()),
+        })
     }
 
     fn cancel_get_secrets(&self, _path: OwnedObjectPath, _setting: String) {}
 
-    fn save_secrets(&self, _connection: Settings, _path: OwnedObjectPath) {}
+    fn save_secrets(
+        &self,
+        _connection: Settings,
+        _path: OwnedObjectPath,
+    ) -> Result<(), AgentError> {
+        Err(not_here())
+    }
 
     fn delete_secrets(&self, _connection: Settings, _path: OwnedObjectPath) {}
+}
+
+fn not_here() -> AgentError {
+    AgentError::NoSecrets("another agent keeps the secrets".into())
 }
 
 pub fn register_agent(bus: &Connection, id: &str) -> zbus::Result<()> {
@@ -1012,27 +1036,29 @@ pub fn share(
     name: &str,
     password: Option<&str>,
 ) -> zbus::Result<()> {
-    let mut settings = match hotspot {
-        Some(profile) => nm_profile::read(bus, profile)?,
-        None => new(name, WIFI_TYPE),
-    };
-    put(&mut settings, "connection", "id", name.to_owned());
-    put(&mut settings, "connection", "autoconnect", false);
-    put(
-        &mut settings,
-        WIFI_TYPE,
-        "mode",
-        ACCESS_POINT_MODE.to_owned(),
-    );
-    put(&mut settings, WIFI_TYPE, "ssid", name.as_bytes().to_vec());
-    put(&mut settings, "ipv4", "method", "shared".to_owned());
-    Security::Personal.write(&mut settings, password);
     let profile = match hotspot {
         Some(profile) => {
+            let mut settings = nm_profile::read(bus, profile)?;
+            let kept = ssid(&settings).unwrap_or_default();
+            if String::from_utf8_lossy(&kept) != name {
+                put(&mut settings, WIFI_TYPE, "ssid", name.as_bytes().to_vec());
+            }
+            if let Some(password) = password {
+                put_secret(&mut settings, SECURITY, "psk", password);
+            }
             nm_profile::save(bus, profile, settings)?;
             ObjectPath::try_from(profile)?.to_owned().into()
         }
-        None => nm_profile::add(bus, settings)?,
+        None => {
+            let mut settings = new(name, WIFI_TYPE);
+            put(&mut settings, "connection", "autoconnect", false);
+            let mode = ACCESS_POINT_MODE.to_owned();
+            put(&mut settings, WIFI_TYPE, "mode", mode);
+            put(&mut settings, WIFI_TYPE, "ssid", name.as_bytes().to_vec());
+            put(&mut settings, "ipv4", "method", "shared".to_owned());
+            Security::Personal.write(&mut settings, password);
+            nm_profile::add(bus, settings)?
+        }
     };
     nm_profile::renew_lease(bus, &profile, device)
 }

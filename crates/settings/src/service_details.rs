@@ -114,7 +114,7 @@ struct IpDraft {
     prefix: State<String>,
     router: State<String>,
     client: State<String>,
-    everything: State<bool>,
+    only_its_network: bool,
 }
 
 fn use_ip_draft(family: &'static str, kept: &Ip) -> IpDraft {
@@ -134,7 +134,7 @@ fn use_ip_draft(family: &'static str, kept: &Ip) -> IpDraft {
         }),
         router: use_state(|| kept.router.clone()),
         client: use_state(|| kept.client_id.clone()),
-        everything: use_state(|| !kept.only_its_network),
+        only_its_network: kept.only_its_network,
     }
 }
 
@@ -155,7 +155,7 @@ impl IpDraft {
             dns,
             search,
             client_id: self.client.read().trim().to_owned(),
-            only_its_network: !*self.everything.read(),
+            only_its_network: self.only_its_network,
         }
     }
 
@@ -307,6 +307,7 @@ impl Component for Editor {
         let servers = use_state(|| joined(&kept.v4.dns, &kept.v6.dns));
         let search = use_state(|| joined(&kept.v4.search, &kept.v6.search));
         let automatic = use_state(|| kept.automatic);
+        let everything = use_state(|| kept.sends_everything());
         let saves_data = use_state(|| kept.saves_data);
         let private = use_state(|| private_address(&kept.assigned_hardware));
         let assigned = use_state(|| kept.assigned_hardware.clone());
@@ -357,7 +358,7 @@ impl Component for Editor {
                 true => (domains, Vec::new()),
                 false => (Vec::new(), domains),
             };
-            Some(Edits {
+            let mut edits = Edits {
                 v4: v4.ip(dns_v4, search_v4),
                 v6: v6.ip(dns_v6, search_v6),
                 automatic: *automatic.read(),
@@ -365,7 +366,9 @@ impl Component for Editor {
                 assigned_hardware: hardware,
                 mtu: size?,
                 enterprise: eap,
-            })
+            };
+            edits.send_everything(*everything.read());
+            Some(edits)
         };
         let wants_enterprise = *uses_enterprise.read();
         let valid = edits.clone()(wants_enterprise.then(|| eap.eap())).filter(|edits| {
@@ -419,7 +422,7 @@ impl Component for Editor {
                 let mut choices = Section::new().row(Row::toggle(first, automatic));
                 if service.kind == Kind::Vpn {
                     choices = choices.row(
-                        Row::toggle(tr!("send-all-traffic"), v4.everything)
+                        Row::toggle(tr!("send-all-traffic"), everything)
                             .detail(tr!("send-all-traffic-detail")),
                     );
                 } else {

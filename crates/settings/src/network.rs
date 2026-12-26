@@ -473,6 +473,7 @@ impl Component for AddSheet {
     fn render(&self) -> impl IntoElement {
         let (mut open, vlan) = (self.open, self.vlan);
         let saving = use_saving(open);
+        let ports = use_hook(|| self.ports.clone());
         let port = use_state(|| 0usize);
         let name = use_state(String::new);
         let tag = use_state(String::new);
@@ -481,8 +482,7 @@ impl Component for AddSheet {
         } else {
             tr!("add-service")
         };
-        let choices = self
-            .ports
+        let choices = ports
             .iter()
             .fold(PopUpButton::new(tr!("interface"), port), |popup, port| {
                 popup.item(port.title.clone())
@@ -498,14 +498,14 @@ impl Component for AddSheet {
                 Row::new(tr!("vlan-tag")).control(TextField::new(tag, format!("1–{HIGHEST_TAG}"))),
             );
         }
-        let ready = !name.read().trim().is_empty() && (!vlan || vlan_tag(&tag.read()).is_some());
-        let interfaces: Vec<String> = self
-            .ports
-            .iter()
-            .map(|port| port.interface.clone())
-            .collect();
+        let interface = ports.get(*port.read()).map(|port| port.interface.clone());
+        let ready = interface.is_some()
+            && !name.read().trim().is_empty()
+            && (!vlan || vlan_tag(&tag.read()).is_some());
         let save = move |_| {
-            let interface = interfaces[*port.peek()].clone();
+            let Some(interface) = interface.clone() else {
+                return;
+            };
             let name = name.peek().trim().to_owned();
             let tag = vlan_tag(&tag.peek()).filter(|_| vlan);
             saving.run(move |bus| {

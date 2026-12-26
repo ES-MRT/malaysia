@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use services::bus::{Properties, get};
-use services::nm::{AGENT_PATH, Asks, Join, Joined, Security, WIREGUARD};
+use services::nm::{AGENT_PATH, AgentError, Asks, Join, Joined, Security, WIREGUARD};
 use services::nm_profile::{
-    self, CONNECTION, ETHERNET_TYPE, IPV4, PLUGIN_VPN, SAVED, Settings, owned, put, text,
+    self, ASKED, CONNECTION, ENTERPRISE, ETHERNET_TYPE, IPV4, KEYRING, PLUGIN_VPN, SAVED, Settings,
+    owned, put, text,
 };
 use services::vpn::SERVICE_PREFIX;
 use services::{bluez, bus, firewall, nm};
@@ -39,6 +40,11 @@ const SYSTEMD: &str = "org.freedesktop.systemd1";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const WIFI: &str = "802-11-wireless";
 const SECURITY: &str = "802-11-wireless-security";
+const ASSIGNED: &str = "assigned-mac-address";
+const CLONED: &str = "cloned-mac-address";
+const MAY_ASK: u32 = 0x1;
+const WANTS_NEW: u32 = 0x2;
+const PERSON_LOOKS: u32 = 0x4;
 const RIGHT: &str = "correct horse";
 const PASSKEY: u32 = 4217;
 const SECRETS: [&str; 6] = [
@@ -360,14 +366,31 @@ impl World {
 
     fn store(&mut self, object: &OwnedObjectPath, mut settings: Settings, keeps: bool) {
         let mut secrets = Settings::new();
+        let mut for_agents = copy(&settings);
+        let mut left_to_agents = false;
         for (setting, all) in &mut settings {
+            if let Some(old) = all.remove(CLONED) {
+                let old: Vec<u8> = old.try_into().unwrap_or_default();
+                all.insert(
+                    ASSIGNED.to_owned(),
+                    owned(String::from_utf8_lossy(&old).into_owned()),
+                );
+            }
             let kept: Vec<String> = all
                 .keys()
                 .filter(|key| SECRETS.contains(&key.as_str()))
                 .cloned()
                 .collect();
             for key in kept {
-                if let Some(secret) = all.remove(&key) {
+                let Some(secret) = all.remove(&key) else {
+                    continue;
+                };
+                let flags: Option<u32> = get(all, &format!("{key}-flags"));
+                left_to_agents |= flags == Some(KEYRING);
+                if flags.is_none_or(|flags| flags == SAVED) {
+                    if let Some(own) = for_agents.get_mut(setting) {
+                        own.remove(&key);
+                    }
                     secrets
                         .entry(setting.clone())
                         .or_default()
@@ -393,10 +416,28 @@ impl World {
                 own.insert("peers".to_owned(), owned(private));
             }
         }
-        if !(keeps && secrets.is_empty()) {
+        if left_to_agents || !(keeps && secrets.is_empty()) {
             self.secrets.insert(object.clone(), secrets);
         }
         self.profiles.insert(object.clone(), settings);
+        if left_to_agents {
+            let (bus, agents, object) = (self.bus.clone(), self.agents.clone(), object.clone());
+            std::thread::spawn(move || {
+                let kept = agents.iter().any(|agent| {
+                    let agent = Some(agent.as_str());
+                    let body = (&for_agents, &object);
+                    bus.call_method(agent, AGENT_PATH, Some(AGENT), "SaveSecrets", &body)
+                        .is_ok()
+                });
+                say(format!("SaveSecrets of {object}: {kept}"));
+            });
+        }
+    }
+
+    fn agents_for(&self, sender: &str) -> Vec<String> {
+        let mut agents = self.agents.clone();
+        agents.sort_by_key(|agent| agent != sender);
+        agents
     }
 
     fn forget(&mut self, object: &OwnedObjectPath) {
@@ -761,7 +802,15 @@ impl World {
                 self.answer(message, &(profile,));
             }
             (PROFILE, "GetSettings") => match self.profiles.get(&object) {
-                Some(settings) => self.answer(message, &(settings,)),
+                Some(settings) => {
+                    let mut settings = copy(settings);
+                    for own in settings.values_mut() {
+                        if let Some(assigned) = get::<String>(own, ASSIGNED) {
+                            own.insert(CLONED.to_owned(), owned(assigned.into_bytes()));
+                        }
+                    }
+                    self.answer(message, &(settings,));
+                }
                 None => self.refuse(
                     message,
                     "org.freedesktop.NetworkManager.Failed",
@@ -775,7 +824,26 @@ impl World {
                     .into_iter()
                     .filter(|(name, _)| *name == setting)
                     .collect();
-                self.answer(message, &(own,));
+                if !own.is_empty() {
+                    self.answer(message, &(own,));
+                    return Ok(());
+                }
+                let shown = copy(&self.profiles[&object]);
+                let (bus, agents) = (self.bus.clone(), self.agents_for(&sender));
+                let message = message.clone();
+                std::thread::spawn(move || {
+                    let found = ask(&bus, &agents, &shown, &object, &setting, PERSON_LOOKS);
+                    let replied = match found {
+                        Ok(found) => bus.reply(&message.header(), &(found,)),
+                        Err(_) => {
+                            let name = "org.freedesktop.NetworkManager.AgentManager.NoSecrets";
+                            bus.reply_error(&message.header(), name, &("no agent",))
+                        }
+                    };
+                    if let Err(error) = replied {
+                        eprintln!("reply: {error}");
+                    }
+                });
             }
             (PROFILE, "Update2") => {
                 let (settings, _, _): (Settings, u32, Properties) = body(message)?;
@@ -989,7 +1057,7 @@ fn locked(world: &Mutex<World>) -> MutexGuard<'_, World> {
 enum Next {
     Ends(u32, u32),
     Asks {
-        agent: String,
+        agents: Vec<String>,
         shown: Settings,
         setting: &'static str,
         missing: bool,
@@ -1012,19 +1080,45 @@ impl World {
         if !missing && kept.is_some_and(|secrets| self.is_right(setting, secrets)) {
             return Next::Ends(2, 0);
         }
-        let first = self.agents.iter().find(|agent| *agent == sender);
-        let Some(agent) = first.or(self.agents.first()).cloned() else {
-            return Next::Ends(4, 9);
-        };
         let mut shown = copy(settings);
         shown.entry(setting.to_owned()).or_default();
         Next::Asks {
-            agent,
+            agents: self.agents_for(sender),
             shown,
             setting,
             missing,
         }
     }
+}
+
+fn ask(
+    bus: &Connection,
+    agents: &[String],
+    shown: &Settings,
+    profile: &OwnedObjectPath,
+    setting: &str,
+    flags: u32,
+) -> zbus::Result<Settings> {
+    let mut answer = Err(zbus::Error::Failure("no agent".into()));
+    for agent in agents {
+        say(format!("GetSecrets {setting} {flags}"));
+        let hints: Vec<String> = Vec::new();
+        answer = bus
+            .call_method(
+                Some(agent.as_str()),
+                AGENT_PATH,
+                Some(AGENT),
+                "GetSecrets",
+                &(shown, profile, setting, hints, flags),
+            )
+            .and_then(|reply| reply.body().deserialize::<Settings>());
+        match &answer {
+            Ok(found) if found.get(setting).is_some_and(|own| !own.is_empty()) => break,
+            Err(zbus::Error::MethodError(name, ..)) if name.ends_with(".UserCanceled") => break,
+            _ => {}
+        }
+    }
+    answer
 }
 
 fn connect(
@@ -1037,31 +1131,19 @@ fn connect(
     let mut asked = false;
     let (state, reason) = loop {
         let step = locked(world).next_step(sender, profile);
-        let (agent, shown, setting, missing) = match step {
+        let (agents, shown, setting, missing) = match step {
             Next::Ends(state, reason) => break (state, reason),
             Next::Asks {
-                agent,
+                agents,
                 shown,
                 setting,
                 missing,
-            } => (agent, shown, setting, missing),
+            } => (agents, shown, setting, missing),
         };
-        let flags = if missing && !asked {
-            1u32 | 4
-        } else {
-            1 | 2 | 4
-        };
+        let new = if missing && !asked { 0 } else { WANTS_NEW };
+        let flags = MAY_ASK | PERSON_LOOKS | new;
         asked = true;
-        say(format!("GetSecrets {setting} {flags}"));
-        let hints: Vec<String> = Vec::new();
-        let reply = bus.call_method(
-            Some(agent.as_str()),
-            AGENT_PATH,
-            Some(AGENT),
-            "GetSecrets",
-            &(shown, profile, setting, hints, flags),
-        );
-        match reply.and_then(|reply| reply.body().deserialize::<Settings>()) {
+        match ask(&bus, &agents, &shown, profile, setting, flags) {
             Ok(secrets) => _ = locked(world).secrets.insert(profile.clone(), secrets),
             Err(error) => {
                 say(format!("GetSecrets answered {error}"));
@@ -1197,7 +1279,117 @@ fn serve(ready: impl FnOnce()) -> zbus::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Default)]
+struct Keyring {
+    kept: Arc<Mutex<HashMap<String, String>>>,
+    asked: Arc<Mutex<Vec<(String, u32)>>>,
+}
+
+#[zbus::interface(name = "org.freedesktop.NetworkManager.SecretAgent")]
+impl Keyring {
+    fn get_secrets(
+        &self,
+        connection: Settings,
+        _path: OwnedObjectPath,
+        setting: String,
+        _hints: Vec<String>,
+        flags: u32,
+    ) -> Result<Settings, AgentError> {
+        self.asked.lock().unwrap().push((setting.clone(), flags));
+        let uuid = text(&connection, CONNECTION, "uuid");
+        let kept = self.kept.lock().unwrap().get(&uuid).cloned();
+        let (key, secret) = match setting.as_str() {
+            PLUGIN_VPN => ("secrets", Some(owned(HashMap::<String, String>::new()))),
+            ENTERPRISE if flags == MAY_ASK | PERSON_LOOKS => {
+                ("password", Some(owned(RIGHT.to_owned())))
+            }
+            _ => ("psk", kept.filter(|_| flags & WANTS_NEW == 0).map(owned)),
+        };
+        let secret = secret.ok_or_else(|| AgentError::NoSecrets("none".into()))?;
+        Ok(Settings::from([(setting, values(vec![(key, secret)]))]))
+    }
+
+    fn save_secrets(&self, connection: Settings, _path: OwnedObjectPath) {
+        let uuid = text(&connection, CONNECTION, "uuid");
+        let secret = text(&connection, SECURITY, "psk");
+        self.kept.lock().unwrap().insert(uuid, secret);
+    }
+
+    fn cancel_get_secrets(&self, _path: OwnedObjectPath, _setting: String) {}
+
+    fn delete_secrets(&self, _connection: Settings, _path: OwnedObjectPath) {}
+}
+
+fn check_agents(bus: &Connection, keyring: &Keyring) -> zbus::Result<()> {
+    let range = |name: &str| -> zbus::Result<nm::Network> {
+        let now = nm::now(bus)?;
+        let mut networks = now.networks.into_iter();
+        Ok(networks.find(|network| network.name == name).expect(name))
+    };
+    let device = nm::now(bus)?.wifi.expect("a Wi-Fi card");
+    let mut known = nm_profile::new("Vecinos", WIFI);
+    put(&mut known, WIFI, "ssid", b"Vecinos".to_vec());
+    put(&mut known, SECURITY, "key-mgmt", "wpa-psk".to_owned());
+    put(&mut known, SECURITY, "psk", "wrong".to_owned());
+    put(&mut known, SECURITY, "psk-flags", KEYRING);
+    let known = nm_profile::add(bus, known)?;
+    let join = |password: Option<&str>| -> zbus::Result<Joined> {
+        let request = Join {
+            profile: Some(known.clone()),
+            password: password.map(|password| Zeroizing::new(password.to_owned())),
+            asks: Asks::ThisApp,
+            ..nm::first_time(device.clone(), &range("Vecinos")?)
+        };
+        nm::join(bus, request)
+    };
+    let holds = |secret: &str| {
+        (0..20).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            let kept = keyring.kept.lock().unwrap();
+            kept.values().any(|kept| kept == secret)
+        })
+    };
+    assert!(holds("wrong"));
+    assert_eq!(join(None)?, Joined::WrongPassword);
+    assert_eq!(join(Some(RIGHT))?, Joined::Connected);
+    assert!(holds(RIGHT));
+    assert_eq!(join(None)?, Joined::Connected);
+    say("ok: the keyring gives and keeps the password of a known network");
+
+    let company = Join {
+        enterprise: Some(nm_profile::Eap {
+            identity: "ana".into(),
+            ..nm_profile::Eap::read(&Settings::new())
+        }),
+        asks: Asks::ThisApp,
+        ..nm::first_time(device.clone(), &range("Oficina")?)
+    };
+    assert_eq!(nm::join(bus, company)?, Joined::Connected);
+    let company = range("Oficina")?.profile.expect("it is known now");
+    let settings = nm_profile::read(bus, &company)?;
+    let flags: Option<u32> = get(&settings[ENTERPRISE], "password-flags");
+    assert_eq!(flags, Some(ASKED));
+    say("ok: a company network without its password asks for it");
+
+    for kind in ["random", "stable"] {
+        let mut settings = nm_profile::read(bus, &known)?;
+        let mut edits = nm_profile::Edits::read(&settings);
+        edits.assigned_hardware = kind.to_owned();
+        edits.write(&mut settings);
+        nm_profile::save(bus, &known, settings)?;
+        let settings = nm_profile::read(bus, &known)?;
+        assert_eq!(text(&settings, WIFI, ASSIGNED), kind);
+    }
+    say("ok: a private address changes to another");
+    Ok(())
+}
+
 fn check() -> zbus::Result<()> {
+    let keyring = Keyring::default();
+    let session = Builder::system()?
+        .serve_at(AGENT_PATH, keyring.clone())?
+        .build()?;
+    nm::register_agent(&session, "org.malaysia.check")?;
     let bus = bus::system()?;
     let now = nm::now(&bus)?;
     let names: Vec<&str> = now
@@ -1293,6 +1485,10 @@ fn check() -> zbus::Result<()> {
         HashMap::from([("password".to_owned(), RIGHT.to_owned())]),
     );
     nm_profile::save_with_secret(&bus, &work.profile, PLUGIN_VPN, settings)?;
+    assert_eq!(
+        *keyring.asked.lock().unwrap(),
+        [(PLUGIN_VPN.to_owned(), PERSON_LOOKS)]
+    );
     assert_eq!(nm::connect(&bus, &work.profile)?, Joined::Connected);
     let connected = nm::now(&bus)?;
     let work = connected
@@ -1334,6 +1530,15 @@ fn check() -> zbus::Result<()> {
                 .is_some_and(|hotspot| hotspot.active.is_some())
     );
     say("ok: a hotspot is not taken for a joined network");
+    let hotspot = nm::now(&bus)?.hotspot.expect("a hotspot");
+    nm_profile::rename(&bus, &hotspot.profile, "Compartir")?;
+    nm::share(&bus, &device, Some(&hotspot.profile), &hotspot.name, None)?;
+    let settings = nm_profile::read(&bus, &hotspot.profile)?;
+    assert_eq!(text(&settings, CONNECTION, "id"), "Compartir");
+    let ssid: Option<Vec<u8>> = get(&settings[WIFI], "ssid");
+    assert_eq!(ssid.as_deref(), Some(b"malaysia".as_slice()));
+    say("ok: a hotspot turned on again keeps its name");
+    check_agents(&bus, &keyring)?;
 
     let mut read = firewall::reader();
     let firewall::Firewall::On(rules) = read() else {

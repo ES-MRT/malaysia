@@ -193,6 +193,10 @@ impl State {
     pub fn serve_tool(&mut self, call: Call) {
         let result = match call.tool {
             _ if self.lock.locked() => Err("the screen is locked".into()),
+            _ if self.person_must_answer() => Err(
+                "a system window is waiting for the person: ask them to answer it, then try again"
+                    .into(),
+            ),
             "take_screenshot" => match self.screenshot_area(&call.arguments) {
                 Ok(shown) => {
                     return self.take_screenshot(Destination::Tool(call.answer), Some(shown));

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use services::bus::get;
@@ -18,6 +18,7 @@ const HIGHEST_PASSKEY: u32 = 999_999;
 const LONGEST_PIN: usize = 16;
 const LOOK_AGAIN: Duration = Duration::from_millis(500);
 const LONGEST_PAIRING: Duration = Duration::from_secs(120);
+const ONE_CONNECTION: Duration = Duration::from_secs(30);
 
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "org.bluez.Error")]
@@ -31,11 +32,13 @@ enum PairingError {
 #[derive(Default)]
 struct Agent {
     dialogs: Arc<Dialogs>,
+    let_in: Mutex<Option<(OwnedObjectPath, Instant)>>,
 }
 
 struct Device {
     name: String,
     paired: bool,
+    trusted: bool,
 }
 
 async fn device(bus: &zbus::Connection, path: &str) -> zbus::Result<Device> {
@@ -49,6 +52,7 @@ async fn device(bus: &zbus::Connection, path: &str) -> zbus::Result<Device> {
     Ok(Device {
         name: get(&properties, "Alias").unwrap_or_default(),
         paired: get(&properties, "Paired").unwrap_or_default(),
+        trusted: get(&properties, "Trusted").unwrap_or_default(),
     })
 }
 
@@ -65,6 +69,12 @@ fn passkey(text: &str) -> Option<u32> {
 }
 
 impl Agent {
+    fn was_let_in(&self, path: &OwnedObjectPath) -> bool {
+        let last = self.let_in.lock().unwrap();
+        last.as_ref()
+            .is_some_and(|(last, at)| last == path && at.elapsed() < ONE_CONNECTION)
+    }
+
     async fn typed(
         &self,
         bus: &zbus::Connection,
@@ -250,10 +260,27 @@ impl Agent {
         _service: String,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> Result<(), PairingError> {
-        match self::device(bus, &device).await?.paired {
-            true => Ok(()),
-            false => self.agreed(bus, &device, None).await,
+        let Device {
+            name,
+            paired,
+            trusted,
+        } = self::device(bus, &device).await?;
+        if !paired {
+            return self.agreed(bus, &device, None).await;
         }
+        if trusted || self.was_let_in(&device) {
+            return Ok(());
+        }
+        let question = Question {
+            about: About::Bluetooth,
+            title: tr!("connecting-title", name = name),
+            allow: Some(tr!("ask-connect").to_owned()),
+            ..Question::default()
+        };
+        let answer = self.dialogs.ask(&device, &question).await;
+        answer.ok_or_else(|| PairingError::Rejected("the person refused".into()))?;
+        *self.let_in.lock().unwrap() = Some((device, Instant::now()));
+        Ok(())
     }
 }
 

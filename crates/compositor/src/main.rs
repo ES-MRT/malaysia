@@ -474,7 +474,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .loop_handle
         .insert_source(called_tools, |event, _, state| {
             if let channel::Event::Msg(call) = event {
-                state.serve_tool(call);
+                state
+                    .loop_handle
+                    .insert_idle(|state| state.serve_tool(call));
             }
         })?;
     let _tools = tools::serve(tool_calls)

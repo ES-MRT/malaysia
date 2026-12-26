@@ -204,11 +204,17 @@ impl Agent {
                 }
                 Ok(json!({"pressed": chords}))
             }
+            "ui_tree" | "find_element" | "get_text" => {
+                let read = self.accessible(tool, arguments)?;
+                compositor_tool(&self.bus, "list_windows", &json!({}))?;
+                Ok(read)
+            }
             _ => self.accessible(tool, arguments),
         }
     }
 
     fn gesture(&self, gesture: Gesture) -> Result<(), String> {
+        compositor_tool(&self.bus, "list_windows", &json!({}))?;
         let (reply, done) = channel();
         self.input
             .send((gesture, reply))

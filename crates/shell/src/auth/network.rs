@@ -14,8 +14,9 @@ use crate::localize::tr;
 
 const AGENT_ID: &str = "org.malaysia.shell";
 const SCHEMA: &str = "org.freedesktop.NetworkManager.Connection";
-const MAY_ASK: u32 = 0x1 | 0x4;
+const MAY_ASK: u32 = 0x1;
 const WANTS_NEW: u32 = 0x2;
+const PERSON_LOOKS: u32 = 0x4;
 const PEER_PREFIX: &str = "peers.";
 const PEER_SUFFIX: &str = ".preshared-key";
 
@@ -70,6 +71,24 @@ fn is_kept_here(settings: &Settings, setting: &str, key: &str) -> bool {
         _ => values.and_then(|values| get(values, &flags)),
     };
     flags == Some(KEYRING)
+}
+
+fn knows_enough(
+    settings: &Settings,
+    setting: &str,
+    hints: &[String],
+    flags: u32,
+    known: &Known,
+) -> bool {
+    if flags & WANTS_NEW != 0 {
+        return false;
+    }
+    if setting == PLUGIN_VPN {
+        return flags & MAY_ASK == 0
+            && (flags & PERSON_LOOKS != 0 || (!known.is_empty() && hints.is_empty()));
+    }
+    let keys = wanted(settings, setting, hints);
+    !keys.is_empty() && keys.iter().all(|key| known.contains_key(key))
 }
 
 fn label(key: &str) -> String {
@@ -278,20 +297,15 @@ impl Agent {
         let uuid = text(&connection, CONNECTION, "uuid");
         let name = text(&connection, CONNECTION, "id");
         let again = flags & WANTS_NEW != 0;
-        let is_plugin = setting == PLUGIN_VPN;
         let looked = (uuid.clone(), setting.clone());
         let mut known = on_a_thread(move || kept(&looked.0, &looked.1))
             .await
             .unwrap_or_default();
-        let keys = wanted(&connection, &setting, &hints);
-        let has_all = match is_plugin {
-            true => !known.is_empty() && hints.is_empty(),
-            false => !keys.is_empty() && keys.iter().all(|key| known.contains_key(key)),
-        };
-        if has_all && !again {
+        if knows_enough(&connection, &setting, &hints, flags, &known) {
             return Ok(reply(&setting, &known));
         }
-        if flags & MAY_ASK == 0 || (keys.is_empty() && !is_plugin) {
+        let can_ask = setting == PLUGIN_VPN || !wanted(&connection, &setting, &hints).is_empty();
+        if flags & MAY_ASK == 0 || !can_ask {
             return Err(no_secrets());
         }
         let request = (connection, setting.clone(), hints, known.clone());
@@ -327,7 +341,9 @@ impl Agent {
         if answer.remember {
             let kept: Known = typed
                 .iter()
-                .filter(|(key, _)| is_kept_here(&connection, &setting, key))
+                .filter(|(key, secret)| {
+                    !secret.is_empty() && is_kept_here(&connection, &setting, key)
+                })
                 .map(|(key, secret)| (key.clone(), secret.clone()))
                 .collect();
             let setting = setting.clone();
@@ -446,6 +462,24 @@ mod tests {
         assert!(owned_here(&wifi, SECURITY).is_empty());
         put(&mut wifi, SECURITY, "psk-flags", KEYRING);
         assert_eq!(owned_here(&wifi, SECURITY)["psk"].as_str(), "secret");
+    }
+
+    #[test]
+    fn editing_a_vpn_never_asks_and_connecting_goes_through_its_plugin() {
+        let vpn = plugin("1");
+        let known = Known::from([("password".to_owned(), Zeroizing::default())]);
+        let none = Known::new();
+        let enough = |flags, known| knows_enough(&vpn, PLUGIN_VPN, &[], flags, known);
+        assert!(enough(PERSON_LOOKS, &none) && enough(PERSON_LOOKS, &known));
+        assert!(enough(0, &known) && !enough(0, &none));
+        assert!(!enough(MAY_ASK, &known));
+        assert!(!enough(MAY_ASK | PERSON_LOOKS | WANTS_NEW, &known));
+        let mut wifi = Settings::new();
+        put(&mut wifi, SECURITY, "key-mgmt", "wpa-psk".to_owned());
+        let psk = Known::from([("psk".to_owned(), Zeroizing::default())]);
+        let enough = |flags, known| knows_enough(&wifi, SECURITY, &[], flags, known);
+        assert!(enough(MAY_ASK, &psk) && !enough(PERSON_LOOKS, &none));
+        assert!(!enough(MAY_ASK | WANTS_NEW, &psk));
     }
 
     #[test]

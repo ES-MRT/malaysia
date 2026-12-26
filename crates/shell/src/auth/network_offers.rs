@@ -43,7 +43,7 @@ pub fn start() {
         let (sender, mut feeds) = unbounded();
         std::thread::spawn(move || nm::watch(sender));
         async_io::block_on(async {
-            let (mut was_online, mut offered) = (true, false);
+            let (mut was_online, mut offered) = (false, false);
             while let Some(feed) = feeds.next().await {
                 let Feed::Ready(nm) = feed else {
                     continue;

@@ -162,6 +162,18 @@ impl Component for Asking {
                 answer(typed, question.offers_to_remember && *remember.peek());
             }
         };
+        let submit_if_filled = {
+            let (fields, drafts, submit) =
+                (question.fields.clone(), drafts.clone(), submit.clone());
+            move || {
+                let is_filled = fields.iter().zip(&drafts).all(|(field, (secret, _))| {
+                    !field.hidden || !secret.peek().masked().is_empty()
+                });
+                if is_filled {
+                    submit();
+                }
+            }
+        };
         let mut fields: Vec<Element> = Vec::new();
         if let Some(code) = &question.code {
             fields.push(
@@ -175,7 +187,7 @@ impl Component for Asking {
         for (place, (field, (secret, plain))) in question.fields.iter().zip(&drafts).enumerate() {
             fields.push(match field.hidden {
                 true => {
-                    let submit = submit.clone();
+                    let submit = submit_if_filled.clone();
                     let mut kept = *secret;
                     SecureField::new(*secret, field.label.clone())
                         .auto_focus(place == 0)
@@ -190,7 +202,7 @@ impl Component for Asking {
                         .into()
                 }
                 false => {
-                    let submit = submit.clone();
+                    let submit = submit_if_filled.clone();
                     TextField::new(*plain, field.label.clone())
                         .auto_focus(place == 0)
                         .width(Size::fill())

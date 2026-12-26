@@ -58,6 +58,8 @@ something, a window names the AI app, the app, the action and what it sends.
   does it.
 - Turn the Assistant on for itself.
 - Click or type in System Settings.
+- See or answer a window that waits for you, such as one that asks for a
+  password or a pairing code.
 - Delete for good on its own. A tool moves things to the Trash; Empty Trash
   opens the Trash's own question, which you answer.
 
@@ -145,7 +147,10 @@ code is `crates/compositor/src/tools.rs`.
   put in full screen.
 - Window ids are the compositor's and last while the window is open. Space
   indexes follow Mission Control's strip and shift when Spaces come and go.
-- While the screen is locked it answers every call with an error.
+- While the screen is locked or [a system
+  alert](system-windows.md#the-alert-window) shows, it answers every call with
+  an error. App Control asks it before it reads or presses anything, so AT-SPI
+  is closed then too.
 
 ### App Control
 

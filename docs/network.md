@@ -13,8 +13,9 @@ password, a window asks for it, and asks again if it is wrong. Settings › Wi�
 also joins hidden networks and those of a company or university, which need a
 user name or a certificate.
 
-The menu of a network joined before turns off joining by itself, copies its
-password, opens its details or forgets it.
+In Settings, the … menu of a network joined before forgets it. Its Details, also
+under Advanced › Known Networks, turn off joining by itself and copy its
+password.
 
 ### Be told about networks
 
@@ -91,7 +92,7 @@ NetworkManager owns the profiles, so other tools see the same ones and Malaysia
 keeps no copy.
 
 - **Services** (`nm.rs`): one per card plus one per extra profile, in the order
-  of `autoconnect-priority` and `route-metric`.
+  of `route-metric`.
 - **Profiles** (`nm_profile.rs`): a change reads the whole profile, edits
   it and writes it back, so a key Malaysia does not know stays. NetworkManager
   keeps the secrets when a change brings none; with a new one, the others go
@@ -111,6 +112,8 @@ keeps no copy.
 - `malaysia-shell auth` holds both agents. It registers when the service runs and
   again when it restarts, and never starts one.
 - Only NetworkManager's own bus name gets a secret from the agent.
+- While one of these windows shows, [AI apps](ai-tools.md#the-compositor) can
+  neither read nor press anything.
 
 ### What NetworkManager does not do
 

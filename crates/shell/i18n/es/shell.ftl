@@ -1086,6 +1086,7 @@ ask-connect = Conectar
 ask-vpn-title = La VPN “{ $name }” requiere una contraseña.
 ask-network-title = La red “{ $name }” requiere una contraseña.
 pairing-title = “{ $name }” quiere enlazarse con este equipo.
+connecting-title = “{ $name }” quiere conectarse a este equipo.
 pairing-type = Escribe el código que muestra el dispositivo o el que aparece en su manual.
 pairing-show = Escribe este código en el dispositivo y pulsa Retorno.
 pairing-confirm = Comprueba que el dispositivo muestre este mismo código.

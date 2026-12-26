@@ -8,6 +8,7 @@ use crate::localize::tr;
 use crate::password::secret_row;
 
 const INNER: [&str; 4] = ["mschapv2", "pap", "chap", "md5"];
+const INNER_NAMES: [&str; 4] = ["MSCHAPv2", "PAP", "CHAP", "MD5"];
 const CERTIFICATES: [&str; 7] = ["pem", "crt", "cer", "der", "p12", "pfx", "key"];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -19,8 +20,8 @@ enum Part {
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct EapDraft {
-    method: State<usize>,
-    inner: State<usize>,
+    method: Choice,
+    inner: Choice,
     identity: State<String>,
     anonymous: State<String>,
     domain: State<String>,
@@ -34,16 +35,48 @@ pub struct EapDraft {
     part: State<Part>,
 }
 
-fn place(list: &[&str], wanted: &str) -> usize {
-    list.iter()
-        .position(|item| *item == wanted)
-        .unwrap_or_default()
+#[derive(Clone, Copy, PartialEq)]
+struct Choice {
+    known: &'static [&'static str],
+    chosen: State<usize>,
+    other: State<Option<String>>,
+}
+
+fn use_choice(known: &'static [&'static str], kept: &str) -> Choice {
+    let place = known.iter().position(|item| *item == kept);
+    Choice {
+        known,
+        chosen: use_state(|| place.unwrap_or(known.len())),
+        other: use_state(|| place.is_none().then(|| kept.to_owned())),
+    }
+}
+
+impl Choice {
+    fn value(&self) -> String {
+        match self.known.get(*self.chosen.read()) {
+            Some(known) => (*known).to_owned(),
+            None => self.other.read().clone().unwrap_or_default(),
+        }
+    }
+
+    fn row(&self, title: &'static str, names: &[&'static str]) -> Row {
+        let popup = names
+            .iter()
+            .fold(PopUpButton::new(title, self.chosen), |popup, name| {
+                popup.item(*name)
+            });
+        let other = self.other.read().as_ref().map(|other| other.to_uppercase());
+        Row::new(title).control(match other {
+            Some(other) => popup.item(other),
+            None => popup,
+        })
+    }
 }
 
 pub fn use_eap_draft(kept: Eap, has_secret: bool) -> EapDraft {
     EapDraft {
-        method: use_state(|| place(&EAP, &kept.method)),
-        inner: use_state(|| place(&INNER, &kept.inner)),
+        method: use_choice(&EAP, &kept.method),
+        inner: use_choice(&INNER, &kept.inner),
         identity: use_state(|| kept.identity.clone()),
         anonymous: use_state(|| kept.anonymous.clone()),
         domain: use_state(|| kept.domain.clone()),
@@ -61,8 +94,8 @@ pub fn use_eap_draft(kept: Eap, has_secret: bool) -> EapDraft {
 impl EapDraft {
     pub fn eap(&self) -> Eap {
         Eap {
-            method: EAP[*self.method.read()].to_owned(),
-            inner: INNER[*self.inner.read()].to_owned(),
+            method: self.method.value(),
+            inner: self.inner.value(),
             identity: self.identity.read().clone(),
             anonymous: self.anonymous.read().clone(),
             domain: self.domain.read().clone(),
@@ -85,9 +118,9 @@ impl EapDraft {
     }
 
     pub fn form(&self, first: Section, form: Form) -> Form {
-        let method = EAP[*self.method.read()];
-        let certified = method != "pwd";
-        let tunnelled = certified && method != "tls";
+        let eap = self.eap();
+        let method = eap.method.as_str();
+        let (certified, tunnelled) = (eap.is_certified(), eap.is_tunnelled());
         let field = |label: &'static str, value: State<String>, placeholder: &'static str| {
             Row::new(label)
                 .control(TextField::new(value, placeholder).autocorrection_disabled(true))
@@ -106,25 +139,10 @@ impl EapDraft {
                     choosing.set(true);
                 }))
         };
-        let mut account = first.row(
-            Row::new(tr!("eap-method")).control(
-                PopUpButton::new(tr!("eap-method"), self.method)
-                    .item("PEAP")
-                    .item("TTLS")
-                    .item("TLS")
-                    .item("PWD"),
-            ),
-        );
+        let methods = ["PEAP", "TTLS", "TLS", "PWD"];
+        let mut account = first.row(self.method.row(tr!("eap-method"), &methods));
         if tunnelled {
-            account = account.row(
-                Row::new(tr!("eap-inner")).control(
-                    PopUpButton::new(tr!("eap-inner"), self.inner)
-                        .item("MSCHAPv2")
-                        .item("PAP")
-                        .item("CHAP")
-                        .item("MD5"),
-                ),
-            );
+            account = account.row(self.inner.row(tr!("eap-inner"), &INNER_NAMES));
         }
         account = account.row(field(tr!("username"), self.identity, tr!("field-required")));
         if tunnelled {

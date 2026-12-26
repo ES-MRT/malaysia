@@ -157,6 +157,17 @@ fn plain_question(request: &Request) -> Question {
         .filter(|hint| !hint.starts_with("x-"))
         .collect();
     if keys.is_empty() {
+        let missing = |key: &&str| request.again || !request.secrets.contains_key(*key);
+        keys = request
+            .data
+            .iter()
+            .filter(|(_, flags)| ["1", "2"].contains(&flags.as_str()))
+            .filter_map(|(key, _)| key.strip_suffix("-flags"))
+            .filter(missing)
+            .collect();
+        keys.sort_unstable();
+    }
+    if keys.is_empty() {
         keys.push("password");
     }
     Question {
@@ -310,6 +321,29 @@ mod tests {
             .collect();
         assert_eq!(asked, [("password", true), ("otp", false)]);
         assert_eq!(question.known["cert-pass"].as_str(), "kept\\ ");
+    }
+
+    #[test]
+    fn without_a_window_of_the_plugin_only_what_is_missing_is_asked() {
+        let data = [("password-flags", "1"), ("otp-flags", "2"), ("port", "2")];
+        let data = data
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .into();
+        let secrets = HashMap::from([("password".to_owned(), Zeroizing::default())]);
+        let asked = |again| -> Vec<String> {
+            let question = plain_question(&Request {
+                uuid: "",
+                name: "",
+                service: "",
+                data: &data,
+                secrets: &secrets,
+                hints: &[],
+                again,
+            });
+            question.asked.into_iter().map(|asked| asked.key).collect()
+        };
+        assert_eq!(asked(false), ["otp"]);
+        assert_eq!(asked(true), ["otp", "password"]);
     }
 
     #[test]

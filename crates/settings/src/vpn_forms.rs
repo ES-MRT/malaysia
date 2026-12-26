@@ -220,18 +220,26 @@ fn is_complete(kind: &Kind, values: &Values) -> bool {
         .all(|field| values.get(field.key).is_some_and(|value| !value.is_empty()))
 }
 
-fn write_plugin(settings: &mut Settings, kind: &Kind, typed: Typed) {
+fn write_plugin(settings: &mut Settings, kind: &Kind, typed: Typed, is_new: bool) {
     let mut data: Values = settings
         .get(PLUGIN_VPN)
         .and_then(|vpn| get(vpn, "data"))
         .unwrap_or_default();
-    for (key, value) in kind.fixed {
-        data.entry((*key).to_owned())
-            .or_insert_with(|| (*value).to_owned());
+    for (key, value) in kind.fixed.iter().filter(|_| is_new) {
+        data.insert((*key).to_owned(), (*value).to_owned());
     }
+    let signs_in_otherwise = kind.fields.iter().any(|field| {
+        matches!(field.entry, Entry::Choice(_))
+            && data.get(field.key).map_or("", String::as_str)
+                != typed.values.get(field.key).map_or("", String::as_str)
+    });
     for field in kind.fields {
+        let is_used = uses(field, kind.fields, &typed.values);
+        if !is_used && !signs_in_otherwise {
+            continue;
+        }
         let value = typed.values.get(field.key).map(|value| value.trim());
-        match value.filter(|value| !value.is_empty() && uses(field, kind.fields, &typed.values)) {
+        match value.filter(|value| !value.is_empty() && is_used) {
             Some(value) => _ = data.insert(field.key.to_owned(), value.to_owned()),
             None => _ = data.remove(field.key),
         }
@@ -244,7 +252,8 @@ fn write_plugin(settings: &mut Settings, kind: &Kind, typed: Typed) {
                 data.insert(flags, SAVED.to_string());
                 secrets.insert(key.to_owned(), secret.as_str().to_owned());
             }
-            None => _ = data.entry(flags).or_insert_with(|| KEYRING.to_string()),
+            None if is_new => _ = data.insert(flags, KEYRING.to_string()),
+            None => {}
         }
     }
     put(
@@ -342,7 +351,10 @@ impl Component for PluginForm {
                         .position(|(value, _)| {
                             kept.get(field.key).map_or("", String::as_str) == *value
                         })
-                        .unwrap_or_default(),
+                        .unwrap_or(match kept.contains_key(field.key) {
+                            true => choices.len(),
+                            false => 0,
+                        }),
                     _ => 0,
                 }),
                 secret: use_state(PasswordField::default),
@@ -356,7 +368,10 @@ impl Component for PluginForm {
             .zip(&drafts)
             .filter_map(|(field, draft)| {
                 let value = match field.entry {
-                    Entry::Choice(choices) => choices[*draft.chosen.read()].0.to_owned(),
+                    Entry::Choice(choices) => match choices.get(*draft.chosen.read()) {
+                        Some((value, _)) => (*value).to_owned(),
+                        None => kept[field.key].clone(),
+                    },
                     Entry::Secret => return None,
                     _ => draft.text.read().clone(),
                 };
@@ -375,13 +390,20 @@ impl Component for PluginForm {
                     true => tr!("secret-kept"),
                     false => tr!("asked-when-connecting"),
                 }),
-                Entry::Choice(choices) => Row::new(label).control(
-                    choices
+                Entry::Choice(choices) => {
+                    let popup = choices
                         .iter()
                         .fold(PopUpButton::new(label, draft.chosen), |popup, (_, name)| {
                             popup.item(name())
-                        }),
-                ),
+                        });
+                    let other = kept
+                        .get(field.key)
+                        .filter(|kept| choices.iter().all(|(value, _)| value != kept));
+                    Row::new(label).control(match other {
+                        Some(other) => popup.item(other.clone()),
+                        None => popup,
+                    })
+                }
                 Entry::File => {
                     let path = draft.text;
                     let file = PathBuf::from(path.read().as_str());
@@ -420,7 +442,7 @@ impl Component for PluginForm {
                 save(bus, profile.as_ref(), fresh, PLUGIN_VPN, |settings| {
                     put(settings, CONNECTION, "id", name.clone());
                     let has_secrets = typed.secrets.iter().any(|(_, secret)| secret.is_some());
-                    write_plugin(settings, kind, typed);
+                    write_plugin(settings, kind, typed, !edits);
                     has_secrets
                 })
             });
@@ -471,6 +493,7 @@ struct Peer {
 
 #[derive(Clone, Copy, PartialEq)]
 struct PeerDraft {
+    kept: State<String>,
     public: State<String>,
     endpoint: State<String>,
     allowed: State<String>,
@@ -481,12 +504,18 @@ struct PeerDraft {
 impl PeerDraft {
     fn new(peer: Peer) -> PeerDraft {
         PeerDraft {
+            kept: State::create_global(peer.public.clone()),
             public: State::create_global(peer.public),
             endpoint: State::create_global(peer.endpoint),
             allowed: State::create_global(peer.allowed),
             alive: State::create_global(peer.alive),
             shared: State::create_global(PasswordField::default()),
         }
+    }
+
+    fn is_kept(&self) -> bool {
+        let kept = self.kept.read();
+        !kept.is_empty() && *kept == self.public.read().trim()
     }
 
     fn peer(&self) -> Peer {
@@ -740,11 +769,15 @@ impl Component for WireguardForm {
             }
         });
         let drafts = peers.read().clone();
-        let hint = |hint: &'static str| if edits { tr!("secret-kept") } else { hint };
         let mut form = embedded(Form::new()).section(
             Section::new()
                 .row(text_row(tr!("configuration-name"), name, true))
-                .row(secret_row(tr!("private-key"), key, false).detail(hint(tr!("field-required"))))
+                .row(
+                    secret_row(tr!("private-key"), key, false).detail(match edits {
+                        true => tr!("secret-kept"),
+                        false => tr!("field-required"),
+                    }),
+                )
                 .row(text_row(tr!("addresses"), addresses, true))
                 .row(text_row(tr!("dns-servers"), dns, false))
                 .row(
@@ -772,10 +805,12 @@ impl Component for WireguardForm {
                 Section::new()
                     .header(header)
                     .row(text_row(tr!("public-key"), peer.public, true))
-                    .row(
-                        secret_row(tr!("preshared-key"), peer.shared, false)
-                            .detail(hint(tr!("field-optional"))),
-                    )
+                    .row(secret_row(tr!("preshared-key"), peer.shared, false).detail(
+                        match peer.is_kept() {
+                            true => tr!("secret-kept"),
+                            false => tr!("field-optional"),
+                        },
+                    ))
                     .row(text_row(tr!("endpoint"), peer.endpoint, false))
                     .row(text_row(tr!("allowed-ips"), peer.allowed, false))
                     .row(text_row(tr!("keepalive"), peer.alive, false)),
@@ -892,13 +927,48 @@ mod tests {
             values: values(&[("connection-type", "tls"), ("username", "ana")]),
             secrets: vec![("cert-pass", None)],
         };
-        write_plugin(&mut settings, openvpn, typed);
+        write_plugin(&mut settings, openvpn, typed, false);
         let data: Values = get(&settings[PLUGIN_VPN], "data").unwrap();
         assert!(!data.contains_key("username"));
         assert_eq!(data["cipher"], "AES-256-GCM");
-        assert_eq!(data["cert-pass-flags"], KEYRING.to_string());
-        assert_eq!(data["remote-cert-tls"], "server");
         assert!(!settings[PLUGIN_VPN].contains_key("secrets"));
+    }
+
+    #[test]
+    fn only_a_new_configuration_gets_the_choices_the_form_does_not_show() {
+        let l2tp = kind_of("org.freedesktop.NetworkManager.l2tp").unwrap();
+        let typed = || Typed {
+            values: values(&[("gateway", "vpn.example"), ("user", "ana")]),
+            secrets: vec![("password", None)],
+        };
+        let mut made = Settings::new();
+        write_plugin(&mut made, l2tp, typed(), true);
+        let data: Values = get(&made[PLUGIN_VPN], "data").unwrap();
+        assert_eq!(data["ipsec-enabled"], "yes");
+        assert_eq!(data["password-flags"], KEYRING.to_string());
+        let mut kept = Settings::new();
+        let plain = values(&[("gateway", "vpn.example"), ("user", "ana")]);
+        put(&mut kept, PLUGIN_VPN, "data", plain.clone());
+        write_plugin(&mut kept, l2tp, typed(), false);
+        assert_eq!(get::<Values>(&kept[PLUGIN_VPN], "data"), Some(plain));
+    }
+
+    #[test]
+    fn a_way_to_sign_in_the_form_does_not_know_keeps_all_its_fields() {
+        let ikev2 = kind_of("org.freedesktop.NetworkManager.strongswan").unwrap();
+        let agent = values(&[
+            ("address", "vpn.example"),
+            ("method", "agent"),
+            ("usercert", "/ana.pem"),
+        ]);
+        let mut settings = Settings::new();
+        put(&mut settings, PLUGIN_VPN, "data", agent.clone());
+        let typed = Typed {
+            values: agent.clone(),
+            secrets: Vec::new(),
+        };
+        write_plugin(&mut settings, ikev2, typed, false);
+        assert_eq!(get::<Values>(&settings[PLUGIN_VPN], "data"), Some(agent));
     }
 
     #[test]

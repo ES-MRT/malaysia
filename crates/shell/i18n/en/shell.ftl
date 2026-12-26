@@ -1086,6 +1086,7 @@ ask-connect = Connect
 ask-vpn-title = The VPN “{ $name }” requires a password.
 ask-network-title = The network “{ $name }” requires a password.
 pairing-title = “{ $name }” wants to pair with this computer.
+connecting-title = “{ $name }” wants to connect to this computer.
 pairing-type = Enter the code the device shows, or the one in its manual.
 pairing-show = Type this code on the device and press Return.
 pairing-confirm = Check that the device shows this same code.

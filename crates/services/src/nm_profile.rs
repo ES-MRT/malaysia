@@ -22,7 +22,9 @@ pub const PLUGIN_VPN: &str = "vpn";
 const WITH_SECRETS: [&str; 4] = [SECURITY, ENTERPRISE, PLUGIN_VPN, WIREGUARD];
 const NOTES: &str = "user";
 const AUTOMATIC_NOTE: &str = "org.malaysia.connect-automatically";
-const REPLACED: [(&str, &str); 6] = [
+const REPLACED: [(&str, &str); 8] = [
+    (ETHERNET_TYPE, "cloned-mac-address"),
+    (WIFI_TYPE, "cloned-mac-address"),
     (IPV4, "addresses"),
     (IPV4, "dns"),
     (IPV4, "routes"),
@@ -61,6 +63,15 @@ pub fn put_or_clear(settings: &mut Settings, setting: &str, key: &str, value: &s
     match value.trim() {
         "" => _ = settings.entry(setting.to_owned()).or_default().remove(key),
         value => put(settings, setting, key, value.to_owned()),
+    }
+}
+
+pub fn put_secret(settings: &mut Settings, setting: &str, key: &str, secret: &str) {
+    put(settings, setting, key, secret.to_owned());
+    let flags = format!("{key}-flags");
+    let values = settings.entry(setting.to_owned()).or_default();
+    if get::<u32>(values, &flags) == Some(ASKED) {
+        values.remove(&flags);
     }
 }
 
@@ -198,8 +209,11 @@ pub fn duplicate(bus: &Connection, profile: &str, name: &str) -> zbus::Result<()
     let mut settings = read(bus, profile)?;
     for setting in WITH_SECRETS {
         if settings.contains_key(setting) {
-            let kept = secrets(bus, profile, setting)?;
-            keep_other_secrets(&mut settings, kept);
+            match secrets(bus, profile, setting) {
+                Ok(kept) => keep_other_secrets(&mut settings, kept),
+                Err(zbus::Error::MethodError(name, ..)) if name.ends_with(".NoSecrets") => {}
+                Err(error) => return Err(error),
+            }
         }
     }
     put(&mut settings, CONNECTION, "id", name.to_owned());
@@ -352,49 +366,50 @@ impl Ip {
     }
 
     pub fn write(&self, settings: &mut Settings, family: &str) {
-        let mut addresses: Vec<HashMap<String, OwnedValue>> = settings
-            .get(family)
-            .and_then(|values| get(values, "address-data"))
-            .unwrap_or_default();
-        if !addresses.is_empty() {
-            addresses.remove(0);
-        }
+        let kept = Ip::read(settings, family);
         let manual = self.method == "manual";
-        if let Some(prefix) = self.prefix.filter(|_| manual) {
-            let own = HashMap::from([
-                ("address".to_owned(), owned(self.address.trim().to_owned())),
-                ("prefix".to_owned(), owned(prefix)),
-            ]);
-            addresses.insert(0, own);
-        }
-        if !manual {
-            addresses.clear();
+        let moved = self.method != kept.method;
+        if moved || (manual && (&self.address, self.prefix) != (&kept.address, kept.prefix)) {
+            self.write_addresses(settings, family);
         }
         put(settings, family, "method", self.method.clone());
-        put(settings, family, "address-data", addresses);
-        put_or_clear(
-            settings,
-            family,
-            "gateway",
-            match manual && !self.only_its_network {
+        if moved || self.router != kept.router || self.only_its_network != kept.only_its_network {
+            let router = match manual && !self.only_its_network {
                 true => &self.router,
                 false => "",
-            },
-        );
+            };
+            put_or_clear(settings, family, "gateway", router);
+        }
         let resolves = self.resolves_names();
         let list = |list: &[String]| if resolves { list.to_vec() } else { Vec::new() };
-        put(settings, family, "dns-data", list(&self.dns));
-        put(settings, family, "dns-search", list(&self.search));
-        put(
-            settings,
-            family,
-            "ignore-auto-dns",
-            resolves && !self.dns.is_empty(),
-        );
+        if moved || self.dns != kept.dns {
+            let dns = list(&self.dns);
+            put(settings, family, "ignore-auto-dns", !dns.is_empty());
+            put(settings, family, "dns-data", dns);
+        }
+        if moved || self.search != kept.search {
+            put(settings, family, "dns-search", list(&self.search));
+        }
         put(settings, family, "never-default", self.only_its_network);
         if family == IPV4 {
             put_or_clear(settings, family, "dhcp-client-id", &self.client_id);
         }
+    }
+
+    fn write_addresses(&self, settings: &mut Settings, family: &str) {
+        let mut addresses: Vec<Properties> = Vec::new();
+        if let Some(prefix) = self.prefix.filter(|_| self.method == "manual") {
+            addresses.push(Properties::from([
+                ("address".to_owned(), owned(self.address.trim().to_owned())),
+                ("prefix".to_owned(), owned(prefix)),
+            ]));
+            let kept: Vec<Properties> = settings
+                .get(family)
+                .and_then(|values| get(values, "address-data"))
+                .unwrap_or_default();
+            addresses.extend(kept.into_iter().skip(1));
+        }
+        put(settings, family, "address-data", addresses);
     }
 
     pub fn resolves_names(&self) -> bool {
@@ -444,6 +459,17 @@ pub struct Edits {
 }
 
 impl Edits {
+    pub fn sends_everything(&self) -> bool {
+        !self.v4.only_its_network && !self.v6.only_its_network
+    }
+
+    pub fn send_everything(&mut self, everything: bool) {
+        if everything != self.sends_everything() {
+            self.v4.only_its_network = !everything;
+            self.v6.only_its_network = !everything;
+        }
+    }
+
     pub fn read(settings: &Settings) -> Edits {
         let hardware = hardware_setting(settings);
         Edits {
@@ -508,6 +534,7 @@ pub fn is_hardware_address(text: &str) -> bool {
             .all(|byte| byte.len() == 2 && u8::from_str_radix(byte, 16).is_ok())
 }
 
+const INNER_EAP: &str = "eap-";
 pub const EAP: [&str; 4] = ["peap", "ttls", "tls", "pwd"];
 
 #[derive(Clone, Default, PartialEq)]
@@ -536,25 +563,29 @@ impl Eap {
         let methods: Vec<String> = values
             .and_then(|values| get(values, "eap"))
             .unwrap_or_default();
-        let authority = file("ca-cert");
+        let has = |key| values.is_some_and(|values| values.contains_key(key));
         Eap {
             method: methods
                 .into_iter()
                 .next()
                 .unwrap_or_else(|| EAP[0].to_owned()),
-            inner: match text(settings, ENTERPRISE, "phase2-auth") {
-                inner if inner.is_empty() => "mschapv2".to_owned(),
-                inner => inner,
+            inner: match (
+                text(settings, ENTERPRISE, "phase2-auth"),
+                text(settings, ENTERPRISE, "phase2-autheap"),
+            ) {
+                (inner, _) if !inner.is_empty() => inner,
+                (_, inner) if !inner.is_empty() => format!("{INNER_EAP}{inner}"),
+                _ => "mschapv2".to_owned(),
             },
             identity: text(settings, ENTERPRISE, "identity"),
             anonymous: text(settings, ENTERPRISE, "anonymous-identity"),
             domain: text(settings, ENTERPRISE, "domain-suffix-match"),
             checks_server: values.is_none()
-                || authority.is_some()
+                || has("ca-cert")
                 || values
                     .and_then(|values| get(values, "system-ca-certs"))
                     .unwrap_or_default(),
-            authority,
+            authority: file("ca-cert"),
             certificate: file("client-cert"),
             key: file("private-key"),
             secret: None,
@@ -568,7 +599,20 @@ impl Eap {
         }
     }
 
+    pub fn is_certified(&self) -> bool {
+        self.method != "pwd"
+    }
+
+    pub fn is_tunnelled(&self) -> bool {
+        self.is_certified() && self.method != "tls"
+    }
+
     pub fn write(&self, settings: &mut Settings) {
+        let kept = settings
+            .contains_key(ENTERPRISE)
+            .then(|| Eap::read(settings))
+            .filter(|kept| kept.method == self.method);
+        let kept = kept.as_ref();
         let file = |settings: &mut Settings, key: &str, path: Option<&PathBuf>| match path {
             Some(path) => put(settings, ENTERPRISE, key, certificate(path)),
             None => {
@@ -579,41 +623,45 @@ impl Eap {
             }
         };
         let tls = self.method == "tls";
-        let tunnelled = ["peap", "ttls"].contains(&self.method.as_str());
-        let certified = tls || tunnelled;
-        put(settings, ENTERPRISE, "eap", vec![self.method.clone()]);
+        if kept.is_none() {
+            put(settings, ENTERPRISE, "eap", vec![self.method.clone()]);
+        }
         put_or_clear(settings, ENTERPRISE, "identity", &self.identity);
         for (key, value, used) in [
-            ("phase2-auth", &self.inner, tunnelled),
-            ("anonymous-identity", &self.anonymous, tunnelled),
-            ("domain-suffix-match", &self.domain, certified),
+            ("anonymous-identity", &self.anonymous, self.is_tunnelled()),
+            ("domain-suffix-match", &self.domain, self.is_certified()),
         ] {
             put_or_clear(settings, ENTERPRISE, key, if used { value } else { "" });
         }
-        let authority = self
-            .authority
-            .as_ref()
-            .filter(|_| certified && self.checks_server);
-        put(
-            settings,
-            ENTERPRISE,
-            "system-ca-certs",
-            certified && self.checks_server && authority.is_none(),
-        );
-        file(settings, "ca-cert", authority);
-        file(
-            settings,
-            "client-cert",
-            self.certificate.as_ref().filter(|_| tls),
-        );
-        file(settings, "private-key", self.key.as_ref().filter(|_| tls));
+        if kept.is_none_or(|kept| kept.inner != self.inner) {
+            let inner = self.is_tunnelled().then_some(self.inner.as_str());
+            let within = inner.and_then(|inner| inner.strip_prefix(INNER_EAP));
+            let (plain, within) = match within {
+                Some(within) if self.method == "ttls" => ("", within),
+                Some(within) => (within, ""),
+                None => (inner.unwrap_or_default(), ""),
+            };
+            put_or_clear(settings, ENTERPRISE, "phase2-auth", plain);
+            put_or_clear(settings, ENTERPRISE, "phase2-autheap", within);
+        }
+        if kept.is_none_or(|kept| {
+            (kept.checks_server, &kept.authority) != (self.checks_server, &self.authority)
+        }) {
+            let checks = self.is_certified() && self.checks_server;
+            let authority = self.authority.as_ref().filter(|_| checks);
+            let trusts_system = checks && authority.is_none();
+            put(settings, ENTERPRISE, "system-ca-certs", trusts_system);
+            file(settings, "ca-cert", authority);
+        }
+        if kept.is_none_or(|kept| kept.certificate != self.certificate) {
+            let certificate = self.certificate.as_ref().filter(|_| tls);
+            file(settings, "client-cert", certificate);
+        }
+        if kept.is_none_or(|kept| kept.key != self.key) {
+            file(settings, "private-key", self.key.as_ref().filter(|_| tls));
+        }
         if let Some(secret) = &self.secret {
-            put(
-                settings,
-                ENTERPRISE,
-                self.secret_key(),
-                secret.as_str().to_owned(),
-            );
+            put_secret(settings, ENTERPRISE, self.secret_key(), secret);
         }
     }
 
@@ -691,6 +739,60 @@ mod tests {
     }
 
     #[test]
+    fn a_change_of_something_else_leaves_addresses_and_servers_alone() {
+        let mut settings = Settings::new();
+        let extra = Properties::from([
+            ("address".to_owned(), owned("192.0.2.1".to_owned())),
+            ("prefix".to_owned(), owned(24u32)),
+        ]);
+        put(&mut settings, ETHERNET_TYPE, "mtu", 0u32);
+        put(&mut settings, IPV4, "method", "auto".to_owned());
+        put(&mut settings, IPV4, "address-data", vec![extra]);
+        put(&mut settings, IPV4, "ignore-auto-dns", true);
+        let mut edits = Edits::read(&settings);
+        edits.mtu = 1400;
+        edits.write(&mut settings);
+        let values = &settings[IPV4];
+        let kept: Vec<Properties> = get(values, "address-data").unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(get::<bool>(values, "ignore-auto-dns"), Some(true));
+        assert_eq!(get::<u32>(&settings[ETHERNET_TYPE], "mtu"), Some(1400));
+    }
+
+    #[test]
+    fn all_the_traffic_is_that_of_both_families_and_half_of_it_stays_until_changed() {
+        let mut settings = Settings::new();
+        put(&mut settings, IPV6, "never-default", true);
+        let mut edits = Edits::read(&settings);
+        assert!(!edits.sends_everything());
+        edits.send_everything(false);
+        assert!(edits == Edits::read(&settings));
+        edits.send_everything(true);
+        edits.write(&mut settings);
+        let never = |settings: &Settings, family| get::<bool>(&settings[family], "never-default");
+        assert_eq!(never(&settings, IPV6), Some(false));
+        edits.send_everything(false);
+        edits.write(&mut settings);
+        assert_eq!(never(&settings, IPV4), Some(true));
+        assert_eq!(never(&settings, IPV6), Some(true));
+    }
+
+    #[test]
+    fn a_new_hardware_address_is_not_hidden_by_the_old_name_of_the_key() {
+        let mut settings = Settings::new();
+        put(&mut settings, WIFI_TYPE, "cloned-mac-address", vec![2u8; 6]);
+        put(
+            &mut settings,
+            WIFI_TYPE,
+            "assigned-mac-address",
+            "random".to_owned(),
+        );
+        let sent = without_replaced(settings);
+        assert!(!sent[WIFI_TYPE].contains_key("cloned-mac-address"));
+        assert_eq!(text(&sent, WIFI_TYPE, "assigned-mac-address"), "random");
+    }
+
+    #[test]
     fn a_new_secret_replaces_its_own_and_keeps_the_rest() {
         let vpn = |secrets: &[(&str, &str)]| {
             let secrets: HashMap<String, String> = secrets
@@ -735,6 +837,46 @@ mod tests {
             .map(|peer| get(peer, "preshared-key"))
             .collect();
         assert_eq!(shared, [Some("kept".into()), None, Some("new".into())]);
+    }
+
+    #[test]
+    fn a_way_to_sign_in_the_form_does_not_know_stays_until_another_is_chosen() {
+        let enterprise = |method: &str, key: &str, inner: &str| {
+            let mut settings = Settings::new();
+            put(&mut settings, ENTERPRISE, "eap", vec![method.to_owned()]);
+            put(&mut settings, ENTERPRISE, key, inner.to_owned());
+            put(&mut settings, ENTERPRISE, "ca-cert", vec![0x30u8, 0x82]);
+            settings
+        };
+        let mut settings = enterprise("fast", "phase2-auth", "gtc");
+        let mut eap = Eap::read(&settings);
+        assert!(eap.checks_server);
+        eap.identity = "ana".into();
+        eap.write(&mut settings);
+        assert_eq!(text(&settings, ENTERPRISE, "phase2-auth"), "gtc");
+        assert!(settings[ENTERPRISE].contains_key("ca-cert"));
+        assert_eq!(Eap::read(&settings).method, "fast");
+
+        let mut settings = enterprise("ttls", "phase2-autheap", "gtc");
+        let mut eap = Eap::read(&settings);
+        eap.write(&mut settings);
+        assert_eq!(text(&settings, ENTERPRISE, "phase2-autheap"), "gtc");
+        assert!(!settings[ENTERPRISE].contains_key("phase2-auth"));
+        eap.inner = "pap".into();
+        eap.write(&mut settings);
+        assert_eq!(text(&settings, ENTERPRISE, "phase2-auth"), "pap");
+        assert!(!settings[ENTERPRISE].contains_key("phase2-autheap"));
+    }
+
+    #[test]
+    fn a_typed_secret_is_saved_even_where_it_was_asked_each_time() {
+        let mut settings = Settings::new();
+        put(&mut settings, SECURITY, "psk-flags", ASKED);
+        put_secret(&mut settings, SECURITY, "psk", "new");
+        assert!(!settings[SECURITY].contains_key("psk-flags"));
+        put(&mut settings, SECURITY, "psk-flags", KEYRING);
+        put_secret(&mut settings, SECURITY, "psk", "new");
+        assert_eq!(get(&settings[SECURITY], "psk-flags"), Some(KEYRING));
     }
 
     #[test]
