@@ -1,12 +1,13 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
-use config::{BlackHole as HoleOptions, Snow as Options, WallpaperShader};
+use config::{BlackHole as HoleOptions, Sea as SeaOptions, Snow as Options, WallpaperShader};
 
 use crate::black_hole::{BlackHole, Hole};
 use crate::custom::{Custom, Layers};
 use crate::painter::SnowPainter;
 use crate::piles::Piles;
+use crate::sea::{Sea, Water};
 use crate::snow::{Ledge, Snow};
 
 const LONGEST_STEP: f32 = 1.0 / 20.0;
@@ -14,6 +15,7 @@ const LONGEST_STEP: f32 = 1.0 / 20.0;
 pub enum Overlay {
     Snow(SnowPainter),
     BlackHole(BlackHole),
+    Sea(Sea),
     Custom(Custom),
 }
 
@@ -25,6 +27,7 @@ impl Overlay {
         shader: &WallpaperShader,
         options: &Options,
         hole: &HoleOptions,
+        sea: &SeaOptions,
     ) -> Option<Overlay> {
         match shader {
             WallpaperShader::None => None,
@@ -34,6 +37,7 @@ impl Overlay {
             WallpaperShader::BlackHole => {
                 Some(Overlay::BlackHole(BlackHole::new(device, queue, hole)))
             }
+            WallpaperShader::Sea => Some(Overlay::Sea(Sea::new(device, queue, sea))),
             WallpaperShader::File(file) => Custom::read(device, queue, sampler, file)
                 .inspect_err(|error| {
                     tracing::warn!(file = %file.display(), %error, "the shader is not shown")
@@ -47,6 +51,7 @@ impl Overlay {
         match self {
             Overlay::Snow(snow) => snow.set_format(format),
             Overlay::BlackHole(hole) => hole.set_format(format),
+            Overlay::Sea(sea) => sea.set_format(format),
             Overlay::Custom(custom) => custom.set_format(format),
         }
     }
@@ -55,7 +60,46 @@ impl Overlay {
         match self {
             Overlay::Snow(snow) => snow.formatted(),
             Overlay::BlackHole(hole) => hole.formatted(),
+            Overlay::Sea(sea) => sea.formatted(),
             Overlay::Custom(custom) => custom.formatted(),
+        }
+    }
+
+    pub fn wallpaper(
+        &self,
+        above: &mut Above,
+        size: (u32, u32),
+        shown: (u32, u32),
+    ) -> Option<wgpu::TextureView> {
+        match self {
+            Overlay::Snow(_) => None,
+            Overlay::BlackHole(hole) => {
+                hole.fit(above, size, shown);
+                above.hole.as_ref().map(|hole| hole.wallpaper.whole.clone())
+            }
+            Overlay::Sea(sea) => {
+                sea.fit(above, size, shown);
+                above.sea.as_ref().map(|sea| sea.wallpaper.whole.clone())
+            }
+            Overlay::Custom(custom) => {
+                custom.fit(above, size);
+                above.layers.as_ref().map(|layers| layers.wallpaper.clone())
+            }
+        }
+    }
+
+    pub fn draw(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        above: &mut Above,
+        delta: f32,
+    ) {
+        match self {
+            Overlay::Snow(_) => {}
+            Overlay::BlackHole(hole) => hole.draw(encoder, view, above, delta),
+            Overlay::Sea(sea) => sea.draw(encoder, view, above, delta),
+            Overlay::Custom(custom) => custom.draw(encoder, view, above, delta),
         }
     }
 }
@@ -76,6 +120,7 @@ pub struct Above {
     pub piles: Piles,
     pub layers: Option<Layers>,
     pub hole: Option<Hole>,
+    pub sea: Option<Water>,
     pub stepped: Option<Instant>,
 }
 
@@ -84,6 +129,7 @@ impl Above {
         self.snow = None;
         self.layers = None;
         self.hole = None;
+        self.sea = None;
         self.stepped = None;
     }
 

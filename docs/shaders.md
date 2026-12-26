@@ -176,10 +176,13 @@ them anywhere. How often it is drawn is in
 | `ink.rs`, `ink.wgsl` | Fluid Ink. |
 | `snow.rs`, `weather.rs`, `piles.rs`, `painter.rs`, `snow.wgsl` | Snow: the flakes, the spells, the piles and how they are drawn. |
 | `black_hole.rs`, `black_hole.wgsl` | The black hole. |
+| `sea.rs`, `sea.wgsl` | The sea. |
+| `stage.rs` | The black hole or the sea drawn alone, for the previews of Settings. |
+| `common.wgsl` | What the black hole and the sea share. |
 | `draw.rs` | What they share to talk to the graphics card. |
 
 It is a crate of its own because Settings uses it too, for the live previews of
-the snow and the black hole.
+the snow, the black hole and the sea.
 
 ## Limits
 

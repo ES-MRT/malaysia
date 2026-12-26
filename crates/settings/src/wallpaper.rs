@@ -14,7 +14,7 @@ use config::{
     shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
     wallpapers_in,
 };
-use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
+use ctdesign::{LIST_GROUP, Rgba, SCROLL_BAR, SETTINGS};
 use design::{
     FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_ORCHARD,
     FLUID_INK_PAPER,
@@ -34,7 +34,8 @@ pub const GAP: f32 = 10.0;
 const ROW_WIDTH: f32 = (SETTINGS.window_width - SETTINGS.sidebar_width) as f32
     - LIST_GROUP.padding[1]
     - LIST_GROUP.padding[3];
-const TILE_WIDTH: f32 = (ROW_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
+const TILES_WIDTH: f32 = ROW_WIDTH - SCROLL_BAR.track - 2.0 * SCROLL_BAR.inset;
+const TILE_WIDTH: f32 = (TILES_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
 pub const TILE: (f32, f32) = (TILE_WIDTH, TILE_WIDTH * 70.0 / 108.0);
 const PREVIEW: (f32, f32) = (160.0, 100.0);
 const HEADER_BUTTONS_GAP: f32 = 8.0;
@@ -519,6 +520,7 @@ pub fn pane() -> Pane {
             shader: gallery.selection.shader.clone(),
             snow: gallery.selection.snow.clone(),
             black_hole: gallery.selection.black_hole.clone(),
+            sea: gallery.selection.sea.clone(),
             files: gallery.shaders.clone(),
             ground: gallery.chosen().cloned(),
             dark,
@@ -571,6 +573,7 @@ pub fn pane() -> Pane {
         tr!("wallpaper-shaders"),
         tr!("shader-snow"),
         tr!("shader-black-hole"),
+        tr!("shader-sea"),
         tr!("wallpaper-your-photos"),
         tr!("wallpaper-pictures"),
         tr!("wallpaper-videos"),

@@ -725,10 +725,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   tried, since the box has no FileChooser portal.
 - The black hole's cost was measured only on an Apple M4 with Metal, 7 to 9 ms
   a frame at 1280×800 with the picture read back; not on a Linux GPU, at 4K,
-  with two displays or at scale 2. Its preview in Settings opens a Vulkan
-  device of its own and shows only the wallpaper where there is none. Behind
-  it the preview shows the 320 px miniature, or a plain color while there is
-  none.
+  with two displays or at scale 2. Its preview in Settings and the sea's open a
+  Vulkan device of their own and show only the wallpaper where there is none.
+  Behind them the previews show the 320 px miniature, or a plain color while
+  there is none.
+- The sea is calm, under the chosen wallpaper only: skies of its own, weather,
+  giant waves, tsunamis and the black hole in its sky are not made. Its cost was
+  measured as the black hole's was, 6 ms a frame at 1280×800 and 27 ms at
+  3840×2160 with the picture read back, and is as unknown on a Linux GPU.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

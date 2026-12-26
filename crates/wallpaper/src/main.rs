@@ -11,8 +11,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow,
-    WallpaperScale, WallpaperShader, pick,
+    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, Sea, ShuffleEvery,
+    Snow, WallpaperScale, WallpaperShader, pick,
 };
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
@@ -439,10 +439,12 @@ impl App {
         self.paused = chosen.paused;
         self.hold_still();
         let with_windows = self.gpu.snow_with_windows();
-        if self
-            .gpu
-            .set_overlay(&chosen.shader, &chosen.snow, &chosen.black_hole)
-        {
+        if self.gpu.set_overlay(
+            &chosen.shader,
+            &chosen.snow,
+            &chosen.black_hole,
+            &chosen.sea,
+        ) {
             let followed = self.gpu.follows_windows();
             for wallpaper in &mut self.wallpapers {
                 wallpaper.above.clear();
@@ -591,6 +593,7 @@ struct Chosen {
     shader: WallpaperShader,
     snow: Snow,
     black_hole: BlackHole,
+    sea: Sea,
 }
 
 fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
@@ -621,6 +624,7 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         shader: selection.shader,
         snow: selection.snow,
         black_hole: selection.black_hole,
+        sea: selection.sea,
     }
 }
 

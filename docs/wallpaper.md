@@ -1,8 +1,8 @@
 # Wallpaper
 
 A picture, a video, a color or ink that flows, on every Desktop and display,
-with snow, a black hole or your own [shader](shaders.md) over it. A new account
-starts with Fluid Ink.
+with snow, a black hole, a sea or your own [shader](shaders.md) over it. A new
+account starts with Fluid Ink.
 
 ![Settings, Wallpaper](images/settings-wallpaper.webp)
 
@@ -21,7 +21,7 @@ video, and a code badge an animated one.
 |---|---|
 | Dynamic Wallpapers | Pictures with a light and a dark version. |
 | Animated | [Fluid Ink](#fluid-ink) first, then installed `.frag` files. |
-| Shaders | What is drawn over the wallpaper: None, [Snow](#snow), [Black Hole](#black-hole), and your own [shaders](shaders.md). |
+| Shaders | What is drawn over the wallpaper: None, [Snow](#snow), [Black Hole](#black-hole), [Sea](#sea), and your own [shaders](shaders.md). |
 | Your Photos | The pictures and videos you added. |
 | Each added folder | Its pictures, with a Remove button. |
 | Each collection | A named set of folders and single pictures, with an Edit… button. |
@@ -126,6 +126,22 @@ windows.
 
 The hole does not follow the windows or the pointer.
 
+### Sea
+
+A calm sea covers the wallpaper below a horizon and mirrors what is above it, so
+the wallpaper is its sky. A video or Fluid Ink moves in the reflection too.
+
+1. In the Shaders row, choose Sea.
+2. Press Options… and drag the horizon up or down, or move it with the arrow
+   keys, 2 % at a time.
+
+| Option | What it does |
+|---|---|
+| Color of the water | Four colors, or any other. |
+| Transparency and reflection | More shows the sand deeper, calms the small waves and sharpens the reflection. |
+
+The sea does not follow the windows or the pointer.
+
 ## How it is built
 
 ```mermaid
@@ -219,6 +235,17 @@ why the wallpaper bends into rings and the disc is seen above and below the hole
 at once. With Stars, Vortex or Black the chosen wallpaper is not drawn. The
 preview in Settings runs the same shader on a thread of its own, over a small
 copy of the wallpaper, and stays still with Reduce motion.
+
+### Sea inside
+
+The waves are a sum of sines drawn into two square tiles that repeat, a small
+one for the ripples and a large one for the swell (`sea.rs`, `sea.wgsl`). Far
+away their slopes are averaged, and what is lost becomes roughness, so the
+horizon does not flicker. A second pass gathers the light that the small waves
+bend into the bright lines on the sand. The last one mirrors the wallpaper above
+the horizon, bends the sand seen through the water and mixes both by the angle
+you look from. The motion repeats every ten minutes. The preview in Settings is
+made as the black hole's is.
 
 ### Frame rate and memory
 

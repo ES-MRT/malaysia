@@ -9,6 +9,9 @@ void main() {
 }
 ";
 pub const SNAPSHOT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub(crate) const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const DRAWN: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT;
+const MOST_ANISOTROPY: u16 = 16;
 
 pub fn encode<'e>(
     encoder: &'e mut wgpu::CommandEncoder,
@@ -282,4 +285,147 @@ pub(crate) fn refill(encoder: &mut wgpu::CommandEncoder, pass: &Pass) {
     drawn.set_pipeline(&pass.pipeline);
     drawn.set_bind_group(0, &pass.sources, &[]);
     drawn.draw(0..3, 0..1);
+}
+
+pub(crate) struct Painter {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    module: wgpu::ShaderModule,
+    sources: wgpu::BindGroupLayout,
+    layout: wgpu::PipelineLayout,
+    sampler: wgpu::Sampler,
+    frame: wgpu::Buffer,
+}
+
+impl Painter {
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        code: &str,
+        values: usize,
+        edges: wgpu::AddressMode,
+    ) -> Painter {
+        let sources = sources_layout(device, 4);
+        Painter {
+            device: device.clone(),
+            queue: queue.clone(),
+            module: device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::Wgsl(code.into()),
+            }),
+            layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&sources)],
+                immediate_size: 0,
+            }),
+            sources,
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                address_mode_u: edges,
+                address_mode_v: edges,
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                anisotropy_clamp: MOST_ANISOTROPY,
+                ..Default::default()
+            }),
+            frame: device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: (values * size_of::<f32>()) as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+        }
+    }
+
+    pub fn pipeline(
+        &self,
+        fragment: &str,
+        formats: &[wgpu::TextureFormat],
+    ) -> wgpu::RenderPipeline {
+        render_pipeline(
+            &self.device,
+            &self.module,
+            Some(&self.layout),
+            fragment,
+            formats,
+        )
+    }
+
+    pub fn bound(&self, fields: [&wgpu::TextureView; 4]) -> wgpu::BindGroup {
+        bind_sources(
+            &self.device,
+            &self.sources,
+            &self.frame,
+            &self.sampler,
+            &fields,
+        )
+    }
+
+    pub fn field(&self, size: (u32, u32), format: wgpu::TextureFormat) -> wgpu::TextureView {
+        field(&self.device, size, 1, format, DRAWN).create_view(&Default::default())
+    }
+
+    pub fn halved(&self, size: (u32, u32), format: wgpu::TextureFormat) -> Halved {
+        let levels = size.0.max(size.1).ilog2() + 1;
+        let written = DRAWN | wgpu::TextureUsages::COPY_DST;
+        let texture = field(&self.device, size, levels, format, written);
+        let level = |level| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: level,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let halve = self.pipeline("halve", &[format]);
+        let halves = (1..levels).map(|smaller| Pass {
+            pipeline: halve.clone(),
+            sources: self.bound([&level(smaller - 1); 4]),
+            target: level(smaller),
+        });
+        Halved {
+            halves: halves.collect(),
+            whole: level(0),
+            every: texture.create_view(&Default::default()),
+        }
+    }
+
+    pub fn write<const VALUES: usize>(&self, values: [f32; VALUES]) {
+        self.queue
+            .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
+    }
+}
+
+pub struct Halved {
+    halves: Vec<Pass>,
+    pub whole: wgpu::TextureView,
+    pub every: wgpu::TextureView,
+}
+
+impl Halved {
+    pub fn refill(&self, encoder: &mut wgpu::CommandEncoder) {
+        for pass in &self.halves {
+            refill(encoder, pass);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn assert_draws(code: &str, values: usize) {
+    use wgpu::naga::TypeInner;
+    use wgpu::naga::front::wgsl;
+    use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+
+    let module = wgsl::parse_str(code).unwrap();
+    Validator::new(ValidationFlags::all(), Capabilities::empty())
+        .validate(&module)
+        .unwrap();
+    let frame = module
+        .types
+        .iter()
+        .find(|(_, kind)| kind.name.as_deref() == Some("Frame"));
+    let Some((_, TypeInner::Struct { span, .. })) = frame.map(|(at, kind)| (at, &kind.inner))
+    else {
+        panic!("no frame");
+    };
+    assert_eq!(*span as usize, values * size_of::<f32>());
 }

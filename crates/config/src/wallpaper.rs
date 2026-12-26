@@ -1,5 +1,6 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Write};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 10] = [
+const OWN: [&str; 11] = [
     "picture",
     "color",
     "fluid-ink",
@@ -20,10 +21,13 @@ const OWN: [&str; 10] = [
     "shader",
     SNOW,
     BLACK_HOLE,
+    SEA,
 ];
 const FLUID_INK: &str = "fluid-ink";
 pub const SNOW: &str = "snow";
 pub const BLACK_HOLE: &str = "black-hole";
+pub const SEA: &str = "sea";
+pub const HORIZONS: RangeInclusive<f32> = 0.3..=0.85;
 pub const MOST_INKS: usize = 6;
 pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
@@ -80,6 +84,7 @@ pub struct Wallpaper {
     pub shader: WallpaperShader,
     pub snow: Snow,
     pub black_hole: BlackHole,
+    pub sea: Sea,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -153,7 +158,7 @@ impl Wallpaper {
         Setting::new(
             "shader",
             ValueKind::Text,
-            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
+            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole, sea or the path of a .frag file of ~/.local/share/malaysia/shaders.",
         ),
         Setting::new(
             "snow.weather",
@@ -231,6 +236,21 @@ impl Wallpaper {
             "Where its middle is as [across, down], each from 0 to 1 of the screen.",
         ),
         Setting::new(
+            "sea.water",
+            ValueKind::List,
+            "The color of the water as [red, green, blue] from 0 to 255.",
+        ),
+        Setting::new(
+            "sea.clarity",
+            ValueKind::Number(0.0, 1.0),
+            "How clear and smooth the water is: more shows the sand deeper and mirrors the wallpaper sharper.",
+        ),
+        Setting::new(
+            "sea.horizon",
+            ValueKind::Number(0.3, 0.85),
+            "How far down the screen the water begins; the wallpaper above it is the sky.",
+        ),
+        Setting::new(
             "photos",
             ValueKind::List,
             "Pictures added in Settings › Wallpaper, as paths.",
@@ -306,6 +326,7 @@ pub enum WallpaperShader {
     None,
     Snow,
     BlackHole,
+    Sea,
     File(PathBuf),
 }
 
@@ -315,6 +336,7 @@ impl From<String> for WallpaperShader {
             "none" => WallpaperShader::None,
             SNOW => WallpaperShader::Snow,
             BLACK_HOLE => WallpaperShader::BlackHole,
+            SEA => WallpaperShader::Sea,
             _ => WallpaperShader::File(name.into()),
         }
     }
@@ -326,6 +348,7 @@ impl From<WallpaperShader> for String {
             WallpaperShader::None => "none".into(),
             WallpaperShader::Snow => SNOW.into(),
             WallpaperShader::BlackHole => BLACK_HOLE.into(),
+            WallpaperShader::Sea => SEA.into(),
             WallpaperShader::File(file) => file.to_string_lossy().into_owned(),
         }
     }
@@ -411,6 +434,30 @@ impl Default for BlackHole {
             place: [0.5, 0.47],
         }
     }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Sea {
+    pub water: [u8; 3],
+    #[serde(deserialize_with = "part")]
+    pub clarity: f32,
+    #[serde(deserialize_with = "horizon")]
+    pub horizon: f32,
+}
+
+impl Default for Sea {
+    fn default() -> Sea {
+        Sea {
+            water: [79, 211, 214],
+            clarity: 0.6,
+            horizon: 0.6,
+        }
+    }
+}
+
+fn horizon<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, HORIZONS)
 }
 
 fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 2], D::Error> {
@@ -1356,6 +1403,20 @@ mod tests {
         assert_eq!(place("[0.25, 1]"), [0.25, 1.0]);
         assert_eq!(place("[-2, 7.5]"), [0.0, 1.0]);
         assert_eq!(place("[nan, 0.5]"), BlackHole::default().place);
+    }
+
+    #[test]
+    fn the_sea_always_leaves_some_sky_and_some_water() {
+        let horizon = |horizon: &str| {
+            let table = format!("shader = 'sea'\nsea.horizon = {horizon}");
+            let read = crate::tolerant::<Wallpaper>(table.parse().unwrap());
+            assert_eq!(read.shader, WallpaperShader::Sea);
+            read.sea.horizon
+        };
+        assert_eq!(horizon("0.5"), 0.5);
+        assert_eq!(horizon("0"), *HORIZONS.start());
+        assert_eq!(horizon("1"), *HORIZONS.end());
+        assert_eq!(horizon("nan"), Sea::default().horizon);
     }
 
     #[test]

@@ -32,7 +32,7 @@ is built**, what is behind it, where the code is and why it is so.
 
 - [Settings](settings.md): what each pane holds
 - [Accessibility](accessibility.md): zoom, assisted keys, colors and motion
-- [Wallpaper](wallpaper.md): pictures, videos, Fluid Ink, snow and the black hole
+- [Wallpaper](wallpaper.md): pictures, videos, Fluid Ink, snow, the black hole and the sea
 - [Write a shader](shaders.md)
 - [Configuration files](configuration.md): every key and variable
 - [Tools for AI apps](ai-tools.md)

@@ -319,7 +319,7 @@ Both:
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
 | `paused` | `true`, `false`: what moves is held still | `false` |
-| `shader` | what is drawn over the wallpaper: `none`, `snow`, `black-hole` or the path of a [shader](shaders.md) | `none` |
+| `shader` | what is drawn over the wallpaper: `none`, `snow`, `black-hole`, `sea` or the path of a [shader](shaders.md) | `none` |
 | `snow.weather` | `changing`, `flurries`, `snowfall`, `storm` | `changing` |
 | `snow.amount`, `snow.wind` | 0 to 1 | `0.5` |
 | `snow.settles`, `snow.with-windows`, `snow.follows-pointer` | `true`, `false` | `true` |
@@ -330,13 +330,16 @@ Both:
 | `black-hole.disc`, `black-hole.brightness` | 0 to 1 | `0.64`, `0.5` |
 | `black-hole.beamed` | `true`, `false`: the side that comes closer is brighter | `false` |
 | `black-hole.place` | its middle, `[across, down]` from the top left, 0 to 1 | `[0.5, 0.47]` |
+| `sea.water` | the color of the water, `[red, green, blue]`, 0 to 255 | `[79, 211, 214]` |
+| `sea.clarity` | 0 to 1: more shows the sand deeper and mirrors the wallpaper sharper | `0.6` |
+| `sea.horizon` | how far down the screen the water begins, 0.3 to 0.85 | `0.6` |
 | `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |
 | `collections` | tables of `name`, `folders` and `images` | `[]` |
 | `custom-colors` | the colors added in Settings, each `[red, green, blue]` | `[]` |
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
-| `desktop.N` | `picture`, `color`, `fluid-ink`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow` and `black-hole` of Desktop N alone | none |
+| `desktop.N` | `picture`, `color`, `fluid-ink`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole` and `sea` of Desktop N alone | none |
 
 Fluid Ink shows when `fluid-ink.shown` is on or when there is neither a `color`
 nor a `picture`. Then `color` wins over `picture`.
