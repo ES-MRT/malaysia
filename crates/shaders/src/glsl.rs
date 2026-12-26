@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::time::Instant;
 
-use crate::draw::{VERTEX, encode, glsl_module};
+use crate::draw::{SNAPSHOT, VERTEX, checked, encode, glsl_module};
 
 const PRELUDE: &str = "#version 450
 layout(set = 0, binding = 0) uniform Frame { vec3 iResolution; float iTime; };
@@ -32,7 +32,7 @@ impl Glsl {
         source: &str,
     ) -> Result<Glsl, Box<dyn Error>> {
         let glsl = |code, stage| glsl_module(device, code, stage);
-        Ok(Glsl {
+        let mut shader = Glsl {
             device: device.clone(),
             queue: queue.clone(),
             vertex: glsl(VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
@@ -48,7 +48,10 @@ impl Glsl {
             }),
             drawn: None,
             started: Instant::now(),
-        })
+        };
+        checked(device, || shader.set_format(SNAPSHOT))?;
+        shader.drawn = None;
+        Ok(shader)
     }
 
     pub fn formatted(&self) -> bool {
