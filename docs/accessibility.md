@@ -1,0 +1,203 @@
+# Accessibility
+
+Make the screen easier to see and the keyboard and pointer easier to use.
+Everything here is in Settings › Accessibility and is off until you turn it on,
+except Shake mouse pointer to locate and Display pressed keys on screen, which
+only shows while Sticky Keys is on.
+
+![Settings, Accessibility](images/settings-accessibility.webp)
+
+## Use it
+
+Command is Super and Option is Alt on a keyboard that is not Apple's.
+
+### Zoom the screen
+
+1. Open Settings › Accessibility › Zoom.
+2. Turn on Use keyboard shortcuts to zoom, Use scroll gesture with modifier keys
+   to zoom, or both.
+3. Zoom with the keys or the wheel below. Every display is enlarged around the
+   pointer, which stays where it is.
+
+| Input | What happens |
+|---|---|
+| Alt+Super+8 | Go to the last zoom, twice at first, or back to none. |
+| Alt+Super+=, Alt+Super+- | Zoom in or out, 1.25 times a step. + zooms in too where it has its own key. |
+| Ctrl+wheel up, down | Zoom in or out. No other modifier may be held. |
+
+Maximum zoom and Minimum zoom go from 1 to 20 times. A minimum above 1 keeps the
+screen enlarged.
+
+### Press one key at a time
+
+Sticky Keys is for shortcuts without holding two keys. Turn it on in Settings ›
+Accessibility › Keyboard.
+
+- Tap Shift, Control, Option or Command: it stays down through the next key or
+  click.
+- Tap it twice: it stays down until you tap it a third time.
+- Hold it with another key: it works as usual.
+
+With Display pressed keys on screen, tiles at the top right of the main display
+show which ones are down. One that stays is drawn inverted. With Press the Shift
+key five times to toggle Sticky Keys, five quick taps of Shift turn it on or off.
+
+### Ignore short presses
+
+Slow Keys, in the same page, makes a key count only after you hold it for the
+Acceptance delay, from 0.1 to 2 seconds. A key you brush by accident does
+nothing.
+
+### Move the pointer with the keyboard
+
+Turn on Mouse Keys in Settings › Accessibility › Pointer Control. Its keys stop
+typing while it is on.
+
+| Number pad | Letters | What it does |
+|---|---|---|
+| 7 8 9, 4 6, 1 2 3 | 7 8 9, U O, J K L | Move the pointer that way, diagonals included. |
+| 5 | I | Click. With Control, the secondary click. |
+| 0 | M | Hold the button down, to drag. |
+| period | period | Let the button go. |
+
+A press moves the pointer a little at once. After the Initial delay it speeds up
+to the Maximum speed. Keys held with Command or Option, or with Control other
+than the click, stay shortcuts. With Press the Option key five times to toggle
+Mouse Keys, five quick taps of Option turn it on or off.
+
+### Change the colors
+
+These are in Settings › Accessibility › Display and change every display.
+
+- **Invert colors** turns light into dark.
+- **Display contrast** makes light and dark differ more.
+- **Color filters** help tell colors apart. Choose the Filter type and the
+  Intensity while you look at the fourteen colored pencils above the switch:
+  they show what the filter does.
+
+| Filter type | For |
+|---|---|
+| Grayscale | No color at all. It works with Invert colors. |
+| Red/Green filter | Protanopia. |
+| Green/Red filter | Deuteranopia. |
+| Blue/Yellow filter | Tritanopia. |
+| Color Tint | One color, chosen in Tint. |
+
+Invert colors and a filter that shifts hues turn each other off.
+
+### Make things clearer
+
+| Control | What it does |
+|---|---|
+| Increase contrast | Stronger borders and text. It reduces transparency too. |
+| Reduce transparency | Plain surfaces in place of glass and blur. |
+| Differentiate without color | States are told by more than their color. |
+| Show toolbar button shapes | Toolbar buttons get a border. |
+| Text size | Six steps, up to twice the size, for apps and GTK. |
+| Menu bar size | Large sets the menus' titles and the clock at 15 points. |
+
+Under Motion, Reduce motion ends animations at once and holds a moving wallpaper
+still. Prefer non-blinking cursor keeps the insertion point lit.
+
+### Find the pointer
+
+- **Pointer size** goes from 1 to 4 times.
+- **Shake mouse pointer to locate:** move the pointer quickly from side to side
+  and it grows until you stop.
+
+### Turn features on and off anywhere
+
+Press Alt+Super+F5, or Accessibility Shortcuts in
+[Control Center](control-center.md). A window shows one switch for each feature
+you chose in Settings › Accessibility › Shortcut. Tab and Space work in it, and
+Escape closes it.
+
+- With one feature chosen, the keys turn it on or off without the window.
+- With none chosen, they open that page of Settings.
+- Zoom's switch turns its keyboard shortcuts on, not the zoom itself.
+
+### While the screen is locked
+
+| Feature | While locked | So |
+|---|---|---|
+| Zoom | Works. | you can enlarge the lock screen too. |
+| Sticky Keys, Slow Keys | Work, but the tiles are hidden and five taps do nothing. | the keys of a password are not shown, and typing one changes no setting. |
+| Mouse Keys | Off: every key types, and a button held down is let go. | a password can hold any letter or digit. |
+| Accessibility Shortcuts | Does nothing. | unlock first. |
+
+## How it is built
+
+```mermaid
+flowchart LR
+  keys["Keys typed by hand"] --> assist["Slow, Mouse and<br/>Sticky Keys"] --> short["Shortcuts, then the app"]
+  prefs["accessibility.domain"] --> assist
+  prefs --> filter
+  frame["Frame in a texture"] --> filter["Zoom, color matrix,<br/>invert, contrast"] --> display["Display"]
+  frame --> shots["Screenshots and<br/>screen sharing"]
+  apps["GTK, Qt and<br/>BarrierKit apps"] --> atspi["AT-SPI bus"] --> tool["malaysia-accessibility"]
+```
+
+### Keys
+
+The compositor changes the keys, so every app gets the result without knowing
+(`crates/compositor/src/assisted_keys.rs`, `mouse_keys.rs`). Only keys typed by
+hand pass through: a virtual keyboard or an [AI app](ai-tools.md#agent-input)
+already sends what it means. Five taps count when less than a second passes
+between two of them. They write the setting, so Settings shows it.
+
+Mouse Keys press a button through the same code as a real mouse, so a drag, a
+click on a title bar and a double click work alike. The first step is 4 points,
+and the speed rises to its maximum in one second.
+
+### Zoom and filters
+
+`crates/compositor/src/zoom.rs` and `display_filter.rs` share one pass. The
+compositor draws the frame into a texture of the display's size and then to the
+display, enlarged and through one color matrix, invert and contrast. With no
+filter and no zoom that pass is left out, so they cost nothing while off.
+
+- The matrix works in linear light, where adding colors matches how light adds.
+  The three color-blindness filters use the method of Android's daltonizer, and
+  [Night Shift](displays.md#warm-the-colors-at-night-night-shift) is folded into the same matrix.
+- The pointer sits at the same fraction of the display and of the enlarged
+  picture. That is why it stays in place while you zoom.
+- Screenshots and screen sharing get the frame before this pass, because the
+  person who receives it did not ask for your filter. The tiles of Sticky Keys
+  are left out too.
+- The colored pencils have no code of their own: the filter covers the whole
+  display, the pencils included.
+
+### Shortcuts window
+
+The compositor hears Alt+Super+F5 and calls the menu bar's process over D-Bus,
+which opens `malaysia-shell accessibility-shortcuts`
+(`crates/shell/src/accessibility_shortcuts.rs`). If the window is already open,
+the compositor brings it forward. What turns each feature on lives in
+`crates/config/src/accessibility.rs`, so Settings and the window follow the same
+rule.
+
+### Contrast, motion and text size
+
+They are keys of the `appearance` domain that BarrierKit's apps read themselves.
+GTK, Qt and browsers get them through the
+[Settings portal](portals.md#the-settings-portal). The compositor reads them too, for window
+borders, glass and animations. Every key is in
+[Configuration files](configuration.md#accessibility).
+
+### What apps say about themselves
+
+Apps describe their windows on AT-SPI, the accessibility bus of Linux desktops:
+each element with its role, name, state, actions and place. GTK and Qt do it on
+their own, and BarrierKit's apps through AccessKit. The NixOS module turns the
+bus on (`services.gnome.at-spi2-core.enable`).
+
+`malaysia-accessibility` reads that bus so an AI app can use a window by its
+elements instead of a picture of it. It lists only elements that show, up to 300
+at a time, and starts only when it is called. What an AI app may do with it is
+in [Tools for AI apps](ai-tools.md#app-control).
+
+## Limits
+
+Zoom fills the whole screen only and takes no other modifier than Control, and
+Sticky Keys makes no sound. Invert colors inverts pictures too. A few text
+fields still blink. The [roadmap](../ROADMAP.md) lists the rest.

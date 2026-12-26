@@ -1,0 +1,247 @@
+# System windows
+
+These are the small windows Malaysia opens itself: about this computer, apps
+that stopped answering, shutting down, administrator passwords and printing.
+
+![The Force Quit Applications window](images/force-quit.webp)
+
+## Use it
+
+### See what computer this is
+
+Choose About This Computer, the first item of the system menu at the left of the
+menu bar. It shows the model, the screen size, the processor, the memory, the
+startup disk, the serial number, the system and Malaysia's version.
+
+To see who makes an app, open its own menu and choose About «app».
+
+### Close an app that does not answer
+
+1. Press Alt+Super+Escape, or choose Force Quit… in the system menu.
+2. Click the app in the list.
+3. Press Force Quit or Return. What was not saved in it is lost.
+
+For Fushi the button reads Relaunch, since the desktop needs it.
+
+### Restart, shut down or log out
+
+1. Choose Restart…, Shut Down… or Log Out «name»… in the system menu.
+2. Confirm in the window. If you do nothing, it goes on by itself after 60
+   seconds.
+
+With Option held as you choose, it acts at once. Sleep never asks.
+
+### Answer a password request
+
+When something needs an administrator, such as changing the time zone, a window
+says what asks.
+
+1. Read its title. If you did not start that, press Don't Allow.
+2. Choose the account if it is not yours, type its password and press Allow or
+   Return.
+
+A wrong password clears the field, shakes the window and tells why. Escape is
+the same as Don't Allow.
+
+### Print
+
+![The print dialog with its preview](images/print.webp)
+
+1. Choose Print in the app. The left side shows the pages as they will come out.
+2. Choose the printer, the copies and the pages. With Selection, each page has a
+   check mark.
+3. Press Print.
+
+To print again with the same choices, use Presets: Last Used Settings, or one
+you kept with Save Current Settings as Preset…. The PDF button opens, saves or
+mails the document instead of printing it. To add a printer, see
+[Settings](settings.md).
+
+A row exists only when the printer offers it:
+
+| Group | Options |
+|---|---|
+| Always near the top | Copies, pages, color, two sides, paper size and orientation. |
+| Media & Quality | Tray, paper type, quality. |
+| Layout | Pages per sheet, direction, border, reversed orientation, flip. |
+| Paper Handling | Collate, odd or even sheets, order, fit to the paper. |
+| Cover Page | None, or one of the standard ones. |
+| Finishing Options | Staples, punch, output bin. |
+| Printer Info | Its state, with the supply levels. |
+
+### Print jobs
+
+While a job waits or prints, the menu bar shows a capsule with a printer. Click
+it: its panel lists each job with its printer and page, and a button that
+cancels it. Click a job to open Print Center, where you pause the printer, pause
+or resume a job, or remove it.
+
+| Beside the printer | Means |
+|---|---|
+| A ring that fills | The pages printed so far. |
+| A yellow exclamation mark | The printer needs attention or the job failed. |
+| A pause sign | The job or the printer is paused. |
+| A green check mark, for five seconds | It ended. |
+
+## How it is built
+
+```mermaid
+flowchart LR
+  menu["Menu bar<br/>system menu"] -->|"starts"| windows["malaysia-shell<br/>about, force-quit, power"]
+  windows -->|"Reboot, PowerOff"| logind["systemd-logind"]
+  polkit["polkitd"] <-->|"system bus"| auth["malaysia-shell auth<br/>polkit agent"]
+  auth -->|"starts, request on stdin"| ask["malaysia-shell authenticate"]
+  ask -->|"password"| helper["polkit's helper<br/>agent-helper.socket"]
+  app["App"] -->|"Print portal"| bar["Menu bar process<br/>malaysia.print"]
+  bar -->|"starts"| print["malaysia-shell print"]
+  print -->|"IPP"| cups["CUPS"]
+  bar -->|"IPP, the jobs"| cups
+```
+
+Each window is a component of `malaysia-shell`, started when it is needed and
+gone when it closes. Nothing stays in memory, and one that fails takes no other
+part of the desktop with it.
+
+### About
+
+- `malaysia-shell about` (`crates/shell/src/about/`,
+  `org.malaysia.About.desktop`) reads the model from DMI or the device tree, the
+  screen size from the built-in panel's EDID, and the system from `os-release`.
+  The serial number shows when DMI, hostnamed or the device tree give one.
+- The compositor keeps it out of the Dock, Expansion and the menu bar. With the
+  window already open, choosing it again brings it forward.
+- `malaysia-shell about-app <app-id>` is the standard About panel of an app, as
+  macOS's `orderFrontStandardAboutPanel`. The menu bar puts About «app» first in
+  every app menu, using the app's own About when it exports one.
+- That panel shows the icon, the name, the desktop entry's `Comment` and the
+  latest AppStream release, developer, licence and homepage. They come from
+  `metainfo`, a Flatpak's own `share` or a Snap's `snap.yaml`.
+
+### Force Quit
+
+`malaysia-shell force-quit` (`crates/shell/src/force_quit.rs`,
+`org.malaysia.ForceQuit.desktop`) lists the running apps by name. Opened again,
+it comes forward.
+
+It kills the chosen app's processes in this session: those that run the entry's
+`Exec` and those whose program is named as the entry. The second rule finds an
+app that a launcher left running. To know a process is of this session it reads
+`WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` in its environment.
+
+### Power alerts
+
+`malaysia-shell power restart|shut-down|log-out`
+(`crates/shell/src/power_alert.rs`) is the alert with the 60-second countdown.
+Then `power.rs` asks systemd-logind, so Malaysia needs no privilege of its own.
+Each alert shows its symbol in white on a grey disc, the same in light and dark:
+a triangle, the power symbol and a person.
+
+### Password requests
+
+polkit is the Linux service that decides who may do an administrator's task. It
+asks through an agent, a program of the session, and `malaysia-shell auth` is
+Malaysia's (`crates/shell/src/auth/`).
+
+```mermaid
+sequenceDiagram
+  participant P as Program
+  participant K as polkitd
+  participant A as malaysia-shell auth
+  participant W as authenticate window
+  participant H as polkit's helper
+  P->>K: may I do this?
+  K->>A: BeginAuthentication, cookie, accounts
+  A->>W: starts it, request on stdin
+  W->>H: login, cookie, password
+  H->>H: checks it with PAM
+  H->>K: this cookie is right
+  H-->>W: SUCCESS
+  W-->>A: exits
+  A-->>K: done
+  K-->>P: allowed
+```
+
+- **Start.** `malaysia-session.target` runs it as `malaysia-shell@auth.service`.
+  It registers for the session that logind gives the name `auto`, the caller's
+  or the user's graphical one, or `XDG_SESSION_ID` when that is set. It
+  registers again when polkitd restarts.
+- **Without it,** whatever needs an administrator fails with «interactive
+  authentication required»: `systemctl` on system units, UDisks mounts,
+  `pkexec`, a time zone or a hostname.
+- **The password** goes only to polkit's helper, through
+  `/run/polkit/agent-helper.socket` (polkit 127 and later), and is zeroed after
+  use. So the shell never decides if it is right. Each try starts a new helper.
+- **Don't Allow,** Escape or polkit's `CancelAuthentication` close the window
+  and answer `Cancelled`.
+- **What it shows.** A black padlock in a white circle, badged with the action's
+  icon when polkit names one, and polkit's message as the title. Under it,
+  «Enter your password to allow this.», or an administrator's name and password
+  when your own account cannot answer.
+- **The accounts** are those polkit allows, the person's own first, then `root`.
+  Allow and Don't Allow stand one above the other. The password field has the
+  keys when the window opens, with its focus ring and insertion point.
+
+### The alert window
+
+The password request, the power alerts and the [assistant's
+alert](ai-tools.md#permissions) share one window
+(`crates/shell/src/auth/panel.rs`), so a question of the system always looks the
+same:
+
+- the glass and the corner of an alert, the shadow and lines of a window, as
+  wide as an alert and as tall as its content;
+- centred with a quarter of the free height above it, with no title bar and no
+  zoom; it moves by dragging where it has no control;
+- above the other windows and not listed among them, with the desktop behind it
+  not dimmed.
+
+AI agents get no pointer and no keys while it shows, so none can answer for you.
+
+### Printing
+
+`malaysia-shell print <file> <title>` (`crates/shell/src/print/`) is the dialog.
+An app that prints through the desktop portal gets it, and the command opens the
+same one for a file.
+
+- **The portal.** The menu bar's process serves it as
+  `org.freedesktop.impl.portal.desktop.malaysia.print`, only to the owner of
+  `org.freedesktop.portal.Desktop`.
+- **A real preview.** `PreparePrint` answers at once with the default paper. The
+  dialog opens at `Print`, when the app has handed over the document, so its
+  pages are the real ones for every app. They are drawn as they will come out,
+  with the paper, the pages per sheet, their border and the flip, and in gray
+  without color.
+- The last settings and the saved presets are in
+  [`printing.domain`](configuration.md#printing).
+
+### How it prints
+
+- **CUPS,** the Linux print service, is spoken to directly over IPP, its own
+  protocol, by `crates/services/src/ipp.rs` and `cups.rs`. The dialog asks a
+  printer what it offers with `Get-Printer-Attributes`, so it never shows an
+  option that does nothing.
+- **Where CUPS is.** The socket or the host and port of `CUPS_SERVER`, then the
+  `ServerName` of `client.conf`, and otherwise CUPS's own socket.
+- **The capsule** follows macOS 27.3's Print Center Live Activity
+  (`crates/shell/src/menubar/printing.rs`). It asks CUPS for the jobs every 2
+  seconds while one prints and every 10 at rest.
+- **Print Center** is `malaysia-shell print-center [queue]`: the waiting and the
+  completed jobs.
+
+To try it without a printer, this serves two simulated printers whose jobs
+advance by themselves; start the shell with `CUPS_SERVER=<socket>`:
+
+```sh
+cargo run -p services --example printers -- <socket> <folder>
+```
+
+While they are in the folder, the file `jam-Studio_Color` jams that printer,
+`fail` makes the jobs fail and `refuse` rejects new ones. Each document stays
+there as `job-N` beside its options.
+
+## Limits
+
+Printing was never tried with a real CUPS or printer, and the password request
+never with the real polkit. A CUPS server that requires encryption is refused,
+and a fingerprint does not answer a request. See
+[ROADMAP.md](../ROADMAP.md#shell).

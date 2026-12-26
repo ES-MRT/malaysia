@@ -19,7 +19,7 @@ was solved; never copy a file whole.
   result. The flake grows in the same step, with only what that step needs.
 - A step is done when it passes the checks of «Build and test» and the audit
   of «Research, then execution», is shown working on the host (on a Mac, in
-  the box of `vm.sh`), `ROADMAP.md` and `README.md` say so, and it is pushed.
+  the box of `vm.sh`), `ROADMAP.md` and `docs/` say so, and it is pushed.
 - The compositor runs directly on DRM. On a Mac, the box of `vm.sh` has no
   seat, udev or real GPU: what needs them is verified on a Linux host before
   it is pushed.
@@ -190,11 +190,15 @@ commit. Otto is MIT; `laye-rs` has no license and is not used.
 
 ## Documentation and comments (top priority)
 
-The project has two documents, both in English: `ROADMAP.md`, which says
-which step is in progress and what is not verified, and `README.md`. Update
-both in the commit of each step, with plain and consistent wording. Do not
-write any other documentation (ADR, `docs/`, reports or notes) unless the user
-asks for it explicitly. Do not write comments in
+The documentation is in English: `README.md`, a short front page; `docs/`,
+one page per topic with its index in `docs/README.md`; and `ROADMAP.md`, which
+says which step is in progress and what is not verified. The commit of each
+step updates `ROADMAP.md` and the page of its topic, with plain and consistent
+wording: first what it does for the person, then the technical detail. A fact
+lives in one page and the others link to it. `README.md` does not grow. A new
+page is only for a new topic, and the index lists it. Do not write any other
+documentation (ADR, reports or notes) unless the user asks for it explicitly.
+Do not write comments in
 the code: Rust (no `///`, `//!` or `// SAFETY:` either), GLSL/WGSL, shell, Nix,
 TOML or Fluent. Names explain the code; the why goes in the commit message.
 

@@ -1,0 +1,461 @@
+# Configuration files
+
+Every setting of the desktop, by file and key: what it takes and what it starts
+as. [Settings](settings.md) writes these files for you; this page is for doing it
+by hand or from a script.
+
+## Use it
+
+### Change a setting by hand
+
+1. Open `~/.config/malaysia/<domain>.domain` in a text editor. It is a TOML
+   file: `key = value`, one on each line.
+2. Change or add a key and save. It applies at once, unless a table says
+   otherwise.
+3. To go back to the default, delete the line.
+
+- A missing file or key takes its default.
+- A value that does not parse, or is not a number where one is due, falls back
+  alone to its default. A number outside its range goes to the nearest limit.
+- A key written `a.b` is the key `b` of the table `[a]`.
+
+### Change a setting from the terminal
+
+`malaysia-prefsd` follows macOS's `defaults`:
+
+```sh
+malaysia-prefsd domains
+malaysia-prefsd read [domain [key]]
+malaysia-prefsd write dock autohide true
+malaysia-prefsd delete dock autohide
+```
+
+A script should use it and not edit the file, since it writes safely while
+other programs do the same.
+
+## Domains
+
+### `accessibility`
+
+| Key | Values | Default |
+|---|---|---|
+| `shake-to-locate` | `true`, `false`: the pointer grows while shaken | `true` |
+| `pointer-size` | 1 to 4 | `1` |
+| `invert-colors`, `color-filters` | `true`, `false` | `false` |
+| `color-filter` | `grayscale`, `red-green`, `green-red`, `blue-yellow`, `color-tint` | `grayscale` |
+| `color-tint` | `[r, g, b]` | `[1, 0, 0]` |
+| `color-filter-intensity`, `display-contrast` | 0.15 to 1; 1 to 2 | `1`, `1` |
+| `zoom-scroll` | `true`, `false`: Control and the wheel zoom the screen | `false` |
+| `zoom-minimum`, `zoom-maximum` | 1 to 20 times | `1`, `10` |
+| `sticky-keys` | `true`, `false`: a tapped modifier stays down until the next key | `false` |
+| `sticky-keys-shortcut` | `true`, `false`: five presses of Shift turn `sticky-keys` on or off, never while locked | `false` |
+| `sticky-keys-display` | `true`, `false`: show the keys held down | `true` |
+| `slow-keys`, `slow-keys-delay` | `true`, `false`; 0.1 to 2 seconds | `false`, `0.25` |
+| `mouse-keys` | `true`, `false`: the number pad and some letters move the pointer | `false` |
+| `mouse-keys-shortcut` | `true`, `false`: five presses of Option turn `mouse-keys` on or off, never while locked | `false` |
+| `mouse-keys-delay`, `mouse-keys-speed` | 0.1 to 2 seconds; 100 to 3000 points a second | `0.5`, `1000` |
+| `shortcut-features` | a list of `zoom`, `invert-colors`, `color-filters`, `increase-contrast`, `reduce-transparency`, `reduce-motion`, `sticky-keys`, `slow-keys` and `mouse-keys`: what the accessibility shortcut turns on and off | all |
+
+[Accessibility](accessibility.md) says what each one does. The zoom shortcuts are
+in `keyboard`, and contrast, motion and text size in `appearance`. A pointer,
+invert, contrast or filter key missing here is read from its old snake_case name
+in `appearance`.
+
+### `appearance`
+
+| Key | Values | Default |
+|---|---|---|
+| `color_scheme` | `light`, `dark`; `dark_tint` reads as `dark` with `dark_tint` on | `light` |
+| `dark_tint` | `true`, `false`: dark is Dark Tint, kept while light is shown | `false` |
+| `automatic_scheme`, `automatic_dark_from`, `automatic_dark_until` | `true`, `false`; hours from 0 to 23, followed within a minute | `false`, `19`, `7` |
+| `accent_color` | `[r, g, b]` | unset: Multicolor |
+| `highlight_color` | `[r, g, b]` | unset: the accent's |
+| `wallpaper_accent` | `true`, `false` | `false` |
+| `reduced_motion` | `true`, `false`: springs land at once and a wallpaper video pauses | `false` |
+| `contrast` | `true`, `false`: Increase Contrast, which also reduces transparency | `false` |
+| `reduce_transparency` | `true`, `false` | `false` |
+| `differentiate_without_color`, `show_borders`, `prefer_non_blinking_cursor` | `true`, `false` | `false` |
+| `text_size` | `1.0`, `1.15`, `1.3`, `1.5`, `1.75` or `2.0`; the nearest is used | `1.0` |
+| `text_sizes.barrierkit` | a text size for BarrierKit's apps alone | unset: `text_size` |
+| `wallpaper_tinting`, `wallpaper_tinting_in_light` | `true`, `false`: windows take the wallpaper's color; also in light | `true`, `false` |
+| `tint_strength` | `subtle`, `normal`, `strong`, `intense` | `normal` |
+| `tint_parts` | a list of `sidebars`, `window`, `groups`, `controls`, `menus`, `bars`: what is tinted | all but `bars` |
+| `window_color` | `neutral`, `accent` | `neutral` |
+| `sidebar_icon_size` | `small`, `medium`, `large` | `medium` |
+| `scroll_bars` | `automatic`, `when_scrolling`, `always` | `automatic` |
+| `scroll_bar_click` | `next_page`, `clicked_spot` | `next_page` |
+| `traffic_lights` | `standard`, `accent`, `wallpaper` | `standard` |
+| `button_layout` | GNOME's `button-layout`: which window buttons show and on which side, for the compositor's title bar and for GTK, libadwaita and Qt | `close,minimize,maximize:` |
+| `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
+| `icon_tone` | `light`, `dark`, `automatic`: for every style but `default` | `automatic` |
+| `icon_color` | `[r, g, b]`: Settings' Folder color, also for `tinted` icons | unset: the accent |
+| `mac_key_labels` | `true`, `false`: menus show ⌃ ⌥ ⇧ ⌘; the desktop writes it from the keyboard in use | `false` |
+| `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, alerts, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
+
+BarrierKit reads this domain in every app, so its keys keep the kit's
+snake_case. A hand edit that breaks the file keeps the last good values.
+
+### `control-center`
+
+| Key | Values | Default |
+|---|---|---|
+| `modules` | tables of `control`, `size` (`small` 1×1, `medium` 2×1, `large` 2×2, `wide` 4×1 cells) and an optional `cell`, `[column, row]` | macOS 27's: Wi‑Fi, Now Playing, Bluetooth, AirDrop, Stage Manager, Screen Mirroring, Dark Mode, Dock hiding, Focus, Display, Sound |
+| `pages` | Control Center's further pages, each a list shaped as `modules` | `[]` |
+
+### `displays`
+
+| Key | Values | Default |
+|---|---|---|
+| `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
+| `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
+| `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
+| `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
+| `layout` | a table of setup to `main` (a monitor), `at` (a table of monitor to `[x, y]` in logical pixels) and `mirror` (a table of monitor to the one it copies) | the main display at the top left, the others to its right |
+| `night-shift.scheduled`, `night-shift.from`, `night-shift.to` | `true`, `false`; minutes of the day | `false`, `1320`, `420` |
+| `night-shift.warmth` | 0 less warm to 1 more warm | `0.5` |
+| `night-shift.manual-on`, `night-shift.manual-until` | Night Shift turned on or off by hand, and when that ends, in seconds since 1970; the desktop keeps them | `false`, `0` |
+
+The compositor publishes what each display offers in
+`$XDG_RUNTIME_DIR/malaysia/displays.toml`.
+[Displays](displays.md#how-it-is-stored) says how monitors and setups are named.
+
+### `dock`
+
+| Key | Values | Default |
+|---|---|---|
+| `persistent-apps` | desktop entry ids, in order | `["org.malaysia.Fushi", "org.malaysia.Apps", "foot", "org.malaysia.Settings"]` |
+| `persistent-others` | folders shown before the Trash, in order: `path` (`~/` for home), `sort` (`added`, `name`, `modified`, `created`, `kind`), `display-as` (`stack`, `folder`), `view` (`automatic`, `fan`, `grid`, `list`) | `~/Downloads`, `added`, `stack`, `automatic` |
+| `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
+| `switch-on-activate` | `true`, `false`: activating an app shows the Desktop that holds its window | `true` |
+| `mru-spaces` | `true`, `false`: that Desktop first moves beside the current one | `true` |
+| `top-window-drag` | `true`, `false`: a window held at the top edge opens Expansion | `true` |
+| `tile-by-edge-drag`, `tile-by-menu-bar-drag` | `true`, `false`: a window dragged to a side edge or a corner tiles, one dragged to the menu bar fills the screen | `true` |
+| `tile-by-option-drag` | `true`, `false`: with Alt held, a window tiles before it reaches the edge | `true` |
+| `tilesize` | 16 to 128 points | `64` |
+| `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` |
+| `orientation` | `left`, `bottom`, `right` | `bottom` |
+| `mineffect` | `genie`, `scale`, `suck` | `genie` |
+| `action-on-double-click` | `zoom`, `minimize`, `none`: what a double click on a title bar does | `zoom` |
+| `minimize-to-application` | `true`, `false` | `false` |
+| `autohide`, `autohide-delay`, `autohide-time-modifier` | `true`, `false`; seconds; seconds of the slide, 0.5 is 280 ms | `false`, `0.2`, `0.5` |
+| `launchanim`, `show-process-indicators`, `show-recents` | `true`, `false` | `true` |
+
+### `energy`
+
+| Key | Values | Default |
+|---|---|---|
+| `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
+| `profile-before-low-power` | the power profile to restore when Low Power Mode ends; the desktop keeps it | none |
+
+### `focus`
+
+| Key | Values | Default |
+|---|---|---|
+| `manual`, `manual-until` | the Focus turned on by hand and when it ends, in seconds since 1970; the desktop keeps them | none |
+| `modes.<focus>` | for `do-not-disturb`, `sleep`, `work` or `personal`: `apps`; `silences` (`apps` are the silenced ones instead of the allowed ones); `urgent`; `schedules`, tables of `on`, `from` and `to` (minutes of the day) and `days` from Sunday | none, `false`, `true`, one that is off, from 9:00 to 17:00 every day |
+
+### `game-mode`
+
+| Key | Values | Default |
+|---|---|---|
+| `mode` | `automatic`, `on`, `off` | `automatic` |
+| `performance-profile`, `silence-notifications`, `pause-indexing` | `true`, `false` | `true` |
+| `games.<id>` | `name`, `icon`, `on`; the desktop adds each game | `on` `true` |
+| `active`, `silenced` | whether it is on now, and whether it silenced notifications; the desktop keeps them | `false` |
+
+### `haibara`
+
+| Key | Values | Default |
+|---|---|---|
+| `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
+| `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
+| `apps`, `calculator`, `files`, `folders`, `actions`, `system-settings` | `true`, `false`: the results Haibara shows | `true` |
+| `apps-view` | `grid`, `list`: how the Apps view shows the apps | `grid` |
+
+### `keyboard`
+
+| Key | Values | Default |
+|---|---|---|
+| `repeat-delay`, `repeat-rate` | milliseconds; keys per second, `0` off | `200`, `25` |
+| `caps-lock-key`, `control-key`, `option-key`, `command-key` | what each key acts as: `caps-lock`, `control`, `option`, `command`, `escape`, `none` | itself |
+| `input-sources`, `switch-input-source` | up to four XKB layouts, such as `us` or `us(intl)`; `control-space`, `option-shift`, `caps-lock` | the system's, `control-space` |
+| `shortcuts`, `shortcuts-off` | a table from a shortcut's name to its keys, such as `minimize = "Super+m"`, holding only the changed ones; the names turned off | the defaults in [Keys and gestures](keys-and-gestures.md), none |
+| `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` |
+| `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` |
+
+### `lock-screen`
+
+| Key | Values | Default |
+|---|---|---|
+| `idle-timeout-seconds` | seconds without input before the screen locks, `0` never; read while `password-delay-seconds` is unset or the display never turns off | `600` |
+| `password-delay-seconds` | seconds from the display turning off to the lock, `-1` never | unset |
+| `display-sleep-battery-seconds` | `display-sleep-seconds` on battery | the same |
+| `show-user`, `show-message`, `message`, `show-power-buttons` | what the lock screen shows | `true`, `false`, empty, `false` |
+| `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
+
+### `menubar`
+
+| Key | Values | Default |
+|---|---|---|
+| `wifi`; `battery`, `haibara` | `true`, `false` | `false`; `true` |
+| `bluetooth`, `vpn`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
+| `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
+| `fast-user-switching-shows` | `full-name`, `account-name`, `icon` | `full-name` |
+| `clock-day-of-week`, `clock-date`, `clock-am-pm`, `clock-24-hour` | `true`, `false` | `true`, `true`, `true`, `false` |
+| `recent-items` | 0 to 50: the apps, documents and servers each part of Recent Items shows | `10` |
+| `large-text` | `true`, `false`: the menus' titles and the clock at 15 points (Settings › Accessibility › Display › Menu bar size) | `false` |
+
+### `mouse` and `trackpad`
+
+Both:
+
+| Key | Values | Default |
+|---|---|---|
+| `tracking-speed`, `scroll-speed` | -1 to 1; 0.25 to 1.75 | `0`, `1` |
+
+`mouse`:
+
+| Key | Values | Default |
+|---|---|---|
+| `natural-scrolling`, `acceleration` | `true`, `false` | `false`, `true` |
+| `secondary-click` | `right`, `left`: the button that opens menus | `right` |
+
+`trackpad`:
+
+| Key | Values | Default |
+|---|---|---|
+| `swipe-between-desktops`, `mission-control` | `off`, `three`, `four` fingers | `three` |
+| `tap-to-click`, `natural-scrolling` | `true`, `false`; directly on a display | `true` |
+| `secondary-click` | `two-fingers`, `bottom-right-corner` | `two-fingers` |
+
+### `notifications`
+
+| Key | Values | Default |
+|---|---|---|
+| `previews` | `always`, `when-unlocked`, `never` | `when-unlocked` |
+| `lock-screen` | `true`, `false`: notifications show while the screen is locked | `true` |
+| `apps.<id>` | `name` and `icon`, which the desktop writes; `allow`, `desktop`, `center`, `lock-screen`, `urgent`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above); `grouping` (`automatic`, `off`) | the switches `true`, `temporary`, `default`, `automatic` |
+
+### `other-desktops`
+
+| Key | Values | Default |
+|---|---|---|
+| `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
+| `firefox-global-menu` | `true`, `false`: prefsd turns on Firefox's global menu in each Firefox profile, and takes away what it added when it is `false` | `false` |
+| `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones, and GTK 3 apps lose the traffic lights, which only Malaysia-Live-A/B draw | `false` |
+| `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
+| `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a Qt color scheme file (`[ColorScheme]` with `active_colors`, `inactive_colors` and `disabled_colors`) and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
+
+### `printing`
+
+| Key | Values | Default |
+|---|---|---|
+| `last-printer`, `last-used`, `presets` | the print dialog writes them: the queue used last, its settings and the saved presets by name | empty |
+
+`last-used` and each preset hold `copies`, `color`, `sides`, `paper`,
+`paper-type`, `tray`, `quality`, `pages-per-sheet`, `direction`, `border`,
+`reverse-orientation`, `mirror`, `collate`, `sheets`, `reverse`, `fit`, `cover`,
+`bin` and `finishing`.
+
+### `privacy`
+
+| Key | Values | Default |
+|---|---|---|
+| `location-services` | `true`, `false` | `false` |
+| `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
+| `agent-changes-without-asking` | `true`, `false`: tools that may destroy run without the alert | `false` |
+| `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` `false` |
+| `input-control-apps` | the programs that may move the pointer and type for an AI app | `[]` |
+
+### `screen-time`
+
+| Key | Values | Default |
+|---|---|---|
+| `app-activity` | `true`, `false`: record which app is in front, for seven days, in `screen-time.toml` of the data folder | `false` |
+| `limits` | a table from an app's id to its minutes a day | none |
+| `downtime`, `downtime-from`, `downtime-to` | `true`, `false`; minutes of the day | `false`, `1320`, `420` |
+| `always-allowed` | app ids that downtime leaves out | `[]` |
+
+### `screenshot`
+
+| Key | Values | Default |
+|---|---|---|
+| `location` | `desktop`, `documents`, `clipboard` (screenshots only) or the path of a folder | `desktop` |
+| `timer` | `0`, `5` or `10` seconds before a capture or a recording | `0` |
+| `floating-thumbnail`, `remember-selection` | `true`, `false` | `true` |
+| `show-pointer`, `microphone` | `true`, `false` | `false` |
+| `mode`, `selection` | what the toolbar did last and the portion selected, `[x, y, width, height]`; the toolbar keeps them | `screen`, none |
+
+### `sound`
+
+| Key | Values | Default |
+|---|---|---|
+| `alert-sound` | a sound of an installed sound theme | `bell` |
+| `effects-output` | the device alerts play on | the selected output |
+| `alert-volume` | 0 to 1 | `1` |
+| `interface-sounds`, `volume-feedback` | `true`, `false` | `true`, `false` |
+| `enhancements.enabled` | `true`, `false` | `false` |
+| `enhancements.preset` | `flat`, `bass`, `voice`, `cinema`, `night`, `custom` | `flat` |
+| `enhancements.bass`, `enhancements.treble` | −12 to 12, in dB | `0` |
+| `enhancements.preamp` | the preamp of the `custom` preset, −12 to 12, in dB | `0` |
+| `enhancements.equalizer` | the filters of the `custom` preset, at most 64: tables of `type` (`peaking`, `low-shelf`, `high-shelf`), `frequency` (20 to 20000 Hz), `gain` (−12 to 12 dB) and `q` (0.1 to 10) | ten flat `peaking` bands |
+| `enhancements.boost`, `enhancements.clarity`, `enhancements.ambience` | 0 to 150, 0 to 100 and 0 to 100, in percent | `100`, `0`, `0` |
+| `enhancements.night`, `enhancements.surround` | `true`, `false` | `false` |
+
+### `wallpaper`
+
+[Wallpaper](wallpaper.md) says what each kind shows.
+
+| Key | Values | Default |
+|---|---|---|
+| `picture` | the path of a picture, a video or a `.frag` file | unset |
+| `color` | `[red, green, blue]`, 0 to 255; shown instead of `picture` | unset |
+| `fluid-ink.shown` | `true`, `false`: Fluid Ink shows instead of both | `false` |
+| `fluid-ink.palette` | `lagoon`, `ember`, `orchard`, `dusk`, `custom` | `lagoon` |
+| `fluid-ink.inks`, `fluid-ink.background` | the `custom` palette: one to six `[red, green, blue]` colors (more are dropped, none shows Lagoon), and one color that takes the place of the paper when it is light and of the night when it is dark | none |
+| `fluid-ink.swirl` | 0 to 1 | `0.5` |
+| `appearance` | `automatic`, `light`, `dark`: which picture of a light and dark wallpaper shows | `automatic` |
+| `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
+| `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
+| `paused` | `true`, `false`: what moves is held still | `false` |
+| `shader` | what is drawn over the wallpaper: `none`, `snow`, `black-hole` or the path of a [shader](shaders.md) | `none` |
+| `snow.weather` | `changing`, `flurries`, `snowfall`, `storm` | `changing` |
+| `snow.amount`, `snow.wind` | 0 to 1 | `0.5` |
+| `snow.settles`, `snow.with-windows`, `snow.follows-pointer` | `true`, `false` | `true` |
+| `black-hole.behind` | `wallpaper`, `stars`, `vortex`, `black` | `wallpaper` |
+| `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | `[255, 204, 153]` |
+| `black-hole.size`, `black-hole.bend` | 0 to 1 | `0.5`, `0.6` |
+| `black-hole.tilt` | 0 from below, 0.5 level with the disc, 1 from above | `0.525` |
+| `black-hole.disc`, `black-hole.brightness` | 0 to 1 | `0.64`, `0.5` |
+| `black-hole.beamed` | `true`, `false`: the side that comes closer is brighter | `false` |
+| `black-hole.place` | its middle, `[across, down]` from the top left, 0 to 1 | `[0.5, 0.47]` |
+| `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |
+| `collections` | tables of `name`, `folders` and `images` | `[]` |
+| `custom-colors` | the colors added in Settings, each `[red, green, blue]` | `[]` |
+| `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
+| `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
+| `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
+| `desktop.N` | `picture`, `color`, `fluid-ink`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow` and `black-hole` of Desktop N alone | none |
+
+Fluid Ink shows when `fluid-ink.shown` is on or when there is neither a `color`
+nor a `picture`. Then `color` wins over `picture`.
+
+### `widgets`
+
+| Key | Values | Default |
+|---|---|---|
+| `on-desktop` | `true`, `false` | `true` |
+| `dim` | `automatically`, `always`, `never` | `automatically` |
+| `notification-center` | a list of the tables below | none |
+| `displays` | tables by display identity, each such a list with `at` | none |
+
+| Key of one widget | Values |
+|---|---|
+| `kind` | `battery`, `calendar`, `date`, `clock`, `city`, `city-digital`, `world-clock`, `photos`, `album`, `forecast`, `daily-forecast`, `weather-details`, `sunrise-and-sunset`, `uv-index`, `next-hour-rain`, `air-quality`, `symbol`, `watchlist`, `news`, `podcasts`, `now-playing`, `top-albums`, `movies`, `up-next`, `events`, `reminders`, `note`, `notes`, `quick-note`, `contact`, `journal`, `reading-list`, `shortcuts`, `screen-time`, `tips` |
+| `size` | `small`, `medium`, `large`, `extra-large` |
+| `cities` | for a clock or a forecast, four time zones; a single city is the first |
+| `source` | what it shows: a folder in Pictures, a file's name, a news site, or symbols joined by commas |
+
+### `wifi`
+
+| Key | Values | Default |
+|---|---|---|
+| `ask-to-join-networks` | `off`, `notify`, `ask` | `notify` |
+| `ask-to-join-hotspots` | `never`, `ask`, `automatic` | `ask` |
+
+Both are stored only: nothing acts on them yet.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `WAYLAND_DISPLAY` | When set and no device is given, the compositor runs nested. |
+| `DISPLAY` | The display of X11 apps. The compositor sets it; see below. |
+| `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
+| `MALAYSIA_DATA_DIR` | Moves the data folder, `~/.local/share/malaysia` when unset. |
+| `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop` and `wallpaper.png`, the files the compositor and the wallpaper write for the shell, from `$XDG_RUNTIME_DIR/malaysia`. |
+| `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT` | Keyboard layout, for example `es`, and its variant. When the layout is unset, `malaysia-session` and `dev.sh` take localed's X11 layout. |
+| `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
+| `MALAYSIA_GPU_DRIVER` | The name of a DRM driver to treat the GPU as, for example `nvidia-drm` to try the NVIDIA path on another GPU. Not read when nested. |
+| `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
+| `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
+| `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
+| `MALAYSIA_WALLPAPER` | The picture or video that `malaysia-wallpaper` and the lock screen show while no wallpaper is chosen in Settings. |
+| `MALAYSIA_WALLPAPER_DESKTOP` | Set by `malaysia-wallpaper` for the process that draws [one Desktop's own wallpaper](wallpaper.md#one-desktop-alone). |
+| `MALAYSIA_NESTED_SECOND_OUTPUT` | Adds a second display of that size, such as `1600x900`, when [nested](development.md#a-second-display). |
+| `CUPS_SERVER` | The CUPS socket, or its host and port, to [print](system-windows.md#how-it-prints) to. |
+
+For X11 apps the compositor claims the first free display (`/tmp/.X<n>-lock`)
+and listens on `/tmp/.X11-unix/X<n>` and its abstract twin. It starts
+`xwayland-satellite :<n>` on those sockets when the first X11 app connects, and
+`malaysia-session` exports `DISPLAY`. Without `xwayland-satellite` in `PATH`
+there are no X11 apps.
+
+## How it is built
+
+```mermaid
+flowchart LR
+  person["Settings, the menu bar,<br/>a script"] -->|"Write"| prefsd["malaysia-prefsd<br/>org.malaysia.Preferences1"]
+  hand["Your text editor"] --> files["*.domain files"]
+  prefsd --> files
+  files -->|"inotify"| prefsd
+  prefsd -->|"Changed(domain, keys)"| all["Compositor, shell,<br/>wallpaper, apps"]
+  prefsd -->|"SettingChanged"| portal["GTK, Qt, browsers"]
+  files -->|"read"| all
+```
+
+### Where each default lives
+
+`crates/config/src` has one file for each domain, with its keys, defaults, ranges
+and a sentence for each key. Settings, the compositor and the tools for AI apps
+read those same tables, so they cannot disagree. `appearance` lives in
+BarrierKit's `ctappearance`, because apps outside Malaysia read it too.
+
+An AI app reads and changes settings through the same tables. It never sees
+`privacy`, so it cannot give itself permission, and it cannot write the keys that
+the desktop keeps nor the lock screen's times; see
+[Tools for AI apps](ai-tools.md).
+
+### Preferences service
+
+`malaysia-prefsd` is the one writer of these files, as `cfprefsd` is on macOS.
+With several writers, two programs that save at the same moment would lose one
+of the changes. It owns `org.malaysia.Preferences1` on the session bus, at
+`/org/malaysia/Preferences1`:
+
+| Member | Does |
+|---|---|
+| `Read(domain) → s` | The domain's TOML text. |
+| `Domains() → as` | The domains. |
+| `Write(domain, key, value)` | `key` is a TOML key, dotted for a nested table (`'"night-shift".scheduled'`), and `value` a TOML value literal. |
+| `Delete(domain, key)` | Removes the key. |
+| `ShowWindowButtons(shown)` | The compositor publishes an empty `button-layout` with it while a browser fills the screen; nothing is written to a file. |
+| `Changed(domain, keys)` | Signal: the top-level keys whose values changed, after a write or a hand edit, which it reads from inotify on the folder. |
+| `Appearance` (`a{sv}`, with `PropertiesChanged`) | How the desktop looks now; see the next table. |
+
+| Key of `Appearance` | Holds |
+|---|---|
+| `dark`, `accent` | Whether dark shows now; the accent as `#rrggbb`. |
+| `tint_neutral`, `reduce_transparency`, `increase_contrast`, `reduce_motion` | The switches after every rule. |
+| `domain` | The text of `appearance.domain`. |
+| `dominant`, `bar_luma` | The wallpaper's main color, and its brightness under the menu bar. |
+
+It is evaluated once, with `ctappearance`'s rules, and changes when the hour of
+the automatic scheme turns. Apps in a sandbox may read, but `Write`, `Delete` and
+`ShowWindowButtons` refuse them.
+
+### How a write stays safe
+
+- Writes go one at a time and one key each: a lock, a temporary file, `fsync` and
+  `rename`. A power cut leaves the old file or the new one, never half.
+- A control in Settings whose write fails goes back to the stored value.
+- The pick of a wallpaper shuffle is written only while that shuffle is still
+  chosen, so a choice you make meanwhile is kept.
+
+### Who reads
+
+Every Malaysia program reads, writes and follows the settings through
+`ctappearance::preferences`, BarrierKit's client, and none watches the folder
+itself. Where the service cannot run (another desktop, macOS, tests), that client
+reads and writes the files on its own, with a lock and its own inotify, through
+the same calls. That is why the same app works on any desktop.

@@ -2,7 +2,7 @@
 
 Malaysia is being rebuilt from its foundation. Each step adds one dependency
 or one Smithay feature and one visible result. A step is done when it passes
-the checks in [README.md](README.md#check), is shown working and is pushed to
+the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
 Last update: 2026-12-26.
@@ -44,7 +44,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    every display, the Dock and menu bar sliding in, the active display and
    the Dock's frame rate after a move, seen so far only nested.
 6. The rest of window management, the shell and the apps.
-7. [Preferences](README.md#preferences): the Settings sidebar flash on an
+7. [Preferences](docs/configuration.md#preferences-service): the Settings sidebar flash on an
    icon style or wallpaper change, checked on a real GPU (it does not show
    nested on llvmpipe, before or after).
 
@@ -52,13 +52,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Not built yet
 
-- From the [design decisions](README.md#design-decisions): the rest of the
+- From the [design decisions](docs/architecture.md#design-decisions): the rest of the
   `auth` component, whose polkit agent is built: next the NetworkManager
   secret agent, then the BlueZ agent and the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
   `pactl`), output management and night light, data control and clipboard
   history, logind's idle hint and the
   `services` proxies to logind, localed and accountsservice.
-- [macOS apps](README.md#macos-apps): Darling itself is not packaged, since
+- [macOS apps](docs/macos-apps.md): Darling itself is not packaged, since
   nixpkgs dropped it in 25.05 and its nightly builds expect `/opt/darling`
   and Ubuntu's libraries. `sync` runs only when called, and reads the apps
   of Darling's own image (`/opt/darling/libexec/darling/Applications`) only
@@ -92,9 +92,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   pane at their one mode, 60 Hz and scale 1. Rotation was checked nested, so which way a real
   panel turns is not verified. Night Shift has no Sunset to Sunrise schedule
   and its tint cannot be seen in screenshots, which skip the display filter;
-  it was checked through the filter the compositor chose. The pane has no
-  brightness slider for the built-in display, which needs the menu bar's
-  backlight code shared with Settings and a check on real hardware. Next to
+  it was checked through the filter the compositor chose. The
+  brightness slider of the built-in display was not checked on real hardware.
+  Next to
   macOS 27 the pane has no Color profile, When connected to a TV, + menu
   (AirPlay) or ? buttons, and Advanced… has no Link to Mac or iPad: Linux has
   no counterpart for them here. The time fields of Settings were matched to a
@@ -164,8 +164,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
   closing a laptop's lid has not been tried. The lock and unlock fades were
   seen only nested, the unlock with a test lock client, not on DRM.
-- The display sleep and the idle lock have one time each, not macOS's battery
-  and power adapter pair, and no screen saver or dimming comes first. An idle
+- The idle lock has one time, not one for the battery and one for the power
+  adapter as the display sleep has, and no screen saver or dimming comes first. An idle
   inhibitor still counts when other windows cover its own whole. Display sleep turns off the
   KMS output and is checked only on the virtual GPU of the session check, not
   on a real panel.
@@ -1402,8 +1402,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   characters, one alert at a time; a tool that asks first refuses an argument
   it does not declare. A call whose click lands on System Settings answers as
   done and the next one reports it; all of System Settings is out of an
-  agent's reach, not only its Assistant pane. Fushi's provider checks nothing
-  for a direct D-Bus caller. A process of the same user outside a sandbox can
+  agent's reach, not only its Assistant pane. A process of the same user outside a sandbox can
   still write `privacy.domain` or bind the virtual pointer and keyboard.
   The alert asks per call or always, with no «Allow for this session»; the AI
   app's name in it is the one it gives itself. An app's icon is kept as the
@@ -1456,7 +1455,7 @@ scale, on a rotated output, or in the NixOS machine check.
   reports the server connected; a model calling the tools through Claude
   Code, Codex or Gemini CLI was not run, nor Haibara's `run_action` beyond
   Dark Mode.
-- The compositor's [tools](README.md#tools-for-agents) were tried nested with
+- The compositor's [tools](docs/ai-tools.md) were tried nested with
   `busctl`, all but `move_window` to another desktop Space, which needs a
   second desktop that no tool creates. The Settings tools were tried nested
   against `malaysia-prefsd` alone: a change reached the `Changed` signal, but

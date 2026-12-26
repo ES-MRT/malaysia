@@ -1,0 +1,239 @@
+# Displays
+
+Connect several displays and work on them as one wide desktop. Settings ›
+Displays arranges, rotates and mirrors them, and Malaysia remembers each setup.
+
+![Settings, Displays](images/settings-displays.webp)
+
+## Use it
+
+### Connect a display
+
+Plug it in. It lights up at the right of the others, on any connector: HDMI,
+DisplayPort, USB-C, DVI, VGA or MST (several displays on one cable). Unplug it
+and its windows move to the main display, keeping their relative place.
+
+### Arrange them
+
+Settings › Displays draws the displays where they are, each with its size and
+rotation, and the main one with a white menu bar.
+
+1. Click a display to choose it, or pick it in the Display pop-up, which also
+   lists the mirrors. The rest of the pane changes that one.
+2. Drag a display to where it stands on your desk. It applies when dropped, with
+   no sheet to confirm.
+3. Drag the white menu bar to another display to make it the main one.
+
+A display lands touching the nearest edge of another along at least a quarter of
+it. Dropped near the other's top, bottom or centre, it lines up with it, and with
+its left, right or centre when it goes above or below.
+
+### Read the picture
+
+- The built-in panel is named Built-in Display and has the outline of a laptop.
+  Any other has the name of its connector and the outline of a monitor, upright
+  or on its side.
+- A monitor that rests on another display has no stand.
+- A display you rotate turns on its stand, unless Reduce Motion is on.
+
+### Move between displays
+
+Push the pointer through the edge they share, also up and down, and drag windows
+the same way. A window halfway shows on both.
+
+| Part | On several displays |
+|---|---|
+| Desktops | Span every display, as KWin's do. |
+| Menu bar | One on every display. It slides down from above the top edge when the display lights. |
+| Dock | On one at a time, the main one first. Hold the pointer against [its edge](dock.md#move-it-to-another-display) on another display to bring it there. |
+| Expansion | Opens on every display at once, each showing its own windows, with the Spaces bar on the main one. |
+| Full screen | From the green button or Ctrl+Alt+F: fills the window's own display and leaves the others blank, as macOS does when displays do not have separate Spaces. |
+| Split View | Stays on the main display. |
+| Wallpaper, Fushi's desktop | On each display. |
+
+### Make things larger or smaller
+
+- **Resolution** is a row of up to five thumbnails, from Larger Text to More
+  Space.
+- It is a list of the sizes the display looks like, largest first, on a display
+  whose automatic scale is 1 or with Advanced… › Show resolutions as list.
+- Both start with up to five choices that include the default. Show all
+  resolutions lists every scale and the display's modes, and the chosen mode's
+  size sets the scales and refresh rates offered.
+- **Brightness** shows on a display with a backlight, such as a laptop's panel.
+
+### Rotate a display
+
+1. Choose the display.
+2. Set Rotation to Standard, 90°, 180° or 270°. It turns at once, and its menu
+   bar, Dock and windows follow.
+3. Press Keep.
+
+A new resolution, refresh rate or rotation asks «Keep this display setting?». If
+you do not answer, it goes back by itself after 15 seconds, so a picture you
+cannot see never stays.
+
+### Mirror a display
+
+Use as, shown when more than one display is plugged in, makes a display the Main
+display, an Extended display or a mirror of another.
+
+- Mirroring the main display makes its source the main one.
+- Mirroring a display that is itself a mirror mirrors that one's source.
+- Making a source an extended display ends the mirrors of it.
+- A mirror is named on its source in Settings and left out of Shift+Super+3.
+
+### Warm the colors at night: Night Shift
+
+Press Night Shift… in Settings › Displays:
+
+- **Schedule** is Off or Custom, which shows from and to, in time fields with
+  arrows.
+- **Turn on until tomorrow** holds until the schedule's next end.
+- **Colour temperature** goes from Less Warm (6000 K) to More Warm (2700 K).
+
+[Control Center](control-center.md) and the menu bar's Display item turn it on
+and off too.
+
+### Close the lid of a laptop
+
+- On power and with an external display lit, the built-in panel turns off. Its
+  windows, the menu bar and the Dock move to the external display, which becomes
+  the main one.
+- Without power or an external display, the laptop sleeps, locked first.
+- Unplugging the power or the last external display while the lid is closed puts
+  it to sleep after 8 seconds. So does waking it with the lid still closed and
+  nothing to show on.
+- Opening the lid lights the panel again as an extended display to the right. The
+  external display stays the main one.
+
+## How it is built
+
+The compositor owns the displays. Settings only stores your choice and reads
+back what the compositor publishes.
+
+```mermaid
+flowchart LR
+  edid["Monitor<br/>EDID: vendor, name, serial"] --> drm["backend/drm.rs"]
+  drm --> comp["compositor<br/>displays.rs"]
+  comp -->|"what each display offers"| offers["$XDG_RUNTIME_DIR/<br/>malaysia/displays.toml"]
+  offers --> pane["malaysia-settings<br/>displays.rs, arrange.rs"]
+  pane --> prefsd["malaysia-prefsd"]
+  prefsd --> store["displays.domain"]
+  store -->|"applies live"| comp
+  arr["config/arrangement.rs<br/>edges and gaps"] --> pane
+  arr --> comp
+  lid["libinput, logind, UPower"] --> clam["clamshell.rs"]
+  clam --> comp
+```
+
+### The main and the active display
+
+- With no saved layout, the compositor lights every connected display as one
+  extended desktop, as GNOME does.
+- The built-in panel (eDP, LVDS or DSI), or else the first display by name, is
+  then the main display, at the top left. The others follow to its right, aligned
+  at the top, each with its own scale, refresh rate and frame clock.
+- The active display is the one with the keyboard focus, or else the pointer, as
+  macOS's active menu bar.
+- New windows open on it, centred or cascaded from the app's last window there,
+  and cut to its work area when they open larger than it. Haibara and the other
+  shell panels that asked for no display open on it. A dialog opens over its
+  parent.
+- Tiling and popups keep to the work area of their own window's display.
+
+### Plugging in and out
+
+`backend/drm.rs` watches the connectors. A display that finds no free CRTC, the
+part of the GPU that feeds one screen, is logged and lit once another display
+frees one. The windows of an unplugged one keep their relative place, as mutter
+moves them.
+
+### Places without gaps
+
+The compositor joins displays that a layout, a rotation or a scale leaves apart
+or on top of each other, because the pointer cannot cross a gap. When the
+arrangement changes the windows move with their display.
+
+Settings and the compositor share the same arithmetic
+(`crates/config/src/arrangement.rs`), so a display lands where the picture shows
+it. The drop applies on its own, as in GNOME and KDE.
+
+### Rotation, scale and Night Shift
+
+- A rotation turns that display's output at once, its places, layers and windows
+  following. The compositor publishes the rotation together with the new place,
+  so the picture in Settings never shows one without the other.
+- The picture's turn is a spring drawn by `crates/settings/src/arrange.rs`.
+- The automatic scale comes from the panel's size and its pixels
+  (`backend/scale.rs`).
+- Night Shift's tint is multiplied into the
+  [display filter](windows.md#display-filters), checking the clock once a minute.
+  Sharing it costs one pass over the picture, not two.
+
+### Mirrors
+
+A mirror sits on its source's place at the scale that fits the source into its
+panel, and draws the source's menu bar, Dock, wallpaper and windows.
+
+It is skipped when the pointer or a new window looks for a display, so it never
+holds a window of its own: the windows it had move to its source.
+
+### Menu bars
+
+The bars of all displays belong to one process. They share one `pactl subscribe`,
+one watch of each D-Bus service and one Fushi restart loop, so a second display
+does not double that work.
+
+### The lid
+
+This is macOS's closed-display mode, in `crates/compositor/src/clamshell.rs`.
+Malaysia holds logind's `handle-lid-switch` lock to do it, follows the lid
+through libinput and the power source through UPower.
+
+### How it is stored
+
+A monitor is known by its EDID, the card of data it gives over the cable: vendor,
+name and serial (`ACM Monitor27 A1B2C3`). So its scale, mode, refresh rate
+and rotation follow it to any port.
+
+- One without a serial, or with the same serial as another lit display, adds its
+  connector (`BOE 0x0a2b @eDP-1`).
+- One without an EDID is its connector (`DP-1`, nested `winit` and `unseen`).
+
+A setup is its monitors' names, sorted and joined by `+`. A `[layout."<setup>"]`
+table in [`displays.domain`](configuration.md#displays) places those monitors
+and picks the main one, as GNOME's `monitors.xml` keeps one configuration per set
+of monitors. The main display always sits at the origin and the others keep their
+place around it. Edits apply live:
+
+```toml
+[layout."ACM Monitor27 A1B2C3+BOE 0x0a2b @eDP-1"]
+main = "ACM Monitor27 A1B2C3"
+at = { "ACM Monitor27 A1B2C3" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
+```
+
+- A setup with no layout takes the layout that places the most of its monitors,
+  at least two, keeps their places and adds the rest at the right, as KWin reuses
+  what it knows of each output. With none it gets the default arrangement.
+- A mirror is written in the layout's `mirror` table
+  (`mirror = { "<mirror>" = "<source>" }`), a rotation in `[rotation]` and Night
+  Shift in `[night-shift]`.
+- The compositor publishes what each display offers, its place and which one is
+  the main in `$XDG_RUNTIME_DIR/malaysia/displays.toml`, which Settings reads.
+
+### Which GPU
+
+The compositor runs on one GPU: the boot GPU, or the first one with a connected
+display when the boot GPU has none.
+[Development](development.md#run-directly-on-a-display) says how to pick another.
+
+AMD, Intel and nouveau share one path. The proprietary NVIDIA driver has its own,
+in testing: it has run on one RTX 3060.
+
+## Limits
+
+- All displays share the same Desktops; there are no separate Spaces per display.
+- The roadmap lists the open points of
+  [output](../ROADMAP.md#session-hardware-and-output) and what no real hardware
+  has shown yet, under [Not verified](../ROADMAP.md#hardware-and-session).

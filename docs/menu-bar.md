@@ -1,0 +1,357 @@
+# Menu bar
+
+The bar at the top shows the menus of the app in front on the left, and the
+computer's state and the clock on the right. Each display has its own.
+
+![The menu bar, with an app's menus, the status items and the clock](images/menu-bar.webp)
+
+## Use it
+
+### Use an app's menus
+
+1. Click a title to open its menu. Left and Right move between the titles, the
+   system menu included.
+2. With a menu open, move the pointer along the bar to open the title or status
+   item under it.
+3. Hold Alt to underline the letter that chooses an item.
+
+- **The app's menu,** in bold, has its name and macOS's items: About, Settings…,
+  Services, Hide, Hide Others, Show All and Quit. Settings… is greyed when the
+  app has none.
+- **Window** ends with the app's windows, the focused one checked. It also
+  [tiles them](windows.md#tile-windows).
+
+### Find a menu item
+
+1. Press ⇧⌘? or open Help. Its search field has the keyboard.
+2. Type part of the item's name. Results are listed under Menu Items, or Help
+   Topics for the Help menu's own items, each with its menu path, disabled ones
+   greyed.
+3. Up and Down light a result while the field keeps the caret, and Return chooses
+   it. Escape clears the text and a second Escape closes the menu.
+
+### Read the status items
+
+A click opens an item's menu, and another closes it. Tab moves along the rows,
+and Return or Space presses the one in focus. Each Settings… row opens Settings
+at that pane.
+
+| Item | What it shows |
+|---|---|
+| Wi‑Fi | The switch, the known networks in range, Other Networks and Wi‑Fi Settings…. |
+| Bluetooth | The switch, the paired devices (a click connects) with the battery of connected ones, and Bluetooth Settings…. |
+| Battery | The level: yellow in Low Power Mode, red at 20 % or less on battery, a bolt while charging. Its menu has the power source, Low Power Mode and Battery Settings…. |
+| VPN | A switch per NetworkManager VPN or WireGuard profile. |
+| Display | The brightness slider, then two round toggles, Dark Mode and Night Shift, each with its name and its state below it, and Displays Settings…. |
+| Keyboard Brightness | A slider for the keyboard's light. |
+| Sound | The volume, Output with the devices, Sound Enhancements and Sound Settings…. |
+| Focus | A moon, or the glyph of the Focus that is on. Its menu turns each on for an hour, until this evening or until turned off. |
+| Game Mode | Only while it is on. |
+| Timer | The time left. A click starts or stops it. |
+| Fast User Switching | The full name, account name or an icon. Its menu lists the accounts that can sign in, with their pictures, and Login Window…, which locks the session. |
+| Haibara, Control Center | Open or close [Haibara](haibara.md) and [Control Center](control-center.md). |
+| Apps' icons | The tray: icons that apps add, with their menus. |
+
+Night Shift here is on or off until its schedule's next end, as in Settings.
+While any app captures the screen, a stop item ends every capture.
+
+### Change the sound
+
+- The left speaker of the slider mutes. A click on a device under Output selects
+  it.
+- Sound Enhancements shows the preset in use, or Off, and slides to a second,
+  larger page: the switch with the output's name, the presets, Bass, Treble and
+  Boost, Night Mode, the preamp, the ten bands and Sound Enhancements Settings….
+- The chevron at its top left, or Escape, slides back. The [Sound
+  pane](settings.md#sound-enhancements) says what each does.
+
+### Choose what the bar shows
+
+Settings › Menu Bar turns each item on or off, live.
+
+- By default Battery and Haibara show. Focus, Display, Sound, Now Playing and
+  Timer show only while active. The rest are off, Wi‑Fi included.
+- Show Percentage writes the battery's percentage inside it.
+- Clock Options… has the day of the week, the date, the 24-hour clock and AM/PM.
+- A right click on a control in [Control Center's editor](control-center.md#edit-it)
+  also adds it to the bar.
+
+A click on the clock opens [Notification Center](notifications.md).
+
+### Now Playing
+
+A capsule with the artwork and a moving waveform shows while a player plays or is
+paused. Click it for the title over the artist, the elapsed and the remaining
+time around the track, and previous, play or pause and next. Set to always show,
+it is a plain symbol while nothing plays.
+
+### Activity
+
+A capsule with the icon of the first app and the number of apps, only while there
+is something to list. Its panel has a row per app, the AI apps first, with its
+icon, its name and what it uses:
+
+- the microphone;
+- the screen;
+- the pointer and keyboard held by an AI app, with a button that stops it;
+- the apps whose tools an AI app called, the latest by name and the rest as a
+  count, for as long as the AI app stays connected.
+
+The gear of a row opens Settings at its page: Screen Recording, Assistant or the
+Assistant's apps, and Privacy & Security for the microphone, which has no page.
+
+### Print jobs
+
+A third capsule shows while a job waits or prints; see
+[Printing](system-windows.md#printing).
+
+### System menu
+
+The first menu of the bar holds what concerns the whole computer: About This
+Computer, System Settings…, Recent Items, Force Quit…, Sleep, Restart…, Shut
+Down…, Lock Screen and Log Out «name»…. They have their own
+[keys](keys-and-gestures.md#system).
+
+- **Recent Items** lists the last apps, documents and Fushi's servers, ten of
+  each unless Settings › Menu Bar chooses None, 5, 15, 20, 30 or 50, then Clear
+  Menu.
+- **Restart, Shut Down and Log Out** show an
+  [alert](system-windows.md#power-alerts) that acts by itself after a 60-second
+  countdown. With Option held the action runs at once.
+
+## How it is built
+
+One process, `malaysia-shell menubar`, opens a bar on every display. The
+compositor tells it which window has the focus and where that window's menu is;
+the bar then reads the menu from the app itself.
+
+```mermaid
+flowchart LR
+  qt["Qt, BarrierKit,<br/>Firefox"] -->|"org_kde_kwin_appmenu<br/>address of the menu"| comp["compositor<br/>protocols/"]
+  gtk["GTK, libadwaita"] -->|"gtk_shell1<br/>address of the menu"| comp
+  comp -->|"limitless_focus_surface_v1<br/>address, process, bar state"| bar["malaysia-shell<br/>menubar"]
+  electron["Electron"] -->|"AppMenu.Registrar<br/>on D-Bus"| bar
+  bar <-->|"dbusmenu: read, choose"| qt
+  bar <-->|"org.gtk.Menus, Actions"| gtk
+  bar <-->|"dbusmenu"| electron
+  bar --> sys["services/<br/>NetworkManager, BlueZ,<br/>UPower, logind, MPRIS"]
+  tray["Tray apps"] -->|"StatusNotifierItem"| bar
+  prefs["menubar.domain"] --> bar
+```
+
+### Why the compositor is in the middle
+
+An app does not know that a menu bar exists, and the bar does not know which
+window has the focus. The compositor knows both. It passes only the menu's
+address, not the menu, so a long menu never goes through the program that draws
+the screen.
+
+- The app's side is in `crates/compositor/src/protocols/appmenu.rs` and
+  `gtk_shell.rs`, and the bar's in `protocols/focus.rs`.
+- In the bar, `crates/shell/src/menubar/focus.rs` receives the address, `bus.rs`
+  reads D-Bus menus and `gtk.rs` GTK ones.
+- A sheet shows its window's menus. With no window in front the bar shows
+  Fushi's.
+
+### Where the menus come from
+
+| Toolkit | Way |
+|---|---|
+| Qt | Its platform theme publishes `com.canonical.dbusmenu`, a menu as a D-Bus object, and gives the address through `org_kde_kwin_appmenu`. |
+| BarrierKit | The same, from `bk`'s main menu. |
+| Firefox | The same, once its [preferences](portals.md#firefox) turn it on. |
+| GTK | The app exports `org.gtk.Menus` and `org.gtk.Actions`; `gtk_shell1` gives the address. A plain `GtkMenuBar` goes through `appmenu-gtk-module`. |
+| libadwaita | Malaysia's fork publishes the ☰ menu the GTK way. |
+| Electron | It registers with `com.canonical.AppMenu.Registrar`, which the bar serves. |
+
+[Portals](portals.md) has each toolkit's settings, and
+[Patches and forks](patches.md) why some of them need a patched library.
+
+### D-Bus menus
+
+- Qt's KDE platform theme and Chromium need the Registrar before they publish a
+  menu. A window whose app gives no address shows the menu its process registered
+  there.
+- Electron does so on Wayland (VS Code with `window.titleBarStyle` set to
+  `native`) when it can load `libdbusmenu-glib`.
+- The chord Electron writes at the end of a label, as «Open Folder... [Ctrl+K
+  Ctrl+O]», becomes the item's shortcut, ⌃K ⌃O.
+
+### GTK menus
+
+- The bar takes the `app.`, `win.` and `unity.` actions, sections as separators
+  under their label when they have one, checks and radios from the actions'
+  states, and accelerators as shortcuts.
+- An item's label marks with `_` the letter that Alt underlines, as in D-Bus
+  menus.
+- A click activates the action with an xdg-activation token. An item hidden when
+  its action is missing or disabled, or on a macOS menu bar, stays hidden.
+- When an app's menubar holds two menus with one title, as when
+  `appmenu-gtk-module` adds a window's `GtkMenuBar` built from the app's own
+  model, the bar keeps the first.
+- A window that also gives a D-Bus menu address of its own shows that menu and
+  not the GTK one: `appmenu-gtk-module` gives Firefox's window an empty GTK
+  menubar, and Firefox publishes its real menus through `org_kde_kwin_appmenu`.
+
+### libadwaita menus
+
+- An app's ☰ menu is split as on a Mac: About, Preferences and Quit go to the
+  app-name menu, help and keyboard shortcuts to Help, full screen is left to the
+  window, and the rest becomes File when it opens or saves, else Options.
+- Widgets inside it, such as Text Editor's style switcher, are left out.
+- Actions the window installs on its widgets, such as Text Editor's `page.save`
+  and `win.show-preferences`, are exported by no GTK action group. So the fork
+  mirrors each one under its full name in a group at the menubar path, enabled as
+  the window's own menu shows it.
+- The bar reads an action there before its `app.` or `win.` group.
+
+### The app's name and own items
+
+- The name comes from the app's `.desktop` file or else from the last part of its
+  app id (`org.xfce.mousepad` is Mousepad).
+- A window that sends no app id, or an empty one, as a Qt 6 app started through a
+  nix wrapper does, takes its program's name, without the wrapper's `.` and
+  `-wrapped`, which KWin keeps for every Wayland window as its resource name.
+- The app's own About, Settings or Preferences and Quit (or Exit), labelled in
+  the session's language or in English, move into the first menu under macOS's
+  names.
+- Its own Services, Hide, Hide Others and Show All there are left out, so they
+  are not there twice.
+- The bar adds Window and Help when the app has none; the added Window also has
+  Close and Bring All to Front (`menubar/app_menu.rs`).
+
+### Late and slow menus
+
+An app can be slow, and the bar must not wait for it.
+
+- Menu calls give up after 500 ms, and a burst of changes is read once, 50 ms
+  after it starts. An open menu follows the app's changes, GTK's included.
+- A title or submenu sends `AboutToShow` as it opens, so a menu that an app such
+  as Kate fills only then, marked `children-display` `submenu`, keeps its title
+  while empty.
+- The first letter typed in Help sends `AboutToShow` to every D-Bus submenu not
+  yet filled, so items of menus never opened are found too.
+- When the focus moves to another app, the bar keeps the last app's titles until
+  the new ones arrive, for at most 400 ms.
+
+### Desktops, full screen and wallpaper
+
+- Each Desktop carries the bar, the widgets and Fushi's icons: switching Desktops
+  slides them with their Desktop. A full-screen Space slides in without them,
+  while the Dock stays in place.
+- While windows cover the whole width under the bar (tiled side by side, or one
+  that fills the screen), the compositor darkens the whole wallpaper by half, as
+  macOS 27.3 does, and a clear bar shows it.
+
+### Status items
+
+The bar follows each service's signals through `crates/services`, instead of
+asking again and again.
+
+| Item | Backend |
+|---|---|
+| Battery | UPower, only when it has one; Low Power Mode is power-profiles-daemon. |
+| Display, Keyboard Brightness | logind's `SetBrightness`. |
+| Sound | `pactl`. The Sound Enhancements row is there on PipeWire. |
+| Stop item, screen in Activity | The programs with an `ext-image-copy-capture` session, which the compositor names in `Capturing`. |
+| Microphone in Activity | `pactl` source outputs. |
+| Tray | The bar serves `org.kde.StatusNotifierWatcher`. |
+
+### The tray
+
+- An app's icon opens its dbusmenu menu, or sends `Activate` when it has none.
+- The newest sits left of the older ones and hides first when the bar is full.
+- nm-applet and blueman hide while Wi‑Fi or Bluetooth shows, as they would repeat
+  them.
+- An icon's `-symbolic` or `-panel` variant is drawn in the bar's ink before its
+  colored one.
+
+### How Now Playing follows a player
+
+- The waveform has six bars in the artwork's most vivid color, white without an
+  artwork. They move with the sound the default output plays, the low pitches in
+  the middle, and are six dots when paused or silent.
+- The bars are BarrierKit's `simple::sound` spectrum of `parec` on the output's
+  monitor, heard only while a player plays. That stream does not count as an app
+  that uses the microphone.
+- The time runs at the player's rate, starts from the exact position a `Seeked`
+  signal carries, changes its second when the track does, and takes a position
+  re-read each second once that is 1.5 seconds away.
+- Players speak MPRIS, the standard for media players. Of two, the playing one is
+  followed, and a paused one stays followed until another plays. The lock screen,
+  the widget and the media keys follow the same way.
+
+### The system menu's work
+
+- The keys are the compositor's, sent to `org.malaysia.SystemMenu`
+  (`menubar/system_menu.rs`), so they work in every app.
+- Recent apps are those that opened a window
+  (`~/.local/share/malaysia/recent-items`). Documents come from
+  `recently-used.xbel` as GTK lists them (30 days, no private ones).
+- The power items go through systemd-logind (`Suspend`, `Reboot`, `PowerOff`,
+  `LockSession`, `TerminateSession`). What logind refuses is greyed. The alert is
+  `malaysia-shell power restart|shut-down|log-out`.
+
+### Fushi
+
+The bar starts Fushi through D-Bus and restarts it when it ends, so the desktop
+icons and Fushi's menus are always there.
+
+### Look and sizes
+
+Sizes are measured on macOS 27.3 at 1x. The menu is macOS 27's Apple menu without
+the logo and the App Store, and the clock reads as its («Mon Dec 14  4:20 PM»,
+«Lun 14 de dic  4:20 pm»).
+
+**The bar and its menus**
+
+- Status items are 36 points apart.
+- A row's label that does not fit ends in an ellipsis. A menu taller than the
+  screen stays under the bar and scrolls with the wheel or the arrow keys, and a
+  change of the screen's size closes the open menu.
+- Each item's panel has a 16-point corner; a tray app's menu keeps a menu's
+  corner. A panel is 308 points wide.
+
+**Symbols**
+
+- A BarrierKit symbol in the bar is 14 pt; Bluetooth's mark, fitted to the one
+  macOS draws, is 13.4. Control Center's symbol is macOS 27's two switches,
+  `switch.2`.
+- Display's item is macOS's `display` and Keyboard Brightness's the keyboard
+  light's symbol (`light.max`).
+- Focus is macOS's filled moon (`moon.fill`), at half its ink while no Focus is
+  on. Its menu is a bold title over a rule and then each Focus with its round
+  glyph.
+- Each output has the symbol of its kind: a laptop or a desktop computer for the
+  built-in speakers, a display over HDMI, a speaker for the rest.
+
+**Sliders**
+
+- They lie flat on the panel, with no card around them. A brightness slider's ends
+  are macOS's `sun.min.fill` and `sun.max.fill`: the small sun 15 points across
+  and the large one 17, each 15 points from the edge, with the track 6 points from
+  them.
+- Sound has a filled speaker at each end. A hairline follows its slider, and a
+  wider one goes before Sound Settings….
+
+**Capsules**
+
+- The three sit left of the other status items and are never hidden when the bar
+  is full. While its panel is open a capsule shows an up chevron. The panel is
+  dark glass in Light and Dark, centred under the capsule.
+- A capsule is 24 points tall on a black veil. A 1-point rim runs inside it:
+  almost invisible white over most bars, and stronger over a nearly black one,
+  where Activity's turns blue and the others stay neutral.
+- The rim never takes the artwork's color, and is not there while the panel is
+  open.
+
+The keys behind Settings › Menu Bar are in
+[`menubar.domain`](configuration.md#menubar).
+
+## Limits
+
+- Malaysia cannot tell who uses the camera or the location, who reads the keyboard
+  or the pointer on its own, or which app automates another, so Activity lists
+  none of them.
+- An app that publishes no menu shows only the ones the bar adds.
+- The roadmap lists the open points of the [shell](../ROADMAP.md#shell).

@@ -1,0 +1,249 @@
+# Greetings and the lock screen
+
+Greetings sets up your account the first time you log in. The lock screen keeps
+the computer closed while you are away, with your apps still open behind it.
+
+![The Hello screen of Greetings](images/greetings.webp)
+
+## Use it
+
+### Set up your account with Greetings
+
+It opens by itself at your first login. Continue, the arrow or Return goes on,
+and the round button at the top left goes back.
+
+| Step | What you do |
+|---|---|
+| 1. Hello | Nothing yet: the word is written in several languages over the wallpaper. |
+| 2. Language | Choose Español or English. Greetings starts again in that language. |
+| 3. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
+| 4. Wi‑Fi Network | Click a network and type its password. The step shows only with a Wi‑Fi device and no connection. |
+| 5. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
+| 6. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. |
+| 7. Location Services | Turn it on or not. Continue without it asks again in an alert. |
+| 8. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
+| 9. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
+| 10. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility goes back to step 3. |
+| 11. Welcome | Press Get Started. The desktop fades in. |
+
+Everything here can be changed later in [Settings](settings.md).
+
+### Lock the computer
+
+![The lock screen](images/lock.webp)
+
+- Press Ctrl+Super+Q, or choose Lock Screen in the system menu.
+- Or leave the computer idle: it locks by itself, and it locks before it sleeps.
+
+Settings › Lock Screen chooses when the display turns off, when the password is
+asked for, and whether your name and photo or a message show.
+
+### Unlock it
+
+1. Type your password. The field shows a dot for each character.
+2. Press Return, or the round arrow that appears.
+
+The field dims while the password is checked and shakes when it is wrong.
+
+### What works while locked
+
+- The volume, brightness and track keys, and the sleep key.
+- **Music.** A pill at the top right shows what plays. Click it for the buttons.
+- **Power.** The Sleep, Restart and Shut Down buttons, if you turned them on in
+  Settings › Lock Screen. Restart and Shut Down ask for a second press. One that
+  needs an administrator does not show.
+
+### Read notifications while locked
+
+They show at the top right, one card per app. Later ones of the same app stack
+on its card, as «N notifications» when previews are off, and move it to the top.
+
+To hide them, turn off notifications on the lock screen in Settings ›
+Notifications, for one app or for all. With previews off a card shows only the
+app's name and «Notification». A [Focus](notifications.md#silence-everything-for-a-while-focus)
+holds back what it silences.
+
+### Several people on one computer
+
+Each person has an account, with its own files, look and Greetings. Settings ›
+[Users & Groups](settings.md#users--groups) adds and removes them, and there a
+press on the picture changes it. The lock screen shows the picture and the name
+of the account that locked it.
+
+## How it is built
+
+### Lock screen
+
+```mermaid
+flowchart LR
+  user["Ctrl+Super+Q, idle,<br/>before sleep"] --> compositor["malaysia-compositor<br/>holds input, draws wallpaper"]
+  logind["systemd-logind"] <-->|"Lock, Unlock,<br/>LockedHint"| compositor
+  compositor -->|"starts, and again<br/>if it dies"| lock["malaysia-shell lock"]
+  lock -->|"ext-session-lock-v1"| compositor
+  lock -->|"password"| pam["PAM<br/>malaysia-lock"]
+  notify["malaysia-shell notifications"] -->|"Alerted"| lock
+  mpris["Music player"] -->|"MPRIS"| lock
+```
+
+Two programs share the work. The compositor owns the lock: it holds the
+keyboard, the pointer and the screen. The client, `malaysia-shell lock`, only
+draws the clock and the field and asks PAM, the Linux login service, whether the
+password is right.
+
+| Code | Does |
+|---|---|
+| `crates/compositor/src/lock.rs` | The state of the lock, the watch and the fades. |
+| `crates/compositor/src/logind.rs`, `idle.rs` | Sleep, idle and logind. |
+| `crates/shell/src/lock/` | The screen: field, banners, Now Playing and the buttons. |
+| `crates/shell/src/pam.rs` | The password check. |
+
+#### Why it stays locked if its process dies
+
+A lock screen that is only a window opens the session when it crashes. Here the
+client can only ask to unlock; its end is not an unlock. The compositor holds
+input at once, before the client draws, and keeps the screen covered whatever
+happens to the client.
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant C as Compositor
+  participant L as malaysia-shell lock
+  P->>C: lock
+  C->>C: holds input, covers with the wallpaper
+  C->>L: starts it
+  L->>C: ext-session-lock
+  C-->>L: locked, once the wallpaper covers all
+  Note over L: the client crashes
+  C->>C: still locked, input still held
+  C->>L: starts a new one, checking each second
+  L->>C: ext-session-lock
+  C-->>L: locked
+  P->>L: password, right for PAM
+  L->>C: unlock_and_destroy
+  C->>C: the wallpaper fades out
+```
+
+- **It fails closed.** Every second the compositor looks whether a live client
+  holds the lock, and starts one until it does.
+- **Only its own client.** A lock asked by another program is refused, and so is
+  a second one while the first is alive.
+- **The password** is checked with PAM's `malaysia-lock` service, for the user
+  of the client's uid.
+
+#### What happens to the rest
+
+- While locked, popup grabs end, no key reaches an app, and Ctrl+Alt+Backspace
+  does not quit; only the VT switch works.
+- Color picks and portal screenshots are refused, and [recordings
+  end](screenshots.md#telling-that-the-screen-is-captured).
+- Notifications arrive through the `Alerted` signal of the notifications
+  process, which sends only what may be shown here.
+
+#### What it draws
+
+- It is macOS 26's: the desktop's own wallpaper, the short date and the large
+  time at the top, and the account's picture or symbol, full name and a Liquid
+  Glass password field at the bottom.
+- **The wallpaper** is still the compositor's (pictures, HEIC and video alike),
+  so it moves and matches the desktop. It fades in for `LOCK_FADE_MS`, over
+  `DURATION_BASE` with Reduce Motion, and at once before sleep.
+- **The client** hears that the session is locked from the first frame the
+  wallpaper fully covers, when the desktop is no longer drawn. `LOCK_SETTLE_MS`
+  later the lock screen shows. Unlocking fades the wallpaper out over
+  `DURATION_BASE`.
+- **Each display** holds its own lock surface at its size, and the keys go to
+  the one under the pointer.
+- **The glass** of the field, the banners and Now Playing is the compositor's
+  limitless glass, shaped by the client with per-shape radii. Banners are 344
+  points wide. A click on Now Playing opens the menu bar's panel under it.
+
+[`lock-screen.domain`](configuration.md#lock-screen) keeps the choices.
+
+#### Sleep, idle and logind
+
+Directly on DRM, the kernel's display interface, the compositor:
+
+- answers logind's `Lock` and `Unlock` for its session (`loginctl lock-session`,
+  the menu bar's Lock Screen) and keeps the session's `LockedHint`;
+- holds a logind delay inhibitor, so that the screen is locked before the system
+  sleeps;
+- locks the screen and turns the display off (DPMS through KMS) after the idle
+  times. Any input turns it back on.
+
+An app can hold both off while a video plays: with the idle inhibitor of a
+window in view, or with a cookie from `Inhibit` on
+`org.freedesktop.ScreenSaver`. The compositor owns that name at
+`/org/freedesktop/ScreenSaver` and `/ScreenSaver`. A cookie ends with
+`UnInhibit` from the client that took it or when that client leaves the bus. The
+gtk Inhibit portal uses it.
+
+### Greetings
+
+```mermaid
+flowchart LR
+  target["malaysia-session.target"] --> greetings["malaysia-shell greetings"]
+  target --> few["Menu bar, wallpaper,<br/>sound, polkit agent"]
+  greetings -->|"each step"| prefsd["malaysia-prefsd<br/>.domain files"]
+  greetings -->|"networks"| nm["NetworkManager"]
+  greetings -->|"SetTimezone"| timedate["systemd-timedated"]
+  greetings -->|"Get Started"| done["greetings-done"]
+  done -->|"malaysia-desktop.path"| desktop["Dock, notifications,<br/>widgets and the rest"]
+```
+
+- **When it shows.** `malaysia-session.target` starts it at every login, over
+  the menu bar's display. It shows only while
+  `$XDG_STATE_HOME/malaysia/greetings-done` (`~/.local/state/…`) is missing, and
+  writes that empty file at Get Started.
+- **The rest waits.** Until then the Dock, the notifications and the others do
+  not start, so nothing shows or asks behind it. They start when the file
+  appears.
+- **Each step is saved** through `malaysia-prefsd` when Continue is pressed, as
+  Settings saves it, and Greetings itself is drawn with the choices as they are
+  made. The code is `crates/shell/src/greetings/`.
+
+| Step | Where it is kept |
+|---|---|
+| Language | `language` in `language.domain` |
+| Accessibility | `appearance.domain`, and the pointer size in `accessibility.domain` |
+| Look | `appearance.domain` |
+| Location | `location-services` in `privacy.domain` |
+| Assistant | `agent-control` in `privacy.domain`; each app is allowed in Settings › Assistant |
+| Liquid Glass | `NSGlassTintAmount` in `appearance.domain` |
+| Terms, automatic time zone | `license_accepted` and `automatic_time_zone` in `greetings.domain`; nothing reads them yet |
+
+- **Hello** is one joined stroke per word, as macOS writes it.
+- **From step 3 on** the step is a left-aligned column on a white card over the
+  blurred wallpaper, with Liquid Glass capsules at its bottom. Terms has no
+  round back button. The three looks are small desktops with a window and a
+  Dock; Auto is both halves.
+- **Missing services.** A note says when GeoClue, the location service, is not
+  running. The time zones are systemd-timedated's, and setting one asks polkit.
+- **Changing the language** restarts Greetings. The compositor keeps its last
+  picture, blur and card included, and fades to the next step once that is
+  drawn.
+- **At the end** the compositor keeps the wallpaper and the menu bar until the
+  Dock is on screen, at most `duration.greetings-desktop-wait-max`. Then it
+  fades into the desktop over `duration.greetings-fade` (330 ms, as macOS 27
+  does it).
+
+#### Try it again
+
+`malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and can
+be run again and again. It joins no network, leaves no mark and writes no
+setting but the look, which it puts back when it ends. Choosing an open network,
+or a locked one and its password, goes on to the next step.
+
+With `--simulate` too, it lists made-up networks, finds Location Services
+available and offers a short list of time zones, so those steps can be seen
+where NetworkManager, GeoClue or timedated are missing. In tests, the wallpaper
+behind it is passed with `MALAYSIA_WALLPAPER`.
+
+## Limits
+
+- Greetings runs after login, when the account exists. So Apple Account, iCloud,
+  Siri, Analytics, Updates, Screen Time, Age Range, FileVault and the account
+  creation have no step.
+- A fingerprint does not unlock, and a second factor is not asked.
+
+The rest is in [ROADMAP.md](../ROADMAP.md#session-hardware-and-output).

@@ -1,0 +1,52 @@
+# Malaysia documentation
+
+Each page has two halves: **Use it**, what you do and what happens, and **How it
+is built**, what is behind it, where the code is and why it is so.
+
+## Start here
+
+- [Install on NixOS](install-nixos.md): from a plain system to the first login,
+  updating and going back. Other distributions have no guide yet.
+- [Daily use](daily-use.md): a first day, for someone who comes from macOS or
+  Windows.
+- [Keys and gestures](keys-and-gestures.md)
+
+## The desktop
+
+| Page | What it covers |
+|---|---|
+| [Windows](windows.md) | Moving, tiling, full screen, Desktops and Expansion |
+| [Menu bar](menu-bar.md) | App menus, status items and Now Playing |
+| [Control Center](control-center.md) | Quick controls and how to arrange them |
+| [Dock](dock.md) | Apps, folders, the Trash and the app switcher |
+| [Haibara](haibara.md) | Search, the Apps view and Actions |
+| [Fushi](fushi.md) | Files, the desktop icons, iPhone and cloud accounts |
+| [Notifications](notifications.md) | Notification Center and Focus |
+| [Widgets](widgets.md) | The desktop's widgets and their gallery |
+| [Screenshots](screenshots.md) | Pictures and recordings of the screen |
+| [Displays](displays.md) | Several displays, rotation, mirroring and Night Shift |
+| [Lock screen and Greetings](lock-and-login.md) | The first login and locking |
+| [System windows](system-windows.md) | About, Force Quit, power, passwords and printing |
+
+## Make it yours
+
+- [Settings](settings.md): what each pane holds
+- [Accessibility](accessibility.md): zoom, assisted keys, colors and motion
+- [Wallpaper](wallpaper.md): pictures, videos, Fluid Ink, snow and the black hole
+- [Write a shader](shaders.md)
+- [Configuration files](configuration.md): every key and variable
+- [Tools for AI apps](ai-tools.md)
+- [macOS apps](macos-apps.md) through Darling
+
+## Build and change it
+
+- [Architecture](architecture.md): from the display to the apps
+- [Libraries](libraries.md): how they connect and why each was chosen
+- [Patches and forks](patches.md): what they fix and when they can go
+- [Portals and other toolkits](portals.md): GTK, Qt, Electron, Firefox and
+  Flatpak apps
+- [Protocols](protocols.md): the Wayland protocols served
+- [Development](development.md): build, run and check
+- [Extend Malaysia](extend.md): add a setting, a pane, a component or a tool
+
+[ROADMAP.md](../ROADMAP.md) says what is missing and what is not verified.

@@ -284,11 +284,11 @@ mod tests {
 
     use super::*;
 
-    const README: &str = include_str!("../../../README.md");
+    const GUIDE: &str = include_str!("../../../docs/shaders.md");
 
     #[test]
-    fn the_shaders_of_the_readme_compile_and_their_frame_is_as_large_as_the_values_written() {
-        let examples: Vec<&str> = README
+    fn the_shaders_of_the_guide_compile_and_their_frame_is_as_large_as_the_values_written() {
+        let examples: Vec<&str> = GUIDE
             .split("```glsl\n")
             .skip(1)
             .filter_map(|rest| Some(rest.split_once("```")?.0))
