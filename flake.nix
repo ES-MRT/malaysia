@@ -258,6 +258,12 @@
             };
             services.gnome.gnome-online-accounts.enable = lib.mkDefault true;
             services.gnome.gnome-keyring.enable = lib.mkDefault true;
+            networking.networkmanager.plugins = [
+              pkgs.networkmanager-openvpn
+              pkgs.networkmanager-strongswan
+              pkgs.networkmanager-l2tp
+              pkgs.networkmanager-openconnect
+            ];
             services.gvfs.enable = lib.mkDefault true;
             services.usbmuxd.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;

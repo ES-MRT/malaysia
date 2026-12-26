@@ -67,7 +67,7 @@ forget it.
 | What you see | What to do |
 |---|---|
 | A pane says a service is missing | Install NetworkManager or BlueZ. |
-| The + menu of VPN has only WireGuard | Install the NetworkManager plugin of the type you need, such as `networkmanager-openvpn`. |
+| The + menu of VPN has only WireGuard | Install the NetworkManager plugin of the type you need, such as `networkmanager-openvpn`. On NixOS, Malaysia's module brings all but Cisco IPsec, whose plugin nixpkgs removed as insecure. |
 | The firewall row has no switch | Install firewalld, or change your own firewall's configuration. |
 | Devices join your hotspot but get no address | Let DHCP (UDP 67) and DNS (53) in from the Wi‑Fi card. |
 

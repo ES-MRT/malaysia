@@ -203,6 +203,10 @@ Each is set with `mkDefault`, so your system can turn it off:
 AccountsService (users and their pictures) and the accessibility bus are always
 on.
 
+Malaysia does not turn NetworkManager on, but if your system does, it comes with
+the plugins for OpenVPN, IKEv2, L2TP and OpenConnect [VPNs](network.md#connect-a-vpn).
+They open no port.
+
 ### App menus in the menu bar
 
 | Apps | What is installed |
