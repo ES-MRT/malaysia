@@ -56,6 +56,8 @@ use crate::above::Above;
 use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
+const CALM_FRAMES_PER_SECOND: f32 = 30.0;
+const UNKNOWN_REFRESH: f32 = 60.0;
 const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_DOMAIN: &str = "wallpaper";
@@ -75,6 +77,9 @@ struct Wallpaper {
     destination: (u32, u32),
     buffer: (u32, u32),
     awaiting_frame: bool,
+    pace: Pace,
+    rested_at: Instant,
+    stirred: bool,
     above: Above,
     backdrop: Option<LimitlessBackdropV1>,
 }
@@ -86,6 +91,13 @@ impl Wallpaper {
 
     fn buffer_size(&self) -> (u32, u32) {
         self.pixels.unwrap_or(self.size)
+    }
+
+    fn due_in(&self) -> Duration {
+        match self.stirred {
+            true => Duration::ZERO,
+            false => self.rested_at.saturating_duration_since(Instant::now()),
+        }
     }
 
     fn stale(&self) -> bool {
@@ -112,6 +124,8 @@ impl Wallpaper {
         };
         self.above.size = [self.size.0 as f32, self.size.1 as f32];
         let above = &mut self.above;
+        self.stirred = false;
+        self.rested_at = Instant::now() + self.pace.after_draw;
         self.awaiting_frame = gpu.draw(&self.target, buffer, above, request_frame) || {
             gpu.configure(&self.target, buffer);
             gpu.draw(&self.target, buffer, above, request_frame)
@@ -178,6 +192,7 @@ struct App {
     paused: bool,
     fallback: Option<PathBuf>,
     shown: Option<PathBuf>,
+    shown_reduced: Option<((u32, u32), u32)>,
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
     shown_ink: Option<(FluidInk, bool)>,
@@ -192,14 +207,16 @@ struct App {
 }
 
 impl App {
-    fn playing(&self) -> bool {
-        !self.motion_reduced
-            && !self.paused
-            && (self.video.is_some() || self.gpu.animated())
-            && self
-                .wallpapers
-                .iter()
-                .any(|wallpaper| wallpaper.configured() && !wallpaper.awaiting_frame)
+    fn next_draw(&self) -> Option<Duration> {
+        let moving = self.video.is_some() || self.gpu.animated();
+        if self.motion_reduced || self.paused || !moving {
+            return None;
+        }
+        self.wallpapers
+            .iter()
+            .filter(|wallpaper| wallpaper.configured() && !wallpaper.awaiting_frame)
+            .map(Wallpaper::due_in)
+            .min()
     }
 
     fn next_frame(&mut self) {
@@ -238,12 +255,29 @@ impl App {
     }
 
     fn show(&mut self, path: &Path, dark: bool, qh: &QueueHandle<App>) -> bool {
+        let displays = self.displays();
         let opened = match malaysia_config::is_shader(path) {
-            true => open_shader(&mut self.gpu, path).map(|()| ((), None, false)),
-            false => open(path, dark, |picture| self.gpu.set_picture(picture)),
+            true => open_shader(&mut self.gpu, path).map(|()| (None, None, false)),
+            false => open(path, dark, |picture| {
+                let Picture::Still(plane) = picture else {
+                    return self.gpu.set_picture(picture).map(|()| None);
+                };
+                let whole = (plane.width, plane.height);
+                let by = reduction(whole, &displays);
+                if by == 1 {
+                    self.gpu.set_picture(picture)?;
+                } else {
+                    let small = reduced(plane, by);
+                    let (width, height) = small.dimensions();
+                    let plane = rgba_plane(small.as_raw(), width, height);
+                    self.gpu.set_picture(Picture::Still(&plane))?;
+                }
+                Ok(Some((whole, by)))
+            }),
         };
         match opened {
-            Ok(((), video, dynamic)) => {
+            Ok((reduced, video, dynamic)) => {
+                self.shown_reduced = reduced;
                 self.video = video;
                 self.hold_still();
                 self.shown = Some(path.to_owned());
@@ -258,6 +292,23 @@ impl App {
                 tracing::warn!(path = %path.display(), %error, "the wallpaper is not shown");
                 false
             }
+        }
+    }
+
+    fn displays(&self) -> Vec<(u32, u32)> {
+        match self.gpu.scale {
+            WallpaperScale::Center | WallpaperScale::Custom => Vec::new(),
+            _ => self.wallpapers.iter().map(Wallpaper::buffer_size).collect(),
+        }
+    }
+
+    fn sharpen(&mut self, qh: &QueueHandle<App>) {
+        let displays = self.displays();
+        let coarse = self
+            .shown_reduced
+            .is_some_and(|(whole, by)| reduction(whole, &displays) < by);
+        if let Some(path) = self.shown.clone().filter(|_| coarse) {
+            self.show(&path, self.shown_dark, qh);
         }
     }
 
@@ -288,13 +339,8 @@ impl App {
 
     fn show_color(&mut self, color: [u8; 3], qh: &QueueHandle<App>) {
         let [red, green, blue] = color;
-        let pixel = [red, green, blue, 255];
-        let plane = rgba_plane(&pixel, 1, 1);
-        if let Err(error) = self.gpu.set_picture(Picture::Still(&plane)) {
-            tracing::warn!(%error, "the wallpaper color is not shown");
-            return;
-        }
-        remember_wallpaper(&plane);
+        self.gpu.set_color(color);
+        remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1));
         self.video = None;
         self.shown = None;
         self.shown_color = Some(color);
@@ -438,7 +484,10 @@ impl App {
                     self.show_color([0, 0, 0], qh);
                 }
             }
-            _ if reframed => self.redraw(qh),
+            _ if reframed => {
+                self.redraw(qh);
+                self.sharpen(qh);
+            }
             _ => {}
         }
     }
@@ -448,11 +497,43 @@ impl App {
             wallpaper.draw(&mut self.gpu, qh);
         }
     }
+
+    fn draw_due(&mut self, qh: &QueueHandle<App>) {
+        for wallpaper in &mut self.wallpapers {
+            if wallpaper.due_in().is_zero() {
+                wallpaper.draw(&mut self.gpu, qh);
+            }
+        }
+    }
 }
 
 fn mode_pixels(info: &OutputInfo) -> Option<(u32, u32)> {
     let mode = info.modes.iter().find(|mode| mode.current)?;
     Some((mode.dimensions.0 as u32, mode.dimensions.1 as u32))
+}
+
+struct Pace {
+    after_draw: Duration,
+    after_frame: Duration,
+}
+
+fn calm_pace(refresh: f32) -> Pace {
+    let refresh = if refresh > 0.0 {
+        refresh
+    } else {
+        UNKNOWN_REFRESH
+    };
+    let refreshes = (refresh / CALM_FRAMES_PER_SECOND).round().max(1.0);
+    let short_of = |part| Duration::from_secs_f32((refreshes - part) / refresh);
+    Pace {
+        after_draw: short_of(0.1),
+        after_frame: short_of(0.9),
+    }
+}
+
+fn output_pace(info: Option<&OutputInfo>) -> Pace {
+    let mode = info.and_then(|info| info.modes.iter().find(|mode| mode.current));
+    calm_pace(mode.map_or(0.0, |mode| mode.refresh_rate as f32 / 1000.0))
 }
 
 fn wallpaper_of<'a>(
@@ -832,6 +913,31 @@ fn with_still<T>(
     use_plane(&rgba_plane(image.as_raw(), width, height), false).map(Some)
 }
 
+fn reduction((width, height): (u32, u32), displays: &[(u32, u32)]) -> u32 {
+    displays
+        .iter()
+        .filter_map(|&(wide, high)| Some(width.checked_div(wide)?.min(height.checked_div(high)?)))
+        .min()
+        .unwrap_or(1)
+        .max(1)
+}
+
+fn reduced(plane: &Plane<&[u8]>, by: u32) -> RgbaImage {
+    let (step, row) = (by as usize, by as usize * 4);
+    RgbaImage::from_fn(plane.width / by, plane.height / by, |x, y| {
+        let mut sums = [0; 4];
+        for line in 0..step {
+            let at = (y as usize * step + line) * plane.stride + x as usize * row;
+            for pixel in plane.data[at..at + row].as_chunks::<4>().0 {
+                for (sum, &part) in sums.iter_mut().zip(pixel) {
+                    *sum += u32::from(part);
+                }
+            }
+        }
+        Rgba(sums.map(|sum| ((sum + by * by / 2) / (by * by)) as u8))
+    })
+}
+
 fn rgba_plane(data: &[u8], width: u32, height: u32) -> Plane<&[u8]> {
     Plane {
         data,
@@ -904,7 +1010,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let mut event_loop = EventLoop::try_new()?;
     let connection = Connection::connect_to_env()?;
-    let (globals, queue) = registry_queue_init(&connection)?;
+    let (globals, mut queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
     let mut app = App {
         registry: RegistryState::new(&globals),
@@ -918,6 +1024,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         paused: false,
         fallback,
         shown: None,
+        shown_reduced: None,
         shown_dark: false,
         shown_color: None,
         shown_ink: None,
@@ -930,6 +1037,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         backdrops: globals.bind(&qh, 2..=2, NoEvents).ok(),
         own_desktops: Vec::new(),
     };
+    queue.roundtrip(&mut app)?;
     app.select(&qh);
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
@@ -979,11 +1087,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         )
         .map_err(|error| error.error)?;
     loop {
-        event_loop.dispatch(app.playing().then_some(Duration::ZERO), &mut app)?;
-        if app.playing() {
+        event_loop.dispatch(app.next_draw(), &mut app)?;
+        if app.next_draw() == Some(Duration::ZERO) {
             app.next_frame();
             event_loop.dispatch(Duration::ZERO, &mut app)?;
-            app.draw_ready(&qh);
+            app.draw_due(&qh);
         }
     }
 }
@@ -1054,7 +1162,8 @@ impl OutputHandler for App {
         let viewport = self
             .viewporter
             .get_viewport(layer.wl_surface(), qh, NoEvents);
-        let pixels = self.outputs.info(&output).as_ref().and_then(mode_pixels);
+        let info = self.outputs.info(&output);
+        let pixels = info.as_ref().and_then(mode_pixels);
         let mut wallpaper = Wallpaper {
             target,
             layer,
@@ -1065,6 +1174,9 @@ impl OutputHandler for App {
             destination: (0, 0),
             buffer: (0, 0),
             awaiting_frame: false,
+            pace: output_pace(info.as_ref()),
+            rested_at: Instant::now(),
+            stirred: false,
             above: Above::default(),
             backdrop: None,
         };
@@ -1073,7 +1185,7 @@ impl OutputHandler for App {
     }
 
     fn update_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
-        let pixels = self.outputs.info(&output).as_ref().and_then(mode_pixels);
+        let info = self.outputs.info(&output);
         let Some(wallpaper) = self
             .wallpapers
             .iter_mut()
@@ -1081,10 +1193,12 @@ impl OutputHandler for App {
         else {
             return;
         };
-        wallpaper.pixels = pixels;
+        wallpaper.pixels = info.as_ref().and_then(mode_pixels);
+        wallpaper.pace = output_pace(info.as_ref());
         if wallpaper.stale() {
             wallpaper.draw(&mut self.gpu, qh);
         }
+        self.sharpen(qh);
     }
 
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
@@ -1112,6 +1226,7 @@ impl LayerShellHandler for App {
         };
         wallpaper.size = configure.new_size;
         wallpaper.draw(&mut self.gpu, qh);
+        self.sharpen(qh);
     }
 }
 
@@ -1139,6 +1254,13 @@ impl CompositorHandler for App {
             return;
         };
         wallpaper.awaiting_frame = false;
+        let calm = self.video.is_none() && !self.gpu.blustery(&wallpaper.above);
+        wallpaper.rested_at = match calm {
+            true => wallpaper
+                .rested_at
+                .max(Instant::now() + wallpaper.pace.after_frame),
+            false => Instant::now(),
+        };
         if wallpaper.stale() {
             wallpaper.draw(&mut self.gpu, qh);
         }
@@ -1192,8 +1314,14 @@ impl Dispatch2<LimitlessBackdropV1, App> for Follows {
             return;
         };
         match event {
-            BackdropEvent::Frames { space, frames } => wallpaper.above.read_frames(space, &frames),
-            BackdropEvent::Pointer { x, y } => wallpaper.above.pointer = Some([x as f32, y as f32]),
+            BackdropEvent::Frames { space, frames } => {
+                wallpaper.above.read_frames(space, &frames);
+                wallpaper.stirred = true;
+            }
+            BackdropEvent::Pointer { x, y } => {
+                wallpaper.above.pointer = Some([x as f32, y as f32]);
+                wallpaper.stirred |= app.gpu.follows_pointer();
+            }
             _ => {}
         }
     }
@@ -1201,6 +1329,59 @@ impl Dispatch2<LimitlessBackdropV1, App> for Follows {
 
 delegate_registry!(App);
 delegate_dispatch2!(App);
+
+#[cfg(test)]
+mod pace_and_size_tests {
+    use super::*;
+
+    #[test]
+    fn a_calm_wallpaper_draws_on_the_refresh_nearest_to_thirty_a_second() {
+        for (rate, refreshes) in [
+            (24.0, 1.0),
+            (60.0, 2.0),
+            (59.94, 2.0),
+            (120.0, 4.0),
+            (144.0, 5.0),
+        ] {
+            let pace = calm_pace(rate);
+            let drawn = pace.after_draw.as_secs_f32() * rate;
+            let shown = pace.after_frame.as_secs_f32() * rate;
+            assert!(refreshes - 1.0 < shown && shown < drawn && drawn < refreshes);
+        }
+        assert_eq!(calm_pace(0.0).after_draw, calm_pace(60.0).after_draw);
+    }
+
+    #[test]
+    fn a_picture_shrinks_by_whole_pixels_and_still_covers_the_largest_display() {
+        let (laptop, desk) = ((1920, 1080), (3840, 2160));
+        assert_eq!(reduction((6016, 6016), &[laptop]), 3);
+        assert_eq!(reduction((6016, 6016), &[laptop, desk]), 1);
+        assert_eq!(reduction((3840, 2100), &[laptop]), 1);
+        assert_eq!(reduction((6016, 6016), &[]), 1);
+        assert_eq!(reduction((6016, 6016), &[(0, 0)]), 1);
+    }
+
+    #[test]
+    fn a_reduced_picture_averages_each_block_and_skips_the_padding_of_its_rows() {
+        let data = [
+            [0, 0, 0, 255],
+            [100, 0, 0, 255],
+            [8, 8, 8, 255],
+            [9, 9, 9, 9],
+            [0, 40, 0, 255],
+            [100, 40, 0, 255],
+            [8, 8, 8, 255],
+            [9, 9, 9, 9],
+        ];
+        let plane = Plane {
+            stride: 16,
+            ..rgba_plane(data.as_flattened(), 3, 2)
+        };
+        let small = reduced(&plane, 2);
+        assert_eq!(small.dimensions(), (1, 1));
+        assert_eq!(small.get_pixel(0, 0).0, [50, 20, 0, 255]);
+    }
+}
 
 #[cfg(test)]
 mod bar_luma_tests {

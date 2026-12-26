@@ -21,8 +21,11 @@ const STAGE_VALUES: usize = 10;
 const STEP_VALUES: usize = 6 + 12 * MOST_SPLATS;
 const WARM_STEPS: usize = 260;
 const WARM_STEP: f32 = 1.0 / 45.0;
-const LONGEST_STEP: f32 = 1.0 / 20.0;
-const SHORTEST_STEP: f32 = 1.0 / 240.0;
+const WARM_STEPS_IN_FLIGHT: usize = 2;
+const STEP: f32 = 1.0 / 60.0;
+const MOST_STEPS: usize = 3;
+const LONGEST_WAIT: f32 = STEP * MOST_STEPS as f32;
+const SHORTEST_WAIT: f32 = 1.0 / 90.0;
 const EXPOSURE: f32 = 1.35;
 const REPEATED_CHANCE: u64 = 0x9E37_79B9_7F4A_7C15;
 const FIELD: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -194,9 +197,17 @@ struct Inked {
     pictures: [wgpu::BindGroup; 2],
 }
 
+struct Relax {
+    sources: wgpu::BindGroup,
+    target: wgpu::BindGroup,
+}
+
 struct Fields {
     aspect: f32,
-    step: Vec<Pass>,
+    push: [Pass; 4],
+    relax: [Relax; 2],
+    tiles: [u32; 2],
+    carry: [Pass; 2],
     inked: [Inked; 2],
     spill: [Pass; 5],
     spill_fresh: bool,
@@ -228,9 +239,12 @@ pub struct Ink {
     queue: wgpu::Queue,
     sampler: wgpu::Sampler,
     module: wgpu::ShaderModule,
+    relax: wgpu::ComputePipeline,
+    relaxed: wgpu::BindGroupLayout,
     sources: wgpu::BindGroupLayout,
     layout: wgpu::PipelineLayout,
     frame: wgpu::Buffer,
+    steps: wgpu::Buffer,
     pictures: Option<[wgpu::RenderPipeline; 2]>,
     fields: Option<Fields>,
     time: f32,
@@ -245,7 +259,7 @@ impl Ink {
         sampler: &wgpu::Sampler,
         repeated: bool,
     ) -> Ink {
-        let visibility = wgpu::ShaderStages::FRAGMENT;
+        let visibility = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
         let field = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -280,6 +294,23 @@ impl Ink {
                 field(4),
             ],
         });
+        let relaxed = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: FIELD,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            }],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Wgsl(shaders().into()),
+        });
         Ink {
             look: look(&FluidInk::default(), false),
             swirl: 0.0,
@@ -287,10 +318,22 @@ impl Ink {
             device: device.clone(),
             queue: queue.clone(),
             sampler: sampler.clone(),
-            module: device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            relax: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: None,
-                source: wgpu::ShaderSource::Wgsl(shaders().into()),
+                layout: Some(
+                    &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: None,
+                        bind_group_layouts: &[Some(&sources), Some(&relaxed)],
+                        immediate_size: 0,
+                    }),
+                ),
+                module: &module,
+                entry_point: Some("relax"),
+                compilation_options: Default::default(),
+                cache: None,
             }),
+            relaxed,
+            module,
             layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: None,
                 bind_group_layouts: &[Some(&sources)],
@@ -301,6 +344,12 @@ impl Ink {
                 label: None,
                 size: size_of::<[f32; STAGE_VALUES + STEP_VALUES]>() as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            steps: device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: size_of::<[[f32; STEP_VALUES]; MOST_STEPS]>() as u64,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
             pictures: None,
@@ -370,7 +419,7 @@ impl Ink {
         let columns = ((aspect * 12.0).round() as u32).clamp(4, 40);
         let coarse = (columns * rows / 12, rows);
         let fine = (coarse.0 * PIGMENT_CELLS, rows * PIGMENT_CELLS);
-        let field = |(width, height): (u32, u32), format| {
+        let field = |(width, height): (u32, u32), format, written| {
             self.device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: None,
@@ -383,50 +432,53 @@ impl Ink {
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
                     format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    usage: written | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
                 .create_view(&Default::default())
         };
         let coarser = (coarse.0 / PIGMENT_CELLS, rows / PIGMENT_CELLS);
-        let [flow, back_flow] = std::array::from_fn(|_| field(coarse, FLOW));
-        let [pressure, back_pressure, curl, divergence] =
-            std::array::from_fn(|_| field(coarse, SCALAR));
-        let [small, scratch, tight] = std::array::from_fn(|_| field(coarse, FIELD));
-        let [tiny, tiny_scratch, wide] = std::array::from_fn(|_| field(coarser, FIELD));
-        let [pigment, back_pigment] = std::array::from_fn(|_| field(fine, FIELD));
+        let drawn = |size, format| field(size, format, wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let [flow, back_flow] = std::array::from_fn(|_| drawn(coarse, FLOW));
+        let [curl, divergence] = std::array::from_fn(|_| drawn(coarse, SCALAR));
+        let [pressure, back_pressure] =
+            std::array::from_fn(|_| field(coarse, FIELD, wgpu::TextureUsages::STORAGE_BINDING));
+        let [small, scratch, tight] = std::array::from_fn(|_| drawn(coarse, FIELD));
+        let [tiny, tiny_scratch, wide] = std::array::from_fn(|_| drawn(coarser, FIELD));
+        let [pigment, back_pigment] = std::array::from_fn(|_| drawn(fine, FIELD));
         let pass = |fragment: &str, fields, target: &wgpu::TextureView| Pass {
             pipeline: self.pipeline(fragment, target.texture().format()),
             sources: self.bound(fields),
             target: target.clone(),
         };
-        let relax = [
-            pass(
-                "relax",
-                [&pressure, &divergence, &divergence],
-                &back_pressure,
-            ),
-            pass(
-                "relax",
-                [&back_pressure, &divergence, &divergence],
-                &pressure,
-            ),
-        ];
-        let mut step = vec![
-            pass("splat_flow", [&flow; 3], &back_flow),
-            pass("find_curl", [&back_flow; 3], &curl),
-            pass("confine", [&back_flow, &curl, &curl], &flow),
-            pass("find_divergence", [&flow; 3], &divergence),
-        ];
-        step.extend(relax.iter().cycle().take(PRESSURE_PASSES).cloned());
-        step.extend([
-            pass("project", [&flow, &pressure, &pressure], &back_flow),
-            pass("advect_flow", [&back_flow; 3], &flow),
-        ]);
+        let relax = |pressure, target| Relax {
+            sources: self.bound([pressure, &divergence, &divergence]),
+            target: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.relaxed,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(target),
+                }],
+            }),
+        };
         self.fields = Some(Fields {
             aspect: columns as f32 / 12.0,
-            step,
+            push: [
+                pass("splat_flow", [&flow; 3], &back_flow),
+                pass("find_curl", [&back_flow; 3], &curl),
+                pass("confine", [&back_flow, &curl, &curl], &flow),
+                pass("find_divergence", [&flow; 3], &divergence),
+            ],
+            relax: [
+                relax(&pressure, &back_pressure),
+                relax(&back_pressure, &pressure),
+            ],
+            tiles: [coarse.0.div_ceil(8), coarse.1.div_ceil(8)],
+            carry: [
+                pass("project", [&flow, &pressure, &pressure], &back_flow),
+                pass("advect_flow", [&back_flow; 3], &flow),
+            ],
             inked: [(&pigment, &back_pigment), (&back_pigment, &pigment)].map(|(ink, old)| Inked {
                 advect: pass("advect_ink", [&flow, old, old], ink),
                 shrink: pass("shrink", [ink; 3], &small),
@@ -442,12 +494,23 @@ impl Ink {
             spill_fresh: false,
         });
         for step in 0..WARM_STEPS {
-            self.advance(WARM_STEP, step % 80 == 20);
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            self.advance(&mut encoder, 0, WARM_STEP, step % 80 == 20);
+            self.queue.submit([encoder.finish()]);
+            if step % WARM_STEPS_IN_FLIGHT == 0 {
+                let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            }
         }
         self.stepped = Instant::now();
     }
 
-    fn advance(&mut self, delta: f32, drops_ink: bool) {
+    fn advance(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        step: u64,
+        delta: f32,
+        drops_ink: bool,
+    ) {
         let Some(fields) = &mut self.fields else {
             return;
         };
@@ -463,45 +526,59 @@ impl Ink {
             self.swirl,
             delta,
         );
-        self.queue.write_buffer(
-            &self.frame,
-            size_of::<[f32; STAGE_VALUES]>() as u64,
-            values.map(f32::to_ne_bytes).as_flattened(),
-        );
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let size = size_of_val(&values) as u64;
+        let values = values.map(f32::to_ne_bytes);
+        self.queue
+            .write_buffer(&self.steps, step * size, values.as_flattened());
+        let after_stage = size_of::<[f32; STAGE_VALUES]>() as u64;
+        encoder.copy_buffer_to_buffer(&self.steps, step * size, &self.frame, after_stage, size);
         fields.inked.swap(0, 1);
-        for pass in fields.step.iter().chain([&fields.inked[0].advect]) {
-            refill(&mut encoder, pass);
+        for pass in &fields.push {
+            refill(encoder, pass);
         }
-        self.queue.submit([encoder.finish()]);
+        let mut relaxing = encoder.begin_compute_pass(&Default::default());
+        relaxing.set_pipeline(&self.relax);
+        for relax in fields.relax.iter().cycle().take(PRESSURE_PASSES) {
+            relaxing.set_bind_group(0, &relax.sources, &[]);
+            relaxing.set_bind_group(1, &relax.target, &[]);
+            relaxing.dispatch_workgroups(fields.tiles[0], fields.tiles[1], 1);
+        }
+        drop(relaxing);
+        for pass in fields.carry.iter().chain([&fields.inked[0].advect]) {
+            refill(encoder, pass);
+        }
         fields.spill_fresh = false;
     }
 
-    pub fn draw(
+    pub fn draw<'e>(
         &mut self,
-        encoder: &mut wgpu::CommandEncoder,
+        encoder: &'e mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         size: (u32, u32),
         still: bool,
-    ) {
+    ) -> Option<wgpu::RenderPass<'e>> {
         let waited = self.stepped.elapsed().as_secs_f32();
         if self.fields.is_none() {
             self.fit(size.0 as f32 / size.1 as f32, ROWS);
-        } else if !still && waited >= SHORTEST_STEP {
-            self.advance(waited.min(LONGEST_STEP), false);
+        } else if !still && waited >= SHORTEST_WAIT {
+            let waited = waited.min(LONGEST_WAIT);
+            let steps = (waited / STEP).round();
+            for step in 0..steps as u64 {
+                self.advance(encoder, step, waited / steps, false);
+            }
             self.stepped = Instant::now();
         }
-        self.picture(encoder, view, size);
+        self.picture(encoder, view, size)
     }
 
-    pub fn picture(
+    pub fn picture<'e>(
         &mut self,
-        encoder: &mut wgpu::CommandEncoder,
+        encoder: &'e mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         (width, height): (u32, u32),
-    ) {
+    ) -> Option<wgpu::RenderPass<'e>> {
         let (Some(fields), Some(pictures)) = (&mut self.fields, &self.pictures) else {
-            return;
+            return None;
         };
         let mut values = [0.0; STAGE_VALUES];
         values[..8].copy_from_slice(&self.look.grounds);
@@ -516,7 +593,12 @@ impl Ink {
             fields.spill_fresh = true;
         }
         let look = usize::from(self.dark);
-        encode(encoder, view, &pictures[look], &inked.pictures[look]);
+        Some(encode(
+            encoder,
+            view,
+            &pictures[look],
+            &inked.pictures[look],
+        ))
     }
 }
 

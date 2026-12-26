@@ -7,6 +7,7 @@ const CRYSTAL: f32 = 1.0;
 const DRIFT: f32 = 2.0;
 const HAZE: f32 = 3.0;
 const THINNEST: f32 = 0.2;
+const FAINTEST: f32 = 1.0 / 512.0;
 const CORNERS: u32 = 4;
 const SCENE_VALUES: usize = 12;
 const FIRST_MARKS: u64 = 2048;
@@ -19,6 +20,7 @@ pub struct SnowPainter {
     pub options: Options,
     module: wgpu::ShaderModule,
     scene: wgpu::Buffer,
+    size: [f32; 2],
     marks: wgpu::Buffer,
     bytes: Vec<u8>,
     drawn: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
@@ -46,6 +48,7 @@ impl SnowPainter {
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
+            size: [0.0; 2],
             marks: marks_buffer(device, FIRST_MARKS * size_of::<Mark>() as u64),
             bytes: Vec::new(),
             drawn: None,
@@ -101,16 +104,11 @@ impl SnowPainter {
         self.drawn = Some((pipeline, bind_group));
     }
 
-    pub fn draw(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        view: &wgpu::TextureView,
-        size: [f32; 2],
-        snow: &Snow,
-    ) {
-        let Some((pipeline, bind_group)) = &self.drawn else {
+    fn fit(&mut self, size: [f32; 2]) {
+        if self.size == size {
             return;
-        };
+        }
+        self.size = size;
         let ([white_red, white_green, white_blue], [red, green, blue]) = (SNOW_WHITE, SNOW_SHADE);
         let scene: [f32; SCENE_VALUES] = [
             size[0],
@@ -128,6 +126,13 @@ impl SnowPainter {
         ];
         self.queue
             .write_buffer(&self.scene, 0, scene.map(f32::to_ne_bytes).as_flattened());
+    }
+
+    pub fn draw(&mut self, pass: &mut wgpu::RenderPass, size: [f32; 2], snow: &Snow) {
+        self.fit(size);
+        let Some((pipeline, bind_group)) = &self.drawn else {
+            return;
+        };
         self.bytes.clear();
         write_marks(snow, size, self.options.with_windows, &mut self.bytes);
         let written = self.bytes.len() as u64;
@@ -135,18 +140,6 @@ impl SnowPainter {
             self.marks = marks_buffer(&self.device, written.next_power_of_two());
         }
         self.queue.write_buffer(&self.marks, 0, &self.bytes);
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, bind_group, &[]);
         pass.set_vertex_buffer(0, self.marks.slice(..));
@@ -161,7 +154,9 @@ fn write_marks(snow: &Snow, size: [f32; 2], floor_only: bool, bytes: &mut Vec<u8
     let mut push = |mark: Mark| {
         bytes.extend_from_slice(mark.map(f32::to_ne_bytes).as_flattened());
     };
-    push([0.0, 0.0, size[0], size[1], 0.0, snow.haze(), HAZE, 0.0]);
+    if snow.haze() > FAINTEST {
+        push([0.0, 0.0, size[0], size[1], 0.0, snow.haze(), HAZE, 0.0]);
+    }
     for mark in snow.marks() {
         let [x, y] = mark.center;
         let kind = if mark.crystal { CRYSTAL } else { FLAKE };

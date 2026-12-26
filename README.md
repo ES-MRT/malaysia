@@ -2016,7 +2016,12 @@ PNG or JPEG, or a looping MP4, MOV, MKV or WebM video (ferricast; H.264 on the
 GPU with VA-API, other codecs on the CPU; 8-bit and 10-bit, an HDR video
 without tone mapping). Covered by a full-screen window, or
 with less than a fifth of the display left in view by opaque windows, a video
-or an animated wallpaper drops to one frame a second. A HEIC with light and dark pictures shows
+or an animated wallpaper drops to one frame a second. In view, an animated
+wallpaper draws about thirty frames a second, and one for each refresh of the
+display in a strong snow wind, while windows move under a shader and while the
+pointer moves over one that follows it. A picture at least twice as wide and
+as high as every display is averaged down by a whole number when it loads,
+except with `center` and `custom`. A HEIC with light and dark pictures shows
 the one of the current appearance and changes with it, whether it marks them in
 an appearance, time-of-day or solar entry. Each picture it shows, and a video's
 first frame, is also written 320 px wide to
@@ -2032,7 +2037,7 @@ shows Fluid Ink over all of them, with its `palette` (`lagoon`, `ember`, `orchar
 `background`, one such color that takes the place of the paper when it is
 light and of the night when it is dark: a velocity grid of 192 rows and a pigment grid
 five times finer, sized once to the first display drawn and cut to fill any
-other, stepped once for each frame the display asks for; `paused` or Reduce
+other, stepped sixty times a second, two steps for each frame drawn; `paused` or Reduce
 Motion leaves the flow where it is, and its paper or glow follows the
 system's light or dark, not `appearance`, or the brightness of a custom
 `background`. Its stills, one light and one dark for each palette, come from

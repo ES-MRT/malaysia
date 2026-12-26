@@ -17,6 +17,7 @@ struct Frame {
 @group(0) @binding(2) var first: texture_2d<f32>;
 @group(0) @binding(3) var second: texture_2d<f32>;
 @group(0) @binding(4) var third: texture_2d<f32>;
+@group(1) @binding(0) var relaxed: texture_storage_2d<rgba16float, write>;
 
 const ACROSS = vec2<f32>(1.0, 0.0);
 const DOWN = vec2<f32>(0.0, 1.0);
@@ -96,12 +97,13 @@ fn find_divergence(@builtin(position) position: vec4<f32>) -> @location(0) vec4<
     return vec4<f32>((right - left + down - up) * 0.5, 0.0, 0.0, 1.0);
 }
 
-@fragment
-fn relax(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let at = position.xy;
+@compute @workgroup_size(8, 8)
+fn relax(@builtin(global_invocation_id) place: vec3<u32>) {
+    let at = vec2<f32>(place.xy);
     let around = cell(first, at - ACROSS).x + cell(first, at + ACROSS).x
         + cell(first, at - DOWN).x + cell(first, at + DOWN).x;
-    return vec4<f32>((around - cell(second, at).x) * 0.25, 0.0, 0.0, 1.0);
+    let eased = (around - cell(second, at).x) * 0.25;
+    textureStore(relaxed, place.xy, vec4<f32>(eased, 0.0, 0.0, 1.0));
 }
 
 @fragment

@@ -528,6 +528,10 @@ impl Snow {
         &self.drifts
     }
 
+    pub fn drifting(&self, options: &Options) -> bool {
+        (self.weather.air.wind * options.wind * 2.0).abs() > DRIFTING_WIND
+    }
+
     pub fn haze(&self) -> f32 {
         self.weather.air.haze
     }

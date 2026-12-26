@@ -671,9 +671,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   frames the shown picture for every display at once, through a 16:10
   frame, and it reads the 320 px miniature, so a large zoom looks coarse in
   the pane but not on the display.
-- Shaders over the wallpaper were seen only nested in the box, on llvmpipe:
-  their cost on a real GPU was not measured, nor two displays, scale 2 or a
-  Desktop with its own shader. Under a full-screen or covering window they
+- Shaders over the wallpaper were seen only nested: the cost on a real GPU of
+  a shader file was not measured, nor two displays, scale 2 or a
+  Desktop with its own shader. Nested, each height of snow the wallpaper sends
+  makes the compositor draw once more, so with `with-windows` it still draws
+  60 frames a second under the wallpaper's 30; not checked directly on DRM. Under a full-screen or covering window they
   drop to one frame a second with the wallpaper. The snow on
   a window falls when it closes or is moved fast, not when it is resized.
   While Desktops slide, the one leaving shows a still of its wallpaper, so
@@ -693,16 +695,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - `malaysia-wallpaper` keeps about 44 MB of video memory for a 1080p still
   (220 MB with wgpu's default blocks); only measured nested, and a 4K video,
   whose frames outgrow the smaller blocks, has not been tried.
-- `malaysia-wallpaper`: a 6400x3552 HEIC stays whole in video memory (91 MB)
-  with no mipmaps, so a video may shimmer in a thumbnail. At some fractional
+- `malaysia-wallpaper`: a picture less than twice the size of a display, or
+  framed with Center or Custom, stays whole in video memory (91 MB for a
+  6400x3552 HEIC), and nothing has mipmaps, so a video may shimmer in a thumbnail. At some fractional
   scales one background column shows at the edge. A draw that fails twice
   stays away until the display changes. Each loop reopens the decoder. A
   dynamic HEIC follows light and dark, also when its appearance sits inside a
   time-of-day (`h24`) or `solar` entry, but not the time of day itself, and decodes its picture again on each change; Display P3 is shown as sRGB; a
   video with no matrix is taken as BT.709 from 720 rows and BT.601 below.
   ferricast reads each frame back to the CPU. A lost GPU device ends the client
-  and nothing restarts it. An animated `.frag` wallpaper draws at the display's
-  frame rate with no cap and has no texture inputs (`iChannel`) or `iMouse`;
+  and nothing restarts it. An animated `.frag` wallpaper draws about
+  thirty frames a second and has no texture inputs (`iChannel`) or `iMouse`;
   it was seen moving only on llvmpipe in the box, and its cost on a real GPU is
   not measured. The repo ships no system wallpapers yet, Tide included.
   Fluid Ink leaves out the demos' pointer strokes, Drop Ink and Clear, and
@@ -1946,9 +1949,12 @@ scale, on a rotated output, or in the NixOS machine check.
   Colors picked by clicks in the color panel, + up to six and − back, a light
   and a dark background, the preview going from dots to a still of the new
   colors, another palette and back, and a start with it stored. On a Ryzen 5
-  PRO 5650U at 1920x1080 it draws 60 frames a second and takes about a sixth
-  of the GPU's time (17 % in dark, 15 % in light, measured nested), and the glass of the menu bar and the Dock, blurred again
-  on each of its frames, a tenth of a percent more. Not checked: its power use in
+  PRO 5650U at 1920x1080 it draws 30 frames a second, two steps of the flow in
+  each, and takes the same GPU time as 60 frames did, half
+  their processor time and 116 MB of video memory where they took 206 (measured nested); every still looks the same
+  as at 60. The glass of the menu bar and the Dock, blurred again
+  on each of its frames, took a tenth of a percent more at 60. Not checked: its
+  30 frames a second directly on DRM, at 120 Hz or with variable refresh, its power use in
   watts, how long a still takes on a real GPU, more than one display, a
   Desktop with its own wallpaper, its pause under a full-screen window, its
   one frame a second under a zoomed window on DRM (seen only nested), a display much wider or taller than 16:10, a

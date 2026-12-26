@@ -78,6 +78,7 @@ pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     source: Source,
+    color: Option<wgpu::Color>,
     sampler: wgpu::Sampler,
     uniforms: wgpu::Buffer,
     window: [f32; 4],
@@ -98,11 +99,8 @@ impl Gpu {
             backends: wgpu::Backends::VULKAN,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
-        let adapter = ready(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::LowPower,
-            ..Default::default()
-        }))
-        .ok_or("the adapter request is pending")??;
+        let adapter = ready(instance.request_adapter(&Default::default()))
+            .ok_or("the adapter request is pending")??;
         let info = adapter.get_info();
         tracing::info!(adapter = %info.name, driver = %info.driver, "vulkan adapter");
         let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -131,6 +129,7 @@ impl Gpu {
             device,
             queue,
             source,
+            color: None,
             sampler,
             uniforms,
             window: [0.0; 4],
@@ -153,6 +152,7 @@ impl Gpu {
     pub fn set_picture(&mut self, picture: Picture) -> Result<(), Box<dyn Error>> {
         let (source, color) = source(&self.device, &self.queue, &picture)?;
         self.source = source;
+        self.color = None;
         write_color(&self.queue, &self.uniforms, color);
         self.pipeline = None;
         self.bind_group = None;
@@ -162,6 +162,19 @@ impl Gpu {
             self.show(frame);
         }
         Ok(())
+    }
+
+    pub fn set_color(&mut self, color: [u8; 3]) {
+        let [r, g, b] = color.map(|part| f64::from(part) / 255.0);
+        self.color = Some(wgpu::Color { r, g, b, a: 1.0 });
+        self.shader = None;
+        self.ink = None;
+        self.drop_picture();
+    }
+
+    fn drop_picture(&mut self) {
+        self.source = Source::Still(texture(&self.device, wgpu::TextureFormat::Rgba8Unorm, 1, 1));
+        self.bind_group = None;
     }
 
     pub fn set_shader(&mut self, source: &str) -> Result<(), Box<dyn Error>> {
@@ -175,8 +188,7 @@ impl Gpu {
             .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, false))
             .show(ink, dark);
         self.shader = None;
-        self.source = Source::Still(texture(&self.device, wgpu::TextureFormat::Rgba8Unorm, 1, 1));
-        self.bind_group = None;
+        self.drop_picture();
     }
 
     pub fn animated(&self) -> bool {
@@ -189,6 +201,20 @@ impl Gpu {
 
     pub fn snow_with_windows(&self) -> bool {
         matches!(&self.overlay, Some(Overlay::Snow(snow)) if snow.options.with_windows)
+    }
+
+    pub fn follows_pointer(&self) -> bool {
+        match &self.overlay {
+            Some(Overlay::Snow(snow)) => snow.options.follows_pointer,
+            overlay => overlay.is_some(),
+        }
+    }
+
+    pub fn blustery(&self, above: &Above) -> bool {
+        match (&self.overlay, &above.snow) {
+            (Some(Overlay::Snow(painter)), Some(snow)) => snow.drifting(&painter.options),
+            _ => false,
+        }
     }
 
     pub fn set_overlay(&mut self, shader: &WallpaperShader, options: &Snow) -> bool {
@@ -259,7 +285,7 @@ impl Gpu {
         let (pipeline, bind_group) = shader_pipeline(&self.device, &shader, SNAPSHOT);
         write_frame(&self.queue, &shader.frame, size, 0.0);
         self.snapshot(size, |encoder, view| {
-            encode(encoder, view, &pipeline, &bind_group)
+            encode(encoder, view, &pipeline, &bind_group);
         })
     }
 
@@ -274,7 +300,9 @@ impl Gpu {
         ink.fit(size.0 as f32 / size.1 as f32, THUMBNAIL_ROWS);
         let mut shot = |dark| {
             ink.show(shown, dark);
-            self.snapshot(size, |encoder, view| ink.picture(encoder, view, size))
+            self.snapshot(size, |encoder, view| {
+                ink.picture(encoder, view, size);
+            })
         };
         Ok([shot(false)?, shot(true)?])
     }
@@ -450,8 +478,8 @@ impl Gpu {
             _ => shown.clone(),
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        match (&mut self.ink, &self.shader) {
-            (Some(ink), _) => ink.draw(&mut encoder, &view, size, self.still),
+        let pass = match (&mut self.ink, &self.shader, self.color) {
+            (Some(ink), ..) => ink.draw(&mut encoder, &view, size, self.still),
             (
                 None,
                 Some(Shader {
@@ -460,10 +488,12 @@ impl Gpu {
                     started,
                     ..
                 }),
+                _,
             ) => {
                 write_frame(&self.queue, uniforms, size, started.elapsed().as_secs_f32());
-                encode(&mut encoder, &view, pipeline, bind_group);
+                Some(encode(&mut encoder, &view, pipeline, bind_group))
             }
+            (None, None, Some(color)) => Some(clearing(&mut encoder, &view, color)),
             _ => {
                 let picture = match &self.source {
                     Source::Still(picture) | Source::Video { luma: picture, .. } => picture,
@@ -491,18 +521,22 @@ impl Gpu {
                         &self.uniforms,
                     )
                 });
-                encode(&mut encoder, &view, pipeline, bind_group);
+                Some(encode(&mut encoder, &view, pipeline, bind_group))
             }
-        }
+        };
         let delta = above.delta(self.still);
         match &mut self.overlay {
             Some(Overlay::Snow(painter)) => {
                 let shape = above.size;
                 let snow = above.snowing(&painter.options, delta);
-                painter.draw(&mut encoder, &shown, shape, snow);
+                pass.into_iter()
+                    .for_each(|mut pass| painter.draw(&mut pass, shape, snow));
             }
-            Some(Overlay::Custom(custom)) => custom.draw(&mut encoder, &shown, above, delta),
-            None => {}
+            Some(Overlay::Custom(custom)) => {
+                drop(pass);
+                custom.draw(&mut encoder, &shown, above, delta);
+            }
+            None => drop(pass),
         }
         self.queue.submit([encoder.finish()]);
         committing();
@@ -532,6 +566,8 @@ fn source(
                 plane.height,
             );
             write(queue, &still, plane.data, plane.stride as u32);
+            queue.submit([]);
+            device.poll(wgpu::PollType::wait_indefinitely())?;
             (Source::Still(still), None)
         }
         Picture::Video { frame, color } => (
@@ -541,16 +577,17 @@ fn source(
     })
 }
 
-pub fn encode(
-    encoder: &mut wgpu::CommandEncoder,
+pub fn encode<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
     view: &wgpu::TextureView,
     pipeline: &wgpu::RenderPipeline,
     bind_group: &wgpu::BindGroup,
-) {
+) -> wgpu::RenderPass<'e> {
     let mut pass = clearing(encoder, view, wgpu::Color::BLACK);
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bind_group, &[]);
     pass.draw(0..3, 0..1);
+    pass
 }
 
 fn clearing<'e>(
