@@ -2,13 +2,14 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use bk::prelude::*;
+use ctappearance::byte_count;
 use cursetools::bus::run_while_shown;
 use cursetools::volumes::{Volume, volumes};
 use malaysia_design::{
     SETTINGS_STORAGE_BAR_HEIGHT, SETTINGS_STORAGE_BAR_RADIUS, SETTINGS_STORAGE_DOT,
 };
 
-use crate::controls::{embedded, size_label, spinner};
+use crate::controls::{embedded, spinner};
 use crate::localize::tr;
 
 const SMALLEST_LISTED: u64 = 1_000_000;
@@ -142,8 +143,8 @@ impl Component for Storage {
                 let parts = with_rest(own, used);
                 let header = Row::new(volume_name(volume)).detail(tr!(
                     "storage-used",
-                    used = size_label(used),
-                    size = size_label(volume.size)
+                    used = byte_count(used),
+                    size = byte_count(volume.size)
                 ));
                 let header = match Some(index) == home && measured.is_none() {
                     true => header.control(spinner(tr!("calculating"))),
@@ -159,13 +160,13 @@ impl Component for Storage {
                         section.row(
                             Row::new(title(part.folder))
                                 .icon(dot(part.tint))
-                                .control(secondary(size_label(part.bytes))),
+                                .control(secondary(byte_count(part.bytes))),
                         )
                     }),
                 };
                 form.section(section.footer(tr!(
                     "storage-free",
-                    available = size_label(volume.available)
+                    available = byte_count(volume.available)
                 )))
             });
         embedded(form)

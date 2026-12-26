@@ -1,7 +1,7 @@
 use std::collections::HashMap;
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use ctappearance::file_uri;
 use futures_channel::oneshot;
 
 use smithay::backend::allocator::Fourcc;
@@ -154,21 +154,6 @@ impl Portal {
     fn version(&self) -> u32 {
         ASKS_THE_PERMISSION_STORE
     }
-}
-
-fn file_uri(path: &Path) -> String {
-    path.as_os_str()
-        .as_bytes()
-        .iter()
-        .fold(String::from("file://"), |mut uri, &byte| {
-            match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'.' | b'_' | b'~' => {
-                    uri.push(char::from(byte))
-                }
-                _ => uri.push_str(&format!("%{byte:02X}")),
-            }
-            uri
-        })
 }
 
 fn response(color: Option<[u8; 3]>) -> (u32, HashMap<String, OwnedValue>) {

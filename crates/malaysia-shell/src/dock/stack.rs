@@ -6,7 +6,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use bk::menu::measure_text_weight;
+use bk::menu::{measure_text_weight, truncate_middle};
 use bk::platform::{
     PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
 };
@@ -145,7 +145,7 @@ fn label_lines(
             break;
         }
         if limit == Some(lines.len() + 1) {
-            lines.push(middle_truncated(rest, width, &measure));
+            lines.push(truncate_middle(rest, width, &measure));
             break;
         }
         let fits = rest
@@ -162,19 +162,6 @@ fn label_lines(
         rest = rest[end..].trim_start();
     }
     lines
-}
-
-fn middle_truncated(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> String {
-    let letters: Vec<char> = text.chars().collect();
-    (0..letters.len())
-        .rev()
-        .map(|kept| {
-            let head: String = letters[..kept.div_ceil(2)].iter().collect();
-            let tail: String = letters[letters.len() - kept / 2..].iter().collect();
-            format!("{head}…{tail}")
-        })
-        .find(|shortened| measure(shortened) <= width)
-        .unwrap_or_else(|| "…".to_owned())
 }
 
 fn grid_columns(count: usize) -> usize {

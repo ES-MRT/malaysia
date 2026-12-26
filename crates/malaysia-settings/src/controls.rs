@@ -311,11 +311,3 @@ pub fn time_label(minutes: u16) -> String {
         evening = if hour >= 12 { "yes" } else { "no" }
     )
 }
-
-pub fn size_label(bytes: u64) -> String {
-    match bytes {
-        bytes if bytes >= 1_000_000_000_000 => format!("{:.2} TB", bytes as f64 / 1e12),
-        bytes if bytes >= 1_000_000_000 => format!("{:.1} GB", bytes as f64 / 1e9),
-        bytes => format!("{:.0} MB", bytes as f64 / 1e6),
-    }
-}

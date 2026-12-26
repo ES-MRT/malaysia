@@ -150,7 +150,6 @@ pane-notifications = Notificaciones
 clipboard-title = Historial del portapapeles
 clipboard-explain = Haibara no guarda historial del portapapeles. Nada de lo que copias se almacena.
 not-now = Ahora no
-bytes = { $count } bytes
 folder = Carpeta
 kind-document = Documento { $kind }
 document = Documento

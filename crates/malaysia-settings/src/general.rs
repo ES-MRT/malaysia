@@ -6,6 +6,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
 use bk::views::feedback::SheetButtons;
+use ctappearance::byte_count;
 use cursetools::bus::{run, run_while_shown, system};
 use cursetools::computer;
 use cursetools::hostname::{computer_name, set_computer_name};
@@ -21,8 +22,8 @@ use malaysia_design::{
 
 use crate::apps::{ListedApp, app_row, installed_except};
 use crate::controls::{
-    BLUE, GRAY, LiveSwitch, StoredSwitch, embedded, not_changed, pane_form, saved, size_label,
-    trailing, unavailable,
+    BLUE, GRAY, LiveSwitch, StoredSwitch, embedded, not_changed, pane_form, saved, trailing,
+    unavailable,
 };
 use crate::localize::tr;
 use crate::picker::Picker;
@@ -263,8 +264,8 @@ impl Component for About {
                         Row::page(volume_name(volume), STORAGE)
                             .detail(tr!(
                                 "storage-available",
-                                available = size_label(volume.available),
-                                size = size_label(volume.size)
+                                available = byte_count(volume.available),
+                                size = byte_count(volume.size)
                             ))
                             .symbol(Symbol::InternalDrive, GRAY),
                     )

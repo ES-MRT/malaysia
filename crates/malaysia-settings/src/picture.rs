@@ -11,7 +11,7 @@ use bk::prelude::*;
 use bk::symbol::{fit_png, overlay_text, pixel_size};
 use bk::views::collection::CollectionView;
 use bk::views::feedback::{Sheet, SheetButtons};
-use ctappearance::xdg;
+use ctappearance::{file_uri, xdg};
 use ctdesign::{ACCENT_SWATCHES, HAIRLINE, Rgba, SETTINGS};
 use cursetools::accounts::{self, User};
 use cursetools::apps::data_dirs;
@@ -27,6 +27,8 @@ use malaysia_design::{
     PICTURE_CHOICE, PICTURE_EMOJI, PICTURE_FOOTER, PICTURE_PREVIEW, PICTURE_ROWS, PICTURE_SECTIONS,
     PICTURE_SHEET, PICTURE_TILE, PICTURE_ZOOM,
 };
+use simple::thumbnailing::queue::Generator;
+use simple::thumbnailing::sandbox;
 use torin::prelude::Content;
 
 use crate::account::own_id;
@@ -58,6 +60,12 @@ const EMOJI: [RangeInclusive<char>; 7] = [
 ];
 
 static DECODING: [Turn<()>; 4] = [const { Turn::new(()) }; 4];
+static GENERATOR: LazyLock<Option<Generator>> = LazyLock::new(|| {
+    sandbox::available()
+        .then(std::env::current_exe)?
+        .ok()
+        .and_then(Generator::new)
+});
 static THUMBNAILS: LazyLock<Mutex<HashMap<PathBuf, Option<Bytes>>>> = LazyLock::new(Mutex::default);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -583,8 +591,15 @@ fn thumbnail(file: PathBuf) -> Option<Bytes> {
     if let Some(made) = thumbnails().get(&file) {
         return made.clone();
     }
-    let read = std::fs::read(&file).ok();
-    let made = read.and_then(|photo| fit_png(&photo, THUMBNAIL_SIDE));
+    let made = match &*GENERATOR {
+        Some(generator) => generator
+            .make(&file_uri(&file), "", THUMBNAIL_SIDE)
+            .ok()
+            .and_then(|cached| std::fs::read(cached).ok()),
+        None => std::fs::read(&file)
+            .ok()
+            .and_then(|photo| fit_png(&photo, THUMBNAIL_SIDE)),
+    };
     let made = made.map(Bytes::from);
     thumbnails().insert(file, made.clone());
     made

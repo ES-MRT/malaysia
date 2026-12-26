@@ -53,7 +53,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
 | `malaysia-snow` | The crate that simulates the snow of [Shaders](#shaders), its flakes, weather and drifts, for the wallpaper and for the preview in Settings. |
-| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2 and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
+| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
 
@@ -438,7 +438,7 @@ Sleep, Restart…, Shut Down…, Lock Screen and Log Out «name»…. Their
 [keys](#keys-and-gestures) are the compositor's, sent to
 `org.malaysia.SystemMenu`. Recent Items lists the last apps that opened a
 window (`~/.local/share/malaysia/recent-items`), the last documents of
-`recently-used.xbel` and Fushi's last servers, ten of each unless Settings ›
+`recently-used.xbel` as GTK lists them (30 days, no private ones) and Fushi's last servers, ten of each unless Settings ›
 Menu Bar chooses None, 5, 15, 20, 30 or 50, then Clear Menu. The power
 items go through systemd-logind (`Suspend`, `Reboot`, `PowerOff`,
 `LockSession`, `TerminateSession`); what logind refuses is greyed. With
@@ -501,12 +501,13 @@ it has no window).
 - **Badges.** An app's `com.canonical.Unity.LauncherEntry` count shows as a
   red badge.
 - **Launching.** An entry with `DBusActivatable=true` opens through
-  `org.freedesktop.Application`; any other runs its `Exec` argv without a
-  shell and moves into a scope of its own
+  `org.freedesktop.Application`; any other, or one D-Bus cannot start,
+  runs its `Exec` argv in its `Path` without a shell and moves into a scope of
+  its own
   (`app-malaysia-<app id>-<pid>.scope`), so a shell restart does not take it
   down. Both get an xdg-activation token, good for ten seconds or until the
-  next click. Haibara opens apps the same way. A
-  failed launch is logged and stops the bounce.
+  next click. Haibara and Fushi open apps the same way, through BarrierKit's
+  `simple::launch`. A failed launch is logged and stops the bounce.
 - **Icons.** An app's Icon Composer document
   (`icons/hicolor/scalable/apps/<Icon>.icon`) is drawn per icon style, or its
   themed icon. An icon drawn on macOS 27's grid fills the tile; any other sits
@@ -1277,7 +1278,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 
 | Part | Decision |
 |---|---|
-| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, UDisks2, GeoClue, logind, localed and accountsservice, in the crate `cursetools`. |
+| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, GeoClue, logind, localed and accountsservice, in the crate `cursetools`; UDisks2 through BarrierKit's `simple::disks`, as Fushi. |
 | Start | systemd user units for the shell components and the wallpaper; `haibarad`, `malaysia-prefsd` and `malaysia-accessibility` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
 | Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |

@@ -1,4 +1,6 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use ctappearance::mounts::{self, Mount};
 
 use crate::index::FsClass;
 
@@ -8,74 +10,21 @@ const IN_Q_OVERFLOW: u32 = 0x4000;
 const IN_IGNORED: u32 = 0x8000;
 const HANDLE_RECORDS: [u8; 5] = [1, 2, 3, 10, 12];
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Mount {
-    pub point: PathBuf,
-    pub root: String,
-    pub fstype: String,
-}
-
-fn unescape(field: &str) -> String {
-    let bytes = field.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let octal = bytes
-            .get(at + 1..at + 4)
-            .filter(|digits| digits.iter().all(|d| (b'0'..=b'7').contains(d)));
-        match (bytes[at], octal) {
-            (b'\\', Some(digits)) => {
-                out.push(
-                    digits
-                        .iter()
-                        .fold(0u8, |value, d| value.wrapping_mul(8) + (d - b'0')),
-                );
-                at += 4;
-            }
-            (byte, _) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-pub fn mount_of(mountinfo: &str, path: &Path) -> Option<Mount> {
-    let mut best: Option<Mount> = None;
-    for line in mountinfo.lines() {
-        let fields: Vec<&str> = line.split(' ').collect();
-        let Some(dash) = fields.iter().position(|field| *field == "-") else {
-            continue;
-        };
-        let (Some(root), Some(point), Some(fstype)) =
-            (fields.get(3), fields.get(4), fields.get(dash + 1))
-        else {
-            continue;
-        };
-        let point = PathBuf::from(unescape(point));
-        let longer = best
-            .as_ref()
-            .is_none_or(|best| point.components().count() >= best.point.components().count());
-        if path.starts_with(&point) && longer {
-            best = Some(Mount {
-                point,
-                root: unescape(root),
-                fstype: (*fstype).to_owned(),
-            });
-        }
-    }
-    best
+pub fn mount_of(mountinfo: &[u8], path: &Path) -> Option<Mount> {
+    mounts::mountinfo(mountinfo)
+        .into_iter()
+        .filter(|mount| path.starts_with(&mount.path))
+        .max_by_key(|mount| mount.path.components().count())
 }
 
 pub fn class(mount: &Mount) -> FsClass {
-    let snapshot = Path::new(&mount.root).components().any(|part| {
+    let snapshot = mount.root.components().any(|part| {
         matches!(
             part.as_os_str().to_str(),
             Some(".snapshots" | "timeshift-btrfs")
         )
     });
-    match mount.fstype.as_str() {
+    match mount.fs_type.as_str() {
         "fuseblk" => FsClass::Local,
         "fuse" | "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "9p" | "virtiofs" | "ceph"
         | "afs" | "coda" | "ncpfs" | "glusterfs" | "lustre" | "davfs" | "sshfs" => FsClass::Remote,
@@ -213,6 +162,8 @@ pub fn tags(value: &[u8]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     const MOUNTINFO: &str = "\
@@ -228,8 +179,8 @@ mod tests {
 ";
 
     fn class_of(path: &str) -> (PathBuf, FsClass) {
-        let mount = mount_of(MOUNTINFO, Path::new(path)).unwrap();
-        (mount.point.clone(), class(&mount))
+        let mount = mount_of(MOUNTINFO.as_bytes(), Path::new(path)).unwrap();
+        (mount.path.clone(), class(&mount))
     }
 
     #[test]
@@ -260,9 +211,9 @@ mod tests {
             ("/run/media/ana/USB".into(), FsClass::Local)
         );
         assert_eq!(
-            mount_of(MOUNTINFO, Path::new("/run/media/ana/USB"))
+            mount_of(MOUNTINFO.as_bytes(), Path::new("/run/media/ana/USB"))
                 .unwrap()
-                .fstype,
+                .fs_type,
             "vfat"
         );
         assert_eq!(class_of("/mnt/nas"), ("/mnt/nas".into(), FsClass::Remote));
@@ -271,8 +222,7 @@ mod tests {
             ("/".into(), FsClass::Local),
             "a prefix of a name is not a parent"
         );
-        assert_eq!(mount_of("garbage\n\n1 2 3", Path::new("/")), None);
-        assert_eq!(unescape("a\\040b\\134c\\9"), "a b\\c\\9");
+        assert_eq!(mount_of(b"garbage\n\n1 2 3", Path::new("/")), None);
     }
 
     #[test]

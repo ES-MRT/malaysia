@@ -4,9 +4,11 @@ use cursetools::backlight::{self, Backlight};
 use cursetools::bus::system;
 use cursetools::nm::Link;
 use cursetools::sound::{self, Output, pactl};
-use cursetools::{bluez, nm, power, udisks};
+use cursetools::{bluez, nm, power};
 use malaysia_tools::{number, switch, text};
 use serde_json::{Value, json};
+use simple::disks::{self, Disk};
+use zbus::blocking::Connection;
 
 use super::{hundredths, level, told};
 use crate::menubar::bus::session;
@@ -281,9 +283,14 @@ pub(super) fn set_bluetooth(arguments: &Value) -> Result<Value, String> {
     bluetooth()
 }
 
+fn removable(bus: &Connection) -> Result<Vec<Disk>, String> {
+    let mut disks = told(disks::disks(bus))?;
+    disks.retain(|disk| !disk.system);
+    Ok(disks)
+}
+
 pub(super) fn disks() -> Result<Value, String> {
-    let disks = told(system().and_then(|bus| udisks::disks(&bus)))?;
-    let listed: Vec<Value> = disks
+    let listed: Vec<Value> = removable(&told(system())?)?
         .iter()
         .map(|disk| {
             json!({
@@ -291,7 +298,7 @@ pub(super) fn disks() -> Result<Value, String> {
                 "label": disk.label,
                 "filesystem": disk.filesystem,
                 "size": disk.size,
-                "mount_points": disk.mount_points,
+                "mount_points": disk.mount_points.iter().map(|at| at.to_string_lossy()).collect::<Vec<_>>(),
                 "ejectable": disk.ejectable,
             })
         })
@@ -301,16 +308,17 @@ pub(super) fn disks() -> Result<Value, String> {
 
 pub(super) fn change_disk(tool: &str, device: &str) -> Result<Value, String> {
     let bus = told(system())?;
-    let disk = told(udisks::disks(&bus))?
+    let disk = removable(&bus)?
         .into_iter()
         .find(|disk| disk.device == device)
         .ok_or_else(|| format!("there is no removable disk {device}"))?;
     match tool {
         "mount_disk" => {
-            told(udisks::mount(&bus, &disk)).map(|folder| json!({"mounted_at": folder}))
+            told(disks::mount(&bus, &disk.id)).map(|folder| json!({"mounted_at": folder}))
         }
-        "unmount_disk" => told(udisks::unmount(&bus, &disk)).and_then(|()| disks()),
-        _ => told(udisks::eject(&bus, &disk)).and_then(|()| disks()),
+        "unmount_disk" => told(disks::unmount(&bus, &disk.id, false)).and_then(|()| disks()),
+        _ if !disk.ejectable => Err(format!("{device} cannot be ejected")),
+        _ => told(disks::eject(&bus, &disk.id, false)).and_then(|()| disks()),
     }
 }
 

@@ -82,14 +82,14 @@ fn read_only_subvolume(point: &Path) -> bool {
 }
 
 pub fn index_volume(path: &Path) -> Option<Fs> {
-    let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let mountinfo = fs::read("/proc/self/mountinfo").ok()?;
     let mount = rules::mount_of(&mountinfo, path)?;
     let mut class = rules::class(&mount);
     if !matches!(class, FsClass::Local | FsClass::Volatile) {
         return Some(Fs {
             id: (0, 0),
             class,
-            mount: mount.point,
+            mount: mount.path,
         });
     }
     let c_path = c_path(path)?;
@@ -100,13 +100,13 @@ pub fn index_volume(path: &Path) -> Option<Fs> {
         return None;
     }
     let btrfs = sfs.f_type as libc::c_long == BTRFS_SUPER_MAGIC;
-    if btrfs && read_only_subvolume(&mount.point) {
+    if btrfs && read_only_subvolume(&mount.path) {
         class = FsClass::Snapshot;
     }
     Some(Fs {
         id: (vfs.f_fsid, subvolume(&c_path, btrfs)),
         class,
-        mount: mount.point,
+        mount: mount.path,
     })
 }
 

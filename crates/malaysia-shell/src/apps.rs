@@ -1,21 +1,17 @@
-use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::Child;
 use std::thread::JoinHandle;
 
-use bk::extension::connection;
 use ctappearance::desktop_entry::{DesktopAction, DesktopEntry};
-use ctappearance::file_uri;
 use cursetools::apps::data_dirs;
 pub use cursetools::apps::{generic_icon, themed_icon};
-use zbus::zvariant::Value;
+use simple::launch::launch;
 
 pub const FUSHI: &str = "org.malaysia.Fushi";
 pub const SETTINGS: &str = "org.malaysia.Settings";
 pub const APPS: &str = "org.malaysia.Apps";
-const APPLICATION: &str = "org.freedesktop.Application";
 
 #[derive(Clone, PartialEq)]
 pub struct App {
@@ -72,14 +68,7 @@ impl App {
     }
 
     pub fn open_action(&self, action: &DesktopAction) {
-        let app = App {
-            entry: DesktopEntry {
-                exec: action.exec.clone(),
-                ..self.entry.clone()
-            },
-            ..self.clone()
-        };
-        app.launch(&[], Some(action.id.clone()), || {});
+        self.launch(&[], Some(action.clone()), || {});
     }
 
     pub fn open_without_token(&self, files: &[PathBuf]) -> JoinHandle<()> {
@@ -89,7 +78,7 @@ impl App {
     fn launch(
         &self,
         files: &[PathBuf],
-        action: Option<String>,
+        action: Option<DesktopAction>,
         ended: impl FnOnce() + Send + 'static,
     ) {
         self.start(files, action, bk::portal::activation_token(&self.id), ended);
@@ -98,112 +87,29 @@ impl App {
     fn start(
         &self,
         files: &[PathBuf],
-        action: Option<String>,
+        action: Option<DesktopAction>,
         token: impl Future<Output = Option<String>> + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
     ) -> JoinHandle<()> {
         let (app, files) = (self.clone(), files.to_vec());
         std::thread::spawn(move || {
             let token = async_io::block_on(token);
-            let bus = app
-                .entry
-                .dbus_activatable
-                .then(|| async_io::block_on(connection()).ok())
-                .flatten();
-            match bus {
-                Some(bus) => {
-                    if let Err(error) = async_io::block_on(app.activate(
-                        &bus,
-                        &files,
-                        action.as_deref(),
-                        token.as_deref(),
-                    )) {
-                        eprintln!("{} did not open: {error}", app.name);
-                        ended();
-                    }
-                }
-                None => {
-                    app.execute(&files, token.as_deref());
-                    ended();
-                }
+            match launch(&app.entry, action.as_ref(), &files, token.as_deref()) {
+                Ok(started) if started.is_empty() => return,
+                Ok(started) => started.into_iter().for_each(|child| app.wait(child)),
+                Err(error) => eprintln!("{} did not open: {error}", app.name),
             }
+            ended();
         })
     }
 
-    async fn activate(
-        &self,
-        bus: &zbus::Connection,
-        files: &[PathBuf],
-        action: Option<&str>,
-        token: Option<&str>,
-    ) -> zbus::Result<()> {
-        let (name, path) = (Some(self.id.as_str()), object_path(&self.id));
-        let platform_data: HashMap<&str, Value> = token
-            .into_iter()
-            .flat_map(|token| [("activation-token", token), ("desktop-startup-id", token)])
-            .map(|(key, token)| (key, Value::from(token)))
-            .collect();
-        if let Some(action) = action {
-            bus.call_method(
-                name,
-                path.as_str(),
-                Some(APPLICATION),
-                "ActivateAction",
-                &(action, Vec::<Value>::new(), platform_data),
-            )
-            .await
-            .map(drop)
-        } else if files.is_empty() {
-            bus.call_method(
-                name,
-                path.as_str(),
-                Some(APPLICATION),
-                "Activate",
-                &(platform_data,),
-            )
-            .await
-            .map(drop)
-        } else {
-            let uris: Vec<String> = files.iter().map(|file| file_uri(file)).collect();
-            bus.call_method(
-                name,
-                path.as_str(),
-                Some(APPLICATION),
-                "Open",
-                &(uris, platform_data),
-            )
-            .await
-            .map(drop)
-        }
-    }
-
-    fn execute(&self, files: &[PathBuf], token: Option<&str>) {
-        let started: Vec<_> = self
-            .entry
-            .command_lines(files)
-            .into_iter()
-            .map(|argv| {
-                let mut command = Command::new(&argv[0]);
-                if let Some(token) = token {
-                    command
-                        .env("XDG_ACTIVATION_TOKEN", token)
-                        .env("DESKTOP_STARTUP_ID", token);
-                }
-                let child = command.args(&argv[1..]).spawn()?;
-                if let Err(error) = async_io::block_on(own_scope(&self.id, child.id())) {
-                    eprintln!("{} stays in the shell's unit: {error}", self.name);
-                }
-                Ok(child)
-            })
-            .collect();
-        for child in started {
-            match child.and_then(|mut child| child.wait()) {
-                Ok(status) if !status.success() => {
-                    eprintln!("{} ({}) ended with {status}", self.name, self.entry.exec)
-                }
-                Ok(_) => {}
-                Err(error) => eprintln!("{} did not open: {error}", self.name),
+    fn wait(&self, mut child: Child) {
+        match child.wait() {
+            Ok(status) if !status.success() => {
+                eprintln!("{} ({}) ended with {status}", self.name, self.entry.exec)
             }
+            Ok(_) => {}
+            Err(error) => eprintln!("{} was lost: {error}", self.name),
         }
     }
 
@@ -258,38 +164,6 @@ fn is_named(command: &[u8], id: &str) -> bool {
 
 fn program(path: &[u8]) -> Option<&std::ffi::OsStr> {
     Path::new(std::ffi::OsStr::from_bytes(path)).file_name()
-}
-
-fn object_path(id: &str) -> String {
-    format!("/{}", id.replace('.', "/").replace('-', "_"))
-}
-
-async fn own_scope(id: &str, pid: u32) -> zbus::Result<()> {
-    let unit = format!("app-malaysia-{}-{pid}.scope", unit_name_escape(id));
-    let properties = vec![("PIDs", Value::from(vec![pid]))];
-    let auxiliary: Vec<(&str, Vec<(&str, Value)>)> = Vec::new();
-    connection()
-        .await?
-        .call_method(
-            Some("org.freedesktop.systemd1"),
-            "/org/freedesktop/systemd1",
-            Some("org.freedesktop.systemd1.Manager"),
-            "StartTransientUnit",
-            &(unit, "fail", properties, auxiliary),
-        )
-        .await
-        .map(drop)
-}
-
-fn unit_name_escape(id: &str) -> String {
-    id.bytes()
-        .map(|byte| match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'_' | b':' => {
-                (byte as char).to_string()
-            }
-            _ => format!("\\x{byte:02x}"),
-        })
-        .collect()
 }
 
 #[cfg(test)]

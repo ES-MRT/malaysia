@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::LazyLock;
 use std::time::SystemTime;
 
 use bk::drag::{DragPayload, use_drag_source};
@@ -15,6 +16,7 @@ use malaysia_design::{
     HAIBARA_ROW_INSET as ROW_INSET, HAIBARA_ROW_RADIUS as ROW_RADIUS, HAIBARA_SELECTION,
     HAIBARA_TITLE_INSET as TITLE_INSET, HAIBARA_TOP_HIT_DARK, HAIBARA_TOP_HIT_LIGHT,
 };
+use simple::mime::{self, Database};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::actions::{self, Action};
@@ -217,42 +219,17 @@ pub fn breadcrumb(path: &Path) -> String {
         .join(" ▸ ")
 }
 
-const FILE_ICONS: &[(&[&str], &str)] = &[
-    (&["pdf"], "application-pdf"),
-    (
-        &[
-            "png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "bmp", "tiff",
-        ],
-        "image-x-generic",
-    ),
-    (
-        &["mp3", "flac", "ogg", "opus", "wav", "m4a"],
-        "audio-x-generic",
-    ),
-    (&["mp4", "mkv", "webm", "mov", "avi"], "video-x-generic"),
-    (
-        &["zip", "tar", "gz", "xz", "zst", "7z"],
-        "package-x-generic",
-    ),
-    (&["odt", "doc", "docx", "rtf"], "x-office-document"),
-    (&["ods", "xls", "xlsx", "csv"], "x-office-spreadsheet"),
-    (&["odp", "ppt", "pptx"], "x-office-presentation"),
-    (&["html", "htm"], "text-html"),
-];
-
 pub fn file_icon(path: &Path, folder: bool) -> Option<PathBuf> {
+    static TYPES: LazyLock<Database> = LazyLock::new(|| Database::load(&mime::dirs()));
     if folder {
         return themed_icon("folder");
     }
-    let extension = path
-        .extension()
-        .map(|extension| extension.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let name = FILE_ICONS
-        .iter()
-        .find(|(extensions, _)| extensions.contains(&extension.as_str()))
-        .map_or("text-x-generic", |(_, name)| name);
-    themed_icon(name)
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let kind = TYPES.by_name(&name).first().copied();
+    kind.into_iter()
+        .flat_map(|kind| TYPES.icon_names(kind))
+        .find_map(|icon| themed_icon(&icon))
+        .or_else(|| themed_icon("text-x-generic"))
 }
 
 pub fn icon_path(target: &Target) -> Option<PathBuf> {

@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use bk::prelude::{Palette, ScrollPosition, ScrollView};
 use bk::symbol::Image;
 use bk::theme::color;
+use ctappearance::byte_count;
 use ctdesign::{BODY, CALLOUT, HEADLINE, SUBHEADLINE, TITLE_2, TITLE_3};
 use freya_core::prelude::*;
 use malaysia_design::{
@@ -11,6 +13,7 @@ use malaysia_design::{
     HAIBARA_QUICK_LOOK_HEIGHT as LOOK_HEIGHT, HAIBARA_QUICK_LOOK_WIDTH as LOOK_WIDTH,
     HAIBARA_ROW_RADIUS as RADIUS, HAIBARA_WIDTH,
 };
+use simple::recents::{self, Bookmark};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::hits::{self, Hit, name};
@@ -32,11 +35,15 @@ pub const FILTERS: [(FileKind, Label); 4] = [
 ];
 
 pub fn recent_files(opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
-    let text = ctappearance::xdg::data_home()
-        .and_then(|home| std::fs::read_to_string(home.join("recently-used.xbel")).ok())
-        .unwrap_or_default();
-    used_after(&text, opened_by, after)
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |now| now.as_secs() as i64);
+    let after = recents::seconds(after);
+    recents::listed(&recents::read(), now, "")
         .into_iter()
+        .filter(|item| opened_by.is_none_or(|program| opened_with(item, program)))
+        .filter(|item| after.is_none() || item.last_use() > after)
+        .filter_map(|item| ctappearance::file_path(&item.href))
         .filter(|path| match opened_by {
             None => path.is_file(),
             Some("fushi") => path.is_dir(),
@@ -46,33 +53,10 @@ pub fn recent_files(opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-fn used_after(xbel: &str, opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
-    let attribute = |tag: &str, key: &str| {
-        let start = tag.find(&format!("{key}=\""))? + key.len() + 2;
-        let value = quick_xml::escape::unescape(tag[start..].split('"').next()?).ok()?;
-        Some(value.into_owned())
-    };
-    let mut marks: Vec<(String, PathBuf)> = xbel
-        .split("<bookmark ")
-        .skip(1)
-        .filter(|bookmark| opened_by.is_none_or(|program| opened_with(bookmark, program)))
-        .filter_map(|tag| {
-            let tag = tag.split('>').next()?;
-            let path = ctappearance::file_path(&attribute(tag, "href")?)?;
-            Some((attribute(tag, "modified").unwrap_or_default(), path))
-        })
-        .filter(|(modified, _)| after.is_empty() || modified.as_str() > after)
-        .collect();
-    marks.sort_by(|a, b| b.0.cmp(&a.0));
-    marks.into_iter().map(|(_, path)| path).collect()
-}
-
-fn opened_with(bookmark: &str, program: &str) -> bool {
-    bookmark.split(" exec=\"").skip(1).any(|exec| {
-        exec.split('"')
-            .next()
-            .unwrap_or_default()
-            .replace("&apos;", "'")
+fn opened_with(item: &Bookmark, program: &str) -> bool {
+    item.applications.iter().any(|application| {
+        application
+            .exec
             .trim_start_matches('\'')
             .split_whitespace()
             .next()
@@ -353,15 +337,6 @@ pub fn clipboard(on_answer: impl FnMut(Event<PressEventData>) + Clone + 'static)
         )
 }
 
-fn size_label(bytes: u64) -> String {
-    match bytes {
-        bytes if bytes >= 1_000_000_000 => format!("{:.1} GB", bytes as f64 / 1e9),
-        bytes if bytes >= 1_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
-        bytes if bytes >= 1_000 => format!("{:.0} KB", bytes as f64 / 1e3),
-        bytes => tr!("bytes", count = bytes),
-    }
-}
-
 pub fn quick_look(
     path: &Path,
     fill: ctdesign::Rgba,
@@ -381,7 +356,7 @@ pub fn quick_look(
             })
             .unwrap_or_else(|| tr!("document").to_owned()),
     };
-    let size = metadata.as_ref().map(|metadata| size_label(metadata.len()));
+    let size = metadata.as_ref().map(|metadata| byte_count(metadata.len()));
     let modified = metadata
         .as_ref()
         .and_then(|metadata| metadata.modified().ok())
@@ -431,32 +406,25 @@ pub fn quick_look(
 
 #[cfg(test)]
 mod tests {
+    use simple::recents::Application;
+
     use super::*;
 
     #[test]
-    fn a_bookmark_is_opened_with_the_program_its_application_execs_whatever_its_path_or_quotes() {
-        let bookmark = r#"href="file:///a.txt" modified="x">
-  <info><metadata><bookmark:applications>
-    <bookmark:application name="Text Editor" exec="&apos;/usr/bin/gnome-text-editor %u&apos;" count="1"/>
-    <bookmark:application name="foot" exec="foot" count="1"/>"#;
-        assert!(opened_with(bookmark, "gnome-text-editor"));
-        assert!(opened_with(bookmark, "foot"));
-        assert!(!opened_with(bookmark, "gedit"));
-    }
-
-    #[test]
-    fn recently_used_files_come_newest_first_and_only_after_a_clear() {
-        let xbel = r#"<?xml version="1.0"?>
-<xbel version="1.0">
-  <bookmark href="file:///home/ana/Informe%20anual.pdf" added="2026-12-01T10:00:00Z" modified="2026-12-01T10:00:00.5Z" visited="2026-12-01T10:00:00Z"></bookmark>
-  <bookmark href="file:///home/ana/notas.txt" added="2026-12-03T09:00:00Z" modified="2026-12-03T09:00:00Z" visited="2026-12-03T09:00:00Z"/>
-  <bookmark href="https://example.org/" added="2026-12-04T10:00:00Z" modified="2026-12-04T10:00:00Z" visited="2026-12-04T10:00:00Z"/>
-  <bookmark href="file:///home/ana/Q&amp;A%20d&apos;Ana.pdf" added="2026-11-30T10:00:00Z" modified="2026-11-30T10:00:00Z" visited="2026-11-30T10:00:00Z"/>
-</xbel>"#;
-        let notes = PathBuf::from("/home/ana/notas.txt");
-        let report = PathBuf::from("/home/ana/Informe anual.pdf");
-        let answers = PathBuf::from("/home/ana/Q&A d'Ana.pdf");
-        assert_eq!(used_after(xbel, None, ""), [notes.clone(), report, answers]);
-        assert_eq!(used_after(xbel, None, "2026-12-02T00:00:00Z"), [notes]);
+    fn an_item_is_opened_with_the_program_its_application_execs_whatever_its_path_or_quotes() {
+        let application = |exec: &str| Application {
+            exec: exec.to_owned(),
+            ..Application::default()
+        };
+        let item = Bookmark {
+            applications: vec![
+                application("'/usr/bin/gnome-text-editor %u'"),
+                application("foot"),
+            ],
+            ..Bookmark::default()
+        };
+        assert!(opened_with(&item, "gnome-text-editor"));
+        assert!(opened_with(&item, "foot"));
+        assert!(!opened_with(&item, "gedit"));
     }
 }

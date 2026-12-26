@@ -56,12 +56,17 @@ use cursetools::bus::use_live;
 use cursetools::gamepads::use_gamepads;
 use cursetools::pointers::use_pointers;
 use cursetools::power;
+use simple::thumbnailing::sandbox::{RENDER, render};
 
 use crate::localize::tr;
 
 const APP_ID: &str = "org.malaysia.Settings";
 
 fn main() -> Result<(), RunError> {
+    let mut arguments = std::env::args().skip(1);
+    if arguments.next().as_deref() == Some(RENDER) {
+        std::process::exit(render(&arguments.collect::<Vec<_>>()));
+    }
     let instance = match bk::app::launch(APP_ID) {
         Ok(Launch::Forwarded) => return Ok(()),
         Ok(Launch::Primary(instance)) => Some(instance),

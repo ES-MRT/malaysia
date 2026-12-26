@@ -1,6 +1,8 @@
-use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::{CString, OsString};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
+
+use ctappearance::mounts::unescape;
 
 use crate::computer::volume_label;
 
@@ -40,7 +42,7 @@ fn mounted(mounts: &str) -> Vec<(String, PathBuf)> {
             continue;
         };
         let on_disk = device.starts_with("/dev/") && !device.starts_with("/dev/loop");
-        let mount_point = PathBuf::from(unescaped(mount_point));
+        let mount_point = PathBuf::from(OsString::from_vec(unescape(mount_point.as_bytes())));
         let hidden = SYSTEM_MOUNTS
             .iter()
             .any(|system| mount_point.starts_with(system));
@@ -57,19 +59,6 @@ fn mounted(mounts: &str) -> Vec<(String, PathBuf)> {
     }
     found.sort_by(|(_, one), (_, other)| one.cmp(other));
     found
-}
-
-fn unescaped(field: &str) -> String {
-    [
-        ("\\040", " "),
-        ("\\011", "\t"),
-        ("\\012", "\n"),
-        ("\\134", "\\"),
-    ]
-    .iter()
-    .fold(field.to_owned(), |field, (escape, letter)| {
-        field.replace(escape, letter)
-    })
 }
 
 fn space(mount_point: &Path) -> Option<(u64, u64)> {

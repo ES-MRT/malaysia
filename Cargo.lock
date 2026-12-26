@@ -486,7 +486,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d30958cc46a49509ed8e328d1fd2f598874b907e#d30958cc46a49509ed8e328d1fd2f598874b907e"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=502a6604fd0305cd53d0c61cd3d195718399601b#502a6604fd0305cd53d0c61cd3d195718399601b"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -908,7 +908,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d30958cc46a49509ed8e328d1fd2f598874b907e#d30958cc46a49509ed8e328d1fd2f598874b907e"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=502a6604fd0305cd53d0c61cd3d195718399601b#502a6604fd0305cd53d0c61cd3d195718399601b"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -923,7 +923,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d30958cc46a49509ed8e328d1fd2f598874b907e#d30958cc46a49509ed8e328d1fd2f598874b907e"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=502a6604fd0305cd53d0c61cd3d195718399601b#502a6604fd0305cd53d0c61cd3d195718399601b"
 dependencies = [
  "serde",
  "serde_json",
@@ -2284,7 +2284,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d30958cc46a49509ed8e328d1fd2f598874b907e#d30958cc46a49509ed8e328d1fd2f598874b907e"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=502a6604fd0305cd53d0c61cd3d195718399601b#502a6604fd0305cd53d0c61cd3d195718399601b"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -2480,6 +2480,7 @@ dependencies = [
  "malaysia-snow",
  "rust-embed",
  "serde_json",
+ "simple",
  "torin",
  "zbus",
  "zeroize",
@@ -4041,7 +4042,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=d30958cc46a49509ed8e328d1fd2f598874b907e#d30958cc46a49509ed8e328d1fd2f598874b907e"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=502a6604fd0305cd53d0c61cd3d195718399601b#502a6604fd0305cd53d0c61cd3d195718399601b"
 dependencies = [
  "aes",
  "crc32fast",
@@ -4056,6 +4057,8 @@ dependencies = [
  "quick-xml",
  "sha2",
  "thiserror 2.0.21",
+ "tracing",
+ "zbus",
 ]
 
 [[package]]

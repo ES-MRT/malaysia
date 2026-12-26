@@ -149,7 +149,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "eject_disk",
         title: "Eject a disk",
-        description: "Unmounts a disk and then powers off or ejects its drive, as the Eject button does, so it can be unplugged. It fails while an app has a file on it open; nothing on the disk is deleted.",
+        description: "Unmounts a disk and every other disk on the same drive, then powers off or ejects that drive, as the Eject button does, so it can be unplugged. It fails while an app has a file on it open; nothing on the disk is deleted.",
         properties: r#"{"disk": {"type": "string", "description": "The disk, as list_disks gives it."}}"#,
         required: &["disk"],
         effect: Effect::Acts,

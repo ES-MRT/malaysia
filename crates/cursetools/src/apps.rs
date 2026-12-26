@@ -31,10 +31,15 @@ pub fn entry(id: &str) -> Option<DesktopEntry> {
     let file = format!("applications/{id}.desktop");
     let (path, text) = data_dirs().find_map(|dir| {
         let path = dir.join(&file);
-        std::fs::read_to_string(&path).ok().map(|text| (path, text))
+        std::fs::read(&path).ok().map(|text| (path, text))
     })?;
     let languages = language::requested_languages(None, language::locale_languages);
-    DesktopEntry::parse(format!("{id}.desktop"), path, &text, &languages)
+    DesktopEntry::parse(
+        format!("{id}.desktop"),
+        path,
+        &String::from_utf8_lossy(&text),
+        &languages,
+    )
 }
 
 pub fn installed() -> Vec<DesktopEntry> {

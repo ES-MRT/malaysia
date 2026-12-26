@@ -23,5 +23,4 @@ pub mod portrait;
 pub mod power;
 pub mod sound;
 pub mod timedate;
-pub mod udisks;
 pub mod volumes;

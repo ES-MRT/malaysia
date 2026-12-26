@@ -150,7 +150,6 @@ pane-notifications = Notifications
 clipboard-title = Clipboard History
 clipboard-explain = Haibara keeps no clipboard history. Nothing you copy is stored.
 not-now = Not Now
-bytes = { $count } bytes
 folder = Folder
 kind-document = { $kind } document
 document = Document
