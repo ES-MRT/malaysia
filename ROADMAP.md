@@ -1283,8 +1283,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   system's configuration, so hostnamed and localed refuse the change and the
   page says why; the time zone and the clock do change. Seen in the session
   machine.
-- Internet Accounts: Google and Microsoft 365 need GNOME Online Accounts' own
-  sign-in window (`libgoa-backend`), which Malaysia does not open.
+- Internet Accounts: the sign-in to Microsoft 365 was tested with stand-ins for
+  the browser, Microsoft and GNOME Online Accounts, not with a real account.
+  Google needs GNOME Online Accounts' own sign-in window (`libgoa-backend`),
+  which Malaysia does not open.
 - Game Mode: no content-type hint, no skipping of color filters for direct
   scanout, and no tearing until Smithay supports it.
 - BarrierKit has no trackpad or at sign symbol, and the Mouse tile does not

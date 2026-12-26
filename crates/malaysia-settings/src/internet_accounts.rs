@@ -9,8 +9,8 @@ use bk::views::feedback::{Alert, SheetButtons};
 use ctappearance::icon_theme::{self, Icons};
 use cursetools::bus::{Feed, Live, report, run_on, session};
 use cursetools::goa::{
-    self, Account, Accounts, Checked, IMAP_SMTP, MailServers, NEXTCLOUD, NewAccount, Service,
-    WEBDAV,
+    self, Account, Accounts, Checked, IMAP_SMTP, MICROSOFT, MailServers, NEXTCLOUD, NewAccount,
+    Service, WEBDAV,
 };
 use zeroize::Zeroizing;
 
@@ -66,6 +66,7 @@ fn problem(result: zbus::Result<Checked>) -> Option<&'static str> {
         Ok(Checked::Refused) => Some(tr!("account-refused")),
         Ok(Checked::Unreachable) => Some(tr!("account-unreachable")),
         Ok(Checked::NoKeyring) => Some(tr!("account-no-keyring")),
+        Ok(Checked::Unanswered) => Some(tr!("account-unanswered")),
         Err(error) => {
             eprintln!("the account was not saved: {error}");
             Some(tr!("account-not-saved"))
@@ -250,6 +251,22 @@ impl Component for AccountSheet {
                             );
                         }),
                     }),
+                false if account.provider == MICROSOFT => Section::new()
+                    .row(Row::new(tr!("account-expired")).status(SystemColor::Red))
+                    .row(match *busy.read() {
+                        true => Row::new(tr!("account-in-browser"))
+                            .control(spinner(tr!("account-in-browser"))),
+                        false => Row::button(tr!("account-sign-in"), move |_| {
+                            busy.set(true);
+                            failed.set(None);
+                            run_on(session, goa::sign_in_to_microsoft, move |result| {
+                                if busy.try_peek().is_some() {
+                                    busy.set(false);
+                                    failed.set(problem(result));
+                                }
+                            });
+                        }),
+                    }),
                 false => Section::new()
                     .row(Row::new(tr!("account-sign-in-elsewhere")).status(SystemColor::Red)),
             });
@@ -327,6 +344,7 @@ impl Draft {
                     && filled(&self.user)
                     && self.services.iter().any(|on| *on.read())
             }
+            MICROSOFT => true,
             _ => filled(&self.address) && filled(&self.user),
         }
     }
@@ -396,6 +414,7 @@ fn host_name(host: &str) -> bool {
 fn title(provider: &str) -> &'static str {
     match provider {
         IMAP_SMTP => tr!("account-provider-mail"),
+        MICROSOFT => tr!("account-provider-microsoft"),
         NEXTCLOUD => tr!("account-provider-nextcloud"),
         _ => tr!("account-provider-web"),
     }
@@ -443,7 +462,21 @@ impl Component for AddAccount {
             .sheet(adding, move || {
                 let provider = *chosen.read();
                 let known = known.clone();
+                let finish = move |result| {
+                    if busy.try_peek().is_none() {
+                        return;
+                    }
+                    busy.set(false);
+                    let message = problem(result);
+                    adding.set(message.is_some() && *adding.peek());
+                    failed.set(message);
+                };
                 let add = move |_| {
+                    if provider == MICROSOFT {
+                        failed.set(None);
+                        busy.set(true);
+                        return run_on(session, goa::sign_in_to_microsoft, finish);
+                    }
                     let mut password = draft.password;
                     let secret = password.write().take();
                     password.write().reset();
@@ -463,19 +496,7 @@ impl Component for AddAccount {
                     }
                     failed.set(None);
                     busy.set(true);
-                    run_on(
-                        session,
-                        move |bus| goa::add(bus, account),
-                        move |result| {
-                            if busy.try_peek().is_none() {
-                                return;
-                            }
-                            busy.set(false);
-                            let message = problem(result);
-                            adding.set(message.is_some() && *adding.peek());
-                            failed.set(message);
-                        },
-                    );
+                    run_on(session, move |bus| goa::add(bus, account), finish);
                 };
                 let working = *busy.read();
                 VStack::new()
@@ -487,6 +508,7 @@ impl Component for AddAccount {
                         SheetButtons::new(
                             tr!("cancel"),
                             move |_| {
+                                goa::stop_waiting();
                                 draft.clear();
                                 adding.set(false);
                             },
@@ -495,7 +517,11 @@ impl Component for AddAccount {
                         )
                         .confirm_disabled(working || !draft.complete(provider))
                         .leading(match working {
-                            true => spinner(tr!("account-verifying")).into_element(),
+                            true => spinner(match provider {
+                                MICROSOFT => tr!("account-in-browser"),
+                                _ => tr!("account-verifying"),
+                            })
+                            .into_element(),
                             false => rect().into_element(),
                         }),
                     )
@@ -509,6 +535,10 @@ fn draft_form(provider: &str, draft: Draft) -> Form {
     let field = |label: &'static str, value: State<String>, placeholder: &'static str| {
         Row::new(label).control(TextField::new(value, placeholder).autocorrection_disabled(true))
     };
+    if provider == MICROSOFT {
+        return embedded(Form::new())
+            .section(Section::new().row(Row::new(tr!("account-microsoft-detail"))));
+    }
     let password = Row::new(tr!("password"))
         .control(SecureField::new(draft.password, tr!("account-required")));
     if provider == IMAP_SMTP {

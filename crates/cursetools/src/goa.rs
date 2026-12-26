@@ -8,6 +8,8 @@ use zeroize::Zeroizing;
 use crate::bus::{
     Feed, Presence, Properties, follow_on, get, managed_objects, presence, session, set,
 };
+use crate::microsoft;
+pub use crate::microsoft::stop_waiting;
 
 const GOA: &str = "org.gnome.OnlineAccounts";
 const GOA_PATH: &str = "/org/gnome/OnlineAccounts";
@@ -20,7 +22,8 @@ const KEYRING: &str = "org.freedesktop.secrets";
 pub const IMAP_SMTP: &str = "imap_smtp";
 pub const NEXTCLOUD: &str = "owncloud";
 pub const WEBDAV: &str = "webdav";
-const ADDED_HERE: [&str; 3] = [IMAP_SMTP, NEXTCLOUD, WEBDAV];
+pub const MICROSOFT: &str = "ms_graph";
+const ADDED_HERE: [&str; 4] = [MICROSOFT, IMAP_SMTP, NEXTCLOUD, WEBDAV];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Service {
@@ -104,6 +107,7 @@ pub enum Checked {
     Refused,
     Unreachable,
     NoKeyring,
+    Unanswered,
 }
 
 pub struct NewAccount {
@@ -201,7 +205,7 @@ pub fn add(bus: &Connection, new: NewAccount) -> zbus::Result<Checked> {
     let path = store(
         bus,
         (new.provider, &new.identity, &new.name),
-        &new.password,
+        password_of(new.provider, &new.password),
         &new.details,
     )?;
     let checked = check(bus, &path);
@@ -222,26 +226,55 @@ pub fn renew(
     let path = store(
         bus,
         (&account.provider, &account.identity, &account.name),
-        &password,
+        password_of(&account.provider, &password),
         &HashMap::from([("Id", account.id.clone())]),
     )?;
     Ok(check(bus, &path))
 }
 
-fn store(
-    bus: &Connection,
-    (provider, identity, name): (&str, &str, &str),
-    password: &str,
-    details: &HashMap<&'static str, String>,
-) -> zbus::Result<OwnedObjectPath> {
+pub fn sign_in_to_microsoft(bus: &Connection) -> zbus::Result<Checked> {
+    if presence(bus, KEYRING)? == Presence::Missing {
+        return Ok(Checked::NoKeyring);
+    }
+    let Some(signed_in) = microsoft::sign_in()? else {
+        return Ok(Checked::Unanswered);
+    };
+    let known = read(bus)?
+        .accounts
+        .into_iter()
+        .find(|account| account.provider == MICROSOFT && account.identity == signed_in.identity);
+    let path = store(
+        bus,
+        (MICROSOFT, &signed_in.identity, &signed_in.name),
+        signed_in.credentials,
+        &match &known {
+            Some(account) => HashMap::from([("Id", account.id.clone())]),
+            None => microsoft::details(),
+        },
+    )?;
+    let checked = check(bus, &path);
+    if checked != Checked::Accepted && known.is_none() {
+        remove(bus, &path)?;
+    }
+    Ok(checked)
+}
+
+fn password_of(provider: &str, password: &str) -> HashMap<&'static str, Value<'static>> {
     let keys: &[&str] = match provider {
         IMAP_SMTP => &["imap-password", "smtp-password"],
         _ => &["password"],
     };
-    let credentials: HashMap<&str, Value> = keys
-        .iter()
-        .map(|key| (*key, Value::from(password)))
-        .collect();
+    keys.iter()
+        .map(|key| (*key, Value::from(password.to_owned())))
+        .collect()
+}
+
+fn store(
+    bus: &Connection,
+    (provider, identity, name): (&str, &str, &str),
+    credentials: HashMap<&str, Value>,
+    details: &HashMap<&'static str, String>,
+) -> zbus::Result<OwnedObjectPath> {
     bus.call_method(
         Some(GOA),
         MANAGER_PATH,

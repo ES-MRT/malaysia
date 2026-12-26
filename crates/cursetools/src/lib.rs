@@ -16,6 +16,7 @@ pub mod hostname;
 pub mod ipp;
 pub mod locale;
 pub mod login_items;
+mod microsoft;
 pub mod nm;
 pub mod permissions;
 pub mod pointers;

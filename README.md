@@ -1273,7 +1273,13 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   second before the account's icon. System Settings' sidebar, the lock screen
   and Fast User Switching show the picture; without one, the initials.
 - **Internet Accounts** on GNOME Online Accounts: the accounts it holds, what
-  each is used for, and new mail, Nextcloud and WebDAV accounts.
+  each is used for, and new Microsoft 365, mail, Nextcloud and WebDAV
+  accounts. Microsoft 365 is signed in to in the browser: Settings opens
+  Microsoft's page with the app id of GNOME Online Accounts, takes the answer
+  on the `org.gnome.OnlineAccounts.OAuth2` name GNOME's own handler calls, and
+  stores the account there. The files of a OneDrive, Nextcloud or WebDAV
+  account show in Fushi's sidebar, mounted by GVfs. Google Drive does not:
+  GNOME Online Accounts and GVfs dropped it.
 - **Game Mode** turns on while a game fills the screen in front. It holds the
   performance power profile, registers the game with
   [GameMode](https://github.com/FeralInteractive/gamemode) (the user must be in
@@ -2498,7 +2504,7 @@ that the system can turn it off: PipeWire (unless PulseAudio is on; Sound
 Enhancements need it, WirePlumber 0.5 or later and `pipewire`, `pw-cli` and
 `pw-metadata` on the `PATH`), CUPS,
 Avahi (which opens the mDNS port), GeoClue, GNOME Online Accounts and its
-keyring, GameMode, UPower and power-profiles-daemon (unless TLP is on).
+keyring, GVfs (servers and the accounts' files in Fushi), GameMode, UPower and power-profiles-daemon (unless TLP is on).
 AccountsService is always on.
 
 - A logind session or seatd. With logind no group is needed.

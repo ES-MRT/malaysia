@@ -11,7 +11,7 @@
     flake = false;
   };
   inputs.fushi = {
-    url = "github:ES-MRT/fushi/d193841eef81968b0b2ff7bfbccb940249c5628d";
+    url = "github:ES-MRT/fushi/329a570a2a1d0715ed46e17017f7e2096231b888";
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.crane.follows = "crane";
   };
@@ -249,6 +249,7 @@
             };
             services.gnome.gnome-online-accounts.enable = lib.mkDefault true;
             services.gnome.gnome-keyring.enable = lib.mkDefault true;
+            services.gvfs.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;
             services.upower.enable = lib.mkDefault true;
             services.power-profiles-daemon.enable = lib.mkDefault (!config.services.tlp.enable);
