@@ -14,7 +14,7 @@ use config::{
     shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
     wallpapers_in,
 };
-use ctdesign::{LIST_GROUP, Rgba, SCROLL_BAR, SETTINGS};
+use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use design::{
     FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_ORCHARD,
     FLUID_INK_PAPER,
@@ -34,8 +34,7 @@ pub const GAP: f32 = 10.0;
 const ROW_WIDTH: f32 = (SETTINGS.window_width - SETTINGS.sidebar_width) as f32
     - LIST_GROUP.padding[1]
     - LIST_GROUP.padding[3];
-const TILES_WIDTH: f32 = ROW_WIDTH - SCROLL_BAR.track - 2.0 * SCROLL_BAR.inset;
-const TILE_WIDTH: f32 = (TILES_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
+const TILE_WIDTH: f32 = (ROW_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
 pub const TILE: (f32, f32) = (TILE_WIDTH, TILE_WIDTH * 70.0 / 108.0);
 const PREVIEW: (f32, f32) = (160.0, 100.0);
 const HEADER_BUTTONS_GAP: f32 = 8.0;
@@ -455,20 +454,13 @@ pub fn pane() -> Pane {
         ink: gallery.selection.fluid_ink.clone(),
         paused: gallery.selection.paused,
         overlaid: gallery.selection.shader != WallpaperShader::None,
-        covered: gallery
-            .selection
-            .covered()
-            .then(|| match gallery.selection.shader {
-                WallpaperShader::Sea => tr!("wallpaper-covered-sea"),
-                _ => tr!("wallpaper-covered-hole"),
-            }),
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
         crop: gallery.selection.crop,
         dark,
     };
-    let source = gallery.source().filter(|_| !gallery.selection.covered());
+    let source = gallery.source();
     let initial_color = gallery
         .selection
         .custom_colors
@@ -527,7 +519,6 @@ pub fn pane() -> Pane {
             shader: gallery.selection.shader.clone(),
             snow: gallery.selection.snow.clone(),
             black_hole: gallery.selection.black_hole.clone(),
-            sea: gallery.selection.sea.clone(),
             files: gallery.shaders.clone(),
             ground: gallery.chosen().cloned(),
             dark,
@@ -580,7 +571,6 @@ pub fn pane() -> Pane {
         tr!("wallpaper-shaders"),
         tr!("shader-snow"),
         tr!("shader-black-hole"),
-        tr!("shader-sea"),
         tr!("wallpaper-your-photos"),
         tr!("wallpaper-pictures"),
         tr!("wallpaper-videos"),
@@ -605,7 +595,6 @@ struct Header {
     ink: FluidInk,
     paused: bool,
     overlaid: bool,
-    covered: Option<&'static str>,
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
@@ -711,10 +700,8 @@ impl Component for Header {
             _ => None,
         };
         let framed = file.filter(|(look, _)| *look != Look::Animated);
-        let covered = self.covered.is_some();
         let scale_popup = || {
             let popup = PopUpButton::new(tr!("wallpaper-scale"), scale)
-                .disabled(covered)
                 .item(tr!("wallpaper-fill"))
                 .item(tr!("wallpaper-fit"))
                 .item(tr!("wallpaper-stretch"))
@@ -726,7 +713,6 @@ impl Component for Header {
                 .maybe_child((self.scale == WallpaperScale::Custom).then(|| {
                     Button::new(tr!("collection-edit"))
                         .style(ButtonStyle::borderless)
-                        .disabled(covered)
                         .on_press(move |_| framing_shown.set(true))
                 }))
                 .child(popup)
@@ -767,12 +753,10 @@ impl Component for Header {
                         .maybe_child((self.ink.palette == InkPalette::Custom).then(|| {
                             Button::new(tr!("collection-edit"))
                                 .style(ButtonStyle::borderless)
-                                .disabled(covered)
                                 .on_press(move |_| palette_shown.set(true))
                         }))
                         .child(
                             PopUpButton::new(tr!("wallpaper-ink-palette"), palette)
-                                .disabled(covered)
                                 .item(tr!("wallpaper-ink-lagoon"))
                                 .item(tr!("wallpaper-ink-ember"))
                                 .item(tr!("wallpaper-ink-orchard"))
@@ -783,7 +767,7 @@ impl Component for Header {
             );
             rows.push(
                 Row::new(tr!("wallpaper-ink-swirl"))
-                    .control(Slider::new(tr!("wallpaper-ink-swirl"), swirl).disabled(covered)),
+                    .control(Slider::new(tr!("wallpaper-ink-swirl"), swirl)),
             );
         }
         let moves = matches!(file, Some((Look::Video | Look::Animated, _)));
@@ -822,14 +806,6 @@ impl Component for Header {
                     .width(Size::px(PREVIEW.0))
                     .height(Size::px(PREVIEW.1))
             });
-        let top = match self.covered {
-            Some(note) => Section::new().header(
-                text(note, CAPTION, Palette::current().secondary_label)
-                    .width(Size::fill())
-                    .max_lines(None),
-            ),
-            None => Section::new(),
-        };
         VStack::new()
             .spacing(HEADER_SPACING)
             .child(
@@ -864,7 +840,7 @@ impl Component for Header {
                                                     },
                                                 )
                                             }))
-                                            .fold(top, Section::row),
+                                            .fold(Section::new(), Section::row),
                                     ),
                             )
                             .child(HeaderButtons),

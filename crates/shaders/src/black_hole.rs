@@ -1,10 +1,14 @@
+use std::error::Error;
+use std::sync::LazyLock;
+
 use config::{Behind, BlackHole as Options};
 
-use crate::draw::{Halved, LIGHT, Painter, Pass, encode, refill};
+use crate::draw::{
+    Pass, SNAPSHOT, bind_sources, connect, encode, field, refill, render_pipeline, snapshot,
+    sources_layout,
+};
 use crate::ink::linear;
 use crate::overlay::Above;
-
-const CODE: &str = concat!(include_str!("common.wgsl"), include_str!("black_hole.wgsl"));
 
 const FRAME_VALUES: usize = 16;
 const PERIOD: f32 = 896.0;
@@ -16,11 +20,15 @@ const WIDEST_DISC: f32 = 11.0;
 const DIMMEST: f32 = 0.2;
 const BRIGHTEST: f32 = 3.2;
 const DARKEST_LIGHT: f32 = 0.05;
+const MOST_ANISOTROPY: u16 = 16;
+const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const BEHIND: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const DRAWN: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT;
 
 pub struct Hole {
     size: (u32, u32),
-    pub wallpaper: Halved,
+    pub wallpaper: wgpu::TextureView,
+    halves: Vec<Pass>,
     traced: wgpu::BindGroup,
     seen: [wgpu::TextureView; 2],
     glows: [Pass; 6],
@@ -29,20 +37,50 @@ pub struct Hole {
 }
 
 pub struct BlackHole {
-    painter: Painter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
     pub options: Options,
+    module: wgpu::ShaderModule,
+    sources: wgpu::BindGroupLayout,
+    layout: wgpu::PipelineLayout,
+    sampler: wgpu::Sampler,
+    frame: wgpu::Buffer,
     trace: wgpu::RenderPipeline,
     drawn: Option<(wgpu::RenderPipeline, wgpu::TextureFormat)>,
 }
 
 impl BlackHole {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, options: &Options) -> BlackHole {
-        let edges = wgpu::AddressMode::MirrorRepeat;
-        let painter = Painter::new(device, queue, CODE, FRAME_VALUES, edges);
+        let module = device.create_shader_module(wgpu::include_wgsl!("black_hole.wgsl"));
+        let sources = sources_layout(device, 4);
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&sources)],
+            immediate_size: 0,
+        });
         BlackHole {
-            trace: painter.pipeline("trace", &[LIGHT, BEHIND]),
-            painter,
+            device: device.clone(),
+            queue: queue.clone(),
             options: options.clone(),
+            trace: render_pipeline(device, &module, Some(&layout), "trace", &[LIGHT, BEHIND]),
+            module,
+            sources,
+            layout,
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                address_mode_u: wgpu::AddressMode::MirrorRepeat,
+                address_mode_v: wgpu::AddressMode::MirrorRepeat,
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                anisotropy_clamp: MOST_ANISOTROPY,
+                ..Default::default()
+            }),
+            frame: device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: size_of::<[f32; FRAME_VALUES]>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
             drawn: None,
         }
     }
@@ -57,32 +95,69 @@ impl BlackHole {
             .as_ref()
             .is_none_or(|(_, drawn)| *drawn != format)
         {
-            self.drawn = Some((self.painter.pipeline("develop", &[format]), format));
+            self.drawn = Some((self.pipeline("develop", format), format));
         }
     }
 
-    pub fn fit(&self, above: &mut Above, size: (u32, u32)) {
+    fn pipeline(&self, fragment: &str, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        render_pipeline(
+            &self.device,
+            &self.module,
+            Some(&self.layout),
+            fragment,
+            &[format],
+        )
+    }
+
+    fn bound(&self, fields: [&wgpu::TextureView; 4]) -> wgpu::BindGroup {
+        bind_sources(
+            &self.device,
+            &self.sources,
+            &self.frame,
+            &self.sampler,
+            &fields,
+        )
+    }
+
+    pub fn fit(&self, above: &mut Above, size: (u32, u32), shown: (u32, u32)) {
         let Some((_, format)) = &self.drawn else {
             return;
         };
         if above.hole.as_ref().is_some_and(|hole| hole.size == size) {
             return;
         }
-        let painter = &self.painter;
-        let part =
-            |by: u32, format| painter.field((size.0.div_ceil(by), size.1.div_ceil(by)), format);
+        let levels = shown.0.max(shown.1).ilog2() + 1;
+        let written = DRAWN | wgpu::TextureUsages::COPY_DST;
+        let wallpaper = field(&self.device, shown, levels, *format, written);
+        let level = |level| {
+            wallpaper.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: level,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let halve = self.pipeline("halve", *format);
+        let halves = (1..levels).map(|smaller| Pass {
+            pipeline: halve.clone(),
+            sources: self.bound([&level(smaller - 1); 4]),
+            target: level(smaller),
+        });
+        let part = |by: u32, format| {
+            let size = (size.0.div_ceil(by), size.1.div_ceil(by));
+            field(&self.device, size, 1, format, DRAWN).create_view(&Default::default())
+        };
         let [light, behind] = [LIGHT, BEHIND].map(|format| part(1, format));
         let [near, near_scratch] = [(); 2].map(|()| part(4, LIGHT));
         let [far, far_scratch] = [(); 2].map(|()| part(16, LIGHT));
         let pass = |fragment, source, target: &wgpu::TextureView| Pass {
-            pipeline: painter.pipeline(fragment, &[LIGHT]),
-            sources: painter.bound([source; 4]),
+            pipeline: self.pipeline(fragment, LIGHT),
+            sources: self.bound([source; 4]),
             target: target.clone(),
         };
-        let wallpaper = painter.halved(size, *format);
         above.hole = Some(Hole {
             size,
-            traced: painter.bound([&wallpaper.every; 4]),
+            halves: halves.collect(),
+            traced: self.bound([&wallpaper.create_view(&Default::default()); 4]),
             glows: [
                 pass("shrink", &light, &near),
                 pass("shrink", &near, &far),
@@ -91,9 +166,9 @@ impl BlackHole {
                 pass("far_across", &far, &far_scratch),
                 pass("far_down", &far_scratch, &far),
             ],
-            developed: painter.bound([&light, &near, &far, &behind]),
+            developed: self.bound([&light, &near, &far, &behind]),
             seen: [light, behind],
-            wallpaper,
+            wallpaper: level(0),
             turn: 0.0,
         });
     }
@@ -105,24 +180,16 @@ impl BlackHole {
         above: &mut Above,
         delta: f32,
     ) {
-        self.draw_as(&self.options, encoder, view, above, delta);
-    }
-
-    pub fn draw_as(
-        &self,
-        options: &Options,
-        encoder: &mut wgpu::CommandEncoder,
-        view: &wgpu::TextureView,
-        above: &mut Above,
-        delta: f32,
-    ) {
         let (Some((develop, _)), Some(hole)) = (&self.drawn, &mut above.hole) else {
             return;
         };
         hole.turn = (hole.turn + delta / PERIOD).fract();
-        self.painter
-            .write(frame_values(options, hole.size, hole.turn));
-        hole.wallpaper.refill(encoder);
+        let values = frame_values(&self.options, hole.size, hole.turn);
+        self.queue
+            .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
+        for pass in &hole.halves {
+            refill(encoder, pass);
+        }
         let mut trace = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &hole.seen.each_ref().map(|view| {
                 Some(wgpu::RenderPassColorAttachment {
@@ -145,6 +212,52 @@ impl BlackHole {
             refill(encoder, pass);
         }
         encode(encoder, view, develop, &hole.developed);
+    }
+}
+
+pub struct BlackHoleStage {
+    pub hole: BlackHole,
+    size: (u32, u32),
+    above: Above,
+}
+
+impl BlackHoleStage {
+    pub fn new(
+        options: &Options,
+        size: (u32, u32),
+        wallpaper: &[u8],
+        shown: (u32, u32),
+    ) -> Option<BlackHoleStage> {
+        static GPU: LazyLock<Option<(wgpu::Device, wgpu::Queue)>> = LazyLock::new(|| {
+            connect()
+                .inspect_err(|error| tracing::warn!(%error, "the black hole has no preview"))
+                .ok()
+                .map(|(.., device, queue)| (device, queue))
+        });
+        let (device, queue) = GPU.as_ref()?;
+        let mut hole = BlackHole::new(device, queue, options);
+        hole.set_format(SNAPSHOT);
+        let mut above = Above::default();
+        hole.fit(&mut above, size, shown);
+        let texture = above.hole.as_ref()?.wallpaper.texture();
+        queue.write_texture(
+            texture.as_image_copy(),
+            wallpaper,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(shown.0 * 4),
+                rows_per_image: None,
+            },
+            texture.size(),
+        );
+        Some(BlackHoleStage { hole, size, above })
+    }
+
+    pub fn picture(&mut self, delta: f32) -> Result<Vec<u8>, Box<dyn Error>> {
+        let (hole, above) = (&self.hole, &mut self.above);
+        snapshot(&hole.device, &hole.queue, self.size, |encoder, view| {
+            hole.draw(encoder, view, above, delta);
+        })
     }
 }
 
@@ -181,12 +294,27 @@ fn frame_values(options: &Options, size: (u32, u32), turn: f32) -> [f32; FRAME_V
 
 #[cfg(test)]
 mod tests {
+    use wgpu::naga::TypeInner;
+    use wgpu::naga::front::wgsl;
+    use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+
     use super::*;
-    use crate::draw::assert_draws;
 
     #[test]
     fn the_black_hole_shader_compiles_and_its_frame_is_as_large_as_the_values_written() {
-        assert_draws(CODE, FRAME_VALUES);
+        let module = wgsl::parse_str(include_str!("black_hole.wgsl")).unwrap();
+        Validator::new(ValidationFlags::all(), Capabilities::empty())
+            .validate(&module)
+            .unwrap();
+        let frame = module
+            .types
+            .iter()
+            .find(|(_, kind)| kind.name.as_deref() == Some("Frame"));
+        let Some((_, TypeInner::Struct { span, .. })) = frame.map(|(at, kind)| (at, &kind.inner))
+        else {
+            panic!("no frame");
+        };
+        assert_eq!(*span as usize, size_of::<[f32; FRAME_VALUES]>());
     }
 
     #[test]

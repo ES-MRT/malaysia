@@ -9,14 +9,12 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use config::{BlackHole, FluidInk, Sea, Snow, WallpaperScale, WallpaperShader, uv_window};
+use config::{BlackHole, FluidInk, Snow, WallpaperScale, WallpaperShader, uv_window};
 use design::SHADER_THUMBNAIL;
 use shaders::{
     Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
     render_pipeline, snapshot,
 };
-
-use crate::Chosen;
 
 type YuvToRgb = [[f32; 4]; 3];
 
@@ -180,13 +178,11 @@ impl Gpu {
         shader: &WallpaperShader,
         options: &Snow,
         hole: &BlackHole,
-        sea: &Sea,
     ) -> bool {
         if self.overlay_shown == *shader {
             match &mut self.overlay {
                 Some(Overlay::Snow(snow)) => snow.options.clone_from(options),
                 Some(Overlay::BlackHole(shown)) => shown.options.clone_from(hole),
-                Some(Overlay::Sea(shown)) => shown.show(sea, hole),
                 _ => {}
             }
             return false;
@@ -199,7 +195,6 @@ impl Gpu {
             shader,
             options,
             hole,
-            sea,
         );
         true
     }
@@ -230,29 +225,6 @@ impl Gpu {
             })?;
         }
         Ok(pixels)
-    }
-
-    pub fn cover_snapshot(
-        &self,
-        chosen: &Chosen,
-        size: (u32, u32),
-    ) -> Result<Vec<u8>, Box<dyn Error>> {
-        let mut overlay = Overlay::new(
-            &self.device,
-            &self.queue,
-            &self.sampler,
-            &chosen.shader,
-            &chosen.snow,
-            &chosen.black_hole,
-            &chosen.sea,
-        )
-        .ok_or("no shader")?;
-        overlay.set_format(SNAPSHOT);
-        let mut above = Above::default();
-        overlay.wallpaper(&mut above, size);
-        snapshot(&self.device, &self.queue, size, |encoder, view| {
-            overlay.draw(encoder, view, &mut above, 0.0);
-        })
     }
 
     pub fn shader_snapshot(
@@ -390,11 +362,23 @@ impl Gpu {
             }
         };
         let shown = frame.texture.create_view(&Default::default());
-        let view = self
-            .overlay
-            .as_ref()
-            .and_then(|overlay| overlay.wallpaper(above, size))
-            .unwrap_or_else(|| shown.clone());
+        let view = match &self.overlay {
+            Some(Overlay::Custom(custom)) => {
+                custom.fit(above, size);
+                match &above.layers {
+                    Some(layers) => layers.wallpaper.clone(),
+                    None => shown.clone(),
+                }
+            }
+            Some(Overlay::BlackHole(hole)) => {
+                hole.fit(above, size, size);
+                match &above.hole {
+                    Some(hole) => hole.wallpaper.clone(),
+                    None => shown.clone(),
+                }
+            }
+            _ => shown.clone(),
+        };
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let pass = match (&mut self.ink, &self.shader, self.color) {
             (Some(ink), ..) => ink.draw(&mut encoder, &view, size, self.still),
@@ -441,9 +425,13 @@ impl Gpu {
                 pass.into_iter()
                     .for_each(|mut pass| painter.draw(&mut pass, shape, snow));
             }
-            Some(overlay) => {
+            Some(Overlay::Custom(custom)) => {
                 drop(pass);
-                overlay.draw(&mut encoder, &shown, above, delta);
+                custom.draw(&mut encoder, &shown, above, delta);
+            }
+            Some(Overlay::BlackHole(hole)) => {
+                drop(pass);
+                hole.draw(&mut encoder, &shown, above, delta);
             }
             None => drop(pass),
         }

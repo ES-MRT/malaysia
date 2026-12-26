@@ -17,11 +17,9 @@ mod overlay;
 mod painter;
 #[cfg(feature = "gpu")]
 mod piles;
-#[cfg(feature = "gpu")]
-mod sea;
-#[cfg(feature = "gpu")]
-mod stage;
 
+#[cfg(feature = "gpu")]
+pub use black_hole::{BlackHole, BlackHoleStage};
 #[cfg(feature = "gpu")]
 pub use custom::Custom;
 #[cfg(feature = "gpu")]
@@ -32,8 +30,4 @@ pub use glsl::Glsl;
 pub use ink::{Ink, THUMBNAIL_ROWS};
 #[cfg(feature = "gpu")]
 pub use overlay::{Above, Frame, Overlay};
-#[cfg(feature = "gpu")]
-pub use sea::gravity;
 pub use snow::{BURIED, CELL, Ledge, Snow};
-#[cfg(feature = "gpu")]
-pub use stage::{Scene, Stage};

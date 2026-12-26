@@ -1,6 +1,5 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Write};
-use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 11] = [
+const OWN: [&str; 10] = [
     "picture",
     "color",
     "fluid-ink",
@@ -21,13 +20,10 @@ const OWN: [&str; 11] = [
     "shader",
     SNOW,
     BLACK_HOLE,
-    SEA,
 ];
 const FLUID_INK: &str = "fluid-ink";
 pub const SNOW: &str = "snow";
 pub const BLACK_HOLE: &str = "black-hole";
-pub const SEA: &str = "sea";
-pub const HORIZONS: RangeInclusive<f32> = 0.3..=0.85;
 pub const MOST_INKS: usize = 6;
 pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
@@ -84,7 +80,6 @@ pub struct Wallpaper {
     pub shader: WallpaperShader,
     pub snow: Snow,
     pub black_hole: BlackHole,
-    pub sea: Sea,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -158,7 +153,7 @@ impl Wallpaper {
         Setting::new(
             "shader",
             ValueKind::Text,
-            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole, sea or the path of a .frag file of ~/.local/share/malaysia/shaders.",
+            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
         ),
         Setting::new(
             "snow.weather",
@@ -236,71 +231,6 @@ impl Wallpaper {
             "Where its middle is as [across, down], each from 0 to 1 of the screen.",
         ),
         Setting::new(
-            "sea.water",
-            ValueKind::List,
-            "The color of the water as [red, green, blue] from 0 to 255.",
-        ),
-        Setting::new(
-            "sea.clarity",
-            ValueKind::Number(0.0, 1.0),
-            "How clear and smooth the water is: more shows the sand deeper and mirrors the wallpaper sharper.",
-        ),
-        Setting::new(
-            "sea.horizon",
-            ValueKind::Number(0.3, 0.85),
-            "How far down the screen the water begins; what is above it is the sky.",
-        ),
-        Setting::new(
-            "sea.sky",
-            ValueKind::Choice(&["wallpaper", "natural", "stars", "black", "vortex"]),
-            "What is over the sea: the chosen wallpaper, a sky with the sun, the moon and weather, stars, black, or with the black hole a vortex; all but wallpaper hide the chosen one.",
-        ),
-        Setting::new(
-            "sea.hour-fixed",
-            ValueKind::Switch,
-            "The natural sky stays at hour; off, it follows the clock.",
-        ),
-        Setting::new(
-            "sea.hour",
-            ValueKind::Number(0.0, 24.0),
-            "The hour of the natural sky while hour-fixed is on; the sun rises at 6 and sets at 18.",
-        ),
-        Setting::new(
-            "sea.weather",
-            ValueKind::Choice(&["clear", "clouds", "rain", "storm"]),
-            "The weather of the natural sky, whose wind roughens the water.",
-        ),
-        Setting::new(
-            "sea.waves",
-            ValueKind::Choice(&["calm", "giant", "tsunami"]),
-            "How the sea moves: calm, giant waves from afar, or a tsunami that passes every minute.",
-        ),
-        Setting::new(
-            "sea.height",
-            ValueKind::Number(0.0, 1.0),
-            "How high the giant waves and the tsunami are, from 8 to 48 metres.",
-        ),
-        Setting::new(
-            "sea.black-hole",
-            ValueKind::Switch,
-            "The black hole is in the sky of the sea, with every option of black-hole but behind and place.",
-        ),
-        Setting::new(
-            "sea.hole-stands",
-            ValueKind::Choice(&["placed", "sun", "moon"]),
-            "Where the black hole of the sea is: at hole-place or, in the natural sky, in the place of the sun or the moon.",
-        ),
-        Setting::new(
-            "sea.hole-place",
-            ValueKind::List,
-            "Where the middle of the black hole of the sea is as [across, down], each from 0 to 1 of the screen.",
-        ),
-        Setting::new(
-            "sea.gravity",
-            ValueKind::Switch,
-            "The gravity of the black hole of the sea raises its waves, higher the larger it looks.",
-        ),
-        Setting::new(
             "photos",
             ValueKind::List,
             "Pictures added in Settings › Wallpaper, as paths.",
@@ -376,7 +306,6 @@ pub enum WallpaperShader {
     None,
     Snow,
     BlackHole,
-    Sea,
     File(PathBuf),
 }
 
@@ -386,7 +315,6 @@ impl From<String> for WallpaperShader {
             "none" => WallpaperShader::None,
             SNOW => WallpaperShader::Snow,
             BLACK_HOLE => WallpaperShader::BlackHole,
-            SEA => WallpaperShader::Sea,
             _ => WallpaperShader::File(name.into()),
         }
     }
@@ -398,7 +326,6 @@ impl From<WallpaperShader> for String {
             WallpaperShader::None => "none".into(),
             WallpaperShader::Snow => SNOW.into(),
             WallpaperShader::BlackHole => BLACK_HOLE.into(),
-            WallpaperShader::Sea => SEA.into(),
             WallpaperShader::File(file) => file.to_string_lossy().into_owned(),
         }
     }
@@ -484,102 +411,6 @@ impl Default for BlackHole {
             place: [0.5, 0.47],
         }
     }
-}
-
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum SeaSky {
-    #[default]
-    Wallpaper,
-    Natural,
-    Stars,
-    Black,
-    Vortex,
-}
-
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum SeaWeather {
-    #[default]
-    Clear,
-    Clouds,
-    Rain,
-    Storm,
-}
-
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum SeaWaves {
-    #[default]
-    Calm,
-    Giant,
-    Tsunami,
-}
-
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum HoleStands {
-    #[default]
-    Placed,
-    Sun,
-    Moon,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(default, rename_all = "kebab-case")]
-pub struct Sea {
-    pub water: [u8; 3],
-    #[serde(deserialize_with = "part")]
-    pub clarity: f32,
-    #[serde(deserialize_with = "horizon")]
-    pub horizon: f32,
-    pub sky: SeaSky,
-    pub hour_fixed: bool,
-    #[serde(deserialize_with = "hour")]
-    pub hour: f32,
-    pub weather: SeaWeather,
-    pub waves: SeaWaves,
-    #[serde(deserialize_with = "part")]
-    pub height: f32,
-    pub black_hole: bool,
-    pub hole_stands: HoleStands,
-    #[serde(deserialize_with = "place")]
-    pub hole_place: [f32; 2],
-    pub gravity: bool,
-}
-
-impl Default for Sea {
-    fn default() -> Sea {
-        Sea {
-            water: [79, 211, 214],
-            clarity: 0.6,
-            horizon: 0.6,
-            sky: SeaSky::default(),
-            hour_fixed: false,
-            hour: 17.5,
-            weather: SeaWeather::default(),
-            waves: SeaWaves::default(),
-            height: 0.5,
-            black_hole: false,
-            hole_stands: HoleStands::default(),
-            hole_place: [0.5, 0.3],
-            gravity: false,
-        }
-    }
-}
-
-impl Sea {
-    pub fn hole_moves(&self) -> bool {
-        self.black_hole && (self.sky != SeaSky::Natural || self.hole_stands == HoleStands::Placed)
-    }
-}
-
-fn hour<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    crate::clamped(deserializer, 0.0..=24.0)
-}
-
-fn horizon<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    crate::clamped(deserializer, HORIZONS)
 }
 
 fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 2], D::Error> {
@@ -724,7 +555,6 @@ impl Wallpaper {
     pub fn store_picture(desktop: Option<u32>, picture: &Path) -> io::Result<()> {
         edit_on(desktop, |table| {
             table.remove("shuffle");
-            uncover(table);
             choose(table, &WallpaperChoice::Picture(picture.to_owned()));
         })
     }
@@ -738,7 +568,6 @@ impl Wallpaper {
         }
         edit_on(desktop, |table| {
             table.remove("shuffle");
-            uncover(table);
             choose(table, &WallpaperChoice::Color(color));
         })
     }
@@ -746,7 +575,6 @@ impl Wallpaper {
     pub fn store_fluid_ink(desktop: Option<u32>) -> io::Result<()> {
         edit_on(desktop, |table| {
             table.remove("shuffle");
-            uncover(table);
             choose(table, &WallpaperChoice::FluidInk);
         })
     }
@@ -827,7 +655,6 @@ impl Wallpaper {
 
     pub fn store_shuffle(pool: &str) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
-            uncover(table);
             table.insert("shuffle".into(), pool.into());
             table.remove("shuffled-at");
         })
@@ -886,14 +713,6 @@ impl Wallpaper {
             .map(WallpaperChoice::Picture)
             .collect(),
             None => Vec::new(),
-        }
-    }
-
-    pub fn covered(&self) -> bool {
-        match self.shader {
-            WallpaperShader::BlackHole => self.black_hole.behind != Behind::Wallpaper,
-            WallpaperShader::Sea => self.sea.sky != SeaSky::Wallpaper,
-            _ => false,
         }
     }
 
@@ -1154,15 +973,6 @@ fn table_choice(table: &toml::Table) -> Option<WallpaperChoice> {
 fn keep_shuffle(table: &toml::Table, pool: &str, previous: Option<&WallpaperChoice>) -> bool {
     table.get("shuffle").and_then(toml::Value::as_str) == Some(pool)
         && table_choice(table).as_ref() == previous
-}
-
-fn uncover(table: &mut toml::Table) {
-    let covering = match table.get("shader").and_then(toml::Value::as_str) {
-        Some(BLACK_HOLE) => [BLACK_HOLE, "behind"],
-        Some(SEA) => [SEA, "sky"],
-        _ => return,
-    };
-    crate::set(table, &covering, "wallpaper".into());
 }
 
 fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
@@ -1546,35 +1356,6 @@ mod tests {
         assert_eq!(place("[0.25, 1]"), [0.25, 1.0]);
         assert_eq!(place("[-2, 7.5]"), [0.0, 1.0]);
         assert_eq!(place("[nan, 0.5]"), BlackHole::default().place);
-    }
-
-    #[test]
-    fn the_sea_always_leaves_some_sky_and_some_water() {
-        let horizon = |horizon: &str| {
-            let table = format!("shader = 'sea'\nsea.horizon = {horizon}");
-            let read = crate::tolerant::<Wallpaper>(table.parse().unwrap());
-            assert_eq!(read.shader, WallpaperShader::Sea);
-            read.sea.horizon
-        };
-        assert_eq!(horizon("0.5"), 0.5);
-        assert_eq!(horizon("0"), *HORIZONS.start());
-        assert_eq!(horizon("1"), *HORIZONS.end());
-        assert_eq!(horizon("nan"), Sea::default().horizon);
-    }
-
-    #[test]
-    fn choosing_a_wallpaper_uncovers_the_one_the_shader_hides_and_leaves_the_other_shader_alone() {
-        let mut table: toml::Table =
-            "shader = 'sea'\nsea.sky = 'natural'\nsea.hour = 30\nblack-hole.behind = 'stars'"
-                .parse()
-                .unwrap();
-        let covered = crate::tolerant::<Wallpaper>(table.clone());
-        assert!(covered.covered());
-        assert_eq!(covered.sea.hour, 24.0);
-        uncover(&mut table);
-        let seen = crate::tolerant::<Wallpaper>(table);
-        assert!(!seen.covered());
-        assert_eq!(seen.black_hole.behind, Behind::Stars);
     }
 
     #[test]
