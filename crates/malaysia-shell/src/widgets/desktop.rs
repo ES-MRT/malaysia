@@ -462,11 +462,7 @@ fn show(strip: &StripHandle, full: bool, covers_dock: bool, editing: bool, was_e
     if let Some(expansion) = strip.expansion.as_ref().filter(|_| editing != was_editing) {
         expansion.edit_controls(u32::from(editing));
     }
-    let (anchor, size) = match full {
-        true => (Anchor::all(), (0, 0)),
-        false => (Anchor::Top | Anchor::Left, (1, 1)),
-    };
-    strip.place(anchor, size, (0, Anchor::empty()));
+    strip.cover_screen(full);
     strip.cover_dock(covers_dock);
     strip.take_keys(editing);
 }

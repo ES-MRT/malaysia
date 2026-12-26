@@ -49,7 +49,7 @@ use zbus::zvariant::DynamicType;
 use zbus::{MatchRule, MessageStream};
 
 use crate::haibara::edge;
-use crate::layer::{self, Strip, StripHandle};
+use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
 use crate::menubar::control_center::notify;
 use crate::notifications::view::veil;
@@ -264,8 +264,8 @@ pub fn run() -> Result<(), RunError> {
     let strip = Strip {
         namespace: "screenshot",
         layer: Layer::Overlay,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        size: (0, 0),
+        anchor: Anchor::Top | Anchor::Left,
+        size: FOLDED,
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::None,
         plate: Some((SCREENSHOT_BAR_RADIUS as u32, 0)),
@@ -275,6 +275,15 @@ pub fn run() -> Result<(), RunError> {
         strip.input(&[]);
         AppComponent::new(Toolbar { strip })
     })
+}
+
+fn first_area(options: &Screenshot, (width, height): Point) -> [f32; 4] {
+    options
+        .selection
+        .filter(|_| options.remember_selection)
+        .map(|area| area.map(|edge| edge as f32))
+        .filter(|[x, y, wide, tall]| x + wide <= width && y + tall <= height)
+        .unwrap_or([width / 4.0, height / 4.0, width / 2.0, height / 2.0])
 }
 
 #[derive(Clone)]
@@ -298,16 +307,9 @@ impl Session {
             return;
         }
         let loaded = Screenshot::load();
-        let (width, height) = *self.screen.peek();
-        let area = loaded
-            .selection
-            .filter(|_| loaded.remember_selection)
-            .map(|area| area.map(|edge| edge as f32))
-            .filter(|[x, y, wide, tall]| x + wide <= width && y + tall <= height)
-            .unwrap_or([width / 4.0, height / 4.0, width / 2.0, height / 2.0]);
         open.set(Some(Open {
             mode: Mode::named(&loaded.mode),
-            area,
+            area: first_area(&loaded, *self.screen.peek()),
             drag: None,
             keys: Keys::default(),
             windows: Vec::new(),
@@ -1037,7 +1039,9 @@ impl App for Toolbar {
         let centered = ((width - natural) / 2.0).round();
         match &shown {
             None => bar_left.set(None),
-            Some(_) if natural > 0.0 && bar_left.get().is_none() => bar_left.set(Some(centered)),
+            Some(_) if natural > 0.0 && width > 0.0 && bar_left.get().is_none() => {
+                bar_left.set(Some(centered));
+            }
             Some(_) => {}
         }
         let resize = match width_before.replace(natural) > 0.0 {
@@ -1053,7 +1057,7 @@ impl App for Toolbar {
         ];
         let plate = shown
             .as_ref()
-            .filter(|_| natural > 0.0)
+            .filter(|_| natural > 0.0 && width > 0.0)
             .map(|_| bar_at.map(|edge| edge as i32));
         let input = match (&shown, &floating) {
             (Some(_), _) => Some([0, 0, width as i32, height as i32]),
@@ -1063,6 +1067,7 @@ impl App for Toolbar {
         use_side_effect_with_deps(&(input, shown.is_some()), {
             let strip = self.strip.clone();
             move |(input, taking_keys)| {
+                strip.cover_screen(input.is_some());
                 strip.take_keys(*taking_keys);
                 strip.input(input.as_slice());
             }
@@ -1246,11 +1251,19 @@ impl App for Toolbar {
         });
         let (pointing, releasing) = (session.clone(), session.clone());
         let (pressing, lifting) = (session.clone(), session);
+        let mut opened = open;
         rect()
             .width(Size::fill())
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| {
-                screen.set_if_modified((event.area.width(), event.area.height()));
+                let Some(size) = covered_screen(event.area) else {
+                    return;
+                };
+                let unmeasured = *screen.peek() == (0.0, 0.0);
+                screen.set_if_modified(size);
+                if unmeasured && let Some(open) = opened.write().as_mut() {
+                    open.area = first_area(&options.peek(), size);
+                }
             })
             .on_global_pointer_move(move |event: Event<PointerEventData>| {
                 let at = event.global_location();

@@ -27,7 +27,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 use crate::apps::{App as DesktopApp, FUSHI, generic_icon};
 use crate::haibara::edge;
-use crate::layer::{self, Strip, StripHandle};
+use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::notifications::view::veil;
 use crate::toplevels::{Toplevel, app_windows, hide_app};
 
@@ -38,8 +38,8 @@ pub fn run() -> Result<(), RunError> {
     let strip = Strip {
         namespace: "switcher",
         layer: Layer::Overlay,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        size: (0, 0),
+        anchor: Anchor::Top | Anchor::Left,
+        size: FOLDED,
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::None,
         plate: Some((SWITCHER_RADIUS as u32, 0)),
@@ -292,12 +292,13 @@ impl App for Switcher {
         let plate = panel
             .filter(|_| shown)
             .map(|(_, area)| area.map(|edge| edge.round() as i32));
-        use_side_effect_with_deps(&plate, {
+        use_side_effect_with_deps(&(plate, open.is_some()), {
             let (strip, pointer) = (self.strip.clone(), pointer.clone());
-            move |plate| {
+            move |(plate, open)| {
                 if plate.is_none() {
                     pointer.set(None);
                 }
+                strip.cover_screen(*open);
                 strip.input(plate.as_slice());
             }
         });
@@ -347,7 +348,9 @@ impl App for Switcher {
             .width(Size::fill())
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| {
-                screen.set_if_modified((event.area.width(), event.area.height()));
+                if let Some(size) = covered_screen(event.area) {
+                    screen.set_if_modified(size);
+                }
             })
             .child(glass)
             .maybe_child(panel)

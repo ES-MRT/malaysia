@@ -23,6 +23,7 @@ use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1
     self, LimitlessExpansionV1,
 };
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
+use torin::prelude::Area;
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_compositor::{self, WlCompositor};
@@ -55,6 +56,7 @@ use crate::menubar::{GtkAddress, MenuAddress};
 use crate::toplevels::Toplevel;
 
 const IDLE_MS: u32 = 120_000;
+pub const FOLDED: (u32, u32) = (1, 1);
 
 pub struct Shell;
 
@@ -223,6 +225,15 @@ impl StripHandle {
         }
     }
 
+    pub fn cover_screen(&self, covered: bool) {
+        let (anchor, size) = match covered {
+            true => (Anchor::all(), (0, 0)),
+            false => (Anchor::Top | Anchor::Left, FOLDED),
+        };
+        self.layer.set_anchor(anchor);
+        self.layer.set_size(size.0, size.1);
+    }
+
     pub fn cover_dock(&self, covered: bool) {
         let ([left, right, _], top) = match covered {
             true => (dock_edges(), MENUBAR_HEIGHT),
@@ -372,6 +383,11 @@ impl StripHandle {
             .set_input_region((!shown).then_some(&self.no_input));
         self.take_keys(shown);
     }
+}
+
+pub fn covered_screen(area: Area) -> Option<(f32, f32)> {
+    let size = (area.width(), area.height());
+    (size.0 > FOLDED.0 as f32 && size.1 > FOLDED.1 as f32).then_some(size)
 }
 
 pub const NO_HOOKS: ExtensionHooks = ExtensionHooks {

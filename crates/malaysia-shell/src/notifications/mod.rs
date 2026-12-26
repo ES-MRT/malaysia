@@ -32,7 +32,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::apps::App as DesktopApp;
-use crate::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle};
+use crate::layer::{self, FOLDED, GLASS_OUTLINE_ROOM, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
 use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
 use crate::tools::call as call_shell;
@@ -56,8 +56,8 @@ pub fn run() -> Result<(), RunError> {
     let strip = Strip {
         namespace: "notifications",
         layer: Layer::Overlay,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        size: (0, 0),
+        anchor: Anchor::Top | Anchor::Left,
+        size: FOLDED,
         exclusive_zone: 0,
         keyboard: KeyboardInteractivity::None,
         plate: None,
@@ -449,6 +449,13 @@ impl App for Center {
             true => store.banners.clone(),
             false => store.all_ids(),
         };
+        use_side_effect_with_deps(&(!banner || !shown_ids.is_empty()), {
+            let strip = self.strip.clone();
+            move |&covered| {
+                strip.cover_screen(covered);
+                strip.surface.commit();
+            }
+        });
         use_side_effect_with_deps(&replying.filter(|id| !shown_ids.contains(id)), {
             let session = session.clone();
             move |gone: &Option<u32>| {
@@ -606,9 +613,10 @@ impl App for Center {
             .width(Size::fill())
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| {
-                let area = event.area;
-                if *screen.peek() != (area.width(), area.height()) {
-                    screen.set((area.width(), area.height()));
+                if let Some(size) = covered_screen(event.area)
+                    && *screen.peek() != size
+                {
+                    screen.set(size);
                     session.publish();
                 }
             })

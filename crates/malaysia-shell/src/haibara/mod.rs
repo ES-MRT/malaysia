@@ -47,7 +47,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::apps::{App as DesktopApp, FUSHI};
-use crate::layer::{self, Strip, StripHandle};
+use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
 use crate::toplevels::app_windows;
 use apps_view::AppsView;
@@ -92,8 +92,8 @@ pub fn run() -> Result<(), RunError> {
     let strip = Strip {
         namespace: "haibara",
         layer: Layer::Overlay,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        size: (0, 0),
+        anchor: Anchor::Top | Anchor::Left,
+        size: FOLDED,
         exclusive_zone: -1,
         keyboard: KeyboardInteractivity::None,
         plate: Some((HAIBARA_RADIUS as u32, 0)),
@@ -177,6 +177,7 @@ struct Session {
 
 impl Session {
     fn open(mut self, strip: &StripHandle) {
+        strip.cover_screen(true);
         strip.show(true);
         self.phase.set(Phase::Shown);
         *self.opened.write() += 1;
@@ -210,6 +211,7 @@ impl Session {
         spawn(async move {
             async_io::Timer::after(Duration::from_millis(millis)).await;
             if *self.phase.peek() == Phase::Closing(millis) {
+                strip.cover_screen(false);
                 strip.show(false);
                 self.phase.set(Phase::Hidden);
                 self.clear();
@@ -1256,7 +1258,7 @@ impl App for Haibara {
                     looking.set(false)
                 }))
         });
-        if phase == Phase::Hidden {
+        if phase == Phase::Hidden || screen_size == (0.0, 0.0) {
             plates.clear();
         }
         let plate = ((corner * zoom) as u32, plates, opacity);
@@ -1269,8 +1271,9 @@ impl App for Haibara {
             .height(Size::fill())
             .opacity(opacity)
             .on_sized(move |event: Event<SizedEventData>| {
-                let area = event.area;
-                screen.set_if_modified((area.width(), area.height()));
+                if let Some(size) = covered_screen(event.area) {
+                    screen.set_if_modified(size);
+                }
             })
             .on_global_key_down(on_key_down)
             .on_global_key_up(on_key_up)
