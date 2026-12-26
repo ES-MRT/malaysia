@@ -1550,9 +1550,12 @@ loads to publish its menu, and installs Malaysia's Qt platform theme for Qt 5 an
 `malaysia-session` loads with `QT_QPA_PLATFORMTHEME=malaysia` and whose base,
 Qt's generic Unix theme, publishes a Qt app's menus over D-Bus, with Breeze's
 icons installed; QGnomePlatform's `gnome` theme publishes none; the patch in `nix/` makes it hand its menus to `gtk_shell1`
-after the window is realized, when GDK has the Wayland surface. `programs.malaysia.fushi.package` adds Fushi, linked as `bin/fushi` in Malaysia's package so that the compositor lets it draw the desktop, and
-`programs.malaysia.iconTheme.package` the Malaysia icon theme. Until a
-wallpaper is chosen in Settings, `environment.sessionVariables.MALAYSIA_WALLPAPER`
+after the window is realized, when GDK has the Wayland surface. It installs [Fushi](https://github.com/ES-MRT/fushi), linked as `bin/fushi` in Malaysia's package so that the compositor lets it draw the desktop, and
+the [Malaysia icon theme](https://github.com/ES-MRT/malaysia-icon-theme)
+(`nix build .#icon-theme`) with the Adwaita one it inherits, both at the
+revisions `flake.nix` pins. `programs.malaysia.fushi.package` and
+`programs.malaysia.iconTheme.package` take another package, or `null` for none.
+Until a wallpaper is chosen in Settings, `environment.sessionVariables.MALAYSIA_WALLPAPER`
 names the picture or video shown.
 
 The session runs `malaysia-session`. It refuses to start while another
@@ -2474,13 +2477,13 @@ sees.
 ### Requirements on a real machine
 
 The NixOS module sets up polkit, Adwaita Sans, the graphics drivers,
-`pactl` and makes Fushi open folders when `programs.malaysia.fushi.package` is
-set. It also turns on the services behind Settings, each with `mkDefault` so
+`pactl` and makes Fushi open folders unless `programs.malaysia.fushi.package`
+is `null`. It also turns on the services behind Settings, each with `mkDefault` so
 that the system can turn it off: PipeWire (unless PulseAudio is on; Sound
 Enhancements need it, WirePlumber 0.5 or later and `pipewire`, `pw-cli` and
 `pw-metadata` on the `PATH`), CUPS,
 Avahi (which opens the mDNS port), GeoClue, GNOME Online Accounts and its
-keyring, GameMode and power-profiles-daemon (unless TLP is on).
+keyring, GameMode, UPower and power-profiles-daemon (unless TLP is on).
 AccountsService is always on.
 
 - A logind session or seatd. With logind no group is needed.

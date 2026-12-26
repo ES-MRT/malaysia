@@ -24,6 +24,32 @@
         "type": "github"
       }
     },
+    "barrierkit_2": {
+      "inputs": {
+        "crane": [
+          "fushi",
+          "crane"
+        ],
+        "nixpkgs": [
+          "fushi",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797376490,
+        "narHash": "sha256-3YTDB/dT3fp6FejIbkNlX7DI6ZXBRCJXaeg6OqOmEKM=",
+        "owner": "ES-MRT",
+        "repo": "barrierkit",
+        "rev": "b68aaef3fe6dc156b8bb9513684c000dcb69d123",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ES-MRT",
+        "repo": "barrierkit",
+        "rev": "b68aaef3fe6dc156b8bb9513684c000dcb69d123",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1797626930,
@@ -36,6 +62,31 @@
       "original": {
         "owner": "ipetkov",
         "repo": "crane",
+        "type": "github"
+      }
+    },
+    "fushi": {
+      "inputs": {
+        "barrierkit": "barrierkit_2",
+        "crane": [
+          "crane"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798250555,
+        "narHash": "sha256-ssKtnjGt+qoOZVp1bZrdSnFNzDx16oLZmGVW5ar378E=",
+        "owner": "ES-MRT",
+        "repo": "fushi",
+        "rev": "d193841eef81968b0b2ff7bfbccb940249c5628d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ES-MRT",
+        "repo": "fushi",
+        "rev": "d193841eef81968b0b2ff7bfbccb940249c5628d",
         "type": "github"
       }
     },
@@ -53,6 +104,23 @@
         "owner": "ES-MRT",
         "repo": "libadwaita",
         "rev": "682d5bc41aba73185d85bbff5864a3d16f9b03eb",
+        "type": "github"
+      }
+    },
+    "malaysia-icon-theme": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797545578,
+        "narHash": "sha256-p0poe4YrCcWQbpOmhp8SrCdYXZDXeAOuUS6WJ6uTNFk=",
+        "owner": "ES-MRT",
+        "repo": "malaysia-icon-theme",
+        "rev": "78f6d7024fd82f5760cb918c79301271902838ed",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ES-MRT",
+        "repo": "malaysia-icon-theme",
+        "rev": "78f6d7024fd82f5760cb918c79301271902838ed",
         "type": "github"
       }
     },
@@ -76,7 +144,9 @@
       "inputs": {
         "barrierkit": "barrierkit",
         "crane": "crane",
+        "fushi": "fushi",
         "libadwaita": "libadwaita",
+        "malaysia-icon-theme": "malaysia-icon-theme",
         "nixpkgs": "nixpkgs"
       }
     }

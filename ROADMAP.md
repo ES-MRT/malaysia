@@ -188,10 +188,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no text. Outside the NixOS module nothing makes it the apps' default. The
   machine check does not install it, because its OCR then misses the text
   editor, so its names use DejaVu Sans.
-- The NixOS module links Fushi as `bin/fushi` in Malaysia's package when
-  `programs.malaysia.fushi.package` is set, so each new Fushi builds
-  Malaysia's own crates again. Evaluated only: the package was not built, and
-  the session check sets no Fushi.
+- The NixOS module installs Fushi, the Malaysia icon theme and UPower. It links
+  Fushi as `bin/fushi` in Malaysia's package, so each new Fushi builds
+  Malaysia's own crates again. The session check runs with them on aarch64;
+  on x86_64 only Fushi's and the icon theme's packages were evaluated.
 - The render time is read from the render fence when the driver exports one;
   otherwise the fence is waited on and the time includes the CPU work.
   A frame starts early enough for the longest of the last 60 to 120 renders,
@@ -1463,9 +1463,8 @@ scale, on a rotated output, or in the NixOS machine check.
   Fluid Ink to a picture, and the watts it saves.
 - The login session ran only in the session check, through GDM's automatic
   login on QEMU's virtio GPU. Choosing Malaysia in GDM on a real machine,
-  logging out, Fushi and the Malaysia icon theme through the module, and
-  whether the GTK portal's icon theme overrides the session's `settings.ini`
-  are untested.
+  logging out, and whether the GTK portal's icon theme overrides the session's
+  `settings.ini` are untested.
 - Directly on a display the compositor has run only on vkms and QEMU's
   virtio GPU with software rendering and QEMU's input. A real GPU driver on the
   direct backend, a touchpad and several GPUs are untested. Tap to click,

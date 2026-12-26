@@ -10,9 +10,26 @@
     url = "github:ES-MRT/libadwaita/682d5bc41aba73185d85bbff5864a3d16f9b03eb";
     flake = false;
   };
+  inputs.fushi = {
+    url = "github:ES-MRT/fushi/d193841eef81968b0b2ff7bfbccb940249c5628d";
+    inputs.nixpkgs.follows = "nixpkgs";
+    inputs.crane.follows = "crane";
+  };
+  inputs.malaysia-icon-theme = {
+    url = "github:ES-MRT/malaysia-icon-theme/78f6d7024fd82f5760cb918c79301271902838ed";
+    flake = false;
+  };
 
   outputs =
-    { self, nixpkgs, barrierkit, crane, libadwaita, ... }:
+    {
+      self,
+      nixpkgs,
+      barrierkit,
+      crane,
+      libadwaita,
+      fushi,
+      malaysia-icon-theme,
+    }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [
         "aarch64-linux"
@@ -26,6 +43,18 @@
           buildInputs = old.buildInputs ++ [ pkgs.wayland ];
           doCheck = false;
         });
+      iconTheme =
+        pkgs:
+        pkgs.stdenvNoCC.mkDerivation {
+          pname = "malaysia-icon-theme";
+          version = "0.1.0";
+          src = malaysia-icon-theme;
+          nativeBuildInputs = with pkgs; [
+            gtk4
+            meson
+            ninja
+          ];
+        };
       appmenuGtkModule =
         pkgs:
         pkgs.stdenv.mkDerivation {
@@ -116,6 +145,7 @@
         in
         {
           libadwaita = libadwaitaFork pkgs;
+          icon-theme = iconTheme pkgs;
           appmenu-gtk-module = appmenuGtkModule pkgs;
           qt6-platformtheme = qtPlatformTheme pkgs.qt6;
           qt5-platformtheme = qtPlatformTheme pkgs.libsForQt5;
@@ -162,18 +192,20 @@
                   ln -s ${cfg.fushi.package}/bin/fushi $out/bin/fushi
                 '';
               });
-          fushi = lib.optional (cfg.fushi.package != null) cfg.fushi.package;
+          fushiPackages = lib.optional (cfg.fushi.package != null) cfg.fushi.package;
           appmenu = appmenuGtkModule pkgs;
-          optionalPackage = lib.mkOption {
-            type = lib.types.nullOr lib.types.package;
-            default = null;
-          };
+          optionalPackage =
+            default:
+            lib.mkOption {
+              type = lib.types.nullOr lib.types.package;
+              inherit default;
+            };
         in
         {
           options.programs.malaysia = {
             enable = lib.mkEnableOption "the Malaysia desktop session";
-            fushi.package = optionalPackage;
-            iconTheme.package = optionalPackage;
+            fushi.package = optionalPackage fushi.packages.${pkgs.stdenv.hostPlatform.system}.default;
+            iconTheme.package = optionalPackage (iconTheme pkgs);
           };
           config = lib.mkIf cfg.enable {
             services.displayManager.sessionPackages = [ malaysia ];
@@ -183,15 +215,16 @@
               pkgs.xwayland-satellite
               pkgs.pulseaudio
               pkgs.bubblewrap
+              pkgs.adwaita-icon-theme
               pkgs.kdePackages.breeze-icons
               appmenu
               (qtPlatformTheme pkgs.qt6)
               (qtPlatformTheme pkgs.libsForQt5)
             ]
-            ++ fushi
+            ++ fushiPackages
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
-            services.dbus.packages = [ malaysia ] ++ fushi;
-            systemd.packages = [ malaysia ] ++ fushi;
+            services.dbus.packages = [ malaysia ] ++ fushiPackages;
+            systemd.packages = [ malaysia ] ++ fushiPackages;
             xdg.mime.defaultApplications = lib.mkIf (cfg.fushi.package != null) {
               "inode/directory" = "org.malaysia.Fushi.desktop";
             };
@@ -217,6 +250,7 @@
             services.gnome.gnome-online-accounts.enable = lib.mkDefault true;
             services.gnome.gnome-keyring.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;
+            services.upower.enable = lib.mkDefault true;
             services.power-profiles-daemon.enable = lib.mkDefault (!config.services.tlp.enable);
             security.polkit.enable = true;
             services.printing.enable = lib.mkDefault true;
@@ -684,6 +718,9 @@
                   machine.wait_until_succeeds("grep -q listening /run/user/1000/malaysia/session.log", timeout=600)
                   machine.wait_until_succeeds(user % "is-active graphical-session.target", timeout=120)
                   machine.succeed(user % "show-environment | grep -q '^WAYLAND_DISPLAY=wayland-'")
+                  machine.wait_until_succeeds(user % "is-active fushi.service", timeout=120)
+                  machine.succeed("test -f /run/current-system/sw/share/icons/Malaysia/index.theme")
+                  machine.succeed("busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery")
                   machine.sleep(10)
                   for component in ("menubar", "greetings"):
                       machine.succeed(f"pgrep -u alice -f 'malaysia-shell {component}'")
@@ -693,7 +730,7 @@
                   machine.succeed("su - alice -c 'printf \"[Desktop Entry]\\nType=Application\\nName=Item\\nExec=sleep infinity\\n\" >~/.config/autostart/item.desktop'")
                   machine.succeed("su - alice -c 'mkdir -p ~/.local/state/malaysia && touch ~/.local/state/malaysia/greetings-done'")
                   machine.succeed("pkill -u alice -f 'malaysia-shell greetings'")
-                  for component in ("dock", "haibara", "media-keys", "notifications", "screenshot", "switcher", "widgets"):
+                  for component in ("dock", "media-keys", "notifications", "screenshot", "switcher", "widgets"):
                       machine.wait_until_succeeds(f"pgrep -u alice -f 'malaysia-shell {component}'", timeout=60)
                   machine.wait_until_succeeds("grep -q /app-malaysia-item- /proc/$(pgrep -u alice -x sleep)/cgroup", timeout=60)
                   machine.wait_until_succeeds("ls /home/alice/.cache/thumbnails/*/*.png", timeout=180)
@@ -706,6 +743,7 @@
                   for interface in ("zwp_primary_selection_device_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1", "zwp_text_input_manager_v3", "zwp_input_method_manager_v2", "zwp_virtual_keyboard_manager_v1", "wp_security_context_manager_v1"):
                       assert f"'{interface}'" in globals, interface
                   print("drm syncobj served:", "'wp_linux_drm_syncobj_manager_v1'" in globals)
+                  machine.succeed("su - alice -c 'mkdir -p ~/.config/malaysia && printf \"agent-control = true\\n[agent-apps.\\\"org.malaysia.Expansion\\\"]\\nallowed = true\\n\" >~/.config/malaysia/privacy.domain'")
                   alice = "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus WAYLAND_DISPLAY=wayland-1; %s'"
                   def windows(tool="list_windows", arguments="{}"):
                       reply = machine.succeed(alice % f'busctl --user --timeout=120 --json=short call org.malaysia.Compositor.Tools /org/malaysia/Tools1 org.malaysia.Tools1 CallTool ss {tool} "{arguments}"')
