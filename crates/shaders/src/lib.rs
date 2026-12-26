@@ -1,3 +1,4 @@
+mod options;
 mod snow;
 mod weather;
 
@@ -28,6 +29,7 @@ pub use draw::{SNAPSHOT, clearing, connect, encode, render_pipeline, snapshot};
 pub use glsl::Glsl;
 #[cfg(feature = "gpu")]
 pub use ink::{Ink, THUMBNAIL_ROWS};
+pub use options::{Control, ShaderOption, read_options, shown_options};
 #[cfg(feature = "gpu")]
 pub use overlay::{Above, Frame, Overlay};
 pub use snow::{BURIED, CELL, Ledge, Snow};

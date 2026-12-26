@@ -41,6 +41,7 @@ mod printers;
 mod privacy;
 mod screen_time;
 mod service_details;
+mod shader_options;
 mod shaders;
 mod shortcuts;
 mod sound;

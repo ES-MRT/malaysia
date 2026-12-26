@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 10] = [
+const OWN: [&str; 11] = [
     "picture",
     "color",
     "fluid-ink",
@@ -20,10 +21,12 @@ const OWN: [&str; 10] = [
     "shader",
     SNOW,
     BLACK_HOLE,
+    SHADER_OPTIONS,
 ];
 const FLUID_INK: &str = "fluid-ink";
 pub const SNOW: &str = "snow";
 pub const BLACK_HOLE: &str = "black-hole";
+const SHADER_OPTIONS: &str = "shader-options";
 pub const MOST_INKS: usize = 6;
 pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
@@ -65,6 +68,8 @@ pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
     [0xfd, 0xb8, 0x13],
 ];
 
+pub type ShaderOptions = BTreeMap<String, toml::Value>;
+
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Wallpaper {
@@ -80,6 +85,7 @@ pub struct Wallpaper {
     pub shader: WallpaperShader,
     pub snow: Snow,
     pub black_hole: BlackHole,
+    pub shader_options: BTreeMap<String, ShaderOptions>,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -254,6 +260,11 @@ impl Wallpaper {
             "black-hole.place",
             ValueKind::List,
             "Where its middle is as [across, down], each from 0 to 1 of the screen.",
+        ),
+        Setting::new(
+            "shader-options",
+            ValueKind::Table,
+            "What was chosen in Options… for each added shader, by its file name.",
         ),
         Setting::new(
             "photos",
@@ -720,6 +731,23 @@ impl Wallpaper {
         })
     }
 
+    pub fn store_file_option(
+        desktop: Option<u32>,
+        file: &Path,
+        name: &str,
+        value: impl Into<toml::Value>,
+    ) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            let path = [SHADER_OPTIONS, &file_name(file), name];
+            crate::set(table, &path, value.into());
+        })
+    }
+
+    pub fn file_options(&self, file: &Path) -> ShaderOptions {
+        let stored = self.shader_options.get(&file_name(file));
+        stored.cloned().unwrap_or_default()
+    }
+
     pub fn remove_custom_color(color: [u8; 3]) -> io::Result<()> {
         let mut colors = Wallpaper::load().custom_colors;
         colors.retain(|kept| *kept != color);
@@ -1094,6 +1122,11 @@ pub fn wallpapers_in(folder: &Path) -> Vec<PathBuf> {
         .collect();
     wallpapers.sort();
     wallpapers
+}
+
+fn file_name(file: &Path) -> String {
+    let name = file.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
 }
 
 pub fn shaders_folder() -> Option<PathBuf> {

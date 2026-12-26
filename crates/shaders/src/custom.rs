@@ -1,13 +1,17 @@
 use std::error::Error;
 use std::path::Path;
 
+use config::ShaderOptions;
+
 use crate::draw::{
     SNAPSHOT, VERTEX, bind_sources, checked, encode, field, glsl_module, sources_layout,
 };
+use crate::options::{MOST_OPTIONS, ShaderOption, declared};
 use crate::overlay::{Above, Frame};
 
 const MOST_WINDOWS: usize = 32;
-const FRAME_VALUES: usize = 16 + 8 * MOST_WINDOWS;
+const OPTIONS_AT: usize = 20 + 8 * MOST_WINDOWS;
+const FRAME_VALUES: usize = OPTIONS_AT + 4 * MOST_OPTIONS;
 const DOCK: u32 = 0;
 const REMEMBERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const PRELUDE: &str = include_str!("custom.glsl");
@@ -32,13 +36,18 @@ pub struct Custom {
     device: wgpu::Device,
     queue: wgpu::Queue,
     vertex: wgpu::ShaderModule,
-    image: wgpu::ShaderModule,
+    program: String,
+    image: Option<wgpu::ShaderModule>,
     memory: Option<wgpu::RenderPipeline>,
     sources: wgpu::BindGroupLayout,
     layout: wgpu::PipelineLayout,
     sampler: wgpu::Sampler,
     frame: wgpu::Buffer,
     drawn: Option<(wgpu::RenderPipeline, wgpu::TextureFormat)>,
+    source: String,
+    options: Vec<ShaderOption>,
+    values: Vec<[f32; 4]>,
+    pub dated: bool,
 }
 
 pub struct Layers {
@@ -52,8 +61,8 @@ pub struct Layers {
     time: f32,
 }
 
-fn code(source: &str, main: &str) -> String {
-    format!("{PRELUDE}{source}{main}")
+fn code(program: &str, main: &str) -> String {
+    format!("{PRELUDE}{program}{main}")
 }
 
 fn remembers(source: &str) -> bool {
@@ -66,24 +75,16 @@ impl Custom {
         queue: &wgpu::Queue,
         sampler: &wgpu::Sampler,
         file: &Path,
+        stored: &ShaderOptions,
     ) -> Result<Custom, Box<dyn Error>> {
-        Custom::new(device, queue, sampler, &std::fs::read_to_string(file)?)
-    }
-
-    fn new(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        sampler: &wgpu::Sampler,
-        source: &str,
-    ) -> Result<Custom, Box<dyn Error>> {
-        let module = |code, stage| glsl_module(device, code, stage);
-        let fragment = |main| module(code(source, main), wgpu::naga::ShaderStage::Fragment);
+        let source = std::fs::read_to_string(file)?;
         let sources = sources_layout(device, 2);
         let mut custom = Custom {
             device: device.clone(),
             queue: queue.clone(),
-            vertex: module(VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
-            image: fragment(IMAGE_MAIN)?,
+            vertex: glsl_module(device, VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
+            program: String::new(),
+            image: None,
             memory: None,
             layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: None,
@@ -99,13 +100,46 @@ impl Custom {
                 mapped_at_creation: false,
             }),
             drawn: None,
+            options: declared(&source, stored).1,
+            values: vec![[0.0; 4]; MOST_OPTIONS],
+            dated: source.contains("iDate"),
+            source,
         };
-        checked(device, || custom.pipeline(&custom.image, SNAPSHOT))?;
-        if remembers(source) {
-            let memory = fragment(MEMORY_MAIN)?;
-            custom.memory = Some(checked(device, || custom.pipeline(&memory, REMEMBERED))?);
-        }
+        custom.choose(stored)?;
         Ok(custom)
+    }
+
+    pub fn choose(&mut self, stored: &ShaderOptions) -> Result<(), Box<dyn Error>> {
+        for (value, option) in self.values.iter_mut().zip(&self.options) {
+            let [first, second, third] = option.value(stored);
+            *value = [first, second, third, 0.0];
+        }
+        let program = declared(&self.source, stored).0;
+        if self.program == program {
+            return Ok(());
+        }
+        self.program = program;
+        let fragment = |main| {
+            let code = code(&self.program, main);
+            glsl_module(&self.device, code, wgpu::naga::ShaderStage::Fragment)
+        };
+        let format = self.drawn.as_ref().map(|(_, format)| *format);
+        let image = fragment(IMAGE_MAIN)?;
+        let shown = checked(&self.device, || {
+            self.pipeline(&image, format.unwrap_or(SNAPSHOT))
+        })?;
+        let memory = match remembers(&self.source) {
+            true => {
+                let memory = fragment(MEMORY_MAIN)?;
+                Some(checked(&self.device, || {
+                    self.pipeline(&memory, REMEMBERED)
+                })?)
+            }
+            false => None,
+        };
+        (self.image, self.memory) = (Some(image), memory);
+        self.drawn = format.map(|format| (shown, format));
+        Ok(())
     }
 
     fn pipeline(
@@ -142,12 +176,9 @@ impl Custom {
     }
 
     pub fn set_format(&mut self, format: wgpu::TextureFormat) {
-        if self
-            .drawn
-            .as_ref()
-            .is_none_or(|(_, drawn)| *drawn != format)
-        {
-            self.drawn = Some((self.pipeline(&self.image, format), format));
+        let drawn = self.drawn.as_ref().map(|(_, drawn)| *drawn);
+        if let Some(image) = self.image.as_ref().filter(|_| drawn != Some(format)) {
+            self.drawn = Some((self.pipeline(image, format), format));
         }
     }
 
@@ -204,7 +235,8 @@ impl Custom {
             return;
         };
         layers.time += delta;
-        let values = frame_values(layers, above.size, &above.frames, above.pointer, delta);
+        let mut values = frame_values(layers, above.size, &above.frames, above.pointer, delta);
+        values[OPTIONS_AT..].copy_from_slice(self.values.as_flattened());
         self.queue
             .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
         let moves = delta > 0.0 || layers.drawn == 0;
@@ -265,7 +297,8 @@ fn frame_values(
     if let Some(dock) = frames.iter().find(|frame| frame.id == DOCK) {
         values[12..16].copy_from_slice(&area(dock.area));
     }
-    let (areas, speeds) = values[16..].split_at_mut(4 * MOST_WINDOWS);
+    values[16..20].copy_from_slice(&config::local_date());
+    let (areas, speeds) = values[20..OPTIONS_AT].split_at_mut(4 * MOST_WINDOWS);
     let slots = areas.as_chunks_mut::<4>().0.iter_mut();
     for ((slot, moved), window) in slots.zip(speeds.as_chunks_mut::<4>().0).zip(windows) {
         let before = layers.before.iter().find(|before| before.id == window.id);
@@ -300,9 +333,10 @@ mod tests {
         );
         for example in &examples {
             let mains = [IMAGE_MAIN, MEMORY_MAIN];
+            let program = declared(example, &ShaderOptions::new()).0;
             for main in &mains[..1 + usize::from(remembers(example))] {
                 let module = Frontend::default()
-                    .parse(&Options::from(ShaderStage::Fragment), &code(example, main))
+                    .parse(&Options::from(ShaderStage::Fragment), &code(&program, main))
                     .unwrap();
                 Validator::new(ValidationFlags::all(), Capabilities::empty())
                     .validate(&module)

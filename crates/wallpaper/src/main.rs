@@ -13,8 +13,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow,
-    SnowDetail, WallpaperScale, WallpaperShader, pick,
+    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShaderOptions,
+    ShuffleEvery, Snow, SnowDetail, WallpaperScale, WallpaperShader, pick,
 };
 use design::SHADER_THUMBNAIL;
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
@@ -63,6 +63,7 @@ const SELECTION_DOMAIN: &str = "wallpaper";
 const ENERGY_DOMAIN: &str = "energy";
 const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
 const INK_STILL_QUIET: Duration = Duration::from_millis(400);
+const LOOK_LASTS: u16 = 15;
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -221,7 +222,8 @@ struct App {
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
     shown_ink: Option<(FluidInk, bool)>,
-    remembered: (WallpaperShader, Option<SystemTime>),
+    options: ShaderOptions,
+    remembered: Remembered,
     ink_still_due: Instant,
     on_battery: bool,
     most_detail: SnowDetail,
@@ -232,6 +234,14 @@ struct App {
     window_style: Option<LimitlessWindowStyleV1>,
     backdrops: Option<LimitlessBackdropManagerV1>,
     own_desktops: Vec<(u32, Child)>,
+}
+
+#[derive(Default, PartialEq)]
+struct Remembered {
+    shader: WallpaperShader,
+    ground: Option<SystemTime>,
+    options: ShaderOptions,
+    moment: u16,
 }
 
 impl App {
@@ -338,27 +348,37 @@ impl App {
         if let Some(path) = self.shown.clone().filter(|_| coarse) {
             self.show(&path, self.shown_dark, qh);
         }
-        self.remember_shader();
+        self.remember_shader(false);
     }
 
-    fn remember_shader(&mut self) {
+    fn remember_shader(&mut self, settled: bool) {
         let Some(miniature) =
             config::wallpaper_miniature_path().filter(|_| self.own_desktop.is_none())
         else {
             return;
         };
         let written = std::fs::metadata(&miniature).and_then(|metadata| metadata.modified());
-        let now = (self.gpu.overlay_shown.clone(), written.ok());
-        if self.remembered == now {
+        let now = Remembered {
+            shader: self.gpu.overlay_shown.clone(),
+            ground: written.ok(),
+            options: self.options.clone(),
+            moment: match self.gpu.follows_clock() {
+                true => config::local_minute().0 / LOOK_LASTS,
+                false => 0,
+            },
+        };
+        let before = &self.remembered;
+        let same_scene = (&before.shader, before.ground) == (&now.shader, now.ground);
+        if *before == now || (same_scene && !settled) {
             return;
         }
-        let before = std::mem::replace(&mut self.remembered, now);
         let from_file = |shader: &WallpaperShader| matches!(shader, WallpaperShader::File(_));
-        if (from_file(&before.0) || from_file(&self.remembered.0))
-            && let Err(error) = remember_under_shader(&self.gpu, &miniature)
+        if (from_file(&before.shader) || from_file(&now.shader))
+            && let Err(error) = remember_under_shader(&self.gpu, &now.options, &miniature)
         {
             tracing::warn!(%error, "the menu bar ink does not follow the shader");
         }
+        self.remembered = now;
     }
 
     fn restyle(&mut self, scheme_changed: bool, qh: &QueueHandle<App>) {
@@ -477,7 +497,7 @@ impl App {
 
     fn select(&mut self, qh: &QueueHandle<App>) {
         self.show_chosen(qh);
-        self.remember_shader();
+        self.remember_shader(false);
     }
 
     fn show_chosen(&mut self, qh: &QueueHandle<App>) {
@@ -496,13 +516,16 @@ impl App {
             Some(_) => WallpaperScale::Stretch,
             None => chosen.scale,
         };
+        self.options.clone_from(&chosen.options);
         self.paused = chosen.paused;
         self.hold_still();
         let with_windows = self.gpu.snow_with_windows();
-        if self
-            .gpu
-            .set_overlay(&chosen.shader, &chosen.snow, &chosen.black_hole)
-        {
+        if self.gpu.set_overlay(
+            &chosen.shader,
+            &chosen.snow,
+            &chosen.black_hole,
+            &chosen.options,
+        ) {
             let followed = self.gpu.follows_windows();
             for wallpaper in &mut self.wallpapers {
                 wallpaper.above.clear();
@@ -648,6 +671,7 @@ struct Chosen {
     shader: WallpaperShader,
     snow: Snow,
     black_hole: BlackHole,
+    options: ShaderOptions,
 }
 
 fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
@@ -660,7 +684,12 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
     let dark = selection.dark(config::appearance().scheme.is_dark());
     let hidden = selection.shader == WallpaperShader::BlackHole
         && selection.black_hole.behind != Behind::Wallpaper;
+    let options = match &selection.shader {
+        WallpaperShader::File(file) => selection.file_options(file),
+        _ => ShaderOptions::new(),
+    };
     Chosen {
+        options,
         color: selection
             .color
             .filter(|_| !hidden)
@@ -720,7 +749,8 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, 
         true => {
             let [red, green, blue] = SHADER_THUMBNAIL.map(|part| (part * 255.0).round() as u8);
             let ground = RgbaImage::from_pixel(width, height, Rgba([red, green, blue, 255]));
-            gpu.custom_snapshot(file, &rgba_plane(ground.as_raw(), width, height))?
+            let ground = rgba_plane(ground.as_raw(), width, height);
+            gpu.custom_snapshot(file, &ShaderOptions::new(), &ground)?
         }
         false => gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
     };
@@ -879,7 +909,11 @@ fn remember_colors(plane: &Plane<&[u8]>) {
     }
 }
 
-fn remember_under_shader(gpu: &Gpu, miniature: &Path) -> Result<(), Box<dyn Error>> {
+fn remember_under_shader(
+    gpu: &Gpu,
+    options: &ShaderOptions,
+    miniature: &Path,
+) -> Result<(), Box<dyn Error>> {
     let (width, height) = THUMBNAIL;
     let ground = image::open(miniature)?.into_rgba8();
     let ground = thumbnail(&rgba_plane(
@@ -889,7 +923,7 @@ fn remember_under_shader(gpu: &Gpu, miniature: &Path) -> Result<(), Box<dyn Erro
     ));
     let ground = rgba_plane(ground.as_raw(), width, height);
     let seen = match &gpu.overlay_shown {
-        WallpaperShader::File(file) => gpu.custom_snapshot(file, &ground).ok(),
+        WallpaperShader::File(file) => gpu.custom_snapshot(file, options, &ground).ok(),
         _ => None,
     };
     remember_colors(&rgba_plane(
@@ -1125,7 +1159,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_dark: false,
         shown_color: None,
         shown_ink: None,
-        remembered: (WallpaperShader::None, None),
+        options: ShaderOptions::new(),
+        remembered: Remembered::default(),
         ink_still_due: Instant::now(),
         on_battery: false,
         most_detail: power::most_detail(false),
@@ -1193,6 +1228,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             Timer::from_duration(SHUFFLE_CHECK),
             move |_, _, app: &mut App| {
                 app.shuffle_when_due(&shuffle_qh);
+                app.remember_shader(true);
                 TimeoutAction::ToDuration(SHUFFLE_CHECK)
             },
         )
@@ -1225,6 +1261,7 @@ fn follow_preferences(
                     let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
                         if app.ink_still_due <= Instant::now() {
                             make_ink_thumbnail(&app.gpu);
+                            app.remember_shader(true);
                         }
                         TimeoutAction::Drop
                     });

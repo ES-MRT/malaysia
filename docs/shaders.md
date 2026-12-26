@@ -4,6 +4,11 @@ A shader is a short program that draws with the graphics card. Yours is drawn
 over any wallpaper, on every display, and knows where the windows, the Dock and
 the pointer are. You need a text editor and nothing else.
 
+1. [Write it](#write-your-first-one): one `.frag` file with a `mainImage`.
+2. [Add it](#add-a-shader) in Settings › Wallpaper.
+3. [Give it a menu](#make-its-options-menu), so whoever uses it changes it
+   without opening the file.
+
 ## Use it
 
 ### Add a shader
@@ -69,6 +74,7 @@ of `malaysia-wallpaper` says why.
 | `float iWindowCount` | How many windows the Desktop shows, at most 32; 0 in Mission Control and while locked. While Desktops slide, those of the one arriving. |
 | `vec4 iWindows[32]` | Each window's left, bottom, width and height, the front one first. |
 | `vec4 iWindowSpeeds[32]` | How fast the same window moves, across and up, in `xy`. |
+| `vec4 iDate` | Year, month from 0, day, and seconds since midnight. |
 | `vec4 iDock` | The Dock's left, bottom, width and height; a width of 0 when it is not there. |
 | `vec4 wallpaper(vec2 at)` | The wallpaper's color at a place, to bend it as water or glass does. |
 | `vec4 memory(vec2 at)` | What `mainMemory` left there in the last frame. |
@@ -118,6 +124,84 @@ void mainImage(out vec4 color, in vec2 at) {
 Here `mainMemory` keeps how wet each pixel is. A new drop sets it, the water
 moves down by one pixel each frame, and `exp(-6.0 * iTimeDelta)` dries it at the
 same speed on a fast and on a slow display.
+
+### Make its options menu
+
+Snow and the black hole have a sheet of options, and yours can too. You write no
+window: you mark constants of the program, and Settings draws a control for each
+one.
+
+1. Put each value you want to offer in a constant at the top of the file.
+2. End its line with `// option:` and the title to show.
+3. Add the file, or choose None and then its tile if it was there already.
+4. Click Options…, at the right of the Shaders row. It shows only for a shader
+   that has options.
+
+This is `glow.frag` again, now with a menu:
+
+```glsl
+// options: Light
+const vec3 TINT = vec3(0.45, 0.7, 1.0); // option: Color
+const float REACH = 24.0;               // option: Reach | 4 to 120
+const bool FRONT = false;               // option: Only the front window
+// options: Motion
+const int MOTION = 1;                   // option: Motion | Still | Breathe | Flicker
+const float PACE = 1.0;                 // option: Speed | 0.2 to 4 | if MOTION = 1 2
+
+void mainImage(out vec4 color, in vec2 at) {
+    float glow = 0.0;
+    int count = FRONT ? min(int(iWindowCount), 1) : int(iWindowCount);
+    for (int i = 0; i < count; i++) {
+        vec4 window = iWindows[i];
+        vec2 middle = window.xy + window.zw / 2.0;
+        vec2 outside = max(abs(at - middle) - window.zw / 2.0, 0.0);
+        glow = max(glow, exp(-length(outside) / (REACH * iScale)));
+    }
+    float light = 1.0;
+    if (MOTION == 1) {
+        light = 0.6 + 0.4 * sin(iTime * PACE);
+    }
+    if (MOTION == 2) {
+        light = 0.7 + 0.3 * fract(sin(floor(iTime * PACE * 8.0)) * 43758.5);
+    }
+    color = vec4(TINT, glow * light);
+}
+```
+
+The type of the constant chooses the control:
+
+| Line | Control |
+|---|---|
+| `const bool NAME = true; // option: Title` | A switch. |
+| `const float NAME = 0.5; // option: Title` | A slider from 0 to 1. |
+| `const float NAME = 24.0; // option: Title \| 4 to 120` | A slider over that range. |
+| `const int NAME = 0; // option: Title \| First \| Second` | A menu. The value is the place of the name chosen, and the first is 0. |
+| `const vec3 NAME = vec3(1.0, 0.5, 0.0); // option: Title` | A color: red, green and blue, each from 0 to 1. |
+
+The value you write is the default. Two more marks put the menu in order:
+
+- `// options: Title` on a line of its own starts a group with that title.
+- `| if NAME` at the end shows an option only while that switch is on, and
+  `| if NAME = 1 2` only while that menu is on one of those places. Write
+  several to need them all. It can name only options above it, and one that is
+  not shown counts as off. What is hidden keeps its value and your program still
+  reads it.
+
+What to know while you write it:
+
+- A slider or a color is seen at once. A switch or a menu builds the shader
+  again, without the parts it does not use, and it goes on where it was.
+- The number of a slider and a color can change while the shader runs, so
+  another `const` or the size of an array cannot be made from them.
+- A line Settings cannot read stays a plain constant and gets no control. Check
+  the `;`, the type, and that the default is written as a plain number.
+- 32 options are read at most, and the titles show as you wrote them, in one
+  language.
+- The desktop itself is the preview. The tile keeps showing the defaults.
+
+What the person chooses is kept by file name in
+[`shader-options`](configuration.md), so your file does not change, and a copy
+with another name has its own.
 
 ### Bring one from Shadertoy
 
@@ -171,7 +255,8 @@ them anywhere. How often it is drawn is in
 | File in `crates/shaders/src` | What it holds |
 |---|---|
 | `overlay.rs` | Which effect is over the wallpaper, and the windows, the Dock and the pointer it reads. |
-| `custom.rs`, `custom.glsl` | Your shaders. A test compiles the two programs of this page. |
+| `custom.rs`, `custom.glsl` | Your shaders. A test compiles the programs of this page. |
+| `options.rs` | The options a shader declares, and the values chosen for them. |
 | `glsl.rs` | A `.frag` file as the wallpaper. |
 | `ink.rs`, `ink.wgsl` | Fluid Ink. |
 | `snow.rs`, `weather.rs`, `piles.rs`, `painter.rs`, `snow.wgsl` | Snow: the flakes, the spells, the piles and how they are drawn. |
@@ -188,6 +273,6 @@ the snow and the black hole.
 - A shader runs for every pixel of every frame. Keep loops short, since a heavy
   one slows the whole desktop.
 - Textures other than the wallpaper, sound and Shadertoy's `iChannel` inputs are
-  not there, and a shader has no options of its own in Settings.
+  not there.
 - The cost on a real GPU is not measured; see the
   [roadmap](../ROADMAP.md#layer-shell-wallpaper-and-private-globals).

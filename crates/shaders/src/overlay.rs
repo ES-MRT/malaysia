@@ -1,7 +1,9 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
-use config::{BlackHole as HoleOptions, Snow as Options, SnowDetail, WallpaperShader};
+use config::{
+    BlackHole as HoleOptions, ShaderOptions, Snow as Options, SnowDetail, WallpaperShader,
+};
 
 use crate::black_hole::{BlackHole, Hole};
 use crate::custom::{Custom, Layers};
@@ -25,6 +27,7 @@ impl Overlay {
         shader: &WallpaperShader,
         options: &Options,
         hole: &HoleOptions,
+        chosen: &ShaderOptions,
     ) -> Option<Overlay> {
         match shader {
             WallpaperShader::None => None,
@@ -34,7 +37,7 @@ impl Overlay {
             WallpaperShader::BlackHole => {
                 Some(Overlay::BlackHole(BlackHole::new(device, queue, hole)))
             }
-            WallpaperShader::File(file) => Custom::read(device, queue, sampler, file)
+            WallpaperShader::File(file) => Custom::read(device, queue, sampler, file, chosen)
                 .inspect_err(|error| {
                     tracing::warn!(file = %file.display(), %error, "the shader is not shown")
                 })

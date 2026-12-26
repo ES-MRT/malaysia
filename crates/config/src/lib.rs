@@ -42,8 +42,8 @@ pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
     Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, display_identity,
-    local_minute, local_time, offers, publish_current_desktop, publish_offers, runtime_path, setup,
-    wallpaper_miniature_path,
+    local_date, local_minute, local_time, offers, publish_current_desktop, publish_offers,
+    runtime_path, setup, wallpaper_miniature_path,
 };
 pub use dock::{
     DOCK_ICON_SIZES, Dock, DoubleClickAction, KeptFolder, MinimizeEffect, Orientation,
@@ -81,11 +81,11 @@ pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
     BLACK_HOLE, Behind, BlackHole, COLLECTION_POOL, CUSTOM_INK_THUMBNAILS, FOLDER_POOL, FluidInk,
-    InkPalette, MOST_INKS, SNOW, ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind,
-    SnowMelting, SnowWeather, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice,
-    WallpaperCollection, WallpaperScale, WallpaperShader, crop_window, fluid_ink_thumbnail,
-    frame_path, is_shader, is_video, pick, shaders, shaders_folder, system_wallpapers,
-    thumbnail_path, thumbnails_made_path, uv_window, wallpapers_in,
+    InkPalette, MOST_INKS, SNOW, ShaderOptions, ShuffleEvery, Snow, SnowChanges, SnowDetail,
+    SnowKind, SnowMelting, SnowWeather, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance,
+    WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader, crop_window,
+    fluid_ink_thumbnail, frame_path, is_shader, is_video, pick, shaders, shaders_folder,
+    system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window, wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinNetworks, Wifi};

@@ -339,13 +339,14 @@ Both:
 | `black-hole.disc`, `black-hole.brightness` | 0 to 1 | `0.64`, `0.5` |
 | `black-hole.beamed` | `true`, `false`: the side that comes closer is brighter | `false` |
 | `black-hole.place` | its middle, `[across, down]` from the top left, 0 to 1 | `[0.5, 0.47]` |
+| `shader-options."Name.frag"` | the [options](shaders.md#make-its-options-menu) chosen for an added shader, by the name of each constant | none |
 | `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |
 | `collections` | tables of `name`, `folders` and `images` | `[]` |
 | `custom-colors` | the colors added in Settings, each `[red, green, blue]` | `[]` |
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
-| `desktop.N` | `picture`, `color`, `fluid-ink`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow` and `black-hole` of Desktop N alone | none |
+| `desktop.N` | `picture`, `color`, `fluid-ink`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole` and `shader-options` of Desktop N alone | none |
 
 Fluid Ink shows when `fluid-ink.shown` is on or when there is neither a `color`
 nor a `picture`. Then `color` wins over `picture`.

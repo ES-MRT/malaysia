@@ -131,6 +131,12 @@ pub fn local_time(seconds: libc::time_t) -> libc::tm {
     local
 }
 
+pub fn local_date() -> [f32; 4] {
+    let local = local_time(unsafe { libc::time(std::ptr::null_mut()) });
+    let second = (local.tm_hour * 60 + local.tm_min) * 60 + local.tm_sec;
+    [local.tm_year + 1900, local.tm_mon, local.tm_mday, second].map(|part| part as f32)
+}
+
 pub fn local_minute() -> (u16, i64) {
     let now = unsafe { libc::time(std::ptr::null_mut()) };
     let local = local_time(now);

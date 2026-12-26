@@ -9,7 +9,10 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use config::{BlackHole, FluidInk, Snow, SnowDetail, WallpaperScale, WallpaperShader, uv_window};
+use config::{
+    BlackHole, FluidInk, ShaderOptions, Snow, SnowDetail, WallpaperScale, WallpaperShader,
+    uv_window,
+};
 use shaders::{
     Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
     render_pipeline, snapshot,
@@ -184,34 +187,46 @@ impl Gpu {
         shader: &WallpaperShader,
         options: &Snow,
         hole: &BlackHole,
+        chosen: &ShaderOptions,
     ) -> bool {
-        if self.overlay_shown == *shader {
-            match &mut self.overlay {
-                Some(Overlay::Snow(snow)) => snow.options.clone_from(options),
-                Some(Overlay::BlackHole(shown)) => shown.options.clone_from(hole),
-                _ => {}
-            }
-            return false;
+        if self.overlay_shown != *shader {
+            self.overlay_shown.clone_from(shader);
+            self.overlay = Overlay::new(
+                &self.device,
+                &self.queue,
+                &self.sampler,
+                shader,
+                options,
+                hole,
+                chosen,
+            );
+            return true;
         }
-        self.overlay_shown.clone_from(shader);
-        self.overlay = Overlay::new(
-            &self.device,
-            &self.queue,
-            &self.sampler,
-            shader,
-            options,
-            hole,
-        );
-        true
+        match &mut self.overlay {
+            Some(Overlay::Snow(snow)) => snow.options.clone_from(options),
+            Some(Overlay::BlackHole(shown)) => shown.options.clone_from(hole),
+            Some(Overlay::Custom(custom)) => {
+                if let Err(error) = custom.choose(chosen) {
+                    tracing::warn!(%error, "the shader keeps its last options");
+                }
+            }
+            None => {}
+        }
+        false
+    }
+
+    pub fn follows_clock(&self) -> bool {
+        matches!(&self.overlay, Some(Overlay::Custom(custom)) if custom.dated)
     }
 
     pub fn custom_snapshot(
         &self,
         file: &Path,
+        options: &ShaderOptions,
         ground: &Plane<&[u8]>,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
         let size = (ground.width, ground.height);
-        let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, file)?;
+        let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, file, options)?;
         custom.set_format(SNAPSHOT);
         let mut above = Above {
             size: [

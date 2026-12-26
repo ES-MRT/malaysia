@@ -8,10 +8,10 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use config::{
-    COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShuffleEvery, WALLPAPER_COLORS,
-    Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader, current_desktop,
-    current_desktop_path, domain_path, fluid_ink_thumbnail, frame_path, is_shader, is_video,
-    shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShaderOptions, ShuffleEvery,
+    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader,
+    current_desktop, current_desktop_path, domain_path, fluid_ink_thumbnail, frame_path, is_shader,
+    is_video, shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
     wallpapers_in,
 };
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
@@ -519,6 +519,10 @@ pub fn pane() -> Pane {
             shader: gallery.selection.shader.clone(),
             snow: gallery.selection.snow.clone(),
             black_hole: gallery.selection.black_hole.clone(),
+            options: match &gallery.selection.shader {
+                WallpaperShader::File(file) => gallery.selection.file_options(file),
+                _ => ShaderOptions::new(),
+            },
             files: gallery.shaders.clone(),
             ground: gallery.chosen().cloned(),
             dark,
