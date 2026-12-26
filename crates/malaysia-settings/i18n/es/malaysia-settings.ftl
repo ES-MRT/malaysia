@@ -227,7 +227,6 @@ snow-with-windows = Dibujar la nieve con cada ventana
 snow-follows-pointer = Reaccionar al puntero
 displays = Pantallas
 displays-unavailable = Malaysia no se ejecuta directamente en una pantalla.
-arrange = Organizar…
 arrange-help = Arrastra las pantallas para colocarlas. Arrastra la barra de menús blanca a otra pantalla para que sea la principal.
 display-scale = Resolución
 scale-looks-like = Parece { $width } × { $height }

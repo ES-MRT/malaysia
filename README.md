@@ -1419,7 +1419,7 @@ The compositor runs on one GPU: the boot GPU, or the first one with a
 connected display when the boot GPU has none. To pick another, pass it:
 `cargo run -- /dev/dri/card0`, or `malaysia-session /dev/dri/card0` for the
 whole session. AMD, Intel and nouveau share one path; the proprietary NVIDIA
-driver has its own, in testing: it has never run on NVIDIA hardware. The compositor
+driver has its own, in testing: it has run on one RTX 3060. The compositor
 lights every connected display as one extended desktop, as GNOME does
 without a saved layout. The built-in panel (eDP, LVDS or DSI), or else the
 first display by name, is the main display, at the top left. The others
@@ -1449,7 +1449,8 @@ mutter moves them.
 
 A monitor is known by its EDID's vendor, name and serial
 (`AUS VG27WQ3B T6LMTF141794`), so its scale and refresh rate follow it to any
-port; one without a serial adds its connector (`BOE 0x0a2b @eDP-1`), and one
+port; one without a serial, or with the same serial as another lit display, adds
+its connector (`BOE 0x0a2b @eDP-1`), and one
 without an EDID is its connector (`DP-1`, nested `winit` and `unseen`).
 Settings stores the scale, the mode and the refresh rate under that name.
 Settings › Displays › Resolution is a list of the sizes the display looks
@@ -1474,14 +1475,18 @@ main = "AUS VG27WQ3B T6LMTF141794"
 at = { "AUS VG27WQ3B T6LMTF141794" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
 ```
 
-Settings › Displays shows the displays in a strip, the main one with a white
-menu bar, and Arrange… writes that table: a display dragged in the sheet
-lands touching the nearest edge of another, lining up with its top, bottom
-or centre (or its left, right or centre above and below) when dropped within
-the canvas's gap of it, and the white menu bar dragged
-to another display makes it the main one. The compositor publishes each
+Settings › Displays draws the displays where they are, each with its size and
+rotation, the main one with a white menu bar. A click chooses the display that
+the rest of the pane changes, as does the Display pop-up, which also lists the
+mirrors. A drag moves a display and writes that table when it is dropped, as
+in GNOME and KDE, with no sheet to confirm: it lands touching the nearest edge
+of another along at least a quarter of it, lining up with its top, bottom or
+centre (or its left, right or centre above and below) when dropped near it.
+The white menu bar dragged to another display makes it the main one. The
+compositor joins displays that a layout, a rotation or a scale leaves apart or
+on top of each other, so the pointer reaches them all, and publishes each
 display's place and the main one in `$XDG_RUNTIME_DIR/malaysia/displays.toml`
-for the sheet, and when the arrangement changes the windows move with their
+for the pane; when the arrangement changes the windows move with their
 display.
 
 Each display's Rotation pop-up (Standard, 90°, 180° or 270°) stores
@@ -1503,8 +1508,8 @@ windows, and is skipped when the pointer or a new window looks for a display,
 so it never holds a window of its own: the windows it had move to its source.
 Mirroring a display that is itself a mirror mirrors that one's source, and
 mirroring the main display makes its source the main one; making a source
-an extended display ends the mirrors of it. Mirrors are left
-out of the strip, the Arrange sheet and Shift+Super+3.
+an extended display ends the mirrors of it. A mirror is
+named on its source in Settings and left out of Shift+Super+3.
 
 Closing the lid works as macOS's closed-display mode. On power and with an
 external display lit, the built-in panel turns off and its windows, the

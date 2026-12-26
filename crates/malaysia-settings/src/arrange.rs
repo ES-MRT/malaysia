@@ -1,26 +1,24 @@
 use std::collections::BTreeMap;
 
-use bk::choices::ChoiceCards;
 use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
-use bk::views::feedback::SheetButtons;
 use ctdesign::{Rgba, SETTINGS};
 use cursetools::portrait::covering;
-use malaysia_config::{Displays, Layout, offers, setup};
+use malaysia_config::{Displays, Layout, Place, offers, overlaps, setup, snapped};
 
 use crate::controls::use_wallpaper_miniature;
 use torin::prelude::Position;
 
 use crate::localize::tr;
 
-type Place = (i32, i32);
-
 const THUMBNAIL_WIDTH: f32 = SETTINGS.card_width as f32;
 const THUMBNAIL_HEIGHT: f32 = SETTINGS.card_height as f32;
 const GAP: f32 = SETTINGS.card_gap as f32;
 const RADIUS: f32 = SETTINGS.card_radius as f32;
-const CANVAS_WIDTH: f32 = 4.0 * THUMBNAIL_WIDTH + 3.0 * GAP;
-const CANVAS_HEIGHT: f32 = 2.0 * THUMBNAIL_HEIGHT + GAP;
+const CANVAS_WIDTH: f32 = 6.0 * THUMBNAIL_WIDTH + 5.0 * GAP;
+const CANVAS_HEIGHT: f32 = 4.0 * THUMBNAIL_HEIGHT + 3.0 * GAP;
+const CANVAS_FILL: f32 = 0.8;
+const SEAM: f32 = 2.0;
 const MENU_BAR_HEIGHT: f32 = GAP;
 const MONITOR_WIDTH: f32 = 2.0 * THUMBNAIL_WIDTH;
 const MONITOR_HEIGHT: f32 = 2.0 * THUMBNAIL_HEIGHT;
@@ -31,59 +29,11 @@ const STAND_SHARE: f32 = 0.35;
 
 #[derive(Clone, PartialEq)]
 pub struct Screen {
-    pub name: String,
+    pub label: String,
     pub identity: String,
     pub size: (i32, i32),
     pub at: Place,
     pub main: bool,
-}
-
-fn overlaps((at, size): (Place, Place), (other, other_size): (Place, Place)) -> bool {
-    at.0 < other.0 + other_size.0
-        && other.0 < at.0 + size.0
-        && at.1 < other.1 + other_size.1
-        && other.1 < at.1 + size.1
-}
-
-pub fn snapped(
-    dropped: Place,
-    size: Place,
-    others: &[(Place, Place)],
-    reach: i32,
-) -> Option<Place> {
-    let aligned = |free: i32, start: i32, length: i32, own: i32| {
-        [start, start + length - own, start + (length - own) / 2]
-            .into_iter()
-            .filter(|edge| (edge - free).abs() <= reach)
-            .min_by_key(|edge| (edge - free).abs())
-            .unwrap_or(free)
-    };
-    let beside = |(at, other): (Place, Place)| {
-        let y = dropped.1.clamp(at.1 - size.1 + 1, at.1 + other.1 - 1);
-        let x = dropped.0.clamp(at.0 - size.0 + 1, at.0 + other.0 - 1);
-        let (x, y) = (
-            aligned(x, at.0, other.0, size.0),
-            aligned(y, at.1, other.1, size.1),
-        );
-        [
-            (at.0 + other.0, y),
-            (at.0 - size.0, y),
-            (x, at.1 + other.1),
-            (x, at.1 - size.1),
-        ]
-    };
-    let distance = |place: &Place| {
-        let (dx, dy) = (
-            i64::from(place.0 - dropped.0),
-            i64::from(place.1 - dropped.1),
-        );
-        dx * dx + dy * dy
-    };
-    others
-        .iter()
-        .flat_map(|other| beside(*other))
-        .filter(|place| !others.iter().any(|other| overlaps((*place, size), *other)))
-        .min_by_key(distance)
 }
 
 pub fn current_layout() -> (String, Layout) {
@@ -121,86 +71,38 @@ pub fn main_at_origin(screens: &[Screen]) -> BTreeMap<String, Place> {
         .collect()
 }
 
-#[derive(PartialEq)]
-pub struct DisplayStrip {
-    pub screens: Vec<Screen>,
-    pub chosen: String,
-    pub selected: State<Option<String>>,
+fn store(arranged: &[Screen]) {
+    let (setup, mut layout) = current_layout();
+    layout.main = arranged
+        .iter()
+        .find(|screen| screen.main)
+        .map(|screen| screen.identity.clone());
+    layout.at = main_at_origin(arranged);
+    if let Err(error) = Displays::store_layout(&setup, &layout) {
+        eprintln!("the arrangement was not saved: {error}");
+    }
 }
 
-impl Component for DisplayStrip {
-    fn render_key(&self) -> DiffKey {
-        let identities: Vec<&str> = self
-            .screens
-            .iter()
-            .map(|screen| screen.identity.as_str())
-            .collect();
-        DiffKey::from(&(identities, &self.chosen))
-    }
+#[derive(PartialEq)]
+pub struct SingleDisplay(pub Screen);
 
+impl Component for SingleDisplay {
     fn render(&self) -> impl IntoElement {
-        let screens = use_state(|| self.screens.clone());
-        let mut arranging = use_state(|| false);
-        let shown = screens.read().clone();
-        let chosen = shown
-            .iter()
-            .position(|screen| screen.identity == self.chosen)
-            .unwrap_or(usize::MAX);
-        let choice = use_state(|| chosen);
-        let identities: Vec<String> = shown.iter().map(|screen| screen.identity.clone()).collect();
-        let mut selected = self.selected;
-        use_side_effect(move || {
-            if let Some(identity) = identities.get(*choice.read())
-                && selected.peek().as_ref() != Some(identity)
-            {
-                selected.set(Some(identity.clone()));
-            }
-        });
-        let miniature = use_wallpaper_miniature();
-        let tallest = shown.iter().map(|screen| screen.size.1).max().unwrap_or(1);
-        let thumbnails = shown.iter().map(|screen| {
-            let height = MONITOR_HEIGHT * screen.size.1 as f32 / tallest as f32;
-            let width = (height * screen.size.0 as f32 / screen.size.1 as f32).min(MONITOR_WIDTH);
-            (
-                screen.name.clone(),
-                monitor(width, height, miniature.clone()),
-            )
-        });
-        let strip = match shown.len() > 1 {
-            true => thumbnails
-                .fold(
-                    ChoiceCards::new(tr!("displays"), choice).style(|style| ChoiceCardsStyle {
-                        card_size: (MONITOR_WIDTH, MONITOR_HEIGHT + STAND_HEIGHT),
-                        ..style
-                    }),
-                    |cards, (name, thumbnail)| cards.option(name, rect().center().child(thumbnail)),
-                )
-                .into_element(),
-            false => thumbnails
-                .fold(VStack::new(), |strip, (name, thumbnail)| {
-                    strip
-                        .spacing(SETTINGS.card_caption_gap as f32)
-                        .cross_align(Alignment::Center)
-                        .child(thumbnail)
-                        .child(Text::new(name).font(Font {
-                            weight: SETTINGS.card_caption_selected_weight as u16,
-                            ..SETTINGS.card_caption_font
-                        }))
-                })
-                .into_element(),
-        };
+        let (width, height) = (self.0.size.0 as f32, self.0.size.1 as f32);
+        let factor = (MONITOR_WIDTH / width).min(MONITOR_HEIGHT / height);
         VStack::new()
-            .spacing(GAP)
+            .spacing(SETTINGS.card_caption_gap as f32)
             .cross_align(Alignment::Center)
             .width(Size::fill())
-            .child(strip)
-            .maybe_child(
-                (shown.len() > 1)
-                    .then(|| Button::new(tr!("arrange")).on_press(move |_| arranging.set(true))),
-            )
-            .sheet(arranging, move || {
-                Arrangement { screens, arranging }.into_element()
-            })
+            .child(monitor(
+                width * factor,
+                height * factor,
+                use_wallpaper_miniature(),
+            ))
+            .child(Text::new(self.0.label.clone()).font(Font {
+                weight: SETTINGS.card_caption_selected_weight as u16,
+                ..SETTINGS.card_caption_font
+            }))
     }
 }
 
@@ -244,9 +146,10 @@ fn menu_bar() -> Rect {
 }
 
 #[derive(PartialEq)]
-struct Arrangement {
-    screens: State<Vec<Screen>>,
-    arranging: State<bool>,
+pub struct Arrangement {
+    pub screens: Vec<Screen>,
+    pub chosen: String,
+    pub selected: State<Option<String>>,
 }
 
 #[derive(Clone, Copy)]
@@ -270,7 +173,7 @@ impl Canvas {
             .max()
             .unwrap_or(1);
         let (width, height) = ((right - left) as f32, (bottom - top) as f32);
-        let factor = (CANVAS_WIDTH / width).min(CANVAS_HEIGHT / height) / 2.0;
+        let factor = (CANVAS_WIDTH / width).min(CANVAS_HEIGHT / height) * CANVAS_FILL;
         let origin = (
             (CANVAS_WIDTH - width * factor) / 2.0 - left as f32 * factor,
             (CANVAS_HEIGHT - height * factor) / 2.0 - top as f32 * factor,
@@ -295,12 +198,16 @@ impl Canvas {
 
 impl Component for Arrangement {
     fn render(&self) -> impl IntoElement {
-        let mut saved = self.screens;
-        let mut arranging = self.arranging;
-        let mut screens = use_state(|| saved.peek().clone());
+        let mut selected = self.selected;
+        let mut screens = use_state(|| self.screens.clone());
+        let mut published = use_state(|| self.screens.clone());
+        if *published.peek() != self.screens {
+            published.set(self.screens.clone());
+            screens.set(self.screens.clone());
+        }
         let mut dragging = use_state(|| None::<(usize, bool, (f32, f32))>);
-        let canvas = Canvas::fitting(&saved.peek());
         let shown = screens.read().clone();
+        let canvas = Canvas::fitting(&shown);
         let moving = *dragging.read();
         let displays = shown.iter().enumerate().fold(
             rect()
@@ -347,25 +254,33 @@ impl Component for Arrangement {
                                         for (position, screen) in screens.iter_mut().enumerate() {
                                             screen.main = position == target;
                                         }
+                                        store(&screens);
                                     }
                                 }),
                         )
                 });
+                let chosen = screen.identity == self.chosen;
+                let (fill, ink) = match chosen {
+                    true => (Role::SelectedContent, Role::OnSelectedContent),
+                    false => (Role::SystemFill, Role::Label),
+                };
+                let identity = screen.identity.clone();
+                let mut choose = move || selected.set_if_modified(Some(identity.clone()));
                 area.child(
                     rect()
                         .position(Position::new_absolute().left(x).top(y))
-                        .width(Size::px(width))
-                        .height(Size::px(height))
+                        .width(Size::px(width - SEAM))
+                        .height(Size::px(height - SEAM))
                         .corner_radius(RADIUS)
                         .overflow(Overflow::Clip)
-                        .background_style(ShapeStyle::Role(Role::SelectedContent))
+                        .background_style(ShapeStyle::Role(fill))
                         .main_align(Alignment::Center)
                         .cross_align(Alignment::Center)
                         .child(
-                            Text::new(screen.name.clone())
-                                .foreground_style(ShapeStyle::Role(Role::OnSelectedContent)),
+                            Text::new(screen.label.clone()).foreground_style(ShapeStyle::Role(ink)),
                         )
                         .maybe_child(bar)
+                        .on_press(move |_| choose())
                         .gesture(
                             DragGesture::new()
                                 .on_changed(move |value: DragValue| {
@@ -399,6 +314,7 @@ impl Component for Arrangement {
                                         snapped(dropped, screens[index].size, &others, reach)
                                     {
                                         screens[index].at = place;
+                                        store(&screens);
                                     }
                                 }),
                         ),
@@ -407,27 +323,14 @@ impl Component for Arrangement {
         );
         VStack::new()
             .spacing(GAP)
-            .child(Text::new(tr!("arrange-help")))
+            .cross_align(Alignment::Center)
+            .width(Size::fill())
             .child(displays)
-            .child(SheetButtons::new(
-                tr!("cancel"),
-                move |_| arranging.set(false),
-                tr!("done"),
-                move |_| {
-                    let arranged = screens.peek().clone();
-                    let (setup, mut layout) = current_layout();
-                    layout.main = arranged
-                        .iter()
-                        .find(|screen| screen.main)
-                        .map(|screen| screen.identity.clone());
-                    layout.at = main_at_origin(&arranged);
-                    if let Err(error) = Displays::store_layout(&setup, &layout) {
-                        eprintln!("the arrangement was not saved: {error}");
-                    }
-                    saved.set(arranged);
-                    arranging.set(false);
-                },
-            ))
+            .child(
+                Text::new(tr!("arrange-help"))
+                    .font(SETTINGS.card_caption_font)
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
+            )
     }
 }
 
@@ -436,48 +339,11 @@ mod tests {
     use super::*;
 
     const PANEL: Place = (1536, 960);
-    const MONITOR: Place = (2560, 1440);
-
-    #[test]
-    fn a_display_dropped_on_another_moves_to_the_nearest_edge_and_touches_it() {
-        assert_eq!(
-            snapped((1000, 100), MONITOR, &[((0, 0), PANEL)], 0),
-            Some((1536, 100))
-        );
-        assert_eq!(
-            snapped((100, 800), MONITOR, &[((0, 0), PANEL)], 0),
-            Some((100, 960))
-        );
-    }
-
-    #[test]
-    fn a_display_dropped_far_away_comes_back_to_touch_the_others_by_at_least_one_point() {
-        assert_eq!(
-            snapped((9000, -5000), MONITOR, &[((0, 0), PANEL)], 0),
-            Some((1536, -1439))
-        );
-    }
-
-    #[test]
-    fn a_display_dropped_near_an_aligned_edge_or_centre_lines_up_with_it() {
-        let panel = &[((0, 0), PANEL)];
-        assert_eq!(snapped((1600, 30), MONITOR, panel, 40), Some((1536, 0)));
-        assert_eq!(
-            snapped((1600, -450), MONITOR, panel, 40),
-            Some((1536, -480))
-        );
-        assert_eq!(
-            snapped((1600, -260), MONITOR, panel, 40),
-            Some((1536, -240))
-        );
-        assert_eq!(snapped((-490, 1000), MONITOR, panel, 40), Some((-512, 960)));
-        assert_eq!(snapped((1600, 200), MONITOR, panel, 40), Some((1536, 200)));
-    }
 
     #[test]
     fn the_stored_places_put_the_main_display_at_the_origin() {
         let screen = |identity: &str, at, main| Screen {
-            name: identity.to_owned(),
+            label: identity.to_owned(),
             identity: identity.to_owned(),
             size: PANEL,
             at,

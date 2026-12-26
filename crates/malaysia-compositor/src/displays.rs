@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use smithay::backend::renderer::element::Kind;
@@ -12,7 +12,7 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use malaysia_config::{Displays, offers, publish_offers};
+use malaysia_config::{Displays, joined, offers, publish_offers};
 
 use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
@@ -90,7 +90,32 @@ fn rescue(
         .then(|| rescued(frame, gone, area))
 }
 
+#[derive(Default)]
+struct Twin(Cell<bool>);
+
+pub fn tell_twins_apart(outputs: &[&Output]) {
+    let printed = |output: &Output| {
+        let physical = output.physical_properties();
+        (physical.make, physical.model, physical.serial_number)
+    };
+    for output in outputs {
+        let alike = outputs
+            .iter()
+            .filter(|other| printed(other) == printed(output))
+            .count();
+        output
+            .user_data()
+            .get_or_insert(Twin::default)
+            .0
+            .set(alike > 1);
+    }
+}
+
 pub fn identity(output: &Output) -> String {
+    let twin = output
+        .user_data()
+        .get::<Twin>()
+        .is_some_and(|twin| twin.0.get());
     let physical = output.physical_properties();
     let named = [physical.make, physical.model]
         .into_iter()
@@ -100,6 +125,9 @@ pub fn identity(output: &Output) -> String {
     match (named.is_empty(), physical.serial_number.is_empty()) {
         (true, _) => output.name(),
         (false, true) => format!("{named} @{}", output.name()),
+        (false, false) if twin => {
+            format!("{named} {} @{}", physical.serial_number, output.name())
+        }
         (false, false) => format!("{named} {}", physical.serial_number),
     }
 }
@@ -291,13 +319,21 @@ impl State {
             .filter_map(|output| Some(placed(output)?.x + output_geometry(output).size.w))
             .max()
             .unwrap_or(0);
+        let (arranged, wanted): (Vec<&Output>, Vec<_>) = std::iter::once(&self.output)
+            .chain(others)
+            .map(|output| {
+                let size = output_geometry(output).size;
+                let location: Point<i32, Logical> = placed(output).unwrap_or_else(|| {
+                    let location = Point::from((x, 0));
+                    x += size.w;
+                    location
+                });
+                (output, (location.into(), size.into()))
+            })
+            .unzip();
         let mut moved = Vec::new();
-        for output in std::iter::once(&self.output).chain(others) {
-            let location = placed(output).unwrap_or_else(|| {
-                let location = Point::from((x, 0));
-                x += output_geometry(output).size.w;
-                location
-            });
+        for (output, location) in arranged.into_iter().zip(joined(&wanted)) {
+            let location: Point<i32, Logical> = location.into();
             if output.current_location() != location {
                 if !ended.contains(output) {
                     moved.push((
@@ -506,6 +542,8 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use smithay::output::{PhysicalProperties, Subpixel};
+
     use super::*;
 
     fn rectangle(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
@@ -520,6 +558,31 @@ mod tests {
         assert_eq!(rescued(centred, lost, work_area), Point::from((760, 405)));
         let top_left = rectangle(1920, 0, 400, 300);
         assert_eq!(rescued(top_left, lost, work_area), Point::from((0, 30)));
+    }
+
+    #[test]
+    fn two_displays_with_the_same_serial_are_told_apart_by_their_connector_while_both_are_lit() {
+        let display = |connector: &str, serial: &str| {
+            let physical = PhysicalProperties {
+                size: (590, 330).into(),
+                subpixel: Subpixel::Unknown,
+                make: "HIK".to_owned(),
+                model: "27 Monitor".to_owned(),
+                serial_number: serial.to_owned(),
+            };
+            Output::new(connector.to_owned(), physical)
+        };
+        let (left, right, other) = (
+            display("DP-1", "1"),
+            display("HDMI-A-1", "1"),
+            display("DP-2", "2"),
+        );
+        tell_twins_apart(&[&left, &right, &other]);
+        assert_eq!(identity(&left), "HIK 27 Monitor 1 @DP-1");
+        assert_eq!(identity(&right), "HIK 27 Monitor 1 @HDMI-A-1");
+        assert_eq!(identity(&other), "HIK 27 Monitor 2");
+        tell_twins_apart(&[&left, &other]);
+        assert_eq!(identity(&left), "HIK 27 Monitor 1");
     }
 
     #[test]

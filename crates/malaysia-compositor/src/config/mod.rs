@@ -79,12 +79,7 @@ impl State {
                 self.idle.settings = malaysia_config::LockScreen::load();
                 self.watch_idle();
             }
-            Reader::Displays => {
-                self.apply_refresh();
-                self.apply_rotation();
-                self.apply_scale();
-                self.arrange_outputs();
-            }
+            Reader::Displays => self.apply_displays(),
             Reader::Accessibility => self.apply_accessibility(),
         }
     }
@@ -95,6 +90,13 @@ impl State {
         self.shake.size = f64::from(accessibility.pointer_size);
         self.choose_display_filter(&accessibility);
         self.needs_redraw = true;
+    }
+
+    pub fn apply_displays(&mut self) {
+        self.apply_refresh();
+        self.apply_rotation();
+        self.apply_scale();
+        self.arrange_outputs();
     }
 
     fn apply_refresh(&mut self) {
@@ -120,7 +122,7 @@ impl State {
         self.needs_redraw = true;
     }
 
-    pub fn apply_scale(&mut self) {
+    fn apply_scale(&mut self) {
         for index in 0..self.frames.len() {
             let output = self.frames[index].output.clone();
             let scale = self.chosen_scale(&output);
@@ -131,7 +133,7 @@ impl State {
         }
     }
 
-    pub fn apply_rotation(&mut self) {
+    fn apply_rotation(&mut self) {
         for index in 0..self.frames.len() {
             let output = self.frames[index].output.clone();
             if self.rotate(&output) {

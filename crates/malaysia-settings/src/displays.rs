@@ -13,7 +13,7 @@ use ctdesign::{SETTINGS, TABLE};
 use cursetools::backlight::{self, Backlight};
 use malaysia_config::{Displays, Layout, Offer, RefreshRate, domain_path, offers};
 
-use crate::arrange::{DisplayStrip, Screen, current_layout};
+use crate::arrange::{Arrangement, Screen, SingleDisplay, current_layout};
 use crate::controls::{BLUE, between_symbols, done_sheet, saved, unavailable, use_synced};
 use crate::localize::tr;
 use crate::night_shift::NightShiftSheet;
@@ -22,12 +22,13 @@ const MILLIHERTZ: u32 = 1000;
 const THUMBNAILS: usize = 5;
 const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
 const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
+const OFFERS_TICK: Duration = Duration::from_millis(250);
 const KEEP_SECONDS: u32 = 15;
 
 pub fn pane() -> Pane {
     let stored = use_watched(|| vec![domain_path("displays")], Displays::load);
     let stored = stored.read().clone();
-    let offered = offers();
+    let offered = use_offers();
     let (_, layout) = current_layout();
     let selected = use_state(|| None::<String>);
     let show_all = use_state(|| false);
@@ -49,6 +50,18 @@ pub fn pane() -> Pane {
         ),
     };
     Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
+}
+
+fn use_offers() -> BTreeMap<String, Offer> {
+    let offered = use_state(offers);
+    let ticks = use_hook(|| {
+        Timers::get().every(OFFERS_TICK, move || {
+            let mut offered = offered;
+            offered.set_if_modified(offers());
+        })
+    });
+    use_drop(move || ticks.invalidate());
+    offered.read().clone()
 }
 
 fn display_form(
@@ -86,18 +99,41 @@ fn display_form(
         None if offer.main => 0,
         None => 1,
     };
-    let strip = Form::new().section(Section::new().header(DisplayStrip {
-        screens: screens(stored, offered, &layout.mirror),
-        chosen: offer.identity.clone(),
-        selected,
-    }));
+    let mut screens = screens(stored, offered, &layout.mirror);
     let form = match others.is_empty() {
-        true => strip,
-        false => strip.section(Section::new().row(Row::new(tr!("use-as")).control(UseAs {
-            display: offer.identity.clone(),
-            others,
-            chosen: used,
-        }))),
+        true => screens.pop().map_or_else(Form::new, |screen| {
+            Form::new().section(Section::new().header(SingleDisplay(screen)))
+        }),
+        false => Form::new()
+            .section(
+                Section::new().header(Arrangement {
+                    screens,
+                    chosen: layout
+                        .mirror
+                        .get(&offer.identity)
+                        .unwrap_or(&offer.identity)
+                        .clone(),
+                    selected,
+                }),
+            )
+            .section(
+                Section::new()
+                    .row(
+                        Row::new(tr!("display")).control(DisplayChoice {
+                            displays: offered
+                                .iter()
+                                .map(|(name, offer)| (offer.identity.clone(), name.clone()))
+                                .collect(),
+                            chosen: offered.keys().position(|name| name == display),
+                            selected,
+                        }),
+                    )
+                    .row(Row::new(tr!("use-as")).control(UseAs {
+                        display: offer.identity.clone(),
+                        others,
+                        chosen: used,
+                    })),
+            ),
     };
     let form = form.section(
         Section::new()
@@ -172,10 +208,21 @@ fn screens(
                 .scale_of(&offer.identity, display)
                 .unwrap_or(offer.automatic_scale);
             let logical = |length: i32| (f64::from(length) / scale).round() as i32;
+            let (width, height) = match stored.rotation_of(&offer.identity, display) {
+                Some(90 | 270) => (offer.height, offer.width),
+                _ => (offer.width, offer.height),
+            };
+            let mirrors = offered
+                .iter()
+                .filter(|(_, other)| mirror.get(&other.identity) == Some(&offer.identity))
+                .map(|(name, _)| name.as_str());
             Screen {
-                name: display.clone(),
+                label: std::iter::once(display.as_str())
+                    .chain(mirrors)
+                    .collect::<Vec<_>>()
+                    .join(" + "),
                 identity: offer.identity.clone(),
-                size: (logical(offer.width), logical(offer.height)),
+                size: (logical(width), logical(height)),
                 at: offer.at,
                 main: offer.main,
             }
@@ -400,6 +447,33 @@ impl Component for KeepAlert {
         .no_default_button()
         .confirm(tr!("display-keep"), move |_| trial.set(None))
         .cancel(tr!("display-revert"), move |_| selection.set(previous))
+    }
+}
+
+#[derive(PartialEq)]
+struct DisplayChoice {
+    displays: Vec<(String, String)>,
+    chosen: Option<usize>,
+    selected: State<Option<String>>,
+}
+
+impl Component for DisplayChoice {
+    fn render(&self) -> impl IntoElement {
+        let identities: Vec<String> = self
+            .displays
+            .iter()
+            .map(|(identity, _)| identity.clone())
+            .collect();
+        let selected = self.selected;
+        let selection = use_synced(self.chosen.unwrap_or_default(), move |chosen| {
+            let mut selected = selected;
+            selected.set(identities.get(chosen).cloned());
+            Ok(())
+        });
+        self.displays.iter().fold(
+            PopUpButton::new(tr!("display"), selection),
+            |popup, (_, name)| popup.item(name.clone()),
+        )
     }
 }
 

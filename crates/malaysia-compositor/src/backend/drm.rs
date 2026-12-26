@@ -42,7 +42,7 @@ use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
 use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
-use crate::displays::{identity, publish};
+use crate::displays::{identity, publish, tell_twins_apart};
 use crate::dmabuf_feedback;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
@@ -256,6 +256,10 @@ impl Drm {
         removed.extend(off.into_iter().map(|monitor| monitor.output));
         self.monitors
             .sort_by_key(|monitor| (!monitor.built_in, monitor.output.name()));
+        tell_twins_apart(&self.outputs().collect::<Vec<_>>());
+        for monitor in &mut self.monitors {
+            monitor.offer.identity = identity(&monitor.output);
+        }
         self.publish_offers();
         Ok((added, removed))
     }
@@ -694,6 +698,7 @@ pub fn rescan(state: &mut State) {
     for output in &removed {
         state.remove_output(output);
     }
+    state.apply_displays();
     state.publish_places();
     state.judge_lid(UNDOCKED_GRACE);
 }

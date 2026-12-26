@@ -1,5 +1,6 @@
 mod accessibility;
 mod appearance;
+mod arrangement;
 mod control_center;
 mod displays;
 mod dock;
@@ -29,6 +30,7 @@ pub use accessibility::{
     Accessibility, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST, POINTER_SIZE,
 };
 pub use appearance::{appearance, store_dark_tint, store_scheme};
+pub use arrangement::{Place, joined, overlaps, snapped};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};

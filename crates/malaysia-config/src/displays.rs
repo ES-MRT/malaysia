@@ -252,31 +252,19 @@ impl Displays {
     }
 
     pub fn refresh_of(&self, identity: &str, connector: &str) -> Option<RefreshRate> {
-        self.refresh
-            .get(identity)
-            .or(self.refresh.get(connector))
-            .copied()
+        chosen_for(&self.refresh, identity, connector)
     }
 
     pub fn scale_of(&self, identity: &str, connector: &str) -> Option<f64> {
-        self.scale
-            .get(identity)
-            .or(self.scale.get(connector))
-            .copied()
+        chosen_for(&self.scale, identity, connector)
     }
 
     pub fn mode_of(&self, identity: &str, connector: &str) -> Option<(i32, i32)> {
-        self.mode
-            .get(identity)
-            .or(self.mode.get(connector))
-            .copied()
+        chosen_for(&self.mode, identity, connector)
     }
 
     pub fn rotation_of(&self, identity: &str, connector: &str) -> Option<u16> {
-        self.rotation
-            .get(identity)
-            .or(self.rotation.get(connector))
-            .copied()
+        chosen_for(&self.rotation, identity, connector)
     }
 
     pub fn store_rotation(display: &str, degrees: u16) -> io::Result<()> {
@@ -329,6 +317,19 @@ impl Displays {
         ]));
         crate::store_at("displays", &["layout", setup], layout.into())
     }
+}
+
+fn chosen_for<T: Copy>(
+    choices: &BTreeMap<String, T>,
+    identity: &str,
+    connector: &str,
+) -> Option<T> {
+    let shared = identity.strip_suffix(&format!(" @{connector}"));
+    choices
+        .get(identity)
+        .or_else(|| choices.get(shared?))
+        .or_else(|| choices.get(connector))
+        .copied()
 }
 
 pub fn setup(identities: &[String]) -> String {
@@ -411,6 +412,15 @@ mod tests {
             toml::Value::from(RefreshRate::Millihertz(60000)),
             toml::Value::Integer(60000)
         );
+    }
+
+    #[test]
+    fn a_twin_display_has_its_own_choice_or_else_the_one_made_before_its_twin_came() {
+        let text = "[scale]\n\"HIK 1\" = 1.25\n\"HIK 1 @DP-1\" = 2.0\nDP-3 = 1.5\n";
+        let displays: Displays = toml::from_str(text).unwrap();
+        assert_eq!(displays.scale_of("HIK 1 @DP-1", "DP-1"), Some(2.0));
+        assert_eq!(displays.scale_of("HIK 1 @HDMI-A-1", "HDMI-A-1"), Some(1.25));
+        assert_eq!(displays.scale_of("XMI 2", "DP-3"), Some(1.5));
     }
 
     #[test]

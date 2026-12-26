@@ -27,7 +27,7 @@ impl Driver {
         let driver = Driver::named(&name);
         match driver {
             Driver::Mesa => tracing::info!(name, "gpu driver"),
-            Driver::Nvidia => tracing::warn!(name, "gpu driver in testing, never run on hardware"),
+            Driver::Nvidia => tracing::warn!(name, "gpu driver in testing"),
         }
         Ok(driver)
     }

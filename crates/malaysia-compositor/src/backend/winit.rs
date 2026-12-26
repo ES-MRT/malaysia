@@ -281,18 +281,19 @@ impl State {
         let Backend::Winit(winit) = &self.backend else {
             return;
         };
-        let refresh = host_refresh(&winit.backend);
-        let retuned = output
-            .current_mode()
-            .is_none_or(|mode| mode.refresh != refresh);
-        output.change_current_state(Some(mode(size, refresh)), None, None, None);
-        if !retuned {
+        let before = output.current_mode();
+        let now = mode(size, host_refresh(&winit.backend));
+        if before == Some(now) {
             return;
         }
-        if let Some(index) = self.frames_index(output) {
+        output.change_current_state(Some(now), None, None, None);
+        if before.is_none_or(|before| before.refresh != now.refresh)
+            && let Some(index) = self.frames_index(output)
+        {
             self.frames[index].retune(false);
         }
         publish_offers(self.frames.iter().map(|frames| &frames.output));
+        self.publish_places();
     }
 
     fn host_ready(&mut self, output: &Output) {

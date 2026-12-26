@@ -227,7 +227,6 @@ snow-with-windows = Draw the snow with each window
 snow-follows-pointer = React to the pointer
 displays = Displays
 displays-unavailable = Malaysia is not running directly on a display.
-arrange = Arrange…
 arrange-help = Drag the displays to place them. Drag the white menu bar to another display to make it the main display.
 display-scale = Resolution
 scale-looks-like = Looks like { $width } × { $height }

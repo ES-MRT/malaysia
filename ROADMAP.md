@@ -74,9 +74,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   failed light) is tried again on each probe, but a changed mode list on a lit
   display is ignored. Unplugging the last display leaves the compositor retrying to draw
   on every refresh. Only one GPU is driven, so a display wired to a second one
-  stays dark. The NVIDIA path is in testing: that it stops the driver's leak of
-  a fence per texture, and that the session starts there at all, is not
-  verified for lack of hardware; neither is the Intel swapchain without
+  stays dark. The NVIDIA path is in testing: it runs on an RTX 3060 with four
+  displays, but that it stops the driver's leak of a fence per texture is not
+  measured; nor is the Intel swapchain without
   compressed (CCS) buffers, nor picking the second GPU when only it has a
   display. The lock screen shows its sign-in on every
   display, not only on the main one as macOS's, and a display plugged in
@@ -84,7 +84,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Closed-display mode does not ask for an external keyboard and mouse, as
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
-- Several displays: Settings › Displays › Arrange… places the displays and
+- Several displays: Settings › Displays places the displays and
   picks the main one, and Use as mirrors one display on another. A mirror
   shows its source at the scale that fits it, with the rest of the panel
   blank instead of the picture stretched. Mirroring was checked nested only,
@@ -100,8 +100,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no counterpart for them here. The time fields of Settings were matched to a
   capture of macOS in dark, so the fill of the one being edited is not compared
   in light, and General's date and time was not seen with a 12-hour clock: the box has no
-  date service. Snapping to aligned edges in
-  the Arrange sheet is covered by tests only, not tried by hand. A monitor without a serial is told apart by its
+  date service. The pane was tried
+  nested with two displays and with four simulated ones. Coming back from another
+  VT resets every display at once, since the other session may leave them on
+  other CRTCs; that, displays with the same serial and the joined arrangement are
+  not yet seen on real displays. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
   menus, and all of them share one watch of each status item service; only the main
   display's bar slides with its Desktop or reveals over a full-screen window.

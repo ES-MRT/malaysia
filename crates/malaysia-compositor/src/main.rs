@@ -432,8 +432,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!(%error, "the settings are not followed live");
     }
     state.restyle(false);
-    state.apply_scale();
-    state.arrange_outputs();
+    state.apply_displays();
     map_outputs(&mut state.desktops[0], &state.frames);
     let (picks, pick_requests) = channel::channel();
     state
