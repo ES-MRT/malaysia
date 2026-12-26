@@ -1,7 +1,7 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
-use config::{BlackHole as HoleOptions, Snow as Options, WallpaperShader};
+use config::{BlackHole as HoleOptions, Snow as Options, SnowDetail, WallpaperShader};
 
 use crate::black_hole::{BlackHole, Hole};
 use crate::custom::{Custom, Layers};
@@ -72,6 +72,7 @@ pub struct Above {
     pub space: u32,
     pub frames: Vec<Frame>,
     pub pointer: Option<[f32; 2]>,
+    pub detail: SnowDetail,
     pub snow: Option<Snow>,
     pub piles: Piles,
     pub layers: Option<Layers>,
@@ -120,6 +121,7 @@ impl Above {
             width: frame.area[2],
             height: frame.area[3],
         });
+        snow.detail = self.detail;
         snow.resize(self.size);
         snow.follow(self.space, ledges);
         snow.point_at(self.pointer);

@@ -719,7 +719,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its flakes stop for that moment and, without `with-windows`, the Dock's
   snow slides with it. A window across two displays wears the snow of the one
   its middle is on. Windows' and Dock's snow back after an unlock was not seen
-  on screen. A
+  on screen. The snow's automatic detail was not seen on a real GPU nor on a
+  battery, and what each level saves was not measured; it notices only late
+  frames, not a fan or a warm computer. A
   shader file that does not compile is reported only in the log of
   `malaysia-wallpaper` and draws nothing; a file edited while it is chosen
   shows after another choice. A shader file has no options of its own in

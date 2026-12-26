@@ -81,11 +81,11 @@ pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
     BLACK_HOLE, Behind, BlackHole, COLLECTION_POOL, CUSTOM_INK_THUMBNAILS, FOLDER_POOL, FluidInk,
-    InkPalette, MOST_INKS, SNOW, ShuffleEvery, Snow, SnowWeather, WALLPAPER_COLORS, Wallpaper,
-    WallpaperAppearance, WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader,
-    crop_window, fluid_ink_thumbnail, frame_path, is_shader, is_video, pick, shaders,
-    shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window,
-    wallpapers_in,
+    InkPalette, MOST_INKS, SNOW, ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind,
+    SnowMelting, SnowWeather, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice,
+    WallpaperCollection, WallpaperScale, WallpaperShader, crop_window, fluid_ink_thumbnail,
+    frame_path, is_shader, is_video, pick, shaders, shaders_folder, system_wallpapers,
+    thumbnail_path, thumbnails_made_path, uv_window, wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinNetworks, Wifi};

@@ -1,6 +1,8 @@
+mod detail;
 mod dynamic;
 mod gpu;
 mod portal;
+mod power;
 
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
@@ -12,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use config::{
     Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow,
-    WallpaperScale, WallpaperShader, pick,
+    SnowDetail, WallpaperScale, WallpaperShader, pick,
 };
 use design::SHADER_THUMBNAIL;
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
@@ -48,14 +50,17 @@ use shaders::{Above, BURIED, CELL};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
+use crate::detail::Judge;
 use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const CALM_FRAMES_PER_SECOND: f32 = 30.0;
+const LOW_FRAMES_PER_SECOND: f32 = 20.0;
 const UNKNOWN_REFRESH: f32 = 60.0;
 const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_DOMAIN: &str = "wallpaper";
+const ENERGY_DOMAIN: &str = "energy";
 const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
 const INK_STILL_QUIET: Duration = Duration::from_millis(400);
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
@@ -72,7 +77,9 @@ struct Wallpaper {
     destination: (u32, u32),
     buffer: (u32, u32),
     awaiting_frame: bool,
-    pace: Pace,
+    refresh: f32,
+    drawn_at: Instant,
+    judge: Judge,
     rested_at: Instant,
     stirred: bool,
     above: Above,
@@ -92,6 +99,28 @@ impl Wallpaper {
         match self.stirred {
             true => Duration::ZERO,
             false => self.rested_at.saturating_duration_since(Instant::now()),
+        }
+    }
+
+    fn pace(&self) -> Pace {
+        let frames = match self.above.detail {
+            SnowDetail::Low => LOW_FRAMES_PER_SECOND,
+            _ => CALM_FRAMES_PER_SECOND,
+        };
+        pace(self.refresh, frames)
+    }
+
+    fn choose_detail(&mut self, wanted: Option<SnowDetail>, most: SnowDetail) {
+        let now = Instant::now();
+        let detail = match wanted {
+            Some(SnowDetail::Automatic) => {
+                self.judge
+                    .level(now - self.drawn_at, self.refresh, most, now)
+            }
+            wanted => wanted.unwrap_or_default(),
+        };
+        if detail != std::mem::replace(&mut self.above.detail, detail) {
+            tracing::info!(?detail, "the snow's detail changed");
         }
     }
 
@@ -118,9 +147,10 @@ impl Wallpaper {
             surface.frame(qh, FrameCallbackData(surface.clone()));
         };
         self.above.size = [self.size.0 as f32, self.size.1 as f32];
-        let above = &mut self.above;
         self.stirred = false;
-        self.rested_at = Instant::now() + self.pace.after_draw;
+        self.drawn_at = Instant::now();
+        self.rested_at = self.drawn_at + self.pace().after_draw;
+        let above = &mut self.above;
         self.awaiting_frame = gpu.draw(&self.target, buffer, above, request_frame) || {
             gpu.configure(&self.target, buffer);
             gpu.draw(&self.target, buffer, above, request_frame)
@@ -193,6 +223,8 @@ struct App {
     shown_ink: Option<(FluidInk, bool)>,
     remembered: (WallpaperShader, Option<SystemTime>),
     ink_still_due: Instant,
+    on_battery: bool,
+    most_detail: SnowDetail,
     dynamic: bool,
     shuffle: Option<String>,
     wallpapers: Vec<Wallpaper>,
@@ -547,13 +579,8 @@ struct Pace {
     after_frame: Duration,
 }
 
-fn calm_pace(refresh: f32) -> Pace {
-    let refresh = if refresh > 0.0 {
-        refresh
-    } else {
-        UNKNOWN_REFRESH
-    };
-    let refreshes = (refresh / CALM_FRAMES_PER_SECOND).round().max(1.0);
+fn pace(refresh: f32, frames_per_second: f32) -> Pace {
+    let refreshes = (refresh / frames_per_second).round().max(1.0);
     let short_of = |part| Duration::from_secs_f32((refreshes - part) / refresh);
     Pace {
         after_draw: short_of(0.1),
@@ -561,9 +588,11 @@ fn calm_pace(refresh: f32) -> Pace {
     }
 }
 
-fn output_pace(info: Option<&OutputInfo>) -> Pace {
-    let mode = info.and_then(|info| info.modes.iter().find(|mode| mode.current));
-    calm_pace(mode.map_or(0.0, |mode| mode.refresh_rate as f32 / 1000.0))
+fn output_refresh(info: Option<&OutputInfo>) -> f32 {
+    info.and_then(|info| info.modes.iter().find(|mode| mode.current))
+        .map(|mode| mode.refresh_rate as f32 / 1000.0)
+        .filter(|refresh| *refresh > 0.0)
+        .unwrap_or(UNKNOWN_REFRESH)
 }
 
 fn wallpaper_of<'a>(
@@ -1098,6 +1127,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_ink: None,
         remembered: (WallpaperShader::None, None),
         ink_still_due: Instant::now(),
+        on_battery: false,
+        most_detail: power::most_detail(false),
         dynamic: false,
         shuffle: None,
         wallpapers: Vec::new(),
@@ -1144,6 +1175,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .map_err(|error| error.error)?;
     follow_preferences(&event_loop.handle(), qh.clone())?;
+    let (changes, received) = channel::channel();
+    event_loop
+        .handle()
+        .insert_source(received, |event, _, app: &mut App| {
+            if let Event::Msg(on_battery) = event {
+                app.on_battery = on_battery;
+                app.most_detail = power::most_detail(on_battery);
+            }
+        })
+        .map_err(|error| error.error)?;
+    power::follow(changes);
     let shuffle_qh = qh.clone();
     event_loop
         .handle()
@@ -1190,6 +1232,9 @@ fn follow_preferences(
                         tracing::warn!(error = %error.error, "Fluid Ink keeps its last thumbnail");
                     }
                 }
+            }
+            Event::Msg(Change::Keys { domain, .. }) if domain == ENERGY_DOMAIN => {
+                app.most_detail = power::most_detail(app.on_battery);
             }
             Event::Msg(Change::Appearance(appearance)) => {
                 let now_dark = appearance.config.color_scheme.is_dark();
@@ -1243,7 +1288,9 @@ impl OutputHandler for App {
             destination: (0, 0),
             buffer: (0, 0),
             awaiting_frame: false,
-            pace: output_pace(info.as_ref()),
+            refresh: output_refresh(info.as_ref()),
+            drawn_at: Instant::now(),
+            judge: Judge::new(Instant::now()),
             rested_at: Instant::now(),
             stirred: false,
             above: Above::default(),
@@ -1263,7 +1310,7 @@ impl OutputHandler for App {
             return;
         };
         wallpaper.pixels = info.as_ref().and_then(mode_pixels);
-        wallpaper.pace = output_pace(info.as_ref());
+        wallpaper.refresh = output_refresh(info.as_ref());
         if wallpaper.stale() {
             wallpaper.draw(&mut self.gpu, qh);
         }
@@ -1323,11 +1370,12 @@ impl CompositorHandler for App {
             return;
         };
         wallpaper.awaiting_frame = false;
+        wallpaper.choose_detail(self.gpu.snow_detail(), self.most_detail);
         let calm = self.video.is_none() && !self.gpu.blustery(&wallpaper.above);
         wallpaper.rested_at = match calm {
             true => wallpaper
                 .rested_at
-                .max(Instant::now() + wallpaper.pace.after_frame),
+                .max(Instant::now() + wallpaper.pace().after_frame),
             false => Instant::now(),
         };
         if wallpaper.stale() {
@@ -1412,12 +1460,13 @@ mod pace_and_size_tests {
             (120.0, 4.0),
             (144.0, 5.0),
         ] {
-            let pace = calm_pace(rate);
+            let pace = pace(rate, CALM_FRAMES_PER_SECOND);
             let drawn = pace.after_draw.as_secs_f32() * rate;
             let shown = pace.after_frame.as_secs_f32() * rate;
             assert!(refreshes - 1.0 < shown && shown < drawn && drawn < refreshes);
         }
-        assert_eq!(calm_pace(0.0).after_draw, calm_pace(60.0).after_draw);
+        let low = pace(60.0, LOW_FRAMES_PER_SECOND).after_draw.as_secs_f32() * 60.0;
+        assert!(2.0 < low && low < 3.0);
     }
 
     #[test]

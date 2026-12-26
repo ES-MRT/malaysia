@@ -9,7 +9,7 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use config::{BlackHole, FluidInk, Snow, WallpaperScale, WallpaperShader, uv_window};
+use config::{BlackHole, FluidInk, Snow, SnowDetail, WallpaperScale, WallpaperShader, uv_window};
 use shaders::{
     Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
     render_pipeline, snapshot,
@@ -156,6 +156,13 @@ impl Gpu {
 
     pub fn snow_with_windows(&self) -> bool {
         matches!(&self.overlay, Some(Overlay::Snow(snow)) if snow.options.with_windows)
+    }
+
+    pub fn snow_detail(&self) -> Option<SnowDetail> {
+        match &self.overlay {
+            Some(Overlay::Snow(snow)) => Some(snow.options.detail),
+            _ => None,
+        }
     }
 
     pub fn follows_pointer(&self) -> bool {

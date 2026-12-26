@@ -6,7 +6,10 @@ use bk::choices::ChoiceCards;
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::trash::trash_item;
-use config::{BlackHole, SNOW, Snow as Options, SnowWeather, Wallpaper, WallpaperShader};
+use config::{
+    BlackHole, SNOW, Snow as Options, SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather,
+    Wallpaper, WallpaperShader,
+};
 use ctdesign::{BUTTON, LIST_GROUP, SETTINGS};
 use design::{SNOW_SHADE, SNOW_WHITE};
 use freya_engine::prelude::{Color4f, Paint, SkRect};
@@ -14,7 +17,7 @@ use shaders::{CELL, Ledge, Snow};
 use torin::prelude::{Content, Gaps, Position};
 
 use crate::black_hole::{BlackHoleSheet, BlackHoleView};
-use crate::controls::{done_sheet, saved, use_synced};
+use crate::controls::{done, embedded, saved, use_synced};
 use crate::localize::tr;
 use crate::wallpaper::{
     GAP, INK_SHEET_PREVIEW, NOT_IN_ROW, ROW_BOTTOM, TILE, Tile, add_tile, edited_desktop,
@@ -26,7 +29,28 @@ const WEATHERS: [(SnowWeather, &str); 4] = [
     (SnowWeather::Snowfall, "snowfall"),
     (SnowWeather::Storm, "storm"),
 ];
-const SHEET_HEIGHT: f32 = 481.0;
+const DETAILS: [(SnowDetail, &str); 4] = [
+    (SnowDetail::Automatic, "automatic"),
+    (SnowDetail::Low, "low"),
+    (SnowDetail::Medium, "medium"),
+    (SnowDetail::High, "high"),
+];
+const CHANGES: [(SnowChanges, &str); 3] = [
+    (SnowChanges::Calm, "calm"),
+    (SnowChanges::Normal, "normal"),
+    (SnowChanges::Quick, "quick"),
+];
+const KINDS: [(SnowKind, &str); 3] = [
+    (SnowKind::Dry, "dry"),
+    (SnowKind::Normal, "normal"),
+    (SnowKind::Wet, "wet"),
+];
+const MELTINGS: [(SnowMelting, &str); 3] = [
+    (SnowMelting::Fast, "fast"),
+    (SnowMelting::Slow, "slow"),
+    (SnowMelting::Never, "never"),
+];
+const SHEET_HEIGHT: f32 = 580.0;
 const PREVIEW_REDUCTION: f32 = 0.5;
 const TILE_REDUCTION: f32 = 0.35;
 const PREVIEW_PACE: f32 = 8.0;
@@ -380,17 +404,36 @@ fn store(key: &str, value: impl Into<config::StoredValue>) -> std::io::Result<()
     )
 }
 
+fn use_choice<T: PartialEq + 'static, const CHOICES: usize>(
+    key: &'static str,
+    choices: &'static [(T, &'static str); CHOICES],
+    chosen: &T,
+) -> State<usize> {
+    let index = choices.iter().position(|(choice, _)| choice == chosen);
+    use_synced(index.unwrap_or_default(), move |index: usize| {
+        store(key, choices[index].1)
+    })
+}
+
 impl Component for SnowSheet {
     fn render(&self) -> impl IntoElement {
-        let weather = use_synced(
-            WEATHERS
-                .iter()
-                .position(|(weather, _)| *weather == self.options.weather)
-                .unwrap_or_default(),
-            |index: usize| store("weather", WEATHERS[index].1),
-        );
-        let amount = use_synced(self.options.amount, |amount: f32| {
-            store("amount", f64::from(amount))
+        let detail = use_choice("detail", &DETAILS, &self.options.detail);
+        let weather = use_choice("weather", &WEATHERS, &self.options.weather);
+        let changes = use_choice("changes", &CHANGES, &self.options.changes);
+        let kind = use_choice("kind", &KINDS, &self.options.kind);
+        let melting = use_choice("melting", &MELTINGS, &self.options.melting);
+        let (least, most) = (self.options.least_amount, self.options.amount);
+        let least_amount = use_synced(least, move |least: f32| {
+            if least > most {
+                store("amount", f64::from(least))?;
+            }
+            store("least-amount", f64::from(least))
+        });
+        let amount = use_synced(most, move |most: f32| {
+            if most < least {
+                store("least-amount", f64::from(most))?;
+            }
+            store("amount", f64::from(most))
         });
         let wind = use_synced(self.options.wind, |wind: f32| {
             store("wind", f64::from(wind))
@@ -407,17 +450,16 @@ impl Component for SnowSheet {
         let switch = |title: &'static str, value| {
             Row::new(title).control(Switch::new(title, value).size(ControlSize::Mini))
         };
+        let changing = self.options.weather == SnowWeather::Changing;
         let section = Section::new()
-            .illustration(
-                rect()
-                    .width(Size::fill())
-                    .center()
-                    .padding(SETTINGS.card_gap as f32)
-                    .child(SnowPreview {
-                        options: self.options.clone(),
-                        ground: self.ground.clone(),
-                        dark: self.dark,
-                    }),
+            .row(
+                Row::new(tr!("snow-detail")).control(
+                    PopUpButton::new(tr!("snow-detail"), detail)
+                        .item(tr!("automatic"))
+                        .item(tr!("snow-detail-low"))
+                        .item(tr!("snow-detail-medium"))
+                        .item(tr!("snow-detail-high")),
+                ),
             )
             .row(
                 Row::new(tr!("snow-weather")).control(
@@ -428,8 +470,34 @@ impl Component for SnowSheet {
                         .item(tr!("snow-storm")),
                 ),
             )
-            .row(slider(tr!("snow-amount"), amount))
+            .row(
+                Row::new(tr!("snow-changes")).control(
+                    PopUpButton::new(tr!("snow-changes"), changes)
+                        .item(tr!("snow-changes-calm"))
+                        .item(tr!("snow-changes-normal"))
+                        .item(tr!("snow-changes-quick"))
+                        .disabled(!changing),
+                ),
+            )
+            .row(slider(tr!("snow-least"), least_amount))
+            .row(slider(tr!("snow-most"), amount))
             .row(slider(tr!("snow-wind"), wind))
+            .row(
+                Row::new(tr!("snow-kind")).control(
+                    PopUpButton::new(tr!("snow-kind"), kind)
+                        .item(tr!("snow-kind-dry"))
+                        .item(tr!("snow-kind-normal"))
+                        .item(tr!("snow-kind-wet")),
+                ),
+            )
+            .row(
+                Row::new(tr!("snow-melting")).control(
+                    PopUpButton::new(tr!("snow-melting"), melting)
+                        .item(tr!("snow-melting-fast"))
+                        .item(tr!("snow-melting-slow"))
+                        .item(tr!("snow-melting-never")),
+                ),
+            )
             .row(switch(tr!("snow-settles"), settles))
             .row(
                 Row::new(tr!("snow-with-windows")).control(
@@ -439,8 +507,27 @@ impl Component for SnowSheet {
                 ),
             )
             .row(switch(tr!("snow-follows-pointer"), follows_pointer));
-        rect()
+        VStack::new()
             .height(Size::px(SHEET_HEIGHT))
-            .child(done_sheet(Form::new().section(section), self.presented))
+            .content(Content::flex())
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .center()
+                    .padding(SETTINGS.card_gap as f32)
+                    .child(SnowPreview {
+                        options: self.options.clone(),
+                        ground: self.ground.clone(),
+                        dark: self.dark,
+                    }),
+            )
+            .child(
+                rect().width(Size::fill()).height(Size::flex(1.0)).child(
+                    ScrollView::new()
+                        .expanded()
+                        .child(embedded(Form::new().section(section))),
+                ),
+            )
+            .child(rect().padding(SPACE_2).child(done(self.presented)))
     }
 }

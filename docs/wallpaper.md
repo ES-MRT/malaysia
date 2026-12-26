@@ -95,13 +95,18 @@ desktop changes as you choose.
 
 | Option | What it does |
 |---|---|
+| Detail | How much of the computer the snow may use: Low, Medium, High, or Automatic, which chooses one of them for you. |
 | Weather | Changing at Random, Flurries, Snowfall or Storm. |
-| Amount, Wind | How much falls and how hard it blows. |
+| Change of weather | How long each weather lasts when it changes at random: Calm, Normal or Quick. |
+| Fewest flakes, Most flakes | Between which amounts it snows, whatever the weather: the calmest is near the fewest, the strongest storm near the most. With some at the fewest, it never stops. |
+| Wind | How hard it blows. |
+| Kind of snow | Dry snow has small flakes that fly in the wind and piles up little. Wet snow has large ones that the wind hardly moves, and piles up higher. |
+| Melting | How the piles melt: Fast, Slow or Never. |
 | Settle on windows and the Dock | Snow piles up on them, not only at the bottom. |
 | Draw the snow with each window | The snow on a window stays with it: over the widgets and the windows behind, and along with it in a slide and in Mission Control. Off, that snow is part of the wallpaper. |
 | React to the pointer | The pointer pushes flakes away and sweeps the snow it touches. |
 
-A pile slumps, melts slowly and drifts in a strong wind. It falls when you move
+A pile slumps, melts and drifts in a strong wind. It falls when you move
 its window fast, minimize it or close it. Falling flakes are always behind the
 windows.
 
@@ -203,14 +208,30 @@ change, and the tile shows dots of the inks until then.
 
 ### Snow inside
 
-The flakes are simulated on the CPU, up to 5000 of them, once a frame, and drawn
+The flakes are simulated on the CPU once a frame, and drawn
 in one pass (`snow.rs`, `piles.rs`, `weather.rs` in `crates/shaders/src`).
 
 Changing at Random goes between five spells: clear, flurries, snowfall, heavy
 snow and storm. Each has its own flakes, wind, gusts and haze, lasts one to nine
-minutes and mixes into the next over about twenty seconds. No snow lands on the
-part of a window that another covers, and the snow of another Desktop waits
-there.
+minutes and mixes into the next over about twenty seconds. Calm makes them two
+and a half times longer and Quick four times shorter. The flakes of a spell are
+its place between the fewest and the most, so a clear one has the fewest. No
+snow lands on the part of a window that another covers, and the snow of another
+Desktop waits there. A pile left alone falls to about a third in ten minutes, or
+in two with Melting on Fast.
+
+| Detail | Most flakes on a display | Frames a second |
+|---|---|---|
+| Low | 1200 | About twenty. |
+| Medium | 2500 | About thirty. |
+| High | 5000 | About thirty, and every refresh of the display in a strong wind. |
+
+Automatic starts at High on each display and goes down a level when, for half of
+the last seconds, frames took longer than 40 milliseconds to be shown
+(`detail.rs` in `crates/wallpaper/src`). It tries the next level again after two minutes without
+delays, and waits twice as long after each fall, up to an hour. On battery it
+does not pass Medium unless High Power is on, and in Low Power Mode it stays at
+Low (`power.rs`). A level chosen by hand is kept whatever happens.
 
 ### Black hole inside
 
@@ -225,7 +246,7 @@ copy of the wallpaper, and stays still with Reduce motion.
 | When | It draws |
 |---|---|
 | An animated wallpaper in view | About thirty frames a second. |
-| Strong snow wind, windows moving under a shader, the pointer over one that follows it | One for each refresh of the display. |
+| Strong snow wind with High [detail](#snow-inside), windows moving under a shader, the pointer over one that follows it | One for each refresh of the display. |
 | Under a full-screen window, or with less than a fifth of the display in view | One a second. |
 
 A picture at least twice as wide and as high as every display is averaged down

@@ -324,8 +324,13 @@ Both:
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
 | `paused` | `true`, `false`: what moves is held still | `false` |
 | `shader` | what is drawn over the wallpaper: `none`, `snow`, `black-hole` or the path of a [shader](shaders.md) | `none` |
+| `snow.detail` | `automatic`, `low`, `medium`, `high` | `automatic` |
 | `snow.weather` | `changing`, `flurries`, `snowfall`, `storm` | `changing` |
-| `snow.amount`, `snow.wind` | 0 to 1 | `0.5` |
+| `snow.changes` | how often a changing weather goes on: `calm`, `normal`, `quick` | `normal` |
+| `snow.least-amount` | 0 to 1, the fewest flakes | `0` |
+| `snow.amount`, `snow.wind` | 0 to 1; `amount` is the most flakes | `0.5` |
+| `snow.kind` | `dry`, `normal`, `wet` | `normal` |
+| `snow.melting` | `fast`, `slow`, `never` | `slow` |
 | `snow.settles`, `snow.with-windows`, `snow.follows-pointer` | `true`, `false` | `true` |
 | `black-hole.behind` | `wallpaper`, `stars`, `vortex`, `black` | `wallpaper` |
 | `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | `[255, 204, 153]` |

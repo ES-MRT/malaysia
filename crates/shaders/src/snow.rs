@@ -1,12 +1,11 @@
-use config::Snow as Options;
+use config::{Snow as Options, SnowDetail, SnowKind, SnowMelting};
 
-use crate::weather::Weather;
+use crate::weather::{STRONGEST, Weather};
 
 pub const CELL: f32 = 3.0;
 pub const BURIED: f32 = 11.0;
 const REFERENCE_AREA: f32 = 1280.0 * 800.0;
 const FLAKES: f32 = 900.0;
-const MOST_FLAKES: usize = 5000;
 const MOST_CLUMPS: usize = 600;
 const MOST_AWAY: usize = 64;
 const CRYSTAL_RADIUS: f32 = 3.3;
@@ -17,7 +16,6 @@ const LEDGE_LIMIT: [f32; 2] = [4.0, 15.0];
 const LIMIT_PER_WIDTH: f32 = 0.025;
 const LANDS_ON_A_LEDGE: f32 = 0.4;
 const GROWTH: f32 = 0.1;
-const MELTING_SECONDS: f32 = 600.0;
 const SHAKEN_SPEED: f32 = 420.0;
 const DRIFTING_WIND: f32 = 90.0;
 const POINTER_REACH: f32 = 80.0;
@@ -30,6 +28,58 @@ pub fn random(chance: &mut u64) -> f32 {
     *chance ^= *chance >> 7;
     *chance ^= *chance << 17;
     (*chance >> 40) as f32 / (1 << 24) as f32
+}
+
+struct Make {
+    size: f32,
+    fall: f32,
+    carried: f32,
+    growth: f32,
+    depth: f32,
+}
+
+impl Make {
+    fn of(kind: SnowKind) -> Make {
+        match kind {
+            SnowKind::Dry => Make {
+                size: 0.75,
+                fall: 0.8,
+                carried: 1.4,
+                growth: 0.6,
+                depth: 0.55,
+            },
+            SnowKind::Normal => Make {
+                size: 1.0,
+                fall: 1.0,
+                carried: 1.0,
+                growth: 1.0,
+                depth: 1.0,
+            },
+            SnowKind::Wet => Make {
+                size: 1.35,
+                fall: 1.25,
+                carried: 0.4,
+                growth: 1.8,
+                depth: 1.35,
+            },
+        }
+    }
+}
+
+fn most_flakes(detail: SnowDetail) -> usize {
+    match detail {
+        SnowDetail::Low => 1200,
+        SnowDetail::Medium => 2500,
+        SnowDetail::High | SnowDetail::Automatic => 5000,
+    }
+}
+
+fn melting_seconds(melting: SnowMelting) -> f32 {
+    match melting {
+        SnowMelting::Fast => 120.0,
+        SnowMelting::Slow => 600.0,
+        SnowMelting::Never => f32::INFINITY,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,12 +149,15 @@ impl Drift {
 
     fn fit(&mut self, ledge: Ledge) {
         self.ledge = ledge;
-        self.limit = match self.floor {
-            true => FLOOR_LIMIT,
-            false => (ledge.width * LIMIT_PER_WIDTH).clamp(LEDGE_LIMIT[0], LEDGE_LIMIT[1]),
-        };
         self.heights
             .resize((ledge.width / CELL).ceil().max(1.0) as usize, 0.0);
+    }
+
+    fn deepest(&self) -> f32 {
+        match self.floor {
+            true => FLOOR_LIMIT,
+            false => (self.ledge.width * LIMIT_PER_WIDTH).clamp(LEDGE_LIMIT[0], LEDGE_LIMIT[1]),
+        }
     }
 
     pub fn surface(&self, cell: usize) -> f32 {
@@ -169,7 +222,7 @@ impl Drift {
         }
     }
 
-    fn slump(&mut self, delta: f32) {
+    fn slump(&mut self, delta: f32, melting: SnowMelting) {
         let last = self.heights.len() - 1;
         let mut level = |low: usize| {
             let step = self.heights[low + 1] - self.heights[low];
@@ -182,13 +235,15 @@ impl Drift {
         };
         (0..last).for_each(&mut level);
         (0..last).rev().for_each(level);
-        let kept = (-delta / MELTING_SECONDS).exp();
+        let kept = (-delta / melting_seconds(melting)).exp();
+        let sinking = (delta * 0.5).min(1.0);
         for cell in 0..=last {
             let edge = match self.floor {
                 true => f32::INFINITY,
                 false => (cell.min(last - cell) as f32 + 0.3).sqrt() * 3.2,
             };
-            self.heights[cell] = (self.heights[cell] * kept).min(edge);
+            let over = (self.heights[cell] - self.limit).max(0.0);
+            self.heights[cell] = ((self.heights[cell] - over * sinking) * kept).min(edge);
         }
     }
 
@@ -224,8 +279,10 @@ struct Pointer {
 }
 
 pub struct Snow {
+    pub detail: SnowDetail,
     size: [f32; 2],
     pace: f32,
+    make: Make,
     weather: Weather,
     flakes: Vec<Flake>,
     clumps: Vec<Clump>,
@@ -254,8 +311,10 @@ impl Snow {
     pub fn new(size: [f32; 2], options: &Options, pace: f32, seed: u64) -> Snow {
         let mut chance = seed | 1;
         let mut snow = Snow {
+            detail: options.detail,
             size,
             pace,
+            make: Make::of(options.kind),
             weather: Weather::new(options.weather, &mut chance),
             flakes: Vec::new(),
             clumps: Vec::with_capacity(MOST_CLUMPS),
@@ -353,8 +412,15 @@ impl Snow {
 
     fn wanted_flakes(&self, options: &Options) -> usize {
         let screens = self.size[0] * self.size[1] / REFERENCE_AREA;
-        let wanted = screens * FLAKES * options.amount * self.weather.air.flakes;
-        (wanted as usize).min(MOST_FLAKES)
+        let least = options.least_amount.min(options.amount);
+        let strength = self.weather.air.flakes / STRONGEST;
+        let amount = least + (options.amount - least) * strength;
+        let wanted = screens * FLAKES * STRONGEST * amount;
+        (wanted as usize).min(most_flakes(self.detail))
+    }
+
+    fn breeze(&self, options: &Options) -> f32 {
+        options.wind * 2.0 * self.make.carried
     }
 
     pub fn step(&mut self, options: &Options, delta: f32) {
@@ -362,8 +428,12 @@ impl Snow {
             return;
         }
         self.time += delta;
+        self.make = Make::of(options.kind);
+        for drift in &mut self.drifts {
+            drift.limit = drift.deepest() * self.make.depth;
+        }
         self.weather
-            .advance(options.weather, delta, self.pace, &mut self.chance);
+            .advance(options, delta, self.pace, &mut self.chance);
         self.pointer.speed = match (self.pointer.at, self.pointer.seen_at) {
             (Some(now), Some(before)) => {
                 std::array::from_fn(|axis| (now[axis] - before[axis]) / delta)
@@ -384,7 +454,7 @@ impl Snow {
     fn fall(&mut self, options: &Options, delta: f32, wanted: usize) {
         let [width, height] = self.size;
         let air = self.weather.air;
-        let breeze = options.wind * 2.0;
+        let breeze = self.breeze(options);
         let pointer = self.pointer.at.filter(|_| options.follows_pointer);
         let calmed = 1.0 - (delta * 2.5).min(1.0);
         let mut index = 0;
@@ -404,7 +474,7 @@ impl Snow {
             let [x, from] = flake.at;
             let wind = self.weather.wind(x, from) * breeze * (0.4 + flake.depth * 0.8);
             let sway = (self.time * flake.spin * 1.6 + flake.phase).sin() * 14.0;
-            let fall = (26.0 + flake.depth * 52.0) * air.fall;
+            let fall = (26.0 + flake.depth * 52.0) * air.fall * self.make.fall;
             let x = x + (wind + sway + flake.push[0]) * delta;
             let y = from + (fall + flake.push[1]) * delta;
             flake.at = [(x + MARGIN).rem_euclid(width + 2.0 * MARGIN) - MARGIN, y];
@@ -420,7 +490,8 @@ impl Snow {
                             && (drift.floor || random(&mut self.chance) < LANDS_ON_A_LEDGE)
                     })
                     .map(|drift| {
-                        let grown = flake.radius * flake.radius * GROWTH * self.pace;
+                        let grown =
+                            flake.radius * flake.radius * GROWTH * self.make.growth * self.pace;
                         drift.grow(x, grown);
                     })
                     .is_some();
@@ -464,7 +535,7 @@ impl Snow {
     }
 
     fn settle(&mut self, options: &Options, delta: f32) {
-        let breeze = options.wind * 2.0;
+        let breeze = self.breeze(options);
         let pointer = self.pointer.at.filter(|_| options.follows_pointer);
         let sweep = self.pointer.speed;
         for drift in &mut self.drifts {
@@ -500,12 +571,12 @@ impl Snow {
             let middle = now[0] + drift.ledge.width / 2.0;
             let wind = self.weather.wind(middle, now[1]) * breeze;
             drift.blow(wind, delta, clumps, chance);
-            drift.slump(delta * self.pace);
+            drift.slump(delta * self.pace, options.melting);
         }
     }
 
     pub fn marks(&self) -> impl Iterator<Item = Mark> {
-        let size = self.weather.air.size;
+        let size = self.weather.air.size * self.make.size;
         let flakes = self.flakes.iter().map(move |flake| Mark {
             center: flake.at,
             radius: flake.radius * size,
@@ -527,7 +598,8 @@ impl Snow {
     }
 
     pub fn drifting(&self, options: &Options) -> bool {
-        (self.weather.air.wind * options.wind * 2.0).abs() > DRIFTING_WIND
+        self.detail >= SnowDetail::High
+            && (self.weather.air.wind * self.breeze(options)).abs() > DRIFTING_WIND
     }
 
     pub fn haze(&self) -> f32 {
@@ -653,6 +725,84 @@ mod tests {
         snow.drifts[1].heights.fill(8.0);
         run(&mut snow, &snowing, 6.0);
         assert!(highest(&snow.drifts()[1]) < 0.1 && snow.clumps.is_empty());
+    }
+
+    #[test]
+    fn wet_snow_piles_higher_than_dry_and_sinks_when_the_kind_changes() {
+        let snowing = |kind| Options {
+            kind,
+            melting: SnowMelting::Never,
+            ..options(SnowWeather::Snowfall)
+        };
+        let settled = |kind| {
+            let mut snow = Snow::new(SIZE, &snowing(kind), 1.0, 5);
+            snow.follow(1, [WINDOW].into_iter());
+            run(&mut snow, &snowing(kind), 900.0);
+            snow
+        };
+        let mut wet = settled(SnowKind::Wet);
+        let dry = settled(SnowKind::Dry);
+        for (wet, dry) in wet.drifts().iter().zip(dry.drifts()) {
+            assert!(highest(wet) > 1.5 * highest(dry));
+        }
+        run(&mut wet, &snowing(SnowKind::Dry), 30.0);
+        let window = &wet.drifts()[1];
+        assert!(highest(window) < window.limit + 0.5);
+    }
+
+    #[test]
+    fn settled_snow_melts_sooner_when_told_to_and_stays_when_told_never() {
+        let left = |melting| {
+            let clear = Options {
+                amount: 0.0,
+                wind: 0.0,
+                melting,
+                ..options(SnowWeather::Flurries)
+            };
+            let mut snow = Snow::new(SIZE, &clear, 1.0, 5);
+            snow.drifts[0].heights.fill(8.0);
+            run(&mut snow, &clear, 300.0);
+            highest(&snow.drifts()[0])
+        };
+        assert!(left(SnowMelting::Fast) < 1.0);
+        assert!((3.0..7.0).contains(&left(SnowMelting::Slow)));
+        assert!(left(SnowMelting::Never) > 7.9);
+    }
+
+    #[test]
+    fn the_flakes_stay_between_the_least_and_the_most_in_any_weather() {
+        let limits = |least_amount, amount| Options {
+            least_amount,
+            amount,
+            ..Options::default()
+        };
+        let whole = SIZE[0] * SIZE[1] / REFERENCE_AREA * FLAKES * STRONGEST;
+        let between = limits(0.1, 0.3);
+        let mut snow = Snow::new(SIZE, &between, 1.0, 5);
+        for _ in 0..3 * 3600 {
+            snow.weather.advance(&between, 1.0, 1.0, &mut snow.chance);
+            let wanted = snow.wanted_flakes(&between) as f32;
+            assert!((whole * 0.1 - 1.0..=whole * 0.3 + 1.0).contains(&wanted));
+            assert!(snow.wanted_flakes(&limits(0.9, 0.2)) as f32 <= whole * 0.2 + 1.0);
+        }
+    }
+
+    #[test]
+    fn a_lower_detail_has_fewer_flakes_in_a_storm_and_never_draws_faster_for_its_wind() {
+        let storming = Options {
+            amount: 1.0,
+            wind: 1.0,
+            ..options(SnowWeather::Storm)
+        };
+        let mut snow = Snow::new(SIZE, &storming, 1.0, 5);
+        let mut flakes = Vec::new();
+        for detail in [SnowDetail::High, SnowDetail::Medium, SnowDetail::Low] {
+            snow.detail = detail;
+            run(&mut snow, &storming, 60.0);
+            flakes.push(snow.flakes.len());
+            assert_eq!(snow.drifting(&storming), detail == SnowDetail::High);
+        }
+        assert!(flakes[0] > flakes[1] && flakes[1..] == [2500, 1200]);
     }
 
     #[test]

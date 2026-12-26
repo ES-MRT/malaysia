@@ -156,19 +156,44 @@ impl Wallpaper {
             "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
         ),
         Setting::new(
+            "snow.detail",
+            ValueKind::Choice(&["automatic", "low", "medium", "high"]),
+            "How many flakes and frames the snow may use: automatic starts high and goes down when the computer falls behind, on battery and in Low Power Mode.",
+        ),
+        Setting::new(
             "snow.weather",
             ValueKind::Choice(&["changing", "flurries", "snowfall", "storm"]),
             "How it snows: changing goes at random from clear spells to storms; the others stay.",
         ),
         Setting::new(
+            "snow.changes",
+            ValueKind::Choice(&["calm", "normal", "quick"]),
+            "How often a changing weather goes to the next one.",
+        ),
+        Setting::new(
+            "snow.least-amount",
+            ValueKind::Number(0.0, 1.0),
+            "How many flakes fall at the least, in a clear spell, from 0 (none) to amount.",
+        ),
+        Setting::new(
             "snow.amount",
             ValueKind::Number(0.0, 1.0),
-            "How many flakes fall, from 0 (none) to 1.",
+            "How many flakes fall at the most, in the strongest storm, from 0 (none) to 1.",
         ),
         Setting::new(
             "snow.wind",
             ValueKind::Number(0.0, 1.0),
             "How strongly the wind and its gusts carry the snow, from 0 (still air) to 1.",
+        ),
+        Setting::new(
+            "snow.kind",
+            ValueKind::Choice(&["dry", "normal", "wet"]),
+            "Dry snow has small flakes that fly in the wind and piles up little; wet snow has large ones that the wind hardly moves and piles up higher.",
+        ),
+        Setting::new(
+            "snow.melting",
+            ValueKind::Choice(&["fast", "slow", "never"]),
+            "How the snow that settled melts.",
         ),
         Setting::new(
             "snow.settles",
@@ -341,14 +366,57 @@ pub enum SnowWeather {
     Storm,
 }
 
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq, PartialOrd, Eq, Ord)]
+#[serde(rename_all = "kebab-case")]
+pub enum SnowDetail {
+    Low,
+    Medium,
+    High,
+    #[default]
+    Automatic,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SnowChanges {
+    Calm,
+    #[default]
+    Normal,
+    Quick,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SnowKind {
+    Dry,
+    #[default]
+    Normal,
+    Wet,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SnowMelting {
+    Fast,
+    #[default]
+    Slow,
+    Never,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Snow {
+    pub detail: SnowDetail,
     pub weather: SnowWeather,
+    pub changes: SnowChanges,
+    #[serde(deserialize_with = "part")]
+    pub least_amount: f32,
     #[serde(deserialize_with = "part")]
     pub amount: f32,
     #[serde(deserialize_with = "part")]
     pub wind: f32,
+    pub kind: SnowKind,
+    pub melting: SnowMelting,
     pub settles: bool,
     pub with_windows: bool,
     pub follows_pointer: bool,
@@ -357,9 +425,14 @@ pub struct Snow {
 impl Default for Snow {
     fn default() -> Snow {
         Snow {
+            detail: SnowDetail::default(),
             weather: SnowWeather::default(),
+            changes: SnowChanges::default(),
+            least_amount: 0.0,
             amount: 0.5,
             wind: 0.5,
+            kind: SnowKind::default(),
+            melting: SnowMelting::default(),
             settles: true,
             with_windows: true,
             follows_pointer: true,
