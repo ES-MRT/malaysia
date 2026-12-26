@@ -1219,8 +1219,8 @@ dependencies = [
 
 [[package]]
 name = "ferricast-codec"
-version = "0.1.2"
-source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
+version = "0.1.3"
+source = "git+https://github.com/HBlanqueto/ferricast?rev=8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf#8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf"
 dependencies = [
  "bytes",
  "ferricast-core",
@@ -1230,8 +1230,8 @@ dependencies = [
 
 [[package]]
 name = "ferricast-core"
-version = "0.1.2"
-source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
+version = "0.1.3"
+source = "git+https://github.com/HBlanqueto/ferricast?rev=8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf#8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -1249,8 +1249,8 @@ dependencies = [
 
 [[package]]
 name = "ferricast-decoder"
-version = "0.1.2"
-source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
+version = "0.1.3"
+source = "git+https://github.com/HBlanqueto/ferricast?rev=8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf#8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf"
 dependencies = [
  "bytes",
  "cros-libva",
@@ -1270,8 +1270,8 @@ dependencies = [
 
 [[package]]
 name = "ferricast-demuxer"
-version = "0.1.2"
-source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
+version = "0.1.3"
+source = "git+https://github.com/HBlanqueto/ferricast?rev=8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf#8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf"
 dependencies = [
  "bytes",
  "ferricast-core",
@@ -1282,10 +1282,11 @@ dependencies = [
 
 [[package]]
 name = "ferricast-encoder"
-version = "0.1.2"
-source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
+version = "0.1.3"
+source = "git+https://github.com/HBlanqueto/ferricast?rev=8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf#8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf"
 dependencies = [
  "bytes",
+ "cros-libva",
  "fast_image_resize",
  "ferricast-codec",
  "ferricast-core",
@@ -1297,8 +1298,8 @@ dependencies = [
 
 [[package]]
 name = "ferricast-player"
-version = "0.1.2"
-source = "git+https://github.com/SergioRibera/ferricast?rev=a8b6041973b7c4454d4204901b689c073e80d6fb#a8b6041973b7c4454d4204901b689c073e80d6fb"
+version = "0.1.3"
+source = "git+https://github.com/HBlanqueto/ferricast?rev=8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf#8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf"
 dependencies = [
  "ferricast-core",
  "ferricast-decoder",
@@ -2461,6 +2462,7 @@ dependencies = [
  "ferricast-codec",
  "ferricast-core",
  "ferricast-encoder",
+ "gbm",
  "memmap2",
  "nix",
  "openh264",

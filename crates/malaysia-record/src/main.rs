@@ -1,20 +1,22 @@
 mod film;
+mod graphics;
 
 use std::error::Error;
 use std::fs::File;
 use std::io::Read;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, BorrowedFd};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use gbm::Modifier;
 use memmap2::Mmap;
 use nix::sys::memfd::{MFdFlags, memfd_create};
 use nix::sys::signal::{SigSet, Signal};
 use rustix::time::{ClockId, clock_gettime};
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_buffer::WlBuffer;
 use wayland_client::protocol::wl_callback::{self, WlCallback};
 use wayland_client::protocol::wl_output::{self, WlOutput};
@@ -33,7 +35,14 @@ use wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_captu
 use wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_session_v1::{
     self, ExtImageCopyCaptureSessionV1,
 };
-use film::{FRAMES_PER_SECOND, Film, Picture, SOUND_BLOCK, SOUND_BLOCK_BYTES, SOUND_RATE};
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_buffer_params_v1::{
+    Flags, ZwpLinuxBufferParamsV1,
+};
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+use film::{
+    Encoder, FRAMES_PER_SECOND, Film, MemoryEncoder, SOUND_BLOCK, SOUND_BLOCK_BYTES, SOUND_RATE,
+};
+use graphics::HardwareEncoder;
 
 const USAGE: &str = "usage: malaysia-record --display <name> [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] <output.mp4>";
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / FRAMES_PER_SECOND as u64);
@@ -123,43 +132,63 @@ struct Screen {
     queue: QueueHandle<Recorder>,
     session: ExtImageCopyCaptureSessionV1,
     buffers: [WlBuffer; 2],
-    pixels: Bytes,
+    size: [u32; 2],
+}
+
+fn in_memory(
+    globals: &GlobalList,
+    queue: &QueueHandle<Recorder>,
     size: [u32; 2],
     part: Part,
+) -> Result<(Encoder, [WlBuffer; 2]), Failure> {
+    let shm: WlShm = globals.bind(queue, 1..=1, ())?;
+    let [width, height] = size.map(|side| side as i32);
+    let stride = width * PIXEL_BYTES as i32;
+    let file = File::from(memfd_create("malaysia-record", MFdFlags::MFD_CLOEXEC)?);
+    file.set_len(stride as u64 * height as u64 * 2)?;
+    let pool = shm.create_pool(file.as_fd(), stride * height * 2, queue, ());
+    let buffers = [0, stride * height].map(|offset| {
+        pool.create_buffer(offset, width, height, stride, Format::Xrgb8888, queue, ())
+    });
+    let pixels = Bytes::from_owner(unsafe { Mmap::map(&file)? });
+    let encoder = MemoryEncoder::open(&pixels, size[0], part)?;
+    Ok((Encoder::Software(Box::new(encoder)), buffers))
+}
+
+fn on_the_graphics_card(
+    globals: &GlobalList,
+    queue: &QueueHandle<Recorder>,
+    size: [u32; 2],
+    part: Part,
+    card: &Card,
+) -> Result<(Encoder, [WlBuffer; 2]), Failure> {
+    let device = card
+        .device
+        .ok_or("the display is not drawn by a graphics card")?;
+    let dmabufs: ZwpLinuxDmabufV1 = globals.bind(queue, 4..=4, ())?;
+    let pictures = graphics::allocate(size, device, &card.modifiers)?;
+    let encoder = HardwareEncoder::open(pictures.clone(), device, part)?;
+    let [width, height] = size.map(|side| side as i32);
+    let buffers = pictures.each_ref().map(|picture| {
+        let plane = &picture.plane;
+        let parameters = dmabufs.create_params(queue, ());
+        parameters.add(
+            unsafe { BorrowedFd::borrow_raw(plane.fd.as_raw_fd()) },
+            0,
+            plane.offset,
+            plane.stride,
+            (plane.modifier >> 32) as u32,
+            plane.modifier as u32,
+        );
+        let format = graphics::FORMAT as u32;
+        let buffer = parameters.create_immed(width, height, format, Flags::empty(), queue, ());
+        parameters.destroy();
+        buffer
+    });
+    Ok((Encoder::Hardware(Box::new(encoder)), buffers))
 }
 
 impl Screen {
-    fn new(
-        connection: &Connection,
-        queue: &QueueHandle<Recorder>,
-        shm: &WlShm,
-        session: ExtImageCopyCaptureSessionV1,
-        size: [u32; 2],
-        part: Part,
-    ) -> Result<Screen, Failure> {
-        let [width, height] = size.map(|side| side as i32);
-        let stride = width * PIXEL_BYTES as i32;
-        let file = File::from(memfd_create("malaysia-record", MFdFlags::MFD_CLOEXEC)?);
-        file.set_len(stride as u64 * height as u64 * 2)?;
-        let pool = shm.create_pool(file.as_fd(), stride * height * 2, queue, ());
-        let buffers = [0, stride * height].map(|offset| {
-            pool.create_buffer(offset, width, height, stride, Format::Xrgb8888, queue, ())
-        });
-        Ok(Screen {
-            connection: connection.clone(),
-            queue: queue.clone(),
-            session,
-            buffers,
-            pixels: Bytes::from_owner(unsafe { Mmap::map(&file)? }),
-            size,
-            part,
-        })
-    }
-
-    fn stride(&self) -> u32 {
-        self.size[0] * PIXEL_BYTES as u32
-    }
-
     fn request(&self, index: usize) {
         let [width, height] = self.size.map(|side| side as i32);
         let frame = self.session.create_frame(&self.queue, index);
@@ -168,24 +197,19 @@ impl Screen {
         frame.capture();
         let _ = self.connection.flush();
     }
+}
 
-    fn picture(&self, index: usize) -> Picture {
-        let stride = self.stride() as usize;
-        let buffer = stride * self.size[1] as usize;
-        let corner = self.part.y as usize * stride + self.part.x as usize * PIXEL_BYTES;
-        Picture {
-            pixels: self
-                .pixels
-                .slice(index * buffer + corner..(index + 1) * buffer),
-            stride: self.stride(),
-        }
-    }
+#[derive(Default)]
+struct Card {
+    device: Option<u64>,
+    modifiers: Vec<Modifier>,
 }
 
 struct Recorder {
     messages: Sender<Message>,
     displays: Vec<(WlOutput, String)>,
     size: [u32; 2],
+    card: Card,
     constrained: bool,
     presented: Duration,
     stopped: bool,
@@ -220,7 +244,6 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut events) = registry_queue_init::<Recorder>(&connection)?;
     let queue = events.handle();
-    let shm: WlShm = globals.bind(&queue, 1..=1, ())?;
     let sources: ExtOutputImageCaptureSourceManagerV1 = globals.bind(&queue, 1..=1, ())?;
     let captures: ExtImageCopyCaptureManagerV1 = globals.bind(&queue, 1..=1, ())?;
     globals.contents().with_list(|list| {
@@ -233,6 +256,7 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
         messages: messages.clone(),
         displays: Vec::new(),
         size: [0, 0],
+        card: Card::default(),
         constrained: false,
         presented: Duration::ZERO,
         stopped: false,
@@ -257,8 +281,20 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     }
 
     let part = Part::of(order.area, recorder.size);
-    let screen = Screen::new(&connection, &queue, &shm, session, recorder.size, part)?;
-    let mut film = Film::create(&order.output, [part.width, part.height])?;
+    let size = recorder.size;
+    let (encoder, buffers) = on_the_graphics_card(&globals, &queue, size, part, &recorder.card)
+        .or_else(|reason| {
+            eprintln!("the video is encoded in software: {reason}");
+            in_memory(&globals, &queue, size, part)
+        })?;
+    let screen = Screen {
+        connection: connection.clone(),
+        queue: queue.clone(),
+        session,
+        buffers,
+        size,
+    };
+    let mut film = Film::create(&order.output, encoder)?;
     let microphone = match order.microphone {
         true => film
             .hear_voices()
@@ -301,7 +337,7 @@ fn shoot(film: &mut Film, screen: &Screen, messages: &Receiver<Message>) -> Resu
                 thread::sleep(FRAME_INTERVAL.saturating_sub(requested.elapsed()));
                 requested = Instant::now();
                 screen.request(1 - index);
-                film.show(screen.picture(index), presented)?;
+                film.show(index, presented)?;
             }
             Message::Heard { samples, since } => film.hear(samples, since)?,
             Message::Stopped => break,
@@ -391,6 +427,19 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, ()> for Recorder {
             ext_image_copy_capture_session_v1::Event::BufferSize { width, height } => {
                 recorder.size = [width, height];
             }
+            ext_image_copy_capture_session_v1::Event::DmabufDevice { device } => {
+                recorder.card.device = device.try_into().map(u64::from_ne_bytes).ok();
+            }
+            ext_image_copy_capture_session_v1::Event::DmabufFormat { format, modifiers }
+                if format == graphics::FORMAT as u32 =>
+            {
+                recorder.card.modifiers = modifiers
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|modifier| u64::from_ne_bytes(*modifier).into())
+                    .collect();
+            }
             ext_image_copy_capture_session_v1::Event::Done => recorder.constrained = true,
             ext_image_copy_capture_session_v1::Event::Stopped => recorder.stopped = true,
             _ => {}
@@ -436,6 +485,8 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, usize> for Recorder {
 delegate_noop!(Recorder: ignore WlShm);
 delegate_noop!(Recorder: ignore WlBuffer);
 delegate_noop!(Recorder: WlShmPool);
+delegate_noop!(Recorder: ignore ZwpLinuxDmabufV1);
+delegate_noop!(Recorder: ignore ZwpLinuxBufferParamsV1);
 delegate_noop!(Recorder: ExtImageCaptureSourceV1);
 delegate_noop!(Recorder: ExtOutputImageCaptureSourceManagerV1);
 delegate_noop!(Recorder: ExtImageCopyCaptureManagerV1);

@@ -25,10 +25,11 @@ use yuv::{
     bgra_to_yuv420,
 };
 
-use crate::Failure;
+use crate::graphics::HardwareEncoder;
+use crate::{Failure, PIXEL_BYTES, Part};
 
 pub const FRAMES_PER_SECOND: u32 = 30;
-const KEYFRAME_INTERVAL: Duration = Duration::from_secs(2);
+pub const KEYFRAME_INTERVAL: Duration = Duration::from_secs(2);
 const BITS_PER_PIXEL_SECOND: u32 = 4;
 const VIDEO_TICKS: NonZeroU32 = NonZeroU32::new(90_000).unwrap();
 pub const SOUND_RATE: NonZeroU32 = NonZeroU32::new(48_000).unwrap();
@@ -47,13 +48,46 @@ fn video_ticks(elapsed: Duration) -> u64 {
     (elapsed.as_micros() * u128::from(VIDEO_TICKS.get()) / 1_000_000) as u64
 }
 
-struct Encoder {
-    software: SoftwareEncoder,
-    picture: YuvPlanarImageMut<'static, u8>,
+pub enum Encoder {
+    Hardware(Box<HardwareEncoder>),
+    Software(Box<MemoryEncoder>),
 }
 
 impl Encoder {
-    fn open([width, height]: [u32; 2]) -> Result<Encoder, Failure> {
+    fn encode(
+        &mut self,
+        index: usize,
+        keyframe: bool,
+        packet: &mut Vec<u8>,
+    ) -> Result<bool, Failure> {
+        match self {
+            Encoder::Hardware(encoder) => encoder.encode(index, keyframe, packet),
+            Encoder::Software(encoder) => encoder.encode(index, keyframe, packet),
+        }
+    }
+}
+
+pub struct MemoryEncoder {
+    software: SoftwareEncoder,
+    picture: YuvPlanarImageMut<'static, u8>,
+    pixels: [Bytes; 2],
+    stride: u32,
+}
+
+impl MemoryEncoder {
+    pub fn open(
+        pixels: &Bytes,
+        screen_width: u32,
+        Part {
+            x,
+            y,
+            width,
+            height,
+        }: Part,
+    ) -> Result<MemoryEncoder, Failure> {
+        let stride = screen_width * PIXEL_BYTES as u32;
+        let corner = y as usize * stride as usize + x as usize * PIXEL_BYTES;
+        let picture_bytes = pixels.len() / 2;
         let config = SoftwareConfig::new()
             .usage_type(UsageType::ScreenContentRealTime)
             .rate_control_mode(RateControlMode::Bitrate)
@@ -63,7 +97,10 @@ impl Encoder {
             .adaptive_quantization(false)
             .background_detection(false)
             .vui(VuiConfig::bt709());
-        Ok(Encoder {
+        Ok(MemoryEncoder {
+            pixels: [0, picture_bytes]
+                .map(|start| pixels.slice(start + corner..start + picture_bytes)),
+            stride,
             software: SoftwareEncoder::with_api_config(OpenH264API::from_source(), config)?,
             picture: YuvPlanarImageMut::alloc(width, height, YuvChromaSubsampling::Yuv420),
         })
@@ -71,16 +108,15 @@ impl Encoder {
 
     fn encode(
         &mut self,
-        Picture { pixels, stride }: Picture,
-        [width, height]: [u32; 2],
+        index: usize,
         keyframe: bool,
         packet: &mut Vec<u8>,
     ) -> Result<bool, Failure> {
         let picture = &mut self.picture;
         bgra_to_yuv420(
             picture,
-            &pixels,
-            stride,
+            &self.pixels[index],
+            self.stride,
             YuvRange::Limited,
             YuvStandardMatrix::Bt709,
             YuvConversionMode::Balanced,
@@ -94,7 +130,7 @@ impl Encoder {
                 picture.u_plane.borrow(),
                 picture.v_plane.borrow(),
             ),
-            (width as usize, height as usize),
+            (picture.width as usize, picture.height as usize),
             (
                 picture.y_stride as usize,
                 picture.u_stride as usize,
@@ -106,13 +142,17 @@ impl Encoder {
     }
 }
 
-fn bits_per_second([width, height]: [u32; 2]) -> u32 {
+pub fn bits_per_second([width, height]: [u32; 2]) -> u32 {
     width * height * BITS_PER_PIXEL_SECOND
 }
 
-pub struct Picture {
-    pub pixels: Bytes,
-    pub stride: u32,
+pub fn sample_entry(packet: &[u8]) -> Result<SampleEntry, Failure> {
+    Ok(SampleEntry::Avc1(build_avc1_box_from_annexb(
+        packet,
+        &H264SampleEntryConfig {
+            length_size: LengthSize::FourBytes,
+        },
+    )?))
 }
 
 pub struct Film {
@@ -120,7 +160,6 @@ pub struct Film {
     muxer: Mp4FileMuxer,
     position: u64,
     encoder: Encoder,
-    size: [u32; 2],
     voice: OpusEncoder,
     sound_blocks: u64,
     started: Option<Duration>,
@@ -131,15 +170,13 @@ pub struct Film {
 }
 
 impl Film {
-    pub fn create(path: &str, size: [u32; 2]) -> Result<Film, Failure> {
-        let encoder = Encoder::open(size)?;
+    pub fn create(path: &str, encoder: Encoder) -> Result<Film, Failure> {
         let muxer = Mp4FileMuxer::new()?;
         Ok(Film {
             file: BufWriter::new(File::create(path)?),
             position: muxer.initial_boxes_bytes().len() as u64,
             muxer,
             encoder,
-            size,
             voice: OpusEncoder::default(),
             sound_blocks: 0,
             started: None,
@@ -150,12 +187,10 @@ impl Film {
         })
     }
 
-    pub fn show(&mut self, picture: Picture, presented: Duration) -> Result<(), Failure> {
+    pub fn show(&mut self, index: usize, presented: Duration) -> Result<(), Failure> {
         self.write_held(presented)?;
         let keyframe = self.started.is_some() && presented >= self.keyframe_at + KEYFRAME_INTERVAL;
-        self.held_keyframe = self
-            .encoder
-            .encode(picture, self.size, keyframe, &mut self.held)?;
+        self.held_keyframe = self.encoder.encode(index, keyframe, &mut self.held)?;
         if self.held_keyframe {
             self.keyframe_at = presented;
         }
@@ -172,12 +207,7 @@ impl Film {
             return Ok(());
         };
         let sample_entry = match self.held_keyframe {
-            true => Some(SampleEntry::Avc1(build_avc1_box_from_annexb(
-                &self.held,
-                &H264SampleEntryConfig {
-                    length_size: LengthSize::FourBytes,
-                },
-            )?)),
+            true => Some(sample_entry(&self.held)?),
             false => None,
         };
         let mut size = 0;

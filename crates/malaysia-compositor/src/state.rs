@@ -31,7 +31,7 @@ use smithay::utils::{IsAlive, Logical, Physical, Point, Rectangle, Serial, Size}
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, SurfaceData};
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufState};
 use smithay::wayland::image_capture_source::OutputCaptureSourceState;
-use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
+use smithay::wayland::image_copy_capture::{DmabufConstraints, ImageCopyCaptureState};
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
@@ -729,6 +729,7 @@ pub struct State {
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
     pub rendering_feedback: Option<DmabufFeedback>,
+    pub capture_dmabufs: Option<DmabufConstraints>,
     pub output_capture_source_state: OutputCaptureSourceState,
     pub image_copy_capture_state: ImageCopyCaptureState,
     pub captures: Vec<Capture>,

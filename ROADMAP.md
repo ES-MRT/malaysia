@@ -787,25 +787,29 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   screenshot that asks is never answered when the toolbar is not running.
   Opened by `--open` while Control Center is open, the panel stays and keeps
   the keys.
-- Screen recording: the recorder gets `wl_shm` buffers, so the compositor
-  draws each recorded picture again and reads it back, which costs frames
-  (see [Not verified](#shell-and-wallpaper)); recording from dmabuf waits for
-  dmabuf capture. The encoder is software only and takes a display of at
-  most 3840×2160: ferricast's VA-API encoder hands the driver a pointer to a
-  box instead of its packed header parameters, so it is not used until that
-  is fixed there. The sound is the microphone only, as Opus, which AVFoundation
-  plays; AAC needs an encoder that is not free. The thumbnail and the menu
-  bar's stop item are in the recording. The stop item ends every capture,
-  another client's too, shows no elapsed time and does not name the client.
+- Screen recording: each recorded picture is drawn again from the scene, also
+  into a dmabuf. The hardware encoder is VA-API only, for Intel and AMD: on
+  NVIDIA, and where the trial picture fails, the recorder goes back to `wl_shm`
+  and OpenH264, which costs frames (see [Not verified](#shell-and-wallpaper))
+  and takes a display of at most 3840×2160. An error of the encoder after the
+  trial ends the recording. ferricast comes from the HBlanqueto fork until
+  its author takes three changes ([SergioRibera/ferricast#8](https://github.com/SergioRibera/ferricast/pull/8)): the packed header parameters given to the driver
+  as they are, not as a pointer to a box; the picture's regions kept until the
+  driver reads them; and a VA-API encoder that takes a part of a picture. The
+  sound is the microphone only, as Opus, which AVFoundation plays; AAC needs
+  an encoder that is not free. The thumbnail and the menu bar's stop item are in
+  the recording. The stop item ends every capture, another client's too, shows
+  no elapsed time and does not name the client.
 - Screen capture: open to every unsandboxed client; the menu bar and Control
   Center show that the screen is captured while a session lasts, so a session
   of one frame comes and goes unseen. Only a picture the person keeps plays
   the shutter: a frame through the protocol, a portal screenshot and an AI
   app's `take_screenshot` play none. Only the whole display, no window source (it needs
-  `ext-foreign-toplevel-list`), no dmabuf buffers and no wlr-screencopy. A
+  `ext-foreign-toplevel-list`) and no wlr-screencopy. A
   frame is drawn again from the scene after the display's frame, so each
-  capturing session costs one more render, and the frame is read back and
-  copied whole whatever changed. Nested, the pointer is the host's
+  capturing session costs one more render, and a `wl_shm` frame is read back
+  and copied whole whatever changed. A client that turns between more than two
+  dmabufs gets each drawn whole. Nested, the pointer is the host's
   and is never in the picture.
 - `limitless_focus_surface_v1`'s `desktop` and `glass` events are not sent;
   `limitless_window_style_v1`'s `set_cards` and `set_plates` are ignored.
@@ -1739,6 +1743,19 @@ scale, on a rotated output, or in the NixOS machine check.
   recorder itself took 5 to 17 % of one core and 60 MB. So here a recording
   about halves the compositor's frames, because each recorded picture is
   drawn a second time and read back; on a real GPU it is not measured.
+- Recording on the GPU: never run on a real graphics card. In the box, straight
+  on its virtual card at 1024x768, with a terminal printing without pause, a
+  lab build took dmabufs of that card and a stand-in VA-API driver that checks
+  what it is given and writes real H.264: the display and a portion were
+  recorded for 9 s each, AVFoundation read every picture and the portion was
+  the right one. An encoder that refuses the trial picture went back to
+  software and said why, and so did the normal build, which finds no GPU there.
+  Software recording of the display costs about what it did, in windows of
+  8 s: the compositor goes from 42 to 83 % of one core and the recorder takes
+  12 to 15 % (two runs), against 40 to 75 % and 17 % before (one run). Not
+  checked: Intel and AMD drivers, tiled
+  modifiers, a display drawn by another card than the encoder's, a rotated
+  display and the time the CPU gets back.
 - The app switcher, the key above Tab, Super+H, Alt+Super+H and Super+Q: seen
   in the box only, nested at 1280x800 on llvmpipe, with foot, Mousepad,
   Galculator and Fushi. Not compared with a Mac: the panel's look and sizes, the 150 ms

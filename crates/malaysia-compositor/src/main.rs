@@ -54,6 +54,7 @@ use limitless::server::expansion::limitless_expansion_v1::limitless_expansion_v1
 use limitless::server::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
 use limitless::server::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
 use malaysia_config::{Accessibility, Keyboard};
+use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::EGLDevice;
 use smithay::backend::renderer::ImportDma;
 use smithay::backend::renderer::gles::GlesRenderer;
@@ -127,16 +128,20 @@ use crate::shake::Shake;
 use crate::state::{Backend, ClientState, State};
 use crate::workspaces::expansion::Expansion;
 
-fn dmabuf_feedback(renderer: &GlesRenderer) -> Result<DmabufFeedbackBuilder, String> {
+fn render_node(renderer: &GlesRenderer) -> Result<DrmNode, String> {
     let device = EGLDevice::device_for_display(renderer.egl_context().display())
         .map_err(|error| error.to_string())?;
     if device.is_software() {
         return Err("the EGL device is software".into());
     }
-    let node = device
+    device
         .try_get_render_node()
         .map_err(|error| error.to_string())?
-        .ok_or("the EGL device has no render node")?;
+        .ok_or("the EGL device has no render node".into())
+}
+
+fn dmabuf_feedback(renderer: &GlesRenderer) -> Result<DmabufFeedbackBuilder, String> {
+    let node = render_node(renderer)?;
     tracing::info!(%node, "dmabuf feedback on the render node");
     Ok(DmabufFeedbackBuilder::new(
         node.dev_id(),
@@ -277,6 +282,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(feedback) = &rendering_feedback {
         dmabuf_state.create_global_with_default_feedback::<State>(&display_handle, feedback);
     }
+    let capture_dmabufs = rendering_feedback
+        .as_ref()
+        .and_then(|_| capture::dmabuf_constraints(backend.renderer()));
 
     PresentationState::new::<State>(&display_handle, Clock::<Monotonic>::new().id() as u32);
     FifoManagerState::new::<State>(&display_handle);
@@ -314,6 +322,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         shm_state: ShmState::new::<State>(&display_handle, []),
         dmabuf_state,
         rendering_feedback,
+        capture_dmabufs,
         output_capture_source_state: OutputCaptureSourceState::new_with_filter::<State, _>(
             &display_handle,
             unsandboxed,

@@ -646,8 +646,13 @@ left out of every picture.
 
 Record starts `malaysia-record`, a client of `ext-image-copy-capture` that
 writes H.264 in an MP4 file named as macOS names it, «Screen Recording
-2026-12-23 at 9.04.50 PM.mp4». It encodes in software with OpenH264. It asks
-for at most 30 pictures a second
+2026-12-23 at 9.04.50 PM.mp4». Where the compositor offers dmabuf buffers, it
+allocates two on the same graphics card, the compositor draws the pictures
+straight into them and ferricast's VA-API encoder reads them there, cropped to
+the recorded part, so no picture goes through the CPU. It first encodes one
+trial picture; if there is no such encoder or the trial fails, as in a virtual
+machine, it says why on standard error, takes the pictures through `wl_shm` and
+encodes in software with OpenH264. It asks for at most 30 pictures a second
 and gets one only when the screen changed, so a still screen costs nothing.
 With the microphone on, `parec` gives the sound, written as an Opus track.
 SIGTERM, SIGINT and the end of its capture all finish the file.
@@ -1929,7 +1934,7 @@ Previous Size) and Full Screen Tile.
 | `gtk_shell1` (4) | A GTK window's `set_dbus_properties` gives the menu bar its `org.gtk.Menus` and `org.gtk.Actions`; of two `gtk_surface1` for one surface the newest wins. The app menu and menu bar capabilities go only to a client that binds it while the menu bar runs. |
 | `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its window or layer is on a Space in view and the screen is not locked. |
 | `ext_session_lock_manager_v1` | While locked only the lock surface and the pointer are drawn and keys go only to it. `locked` is sent after the first frame drawn without the desktop. A second lock is refused while the first lock client lives. |
-| `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
+| `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer or, with a hardware GPU, into a dmabuf of those formats that the compositor draws straight into, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
 | `zwp_primary_selection_device_manager_v1` | Middle-click paste. |
 | `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops; relative motion, accelerated and raw. |
 | `zwp_pointer_gestures_v1` (3) | Pinches, holds, and the swipes with a number of fingers that no desktop gesture uses go to the app under the pointer. Only directly on a display. |

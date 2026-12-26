@@ -2,24 +2,30 @@ use std::error::Error;
 use std::time::Duration;
 
 use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::dmabuf::{Dmabuf, WeakDmabuf};
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesError, GlesMapping, GlesRenderer, GlesTexture};
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{Bind, ExportMem, Offscreen, Texture};
 use smithay::output::{Output, WeakOutput};
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::utils::{Buffer, Logical, Physical, Rectangle, Size, Transform};
+use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::image_capture_source::{
     ImageCaptureSource, ImageCaptureSourceHandler, OutputCaptureSourceHandler,
     OutputCaptureSourceState,
 };
 use smithay::wayland::image_copy_capture::{
-    BufferConstraints, CaptureFailureReason, Frame, FrameRef, ImageCopyCaptureHandler,
-    ImageCopyCaptureState, Session, SessionRef,
+    BufferConstraints, CaptureFailureReason, DmabufConstraints, Frame, FrameRef,
+    ImageCopyCaptureHandler, ImageCopyCaptureState, Session, SessionRef,
 };
 use smithay::wayland::shm::{with_buffer_contents, with_buffer_contents_mut};
 
 use crate::frames::monotonic_now;
+use crate::render_node;
 use crate::screenshot::{Destination, Picture, Shot, deliver};
 use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
@@ -36,6 +42,7 @@ pub struct Capture {
     session: Session,
     frame: Option<Frame>,
     screen: Option<Screen>,
+    swapchain: Option<Swapchain>,
 }
 
 impl Capture {
@@ -61,23 +68,86 @@ struct Screen {
     scale: f64,
 }
 
+struct Swapchain {
+    newest_first: [Option<WeakDmabuf>; 2],
+    damage: OutputDamageTracker,
+    size: Size<i32, Physical>,
+    scale: f64,
+}
+
+impl Swapchain {
+    fn age_of(&self, dmabuf: &WeakDmabuf) -> usize {
+        self.newest_first
+            .iter()
+            .position(|drawn| drawn.as_ref() == Some(dmabuf))
+            .map_or(0, |newer| newer + 1)
+    }
+}
+
+struct Answer {
+    frame: Frame,
+    damage: Vec<Rectangle<i32, Buffer>>,
+    presented: Duration,
+}
+
+impl Answer {
+    fn new(frame: Frame, damage: &[Rectangle<i32, Physical>], presented: Duration) -> Answer {
+        let in_buffer = |rect: &Rectangle<i32, Physical>| {
+            Rectangle::new(
+                (rect.loc.x, rect.loc.y).into(),
+                (rect.size.w, rect.size.h).into(),
+            )
+        };
+        Answer {
+            frame,
+            damage: damage.iter().map(in_buffer).collect(),
+            presented,
+        }
+    }
+
+    fn send(self) {
+        self.frame
+            .success(Transform::Normal, self.damage, self.presented);
+    }
+}
+
 pub struct Readback {
     mapping: GlesMapping,
     target: Target,
 }
 
 enum Target {
-    Frame {
-        frame: Frame,
-        damage: Vec<Rectangle<i32, Buffer>>,
-        presented: Duration,
-    },
+    Frame(Answer),
     Picture(Destination),
+}
+
+pub fn dmabuf_constraints(renderer: &GlesRenderer) -> Option<DmabufConstraints> {
+    let node = render_node(renderer).ok()?;
+    let drawable = renderer.egl_context().dmabuf_render_formats();
+    let modifiers = |code: Fourcc| {
+        drawable
+            .iter()
+            .filter(|format| format.code == code)
+            .map(|format| format.modifier)
+            .collect()
+    };
+    Some(DmabufConstraints {
+        node,
+        formats: SHM_FORMATS
+            .map(|(_, code)| (code, modifiers(code)))
+            .to_vec(),
+    })
 }
 
 pub fn transformed_size(output: &Output) -> Option<Size<i32, Physical>> {
     let mode = output.current_mode()?;
     Some(output.current_transform().transform_size(mode.size))
+}
+
+fn captured_size(source: &ImageCaptureSource) -> Option<Size<i32, Buffer>> {
+    let output = source.user_data().get::<WeakOutput>()?.upgrade()?;
+    let size = transformed_size(&output)?;
+    Some(Size::from((size.w, size.h)))
 }
 
 fn draw_picture(
@@ -171,19 +241,7 @@ impl Capture {
                     Rectangle::from_size(buffer_size),
                     fourcc,
                 )?,
-                target: Target::Frame {
-                    frame,
-                    damage: damage
-                        .iter()
-                        .map(|rect| {
-                            Rectangle::new(
-                                (rect.loc.x, rect.loc.y).into(),
-                                (rect.size.w, rect.size.h).into(),
-                            )
-                        })
-                        .collect(),
-                    presented,
-                },
+                target: Target::Frame(Answer::new(frame, damage, presented)),
             }),
             (_, frame) => {
                 self.frame = frame;
@@ -193,6 +251,47 @@ impl Capture {
         drop(framebuffer);
         self.screen = Some(screen);
         Ok(readback)
+    }
+
+    fn draw_on(
+        &mut self,
+        mut dmabuf: Dmabuf,
+        renderer: &mut GlesRenderer,
+        elements: &[Element],
+        size: Size<i32, Physical>,
+        scale: f64,
+        presented: Duration,
+    ) -> Result<Option<(SyncPoint, Answer)>, Box<dyn Error>> {
+        let fits = |chain: &Swapchain| chain.size == size && chain.scale == scale;
+        let mut chain = self.swapchain.take().filter(fits).unwrap_or(Swapchain {
+            newest_first: [None, None],
+            damage: OutputDamageTracker::new(size, scale, Transform::Normal),
+            size,
+            scale,
+        });
+        let drawn = dmabuf.weak();
+        let age = chain.age_of(&drawn);
+        let mut framebuffer = renderer.bind(&mut dmabuf)?;
+        let result = chain.damage.render_output(
+            renderer,
+            &mut framebuffer,
+            age,
+            elements,
+            malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
+        )?;
+        let answer = match (result.damage, self.frame.take()) {
+            (Some(damage), Some(frame)) => {
+                let [newest, _] = chain.newest_first;
+                chain.newest_first = [Some(drawn), newest];
+                Some((result.sync, Answer::new(frame, damage, presented)))
+            }
+            (_, frame) => {
+                self.frame = frame;
+                None
+            }
+        };
+        self.swapchain = Some(chain);
+        Ok(answer)
     }
 }
 
@@ -211,6 +310,21 @@ fn copy_into_shm(frame: &Frame, pixels: &[u8], mapping_width: usize) -> Result<(
             });
     })?;
     Ok(())
+}
+
+fn answer_when_drawn(loop_handle: &LoopHandle<'static, State>, sync: &SyncPoint, answer: Answer) {
+    let Some(fence) = sync.export() else {
+        let _ = sync.wait();
+        return answer.send();
+    };
+    let mut answer = Some(answer);
+    let drawn = Generic::new(fence, Interest::READ, Mode::OneShot);
+    if let Err(error) = loop_handle.insert_source(drawn, move |_, _, _| {
+        answer.take().into_iter().for_each(Answer::send);
+        Ok(PostAction::Remove)
+    }) {
+        tracing::warn!(%error, "a screen capture could not wait for its picture");
+    }
 }
 
 impl State {
@@ -236,12 +350,25 @@ impl State {
                 true => &self.frame_elements[..],
                 false => &self.frame_elements[cursor_elements..],
             };
-            match capture.draw(renderer, elements, size, scale, presented) {
-                Ok(readback) => self.readbacks.extend(readback),
-                Err(error) => {
-                    tracing::warn!(%error, "a screen capture could not be drawn");
-                    capture.frame = None;
-                }
+            let dmabuf = capture
+                .frame
+                .as_ref()
+                .and_then(|frame| get_dmabuf(&frame.buffer()).ok().cloned());
+            let drawn = match dmabuf {
+                Some(dmabuf) => capture
+                    .draw_on(dmabuf, renderer, elements, size, scale, presented)
+                    .map(|drawn| {
+                        if let Some((sync, answer)) = drawn {
+                            answer_when_drawn(&self.loop_handle, &sync, answer);
+                        }
+                    }),
+                None => capture
+                    .draw(renderer, elements, size, scale, presented)
+                    .map(|readback| self.readbacks.extend(readback)),
+            };
+            if let Err(error) = drawn {
+                tracing::warn!(%error, "a screen capture could not be drawn");
+                capture.frame = None;
             }
         }
         for Shot {
@@ -315,14 +442,14 @@ impl State {
                 }
             };
             match target {
-                Target::Frame {
-                    frame,
-                    damage,
-                    presented,
-                } => match copy_into_shm(&frame, pixels, mapping.size().w as usize) {
-                    Ok(()) => frame.success(Transform::Normal, damage, presented),
-                    Err(error) => tracing::warn!(%error, "a screen capture could not be copied"),
-                },
+                Target::Frame(answer) => {
+                    match copy_into_shm(&answer.frame, pixels, mapping.size().w as usize) {
+                        Ok(()) => answer.send(),
+                        Err(error) => {
+                            tracing::warn!(%error, "a screen capture could not be copied");
+                        }
+                    }
+                }
                 Target::Picture(destination) => deliver(
                     destination,
                     Picture::new(mapping.size(), pixels.to_vec()),
@@ -353,12 +480,10 @@ impl ImageCopyCaptureHandler for State {
     }
 
     fn capture_constraints(&mut self, source: &ImageCaptureSource) -> Option<BufferConstraints> {
-        let output = source.user_data().get::<WeakOutput>()?.upgrade()?;
-        let size = transformed_size(&output)?;
         Some(BufferConstraints {
-            size: Size::from((size.w, size.h)),
+            size: captured_size(source)?,
             shm: SHM_FORMATS.map(|(shm, _)| shm).to_vec(),
-            dma: None,
+            dma: self.capture_dmabufs.clone(),
         })
     }
 
@@ -367,12 +492,22 @@ impl ImageCopyCaptureHandler for State {
             session,
             frame: None,
             screen: None,
+            swapchain: None,
         });
         self.publish_capturing();
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {
-        let constraints = self.capture_constraints(&session.source());
+        let source = session.source();
+        let Some(size) = captured_size(&source) else {
+            return frame.fail(CaptureFailureReason::Stopped);
+        };
+        if session.current_constraints().map(|current| current.size) != Some(size) {
+            if let Some(constraints) = self.capture_constraints(&source) {
+                session.update_constraints(constraints);
+            }
+            return frame.fail(CaptureFailureReason::BufferConstraints);
+        }
         let Some(capture) = self
             .captures
             .iter_mut()
@@ -380,13 +515,6 @@ impl ImageCopyCaptureHandler for State {
         else {
             return frame.fail(CaptureFailureReason::Unknown);
         };
-        let Some(constraints) = constraints else {
-            return frame.fail(CaptureFailureReason::Stopped);
-        };
-        if session.current_constraints().map(|current| current.size) != Some(constraints.size) {
-            session.update_constraints(constraints);
-            return frame.fail(CaptureFailureReason::BufferConstraints);
-        }
         capture.frame = Some(frame);
         self.needs_redraw = true;
     }

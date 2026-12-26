@@ -9,6 +9,7 @@ bytes = "1"
 ferricast-codec.workspace = true
 ferricast-core.workspace = true
 ferricast-encoder.workspace = true
+gbm = { version = "0.18", default-features = false }
 memmap2 = "0.9"
 nix = { version = "0.31", default-features = false, features = ["fs", "signal"] }
 openh264 = { version = "0.9.10", default-features = false, features = ["source"] }
