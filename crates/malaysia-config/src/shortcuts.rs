@@ -4,6 +4,11 @@ use std::{fmt, io};
 use crate::Keyboard;
 
 const DOMAIN: &str = "keyboard";
+const ZOOM_KEYS: [(&str, &str); 3] = [
+    ("toggle-zoom", "Alt+Super+8"),
+    ("zoom-out", "Alt+Super+-"),
+    ("zoom-in", "Alt+Super+="),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShortcutGroup {
@@ -13,17 +18,19 @@ pub enum ShortcutGroup {
     Keyboard,
     Screenshots,
     Haibara,
+    Accessibility,
     Apps,
 }
 
 impl ShortcutGroup {
-    pub const ALL: [ShortcutGroup; 7] = [
+    pub const ALL: [ShortcutGroup; 8] = [
         Self::Dock,
         Self::MissionControl,
         Self::Windows,
         Self::Keyboard,
         Self::Screenshots,
         Self::Haibara,
+        Self::Accessibility,
         Self::Apps,
     ];
 
@@ -90,6 +97,9 @@ pub enum Action {
     CopyWindow,
     CaptureTool,
     Search,
+    ToggleScreenZoom,
+    ScreenZoomOut,
+    ScreenZoomIn,
     Help,
     HideApp,
     HideOthers,
@@ -130,6 +140,9 @@ impl Action {
                 | Action::VolumeDown
                 | Action::VolumeUp
                 | Action::Sleep
+                | Action::ToggleScreenZoom
+                | Action::ScreenZoomOut
+                | Action::ScreenZoomIn
         )
     }
 }
@@ -156,9 +169,9 @@ const fn shortcut(
     }
 }
 
-pub const SHORTCUTS: [Shortcut; 47] = {
+pub const SHORTCUTS: [Shortcut; 50] = {
     use Action::*;
-    use ShortcutGroup::{Apps, Dock, Haibara, Keyboard, Screenshots, Windows};
+    use ShortcutGroup::{Accessibility, Apps, Dock, Haibara, Keyboard, Screenshots, Windows};
     const SPACES: ShortcutGroup = ShortcutGroup::MissionControl;
     [
         shortcut(ToggleDockHiding, "toggle-dock-hiding", Dock, "Alt+Super+d"),
@@ -235,6 +248,9 @@ pub const SHORTCUTS: [Shortcut; 47] = {
         ),
         shortcut(CaptureTool, "capture-tool", Screenshots, "Shift+Super+5"),
         shortcut(Search, "search", Haibara, "Super+space"),
+        shortcut(ToggleScreenZoom, "toggle-zoom", Accessibility, ""),
+        shortcut(ScreenZoomOut, "zoom-out", Accessibility, ""),
+        shortcut(ScreenZoomIn, "zoom-in", Accessibility, ""),
         shortcut(Help, "help", Apps, "Shift+Super+?"),
         shortcut(HideApp, "hide-app", Apps, "Super+h"),
         shortcut(HideOthers, "hide-others", Apps, "Alt+Super+h"),
@@ -464,6 +480,23 @@ impl Shortcut {
 }
 
 impl Keyboard {
+    pub fn zoom_shortcuts(&self) -> impl Iterator<Item = &'static Shortcut> {
+        ZOOM_KEYS.iter().filter_map(|(id, _)| Shortcut::named(id))
+    }
+
+    pub fn store_zoom_shortcuts(on: bool) -> io::Result<()> {
+        store_changed(|changed, off| {
+            for (id, keys) in ZOOM_KEYS {
+                off.retain(|other| other != id);
+                if on {
+                    changed.entry(id.to_owned()).or_insert(keys.to_owned());
+                } else {
+                    off.push(id.to_owned());
+                }
+            }
+        })
+    }
+
     pub fn keys_of(&self, action: Action) -> Option<&str> {
         SHORTCUTS
             .iter()

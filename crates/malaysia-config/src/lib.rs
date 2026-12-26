@@ -27,7 +27,7 @@ mod widgets;
 mod wifi;
 
 pub use accessibility::{
-    Accessibility, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST, POINTER_SIZE,
+    Accessibility, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST, POINTER_SIZE, ZOOM,
 };
 pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use arrangement::{Place, joined, overlaps, snapped};

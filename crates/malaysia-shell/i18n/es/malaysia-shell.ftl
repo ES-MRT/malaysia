@@ -155,6 +155,7 @@ pane-login-items = Ítems de inicio
 pane-about = Información
 pane-display = Pantalla
 pane-text-size = Tamaño del texto
+pane-zoom = Zoom
 pane-motion = Movimiento
 pane-freedesktop = Opciones de freedesktop
 pane-assistant = Asistente

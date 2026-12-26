@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=2.0;
 pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
 pub const POINTER_SIZE: RangeInclusive<f32> = 1.0..=4.0;
+pub const ZOOM: RangeInclusive<f32> = 1.0..=20.0;
 
 const MOVED_FROM_APPEARANCE: [&str; 7] = [
     "shake_to_locate",
@@ -32,6 +33,11 @@ pub struct Accessibility {
     pub color_filter_intensity: f32,
     #[serde(deserialize_with = "color")]
     pub color_tint: [f32; 3],
+    pub zoom_scroll: bool,
+    #[serde(deserialize_with = "zoom")]
+    pub zoom_minimum: f32,
+    #[serde(deserialize_with = "zoom")]
+    pub zoom_maximum: f32,
 }
 
 impl Accessibility {
@@ -88,6 +94,21 @@ impl Accessibility {
             ValueKind::Color,
             "Color of the color-tint filter as [red, green, blue] from 0 to 1.",
         ),
+        Setting::new(
+            "zoom-scroll",
+            ValueKind::Switch,
+            "Scrolling up or down with Control held zooms the whole screen in or out around the pointer.",
+        ),
+        Setting::new(
+            "zoom-minimum",
+            ValueKind::Number(*ZOOM.start() as f64, *ZOOM.end() as f64),
+            "The least the screen zoom goes back to; 1 is no zoom.",
+        ),
+        Setting::new(
+            "zoom-maximum",
+            ValueKind::Number(*ZOOM.start() as f64, *ZOOM.end() as f64),
+            "The most the screen zooms in, from 1 to 20 times as large.",
+        ),
     ];
 }
 
@@ -136,6 +157,9 @@ impl Default for Accessibility {
             color_filter: ColorFilter::Grayscale,
             color_filter_intensity: *COLOR_FILTER_INTENSITY.end(),
             color_tint: [1.0, 0.0, 0.0],
+            zoom_scroll: false,
+            zoom_minimum: *ZOOM.start(),
+            zoom_maximum: 10.0,
         }
     }
 }
@@ -150,6 +174,10 @@ fn display_contrast<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D
 
 fn intensity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, COLOR_FILTER_INTENSITY)
+}
+
+fn zoom<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, ZOOM)
 }
 
 fn color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Error> {

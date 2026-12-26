@@ -155,6 +155,7 @@ pane-login-items = Login Items
 pane-about = About
 pane-display = Display
 pane-text-size = Text size
+pane-zoom = Zoom
 pane-motion = Motion
 pane-freedesktop = freedesktop Options
 pane-assistant = Assistant

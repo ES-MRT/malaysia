@@ -50,6 +50,10 @@ CURSOR_SHAKE_MIN_STEP f32 cursor.shake-min-step
 CURSOR_SHAKE_MIN_SWING f32 cursor.shake-min-swing
 CURSOR_SHAKE_MAX_SWING_MS u64 cursor.shake-max-swing-ms
 CURSOR_SHAKE_REVERSALS u32 cursor.shake-reversals
+ZOOM_STEP f32 zoom.step
+ZOOM_FIRST f32 zoom.first
+ZOOM_OMEGA f32 zoom.omega
+ZOOM_DAMPING f32 zoom.damping
 SCREENSHOT_DIM Rgba screenshot.dim
 SCREENSHOT_IDLE_DIM Rgba screenshot.idle-dim
 SCREENSHOT_BORDER Rgba screenshot.border

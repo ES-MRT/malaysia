@@ -16,13 +16,14 @@ use crate::localize::{LOADER, tr};
 use torin::prelude::{Content, Gaps};
 
 const DOMAIN: &str = "keyboard";
-const GROUPS: [(&str, Symbol); 7] = [
+const GROUPS: [(&str, Symbol); 8] = [
     ("dock", Symbol::MenubarDockRectangle),
     ("mission-control", Symbol::SquaresBelowRectangle),
     ("windows", Symbol::MacWindowOnRectangle),
     ("keyboard", Symbol::Keyboard),
     ("screenshots", Symbol::Camera),
     ("haibara", Symbol::MagnifyingGlass),
+    ("accessibility", Symbol::Accessibility),
     ("apps", Symbol::AppStore),
 ];
 

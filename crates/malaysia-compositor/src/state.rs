@@ -47,7 +47,7 @@ use crate::capture::{Capture, Readback, transformed_size};
 use crate::clamshell::Lid;
 use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
-use crate::displays::secondary_elements;
+use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
     Placement, Shadow, Title, round_edges,
@@ -80,6 +80,7 @@ use crate::workspaces::full_screen::{
     roundness, split_windows,
 };
 use crate::workspaces::swipe::Swipe;
+use crate::zoom::Zoom;
 
 render_elements! {
     pub Element<=GlesRenderer>;
@@ -763,6 +764,7 @@ pub struct State {
     pub closing: Vec<Closing>,
     pub theme_fade: Option<ThemeFade>,
     pub display_filter: DisplayFilter,
+    pub zoom: Zoom,
     pub look: Option<(ColorScheme, Rgba)>,
     pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,
@@ -851,6 +853,7 @@ impl State {
             self.advance_lights(now);
             self.advance_minimized(now);
             self.advance_shake(now);
+            self.advance_zoom(now);
             self.tint_windows(now);
         }
         self.refresh_inhibited();
@@ -908,11 +911,14 @@ impl State {
             self.frame_elements.extend(fade.element(&output, now));
         }
         self.push_scene(&output, now);
+        let scene = self.mirror_source(&output).unwrap_or(&output);
+        let zoomed = self.zoom.on(pointer, output_geometry(scene).to_f64());
         let (renderer, effects) = self.backend.renderer_and_effects();
         let filtered = self.display_filter.element(
             renderer,
             &effects.display_filter,
             &output,
+            zoomed,
             &self.frame_elements,
         );
         let frame = filtered

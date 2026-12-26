@@ -7,7 +7,9 @@ use malaysia_config::{
 };
 use smithay::backend::input::InputBackend;
 use smithay::backend::libinput::LibinputInputBackend;
-use smithay::input::keyboard::{Keycode, Keysym, KeysymHandle, ModifiersState, XkbConfig, xkb};
+use smithay::input::keyboard::{
+    Keycode, Keysym, KeysymHandle, ModifiersState, XkbConfig, keysyms, xkb,
+};
 use smithay::reexports::input::Device as InputDevice;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::wayland::keyboard_shortcuts_inhibit::{
@@ -157,6 +159,9 @@ fn bound_action(
     bindings.iter().find_map(|binding| {
         let pressed = match binding.key {
             BoundKey::Position(position) => position == keycode,
+            BoundKey::Symbol(keysyms::KEY_equal) => symbols
+                .iter()
+                .any(|symbol| matches!(*symbol, keysyms::KEY_equal | keysyms::KEY_plus)),
             BoundKey::Symbol(symbol) => symbols.contains(&symbol),
         };
         let back = binding.action.goes_back_with_shift()
@@ -326,7 +331,6 @@ impl KeyboardShortcutsInhibitHandler for State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smithay::input::keyboard::keysyms;
 
     fn pressed(keyboard: &Keyboard, held: Held, keycode: u32, symbols: [u32; 2]) -> Option<Action> {
         let modifiers = ModifiersState {

@@ -1352,15 +1352,20 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   menu bar applies Only on Battery and Only on Power Adapter when the power
   source changes; no other energy options, no battery history and no usage
   chart.
-- Accessibility holds only Vision › Display and Motion, and Apps from Other
-  Environments › freedesktop Options, laid out from Apple's
-  macOS 26 guide, not measured on macOS. Menu bar size Large sets the menus'
-  titles and the clock at 15 points in a bar of the same height; status item
-  labels keep their size. Not offered: Smart invert, Dim flashing lights, Auto-play
-  animated images (nothing plays them), Vehicle Motion Cues and Zoom. Prefer
-  non-blinking cursor keeps the caret of BarrierKit's text editors lit, but a
-  `TextField` still blinks: Freya 0.5.4's `Input` blinks on its own. Display
-  contrast has no measured macOS curve; its maximum of 2 is a choice.
+- Accessibility holds only Vision › Zoom, Display and Motion, and Apps from
+  Other Environments › freedesktop Options, laid out from Apple's macOS 26
+  guide, not measured on macOS. Menu bar size Large sets the menus' titles and
+  the clock at 15 points in a bar of the same height; status item labels keep
+  their size. Not offered: Smart invert, Dim flashing lights, Auto-play
+  animated images (nothing plays them) and Vehicle Motion Cues. Zoom has the
+  full screen style only: no Split Screen or Picture-in-Picture, no other
+  modifier than Control, no trackpad gesture, no image smoothing choice, no
+  following of the keyboard focus, and the picture always moves with the
+  pointer. Its step, its range of 1 to 20 and its first zoom of 2 are choices,
+  not measured on a Mac. Prefer non-blinking cursor keeps the caret of
+  BarrierKit's text editors lit, but a `TextField` still blinks: Freya 0.5.4's
+  `Input` blinks on its own. Display contrast has no measured macOS curve; its
+  maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
 ### Search

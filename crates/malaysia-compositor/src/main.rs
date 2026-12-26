@@ -41,6 +41,7 @@ mod window_buttons;
 mod windows;
 mod workspaces;
 mod xwayland;
+mod zoom;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -127,6 +128,7 @@ use crate::security::unsandboxed;
 use crate::shake::Shake;
 use crate::state::{Backend, ClientState, State};
 use crate::workspaces::expansion::Expansion;
+use crate::zoom::Zoom;
 
 fn render_node(renderer: &GlesRenderer) -> Result<DrmNode, String> {
     let device = EGLDevice::device_for_display(renderer.egl_context().display())
@@ -385,6 +387,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         closing: Vec::new(),
         theme_fade: None,
         display_filter: DisplayFilter::new(&accessibility),
+        zoom: Zoom::new(&accessibility),
         look: None,
         popups_fading_until: Duration::ZERO,
         wallpaper_sample: None,

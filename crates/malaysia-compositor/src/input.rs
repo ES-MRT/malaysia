@@ -48,6 +48,7 @@ use crate::workspaces::swipe::{self, Swipe};
 
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
+pub const NOTCH: f64 = 15.0;
 
 const SHELL_CALLS: [(Action, &ShellCall); 25] = [
     (Action::ToggleDockHiding, &TOGGLE_DOCK_HIDING),
@@ -200,6 +201,12 @@ fn key_action(
         .or_else(|| expansion_action(modifiers, keysym, keycode).filter(|_| expansion_open))
 }
 
+pub fn scrolled<I: InputBackend>(event: &impl PointerAxisEvent<I>, axis: Axis) -> f64 {
+    event
+        .amount(axis)
+        .unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) / 120.0 * NOTCH)
+}
+
 impl State {
     pub fn release_keys(&mut self) {
         let keyboard = self.seat.get_keyboard().unwrap();
@@ -294,6 +301,9 @@ impl State {
                     logind.suspend();
                 }
             }
+            Action::ToggleScreenZoom => self.toggle_zoom(),
+            Action::ScreenZoomOut => self.zoom_by(-1.0),
+            Action::ScreenZoomIn => self.zoom_by(1.0),
             _ => {}
         }
     }
@@ -583,6 +593,9 @@ impl State {
                 }
             }
             InputEvent::PointerAxis { event, .. } => {
+                if let Some(steps) = self.zoom_steps(&event) {
+                    return self.zoom_by(steps);
+                }
                 let source = event.source();
                 let speed = f64::from(match source {
                     AxisSource::Finger => self.trackpad.scroll_speed,
@@ -591,9 +604,7 @@ impl State {
                 let mut frame = AxisFrame::new(event.time()).source(source);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
                     let v120 = event.amount_v120(axis);
-                    let amount = event
-                        .amount(axis)
-                        .unwrap_or_else(|| v120.unwrap_or(0.0) * 15.0 / 120.0);
+                    let amount = scrolled(&event, axis);
                     if amount != 0.0 {
                         frame = frame
                             .value(axis, amount * speed)

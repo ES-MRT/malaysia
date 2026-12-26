@@ -140,6 +140,13 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   color-blindness filters), invert and contrast. Invert and a filter that
   shifts hues turn each other off. With every filter off it draws as before.
   Screenshots and screen sharing get the frame without the filters.
+- **Zoom.** Settings › Accessibility › Zoom's shortcuts, or Control and the
+  wheel, enlarge every display around the pointer, which stays where it is:
+  the texture of the display filters is drawn enlarged from the part near the
+  pointer. A step is 1.25 times, between the minimum and the maximum zoom,
+  and Alt+Super+8 goes back to the last zoom, twice at first. It also works
+  while the screen is locked. Screenshots and screen sharing get the frame
+  without the zoom, and at a zoom of 1 nothing more is drawn than before.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
@@ -1105,13 +1112,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   configuration file names `malaysia-mcp`.
 - **Energy** or **Battery** on UPower and power-profiles-daemon: Low Power
   Mode, never, always, only on battery or only on power adapter.
-- **Accessibility:** Vision › Display holds Invert colors, Increase
-  contrast, Reduce transparency, Differentiate without color, Show toolbar
-  button shapes and Display contrast; Text size; Pointer (Shake mouse pointer
-  to locate, Pointer size); and Color Filters (the switch, Filter type, a Tint
-  for Color Tint, and Intensity). Vision › Motion holds Reduce motion and
-  Prefer non-blinking cursor. Every control applies at once, and the pane
-  follows the files when they change.
+- **Accessibility:** Vision › Zoom holds Use keyboard shortcuts to zoom, which
+  turns its three shortcuts on together, Use scroll gesture with modifier keys
+  to zoom, and the maximum and minimum zoom. Vision › Display holds Invert
+  colors, Increase contrast, Reduce transparency, Differentiate without color,
+  Show toolbar button shapes and Display contrast; Text size; Pointer (Shake
+  mouse pointer to locate, Pointer size); and Color Filters (the switch, Filter
+  type, a Tint for Color Tint, and Intensity). Vision › Motion holds Reduce
+  motion and Prefer non-blinking cursor. Every control applies at once, and the
+  pane follows the files when they change.
 - **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured by a
   menu and a window over the wallpaper in use (its light or dark picture when
   it has both), and Auto by the light one beside the dark one, and the Liquid
@@ -1788,6 +1797,8 @@ default. Every key is read live unless the table says otherwise.
 | | `color-filter` | `grayscale`, `red-green`, `green-red`, `blue-yellow`, `color-tint` | `grayscale` |
 | | `color-tint` | `[r, g, b]` | `[1, 0, 0]` |
 | | `color-filter-intensity`, `display-contrast` | 0.15 to 1; 1 to 2 | `1`, `1` |
+| | `zoom-scroll` | `true`, `false`: Control and the wheel zoom the screen | `false` |
+| | `zoom-minimum`, `zoom-maximum` | 1 to 20 times | `1`, `10` |
 | | | a key missing here is read from its old snake_case name in `appearance` | |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
@@ -1835,8 +1846,10 @@ The shortcuts are one table with defaults. Settings › Keyboard › Keyboard
 Shortcuts… shows it by group: a checkbox turns a shortcut off, a click on its
 keys and a press of the new ones changes it, a warning marks two actions with
 the same keys and their groups, and Restore Defaults returns the group shown.
-Show Apps, Notification Center, Do Not Disturb, Zoom, the four quarters and
-Arrange in Quarters have no keys at first, and stay off until they get some.
+Show Apps, Notification Center, Do Not Disturb, Zoom, the four quarters,
+Arrange in Quarters and the three shortcuts of the screen's zoom have no keys
+at first, and stay off until they get some; Settings › Accessibility › Zoom
+gives the last three theirs.
 The compositor follows a change at once and every menu shows the keys in use.
 A stored shortcut needs Control, Alt or Super, unless its key is a function
 key or Print; any other binds nothing. While that
@@ -1890,6 +1903,8 @@ function row itself, each key with its printed feature; it never writes
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Alt+Super+D | Turn the Dock's hiding on or off. |
+| Alt+Super+8, Alt+Super+=, Alt+Super+- | Zoom the screen, or go back; zoom in; zoom out. Off until Settings › Accessibility › Zoom turns them on; + zooms in too where it has its own key. Also while locked. |
+| Ctrl+wheel up, down | Zoom the screen in or out, once Settings › Accessibility › Zoom turns it on. |
 | Super+H, Alt+Super+H | Hide the front app, or the others. |
 | Super+Q | Quit the front app, through its own Quit item when it has one. |
 | Alt+Super+Escape | Force Quit. |

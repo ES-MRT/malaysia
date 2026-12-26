@@ -19,6 +19,7 @@ use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
 use crate::capture::transformed_size;
 use crate::state::{Element, State};
+use crate::zoom::Zoomed;
 
 type Matrix = [[f32; 3]; 3];
 
@@ -135,6 +136,7 @@ struct Target {
     scale: f64,
     id: Id,
     commit: CommitCounter,
+    view: Rectangle<f64, Buffer>,
 }
 
 impl Target {
@@ -151,6 +153,7 @@ impl Target {
             scale,
             id: Id::new(),
             commit: CommitCounter::default(),
+            view: Rectangle::default(),
         })
     }
 
@@ -199,9 +202,13 @@ impl DisplayFilter {
         renderer: &mut GlesRenderer,
         program: &GlesTexProgram,
         output: &Output,
+        zoomed: Option<Zoomed>,
         elements: &[Element],
     ) -> Option<(Element, RenderElementStates)> {
-        let filter = self.filter?;
+        if self.filter.is_none() && zoomed.is_none() {
+            self.targets.clear();
+            return None;
+        }
         let size = transformed_size(output)?;
         let scale = output.current_scale().fractional_scale();
         self.targets.retain(|target| {
@@ -220,17 +227,27 @@ impl DisplayFilter {
             .targets
             .iter_mut()
             .find(|target| target.output == *output)?;
-        let (states, drawn) = target
+        let (states, mut drawn) = target
             .draw(renderer, elements)
             .inspect_err(|error| tracing::warn!(%error, "the display filter is off"))
             .ok()?;
+        let picture = target.texture.size().to_f64();
+        let view = zoomed.map_or(Rectangle::from_size(picture), |zoomed| zoomed.view(picture));
+        let moved = std::mem::replace(&mut target.view, view) != view;
+        if moved {
+            target.commit.increment();
+        }
+        if moved || zoomed.is_some() && !drawn.is_empty() {
+            drawn = DamageSet::from_slice(&[Rectangle::from_size(size)]);
+        }
         let filtered = Filtered {
             id: target.id.clone(),
             commit: target.commit,
             drawn,
             texture: target.texture.clone(),
             program: program.clone(),
-            filter,
+            filter: self.filter.unwrap_or(UNFILTERED),
+            view,
         };
         Some((Element::Filtered(filtered), states))
     }
@@ -254,6 +271,7 @@ pub struct Filtered {
     texture: GlesTexture,
     program: GlesTexProgram,
     filter: Filter,
+    view: Rectangle<f64, Buffer>,
 }
 
 impl element::Element for Filtered {
@@ -266,7 +284,7 @@ impl element::Element for Filtered {
     }
 
     fn src(&self) -> Rectangle<f64, Buffer> {
-        Rectangle::from_size(self.texture.size().to_f64())
+        self.view
     }
 
     fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {

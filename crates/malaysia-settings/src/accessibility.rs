@@ -1,17 +1,19 @@
 use bk::app::use_watched;
 use bk::color_picker::ColorPicker;
+use bk::menu::format_shortcut;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{Rgba, TEXT_SIZES};
 use malaysia_config::{
     Accessibility, AppearanceConfig, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST,
-    MenuBar, POINTER_SIZE, StoredValue, domain_path, load_appearance,
+    Keyboard, MenuBar, POINTER_SIZE, StoredValue, ZOOM, domain_path, load_appearance,
 };
 
-use crate::controls::{BLUE, keep, use_synced};
+use crate::controls::{BLUE, keep, saved, use_synced};
 use crate::freedesktop;
-use crate::localize::tr;
+use crate::localize::{LOADER, tr};
 
+const ZOOM_PAGE: &str = "accessibility-zoom";
 const DISPLAY_PAGE: &str = "accessibility-display";
 const MOTION_PAGE: &str = "accessibility-motion";
 const TEXT_SIZE_PAGE: &str = "accessibility-text-size";
@@ -23,14 +25,23 @@ pub fn pane() -> Pane {
                 domain_path("accessibility"),
                 domain_path("appearance"),
                 domain_path("menubar"),
+                domain_path("keyboard"),
             ]
         },
-        || (Accessibility::load(), load_appearance(), MenuBar::load()),
+        || {
+            (
+                Accessibility::load(),
+                load_appearance(),
+                MenuBar::load(),
+                Keyboard::load(),
+            )
+        },
     );
-    let (accessibility, appearance, menu_bar) = stored.read().clone();
+    let (accessibility, appearance, menu_bar, keyboard) = stored.read().clone();
     let form = Form::new()
         .section(
             Section::titled(tr!("vision"))
+                .row(Row::page(tr!("zoom"), ZOOM_PAGE).symbol(Symbol::MagnifyingGlass, BLUE))
                 .row(Row::page(tr!("display"), DISPLAY_PAGE).symbol(Symbol::Display, BLUE))
                 .row(Row::page(tr!("motion"), MOTION_PAGE).symbol(Symbol::PlayCircle, BLUE)),
         )
@@ -45,6 +56,7 @@ pub fn pane() -> Pane {
         BLUE,
         form,
     )
+    .page(zoom_page(&accessibility, &keyboard))
     .page(display_page(&accessibility, &appearance, &menu_bar).page(text_size_page(&appearance)))
     .page(motion_page(&appearance))
     .page(freedesktop::page())
@@ -63,6 +75,58 @@ fn shifts_hue(filter: ColorFilter) -> bool {
 
 fn toggle(title: &'static str, on: State<bool>) -> Row {
     Row::new(title).control(Switch::new(title, on).size(ControlSize::Mini))
+}
+
+fn zoom_page(accessibility: &Accessibility, keyboard: &Keyboard) -> Pane {
+    let shortcuts = use_synced(
+        keyboard
+            .zoom_shortcuts()
+            .all(|shortcut| shortcut.on(keyboard)),
+        |on| saved("zoom-shortcuts", Keyboard::store_zoom_shortcuts(on)),
+    );
+    let scrolls = use_synced(
+        accessibility.zoom_scroll,
+        kept("accessibility", "zoom-scroll"),
+    );
+    let minimum = use_synced(
+        accessibility.zoom_minimum,
+        kept("accessibility", "zoom-minimum"),
+    );
+    let maximum = use_synced(
+        accessibility.zoom_maximum,
+        kept("accessibility", "zoom-maximum"),
+    );
+    let range = |title: &'static str, factor: State<f32>| {
+        Row::new(title).control(Slider::new(title, factor).range(ZOOM).continuous(false))
+    };
+    let keys = keyboard
+        .zoom_shortcuts()
+        .filter(|shortcut| shortcut.on(keyboard))
+        .fold(
+            Section::new().row(toggle(tr!("zoom-use-shortcuts"), shortcuts)),
+            |section, shortcut| {
+                section.row(Row::value(
+                    LOADER.get(&format!("shortcut-{}", shortcut.id)),
+                    format_shortcut(shortcut.keys(keyboard)),
+                ))
+            },
+        );
+    let form = Form::new()
+        .section(keys)
+        .section(
+            Section::new()
+                .row(toggle(tr!("zoom-use-scroll"), scrolls))
+                .row(Row::value(
+                    tr!("zoom-scroll-modifier"),
+                    format_shortcut("Control").trim_end_matches('+').to_owned(),
+                )),
+        )
+        .section(
+            Section::titled(tr!("zoom-range"))
+                .row(range(tr!("zoom-maximum"), maximum))
+                .row(range(tr!("zoom-minimum"), minimum)),
+        );
+    Pane::new(ZOOM_PAGE, tr!("zoom"), Symbol::MagnifyingGlass, BLUE, form)
 }
 
 fn display_page(
