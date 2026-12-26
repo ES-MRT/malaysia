@@ -369,12 +369,6 @@ fn nearest_desktop(
         .find(|&other| is_desktop(other))
 }
 
-fn new_desktop_slot(count: usize, is_desktop: impl Fn(usize) -> bool) -> usize {
-    (0..count)
-        .rfind(|&index| is_desktop(index))
-        .map_or(0, |last| last + 1)
-}
-
 pub fn desktop_number(index: usize, is_desktop: impl Fn(usize) -> bool) -> usize {
     (0..index).filter(|&other| is_desktop(other)).count() + 1
 }
@@ -443,7 +437,7 @@ impl State {
 
     pub fn new_desktop_index(&self) -> Option<usize> {
         let count = self.desktops.len();
-        (count < MAX_DESKTOPS).then(|| new_desktop_slot(count, |index| self.is_desktop(index)))
+        (count < MAX_DESKTOPS).then_some(count)
     }
 
     pub fn request_full_screen(&mut self, toplevel: &ToplevelSurface) {
@@ -1157,13 +1151,6 @@ mod tests {
         assert_eq!(nearest_desktop(4, 5, is_desktop), Some(2));
         assert_eq!(nearest_desktop(0, 5, is_desktop), Some(2));
         assert_eq!(nearest_desktop(0, 1, |_| true), None);
-    }
-
-    #[test]
-    fn a_new_desktop_goes_right_after_the_last_desktop_leaving_the_spaces_after_it_behind() {
-        assert_eq!(new_desktop_slot(5, |index: usize| ROW[index]), 3);
-        assert_eq!(new_desktop_slot(1, |_| true), 1);
-        assert_eq!(new_desktop_slot(2, |index: usize| index == 0), 1);
     }
 
     #[test]

@@ -1797,7 +1797,8 @@ function row itself, each key with its printed feature; it never writes
 
 In Expansion you can also drag a window onto a thumbnail or "+", drag
 thumbnails to reorder them, and drop a window on a full-screen thumbnail to
-make a Split View. The menu bar's Window menu adds Minimize, Zoom, Fill,
+make a Split View. "+" adds a Desktop at the right end of the row, after any
+full-screen Space. The menu bar's Window menu adds Minimize, Zoom, Fill,
 Center, Move & Resize (halves, quarters, the pairs, In Quarters and Return to
 Previous Size) and Full Screen Tile.
 
