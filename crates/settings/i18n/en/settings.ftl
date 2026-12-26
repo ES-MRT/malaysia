@@ -1594,6 +1594,7 @@ personal-information = Personal Information
 sign-in-and-security = Sign-In & Security
 shell = Shell
 software-update = Software Update
+account-update-waiting = Update available
 account-devices = Devices
 account-this-computer = This Computer
 account-device-cable = Connected by Cable
@@ -1682,3 +1683,108 @@ system-versions-question = { $count ->
 }
 system-versions-detail = Versions { $versions } will be deleted, with the packages nothing else uses. You can’t undo this or go back to them. The versions kept are { $kept }: the current one, the one you started with, and the one before.
 system-versions-confirm = Delete
+update-date = { $month ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    } { $day }
+update-date-year = { $date }, { $year }
+update-system = { $name } { $version }
+update-installed-on = { $system }, { $date }
+update-size-more = { $size } more on disk
+update-size-less = { $size } less on disk
+update-newer = New version of { $names }
+update-download = Download
+update-now = Update Now
+update-cancel = Cancel
+update-brings-kernel = This update brings the Linux kernel { $version }.
+update-brings-graphics = This update changes the graphics driver.
+update-brings-both = This update brings the Linux kernel { $version } and changes the graphics driver.
+update-news = To see what is new in { $name }, visit:
+update-then-restart = Once it is installed, restart to finish. Your work is not interrupted until then.
+update-more = More Info…
+update-checking = Checking for updates…
+update-preparing = Preparing the update…
+update-prepared-count = { $done } of { $expected } packages
+update-installing = Installing… Do not turn off the computer.
+update-check = Check for Updates
+update-current = Your computer is up to date.
+update-not-checked = Not checked for updates yet
+update-restart-needed = Restart to finish the update
+update-restart = Restart…
+update-elsewhere = { $name } is updated with its own tool.
+update-no-configuration = No configuration that can be updated was found in /etc/nixos. If yours is a flake in another folder, write it in the “flake” key of software-update.domain.
+update-unknown = Could not be checked: { $names }.
+update-also = Also Available
+update-flatpak = Flatpak Apps
+update-snap = Snap Apps
+update-count = { $count ->
+        [one] { $count } update
+       *[other] { $count } updates
+    }
+update-count-size = { $count } — { $size }
+update-apps-working = Updating…
+update-held = On hold in Snap. It stays at its version until the hold ends.
+update-running = The app is open. Close it to update it.
+update-some-held = Some apps are open or on hold.
+update-version = Version { $version }
+update-installed = Installed
+update-automatic = Automatic Updates
+update-automatic-check = Only checks
+update-channel = { $name } Channel
+update-previous-kept = Every update keeps the previous version, which is also in the boot menu.
+update-go-back = Go Back to a Previous Version…
+update-generation = Version { $number }
+update-generation-detail = { $date }, Linux { $kernel }
+update-go-back-to = Go Back…
+update-go-back-question = Go back to version { $number }?
+update-go-back-message = The computer starts with the system of { $date } from the next restart. Your files and your settings do not change.
+update-go-back-confirm = Go Back
+update-details = System Update
+update-details-summary = { $system }, { $count ->
+        [one] { $count } change
+       *[other] { $count } changes
+    }
+update-kernel = Linux Kernel
+update-kernel-restart = { $versions }. Needs a restart
+update-nvidia = NVIDIA Driver
+update-mesa = Graphics Driver (Mesa)
+update-systemd = System Services (systemd)
+update-glibc = Base Library (glibc)
+update-malaysia-changed = New version of the desktop
+update-others = { $count ->
+        [one] Another { $count } package
+       *[other] Another { $count } packages
+    }
+update-others-detail = Smaller changes
+update-list = Show List…
+update-list-back = Hide List
+update-whole = Everything is installed together. NixOS does not let you choose a single package of the system.
+update-added = added
+update-removed = removed
+update-automatically = Automatically
+update-auto-check = Check for updates when this page opens
+update-auto-download = Download new updates when available
+update-auto-download-detail = They are prepared, but not installed.
+update-auto-install = Install system updates
+update-auto-on = NixOS does it with system.autoUpgrade.
+update-auto-off = NixOS can do it by itself. Add this line to its configuration and rebuild it:
+update-auto-unavailable = NixOS can do it by itself with system.autoUpgrade, in its configuration.
+update-auto-snap = Install Snap updates
+update-auto-snap-on = Snap updates its apps by itself.
+update-auto-snap-held = On hold in Snap. It does not update its apps for now.
+update-channel-detail = It is chosen in the configuration of NixOS.
+update-offline = There is no connection to the internet.
+update-unanswered = The server did not answer. Try again later.
+update-refused = Administrator permission is needed to continue.
+update-several = The configuration has several computers and none has the name of this one. Write yours in the “flake” key of software-update.domain, as /etc/nixos#name.
+update-failed = It could not be done.

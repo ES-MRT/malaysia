@@ -9,12 +9,13 @@ use services::goa::{self, Accounts};
 use services::hostname::computer_name;
 use services::portrait::portrait;
 use services::power::{self, CabledDevice};
+use services::software_update::update_waiting;
 
 use crate::account::{Account, own};
 use crate::controls::{
     BLACK, BLUE, CONTACT_CARD, GRAY, SHIELD, TERMINAL, ask_shell, drawn_tile, embedded, pane_form,
 };
-use crate::general::{ABOUT, STORAGE};
+use crate::general::{ABOUT, SOFTWARE_UPDATE, STORAGE};
 use crate::localize::tr;
 use crate::login_shell::LoginShell;
 use crate::password::Password;
@@ -27,7 +28,6 @@ const ID: &str = "account";
 const PERSONAL: &str = "account-personal";
 const SECURITY: &str = "account-security";
 const SHELL: &str = "account-shell";
-const SOFTWARE_UPDATE: &str = "software-update";
 const IPHONE: &[u8] = include_bytes!("symbols/iphone-device.svg");
 const IPAD: &[u8] = include_bytes!("symbols/ipad-device.svg");
 
@@ -91,6 +91,7 @@ impl Component for YourAccount {
             internet.start(goa::watch);
             devices.start(power::watch_cabled_apple_devices);
         });
+        let update_waits = use_hook(update_waiting);
         let mut picturing = use_state(|| false);
         let own = own(self.users);
         let name = match &own {
@@ -126,6 +127,14 @@ impl Component for YourAccount {
                 .status(SystemColor::Red),
             false => internet_row,
         };
+        let update_row =
+            Row::page(tr!("software-update"), SOFTWARE_UPDATE).symbol(Symbol::ArrowClockwise, GRAY);
+        let update_row = match update_waits {
+            true => update_row
+                .detail(tr!("account-update-waiting"))
+                .status(SystemColor::Red),
+            false => update_row,
+        };
         let connected = match &*devices.feed.read() {
             Feed::Ready(devices) => devices.clone(),
             _ => Vec::new(),
@@ -160,10 +169,7 @@ impl Component for YourAccount {
                 Section::new()
                     .row(internet_row)
                     .row(Row::page(tr!("storage"), STORAGE).symbol(Symbol::InternalDrive, GRAY))
-                    .row(
-                        Row::page(tr!("software-update"), SOFTWARE_UPDATE)
-                            .symbol(Symbol::Gear, GRAY),
-                    ),
+                    .row(update_row),
             )
             .section(devices)
             .section(Section::new().header(HStack::new().child(log_out).child(Spacer::new())));

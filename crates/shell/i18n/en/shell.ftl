@@ -154,6 +154,7 @@ pane-storage = Storage
 pane-date-time = Date & Time
 pane-language-region = Language & Region
 pane-login-items = Login Items
+pane-software-update = Software Update
 pane-about = About
 pane-display = Display
 pane-text-size = Text size

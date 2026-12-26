@@ -29,9 +29,11 @@ use crate::controls::{
 use crate::displays::display_name;
 use crate::localize::tr;
 use crate::picker::Picker;
+use crate::software_update::SoftwareUpdates;
 use crate::storage::{self, volume_name};
 
 pub const ABOUT: &str = "general-about";
+pub const SOFTWARE_UPDATE: &str = "software-update";
 pub const STORAGE: &str = "general-storage";
 const DATE_TIME: &str = "general-date-time";
 const LANGUAGE: &str = "general-language";
@@ -46,6 +48,11 @@ pub fn pane() -> Pane {
         .section(
             Section::new()
                 .row(link(tr!("about"), ABOUT, Symbol::InfoCircle))
+                .row(link(
+                    tr!("software-update"),
+                    SOFTWARE_UPDATE,
+                    Symbol::ArrowClockwise,
+                ))
                 .row(link(tr!("storage"), STORAGE, Symbol::InternalDrive)),
         )
         .section(
@@ -62,6 +69,16 @@ pub fn pane() -> Pane {
             page(ABOUT, tr!("about"), Symbol::InfoCircle, pane_form(About))
                 .topic(tr!("computer-name"))
                 .topic(tr!("serial-number")),
+        )
+        .page(
+            page(
+                SOFTWARE_UPDATE,
+                tr!("software-update"),
+                Symbol::ArrowClockwise,
+                pane_form(SoftwareUpdates),
+            )
+            .topic(tr!("update-automatic"))
+            .topic(tr!("update-go-back")),
         )
         .page(page(
             STORAGE,

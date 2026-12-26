@@ -33,6 +33,8 @@ is built**, what is behind it, where the code is and why it is so.
 ## Make it yours
 
 - [Settings](settings.md): what each pane holds
+- [Software Update](software-update.md): the system, Flatpak and Snap apps, and
+  going back
 - [Accessibility](accessibility.md): zoom, assisted keys, colors and motion
 - [Wallpaper](wallpaper.md): pictures, videos, Fluid Ink, snow and the black hole
 - [Write a shader](shaders.md)

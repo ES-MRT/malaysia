@@ -51,6 +51,7 @@ mod service_details;
 mod shader_options;
 mod shaders;
 mod shortcuts;
+mod software_update;
 mod sound;
 mod sound_enhancements;
 mod storage;

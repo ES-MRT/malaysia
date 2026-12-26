@@ -89,6 +89,8 @@ use](daily-use.md) is a good next page.
 
 ## Update
 
+From the desktop, use [Software Update](software-update.md). From a terminal:
+
 ```sh
 sudo nix flake update --flake /etc/nixos
 ```

@@ -32,6 +32,7 @@ pub mod poll;
 pub mod portrait;
 pub mod power;
 pub mod shells;
+pub mod software_update;
 pub mod sound;
 pub mod system_versions;
 pub mod timedate;

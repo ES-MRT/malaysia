@@ -297,6 +297,14 @@ Both:
 | `show-pointer`, `microphone` | `true`, `false` | `false` |
 | `mode`, `selection` | what the toolbar did last and the portion selected, `[x, y, width, height]`; the toolbar keeps them | `screen`, none |
 
+### `software-update`
+
+| Key | Values | Default |
+|---|---|---|
+| `check` | `true`, `false`: look for updates when Software Update opens | `true` |
+| `download` | `true`, `false`: prepare an update as soon as it is found, without installing it | `false` |
+| `flake` | the folder of the NixOS configuration, with an optional `#name`: `/home/ana/nixos#laptop`. Only by hand | empty: `/etc/nixos` |
+
 ### `sound`
 
 | Key | Values | Default |

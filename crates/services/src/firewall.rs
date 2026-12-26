@@ -11,9 +11,9 @@ const ZONES: &str = "org.fedoraproject.FirewallD1.zone";
 const SAVED_PATH: &str = "/org/fedoraproject/FirewallD1/config";
 const SAVED: &str = "org.fedoraproject.FirewallD1.config";
 const SAVED_ZONE: &str = "org.fedoraproject.FirewallD1.config.zone";
-const SYSTEMD: &str = "org.freedesktop.systemd1";
-const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+pub(crate) const SYSTEMD: &str = "org.freedesktop.systemd1";
+pub(crate) const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
+pub(crate) const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
 const FIREWALLD_UNIT: &str = "firewalld.service";
 const OTHER_UNITS: [&str; 2] = ["firewall.service", "nftables.service"];
@@ -104,7 +104,7 @@ fn ufw_is_on(contents: &str) -> bool {
         .any(|(key, value)| key == "ENABLED" && value.trim_matches('"') == "yes")
 }
 
-fn unit(bus: &Connection, name: &str) -> Option<bool> {
+pub(crate) fn unit(bus: &Connection, name: &str) -> Option<bool> {
     let path: OwnedObjectPath = bus
         .call_method(
             Some(SYSTEMD),

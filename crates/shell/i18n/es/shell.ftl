@@ -154,6 +154,7 @@ pane-storage = Almacenamiento
 pane-date-time = Fecha y hora
 pane-language-region = Idioma y región
 pane-login-items = Ítems de inicio
+pane-software-update = Actualización de software
 pane-about = Información
 pane-display = Pantalla
 pane-text-size = Tamaño del texto

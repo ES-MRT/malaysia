@@ -1,0 +1,905 @@
+mod build;
+mod changes;
+mod flatpak;
+mod inputs;
+mod install;
+mod snap;
+
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use config::SoftwareUpdate;
+use futures_channel::mpsc::UnboundedSender;
+use serde_json::{Value, json};
+
+pub use build::cancel;
+pub use changes::Change;
+
+use crate::bus::Feed;
+use crate::computer::{os_release_field, os_release_text};
+use crate::cups::output;
+use crate::firewall;
+use inputs::{Input, Inputs, channel_name, of_lock, published};
+
+const PROFILES: &str = "/nix/var/nix/profiles";
+const PROFILE: &str = "/nix/var/nix/profiles/system";
+const RUNNING: &str = "/run/current-system";
+const NIXOS: &str = "/etc/nixos";
+const CHANNEL: &str = "/nix/var/nix/profiles/per-user/root/channels/nixos";
+const TIMER: &str = "nixos-upgrade.timer";
+const CHECK_AGAIN: i64 = 60 * 60;
+const WATCH: Duration = Duration::from_secs(2);
+
+static ORDERS: LazyLock<(Sender<Order>, Mutex<Receiver<Order>>)> = LazyLock::new(|| {
+    let (sender, orders) = channel();
+    (sender, Mutex::new(orders))
+});
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Order {
+    Open,
+    Check,
+    Prepare,
+    Install,
+    GoBack(u32),
+    UpdateApps(Store),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Store {
+    Flatpak,
+    Snap,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Blocked {
+    Held,
+    Running,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Update {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub bytes: u64,
+    pub blocked: Option<Blocked>,
+}
+
+pub type Updates = Option<Result<Vec<Update>, Failure>>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Source {
+    Flake {
+        folder: PathBuf,
+        configuration: Option<String>,
+        belongs_to_root: bool,
+    },
+    Channel,
+    Unknown,
+    #[default]
+    Elsewhere,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Step {
+    #[default]
+    Idle,
+    Checking,
+    Preparing {
+        done: u64,
+        expected: u64,
+    },
+    Installing,
+    UpdatingApps(Store),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Failure {
+    Offline,
+    Unanswered,
+    NotAuthorized,
+    SeveralConfigurations,
+    Cancelled,
+    Told(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Generation {
+    pub number: u32,
+    pub installed: i64,
+    pub version: String,
+    pub kernel: String,
+    pub current: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub name: String,
+    pub version: String,
+    pub logo: Option<String>,
+    pub home: Option<String>,
+    pub source: Source,
+    pub branch: Option<String>,
+    pub installed: Option<i64>,
+    pub checked: Option<i64>,
+    pub newer: Vec<String>,
+    pub unknown: Vec<String>,
+    pub date: Option<String>,
+    pub prepared: Option<String>,
+    pub changes: Vec<Change>,
+    pub needs_restart: bool,
+    pub generations: Vec<Generation>,
+    pub installs_itself: bool,
+    pub flatpaks: Updates,
+    pub snaps: Updates,
+    pub snaps_update_themselves: Option<bool>,
+    pub step: Step,
+    pub failure: Option<Failure>,
+}
+
+pub fn order(order: Order) {
+    let _ = ORDERS.0.send(order);
+}
+
+pub fn update_waiting() -> bool {
+    let Some(kept) = Kept::read() else {
+        return false;
+    };
+    !kept.newer.is_empty() && resolved(Path::new(PROFILE)) == Some(kept.profile)
+}
+
+pub fn follow(sender: UnboundedSender<Feed<Status>>) {
+    let mut worker = Worker {
+        sender,
+        status: Status::default(),
+        compared: None,
+    };
+    let orders = ORDERS.1.lock().unwrap_or_else(PoisonError::into_inner);
+    for order in orders.iter() {
+        worker.obey(order);
+    }
+}
+
+fn now() -> i64 {
+    seconds(SystemTime::now())
+}
+
+fn seconds(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs() as i64)
+}
+
+fn resolved(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok()
+}
+
+fn cache(name: &str) -> Option<PathBuf> {
+    Some(
+        ctappearance::xdg::cache_home()?
+            .join("malaysia/software-update")
+            .join(name),
+    )
+}
+
+fn told(error: io::Error) -> Failure {
+    Failure::Told(error.to_string())
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Kept {
+    profile: PathBuf,
+    checked: i64,
+    newer: Vec<String>,
+    unknown: Vec<String>,
+    date: Option<String>,
+}
+
+impl Kept {
+    const FILE: &str = "state.json";
+
+    fn read() -> Option<Kept> {
+        let kept: Value =
+            serde_json::from_str(&std::fs::read_to_string(cache(Kept::FILE)?).ok()?).ok()?;
+        let texts = |key: &str| {
+            let texts = kept.get(key).and_then(Value::as_array);
+            texts
+                .into_iter()
+                .flatten()
+                .filter_map(|text| text.as_str().map(str::to_owned))
+                .collect()
+        };
+        Some(Kept {
+            profile: kept.get("profile")?.as_str()?.into(),
+            checked: kept.get("checked")?.as_i64()?,
+            newer: texts("newer"),
+            unknown: texts("unknown"),
+            date: kept.get("date").and_then(Value::as_str).map(str::to_owned),
+        })
+    }
+
+    fn write(&self) -> io::Result<()> {
+        let file = cache(Kept::FILE).ok_or(io::ErrorKind::NotFound)?;
+        std::fs::create_dir_all(file.parent().ok_or(io::ErrorKind::NotFound)?)?;
+        let kept = json!({
+            "profile": self.profile,
+            "checked": self.checked,
+            "newer": self.newer,
+            "unknown": self.unknown,
+            "date": self.date,
+        });
+        std::fs::write(file, kept.to_string())
+    }
+}
+
+struct Worker {
+    sender: UnboundedSender<Feed<Status>>,
+    status: Status,
+    compared: Option<(PathBuf, PathBuf, Vec<Change>)>,
+}
+
+impl Worker {
+    fn publish(&self) {
+        let _ = self.sender.unbounded_send(Feed::Ready(self.status.clone()));
+    }
+
+    fn at(&mut self, step: Step) {
+        self.status.step = step;
+        self.publish();
+    }
+
+    fn obey(&mut self, order: Order) {
+        self.status.failure = None;
+        let done = match order {
+            Order::Open => self.open(),
+            Order::Check => self.check(),
+            Order::Prepare => self.prepare(),
+            Order::Install => self.install(),
+            Order::GoBack(number) => self.go_back(number),
+            Order::UpdateApps(store) => self.update_apps(store),
+        };
+        self.status.failure = done.err().filter(|failure| *failure != Failure::Cancelled);
+        self.refresh();
+        self.at(Step::Idle);
+    }
+
+    fn open(&mut self) -> Result<(), Failure> {
+        self.refresh();
+        while install::running() {
+            if self.status.step != Step::Installing {
+                self.at(Step::Installing);
+            }
+            std::thread::sleep(WATCH);
+        }
+        self.refresh();
+        self.at(Step::Idle);
+        self.name_configuration();
+        let wanted = SoftwareUpdate::load();
+        let recent = self
+            .status
+            .checked
+            .is_some_and(|checked| (0..CHECK_AGAIN).contains(&(now() - checked)));
+        if !wanted.check {
+            return Ok(());
+        }
+        if recent {
+            self.list_apps();
+            return Ok(());
+        }
+        self.check()?;
+        self.refresh();
+        let ready = self.status.newer.is_empty() || self.status.prepared.is_some();
+        match wanted.download && !ready && matches!(self.status.source, Source::Flake { .. }) {
+            true => self.prepare(),
+            false => Ok(()),
+        }
+    }
+
+    fn refresh(&mut self) {
+        let release = os_release_text().unwrap_or_default();
+        let field = |key: &str| os_release_field(&release, key);
+        let status = &mut self.status;
+        status.name = field("NAME").unwrap_or_default();
+        status.version = field("VERSION_ID").unwrap_or_default();
+        status.logo = field("LOGO");
+        status.home = field("HOME_URL").filter(|home| home.starts_with("https://"));
+        let configuration = match &status.source {
+            Source::Flake { configuration, .. } => configuration.clone(),
+            _ => None,
+        };
+        status.source = match field("ID").as_deref() {
+            Some("nixos") => source(&SoftwareUpdate::load().flake, configuration),
+            _ => Source::Elsewhere,
+        };
+        if status.source == Source::Elsewhere {
+            return;
+        }
+        status.needs_restart = needs_restart(Path::new("/"));
+        status.generations = generations(Path::new(PROFILES));
+        status.installed = status
+            .generations
+            .iter()
+            .find(|generation| generation.current)
+            .map(|generation| generation.installed);
+        status.installs_itself =
+            crate::bus::system().is_ok_and(|bus| firewall::unit(&bus, TIMER) == Some(true));
+        status.branch = match &status.source {
+            Source::Channel => channel_of_root(),
+            Source::Flake { folder, .. } => std::fs::read_to_string(folder.join("flake.lock"))
+                .ok()
+                .and_then(|lock| of_lock(&lock))
+                .and_then(|inputs| {
+                    let mut inputs = inputs.followed.into_iter();
+                    inputs.find(|input| input.name == "nixpkgs")
+                })
+                .map(|input| input.branch),
+            _ => None,
+        };
+        let profile = resolved(Path::new(PROFILE)).unwrap_or_default();
+        let kept = Kept::read().filter(|kept| kept.profile == profile);
+        let built = built().filter(|built| *built != profile);
+        let built = match kept.is_some() {
+            true => built,
+            false => {
+                if built.is_some() {
+                    forget_build();
+                }
+                None
+            }
+        };
+        status.checked = kept.as_ref().map(|kept| kept.checked);
+        let kept = kept.unwrap_or_default();
+        (status.newer, status.unknown, status.date) = (kept.newer, kept.unknown, kept.date);
+        status.prepared = built.as_deref().map(|built| {
+            std::fs::read_to_string(built.join("etc/os-release"))
+                .ok()
+                .and_then(|release| os_release_field(&release, "VERSION_ID"))
+                .unwrap_or_default()
+        });
+        let pair = match built {
+            Some(built) => Some((profile, built)),
+            None if status.needs_restart => {
+                resolved(Path::new(RUNNING)).map(|running| (running, profile))
+            }
+            None => None,
+        };
+        self.status.changes = pair
+            .map(|(before, after)| self.compare(before, after))
+            .unwrap_or_default();
+    }
+
+    fn compare(&mut self, before: PathBuf, after: PathBuf) -> Vec<Change> {
+        if let Some((from, to, changes)) = &self.compared
+            && (from, to) == (&before, &after)
+        {
+            return changes.clone();
+        }
+        let (from, to) = (before.to_string_lossy(), after.to_string_lossy());
+        let feature = ["--extra-experimental-features", "nix-command"];
+        let arguments = [&feature[..], &["store", "diff-closures", &from, &to]].concat();
+        let changes = match output("nix", &arguments) {
+            Ok(told) => changes::parse(&told),
+            Err(error) => {
+                eprintln!("the two systems could not be compared: {error}");
+                return Vec::new();
+            }
+        };
+        self.compared = Some((before, after, changes.clone()));
+        changes
+    }
+
+    fn name_configuration(&mut self) {
+        if let Source::Flake {
+            folder,
+            configuration: configuration @ None,
+            belongs_to_root: true,
+        } = &mut self.status.source
+            && !self.status.installs_itself
+        {
+            build::begin();
+            *configuration = named(&reference(folder), &["--offline"]).ok();
+        }
+    }
+
+    fn inputs(&self) -> Option<Inputs> {
+        let revision = installed_revision();
+        match &self.status.source {
+            Source::Flake { folder, .. } => {
+                let installed = built() == resolved(Path::new(PROFILE));
+                let lock = match installed {
+                    true => cache("flake.lock")?,
+                    false => folder.join("flake.lock"),
+                };
+                let mut inputs = of_lock(&std::fs::read_to_string(lock).ok()?)?;
+                if let Some(revision) = revision
+                    && inputs.followed.iter().all(|input| input.rev != revision)
+                    && let Some(nixpkgs) = inputs
+                        .followed
+                        .iter_mut()
+                        .find(|input| input.name == "nixpkgs")
+                {
+                    nixpkgs.rev = revision;
+                }
+                Some(inputs)
+            }
+            Source::Channel => Some(Inputs {
+                followed: vec![Input::channel(self.status.branch.as_deref()?, revision?)],
+                unknown: Vec::new(),
+            }),
+            _ => None,
+        }
+    }
+
+    fn list_apps(&mut self) {
+        self.status.flatpaks = flatpak::is_installed().then(flatpak::updates);
+        self.status.snaps_update_themselves = snap::updates_itself();
+        self.status.snaps = self
+            .status
+            .snaps_update_themselves
+            .is_some()
+            .then(snap::updates);
+    }
+
+    fn check(&mut self) -> Result<(), Failure> {
+        self.at(Step::Checking);
+        self.list_apps();
+        if matches!(self.status.source, Source::Elsewhere | Source::Unknown) {
+            return Ok(());
+        }
+        let Inputs {
+            followed,
+            mut unknown,
+        } = self.inputs().ok_or(Failure::Unanswered)?;
+        let mut newer = Vec::new();
+        let mut date = None;
+        let mut newest = Vec::new();
+        for input in followed {
+            match published(&input) {
+                Ok(found) => {
+                    if input.name == "nixpkgs" || date.is_none() {
+                        date = Some(found.date);
+                    }
+                    if found.rev != input.rev {
+                        newer.push(input.name.clone());
+                    }
+                    newest.push((input.name, found.rev));
+                }
+                Err(Failure::Offline) => return Err(Failure::Offline),
+                Err(_) => unknown.push(input.name),
+            }
+        }
+        if newest.is_empty() {
+            return Err(Failure::Unanswered);
+        }
+        let prepared = cache("flake.lock")
+            .and_then(|lock| std::fs::read_to_string(lock).ok())
+            .and_then(|lock| of_lock(&lock));
+        let still_newest = prepared.is_some_and(|prepared| {
+            newest
+                .iter()
+                .all(|(name, rev)| prepared.rev(name) == Some(rev))
+        });
+        let profile = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
+        if !still_newest && built().is_some_and(|built| built != profile) {
+            forget_build();
+        }
+        let kept = Kept {
+            profile,
+            checked: now(),
+            newer,
+            unknown,
+            date,
+        };
+        kept.write().map_err(told)
+    }
+
+    fn prepare(&mut self) -> Result<(), Failure> {
+        let Source::Flake {
+            folder,
+            configuration,
+            ..
+        } = &self.status.source
+        else {
+            return Ok(());
+        };
+        let (reference, known) = (reference(folder), configuration.clone());
+        let (Some(lock), Some(link)) = (cache("flake.lock"), cache("system")) else {
+            return Err(told(io::ErrorKind::NotFound.into()));
+        };
+        if let Some(folder) = lock.parent() {
+            std::fs::create_dir_all(folder).map_err(told)?;
+        }
+        let (lock, link) = (lock.to_string_lossy(), link.to_string_lossy());
+        build::begin();
+        self.at(Step::Preparing {
+            done: 0,
+            expected: 0,
+        });
+        let quiet = |_, _| {};
+        let update = [
+            "flake",
+            "update",
+            "--flake",
+            &reference,
+            "--output-lock-file",
+            &lock,
+        ];
+        build::nix(&update, quiet)?;
+        let locked = ["--reference-lock-file", &lock];
+        let configuration = match known {
+            Some(known) => known,
+            None => named(&reference, &locked)?,
+        };
+        let system = format!(
+            "{reference}#nixosConfigurations.\"{configuration}\".config.system.build.toplevel"
+        );
+        let target = [
+            "build",
+            &system,
+            "--no-write-lock-file",
+            "--out-link",
+            &link,
+        ];
+        build::nix(&[&target[..], &locked].concat(), |done, expected| {
+            let step = Step::Preparing { done, expected };
+            if self.status.step != step {
+                self.at(step);
+            }
+        })?;
+        let built = built().ok_or(Failure::Unanswered)?;
+        let profile = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
+        let mut kept = Kept::read()
+            .filter(|kept| kept.profile == profile)
+            .unwrap_or_default();
+        if built == profile {
+            kept.newer.clear();
+        }
+        kept.profile = profile;
+        if kept.checked == 0 {
+            kept.checked = now();
+        }
+        kept.write().map_err(told)
+    }
+
+    fn install(&mut self) -> Result<(), Failure> {
+        if self.status.source == Source::Channel {
+            self.at(Step::Installing);
+            return install::run(install::channel(), || {});
+        }
+        self.refresh();
+        if self.status.prepared.is_none() {
+            self.prepare()?;
+            self.refresh();
+        }
+        let Source::Flake {
+            folder,
+            belongs_to_root,
+            ..
+        } = &self.status.source
+        else {
+            return Ok(());
+        };
+        let (kept, own) = (
+            cache("flake.lock").ok_or(Failure::Unanswered)?,
+            folder.join("flake.lock"),
+        );
+        let belongs_to_root = *belongs_to_root;
+        let (Some(system), true) = (built(), self.status.prepared.is_some()) else {
+            return Ok(());
+        };
+        self.at(Step::Installing);
+        let writable = std::fs::OpenOptions::new().write(true).open(&own).is_ok();
+        if writable {
+            let before = std::fs::read(&own).map_err(told)?;
+            let after = std::fs::read(&kept).map_err(told)?;
+            let commands = install::prepared(&system, None);
+            return install::run(commands, || keep_lock(&own, &after)).inspect_err(|failure| {
+                if *failure != Failure::NotAuthorized {
+                    keep_lock(&own, &before);
+                }
+            });
+        }
+        if !belongs_to_root {
+            return install::run(install::prepared(&system, None), || {});
+        }
+        let stored = output("nix-store", &["--add", &kept.to_string_lossy()]).map_err(told)?;
+        let lock = (Path::new(stored.trim()), own.as_path());
+        install::run(install::prepared(&system, Some(lock)), || {})
+    }
+
+    fn go_back(&mut self, number: u32) -> Result<(), Failure> {
+        self.refresh();
+        let known = self
+            .status
+            .generations
+            .iter()
+            .any(|generation| generation.number == number && !generation.current);
+        if !known {
+            return Ok(());
+        }
+        self.at(Step::Installing);
+        install::run(install::generation(number), || {})
+    }
+
+    fn update_apps(&mut self, store: Store) -> Result<(), Failure> {
+        self.at(Step::UpdatingApps(store));
+        match store {
+            Store::Flatpak => {
+                let updated = flatpak::update_all();
+                self.status.flatpaks = Some(flatpak::updates());
+                updated
+            }
+            Store::Snap => {
+                let updated = snap::update_all();
+                self.status.snaps = Some(snap::updates());
+                updated
+            }
+        }
+    }
+}
+
+fn keep_lock(file: &Path, contents: &[u8]) {
+    if let Err(error) = std::fs::write(file, contents) {
+        eprintln!("{} was not written: {error}", file.display());
+    }
+}
+
+fn built() -> Option<PathBuf> {
+    let built = resolved(&cache("system")?)?;
+    (built.starts_with("/nix/store") && built.join("nixos-version").is_file()).then_some(built)
+}
+
+fn forget_build() {
+    if let Some(link) = cache("system") {
+        let _ = std::fs::remove_file(link);
+    }
+}
+
+fn source(given: &str, configuration: Option<String>) -> Source {
+    let folder = match given.split('#').next().filter(|folder| !folder.is_empty()) {
+        Some(folder) => resolved(&Path::new(folder).join("flake.nix")),
+        None => resolved(&Path::new(NIXOS).join("flake.nix")),
+    };
+    let folder = folder.as_deref().and_then(Path::parent).filter(|folder| {
+        folder
+            .to_str()
+            .is_some_and(|folder| !folder.contains(['?', '%']))
+    });
+    if let Some(folder) = folder {
+        let roots = |path: &Path| std::fs::metadata(path).is_ok_and(|path| path.uid() == 0);
+        return Source::Flake {
+            folder: folder.to_owned(),
+            configuration: given_configuration(given).or(configuration),
+            belongs_to_root: roots(folder) && repository(folder).is_none_or(|git| roots(&git)),
+        };
+    }
+    let configured = Path::new(NIXOS).join("configuration.nix").is_file();
+    match given.is_empty() && configured && Path::new(CHANNEL).exists() {
+        true => Source::Channel,
+        false => Source::Unknown,
+    }
+}
+
+fn given_configuration(given: &str) -> Option<String> {
+    given
+        .split_once('#')
+        .map(|(_, name)| name.to_owned())
+        .filter(|name| is_plain(name))
+}
+
+fn is_plain(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "-_.".contains(letter))
+}
+
+fn repository(folder: &Path) -> Option<PathBuf> {
+    folder
+        .ancestors()
+        .map(|folder| folder.join(".git"))
+        .find(|git| git.exists())
+}
+
+fn reference(folder: &Path) -> String {
+    let mine = unsafe { libc::getuid() };
+    let owned = repository(folder)
+        .is_none_or(|git| std::fs::metadata(git).is_ok_and(|git| git.uid() == mine));
+    match owned {
+        true => folder.display().to_string(),
+        false => format!("path:{}", folder.display()),
+    }
+}
+
+fn named(reference: &str, more: &[&str]) -> Result<String, Failure> {
+    let configurations = format!("{reference}#nixosConfigurations");
+    let eval = [
+        "eval",
+        &configurations,
+        "--apply",
+        "builtins.attrNames",
+        "--json",
+        "--no-write-lock-file",
+    ];
+    let names = build::nix(&[&eval[..], more].concat(), |_, _| {})?;
+    let names: Vec<String> = serde_json::from_str(&names).unwrap_or_default();
+    let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+    choose(names, host.trim()).ok_or(Failure::SeveralConfigurations)
+}
+
+fn choose(names: Vec<String>, host: &str) -> Option<String> {
+    let only = names.len() == 1;
+    names
+        .into_iter()
+        .find(|name| only || name == host)
+        .filter(|name| is_plain(name))
+}
+
+fn channel_of_root() -> Option<String> {
+    let read = |file: &str| {
+        std::fs::read_to_string(Path::new(CHANNEL).join("nixpkgs").join(file))
+            .or_else(|_| std::fs::read_to_string(Path::new(CHANNEL).join(file)))
+            .ok()
+    };
+    Some(channel_name(&read(".version")?, &read(".version-suffix")?))
+}
+
+fn installed_revision() -> Option<String> {
+    let told = output(&format!("{PROFILE}/sw/bin/nixos-version"), &["--json"]).ok()?;
+    let version: Value = serde_json::from_str(&told).ok()?;
+    Some(version.get("nixpkgsRevision")?.as_str()?.to_owned())
+}
+
+fn needs_restart(root: &Path) -> bool {
+    let at = |path: &str| resolved(&root.join(path));
+    let (Some(running), Some(profile)) =
+        (at("run/current-system"), at("nix/var/nix/profiles/system"))
+    else {
+        return false;
+    };
+    let specialised = || {
+        std::fs::read_dir(profile.join("specialisation"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|one| resolved(&one.path()).as_ref() == Some(&running))
+    };
+    let booted = ["kernel", "initrd", "kernel-modules"].iter().any(|part| {
+        at(&format!("run/booted-system/{part}")) != at(&format!("run/current-system/{part}"))
+    });
+    booted || (running != profile && !specialised())
+}
+
+fn generations(profiles: &Path) -> Vec<Generation> {
+    let current = std::fs::read_link(profiles.join("system")).ok();
+    let mut generations: Vec<Generation> = std::fs::read_dir(profiles)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|link| {
+            let name = link.file_name().into_string().ok()?;
+            let number = name
+                .strip_prefix("system-")?
+                .strip_suffix("-link")?
+                .parse()
+                .ok()?;
+            let system = resolved(&link.path())?;
+            let modules = std::fs::read_dir(system.join("kernel-modules/lib/modules"));
+            let kernel = modules.into_iter().flatten().flatten().next();
+            Some(Generation {
+                number,
+                installed: link.metadata().ok()?.modified().map(seconds).ok()?,
+                version: std::fs::read_to_string(system.join("nixos-version"))
+                    .ok()?
+                    .trim()
+                    .to_owned(),
+                kernel: kernel
+                    .and_then(|kernel| kernel.file_name().into_string().ok())
+                    .unwrap_or_default(),
+                current: current.as_deref().and_then(Path::file_name) == Some(name.as_ref()),
+            })
+        })
+        .collect();
+    generations.sort_by_key(|generation| std::cmp::Reverse(generation.number));
+    generations
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    fn system(root: &Path, name: &str, kernel: &str) -> PathBuf {
+        let system = root.join("nix/store").join(name);
+        let modules = system.join("kernel-modules/lib/modules");
+        std::fs::create_dir_all(modules.join(kernel)).unwrap();
+        std::fs::write(system.join("nixos-version"), format!("{name}\n")).unwrap();
+        for part in ["kernel", "initrd"] {
+            let file = root.join(format!("nix/store/{part}-{kernel}"));
+            std::fs::write(&file, "").unwrap();
+            symlink(file, system.join(part)).unwrap();
+        }
+        system
+    }
+
+    fn point(link: &Path, target: &Path) {
+        let _ = std::fs::remove_file(link);
+        symlink(target, link).unwrap();
+    }
+
+    #[test]
+    fn a_restart_is_needed_for_a_system_not_running_yet_and_for_a_new_kernel() {
+        let root = std::env::temp_dir().join(format!("software-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let profiles = root.join("nix/var/nix/profiles");
+        std::fs::create_dir_all(&profiles).unwrap();
+        std::fs::create_dir_all(root.join("run")).unwrap();
+        let old = system(&root, "27.05.1", "7.0.4");
+        let new = system(&root, "27.05.2", "7.0.6");
+        symlink(&old, profiles.join("system-9-link")).unwrap();
+        symlink(&new, profiles.join("system-10-link")).unwrap();
+        let (booted, running) = (
+            root.join("run/booted-system"),
+            root.join("run/current-system"),
+        );
+        point(&booted, &old);
+        point(&running, &old);
+        point(&profiles.join("system"), Path::new("system-9-link"));
+        assert!(!needs_restart(&root));
+
+        point(&profiles.join("system"), Path::new("system-10-link"));
+        assert!(needs_restart(&root));
+        let kept = |generation: &Generation| {
+            let Generation {
+                number, current, ..
+            } = *generation;
+            (
+                number,
+                generation.version.clone(),
+                generation.kernel.clone(),
+                current,
+            )
+        };
+        assert_eq!(
+            generations(&profiles).iter().map(kept).collect::<Vec<_>>(),
+            [
+                (10, "27.05.2".into(), "7.0.6".into(), true),
+                (9, "27.05.1".into(), "7.0.4".into(), false),
+            ]
+        );
+
+        point(&running, &new);
+        assert!(needs_restart(&root));
+        point(&booted, &new);
+        assert!(!needs_restart(&root));
+
+        let chosen = system(&root, "27.05.2-travel", "7.0.6");
+        std::fs::create_dir_all(new.join("specialisation")).unwrap();
+        symlink(&chosen, new.join("specialisation/travel")).unwrap();
+        point(&booted, &chosen);
+        point(&running, &chosen);
+        std::fs::remove_dir_all(chosen.join("kernel-modules")).unwrap();
+        symlink(new.join("kernel-modules"), chosen.join("kernel-modules")).unwrap();
+        assert!(!needs_restart(&root));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_configuration_is_the_only_one_or_the_one_named_as_the_computer() {
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(
+            choose(names(&["malaysia"]), "nixos").as_deref(),
+            Some("malaysia")
+        );
+        assert_eq!(
+            choose(names(&["a", "nixos"]), "nixos").as_deref(),
+            Some("nixos")
+        );
+        assert_eq!(choose(names(&["a", "b"]), "nixos"), None);
+        assert_eq!(choose(names(&["a\"; b"]), "nixos"), None);
+    }
+}

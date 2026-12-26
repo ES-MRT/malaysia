@@ -29,7 +29,7 @@ works at once, with no button to save.
 | Your Account | Your details, sign-in, shell, internet accounts and devices. | [below](#your-account) |
 | Wi‑Fi, Bluetooth, Network, VPN | Join networks, pair devices, set up connections, VPNs and the firewall. | [Network](network.md) |
 | Energy or Battery | Energy mode, sleep, and the battery's charge, health and use. | [below](#energy-and-battery) |
-| General | About, Storage, Date & Time, Language & Region, Login Items. | [below](#general) |
+| General | About, Software Update, Storage, Date & Time, Language & Region, Login Items. | [below](#general) |
 | Accessibility | Zoom, keys, pointer, colors, contrast and motion. | [Accessibility](accessibility.md) |
 | Appearance | Light and dark, glass, colors, icons and windows. | [below](#appearance) |
 | Menu Bar | The clock, Recent Items and which status items show. | [Menu bar](menu-bar.md) |
@@ -103,6 +103,8 @@ shows only the rows your computer can carry out.
 - **About:** the computer's name, which you can change, its chip, graphics and
   memory, the system, the kernel, when it last started, and its displays and
   disks.
+- **Software Update:** newer versions of the system and of Flatpak and Snap
+  apps, and going back; see [Software Update](software-update.md).
 - **Storage:** what fills the startup disk, by kind of file. In NixOS, Previous
   System Versions counts the versions you can go back to, and Clean Up… deletes
   them. It asks for an administrator and cannot be undone. It keeps the current
@@ -384,7 +386,7 @@ service the first time it shows, and follows its signals.
 | Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ and firewalld; see [Network](network.md#how-it-is-built). |
 | Energy or Battery | UPower, power-profiles-daemon and logind; UDisks2 for the disks (`ata-pm-standby`) and NetworkManager to wake over Ethernet (`802-3-ethernet.wake-on-lan` in every wired profile). |
 | Game Mode | power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
-| General | systemd's hostnamed, timedated and localed. The drawing of the computer follows its chassis type in DMI. Clean Up… runs `nix-env --delete-generations`, `switch-to-configuration boot` and `nix-collect-garbage` through `pkexec`, which checks again there that no version in use is deleted. |
+| General | systemd's hostnamed, timedated and localed. The drawing of the computer follows its chassis type in DMI. Clean Up… runs `nix-env --delete-generations`, `switch-to-configuration boot` and `nix-collect-garbage` through `pkexec`, which checks again there that no version in use is deleted. [Software Update](software-update.md#how-it-is-built) uses Nix, systemd, Flatpak and snapd. |
 | Displays | The compositor, and logind or [DDC/CI](displays.md#brightness-of-a-monitor) for Brightness. |
 | Sound | PipeWire or PulseAudio, through `pactl`, `paplay` and `parec`. Alert sounds come from the freedesktop sound themes. |
 | Privacy & Security | The desktop portal's permissions, and GeoClue, whose agent is `malaysia-prefsd`. |

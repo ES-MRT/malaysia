@@ -1594,6 +1594,7 @@ personal-information = Información personal
 sign-in-and-security = Inicio de sesión y seguridad
 shell = Shell
 software-update = Actualización de software
+account-update-waiting = Actualización disponible
 account-devices = Dispositivos
 account-this-computer = Este equipo
 account-device-cable = Conectado por cable
@@ -1682,3 +1683,108 @@ system-versions-question = { $count ->
 }
 system-versions-detail = Se eliminarán las versiones { $versions } y los paquetes que nada más usa. No se puede deshacer ni volver a ellas. Se conservan las versiones { $kept }: la actual, la que arrancó el equipo y la anterior.
 system-versions-confirm = Eliminar
+update-date = { $day } de { $month ->
+        [1] enero
+        [2] febrero
+        [3] marzo
+        [4] abril
+        [5] mayo
+        [6] junio
+        [7] julio
+        [8] agosto
+        [9] septiembre
+        [10] octubre
+        [11] noviembre
+       *[12] diciembre
+    }
+update-date-year = { $date } de { $year }
+update-system = { $name } { $version }
+update-installed-on = { $system }, { $date }
+update-size-more = { $size } más en disco
+update-size-less = { $size } menos en disco
+update-newer = Versión nueva de { $names }
+update-download = Descargar
+update-now = Actualizar ahora
+update-cancel = Cancelar
+update-brings-kernel = Esta actualización trae el kernel de Linux { $version }.
+update-brings-graphics = Esta actualización cambia el controlador de la gráfica.
+update-brings-both = Esta actualización trae el kernel de Linux { $version } y cambia el controlador de la gráfica.
+update-news = Para ver las novedades de { $name }, visita:
+update-then-restart = Cuando se instale, hay que reiniciar para terminar. Hasta entonces tu trabajo no se interrumpe.
+update-more = Más información…
+update-checking = Buscando actualizaciones…
+update-preparing = Preparando la actualización…
+update-prepared-count = { $done } de { $expected } paquetes
+update-installing = Instalando… No apagues el equipo.
+update-check = Buscar actualización
+update-current = Tu equipo está al día.
+update-not-checked = Todavía no se han buscado actualizaciones
+update-restart-needed = Reinicia para terminar la actualización
+update-restart = Reiniciar…
+update-elsewhere = { $name } se actualiza con su propia herramienta.
+update-no-configuration = No se encontró en /etc/nixos una configuración que se pueda actualizar. Si la tuya es un flake en otra carpeta, escríbela en la clave «flake» de software-update.domain.
+update-unknown = No se pudo comprobar: { $names }.
+update-also = También disponible
+update-flatpak = Apps de Flatpak
+update-snap = Apps de Snap
+update-count = { $count ->
+        [one] { $count } actualización
+       *[other] { $count } actualizaciones
+    }
+update-count-size = { $count } — { $size }
+update-apps-working = Actualizando…
+update-held = En pausa en Snap. Conserva su versión hasta que termine la pausa.
+update-running = La app está abierta. Ciérrala para actualizarla.
+update-some-held = Algunas apps están abiertas o en pausa.
+update-version = Versión { $version }
+update-installed = Instalado
+update-automatic = Actualizaciones automáticas
+update-automatic-check = Solo buscar
+update-channel = Canal de { $name }
+update-previous-kept = Cada actualización guarda la versión anterior, que también sale en el menú de arranque.
+update-go-back = Volver a la versión anterior…
+update-generation = Versión { $number }
+update-generation-detail = { $date }, Linux { $kernel }
+update-go-back-to = Volver…
+update-go-back-question = ¿Volver a la versión { $number }?
+update-go-back-message = El equipo arrancará con el sistema del { $date } desde el próximo reinicio. Tus archivos y tus ajustes no cambian.
+update-go-back-confirm = Volver
+update-details = Actualización del sistema
+update-details-summary = { $system }, { $count ->
+        [one] { $count } cambio
+       *[other] { $count } cambios
+    }
+update-kernel = Kernel de Linux
+update-kernel-restart = { $versions }. Pide reiniciar
+update-nvidia = Controlador de NVIDIA
+update-mesa = Controlador gráfico (Mesa)
+update-systemd = Servicios del sistema (systemd)
+update-glibc = Librería base (glibc)
+update-malaysia-changed = Versión nueva del escritorio
+update-others = { $count ->
+        [one] Otro paquete
+       *[other] Otros { $count } paquetes
+    }
+update-others-detail = Cambios pequeños
+update-list = Ver lista…
+update-list-back = Ocultar lista
+update-whole = Se instala todo junto. NixOS no permite elegir un solo paquete del sistema.
+update-added = nuevo
+update-removed = se quita
+update-automatically = Automáticamente
+update-auto-check = Buscar actualizaciones al abrir esta página
+update-auto-download = Descargar actualizaciones cuando estén disponibles
+update-auto-download-detail = Se preparan, pero no se instalan.
+update-auto-install = Instalar actualizaciones del sistema
+update-auto-on = Lo hace NixOS con system.autoUpgrade.
+update-auto-off = NixOS puede hacerlo solo. Añade esta línea a su configuración y vuelve a construirla:
+update-auto-unavailable = NixOS puede hacerlo solo con system.autoUpgrade, en su configuración.
+update-auto-snap = Instalar actualizaciones de Snap
+update-auto-snap-on = Snap actualiza sus apps por su cuenta.
+update-auto-snap-held = En pausa en Snap. Por ahora no actualiza sus apps.
+update-channel-detail = Se elige en la configuración de NixOS.
+update-offline = No hay conexión a internet.
+update-unanswered = El servidor no respondió. Inténtalo más tarde.
+update-refused = Se necesita permiso de administrador para continuar.
+update-several = La configuración tiene varios equipos y ninguno se llama como este. Escribe el tuyo en la clave «flake» de software-update.domain, como /etc/nixos#nombre.
+update-failed = No se pudo completar.

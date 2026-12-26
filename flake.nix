@@ -225,6 +225,7 @@
               pkgs.bubblewrap
               pkgs.adwaita-icon-theme
               pkgs.kdePackages.breeze-icons
+              pkgs.nixos-icons
               appmenu
               (qtPlatformTheme pkgs.qt6)
               (qtPlatformTheme pkgs.libsForQt5)

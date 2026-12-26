@@ -1192,8 +1192,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Panes: macOS's without Family, iCloud, Wallet & Apple Pay and Game Center,
   whose place Game Mode takes. Your Account is the local counterpart of Apple
-  Account. General lacks Software Update, AirDrop &
-  Handoff, Sharing, Time Machine and Transfer or Reset.
+  Account. General lacks AirDrop & Handoff, Sharing, Time Machine and Transfer
+  or Reset.
   Search finds titles, not the networks or devices inside a pane. Suggestions
   start with Displays, Bluetooth and Menu Bar; the popover's place, width,
   corner and rows are measured on macOS 27 in dark at 1x only, and how macOS
@@ -1354,6 +1354,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the browser, Microsoft and GNOME Online Accounts, not with a real account.
   Google needs GNOME Online Accounts' own sign-in window (`libgoa-backend`),
   which Malaysia does not open.
+- Software Update checks, prepares, installs and goes back on NixOS, and
+  updates Flatpak and Snap apps. It was seen in the box with stand-ins for
+  `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,
+  Flatpak or snapd. Not verified: a Snap app's window joining its pinned Dock
+  icon. Missing: flake inputs that are not on GitHub are not checked; `-small`
+  channels are taken for the full ones; after going back, a newer Malaysia is
+  not offered until its branch changes.
 - Graphics: the figures, the drivers' names, the power limit (AMD through hwmon,
   NVIDIA through `nvidia-smi`, until a restart) and the crash dump are not
   verified on AMD, Intel or NVIDIA hardware, nor with a hybrid laptop's card

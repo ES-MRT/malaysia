@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use ctappearance::desktop_entry::{self, DesktopEntry};
@@ -8,6 +8,7 @@ use ctappearance::{language, xdg};
 
 const ICON_PIXELS: u32 = 256;
 const MOST_FOUND_ICONS: usize = 1024;
+const SNAPS: &str = "/var/lib/snapd/desktop/applications";
 
 pub fn data_dirs() -> impl Iterator<Item = PathBuf> {
     xdg::data_home().into_iter().chain(xdg::data_dirs())
@@ -29,10 +30,10 @@ pub fn entry(id: &str) -> Option<DesktopEntry> {
         return None;
     }
     let file = format!("applications/{id}.desktop");
-    let (path, text) = data_dirs().find_map(|dir| {
-        let path = dir.join(&file);
-        std::fs::read(&path).ok().map(|text| (path, text))
-    })?;
+    let (path, text) = data_dirs()
+        .map(|dir| dir.join(&file))
+        .chain(std::iter::once_with(|| of_snap(Path::new(SNAPS), id)).flatten())
+        .find_map(|path| std::fs::read(&path).ok().map(|text| (path, text)))?;
     let languages = language::requested_languages(None, language::locale_languages);
     DesktopEntry::parse(
         format!("{id}.desktop"),
@@ -40,6 +41,15 @@ pub fn entry(id: &str) -> Option<DesktopEntry> {
         &String::from_utf8_lossy(&text),
         &languages,
     )
+}
+
+fn of_snap(applications: &Path, id: &str) -> Option<PathBuf> {
+    let ending = format!("_{id}.desktop");
+    std::fs::read_dir(applications)
+        .ok()?
+        .flatten()
+        .find(|file| file.file_name().to_string_lossy().ends_with(&ending))
+        .map(|file| file.path())
 }
 
 pub fn installed() -> Vec<DesktopEntry> {
@@ -78,7 +88,7 @@ pub fn generic_icon() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::app_id;
+    use super::{app_id, of_snap};
 
     #[test]
     fn an_app_id_drops_the_desktop_ending_once_so_org_telegram_desktop_keeps_its_name() {
@@ -88,5 +98,16 @@ mod tests {
         );
         assert_eq!(app_id("foot.desktop"), "foot");
         assert_eq!(app_id("foot"), "foot");
+    }
+
+    #[test]
+    fn a_snap_is_found_by_the_name_its_desktop_file_had_before_snapd_renamed_it() {
+        let folder = std::env::temp_dir().join(format!("snaps-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("telegram-desktop_org.telegram.desktop.desktop");
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(of_snap(&folder, "org.telegram.desktop"), Some(file));
+        assert_eq!(of_snap(&folder, "telegram"), None);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

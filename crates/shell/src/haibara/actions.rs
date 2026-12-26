@@ -15,7 +15,7 @@ use crate::power::{self, Power};
 
 type Label = fn() -> &'static str;
 
-const PANES: [(&str, Label); 63] = [
+const PANES: [(&str, Label); 64] = [
     ("wifi", || tr!("pane-wifi")),
     ("bluetooth", || tr!("pane-bluetooth")),
     ("network", || tr!("pane-network")),
@@ -27,6 +27,7 @@ const PANES: [(&str, Label); 63] = [
     ("general-date-time", || tr!("pane-date-time")),
     ("general-language", || tr!("pane-language-region")),
     ("general-login-items", || tr!("pane-login-items")),
+    ("software-update", || tr!("pane-software-update")),
     ("accessibility", || tr!("pane-accessibility")),
     ("accessibility-zoom", || tr!("pane-zoom")),
     ("accessibility-display", || tr!("pane-display")),

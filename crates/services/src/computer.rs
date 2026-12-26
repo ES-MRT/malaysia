@@ -290,17 +290,22 @@ pub fn volume_label(device: &Path) -> Option<String> {
 }
 
 pub fn system() -> Option<(String, String)> {
-    let text = OS_RELEASE.iter().map(read).find(|text| !text.is_empty())?;
-    os_release(&text)
+    os_release(&os_release_text()?)
+}
+
+pub(crate) fn os_release_text() -> Option<String> {
+    OS_RELEASE.iter().map(read).find(|text| !text.is_empty())
+}
+
+pub(crate) fn os_release_field(text: &str, key: &str) -> Option<String> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .map(|value| value.trim().trim_matches('"').to_owned())
+        .filter(|value| !value.is_empty())
 }
 
 fn os_release(text: &str) -> Option<(String, String)> {
-    let field = |key: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
-            .map(|value| value.trim().trim_matches('"').to_owned())
-            .filter(|value| !value.is_empty())
-    };
+    let field = |key: &str| os_release_field(text, key);
     Some((
         field("NAME")?,
         ["VERSION", "VERSION_ID", "BUILD_ID"]

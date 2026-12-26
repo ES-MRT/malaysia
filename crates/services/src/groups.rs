@@ -56,8 +56,12 @@ pub fn supported() -> bool {
 }
 
 pub(crate) fn can_ask_an_administrator() -> bool {
+    on_path("pkexec")
+}
+
+pub(crate) fn on_path(tool: &str) -> bool {
     let folders = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&folders).any(|folder| folder.join("pkexec").is_file())
+    std::env::split_paths(&folders).any(|folder| folder.join(tool).is_file())
 }
 
 pub fn create(name: &str) -> io::Result<()> {

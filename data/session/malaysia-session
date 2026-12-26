@@ -16,6 +16,15 @@ log="$XDG_RUNTIME_DIR/malaysia/session.log"
 [ ! -e "$log" ] || mv -f "$log" "$log.old"
 activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS GDK_DEBUG GTK_USE_PORTAL QT_QPA_PLATFORMTHEME"
 [ -z "${MALAYSIA_WALLPAPER:-}" ] || activation="$activation MALAYSIA_WALLPAPER"
+snaps=/var/lib/snapd/desktop
+if [ -d "$snaps/applications" ]; then
+    case ":${XDG_DATA_DIRS:=/usr/local/share:/usr/share}:" in
+        *":$snaps:"*) ;;
+        *) XDG_DATA_DIRS="$XDG_DATA_DIRS:$snaps" ;;
+    esac
+    export XDG_DATA_DIRS
+    activation="$activation XDG_DATA_DIRS"
+fi
 saved=$(systemctl --user show-environment | grep -E "^($(echo $activation | tr ' ' '|'))=" || true)
 restore_activation() {
     systemctl --user unset-environment $activation
