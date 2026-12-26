@@ -1703,7 +1703,7 @@ scale, on a rotated output, or in the NixOS machine check.
   Spanish and English and with a larger text size. Every screen was set next
   to its macOS 27 capture at 1920×1200: card, titles, columns, buttons and the
   Terms, Liquid Glass and Welcome layouts match to a few points. Joining a Wi‑Fi network
-  and the start from `malaysia-session.target`, with the Dock, Haibara and
+  and the start from `malaysia-session.target`, with the Dock and
   the notifications held back by `malaysia-desktop.path` until
   `greetings-done` exists, are not checked: the box has no NetworkManager and
   no systemd session. The time zone list and `SetTimezone`

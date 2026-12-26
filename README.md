@@ -517,9 +517,10 @@ it has no window).
 
 Haibara is Malaysia's Spotlight: a glass bar on the Overlay layer that
 Super+Space opens and closes (the compositor calls `Toggle` on
-`org.malaysia.Haibara`). It finds apps by name and files by name and content
-through `haibarad`, each word of the query on its own, and answers sums and
-unit conversions.
+`org.malaysia.Haibara`). The first call of a session starts it, and it then
+stays running. It finds apps by name and files by name and content through
+`haibarad`, each word of the query on its own, and answers sums and unit
+conversions.
 
 - ↑ ↓ choose, Return opens, Super+Return or Super+R shows a file in Fushi,
   Super+I opens its Info window, Super+C copies a file or an answer, Escape
@@ -923,7 +924,7 @@ at every login; it shows only while
 `$XDG_STATE_HOME/malaysia/greetings-done` (`~/.local/state/…`) is missing and
 writes that empty file when the user presses Get Started. Until then the
 session runs only Greetings, the menu bar, the wallpaper and the
-authentication agent; the Dock, Haibara and the notifications start when the
+authentication agent; the Dock and the notifications start when the
 file appears. While Greetings restarts itself in the chosen language, the
 compositor keeps the last picture of it, blur and card included, and fades to
 the next step once that is drawn. When Greetings ends, the compositor
@@ -1279,7 +1280,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 | Part | Decision |
 |---|---|
 | System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, GeoClue, logind, localed and accountsservice, in the crate `cursetools`; UDisks2 through BarrierKit's `simple::disks`, as Fushi. |
-| Start | systemd user units for the shell components and the wallpaper; `haibarad`, `malaysia-prefsd` and `malaysia-accessibility` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
+| Start | systemd user units for the shell components and the wallpaper; Haibara, `haibarad`, `malaysia-prefsd` and `malaysia-accessibility` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
 | Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
 | Secrets | `oo7-daemon` with `pam_oo7`; `gnome-keyring` as fallback. |
@@ -1508,7 +1509,7 @@ compositor's values to D-Bus activation and the systemd user manager, and
 starts `malaysia-session.target`, which brings up `graphical-session.target`
 `malaysia-wallpaper.service`, `malaysia-sound.service` and one `malaysia-shell@<component>.service` for
 the menu bar, Greetings and the authentication agent; `malaysia-desktop.path` starts
-`malaysia-desktop.target`, with the Dock, Haibara, the notifications and the widgets, once
+`malaysia-desktop.target`, with the Dock, the notifications and the widgets, once
 `greetings-done` exists. Its `malaysia-login-items.service` opens once the apps with an entry
 in `~/.config/autostart`, where Open at Login links them, unless `Hidden`,
 `X-GNOME-Autostart-enabled=false`, `OnlyShowIn` or `NotShowIn` leaves them out; those of
