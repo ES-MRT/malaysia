@@ -15,7 +15,7 @@ use torin::prelude::{Alignment, Direction, Gaps, Size};
 
 use super::rank::History;
 use super::views::chip;
-use crate::apps::{App as DesktopApp, generic_icon};
+use crate::apps::{App as DesktopApp, FUSHI, SETTINGS, generic_icon};
 use crate::localize::tr;
 
 type Label = fn() -> &'static str;
@@ -40,6 +40,10 @@ const OWN: &str = "org.malaysia.";
 const OTHER: usize = 2;
 
 pub type Sections = [usize; 3];
+
+fn in_other(id: &str) -> bool {
+    id.starts_with(OWN) && ![FUSHI, SETTINGS].contains(&id)
+}
 
 fn in_category(app: &DesktopApp, category: Option<usize>) -> bool {
     category.is_none_or(|index| {
@@ -154,7 +158,7 @@ pub fn arranged(
     let (own, others): (Vec<&DesktopApp>, Vec<&DesktopApp>) = apps
         .iter()
         .filter(wanted)
-        .partition(|app| category.is_none() && app.id.starts_with(OWN));
+        .partition(|app| category.is_none() && in_other(&app.id));
     let sections = [recents, others.len(), own.len()];
     shown.extend(others.into_iter().chain(own).cloned());
     (shown, sections)
@@ -423,6 +427,12 @@ mod tests {
         assert_eq!(stepped(24, Tab, &sections, true), 24);
         assert_eq!(stepped(0, ArrowUp, &[0, 4, 0], true), 0);
         assert_eq!(stepped(0, ArrowDown, &[0, 0, 0], true), 0);
+    }
+
+    #[test]
+    fn other_holds_malaysias_apps_but_fushi_and_settings() {
+        assert!(in_other("org.malaysia.Screenshot"));
+        assert!(![FUSHI, SETTINGS, "foot"].into_iter().any(in_other));
     }
 
     #[test]

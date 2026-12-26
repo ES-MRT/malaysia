@@ -546,7 +546,8 @@ conversions.
   open Apps (the grid that replaces Launchpad), Files (kind filters over
   Suggestions and Recents), Actions and Clipboard.
 - Apps shows a row with the recent apps, then the installed ones and, under
-  the title Other, Malaysia's own, those whose id starts with `org.malaysia.`.
+  the title Other, Malaysia's own tools: the apps whose id starts with
+  `org.malaysia.`, but not Fushi and System Settings.
   The categories above narrow the apps, with no Other section, and scroll
   sideways. The «…» button at the end of the field shows the apps as a grid or
   as a list.
