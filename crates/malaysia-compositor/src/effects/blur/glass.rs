@@ -714,7 +714,7 @@ impl RenderElement<GlesRenderer> for Glass {
             };
             Uniform::new(UNIFORMS[index].0, value)
         });
-        let transform = frame.transformation();
+        let transform = frame.transformation().invert();
         let textures = field.map_or([captured.tex_id(); 2], |(textures, _)| textures);
         bound(frame, textures)?;
         let drawn = frame.render_texture_from_to(
