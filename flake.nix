@@ -259,6 +259,7 @@
             services.gnome.gnome-online-accounts.enable = lib.mkDefault true;
             services.gnome.gnome-keyring.enable = lib.mkDefault true;
             services.gvfs.enable = lib.mkDefault true;
+            services.usbmuxd.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;
             services.upower.enable = lib.mkDefault true;
             services.power-profiles-daemon.enable = lib.mkDefault (!config.services.tlp.enable);
@@ -730,6 +731,7 @@
                   machine.succeed(user % "show-environment | grep -q '^WAYLAND_DISPLAY=wayland-'")
                   machine.wait_until_succeeds(user % "is-active fushi.service", timeout=120)
                   machine.succeed("test -f /run/current-system/sw/share/icons/Malaysia/index.theme")
+                  machine.wait_until_succeeds("su - alice -c 'test -w /run/usbmuxd'", timeout=60)
                   machine.succeed("busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery")
                   machine.sleep(10)
                   for component in ("menubar", "greetings"):

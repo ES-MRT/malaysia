@@ -149,12 +149,11 @@ shown.
 
 ### Turn on yourself
 
-The module leaves these NixOS options alone. Add them to `configuration.nix` if
-you want them:
+The module leaves this NixOS option alone. Add it to `configuration.nix` if you
+want it:
 
 | Option | For |
 |---|---|
-| `services.usbmuxd.enable = true;` | [iPhone and iPad in Fushi](fushi.md#iphone-and-ipad). |
 | `services.flatpak.enable = true;` | Flatpak apps. The portals it needs are already on, but Flatpak itself has not been run on Malaysia. |
 
 ## What the module sets up
@@ -197,6 +196,7 @@ Each is set with `mkDefault`, so your system can turn it off:
 | GeoClue | Location |
 | GNOME Online Accounts and its keyring | Internet Accounts |
 | GVfs | Servers and the accounts' files in Fushi |
+| usbmuxd | [iPhone and iPad in Fushi](fushi.md#iphone-and-ipad) |
 | GameMode | Game Mode |
 | UPower, and power-profiles-daemon unless TLP is on | Battery and power profiles |
 

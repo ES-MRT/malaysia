@@ -152,9 +152,8 @@ starts again. Google Drive is not available.
 
 ### iPhone and iPad
 
-1. On NixOS, [turn on `usbmuxd`](install-nixos.md#turn-on-yourself) first.
-2. Connect the device with its cable. It must already trust this computer: Fushi
-   does not pair new ones.
+1. Connect the device with its cable and unlock it.
+2. The first time, tap **Trust** on the device.
 3. Click it in Locations.
 
 Its page checks for new software, makes a backup with **Back Up Now**, shows the
@@ -292,9 +291,10 @@ running. A smart folder is a `.savedSearch` file.
 
 ### iPhone and iPad, inside
 
-`usbmuxd` carries the connection over USB. The rest is Fushi's own client in
-`idevice/`, which also finds known devices on the Wi-Fi network. Malaysia's
-NixOS module does not turn `usbmuxd` on.
+`usbmuxd` carries the connection over USB and pairs a new device; Malaysia's
+NixOS module [turns it on](install-nixos.md#services-behind-settings). The rest
+is Fushi's own client in `idevice/`, which also finds known devices on the Wi-Fi
+network.
 
 ### Thumbnails in a sandbox
 

@@ -215,9 +215,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   no text. Outside the NixOS module nothing makes it the apps' default. The
   machine check does not install it, because its OCR then misses the text
   editor, so its names use DejaVu Sans.
-- The NixOS module installs Fushi, the Malaysia icon theme and UPower. It links
-  Fushi as `bin/fushi` in Malaysia's package, so each new Fushi builds
-  Malaysia's own crates again. The session check runs with them on aarch64;
+- The NixOS module installs Fushi, the Malaysia icon theme, UPower and usbmuxd.
+  Of usbmuxd only its socket is checked: no iPhone was plugged into a machine
+  that runs the module. It links Fushi as `bin/fushi` in Malaysia's package, so
+  each new Fushi builds Malaysia's own crates again. The session check runs with
+  them on aarch64;
   on x86_64 only Fushi's and the icon theme's packages were evaluated.
 - The render time is read from the render fence when the driver exports one;
   otherwise the fence is waited on and the time includes the CPU work.
