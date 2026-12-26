@@ -156,6 +156,7 @@ pane-about = Información
 pane-display = Pantalla
 pane-text-size = Tamaño del texto
 pane-zoom = Zoom
+pane-pointer-control = Control del puntero
 pane-motion = Movimiento
 pane-freedesktop = Opciones de freedesktop
 pane-assistant = Asistente

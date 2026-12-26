@@ -11,15 +11,17 @@ use smithay::wayland::virtual_keyboard::VirtualKeyboardBackend;
 use crate::state::State;
 
 const SHIFT: [u32; 2] = [50, 62];
-const MODIFIERS: [u32; 8] = [SHIFT[0], SHIFT[1], 37, 105, 64, 108, 133, 134];
-const TAPS: u32 = malaysia_design::STICKY_KEYS_TAPS;
-const TAP_GAP: Duration = Duration::from_millis(malaysia_design::STICKY_KEYS_TAP_GAP_MS);
+const OPTION: [u32; 2] = [64, 108];
+const MODIFIERS: [u32; 8] = [SHIFT[0], SHIFT[1], 37, 105, OPTION[0], OPTION[1], 133, 134];
+const TAPS: u32 = malaysia_design::ACCESSIBILITY_TAPS_COUNT;
+const TAP_GAP: Duration = Duration::from_millis(malaysia_design::ACCESSIBILITY_TAPS_GAP_MS);
 
 pub struct AssistedKeys {
     slow: SlowKeys,
     sticky: StickyKeys,
     taps: Taps,
     shift_toggles: bool,
+    option_toggles: bool,
     displays: bool,
 }
 
@@ -30,6 +32,7 @@ impl AssistedKeys {
             sticky: StickyKeys::default(),
             taps: Taps::default(),
             shift_toggles: false,
+            option_toggles: false,
             displays: false,
         };
         keys.follow(settings);
@@ -42,6 +45,7 @@ impl AssistedKeys {
             .then(|| Duration::from_secs_f32(settings.slow_keys_delay));
         self.sticky.on = settings.sticky_keys;
         self.shift_toggles = settings.sticky_keys_shortcut;
+        self.option_toggles = settings.mouse_keys_shortcut;
         self.displays = settings.sticky_keys_display;
     }
 
@@ -243,6 +247,9 @@ impl State {
 
     fn accept_key(&mut self, keycode: Keycode, state: KeyState, time: InputTime) {
         let (code, pressed) = (keycode.raw(), state == KeyState::Pressed);
+        if self.steer_pointer(code, pressed, time) {
+            return;
+        }
         let passed = self.assisted_keys.sticky.key(code, pressed);
         self.lift(passed.let_go, time);
         if passed.forwards {
@@ -270,13 +277,17 @@ impl State {
     }
 
     fn toggle_by_taps(&self, code: u32) {
-        if !(self.assisted_keys.shift_toggles && SHIFT.contains(&code)) {
+        let keys = &self.assisted_keys;
+        let (key, on) = if keys.shift_toggles && SHIFT.contains(&code) {
+            ("sticky-keys", !keys.sticky.on)
+        } else if keys.option_toggles && OPTION.contains(&code) {
+            ("mouse-keys", !self.mouse_keys.on)
+        } else {
             return;
-        }
-        let on = !self.assisted_keys.sticky.on;
+        };
         std::thread::spawn(move || {
-            if let Err(error) = malaysia_config::store("accessibility", "sticky-keys", on) {
-                tracing::warn!(%error, "sticky keys were not stored");
+            if let Err(error) = malaysia_config::store("accessibility", key, on) {
+                tracing::warn!(%error, key, "the setting was not stored");
             }
         });
     }

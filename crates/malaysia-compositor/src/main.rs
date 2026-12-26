@@ -21,6 +21,7 @@ mod logind;
 mod localize {
     ctappearance::localize!();
 }
+mod mouse_keys;
 mod nap;
 mod pacing;
 mod pick;
@@ -116,6 +117,7 @@ use crate::frames::Frames;
 use crate::idle::Idle;
 use crate::layers::BarReveal;
 use crate::lock::Lock;
+use crate::mouse_keys::MouseKeys;
 use crate::protocols::appmenu::AppmenuManager;
 use crate::protocols::arrange::Arrange;
 use crate::protocols::backdrop::Backdrop;
@@ -391,6 +393,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         display_filter: DisplayFilter::new(&accessibility),
         zoom: Zoom::new(&accessibility),
         assisted_keys: AssistedKeys::new(&accessibility),
+        mouse_keys: MouseKeys::new(&accessibility),
         look: None,
         popups_fading_until: Duration::ZERO,
         wallpaper_sample: None,

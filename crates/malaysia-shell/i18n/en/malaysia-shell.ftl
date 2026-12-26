@@ -156,6 +156,7 @@ pane-about = About
 pane-display = Display
 pane-text-size = Text size
 pane-zoom = Zoom
+pane-pointer-control = Pointer Control
 pane-motion = Motion
 pane-freedesktop = freedesktop Options
 pane-assistant = Assistant

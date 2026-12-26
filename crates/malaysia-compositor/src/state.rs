@@ -57,6 +57,7 @@ use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
     BarReveal, ShellShown, push_desktop, push_shell, shell_layer, windows_span_the_bar,
 };
+use crate::mouse_keys::MouseKeys;
 use crate::pacing::Pacing;
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
@@ -767,6 +768,7 @@ pub struct State {
     pub display_filter: DisplayFilter,
     pub zoom: Zoom,
     pub assisted_keys: AssistedKeys,
+    pub mouse_keys: MouseKeys,
     pub look: Option<(ColorScheme, Rgba)>,
     pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,

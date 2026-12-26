@@ -6,8 +6,8 @@ use bk::prelude::*;
 use ctdesign::{Rgba, TEXT_SIZES};
 use malaysia_config::{
     Accessibility, AppearanceConfig, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST,
-    Keyboard, MenuBar, POINTER_SIZE, SLOW_KEYS_DELAY, StoredValue, ZOOM, domain_path,
-    load_appearance,
+    Keyboard, MOUSE_KEYS_DELAY, MOUSE_KEYS_SPEED, MenuBar, POINTER_SIZE, SLOW_KEYS_DELAY,
+    StoredValue, ZOOM, domain_path, load_appearance,
 };
 
 use crate::controls::{BLUE, keep, saved, use_synced};
@@ -17,6 +17,7 @@ use crate::localize::{LOADER, tr};
 const ZOOM_PAGE: &str = "accessibility-zoom";
 const DISPLAY_PAGE: &str = "accessibility-display";
 const KEYBOARD_PAGE: &str = "accessibility-keyboard";
+const POINTER_PAGE: &str = "accessibility-pointer";
 const MOTION_PAGE: &str = "accessibility-motion";
 const TEXT_SIZE_PAGE: &str = "accessibility-text-size";
 
@@ -49,7 +50,11 @@ pub fn pane() -> Pane {
         )
         .section(
             Section::titled(tr!("physical-and-motor"))
-                .row(Row::page(tr!("keyboard"), KEYBOARD_PAGE).symbol(Symbol::Keyboard, BLUE)),
+                .row(Row::page(tr!("keyboard"), KEYBOARD_PAGE).symbol(Symbol::Keyboard, BLUE))
+                .row(
+                    Row::page(tr!("pointer-control"), POINTER_PAGE)
+                        .symbol(Symbol::ComputerMouseFill, BLUE),
+                ),
         )
         .section(
             Section::titled(tr!("other-environments"))
@@ -66,6 +71,7 @@ pub fn pane() -> Pane {
     .page(display_page(&accessibility, &appearance, &menu_bar).page(text_size_page(&appearance)))
     .page(motion_page(&appearance))
     .page(keyboard_page(&accessibility))
+    .page(pointer_page(&accessibility))
     .page(freedesktop::page())
 }
 
@@ -357,4 +363,51 @@ fn keyboard_page(accessibility: &Accessibility) -> Pane {
                 ),
         );
     Pane::new(KEYBOARD_PAGE, tr!("keyboard"), Symbol::Keyboard, BLUE, form)
+}
+
+fn pointer_page(accessibility: &Accessibility) -> Pane {
+    let on = use_synced(
+        accessibility.mouse_keys,
+        kept("accessibility", "mouse-keys"),
+    );
+    let by_option = use_synced(
+        accessibility.mouse_keys_shortcut,
+        kept("accessibility", "mouse-keys-shortcut"),
+    );
+    let delay = use_synced(
+        accessibility.mouse_keys_delay,
+        kept("accessibility", "mouse-keys-delay"),
+    );
+    let speed = use_synced(
+        accessibility.mouse_keys_speed,
+        kept("accessibility", "mouse-keys-speed"),
+    );
+    let form = Form::new().section(
+        Section::new()
+            .row(toggle(tr!("mouse-keys"), on).detail(tr!("mouse-keys-detail")))
+            .row(toggle(tr!("mouse-keys-shortcut"), by_option))
+            .row(
+                Row::new(tr!("initial-delay")).control(
+                    Slider::new(tr!("initial-delay"), delay)
+                        .range(MOUSE_KEYS_DELAY)
+                        .labels(&[tr!("delay-short"), tr!("delay-long")])
+                        .continuous(false),
+                ),
+            )
+            .row(
+                Row::new(tr!("maximum-speed")).control(
+                    Slider::new(tr!("maximum-speed"), speed)
+                        .range(MOUSE_KEYS_SPEED)
+                        .labels(&[tr!("speed-slow"), tr!("speed-fast")])
+                        .continuous(false),
+                ),
+            ),
+    );
+    Pane::new(
+        POINTER_PAGE,
+        tr!("pointer-control"),
+        Symbol::ComputerMouseFill,
+        BLUE,
+        form,
+    )
 }

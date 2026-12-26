@@ -217,6 +217,7 @@ impl State {
         self.suppressed_keys.clear();
         self.assisted_keys.forget();
         self.needs_redraw = true;
+        self.forget_mouse_keys();
         self.cancel_switch();
     }
 
@@ -416,6 +417,121 @@ impl State {
         }
     }
 
+    pub fn press_button(
+        &mut self,
+        button: Option<MouseButton>,
+        code: u32,
+        state: ButtonState,
+        time: InputTime,
+    ) {
+        if self.selection.is_some() {
+            let at = self.seat.get_pointer().unwrap().current_location();
+            match state {
+                ButtonState::Pressed => self.press_selection(at),
+                ButtonState::Released => self.finish_selection(Some(at)),
+            }
+            return;
+        }
+        if let Some(pick) = &mut self.pick {
+            if state == ButtonState::Pressed {
+                pick.pressed = true;
+                return;
+            }
+            if pick.pressed {
+                self.finish_pick(true);
+                return;
+            }
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        if self.edit_space.editing
+            && state == ButtonState::Pressed
+            && pointer.is_grabbed()
+            && pointer.current_focus().is_none()
+        {
+            return;
+        }
+        let serial = SERIAL_COUNTER.next_serial();
+        let expansion_open = self.expansion.open;
+        if state == ButtonState::Pressed
+            && !expansion_open
+            && !pointer.is_grabbed()
+            && !self.lock.locked()
+        {
+            self.move_pointer(pointer.current_location(), time);
+            let seam = self
+                .handle_under(pointer.current_location())
+                .filter(|_| button == Some(MouseButton::Left));
+            match self.shell_under(pointer.current_location()) {
+                None if seam.is_some() => self.press_handle(seam.unwrap(), code, serial),
+                Some((layer, ..))
+                    if layer.cached_state().keyboard_interactivity
+                        == KeyboardInteractivity::Exclusive =>
+                {
+                    let keyboard = self.seat.get_keyboard().unwrap();
+                    keyboard.set_focus(self, Some(layer.wl_surface().clone()), serial);
+                }
+                Some(_) => {}
+                None => match self.desktops[self.current_desktop]
+                    .element_under(pointer.current_location())
+                    .filter(|_| !self.expansion.revealed && !self.edit_space.editing)
+                    .map(|(window, origin)| {
+                        let point = pointer.current_location() - origin.to_f64();
+                        (window.clone(), window.part_at(point, &self.button_layout))
+                    }) {
+                    Some((window, _)) if self.press_inside(&window, button, code, serial) => {}
+                    Some((window, Some(part))) if button == Some(MouseButton::Left) => {
+                        self.press_frame(&window, part, code, time, serial)
+                    }
+                    Some((window, _)) => {
+                        if button == Some(MouseButton::Left) {
+                            self.remember_app_press(time);
+                        }
+                        self.focus_window(&window, serial)
+                    }
+                    None if self.edit_space.editing => {}
+                    None if self.is_desktop(self.current_desktop) => self.clear_focus(serial),
+                    None if button == Some(MouseButton::Left) => {
+                        self.press_divider(code, time, serial)
+                    }
+                    None => {}
+                },
+            }
+        }
+        pointer.button(
+            self,
+            &ButtonEvent {
+                button: code,
+                state,
+                serial,
+                time,
+            },
+        );
+        pointer.frame(self);
+        if state == ButtonState::Released {
+            self.lift_sticky_keys(time);
+        }
+        if state == ButtonState::Pressed {
+            self.pointer_press = pointer.current_focus().map(|focus| (serial, focus));
+        }
+        if button == Some(MouseButton::Left) {
+            if state == ButtonState::Released {
+                self.release_lights();
+                self.track_frame(pointer.current_location());
+            }
+            let picking =
+                expansion_open && state == ButtonState::Released && self.expansion.pressed;
+            let on_overlay = self
+                .shell_under(pointer.current_location())
+                .is_some_and(|(layer, ..)| layer.layer() == Layer::Overlay);
+            self.expansion.pressed = expansion_open && state == ButtonState::Pressed && !on_overlay;
+            self.needs_redraw |= expansion_open;
+            self.expansion.drag_origin = self.expansion.pressed.then(|| pointer.current_location());
+            if picking {
+                self.pick_in_expansion(time);
+            }
+        }
+    }
+
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
         if self.takes_control_back(&event) {
             self.release_agent();
@@ -472,133 +588,12 @@ impl State {
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
-                if self.selection.is_some() {
-                    let at = self.seat.get_pointer().unwrap().current_location();
-                    match event.state() {
-                        ButtonState::Pressed => self.press_selection(at),
-                        ButtonState::Released => self.finish_selection(Some(at)),
-                    }
-                    return;
-                }
-                if let Some(pick) = &mut self.pick {
-                    if event.state() == ButtonState::Pressed {
-                        pick.pressed = true;
-                        return;
-                    }
-                    if pick.pressed {
-                        self.finish_pick(true);
-                        return;
-                    }
-                }
-                let pointer = self.seat.get_pointer().unwrap();
-                if self.edit_space.editing
-                    && event.state() == ButtonState::Pressed
-                    && pointer.is_grabbed()
-                    && pointer.current_focus().is_none()
-                {
-                    return;
-                }
-                let serial = SERIAL_COUNTER.next_serial();
-                let state = event.state();
-                let expansion_open = self.expansion.open;
-                if state == ButtonState::Pressed
-                    && !expansion_open
-                    && !pointer.is_grabbed()
-                    && !self.lock.locked()
-                {
-                    self.move_pointer(pointer.current_location(), event.time());
-                    let seam = self
-                        .handle_under(pointer.current_location())
-                        .filter(|_| event.button() == Some(MouseButton::Left));
-                    match self.shell_under(pointer.current_location()) {
-                        None if seam.is_some() => {
-                            self.press_handle(seam.unwrap(), event.button_code(), serial)
-                        }
-                        Some((layer, ..))
-                            if layer.cached_state().keyboard_interactivity
-                                == KeyboardInteractivity::Exclusive =>
-                        {
-                            let keyboard = self.seat.get_keyboard().unwrap();
-                            keyboard.set_focus(self, Some(layer.wl_surface().clone()), serial);
-                        }
-                        Some(_) => {}
-                        None => match self.desktops[self.current_desktop]
-                            .element_under(pointer.current_location())
-                            .filter(|_| !self.expansion.revealed && !self.edit_space.editing)
-                            .map(|(window, origin)| {
-                                let point = pointer.current_location() - origin.to_f64();
-                                (window.clone(), window.part_at(point, &self.button_layout))
-                            }) {
-                            Some((window, _))
-                                if self.press_inside(
-                                    &window,
-                                    event.button(),
-                                    event.button_code(),
-                                    serial,
-                                ) => {}
-                            Some((window, Some(part)))
-                                if event.button() == Some(MouseButton::Left) =>
-                            {
-                                self.press_frame(
-                                    &window,
-                                    part,
-                                    event.button_code(),
-                                    event.time(),
-                                    serial,
-                                )
-                            }
-                            Some((window, _)) => {
-                                if event.button() == Some(MouseButton::Left) {
-                                    self.remember_app_press(event.time());
-                                }
-                                self.focus_window(&window, serial)
-                            }
-                            None if self.edit_space.editing => {}
-                            None if self.is_desktop(self.current_desktop) => {
-                                self.clear_focus(serial)
-                            }
-                            None if event.button() == Some(MouseButton::Left) => {
-                                self.press_divider(event.button_code(), event.time(), serial)
-                            }
-                            None => {}
-                        },
-                    }
-                }
-                pointer.button(
-                    self,
-                    &ButtonEvent {
-                        button: event.button_code(),
-                        state,
-                        serial,
-                        time: event.time(),
-                    },
+                self.press_button(
+                    event.button(),
+                    event.button_code(),
+                    event.state(),
+                    event.time(),
                 );
-                pointer.frame(self);
-                if state == ButtonState::Released {
-                    self.lift_sticky_keys(event.time());
-                }
-                if state == ButtonState::Pressed {
-                    self.pointer_press = pointer.current_focus().map(|focus| (serial, focus));
-                }
-                if event.button() == Some(MouseButton::Left) {
-                    if state == ButtonState::Released {
-                        self.release_lights();
-                        self.track_frame(pointer.current_location());
-                    }
-                    let picking =
-                        expansion_open && state == ButtonState::Released && self.expansion.pressed;
-                    let on_overlay = self
-                        .shell_under(pointer.current_location())
-                        .is_some_and(|(layer, ..)| layer.layer() == Layer::Overlay);
-                    self.expansion.pressed =
-                        expansion_open && state == ButtonState::Pressed && !on_overlay;
-                    self.needs_redraw |= expansion_open;
-                    self.expansion.drag_origin =
-                        self.expansion.pressed.then(|| pointer.current_location());
-                    if picking {
-                        self.pick_in_expansion(event.time());
-                    }
-                }
             }
             InputEvent::PointerAxis { event, .. } => {
                 if let Some(steps) = self.zoom_steps(&event) {

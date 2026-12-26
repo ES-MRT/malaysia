@@ -155,6 +155,13 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   third lets it go; held with another key it works as usual. Tiles at the top
   right show the keys held down, inverted when locked, and are hidden while the
   screen is locked and left out of screenshots.
+- **Mouse Keys.** Settings › Accessibility › Pointer Control's Mouse Keys move
+  the pointer from the number pad, or from 7 8 9, U O and J K L, which then do
+  not type: a first step at once and, after the initial delay, steadily up to
+  the maximum speed. 5 or I clicks, with Control the secondary button, 0 or M
+  holds the button down and the period lets it go. Keys held with Command or
+  Option, or with Control other than the click, stay shortcuts, and while the
+  screen is locked every key types.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
@@ -1124,13 +1131,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   turns its three shortcuts on together, Use scroll gesture with modifier keys
   to zoom, and the maximum and minimum zoom. Physical and Motor › Keyboard
   holds Sticky Keys, Press the Shift key five times to toggle Sticky Keys,
-  Display pressed keys on screen, Slow Keys and its Acceptance delay. Vision ›
-  Display holds Invert colors, Increase contrast, Reduce transparency,
-  Differentiate without color, Show toolbar button shapes and Display contrast;
-  Text size; Pointer (Shake mouse pointer to locate, Pointer size); and Color
-  Filters (the switch, Filter type, a Tint for Color Tint, and Intensity).
-  Vision › Motion holds Reduce motion and Prefer non-blinking cursor. Every
-  control applies at once, and the pane follows the files when they change.
+  Display pressed keys on screen, Slow Keys and its Acceptance delay; Pointer
+  Control holds Mouse Keys, Press the Option key five times to toggle Mouse
+  Keys, Initial delay and Maximum speed. Vision › Display holds Invert colors,
+  Increase contrast, Reduce transparency, Differentiate without color, Show
+  toolbar button shapes and Display contrast; Text size; Pointer (Shake mouse
+  pointer to locate, Pointer size); and Color Filters (the switch, Filter type,
+  a Tint for Color Tint, and Intensity). Vision › Motion holds Reduce motion
+  and Prefer non-blinking cursor. Every control applies at once, and the pane
+  follows the files when they change.
 - **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured by a
   menu and a window over the wallpaper in use (its light or dark picture when
   it has both), and Auto by the light one beside the dark one, and the Liquid
@@ -1813,6 +1822,9 @@ default. Every key is read live unless the table says otherwise.
 | | `sticky-keys-shortcut` | `true`, `false`: five presses of Shift turn `sticky-keys` on or off, never while locked | `false` |
 | | `sticky-keys-display` | `true`, `false`: show the keys held down | `true` |
 | | `slow-keys`, `slow-keys-delay` | `true`, `false`; 0.1 to 2 seconds | `false`, `0.25` |
+| | `mouse-keys` | `true`, `false`: the number pad and some letters move the pointer | `false` |
+| | `mouse-keys-shortcut` | `true`, `false`: five presses of Option turn `mouse-keys` on or off, never while locked | `false` |
+| | `mouse-keys-delay`, `mouse-keys-speed` | 0.1 to 2 seconds; 100 to 3000 points a second | `0.5`, `1000` |
 | | | a key missing here is read from its old snake_case name in `appearance` | |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |

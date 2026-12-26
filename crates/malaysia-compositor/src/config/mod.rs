@@ -91,6 +91,7 @@ impl State {
         self.choose_display_filter(&accessibility);
         self.zoom.follow(&accessibility, self.start_time.elapsed());
         self.assist_keys(&accessibility);
+        self.follow_mouse_keys(&accessibility);
         self.needs_redraw = true;
     }
 

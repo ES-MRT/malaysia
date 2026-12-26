@@ -8,6 +8,8 @@ pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
 pub const POINTER_SIZE: RangeInclusive<f32> = 1.0..=4.0;
 pub const ZOOM: RangeInclusive<f32> = 1.0..=20.0;
 pub const SLOW_KEYS_DELAY: RangeInclusive<f32> = 0.1..=2.0;
+pub const MOUSE_KEYS_DELAY: RangeInclusive<f32> = 0.1..=2.0;
+pub const MOUSE_KEYS_SPEED: RangeInclusive<f32> = 100.0..=3000.0;
 
 const MOVED_FROM_APPEARANCE: [&str; 7] = [
     "shake_to_locate",
@@ -45,6 +47,12 @@ pub struct Accessibility {
     pub slow_keys: bool,
     #[serde(deserialize_with = "slow_keys_delay")]
     pub slow_keys_delay: f32,
+    pub mouse_keys: bool,
+    pub mouse_keys_shortcut: bool,
+    #[serde(deserialize_with = "mouse_keys_delay")]
+    pub mouse_keys_delay: f32,
+    #[serde(deserialize_with = "mouse_keys_speed")]
+    pub mouse_keys_speed: f32,
 }
 
 impl Accessibility {
@@ -144,6 +152,32 @@ impl Accessibility {
             ),
             "Seconds a key is held before slow-keys accepts it, from 0.1 to 2.",
         ),
+        Setting::new(
+            "mouse-keys",
+            ValueKind::Switch,
+            "The number pad, or 7 8 9 U O J K L with I M and the period, moves the pointer and clicks instead of typing.",
+        ),
+        Setting::new(
+            "mouse-keys-shortcut",
+            ValueKind::Switch,
+            "Pressing Option five times turns mouse-keys on or off.",
+        ),
+        Setting::new(
+            "mouse-keys-delay",
+            ValueKind::Number(
+                *MOUSE_KEYS_DELAY.start() as f64,
+                *MOUSE_KEYS_DELAY.end() as f64,
+            ),
+            "Seconds a mouse key is held before the pointer keeps moving, from 0.1 to 2.",
+        ),
+        Setting::new(
+            "mouse-keys-speed",
+            ValueKind::Number(
+                *MOUSE_KEYS_SPEED.start() as f64,
+                *MOUSE_KEYS_SPEED.end() as f64,
+            ),
+            "The most points a second mouse-keys moves the pointer, from 100 to 3000.",
+        ),
     ];
 }
 
@@ -200,6 +234,10 @@ impl Default for Accessibility {
             sticky_keys_display: true,
             slow_keys: false,
             slow_keys_delay: 0.25,
+            mouse_keys: false,
+            mouse_keys_shortcut: false,
+            mouse_keys_delay: 0.5,
+            mouse_keys_speed: 1000.0,
         }
     }
 }
@@ -222,6 +260,14 @@ fn zoom<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
 
 fn slow_keys_delay<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, SLOW_KEYS_DELAY)
+}
+
+fn mouse_keys_delay<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, MOUSE_KEYS_DELAY)
+}
+
+fn mouse_keys_speed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, MOUSE_KEYS_SPEED)
 }
 
 fn color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Error> {

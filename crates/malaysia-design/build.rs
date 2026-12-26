@@ -50,8 +50,11 @@ CURSOR_SHAKE_MIN_STEP f32 cursor.shake-min-step
 CURSOR_SHAKE_MIN_SWING f32 cursor.shake-min-swing
 CURSOR_SHAKE_MAX_SWING_MS u64 cursor.shake-max-swing-ms
 CURSOR_SHAKE_REVERSALS u32 cursor.shake-reversals
-STICKY_KEYS_TAPS u32 sticky-keys.taps
-STICKY_KEYS_TAP_GAP_MS u64 sticky-keys.tap-gap-ms
+ACCESSIBILITY_TAPS_COUNT u32 accessibility-taps.count
+ACCESSIBILITY_TAPS_GAP_MS u64 accessibility-taps.gap-ms
+MOUSE_KEYS_FIRST_STEP f64 mouse-keys.first-step
+MOUSE_KEYS_TICK_MS u64 mouse-keys.tick-ms
+MOUSE_KEYS_SPEED_UP_MS u64 mouse-keys.speed-up-ms
 STICKY_KEYS_FONT Font sticky-keys.font
 STICKY_KEYS_WIDTH i32 sticky-keys.width
 STICKY_KEYS_HEIGHT i32 sticky-keys.height
