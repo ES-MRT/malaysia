@@ -163,6 +163,7 @@
               install -Dm644 data/dbus-1/services/* -t $out/share/dbus-1/services
               install -Dm644 data/tool-providers/* -t $out/share/malaysia/tool-providers
               install -Dm644 data/surround/* -t $out/share/malaysia/surround
+              install -Dm644 data/characters/* -t $out/share/malaysia/characters
               install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
               substituteInPlace $out/share/dbus-1/services/* $out/lib/systemd/user/*.service \
                 --subst-var-by bindir $out/bin

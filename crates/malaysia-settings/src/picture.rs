@@ -18,7 +18,7 @@ use ctdesign::{ACCENT_SWATCHES, BODY, HAIRLINE, Rgba, SETTINGS};
 use cursetools::accounts::{self, User};
 use cursetools::apps::data_dirs;
 use cursetools::bus::{on_a_thread, run_authorized, run_while_shown};
-use cursetools::portrait::portrait;
+use cursetools::portrait::{covering, portrait};
 use freya_engine::prelude::{
     EncodedImageFormat, FilterMode, FontMgr, FontStyle, MipmapMode, SamplingOptions, SkData,
     SkImage, raster_n32_premul,
@@ -35,12 +35,13 @@ use torin::prelude::Content;
 
 use crate::account::own_id;
 use crate::camera::Camera;
+use crate::characters::{self, Characters};
 use crate::crop::over;
 use crate::localize::tr;
 use crate::password::sheet_footer;
 use crate::users::told;
 
-const SAVED_SIDE: u32 = 512;
+pub const SAVED_SIDE: u32 = 512;
 const EDITED_SIDE: u32 = 1024;
 const THUMBNAIL_SIDE: u32 = 128;
 const ZOOM: RangeInclusive<f32> = 1.0..=4.0;
@@ -71,6 +72,7 @@ static THUMBNAILS: LazyLock<Mutex<HashMap<PathBuf, Option<Bytes>>>> = LazyLock::
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
+    Characters,
     Emoji,
     Monogram,
     Camera,
@@ -130,6 +132,7 @@ impl Component for PicturePicker {
         };
         let mut busy = use_state(|| false);
         let working = *busy.read();
+        let drawn = use_hook(characters::installed);
         let emoji = use_hook(emoji);
         let installed = use_state(|| {
             data_dirs()
@@ -139,6 +142,11 @@ impl Component for PicturePicker {
         });
         let suggested = use_state(Vec::new);
         let kinds = [
+            drawn.is_some().then_some((
+                Kind::Characters,
+                tr!("picture-characters"),
+                Symbol::PersonCropCircle,
+            )),
             (!emoji.is_empty()).then_some((Kind::Emoji, tr!("picture-emoji"), Symbol::FaceSmiling)),
             Some((Kind::Monogram, tr!("picture-monogram"), Symbol::Pencil)),
             Some((Kind::Camera, tr!("camera"), Symbol::Camera)),
@@ -194,22 +202,27 @@ impl Component for PicturePicker {
                 },
             );
         };
-        let choices = match *kind.read() {
-            Some(Kind::Emoji) => EmojiChoices { emoji, editor }.into_element(),
-            Some(Kind::Suggestions) => Files {
+        let choices = match (*kind.read(), drawn) {
+            (Some(Kind::Characters), Some(folder)) => Characters { folder, editor }.into_element(),
+            (Some(Kind::Emoji), _) => EmojiChoices { emoji, editor }.into_element(),
+            (Some(Kind::Suggestions), _) => Files {
                 title: tr!("picture-suggestions"),
                 files: installed,
                 selection: suggested,
                 editor,
             }
             .into_element(),
-            Some(Kind::Camera) => Camera { editor }.into_element(),
-            Some(Kind::Photos) => Photos { editor }.into_element(),
+            (Some(Kind::Camera), _) => Camera { editor }.into_element(),
+            (Some(Kind::Photos), _) => Photos { editor }.into_element(),
             _ => Monogram {
                 name: self.user.name.clone(),
                 editor,
             }
             .into_element(),
+        };
+        let around = match *kind.read() {
+            Some(Kind::Characters) => 0.0,
+            _ => SPACE_4,
         };
         let [top, inset] = PICTURE_ROWS;
         let side = VStack::new()
@@ -267,7 +280,7 @@ impl Component for PicturePicker {
                         rect()
                             .width(Size::fill())
                             .height(Size::flex(1.0))
-                            .padding((SPACE_4, SPACE_4, 0.0, SPACE_4))
+                            .padding((around, around, 0.0, around))
                             .child(choices),
                     )
                     .child(Divider::new())
@@ -393,6 +406,7 @@ impl Component for EmojiChoices {
                         .into_element()
                 }),
                 selection,
+                row: PICTURE_TILE,
             })
     }
 }
@@ -450,10 +464,8 @@ impl Component for Monogram {
                     .map(|(name, _)| (*name).to_owned())
                     .collect(),
                 draw: Callback::new(move |index: usize| {
-                    let [top, bottom] = backgrounds()[index].1.map(color);
                     let font = font.read();
-                    circle()
-                        .background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
+                    disc(backgrounds()[index].1)
                         .child(
                             label()
                                 .text(letters.read().clone())
@@ -475,6 +487,7 @@ impl Component for Monogram {
                         .into_element()
                 }),
                 selection,
+                row: PICTURE_TILE,
             })
     }
 }
@@ -488,7 +501,12 @@ fn circle() -> Rect {
         .center()
 }
 
-fn backgrounds() -> Vec<(&'static str, [Rgba; 2])> {
+fn disc(background: [Rgba; 2]) -> Rect {
+    let [top, bottom] = background.map(color);
+    circle().background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
+}
+
+pub fn gradients() -> [(&'static str, [Rgba; 2]); 18] {
     let names = [
         tr!("picture-color-light-gray"),
         tr!("picture-color-light-purple"),
@@ -509,10 +527,14 @@ fn backgrounds() -> Vec<(&'static str, [Rgba; 2])> {
         tr!("picture-color-sage"),
         tr!("picture-color-dark-gray"),
     ];
+    std::array::from_fn(|index| (names[index], PICTURE_MONOGRAMS[index]))
+}
+
+fn backgrounds() -> Vec<(&'static str, [Rgba; 2])> {
     ACCENT_SWATCHES
         .map(|(name, background)| (swatch_name(name), [background; 2]))
         .into_iter()
-        .chain(names.into_iter().zip(PICTURE_MONOGRAMS))
+        .chain(gradients())
         .collect()
 }
 
@@ -585,35 +607,37 @@ impl Component for Files {
             title: self.title,
             names: files.read().iter().map(name).collect(),
             draw: Callback::new(move |index: usize| {
-                Thumbnail {
-                    file: files.read()[index].clone(),
-                    turn: index % DECODING.len(),
-                }
-                .into_element()
+                thumbnail_on(
+                    [Rgba::rgb8(255, 255, 255); 2],
+                    files.read()[index].clone(),
+                    index,
+                )
             }),
             selection,
+            row: PICTURE_TILE,
         }
     }
 }
 
 #[derive(PartialEq)]
-struct Choices {
-    title: &'static str,
-    names: Vec<String>,
-    draw: Callback<usize, Element>,
-    selection: State<Vec<usize>>,
+pub struct Choices {
+    pub title: &'static str,
+    pub names: Vec<String>,
+    pub draw: Callback<usize, Element>,
+    pub selection: State<Vec<usize>>,
+    pub row: f32,
 }
 
 impl Component for Choices {
     fn render(&self) -> impl IntoElement {
-        let draw = self.draw.clone();
+        let (draw, row) = (self.draw.clone(), self.row);
         CollectionView::new(self.title)
             .items(self.names.clone())
             .icons(move |index| draw.call(index))
             .selection(self.selection)
-            .style(|style| CollectionViewStyle {
+            .style(move |style| CollectionViewStyle {
                 tile_width: PICTURE_TILE,
-                tile_height: PICTURE_TILE,
+                tile_height: row,
                 icon_size: PICTURE_CHOICE,
                 padding: 0.0,
                 background: StateValue::new(ShapeStyle::Clear),
@@ -627,8 +651,18 @@ impl Component for Choices {
     }
 }
 
+pub fn thumbnail_on(background: [Rgba; 2], file: PathBuf, index: usize) -> Element {
+    Thumbnail {
+        background,
+        file,
+        turn: index % DECODING.len(),
+    }
+    .into_element()
+}
+
 #[derive(PartialEq)]
 struct Thumbnail {
+    background: [Rgba; 2],
     file: PathBuf,
     turn: usize,
 }
@@ -648,11 +682,10 @@ impl Component for Thumbnail {
             })
         });
         match picture.read().clone() {
-            Some(picture) => portrait(Some(picture), "", PICTURE_CHOICE),
-            None => rect()
-                .width(Size::px(PICTURE_CHOICE))
-                .height(Size::px(PICTURE_CHOICE))
-                .into_element(),
+            Some(picture) => {
+                disc(self.background).child(covering(picture, PICTURE_CHOICE, PICTURE_CHOICE))
+            }
+            None => circle(),
         }
     }
 }
@@ -739,7 +772,7 @@ fn emoji() -> Vec<String> {
         .collect()
 }
 
-fn plate(background: [Rgba; 2]) -> String {
+pub fn plate(background: [Rgba; 2]) -> String {
     let [top, bottom] = background.map(|stop| {
         let [red, green, blue, _] = stop.to_rgba8();
         format!("rgb({red},{green},{blue})")

@@ -6,6 +6,7 @@ mod arrange;
 mod assistant;
 mod bluetooth;
 mod camera;
+mod characters;
 mod collection;
 mod controls;
 mod crop;

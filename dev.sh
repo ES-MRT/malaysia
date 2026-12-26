@@ -38,6 +38,7 @@ ln -sfn "$PWD/data/icons" "$share/icons"
 ln -sfn "$PWD/data/pixmaps" "$share/pixmaps"
 mkdir -p "$share/malaysia"
 ln -sfn "$PWD/data/tool-providers" "$share/malaysia/tool-providers"
+ln -sfn "$PWD/data/characters" "$share/malaysia/characters"
 fushi_data=${fushi:+$(realpath -m "$(dirname "$fushi")/../../data")}
 [ -f "$fushi_data/org.malaysia.Fushi.desktop" ] || fushi_data=
 [ -z "$fushi_data" ] || ln -sf "$fushi_data/org.malaysia.Fushi.desktop" "$share/applications/"

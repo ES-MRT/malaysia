@@ -1263,10 +1263,13 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   (right-click the user), and automatic login where the login screen is GDM or
   LightDM. Groups are created, given members and deleted with the system's
   `groupadd`, `gpasswd` and `groupdel` through `pkexec`. A press on a picture
-  opens macOS's picker: an emoji on a color, the initials in any installed
-  font on one of 26 colors, macOS's 18 gradients among them, a photo taken with
-  the camera, the pictures of the Pictures folder or any file, chosen or
-  dropped on the preview, and Suggestions, moved and zoomed in a circle.
+  opens macOS's picker: one of 27 characters, with its Pose tab of 12 faces and
+  its Style tab of macOS's 18 gradients, the initials in any installed font on
+  one of 26 colors, an emoji on a color, a photo taken with the camera, the
+  pictures of the Pictures folder or any file, chosen or dropped on the
+  preview, and Suggestions, moved and zoomed in a circle.
+  The characters are Google's Noto Emoji in 3D with their eyes and mouth drawn
+  again for each pose, installed in `malaysia/characters` of a data folder.
   Suggestions has twenty-four pictures drawn for Malaysia, installed in
   `share/pixmaps/faces`, where GNOME's Settings looks too, and those of the
   system in `pixmaps/faces` and `plasma/avatars`. The camera is read through

@@ -1272,7 +1272,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the home folder of a user declared in `users.users`; with
   `users.mutableUsers` off it also resets the password and removes the users
   that are not declared. The picture stays, and Settings does not say this yet.
-- The picture picker has no Memoji, which are Apple's, and no HEIC photos,
+- The picture picker has no Memoji, which are Apple's: its characters are flat
+  pictures, so their heads tilt but do not turn, a character cannot be made to
+  look like a person, and there are no stickers and no poses with hands. The
+  first tab is measured on macOS 27.3; Pose and Style repeat its grid, not yet
+  compared with macOS's. Google has not said which license its 3D images carry;
+  they are used under the stricter of the two its repository names, the OFL.
+  There are no HEIC photos,
   which Skia does not read. Its camera is the first that gives MJPEG or YUYV
   through V4L2: there is no choice between two, and the ones that only
   libcamera drives, such as Intel's IPU6, do not show. `~/.face` is written

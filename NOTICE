@@ -28,6 +28,18 @@ with no restrictions on use, provided the authors are cited when the data is
 used in any research or commercial application.
 
 
+Noto Emoji
+OFL-1.1
+
+The pictures of `data/characters` are drawn over twenty-seven 3D images of Noto
+Emoji (https://github.com/googlefonts/noto-emoji, commit
+3f09871afd5de7289104b2feb6192f5c196af32a, `3D/png/512`), Copyright 2013 Google
+LLC. They are modified: the eyes and the mouth are erased from most of them, and
+twelve gestures are drawn in their place, with the head tilted. The images and
+their modified versions are under the SIL Open Font License, Version 1.1, in
+`data/characters/OFL.txt`.
+
+
 crates/malaysia-compositor/src/effects/clip.frag, lines 1 to 18 and 25 to 32, comes from
 src/backend/renderer/gles/shaders/implicit/texture.frag of Smithay
 (https://github.com/Smithay/smithay, rev 65aa86fa5236e41775c313408102a5d5c2d1e2ca).
