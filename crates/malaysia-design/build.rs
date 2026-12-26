@@ -148,6 +148,8 @@ PICTURE_ZOOM f32 settings-general.picture-zoom
 PICTURE_TILE f32 settings-general.picture-tile
 PICTURE_CHOICE f32 settings-general.picture-choice
 PICTURE_EMOJI f32 settings-general.picture-emoji
+PICTURE_LETTERS f32 settings-general.picture-letters
+PICTURE_MONOGRAMS [[Rgba;2];18] settings-general.picture-monograms
 PICTURE_FOOTER f32 settings-general.picture-footer
 PICTURE_ROWS [f32;2] settings-general.picture-rows
 SETTINGS_SHORTCUTS_WIDTH f32 settings-general.shortcuts-width
@@ -1004,7 +1006,7 @@ fn literal(ty: &str, value: &Value) -> String {
             float(number("opacity")),
         ),
         _ if ty.starts_with('[') => {
-            let (item_type, _) = ty[1..].split_once(';').expect("malaysia-design: a length");
+            let (item_type, _) = ty[1..].rsplit_once(';').expect("malaysia-design: a length");
             let items: Vec<String> = value
                 .as_array()
                 .expect("malaysia-design: a list")

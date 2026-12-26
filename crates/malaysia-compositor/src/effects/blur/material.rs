@@ -552,6 +552,7 @@ impl Material {
     pub fn parted(self, kind: Kind, appearance: &ctappearance::Resolved) -> Self {
         let part = match kind {
             Kind::Material(Wire::Sidebar) => TintPart::Sidebars,
+            Kind::Material(Wire::Sheet) => TintPart::Window,
             Kind::Material(Wire::Menu | Wire::Popover | Wire::HudWindow | Wire::ToolTip) => {
                 TintPart::Menus
             }

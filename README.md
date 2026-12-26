@@ -85,8 +85,9 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   Center's clear modules over its regular gallery.
   An alert's panel is the regular Liquid Glass without the app asking for it,
   live while the alert grows in and fades out, and an opaque fill while its
-  app is not in front; a sheet's is always opaque. It has a window's outer line
-  and a bright inner one, also over a surface that is no window, such as
+  app is not in front; a sheet's is always opaque and takes the wallpaper's
+  tint as a window does, where macOS leaves it neutral. An alert has a window's
+  outer line and a bright inner one, also over a surface that is no window, such as
   Greetings, where it is a popup.
   With Reduce Transparency each region is an opaque fill instead, which keeps
   the wallpaper tint while Tint window background with wallpaper color is on.
@@ -1243,7 +1244,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   (right-click the user), and automatic login where the login screen is GDM or
   LightDM. Groups are created, given members and deleted with the system's
   `groupadd`, `gpasswd` and `groupdel` through `pkexec`. A press on a picture
-  opens macOS's picker: an emoji on a color, the initials, a photo taken with
+  opens macOS's picker: an emoji on a color, the initials in any installed
+  font on one of 26 colors, macOS's 18 gradients among them, a photo taken with
   the camera, the pictures of the Pictures folder or any file, chosen or
   dropped on the preview, and Suggestions, moved and zoomed in a circle.
   Suggestions has twenty-four pictures drawn for Malaysia, installed in

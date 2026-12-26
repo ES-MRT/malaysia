@@ -6,13 +6,15 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use bk::adornments::initials;
 use bk::choices::{ColorWell, swatch_name};
+use bk::font_panel::FontPicker;
 use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
-use bk::symbol::{fit_png, overlay_text, pixel_size};
+use bk::rich_text::FontChoice;
+use bk::symbol::{fit_png, overlay_text, overlay_text_in, pixel_size};
 use bk::views::collection::CollectionView;
 use bk::views::feedback::{Sheet, SheetButtons};
 use ctappearance::{file_uri, xdg};
-use ctdesign::{ACCENT_SWATCHES, HAIRLINE, Rgba, SETTINGS};
+use ctdesign::{ACCENT_SWATCHES, BODY, HAIRLINE, Rgba, SETTINGS};
 use cursetools::accounts::{self, User};
 use cursetools::apps::data_dirs;
 use cursetools::bus::{on_a_thread, run_authorized, run_while_shown};
@@ -24,8 +26,8 @@ use freya_engine::prelude::{
 use futures_util::lock::Mutex as Turn;
 use malaysia_config::crop_window;
 use malaysia_design::{
-    PICTURE_CHOICE, PICTURE_EMOJI, PICTURE_FOOTER, PICTURE_PREVIEW, PICTURE_ROWS, PICTURE_SECTIONS,
-    PICTURE_SHEET, PICTURE_TILE, PICTURE_ZOOM,
+    PICTURE_CHOICE, PICTURE_EMOJI, PICTURE_FOOTER, PICTURE_LETTERS, PICTURE_MONOGRAMS,
+    PICTURE_PREVIEW, PICTURE_ROWS, PICTURE_SECTIONS, PICTURE_SHEET, PICTURE_TILE, PICTURE_ZOOM,
 };
 use simple::thumbnailing::queue::Generator;
 use simple::thumbnailing::sandbox;
@@ -44,7 +46,6 @@ const THUMBNAIL_SIDE: u32 = 128;
 const ZOOM: RangeInclusive<f32> = 1.0..=4.0;
 const CENTRE: (f32, f32) = (0.5, 0.5);
 const EMOJI_SIZE: f32 = 0.6;
-const LETTERS_SIZE: f32 = 0.42;
 const MOST_LETTERS: usize = 2;
 const TYPES: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
 const INSTALLED: [&str; 2] = ["pixmaps/faces", "plasma/avatars"];
@@ -360,7 +361,14 @@ impl Component for EmojiChoices {
         use_side_effect(move || {
             let (_, background) = ACCENT_SWATCHES[background.read().unwrap_or_default()];
             if let [index] = selection.read()[..] {
-                editor.show(lettered(&offered[index], EMOJI_SIZE, background));
+                let plain = plate([background; 2]);
+                editor.show(overlay_text(
+                    plain.as_bytes(),
+                    SAVED_SIDE,
+                    &offered[index],
+                    CENTRE,
+                    EMOJI_SIZE,
+                ));
             }
         });
         VStack::new()
@@ -377,7 +385,12 @@ impl Component for EmojiChoices {
                 title: tr!("picture-emoji"),
                 names: self.emoji.clone(),
                 draw: Callback::new(move |index: usize| {
-                    choice(Rgba::rgba8(0, 0, 0, 0.0), &drawn[index], PICTURE_EMOJI)
+                    circle()
+                        .child(
+                            Text::new(drawn[index].clone())
+                                .font(LARGE_TITLE.scaled(PICTURE_EMOJI / LARGE_TITLE.size as f32)),
+                        )
+                        .into_element()
                 }),
                 selection,
             })
@@ -394,6 +407,12 @@ impl Component for Monogram {
     fn render(&self) -> impl IntoElement {
         let editor = self.editor;
         let mut letters = use_state(|| initials(&self.name));
+        let font = use_state(|| FontChoice {
+            family: BODY.family.to_owned(),
+            size: PICTURE_LETTERS,
+            bold: false,
+            italic: false,
+        });
         let selection = use_state(Vec::<usize>::new);
         use_side_effect(move || {
             let kept: String = letters
@@ -403,7 +422,7 @@ impl Component for Monogram {
                 .flat_map(char::to_uppercase)
                 .collect();
             if let [index] = selection.read()[..] {
-                editor.show(lettered(&kept, LETTERS_SIZE, ACCENT_SWATCHES[index].1));
+                editor.show(monogram(&kept, &font.read(), backgrounds()[index].1));
             }
             letters.set_if_modified(kept);
         });
@@ -412,34 +431,89 @@ impl Component for Monogram {
             .content(Content::flex())
             .cross_align(Alignment::Start)
             .spacing(SPACE_3)
-            .child(TextField::new(letters, tr!("picture-initials")).auto_focus(true))
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .content(Content::flex())
+                    .spacing(SPACE_3)
+                    .child(
+                        TextField::new(letters, tr!("picture-initials"))
+                            .auto_focus(true)
+                            .width(Size::flex(1.0)),
+                    )
+                    .child(FontPicker::new(font)),
+            )
             .child(Choices {
                 title: tr!("picture-background"),
-                names: ACCENT_SWATCHES
-                    .map(|(name, _)| swatch_name(name).to_owned())
-                    .to_vec(),
+                names: backgrounds()
+                    .iter()
+                    .map(|(name, _)| (*name).to_owned())
+                    .collect(),
                 draw: Callback::new(move |index: usize| {
-                    let size = PICTURE_CHOICE * LETTERS_SIZE;
-                    choice(ACCENT_SWATCHES[index].1, &letters.read(), size)
+                    let [top, bottom] = backgrounds()[index].1.map(color);
+                    let font = font.read();
+                    circle()
+                        .background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
+                        .child(
+                            label()
+                                .text(letters.read().clone())
+                                .max_lines(1)
+                                .font_family(font.family.clone())
+                                .font_size(font.size * PICTURE_CHOICE / PICTURE_PREVIEW)
+                                .font_weight(if font.bold {
+                                    FontWeight::BOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .font_slant(if font.italic {
+                                    FontSlant::Italic
+                                } else {
+                                    FontSlant::Upright
+                                })
+                                .color(Color::WHITE),
+                        )
+                        .into_element()
                 }),
                 selection,
             })
     }
 }
 
-fn choice(background: Rgba, letters: &str, size: f32) -> Element {
+fn circle() -> Rect {
     rect()
         .width(Size::px(PICTURE_CHOICE))
         .height(Size::px(PICTURE_CHOICE))
         .corner_radius(PICTURE_CHOICE / 2.0)
-        .background(color(background))
+        .overflow(Overflow::Clip)
         .center()
-        .child(
-            Text::new(letters.to_owned())
-                .font(LARGE_TITLE.scaled(size / LARGE_TITLE.size as f32))
-                .foreground_style(ShapeStyle::Role(Role::OnAccent)),
-        )
-        .into_element()
+}
+
+fn backgrounds() -> Vec<(&'static str, [Rgba; 2])> {
+    let names = [
+        tr!("picture-color-light-gray"),
+        tr!("picture-color-light-purple"),
+        tr!("picture-color-light-blue"),
+        tr!("picture-color-light-pink"),
+        tr!("picture-color-light-yellow"),
+        tr!("picture-color-light-green"),
+        tr!("picture-color-light-red"),
+        tr!("picture-color-light-orange"),
+        tr!("picture-color-lavender"),
+        tr!("picture-color-slate-blue"),
+        tr!("picture-color-pale-teal"),
+        tr!("picture-color-magenta"),
+        tr!("picture-color-cyan"),
+        tr!("picture-color-mint"),
+        tr!("picture-color-stone"),
+        tr!("picture-color-sand"),
+        tr!("picture-color-sage"),
+        tr!("picture-color-dark-gray"),
+    ];
+    ACCENT_SWATCHES
+        .map(|(name, background)| (swatch_name(name), [background; 2]))
+        .into_iter()
+        .chain(names.into_iter().zip(PICTURE_MONOGRAMS))
+        .collect()
 }
 
 #[derive(PartialEq)]
@@ -665,13 +739,26 @@ fn emoji() -> Vec<String> {
         .collect()
 }
 
-fn lettered(letters: &str, size: f32, background: Rgba) -> Option<Vec<u8>> {
-    let [red, green, blue, _] = background.to_rgba8();
-    let plain = format!(
+fn plate(background: [Rgba; 2]) -> String {
+    let [top, bottom] = background.map(|stop| {
+        let [red, green, blue, _] = stop.to_rgba8();
+        format!("rgb({red},{green},{blue})")
+    });
+    format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'>\
-         <rect width='1' height='1' fill='rgb({red},{green},{blue})'/></svg>"
-    );
-    overlay_text(plain.as_bytes(), SAVED_SIDE, letters, CENTRE, size)
+         <linearGradient id='g' x2='0' y2='1'>\
+         <stop stop-color='{top}'/><stop offset='1' stop-color='{bottom}'/></linearGradient>\
+         <rect width='1' height='1' fill='url(#g)'/></svg>"
+    )
+}
+
+fn monogram(letters: &str, font: &FontChoice, background: [Rgba; 2]) -> Option<Vec<u8>> {
+    let font = FontChoice {
+        size: font.size * SAVED_SIDE as f32 / PICTURE_PREVIEW,
+        ..font.clone()
+    };
+    let plate = plate(background);
+    overlay_text_in(plate.as_bytes(), SAVED_SIDE, letters, CENTRE, &font)
 }
 
 fn cropped(picture: &[u8], [x, y, width, _]: [f32; 4]) -> Option<Vec<u8>> {
@@ -706,6 +793,20 @@ mod tests {
         let image = image.make_raster_image(None, None).unwrap();
         let pixels = image.peek_pixels().unwrap();
         [(10, 10), (500, 500)].map(|at| pixels.get_color(at))
+    }
+
+    #[test]
+    fn a_monogram_runs_from_its_top_color_to_its_bottom_one() {
+        let font = FontChoice {
+            family: BODY.family.to_owned(),
+            size: PICTURE_LETTERS,
+            bold: false,
+            italic: false,
+        };
+        let drawn = monogram("HB", &font, [Rgba::rgb8(255, 0, 0), Rgba::rgb8(0, 0, 255)]).unwrap();
+        let [top, bottom] = two_corners(&drawn);
+        assert!(top.r() > 240 && top.b() < 15);
+        assert!(bottom.b() > 240 && bottom.r() < 15);
     }
 
     #[test]

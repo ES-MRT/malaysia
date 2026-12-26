@@ -485,6 +485,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   as a window of its own: it has its own ring and title, and a drag of the
   window leaves it behind; not seen on screen. A GTK or Qt modal dialog with a
   parent gets the sheet's shadow.
+- A sheet's tint was seen on Settings' picture sheet only, not on another app's.
 - A panel that takes the keyboard is drawn active while its app's main window
   keeps its active lights, as AppKit's key and main windows; the color panel
   becomes key when shown. Not checked on screen with Fushi's panels.
