@@ -91,6 +91,8 @@ pub fn pane() -> Pane {
         INDIGO,
         pane_form(Assistant),
     )
+    .topic(tr!("agent-ask"))
+    .topic(tr!("input-control"))
     .page(Pane::new(
         APPS_PAGE,
         tr!("agent-apps"),

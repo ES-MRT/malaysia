@@ -6,11 +6,13 @@ use serde_json::{Value, json};
 
 pub const NAME: &str = "org.malaysia.Settings.Tools";
 
+const PANE: &str = r#"{"pane": {"type": "string", "enum": ["wifi", "bluetooth", "network", "vpn", "energy", "general", "general-about", "general-storage", "general-date-time", "general-language", "general-login-items", "accessibility", "accessibility-display", "accessibility-text-size", "accessibility-motion", "accessibility-freedesktop", "appearance", "menubar", "desktop-dock", "wallpaper", "displays", "assistant", "assistant-apps", "assistant-ai-apps", "haibara", "notifications", "sound", "sound-enhancements", "focus", "screen-time", "screen-time-usage", "screen-time-downtime", "screen-time-limits", "screen-time-always-allowed", "lock-screen", "privacy", "privacy-location", "privacy-camera", "privacy-screen-recording", "privacy-screenshots", "privacy-remote-control", "privacy-background", "privacy-notifications", "privacy-wallpaper", "password", "users", "internet-accounts", "game-mode", "keyboard", "mouse", "trackpad", "game-controllers", "printers"]}}"#;
+
 const TOOLS: &[Tool] = &[
     Tool {
         name: "list_settings",
         title: "List settings",
-        description: "Lists the settings of the Malaysia desktop, what System Settings changes, by domain (accessibility, appearance, control-center, displays, dock, energy, focus, game-mode, haibara, keyboard, lock-screen, menubar, mouse, notifications, screen-time, sound, trackpad, wallpaper, wifi). Each has: domain, key, type (boolean, number, integer, choice, text, color as [red, green, blue] from 0 to 1, list or table), minimum and maximum for numbers, choices for a choice, default, value (the current one), writable, and a description of what it does. Give domain to list one domain only. Read here before set_setting.",
+        description: "Lists the settings of the Malaysia desktop, what System Settings changes, by domain (accessibility, appearance, control-center, displays, dock, energy, focus, game-mode, haibara, keyboard, lock-screen, menubar, mouse, notifications, other-desktops, printing, screen-time, screenshot, sound, trackpad, wallpaper, widgets, wifi). Each has: domain, key, type (boolean, number, integer, choice, text, color as [red, green, blue] from 0 to 1, list or table), minimum and maximum for numbers, choices for a choice, default, value (the current one), writable, and a description of what it does. Give domain to list one domain only. Read here before set_setting.",
         properties: r#"{"domain": {"type": "string", "description": "Only this domain's settings."}}"#,
         required: &[],
         effect: Effect::Reads,
@@ -35,7 +37,7 @@ const TOOLS: &[Tool] = &[
         name: "open_settings_pane",
         title: "Open a System Settings pane",
         description: "Opens System Settings on one pane in front of the person on screen, to show them a setting or let them change what no tool changes (joining a Wi-Fi network, pairing a Bluetooth device, arranging displays).",
-        properties: r#"{"pane": {"type": "string", "enum": ["wifi", "bluetooth", "network", "vpn", "energy", "accessibility", "accessibility-display", "accessibility-text-size", "accessibility-motion", "appearance", "menubar", "desktop-dock", "wallpaper", "displays", "assistant", "notifications", "sound", "focus", "haibara", "keyboard", "mouse", "trackpad", "printers", "lock-screen", "password", "users", "internet-accounts", "game-mode", "general", "general-about", "general-storage", "general-date-time", "general-language", "general-login-items", "screen-time", "screen-time-usage", "screen-time-limits", "screen-time-downtime", "screen-time-always-allowed", "privacy", "privacy-location"]}}"#,
+        properties: PANE,
         required: &["pane"],
         effect: Effect::Acts,
     },
@@ -168,7 +170,17 @@ fn set(arguments: &Value) -> Result<Value, String> {
     ))
 }
 
+fn panes() -> Vec<String> {
+    let schema: Value = serde_json::from_str(PANE).unwrap_or_default();
+    serde_json::from_value(schema["pane"]["enum"].clone()).unwrap_or_default()
+}
+
 fn open_pane(pane: &str) -> Result<Value, String> {
+    if !panes().iter().any(|known| known == pane) {
+        return Err(format!(
+            "there is no pane {pane}; the schema of open_settings_pane lists them"
+        ));
+    }
     let mut settings = match std::env::var_os("WAYLAND_DISPLAY") {
         Some(_) => std::process::Command::new("malaysia-settings"),
         None => {
@@ -192,5 +204,16 @@ mod tests {
     #[test]
     fn every_tool_has_a_name_mcp_accepts_and_a_schema_with_its_required_arguments() {
         assert!(TOOLS.iter().all(Tool::valid));
+    }
+
+    #[test]
+    fn list_settings_names_every_domain() {
+        let listed = TOOLS[0]
+            .description
+            .split_once("by domain (")
+            .and_then(|(_, rest)| rest.split_once(')'))
+            .map(|(domains, _)| domains);
+        let domains = DOMAINS.map(|domain| domain.name).join(", ");
+        assert_eq!(listed, Some(domains.as_str()));
     }
 }

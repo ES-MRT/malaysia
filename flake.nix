@@ -248,10 +248,6 @@
               XDG_DATA_DIRS = [ (pkgs.glib.getSchemaDataDirPath appmenu) ];
               LD_LIBRARY_PATH = [ "${pkgs.libdbusmenu}/lib" ];
             };
-            programs.firefox.preferences = {
-              "widget.gtk.global-menu.enabled" = lib.mkDefault true;
-              "widget.gtk.global-menu.wayland.enabled" = lib.mkDefault true;
-            };
             qt.enable = true;
             hardware.graphics.enable = true;
             fonts.packages = [ pkgs.adwaita-fonts ];

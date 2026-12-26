@@ -539,8 +539,8 @@ conversions.
   Suggestions and Recents), Actions and Clipboard.
 - Actions lists, grouped by app, what Haibara can run: Shortcuts (Dark Mode,
   Wi‑Fi and Bluetooth on or off, Lock Screen, Sleep, Restart, Shut Down, Log
-  Out, the last three with their alert), each Settings pane and every app's
-  `[Desktop Action]`. Typing filters it; a search lists the same actions with
+  Out, the last three with their alert), each Settings pane and sub-pane and
+  every app's `[Desktop Action]`. Typing filters it; a search lists the same actions with
   «— Run». Each action has an id (`wifi`, `lock`,
   `org.malaysia.Settings/displays`, `<app-id>/<action-id>`).
 - Haibara offers AI apps `search` and `run_action` (see
@@ -1537,9 +1537,7 @@ bar without rebuilding the apps. It also loads `appmenu-gtk-module`
 (`nix build .#appmenu-gtk-module`) into GTK 3 apps through `GTK_MODULES`, with
 its settings schema on `XDG_DATA_DIRS`, so a GTK 3 window's `GtkMenuBar` reaches
 the menu bar too, puts `libdbusmenu-glib` on `LD_LIBRARY_PATH`, which Electron
-loads to publish its menu, turns on Firefox's global menu
-(`widget.gtk.global-menu.enabled` and `widget.gtk.global-menu.wayland.enabled`)
-as defaults of `programs.firefox.preferences`, and installs Malaysia's Qt platform theme for Qt 5 and 6
+loads to publish its menu, and installs Malaysia's Qt platform theme for Qt 5 and 6
 (`nix build .#qt6-platformtheme`, `.#qt5-platformtheme`), which
 `malaysia-session` loads with `QT_QPA_PLATFORMTHEME=malaysia` and whose base,
 Qt's generic Unix theme, publishes a Qt app's menus over D-Bus, with Breeze's
@@ -1681,6 +1679,7 @@ default. Every key is read live unless the table says otherwise.
 | | `magnification`, `largesize` | `true`, `false`; 16 to 128 points | `false`, `128` |
 | | `orientation` | `left`, `bottom`, `right` | `bottom` |
 | | `mineffect` | `genie`, `scale`, `suck` | `genie` |
+| | `action-on-double-click` | `zoom`, `minimize`, `none`: what a double click on a title bar does | `zoom` |
 | | `minimize-to-application` | `true`, `false` | `false` |
 | | `autohide`, `autohide-delay`, `autohide-time-modifier` | `true`, `false`; seconds; seconds of the slide, 0.5 is 280 ms | `false`, `0.2`, `0.5` |
 | | `launchanim`, `show-process-indicators`, `show-recents` | `true`, `false` | `true` |
@@ -1689,9 +1688,12 @@ default. Every key is read live unless the table says otherwise.
 | | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
 | | `fast-user-switching-shows` | `full-name`, `account-name`, `icon` | `full-name` |
 | | `clock-day-of-week`, `clock-date`, `clock-am-pm`, `clock-24-hour` | `true`, `false` | `true`, `true`, `true`, `false` |
+| | `recent-items` | 0 to 50: the apps, documents and servers each part of Recent Items shows | `10` |
 | | `large-text` | `true`, `false`: the menus' titles and the clock at 15 points (Settings › Accessibility › Display › Menu bar size) | `false` |
 | `control-center` | `modules` | tables of `control`, `size` (`small`, `medium`, `large`, `wide`) and an optional `cell` | macOS 27's: Wi‑Fi, Now Playing, Bluetooth, AirDrop, Stage Manager, Screen Mirroring, Dark Mode, Dock hiding, Focus, Display, Sound |
+| | `pages` | Control Center's further pages, each a list shaped as `modules` | `[]` |
 | `notifications` | `previews` | `always`, `when-unlocked`, `never` | `when-unlocked` |
+| | `lock-screen` | `true`, `false`: notifications show while the screen is locked | `true` |
 | | `apps.<id>` | `allow`, `desktop`, `center`, `lock-screen`, `urgent`, `badge`, `sound`; `style` (`temporary`, `persistent`); `previews` (`default` or as above); `grouping` (`automatic`, `off`) | `true`, `temporary`, `default`, `automatic` |
 | `focus` | `manual`, `manual-until` | the Focus turned on by hand and when it ends, in seconds since 1970; the desktop keeps them | none |
 | | `modes.<focus>` | `apps`; `silences` (`apps` are the silenced ones instead of the allowed ones); `urgent`; `schedules`, tables of `on`, `from` and `to` (minutes of the day) and `days` from Sunday | none, `false`, `true`, one that is off |
@@ -1704,6 +1706,8 @@ default. Every key is read live unless the table says otherwise.
 | | `enhancements.bass`, `enhancements.treble` | −12 to 12, in dB | `0` |
 | | `enhancements.preamp` | the preamp of the `custom` preset, −12 to 12, in dB | `0` |
 | | `enhancements.equalizer` | the filters of the `custom` preset, at most 64: tables of `type` (`peaking`, `low-shelf`, `high-shelf`), `frequency` (20 to 20000 Hz), `gain` (−12 to 12 dB) and `q` (0.1 to 10) | ten flat `peaking` bands |
+| | `enhancements.boost`, `enhancements.clarity`, `enhancements.ambience` | 0 to 150, 0 to 100 and 0 to 100, in percent | `100`, `0`, `0` |
+| | `enhancements.night`, `enhancements.surround` | `true`, `false` | `false` |
 | `screen-time` | `app-activity` | `true`, `false`; the domain also keeps the limits, the downtime and the apps always allowed | `false` |
 | `game-mode` | `mode` | `automatic`, `on`, `off` | `automatic` |
 | | `performance-profile`, `silence-notifications`, `pause-indexing` | `true`, `false` | `true` |
@@ -1734,6 +1738,8 @@ default. Every key is read live unless the table says otherwise.
 | | `color-filter-intensity`, `display-contrast` | 0.15 to 1; 1 to 2 | `1`, `1` |
 | | | a key missing here is read from its old snake_case name in `appearance` | |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
+| | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
+| | `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
 | | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | | `layout` | a table of setup to `main` (a monitor) and `at` (a table of monitor to `[x, y]` in logical pixels) | the main display at the top left, the others to its right |
 | `lock-screen` | `idle-timeout-seconds` | seconds without input before the screen locks, `0` never; read while `password-delay-seconds` is unset or the display never turns off | `600` |
@@ -1968,7 +1974,7 @@ that alert.
 | The compositor (`org.malaysia.Expansion.provider`) | `org.malaysia.Compositor.Tools` | `list_windows`, `focus_window`, `close_window` (asks the app, as the close button does), `minimize_window`, `zoom_window`, `fullscreen_window`, `tile_window`, `move_window` (to a display or a Space), `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` and `take_screenshot` (a PNG of a window or a display, described as the last resort). While the screen is locked it answers every call with an error. |
 | App Control (`org.malaysia.Accessibility.provider`) | `org.malaysia.Accessibility` | Through the AT-SPI accessibility bus: `ui_tree` (one window's elements, one line each with role, name, states, actions, place and id), `find_element`, `do_action` (presses a button by its id, without the pointer), `set_text`, `get_text` and `focus_element`. Through [agent input](#agent-input): `pointer_move`, `click`, `scroll`, `type_text` and `press_keys`. GTK, Qt and BarrierKit apps are read; places are in desktop pixels, from `list_windows`. |
 | Haibara (`org.malaysia.Haibara.provider`) | `org.malaysia.Haibara`, at `/org/malaysia/Haibara` | `search` (apps, files, Settings panes, actions and the calculator's answer, as structured results) and `run_action` (an action by its id from `search`). It answers neither while `agent-control` is off or Haibara is not allowed. |
-| Settings (`org.malaysia.Settings.provider`), served by `malaysia-prefsd`, which D-Bus starts | `org.malaysia.Settings.Tools` | `list_settings` (every key of each domain with its type, range or choices, default, current value, whether it is writable and a one-line description), `get_setting`, `set_setting` (checked against the key's type and range and the domain's own types, then saved, and every part of the desktop applies it at once; `null` restores the default) and `open_settings_pane`. `privacy.domain` is left out, so no agent can turn `agent-control` on for itself, and the keys the desktop keeps for itself (the displays' modes, the Dock's recent apps, the last wallpaper shuffle, the power profile to restore, the lock screen's idle timeout, the Screenshot toolbar's last mode and selection) are listed but not writable. |
+| Settings (`org.malaysia.Settings.provider`), served by `malaysia-prefsd`, which D-Bus starts | `org.malaysia.Settings.Tools` | `list_settings` (every key of each domain with its type, range or choices, default, current value, whether it is writable and a one-line description), `get_setting`, `set_setting` (checked against the key's type and range and the domain's own types, then saved, and every part of the desktop applies it at once; `null` restores the default) and `open_settings_pane` (a pane or sub-pane by its id; any other id is an error). `privacy.domain` is left out, so no agent can turn `agent-control` on for itself, and the keys the desktop keeps for itself (the displays' modes, the Dock's recent apps, the last wallpaper shuffle, the power profile to restore, the lock screen's idle timeout, the Screenshot toolbar's last mode and selection) are listed but not writable. |
 | The shell (`org.malaysia.Shell.provider`), `malaysia-shell tools`, which D-Bus starts as `malaysia-shell@tools.service` | `org.malaysia.Shell.Tools` | `list_apps` (each app's id, name, description, keywords, categories, the file types it opens and whether it is running), `launch_app` (with files to open), `quit_app` (asks every window to close), `get_modes` and `set_mode` (appearance, accent, Do Not Disturb, Low Power Mode, Night Shift, Reduce motion and Reduce transparency), `get_services` and `set_service` (Wi-Fi, Bluetooth, volume, mute and brightness, with the code Control Center uses), `list_notifications`, `dismiss_notification`, `post_notification` (from «AI App»), `open_control_center` and `open_notification_center`. Each set tool answers with the new state. |
 | System (`org.malaysia.System.provider`), served by the same `malaysia-shell tools` process | `org.malaysia.System.Tools` | `list_backlights` and `set_backlight` (each display's and the keyboard's, through logind), `list_audio_devices` and `set_audio_device` (each output's and input's volume and mute, and the default one, through `pactl`), `list_media_players` and `control_media_player` (MPRIS: play, pause, stop, next, previous and seek), `get_power` (battery, time left, AC and the power profile) and `set_power_profile`, `list_networks`, `connect_wifi` (a network joined before) and `set_vpn` (NetworkManager), `list_bluetooth_devices` and `set_bluetooth_device` (connects a paired device), `list_disks`, `mount_disk`, `unmount_disk` and `eject_disk` (UDisks2, removable disks only), `list_printers` (CUPS, read only), and `list_services`, `service_status` (with the last lines of its log), `start_service`, `stop_service`, `restart_service`, `enable_service` and `disable_service` (systemd, for the person's services or the computer's). The power and sleep services, logind, the display managers, D-Bus, polkit, `user@` and the desktop's own services are refused, and no tool locks, logs out, restarts, shuts down or sleeps. |
 
@@ -2126,10 +2132,10 @@ touches. `paused` or Reduce Motion holds it still.
   next read of the settings. With `firefox-global-menu` on (off by default),
   each profile's `user.js` gets `widget.gtk.global-menu.enabled` and
   `widget.gtk.global-menu.wayland.enabled` as marked last lines, unless
-  `prefs.js` already has them, so a Firefox the NixOS module's
-  `programs.firefox.preferences` does not reach puts its menus in the menu
-  bar; off, prefsd takes its lines and their copies in `prefs.js` away in the
-  same way.
+  `prefs.js` already has them, so Firefox puts its menus in the menu bar;
+  off, prefsd takes its lines and their copies in `prefs.js` away in the same
+  way. The NixOS module sets neither preference: `programs.firefox` would lock
+  them and the switch would do nothing.
   `malaysia-portals.conf` lists `malaysia-prefsd;gtk` for Settings, so gtk keeps
   serving the other `org.gnome.*` keys.
   It also serves `org.malaysia.appearance`, which the libadwaita fork reads:
@@ -2345,7 +2351,7 @@ distinct words per document), through the same journal.
 | `FolderSizes` | `aay` → `a(ayttt)` | Bytes, bytes on disk and items of each covered folder. |
 | `Rebuild` | | Forgets the index and crawls again. |
 | `State`, `Indexed`, `Pending` | `s`, `t`, `t` | `idle`, `crawling` or `paused`; names indexed; folders queued. |
-| `ContentState`, `ContentIndexed`, `ContentPending`, `ContentQuarantined` | `s`, `t`, `t`, `t` | `idle`, `extracting`, `paused` or `disabled`; documents whose words are indexed; documents waiting; documents quarantined. |
+| `ContentState`, `ContentIndexed`, `ContentPending`, `ContentQuarantined` | `s`, `t`, `t`, `t` | `idle`, `extracting`, `paused`, `disabled` or `full`; documents whose words are indexed; documents waiting; documents quarantined. |
 | `Sandbox` | `s` | `unknown` until the first batch, `confined`, `degraded: no landlock`, `degraded: no seccomp` or `refused: no landlock or seccomp`. |
 
 A predicate is Spotlight's query language: `kMDItemFSName == "*x*"cdw`

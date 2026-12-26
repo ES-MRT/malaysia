@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
@@ -9,7 +8,7 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
-use cursetools::poll::use_polled;
+use cursetools::poll::{changes_in, use_awaited};
 use malaysia_config::{
     COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShuffleEvery, WALLPAPER_COLORS,
     Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader, current_desktop,
@@ -74,7 +73,6 @@ const INK_DOTS_PER_HEIGHT: f32 = 7.0;
 const INK_WELL_SHAPE: f32 = 1.5;
 pub const INK_SHEET_PREVIEW: (f32, f32) = (PREVIEW.0 * 2.0, PREVIEW.1 * 2.0);
 const INK_SHEET_HEIGHT: f32 = 384.0;
-const THUMBNAILS_LOOK_AGAIN: Duration = Duration::from_millis(500);
 const APPEARANCES: [(WallpaperAppearance, &str); 3] = [
     (WallpaperAppearance::Automatic, "automatic"),
     (WallpaperAppearance::Light, "light"),
@@ -411,7 +409,16 @@ pub fn pane() -> Pane {
             current_desktop(),
         )
     };
-    let seen = use_polled(THUMBNAILS_LOOK_AGAIN, seen, seen);
+    let changes = || {
+        let above = |path: Option<PathBuf>| Some(path?.parent()?.to_owned());
+        let folders = [
+            above(thumbnails_made_path()),
+            shaders_folder(),
+            above(current_desktop_path()),
+        ];
+        changes_in(folders.into_iter().flatten().collect())
+    };
+    let seen = use_awaited(changes, seen, seen);
     let gallery = use_watched(
         || {
             std::iter::once(domain_path("wallpaper"))
@@ -544,7 +551,25 @@ pub fn pane() -> Pane {
             Form::section,
         )
         .section(footer(&gallery.selection));
-    Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form)
+    [
+        tr!("wallpaper-dynamic"),
+        tr!("wallpaper-fluid-ink"),
+        tr!("wallpaper-animated"),
+        tr!("wallpaper-shaders"),
+        tr!("shader-snow"),
+        tr!("wallpaper-your-photos"),
+        tr!("wallpaper-pictures"),
+        tr!("wallpaper-videos"),
+        tr!("wallpaper-colors"),
+        tr!("wallpaper-shuffle"),
+        tr!("wallpaper-appearance"),
+        tr!("wallpaper-scale"),
+    ]
+    .into_iter()
+    .fold(
+        Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form),
+        Pane::topic,
+    )
 }
 
 #[derive(PartialEq)]

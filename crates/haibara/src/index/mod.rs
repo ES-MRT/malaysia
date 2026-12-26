@@ -237,6 +237,8 @@ struct Config {
     save_after: Duration,
     merge_after: Duration,
     rescan: Duration,
+    battery_check: Duration,
+    on_battery: fn() -> bool,
 }
 
 pub struct Index {
@@ -447,6 +449,8 @@ impl Index {
                 save_after: SAVE_AFTER,
                 merge_after: MERGE_AFTER,
                 rescan: RESCAN,
+                battery_check: BATTERY_CHECK,
+                on_battery: system::on_battery,
             },
             settings,
             Box::new(changed),
@@ -758,7 +762,8 @@ impl Engine {
             self.publish_idle();
             let wait = match self.gathered_since {
                 Some(since) => GATHER.saturating_sub(since.elapsed()),
-                None => Duration::from_secs(1),
+                None if self.waits() => Duration::from_secs(1),
+                None => self.rescan_at.saturating_duration_since(Instant::now()),
             };
             match inbox.recv_timeout(wait) {
                 #[cfg(test)]
@@ -812,15 +817,23 @@ impl Engine {
         if self
             .battery
             .1
-            .is_none_or(|at| at.elapsed() >= BATTERY_CHECK)
+            .is_none_or(|at| at.elapsed() >= self.config.battery_check)
         {
-            self.battery = (system::on_battery(), Some(Instant::now()));
+            self.battery = ((self.config.on_battery)(), Some(Instant::now()));
         }
         self.battery.0
     }
 
     fn held(&mut self) -> bool {
-        self.settings.paused || !cfg!(test) && self.on_battery()
+        self.settings.paused || self.on_battery()
+    }
+
+    fn waits(&self) -> bool {
+        let content = self.counters.content_state.load(Ordering::Relaxed);
+        !self.jobs.is_empty()
+            || self.dirty.contains(&true)
+            || content == ContentState::Paused as u8
+            || self.content_scan && content != ContentState::Disabled as u8
     }
 
     fn quiet(&mut self) -> bool {
@@ -1586,6 +1599,14 @@ pub fn locate(arguments: &[String]) {
 mod tests {
     use super::*;
 
+    const CONFIG: Config = Config {
+        save_after: Duration::ZERO,
+        merge_after: Duration::ZERO,
+        rescan: Duration::from_secs(3600),
+        battery_check: Duration::ZERO,
+        on_battery: || false,
+    };
+
     struct Scratch(PathBuf);
 
     impl Scratch {
@@ -1607,11 +1628,7 @@ mod tests {
     fn index(cache: &Path) -> Index {
         Index::new(
             Some(cache.to_path_buf()),
-            Config {
-                save_after: Duration::ZERO,
-                merge_after: Duration::ZERO,
-                rescan: Duration::from_secs(3600),
-            },
+            CONFIG,
             Haibara::default(),
             Box::new(|| {}),
         )
@@ -1726,6 +1743,34 @@ mod tests {
     }
 
     #[test]
+    fn a_crawl_held_on_battery_goes_on_once_the_charger_is_plugged_in() {
+        static ON_BATTERY: AtomicBool = AtomicBool::new(true);
+        let scratch = Scratch::new("battery");
+        let root = scratch.0.join("root");
+        tree(&root);
+        let index = Index::new(
+            Some(scratch.0.join("cache")),
+            Config {
+                on_battery: || ON_BATTERY.load(Ordering::Relaxed),
+                ..CONFIG
+            },
+            Haibara::default(),
+            Box::new(|| {}),
+        );
+        index.add(root.clone(), local(&root));
+        index.wait_idle();
+        assert_eq!(index.status().0, State::Paused);
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(names(&index, text("report")).is_empty());
+        ON_BATTERY.store(false, Ordering::Relaxed);
+        let begun = Instant::now();
+        while names(&index, text("report")).is_empty() {
+            assert!(begun.elapsed() < Duration::from_secs(5), "still held");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
     fn a_restart_reads_only_folders_whose_stamp_changed() {
         let scratch = Scratch::new("resume");
         let root = scratch.0.join("root");
@@ -1800,9 +1845,8 @@ mod tests {
         let index = Index::new(
             Some(scratch.0.join("cache")),
             Config {
-                save_after: Duration::ZERO,
                 merge_after: quiet,
-                rescan: Duration::from_secs(3600),
+                ..CONFIG
             },
             Haibara::default(),
             Box::new(|| {}),

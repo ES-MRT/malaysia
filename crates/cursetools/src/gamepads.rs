@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use freya_core::prelude::State;
 
-use crate::poll::use_polled;
+use crate::poll::{readiness, use_awaited, use_polled};
 
 const DEVICES: &str = "/proc/bus/input/devices";
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
@@ -118,7 +118,7 @@ impl Axis {
 }
 
 pub fn use_gamepads() -> State<Vec<Gamepad>> {
-    use_polled(LOOK_AGAIN, gamepads, gamepads)
+    use_awaited(|| readiness(DEVICES), gamepads, gamepads)
 }
 
 pub fn use_battery(gamepad: &Gamepad) -> State<Option<Battery>> {
@@ -141,7 +141,7 @@ pub fn use_input(gamepad: &Gamepad) -> State<Option<Input>> {
     )
 }
 
-fn gamepads() -> Vec<Gamepad> {
+pub fn gamepads() -> Vec<Gamepad> {
     listed(&fs::read_to_string(DEVICES).unwrap_or_default())
 }
 

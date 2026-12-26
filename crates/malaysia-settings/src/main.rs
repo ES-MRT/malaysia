@@ -171,3 +171,68 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .group(accounts)
         .group(input)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    const PANE_DECLARATIONS: [&str; 3] = ["Pane::new(", "page(", "page: "];
+
+    fn between<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
+        let (_, rest) = source.split_once(start).unwrap();
+        rest.split_once(end).unwrap().0
+    }
+
+    fn quoted(source: &str) -> BTreeSet<String> {
+        source
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(Into::into)
+            .collect()
+    }
+
+    fn declared_in(source: &str) -> BTreeSet<String> {
+        PANE_DECLARATIONS
+            .iter()
+            .flat_map(|declaration| source.split(declaration).skip(1))
+            .filter_map(|rest| {
+                let id = rest.trim_start().split([',', ')']).next()?;
+                let is_constant = !id.is_empty()
+                    && id
+                        .chars()
+                        .all(|letter| letter.is_ascii_uppercase() || letter == '_');
+                match id.strip_prefix('"') {
+                    Some(id) => Some(id.trim_end_matches('"').to_owned()),
+                    None if is_constant => {
+                        let start = format!("const {id}: &str = \"");
+                        Some(between(source, &start, "\"").to_owned())
+                    }
+                    None => None,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn haibara_and_the_tools_list_every_pane_of_settings() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let read = |file: &str| std::fs::read_to_string(crates.join(file)).unwrap();
+        let panes: BTreeSet<String> = std::fs::read_dir(crates.join("malaysia-settings/src"))
+            .unwrap()
+            .filter_map(|file| std::fs::read_to_string(file.unwrap().path()).ok())
+            .filter(|source| !source.contains("PANE_DECLARATIONS"))
+            .flat_map(|source| declared_in(&source))
+            .collect();
+        let tools = read("malaysia-prefsd/src/tools.rs");
+        assert_eq!(quoted(between(&tools, "\"enum\": [", "]")), panes);
+        let haibara = read("malaysia-shell/src/haibara/actions.rs");
+        let listed: BTreeSet<String> = between(&haibara, "const PANES: ", "\n];")
+            .split("(\"")
+            .skip(1)
+            .filter_map(|rest| Some(rest.split_once("\",")?.0.to_owned()))
+            .collect();
+        assert_eq!(listed, panes);
+    }
+}

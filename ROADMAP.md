@@ -1058,13 +1058,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   none in ours: windows of `xwayland-satellite` have no X11 id or process of
   their own. An Electron window is matched by its process, so a process
   with several windows shows the menu it registered last. The NixOS module's
-  `libdbusmenu-glib` for Electron and Firefox's global menu preferences
-  (which apply only with `programs.firefox.enable`) are checked in the box,
-  not in a real session. Firefox's menus with `appmenu-gtk-module` loaded were
+  `libdbusmenu-glib` for Electron is checked in the box, not in a real
+  session. Firefox's menus with `appmenu-gtk-module` loaded were
   seen in the box with Firefox 162, the module set by hand in `GTK_MODULES`
-  and the two preferences in a throwaway profile, not through the policy file
-  and not with LibreWolf, Zen or Floorp; a Firefox installed without
-  `programs.firefox.enable` gets the two preferences from
+  and the two preferences in a throwaway profile,
+  not with LibreWolf, Zen or Floorp; Firefox gets the two preferences from
   `firefox-global-menu` (off by default), which writes only the profiles under
   `mozilla/firefox`, not those of LibreWolf, Zen or Floorp; it was turned on
   and off in the box with Firefox 162 and a throwaway profile. Return to Previous Size is never
@@ -1247,7 +1245,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   untested. A controller that reports a battery level name and no percentage
   shows no battery row, and the sidebar icon has not been seen. Buttons
   cannot be remapped: Linux has no remapping that games honour, SDL and Steam
-  Input remap inside each game.
+  Input remap inside each game. Settings waits for the kernel to say that
+  `/proc/bus/input/devices` changed to show or hide the Mouse, Trackpad and
+  Game Controllers panes; not seen with a device plugged in.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.

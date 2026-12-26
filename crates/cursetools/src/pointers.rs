@@ -1,11 +1,8 @@
-use std::time::Duration;
-
 use freya_core::prelude::State;
 
-use crate::poll::use_polled;
+use crate::poll::{readiness, use_awaited};
 
 const DEVICES: &str = "/proc/bus/input/devices";
-const LOOK_AGAIN: Duration = Duration::from_secs(3);
 const PROPERTY_POINTER: u64 = 1;
 const PROPERTY_POINTING_STICK: u64 = 1 << 5;
 const BUTTON_TOOL_FINGER: usize = 0x145;
@@ -22,7 +19,7 @@ pub fn pointers() -> Pointers {
 }
 
 pub fn use_pointers() -> State<Pointers> {
-    use_polled(LOOK_AGAIN, pointers, pointers)
+    use_awaited(|| readiness(DEVICES), pointers, pointers)
 }
 
 fn listed(devices: &str) -> Pointers {

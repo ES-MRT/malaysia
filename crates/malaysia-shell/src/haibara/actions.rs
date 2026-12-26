@@ -1,7 +1,9 @@
 use bk::symbol::Symbol;
 use ctappearance::desktop_entry::DesktopAction;
 use cursetools::bus::detach;
+use cursetools::gamepads::gamepads;
 use cursetools::pointers::pointers;
+use cursetools::power::has_battery;
 use cursetools::{bluez, nm};
 
 use super::hits::{Hit, Target};
@@ -13,35 +15,78 @@ use crate::power::{self, Power};
 
 type Label = fn() -> &'static str;
 
-const PANES: [(&str, Label); 27] = [
+const PANES: [(&str, Label); 53] = [
     ("wifi", || tr!("pane-wifi")),
     ("bluetooth", || tr!("pane-bluetooth")),
     ("network", || tr!("pane-network")),
     ("vpn", || tr!("pane-vpn")),
-    ("energy", || tr!("pane-energy")),
+    ("energy", energy),
+    ("general", || tr!("pane-general")),
+    ("general-about", || tr!("pane-about")),
+    ("general-storage", || tr!("pane-storage")),
+    ("general-date-time", || tr!("pane-date-time")),
+    ("general-language", || tr!("pane-language-region")),
+    ("general-login-items", || tr!("pane-login-items")),
     ("accessibility", || tr!("pane-accessibility")),
+    ("accessibility-display", || tr!("pane-display")),
+    ("accessibility-text-size", || tr!("pane-text-size")),
+    ("accessibility-motion", || tr!("pane-motion")),
+    ("accessibility-freedesktop", || tr!("pane-freedesktop")),
     ("appearance", || tr!("pane-appearance")),
+    ("menubar", || tr!("pane-menubar")),
     ("desktop-dock", || tr!("pane-desktop-dock")),
     ("wallpaper", || tr!("pane-wallpaper")),
     ("displays", || tr!("pane-displays")),
-    ("menubar", || tr!("pane-menubar")),
+    ("assistant", || tr!("pane-assistant")),
+    ("assistant-apps", || tr!("pane-agent-apps")),
+    ("assistant-ai-apps", || tr!("pane-ai-apps")),
+    ("haibara", || tr!("pane-haibara")),
     ("notifications", || tr!("pane-notifications")),
     ("sound", || tr!("pane-sound")),
-    ("haibara", || tr!("pane-haibara")),
-    ("keyboard", || tr!("pane-keyboard")),
-    ("mouse", || tr!("pane-mouse")),
-    ("trackpad", || tr!("pane-trackpad")),
-    ("printers", || tr!("pane-printers")),
-    ("general", || tr!("pane-general")),
-    ("screen-time", || tr!("screen-time")),
-    ("privacy", || tr!("pane-privacy")),
+    ("sound-enhancements", || tr!("sound-enhancements")),
     ("focus", || tr!("focus")),
+    ("screen-time", || tr!("screen-time")),
+    ("screen-time-usage", || tr!("pane-app-activity")),
+    ("screen-time-downtime", || tr!("screen-time-downtime")),
+    ("screen-time-limits", || tr!("pane-app-limits")),
+    ("screen-time-always-allowed", || tr!("pane-always-allowed")),
     ("lock-screen", || tr!("pane-lock-screen")),
+    ("privacy", || tr!("pane-privacy")),
+    ("privacy-location", || tr!("pane-location")),
+    ("privacy-camera", || tr!("pane-camera")),
+    ("privacy-screen-recording", || tr!("pane-screen-recording")),
+    ("privacy-screenshots", || tr!("pane-screenshots")),
+    ("privacy-remote-control", || tr!("pane-remote-control")),
+    ("privacy-background", || tr!("pane-run-in-background")),
+    ("privacy-notifications", || tr!("pane-notifications")),
+    ("privacy-wallpaper", || tr!("pane-change-wallpaper")),
     ("password", || tr!("pane-password")),
     ("users", || tr!("pane-users")),
     ("internet-accounts", || tr!("pane-internet-accounts")),
     ("game-mode", || tr!("game-mode")),
+    ("keyboard", || tr!("pane-keyboard")),
+    ("mouse", || tr!("pane-mouse")),
+    ("trackpad", || tr!("pane-trackpad")),
+    ("game-controllers", || tr!("pane-game-controllers")),
+    ("printers", || tr!("pane-printers")),
 ];
+
+fn energy() -> &'static str {
+    match has_battery() {
+        true => tr!("battery"),
+        false => tr!("pane-energy"),
+    }
+}
+
+fn parent(page: &str) -> Option<Label> {
+    PANES
+        .iter()
+        .find(|(pane, _)| {
+            page.strip_prefix(pane)
+                .is_some_and(|rest| rest.starts_with('-'))
+        })
+        .map(|(_, label)| *label)
+}
 
 const POWER: [(Power, Label, Symbol); 5] = [
     (Power::Lock, || tr!("lock-screen"), Symbol::Lock),
@@ -101,9 +146,16 @@ pub fn all(apps: &[DesktopApp]) -> Vec<Hit> {
                 .filter(|(pane, _)| match *pane {
                     "mouse" => pointers.mouse,
                     "trackpad" => pointers.trackpad,
+                    "game-controllers" => !gamepads().is_empty(),
                     _ => true,
                 })
-                .map(|(pane, label)| hit(Action::Pane(pane), label(), &settings.name)),
+                .map(|(pane, label)| {
+                    let place = match parent(pane) {
+                        Some(parent) => format!("{} › {}", settings.name, parent()),
+                        None => settings.name.clone(),
+                    };
+                    hit(Action::Pane(pane), label(), &place)
+                }),
         );
     }
     found.extend(apps.iter().flat_map(|app| {
