@@ -1356,7 +1356,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Wi‑Fi: no question before joining a phone's hotspot.
 - VPN: forms only for OpenVPN, IKEv2, L2TP, Cisco IPsec and OpenConnect; the
   other plugins connect and are removed, and are edited with their own tool.
-  A WireGuard key pair is not made here.
+  A WireGuard key pair is not made here. The tunnels of Mullvad, NordVPN and
+  others were tried only against `crates/services/examples/network.rs`.
 - Network: [what macOS has and Malaysia leaves out](docs/network.md#not-on-linux-or-left-out);
   no bridge or bond is made here, only shown.
 - Sheets of Settings with a password field: Return does not press the default

@@ -4,14 +4,15 @@ use services::nm::{self, Link, Nm};
 use services::vpn::elapsed;
 
 use super::settings_pane;
-use super::status_menu::Row;
+use super::status_menu::{Row, Trailing};
+use crate::apps::App;
 use crate::localize::tr;
 
 pub(super) fn rows(nm: &Nm) -> Vec<Row> {
     let mut rows: Vec<Row> = nm
         .vpns
         .iter()
-        .map(|vpn| {
+        .flat_map(|vpn| {
             let profile = vpn.profile.to_string();
             let active = vpn.active.as_ref().map(|path| path.to_string());
             let label = match vpn.since {
@@ -25,7 +26,21 @@ pub(super) fn rows(nm: &Nm) -> Vec<Row> {
                 }
                 None => vpn.name.clone(),
             };
-            Row::Title {
+            if vpn.of_another_app {
+                let state = Row::Item {
+                    leading: None,
+                    label,
+                    trailing: Trailing::None,
+                    enabled: false,
+                    press: Callback::new(|()| ()),
+                };
+                let open = vpn.app.and_then(App::find).map(|app| {
+                    let label = tr!("open-named", name = app.name.clone());
+                    Row::action(&label, move || app.open(&[]))
+                });
+                return [Some(state), open];
+            }
+            let switch = Row::Title {
                 label,
                 on: active.is_some(),
                 toggle: Callback::new(move |on: bool| {
@@ -39,8 +54,10 @@ pub(super) fn rows(nm: &Nm) -> Vec<Row> {
                         report("VPN"),
                     )
                 }),
-            }
+            };
+            [Some(switch), None]
         })
+        .flatten()
         .collect();
     if !rows.is_empty() {
         rows.push(Row::Separator);

@@ -31,6 +31,7 @@ pub const AGENT_PATH: &str = "/org/freedesktop/NetworkManager/SecretAgent";
 pub(crate) const WIFI_TYPE: &str = "802-11-wireless";
 pub const SECURITY: &str = "802-11-wireless-security";
 pub const WIREGUARD: &str = "wireguard";
+pub const TUNNEL: &str = "tun";
 const ACCESS_POINT_MODE: &str = "ap";
 pub const ETHERNET: u32 = 1;
 pub const WIFI: u32 = 2;
@@ -63,6 +64,13 @@ const KEYS_OWE: u32 = 0x800;
 const CAN_BE_ACCESS_POINT: u32 = 0x40;
 const MADE_BY_NM: u32 = 0x2;
 const MADE_ELSEWHERE: u32 = 0x8;
+const CARRIES_IP: u32 = 1;
+pub const OTHER_APPS: [(&str, &str, Option<&str>); 4] = [
+    ("wg0-mullvad", "Mullvad VPN", Some("mullvad-vpn")),
+    ("nordlynx", "NordVPN", Some("nordvpn-gui")),
+    ("nordtun", "NordVPN", Some("nordvpn-gui")),
+    ("tailscale0", "Tailscale", None),
+];
 const STRENGTH_PER_BAR: u8 = 34;
 const AGENT_KNOWS_HINTS: u32 = 0x1;
 
@@ -180,6 +188,8 @@ pub struct Vpn {
     pub profile: OwnedObjectPath,
     pub active: Option<OwnedObjectPath>,
     pub link: Link,
+    pub of_another_app: bool,
+    pub app: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -309,6 +319,7 @@ fn profile(bus: &Connection, path: &ObjectPath) -> Option<Profile> {
             }
             WIFI_TYPE => Kind::Wifi(ssid(&settings)?),
             WIREGUARD => Kind::Vpn(kind),
+            TUNNEL if get(&settings[TUNNEL], "mode") == Some(CARRIES_IP) => Kind::Vpn(kind),
             "vpn" => Kind::Vpn(text("vpn", "service-type")),
             kind => SERVICE_TYPES
                 .iter()
@@ -651,6 +662,13 @@ fn read(bus: &Connection, profiles: &HashMap<OwnedObjectPath, Profile>) -> zbus:
             let Kind::Vpn(kind) = &profile.kind else {
                 return None;
             };
+            let of_another_app = flags(path) & MADE_ELSEWHERE != 0;
+            if kind == TUNNEL && !of_another_app {
+                return None;
+            }
+            let maker = OTHER_APPS
+                .iter()
+                .find(|(interface, ..)| of_another_app && *interface == profile.interface);
             let active = active_connections.iter().find(|(_, active)| {
                 get::<String>(active, "Uuid").as_deref() == Some(&profile.uuid)
             });
@@ -661,7 +679,7 @@ fn read(bus: &Connection, profiles: &HashMap<OwnedObjectPath, Profile>) -> zbus:
             };
             let connected = active.filter(|_| link == Link::Connected);
             Some(Vpn {
-                name: profile.name.clone(),
+                name: maker.map_or(profile.name.clone(), |(_, name, _)| (*name).to_owned()),
                 uuid: profile.uuid.clone(),
                 kind: kind.clone(),
                 automatic: profile.automatic,
@@ -672,6 +690,8 @@ fn read(bus: &Connection, profiles: &HashMap<OwnedObjectPath, Profile>) -> zbus:
                 profile: path.clone(),
                 active: active.map(|(path, _)| (*path).clone()),
                 link,
+                of_another_app,
+                app: maker.and_then(|(.., app)| *app),
             })
         })
         .collect();

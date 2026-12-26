@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use services::bus::{Properties, get};
-use services::nm::{AGENT_PATH, AgentError, Asks, Join, Joined, Security, WIREGUARD};
+use services::nm::{AGENT_PATH, AgentError, Asks, Join, Joined, Link, Security, TUNNEL, WIREGUARD};
 use services::nm_profile::{
     self, ASKED, CONNECTION, ENTERPRISE, ETHERNET_TYPE, IPV4, KEYRING, PLUGIN_VPN, SAVED, Settings,
     owned, put, text,
@@ -42,6 +42,7 @@ const WIFI: &str = "802-11-wireless";
 const SECURITY: &str = "802-11-wireless-security";
 const ASSIGNED: &str = "assigned-mac-address";
 const CLONED: &str = "cloned-mac-address";
+const MADE_BY_ANOTHER_APP: u32 = 0x1 | 0x2 | 0x8;
 const MAY_ASK: u32 = 0x1;
 const WANTS_NEW: u32 = 0x2;
 const PERSON_LOOKS: u32 = 0x4;
@@ -252,6 +253,22 @@ impl World {
             .collect();
         put(&mut work, PLUGIN_VPN, "data", data);
         self.add(work);
+        for (number, name, kind, mode) in [
+            (6, "wg0-mullvad", WIREGUARD, 0u32),
+            (7, "nordtun", TUNNEL, 1),
+            (8, "vnet0", TUNNEL, 2),
+        ] {
+            let mut made = nm_profile::new(name, kind);
+            put(&mut made, CONNECTION, "interface-name", name.to_owned());
+            if kind == TUNNEL {
+                put(&mut made, TUNNEL, "mode", mode);
+            }
+            let made = self.add(made);
+            self.change(&made, PROFILE, "Flags", owned(MADE_BY_ANOTHER_APP));
+            let device = format!("{NM_PATH}/Devices/{number}");
+            self.device(number, if kind == TUNNEL { 16 } else { 29 }, name, kind, "");
+            self.activate(&made, &path(&device), 2, 0);
+        }
         self.activate(&wifi, &path(&format!("{NM_PATH}/Devices/1")), 2, 0);
 
         self.put(
@@ -1519,6 +1536,21 @@ fn check() -> zbus::Result<()> {
     assert!(peers[0].contains_key("preshared-key"));
     assert!(text(&secrets, WIREGUARD, "private-key").starts_with('d'));
     say("ok: a new private key keeps the shared key of each peer");
+    let vpns: Vec<(&str, bool, Link)> = now
+        .vpns
+        .iter()
+        .map(|vpn| (vpn.name.as_str(), vpn.of_another_app, vpn.link))
+        .collect();
+    assert_eq!(
+        vpns,
+        [
+            ("Casa", false, Link::Disconnected),
+            ("Mullvad VPN", true, Link::Connected),
+            ("NordVPN", true, Link::Connected),
+            ("Trabajo", false, Link::Disconnected),
+        ]
+    );
+    say("ok: the tunnels of other apps are told apart, and a virtual machine's is none");
 
     nm::share(&bus, &device, None, "malaysia", Some(RIGHT))?;
     std::thread::sleep(Duration::from_secs(1));

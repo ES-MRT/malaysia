@@ -1389,6 +1389,7 @@ about-vpn-3 = Add only configurations from people or companies you trust. Networ
 edit-vpn = Edit Configuration…
 import-vpn = Import…
 import-failed = “{ $file }” could not be imported.
+vpn-of-another-app = Managed by another app
 vpn-failed = Could not connect to “{ $name }”.
 vpn-failed-detail = Check the server, your username and your password, and try again.
 vpn-plugins-footer = OpenVPN, IKEv2, L2TP, Cisco IPSec and OpenConnect appear here when their NetworkManager plugin is installed.

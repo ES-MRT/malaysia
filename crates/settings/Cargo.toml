@@ -30,7 +30,7 @@ serde = "1"
 serde_json = "1"
 services.workspace = true
 shaders = { workspace = true, features = ["gpu"] }
-simple = { workspace = true, features = ["thumbnailing"] }
+simple = { workspace = true, features = ["launch", "thumbnailing"] }
 toml = { version = "1", default-features = false, features = ["display", "parse", "std"] }
 tools.workspace = true
 torin = "=0.5.4"

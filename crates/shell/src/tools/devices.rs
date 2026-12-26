@@ -241,6 +241,11 @@ pub(super) fn set_vpn(arguments: &Value) -> Result<Value, String> {
         .iter()
         .find(|vpn| vpn.name == name)
         .ok_or_else(|| format!("there is no VPN named {name}"))?;
+    if vpn.of_another_app {
+        return Err(format!(
+            "{name} belongs to another app, which turns it on and off"
+        ));
+    }
     match (connected, &vpn.active) {
         (true, None) => told(nm::activate(&bus, &vpn.profile).map(drop))?,
         (false, Some(active)) => told(nm::deactivate(&bus, active))?,

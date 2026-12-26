@@ -307,12 +307,22 @@ fn vpn(feeds: Feeds) -> Look {
         Feed::Ready(nm) if !nm.vpns.is_empty() => nm,
         _ => return Look::off(glyph),
     };
-    let active = nm.vpns.iter().find(|vpn| vpn.active.is_some());
+    let active = nm
+        .vpns
+        .iter()
+        .filter(|vpn| vpn.active.is_some())
+        .min_by_key(|vpn| vpn.of_another_app);
     let value = match active {
         Some(vpn) => vpn.name.clone(),
         None => tr!("not-connected").to_owned(),
     };
     let pressed = active.unwrap_or(&nm.vpns[0]);
+    if pressed.of_another_app {
+        return Look {
+            lit: true,
+            ..shown(glyph, value)
+        };
+    }
     let profile = pressed.profile.to_string();
     let pressed_active = pressed.active.as_ref().map(|path| path.to_string());
     Look::toggle(glyph, active.is_some(), Some(value), move || {

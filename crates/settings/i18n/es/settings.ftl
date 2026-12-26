@@ -1389,6 +1389,7 @@ about-vpn-3 = Agrega solo configuraciones de personas o empresas en las que conf
 edit-vpn = Editar configuración…
 import-vpn = Importar…
 import-failed = No se pudo importar “{ $file }”.
+vpn-of-another-app = Administrada por otra app
 vpn-failed = No se pudo conectar a “{ $name }”.
 vpn-failed-detail = Revisa el servidor, tu nombre de usuario y tu contraseña, e inténtalo de nuevo.
 vpn-plugins-footer = OpenVPN, IKEv2, L2TP, Cisco IPSec y OpenConnect aparecen aquí cuando su complemento de NetworkManager está instalado.

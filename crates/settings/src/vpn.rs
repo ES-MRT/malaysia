@@ -1,3 +1,4 @@
+use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
@@ -6,11 +7,14 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
+use ctappearance::desktop_entry::DesktopEntry;
+use services::apps::{app_id, entry};
 use services::bus::{Feed, Live, report, run, run_authorized, run_in_background};
 use services::nm::{self, Joined, Link, Nm, Vpn, WIREGUARD};
 use services::nm_profile::Settings;
 use services::poll::use_polled;
 use services::vpn::{self, SERVICE_PREFIX};
+use simple::launch::launch;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
@@ -39,6 +43,14 @@ fn kind_name(kind: &str) -> String {
     }
 }
 
+fn open(app: &DesktopEntry, token: impl Future<Output = Option<String>>) -> io::Result<()> {
+    let token = zbus::block_on(token);
+    for mut process in launch(app, None, &[], token.as_deref())? {
+        std::thread::spawn(move || process.wait());
+    }
+    Ok(())
+}
+
 #[derive(Clone, PartialEq)]
 struct Editing {
     kind: String,
@@ -57,6 +69,10 @@ impl Component for Vpns {
         use_hook(move || live.start(nm::watch));
         let now = use_polled(TICK, SystemTime::now, SystemTime::now);
         let plugins = use_hook(vpn::plugins);
+        let apps = use_hook(|| {
+            let apps = nm::OTHER_APPS.iter().filter_map(|(.., app)| entry((*app)?));
+            Rc::new(apps.collect::<Vec<_>>())
+        });
         let mut removing = use_state(|| None::<(String, OwnedObjectPath)>);
         let mut confirming = use_state(|| false);
         let mut editing = use_state(|| None::<Editing>);
@@ -171,6 +187,29 @@ impl Component for Vpns {
             );
         }
         for vpn in &nm.vpns {
+            if vpn.of_another_app {
+                let (dot, text) = status(vpn.link);
+                let row = Row::new(vpn.name.clone())
+                    .detail(format!("{text} · {}", tr!("vpn-of-another-app")))
+                    .status(dot);
+                let app = apps.iter().find(|app| vpn.app == Some(app_id(&app.id)));
+                list = list.row(match app.cloned() {
+                    Some(app) => row.control(Button::new(tr!("open")).on_press(move |_| {
+                        let (name, app) = (app.name.clone(), app.clone());
+                        let token = bk::portal::activation_token(app_id(&app.id));
+                        run_in_background(
+                            move || open(&app, token),
+                            move |result| {
+                                if let Err(error) = result {
+                                    fail(name, error.to_string());
+                                }
+                            },
+                        );
+                    })),
+                    None => row,
+                });
+                continue;
+            }
             let (text, dot, switch, menu) = row(vpn);
             list = list.row(
                 Row::new(vpn.name.clone()).detail(text).status(dot).control(

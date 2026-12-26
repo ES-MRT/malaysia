@@ -56,6 +56,21 @@ The row shows how long it has been connected. Its details change it, connect it
 by itself or delete it. If the password is not saved, a window asks for it and can
 keep it in your keyring.
 
+### Use the app of a VPN provider
+
+Mullvad, NordVPN, Tailscale and others bring their own service, which makes the
+tunnel. Turn it on and off in their app: Malaysia shows it as connected and
+managed by another app, in Settings, the menu bar and Control Center, with a
+button that opens the app if it has a window. There is no switch, because turning it off from here would take its addresses away while the
+app still believes it is connected. Proton VPN makes a NetworkManager profile, so
+it shows like one of your own.
+
+On NixOS, turn on the app's own module, such as `services.mullvad-vpn`,
+`services.nordvpn` or `services.tailscale`. Malaysia installs none of them.
+
+Most providers also give a WireGuard or OpenVPN file. Imported, it works without
+their app.
+
 ### Pair a Bluetooth device
 
 Settings › Bluetooth lists what is near; press Connect. If the device uses a code,
@@ -99,7 +114,9 @@ keeps no copy.
   along.
 - **VPN** (`vpn.rs`): the types offered are the plugins installed under
   `NetworkManager/VPN`. Import runs `nmcli connection import`. What to ask comes
-  from the plugin's own dialog in its external mode.
+  from the plugin's own dialog in its external mode. A WireGuard or `tun`
+  interface whose profile has NetworkManager's external flag is another app's;
+  `OTHER_APPS` in `nm.rs` gives its name and app by the interface.
 - **Firewall** (`firewall.rs`): firewalld's default zone, now and saved. The switch
   starts and stops its systemd unit. Both ask polkit.
 
