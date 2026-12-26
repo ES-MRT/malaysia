@@ -109,6 +109,8 @@ snake_case. A hand edit that breaks the file keeps the last good values.
 | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
 | `color-profile` | a table of monitor to `srgb`, `display` (its own), `display-p3`, `adobe-rgb` or the path of an ICC file | `srgb` |
+| `color-range`, `color-depth` | tables of monitor to `automatic`, `full` or `limited`, and to `0` (the driver's), `8` or `10` bits | `automatic`, `0` |
+| `saturation` | a table of monitor to 0 gray to 2 twice the color | `1` |
 | `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
 | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | `layout` | a table of setup to `main` (a monitor), `at` (a table of monitor to `[x, y]` in logical pixels) and `mirror` (a table of monitor to the one it copies) | the main display at the top left, the others to its right |

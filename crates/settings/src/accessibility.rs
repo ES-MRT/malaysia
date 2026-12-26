@@ -10,7 +10,7 @@ use config::{
 };
 use ctdesign::{Rgba, TEXT_SIZES};
 
-use crate::controls::{BLUE, keep, saved, use_synced};
+use crate::controls::{BLUE, keep, saved, use_synced, with_percent};
 use crate::freedesktop;
 use crate::localize::{LOADER, tr};
 
@@ -19,7 +19,7 @@ const COLOR_PENCILS_WIDTH: f32 = 349.0;
 const COLOR_PENCILS_HEIGHT: f32 = 130.0;
 
 const ZOOM_PAGE: &str = "accessibility-zoom";
-const DISPLAY_PAGE: &str = "accessibility-display";
+pub const DISPLAY_PAGE: &str = "accessibility-display";
 const KEYBOARD_PAGE: &str = "accessibility-keyboard";
 const POINTER_PAGE: &str = "accessibility-pointer";
 const SHORTCUT_PAGE: &str = "accessibility-shortcut";
@@ -96,6 +96,20 @@ fn kept<T: Into<StoredValue>>(
 
 fn kept_feature(feature: AccessibilityFeature) -> impl Fn(bool) -> std::io::Result<()> {
     move |on| saved(feature.key(), feature.store(on))
+}
+
+#[derive(PartialEq)]
+pub struct DisplayContrast(pub f32);
+
+impl Component for DisplayContrast {
+    fn render(&self) -> impl IntoElement {
+        let contrast = use_synced(self.0, kept("accessibility", "display-contrast"));
+        let slider = Slider::new(tr!("display-contrast"), contrast)
+            .range(DISPLAY_CONTRAST)
+            .labels(&[tr!("contrast-normal"), tr!("contrast-maximum")])
+            .continuous(false);
+        with_percent(slider, *contrast.read())
+    }
 }
 
 fn toggle(title: &'static str, on: State<bool>) -> Row {
@@ -178,10 +192,6 @@ fn display_page(
         accessibility.invert_colors,
         kept_feature(AccessibilityFeature::InvertColors),
     );
-    let display_contrast = use_synced(
-        accessibility.display_contrast,
-        kept("accessibility", "display-contrast"),
-    );
     let shake = use_synced(
         accessibility.shake_to_locate,
         kept("accessibility", "shake-to-locate"),
@@ -251,12 +261,9 @@ fn display_page(
                 .row(toggle(tr!("differentiate-without-color"), without_color))
                 .row(toggle(tr!("show-button-shapes"), button_shapes))
                 .row(
-                    Row::new(tr!("display-contrast")).control(
-                        Slider::new(tr!("display-contrast"), display_contrast)
-                            .range(DISPLAY_CONTRAST)
-                            .labels(&[tr!("contrast-normal"), tr!("contrast-maximum")])
-                            .continuous(false),
-                    ),
+                    Row::new(tr!("display-contrast"))
+                        .detail(tr!("display-contrast-note"))
+                        .control(DisplayContrast(accessibility.display_contrast)),
                 ),
         )
         .section(
@@ -283,14 +290,16 @@ fn display_page(
                 ),
         )
         .section(
-            filters.row(
-                Row::new(tr!("intensity")).control(
-                    Slider::new(tr!("intensity"), intensity)
-                        .range(COLOR_FILTER_INTENSITY)
-                        .continuous(false)
-                        .disabled(!*filtered.read()),
-                ),
-            ),
+            filters
+                .row(
+                    Row::new(tr!("intensity")).control(
+                        Slider::new(tr!("intensity"), intensity)
+                            .range(COLOR_FILTER_INTENSITY)
+                            .continuous(false)
+                            .disabled(!*filtered.read()),
+                    ),
+                )
+                .row(Row::page(tr!("displays"), "displays").detail(tr!("saturation-elsewhere"))),
         );
     Pane::new(DISPLAY_PAGE, tr!("display"), Symbol::Display, BLUE, form)
 }

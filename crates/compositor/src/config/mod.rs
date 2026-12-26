@@ -97,6 +97,10 @@ impl State {
     }
 
     pub fn apply_displays(&mut self) {
+        if let Backend::Drm(drm) = &mut self.backend {
+            drm.apply_signal();
+            self.needs_redraw = true;
+        }
         self.apply_refresh();
         self.apply_rotation();
         self.apply_scale();

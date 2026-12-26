@@ -10,10 +10,11 @@ use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
 use bk::sidebar::SymbolTile;
-use bk::styles::{MenuButtonStyle, SymbolTileStyle};
+use bk::styles::{MenuButtonStyle, SliderStyle, SymbolTileStyle};
 use bk::views::table::Visibility;
 use config::{MenuBar, wallpaper_miniature_path};
 use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
+use design::SETTINGS_EQUALIZER_VALUE;
 use services::bus::{report, run_authorized};
 use torin::prelude::Position;
 use zbus::blocking::Connection;
@@ -191,6 +192,25 @@ pub fn between_symbols(leading: Symbol, slider: Slider, trailing: Symbol) -> imp
         .child(symbol(leading).font(CAPTION))
         .child(slider)
         .child(symbol(trailing))
+}
+
+pub fn with_percent(slider: Slider, fraction: f32) -> impl IntoElement {
+    HStack::new()
+        .spacing(SPACE_2)
+        .cross_align(Alignment::Center)
+        .child(slider.style(|style| SliderStyle {
+            width: style.width - SETTINGS_EQUALIZER_VALUE - SPACE_2,
+            ..style
+        }))
+        .child(
+            rect()
+                .width(Size::px(SETTINGS_EQUALIZER_VALUE))
+                .cross_align(Alignment::End)
+                .child(Text::new(tr!(
+                    "percent",
+                    value = format!("{:.0}", fraction * 100.0)
+                ))),
+        )
 }
 
 pub fn unavailable(message: &'static str) -> Form {

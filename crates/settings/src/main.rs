@@ -29,6 +29,7 @@ mod internet_accounts;
 mod keyboard;
 mod lock_screen;
 mod menu_bar;
+mod monitor;
 mod network;
 mod night_shift;
 mod notifications;

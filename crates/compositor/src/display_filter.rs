@@ -77,6 +77,16 @@ impl Filter {
     }
 }
 
+fn product(first: Matrix, second: Matrix) -> Matrix {
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| (0..3).map(|at| first[row][at] * second[at][column]).sum())
+    })
+}
+
+fn saturated(saturation: f32) -> Matrix {
+    mix([LUMA; 3], 1.0 - saturation)
+}
+
 fn matrix_of(settings: &Accessibility) -> Matrix {
     match settings.color_filter {
         ColorFilter::Grayscale => [LUMA; 3],
@@ -191,6 +201,7 @@ impl Correction {
 struct Profiled {
     output: WeakOutput,
     choice: String,
+    saturation: f32,
     correction: Option<Correction>,
 }
 
@@ -272,12 +283,13 @@ impl DisplayFilter {
         zoomed: Option<Zoomed>,
         elements: &[Element],
     ) -> Option<(Element, RenderElementStates)> {
-        let correction = self
+        let profiled = self
             .profiled
             .iter()
-            .find(|profiled| profiled.output == *output)
-            .and_then(|profiled| profiled.correction.clone());
-        if self.filter.is_none() && zoomed.is_none() && correction.is_none() {
+            .find(|profiled| profiled.output == *output);
+        let correction = profiled.and_then(|profiled| profiled.correction.clone());
+        let saturation = profiled.map_or(1.0, |profiled| profiled.saturation);
+        if self.filter.is_none() && zoomed.is_none() && correction.is_none() && saturation == 1.0 {
             self.targets.retain(|target| target.output != *output);
             return None;
         }
@@ -312,13 +324,17 @@ impl DisplayFilter {
         if moved || zoomed.is_some() && !drawn.is_empty() {
             drawn = DamageSet::from_slice(&[Rectangle::from_size(size)]);
         }
+        let filter = self.filter.unwrap_or(UNFILTERED);
         let filtered = Filtered {
             id: target.id.clone(),
             commit: target.commit,
             drawn,
             texture: target.texture.clone(),
             program: program.clone(),
-            filter: self.filter.unwrap_or(UNFILTERED),
+            filter: Filter {
+                matrix: product(filter.matrix, saturated(saturation)),
+                ..filter
+            },
             correction,
             view,
         };
@@ -343,14 +359,22 @@ impl State {
             .retain(|profiled| profiled.output.upgrade().is_some());
         for index in 0..self.frames.len() {
             let output = self.frames[index].output.clone();
+            let identity = identity(&output);
             let choice = displays
-                .color_profile_of(&identity(&output), &output.name())
+                .color_profile_of(&identity, &output.name())
                 .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned());
-            let profiled = &self.display_filter.profiled;
-            if profiled
-                .iter()
-                .any(|known| known.output == output && known.choice == choice)
+            let saturation = displays.saturation_of(&identity, &output.name());
+            let filter = &mut self.display_filter;
+            if let Some(known) = filter
+                .profiled
+                .iter_mut()
+                .find(|known| known.output == output && known.choice == choice)
             {
+                if known.saturation != saturation {
+                    known.saturation = saturation;
+                    filter.targets.retain(|target| target.output != output);
+                    self.needs_redraw = true;
+                }
                 continue;
             }
             let own = match &self.backend {
@@ -383,6 +407,7 @@ impl State {
             filter.profiled.push(Profiled {
                 output: output.downgrade(),
                 choice,
+                saturation,
                 correction,
             });
             self.needs_redraw = true;
@@ -560,6 +585,22 @@ mod tests {
             shown(half, [1.0, 0.0, 0.0]),
             encoded([0.5 + red, red, red])
         ));
+    }
+
+    #[test]
+    fn saturation_keeps_greys_and_does_not_show_under_grayscale() {
+        for amount in [0.0, 0.5, 2.0] {
+            let vivid = Filter {
+                matrix: saturated(amount),
+                ..UNFILTERED
+            };
+            assert!(close(shown(vivid, [0.5; 3]), [0.5; 3]));
+        }
+        let gray = product([LUMA; 3], saturated(2.0));
+        for (row, luma) in gray.iter().zip([LUMA; 3]) {
+            assert!(close(*row, luma));
+        }
+        assert_eq!(saturated(1.0), IDENTITY);
     }
 
     #[test]

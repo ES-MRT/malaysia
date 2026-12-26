@@ -96,7 +96,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   brightness slider of the built-in display was not checked on real hardware.
   Color profile gives the colors ColorSync gives for six profiles, compared by
   number; it was not seen on a real display, nor was the profile read from an
-  EDID. It takes every app as sRGB, and has no HDR. The brightness of a monitor
+  EDID. It takes every app as sRGB, and has no HDR. RGB range and color depth
+  need a GPU whose driver has `Broadcast RGB` and `max bpc`: neither the change
+  on a real display nor the 10-bit picture was seen. The brightness of a monitor
   over DDC/CI was tried only against a stand-in for the monitor's end of the
   channel: no real monitor, none of the three drivers and not the udev rule. A
   change made with the monitor's own buttons is not seen until it is plugged in
@@ -108,8 +110,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   capture of macOS in dark, so the fill of the one being edited is not compared
   in light, and General's date and time was not seen with a 12-hour clock: the box has no
   date service. The pane was tried
-  nested with two displays and with four simulated ones; its drawings of a
-  laptop and a monitor and the turn when one is rotated are Malaysia's own, not
+  nested with two displays and with four simulated ones; its drawings of the
+  devices and the turn when one is rotated are Malaysia's own, not
   compared with macOS, and a drag, a turn and the menu bar moved to the other
   display were seen nested only. Coming back from another
   VT resets every display at once, since the other session may leave them on

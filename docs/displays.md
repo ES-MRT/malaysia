@@ -24,15 +24,19 @@ rotation, and the main one with a white menu bar.
    no sheet to confirm.
 3. Drag the white menu bar to another display to make it the main one.
 
+While you drag, a dashed outline shows where the display will land. The displays
+that stay behind close the gap it leaves.
+
 A display lands touching the nearest edge of another along at least a quarter of
 it. Dropped near the other's top, bottom or centre, it lines up with it, and with
 its left, right or centre when it goes above or below.
 
 ### Read the picture
 
-- The built-in panel is named Built-in Display and has the outline of a laptop.
-  Any other has the name of its connector and the outline of a monitor, upright
-  or on its side.
+- Each display is drawn as what it is: a laptop, an all-in-one, a monitor with
+  its own proportions, a television or a virtual display.
+- The built-in panel is named Built-in Display. Any other has the name its maker
+  gave it, with the connector after it when two have the same one.
 - A monitor that rests on another display has no stand.
 - A display you rotate turns on its stand, unless Reduce Motion is on.
 
@@ -79,6 +83,15 @@ correct the picture for it. It changes at once, and only on that display.
 The profiles installed in the system are in the list too. Screenshots keep the
 colors of the apps, without the correction.
 
+The rest of the Color section:
+
+| Setting | What it does |
+|---|---|
+| RGB range | Change it when black looks gray or the shadows are lost. Automatic lets the driver choose. It shows only when the display's driver has it. |
+| Color depth | 8 or 10 bits per color. 10 bits gives smoother gradients. It shows only when the driver has it. |
+| Saturation | From gray to twice the color, on that display only. It adds to the color filter of Accessibility. |
+| Contrast | The same setting as Display contrast in Accessibility: a change in one place shows in the other, and it changes every display. |
+
 ### Rotate a display
 
 1. Choose the display.
@@ -86,7 +99,7 @@ colors of the apps, without the correction.
    bar, Dock and windows follow.
 3. Press Keep.
 
-A new resolution, refresh rate or rotation asks «Keep this display setting?». If
+A new resolution, refresh rate, rotation, RGB range or color depth asks «Keep this display setting?». If
 you do not answer, it goes back by itself after 15 seconds, so a picture you
 cannot see never stays.
 
@@ -181,7 +194,8 @@ it. The drop applies on its own, as in GNOME and KDE.
 - A rotation turns that display's output at once, its places, layers and windows
   following. The compositor publishes the rotation together with the new place,
   so the picture in Settings never shows one without the other.
-- The picture's turn is a spring drawn by `crates/settings/src/arrange.rs`.
+- The picture's turn is a spring drawn by `crates/settings/src/arrange.rs`, and
+  each device by `crates/settings/src/monitor.rs`, with no images.
 - The automatic scale comes from the panel's size and its pixels
   (`backend/scale.rs`).
 - Night Shift's tint is multiplied into the
@@ -201,6 +215,14 @@ stays the display's own white, as in macOS.
 - Only profiles made of a matrix and curves work. Those made only of tables are
   left out of the list, as are files that would leave the picture dark.
 - Apps are taken as sRGB: `wp_color_manager_v1` and HDR are not offered.
+
+### Range, depth and saturation
+
+- `backend/signal.rs` sets the connector's `Broadcast RGB` and `max bpc`
+  properties, the ones of the kernel's DRM. With 10 bits the picture is composed
+  in `XRGB2101010`.
+- The saturation is a matrix in the [display filter](windows.md#display-filters),
+  before Night Shift and the color profile.
 
 ### Brightness of a monitor
 
@@ -264,7 +286,8 @@ at = { "ACM Monitor27 A1B2C3" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
   what it knows of each output. With none it gets the default arrangement.
 - A mirror is written in the layout's `mirror` table
   (`mirror = { "<mirror>" = "<source>" }`), a rotation in `[rotation]` and Night
-  Shift in `[night-shift]`. A color profile is in `[color-profile]`.
+  Shift in `[night-shift]`. The color settings are in `[color-profile]`,
+  `[color-range]`, `[color-depth]` and `[saturation]`.
 - The compositor publishes what each display offers, its place and which one is
   the main in `$XDG_RUNTIME_DIR/malaysia/displays.toml`, which Settings reads.
 

@@ -9,6 +9,7 @@ const DISK_LABELS: &str = "/dev/disk/by-label";
 const DEVICE_TREE_SERIAL: &str = "/proc/device-tree/serial-number";
 const THINKPAD: &[u8] = include_bytes!("thinkpad.svg");
 const GENERIC: &[u8] = include_bytes!("generic.svg");
+const CHASSIS_ALL_IN_ONE: &str = "13";
 const PLACEHOLDERS: [&str; 8] = [
     "to be filled",
     "system product",
@@ -95,6 +96,10 @@ pub fn model() -> Option<String> {
         )
     })
     .filter(|model| is_real(model))
+}
+
+pub fn all_in_one() -> bool {
+    dmi("chassis_type") == CHASSIS_ALL_IN_ONE
 }
 
 pub fn drawing() -> &'static [u8] {

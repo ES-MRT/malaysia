@@ -3,6 +3,11 @@ use crate::backend::refresh::{EDID_DESCRIPTOR_LENGTH, EDID_DESCRIPTORS};
 const EDID_NAME: u8 = 0xFC;
 const EDID_SERIAL: u8 = 0xFF;
 const EDID_TEXT: std::ops::Range<usize> = 5..18;
+const EDID_BLOCK: usize = 128;
+const DISPLAY_ID: u8 = 0x70;
+const DISPLAY_ID_2: u8 = 0x20;
+const DISPLAY_ID_TELEVISION: u8 = 4;
+const DISPLAY_ID_2_TELEVISION: u8 = 3;
 const PNP_LETTER_BITS: u16 = 5;
 const PNP_LETTER_MASK: u16 = 0b11111;
 
@@ -37,6 +42,24 @@ pub fn names(edid: &[u8]) -> Option<Names> {
     })
 }
 
+pub fn name(edid: &[u8]) -> Option<String> {
+    text(edid, EDID_NAME).filter(|name| !name.is_empty())
+}
+
+pub fn television(edid: &[u8]) -> bool {
+    edid.as_chunks::<EDID_BLOCK>()
+        .0
+        .iter()
+        .skip(1)
+        .any(|block| {
+            block[0] == DISPLAY_ID
+                && match block[1] >= DISPLAY_ID_2 {
+                    true => block[3] == DISPLAY_ID_2_TELEVISION,
+                    false => block[3] == DISPLAY_ID_TELEVISION,
+                }
+        })
+}
+
 fn text(edid: &[u8], tag: u8) -> Option<String> {
     edid.get(EDID_DESCRIPTORS)?
         .as_chunks::<EDID_DESCRIPTOR_LENGTH>()
@@ -56,6 +79,18 @@ fn text(edid: &[u8], tag: u8) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_television_is_only_what_its_display_id_block_says_is_one() {
+        let mut edid = vec![0; 2 * EDID_BLOCK];
+        assert!(!television(&edid));
+        edid[EDID_BLOCK..EDID_BLOCK + 4].copy_from_slice(&[DISPLAY_ID, 0x20, 0, 3]);
+        assert!(television(&edid));
+        edid[EDID_BLOCK + 1] = 0x13;
+        assert!(!television(&edid));
+        edid[EDID_BLOCK + 3] = 4;
+        assert!(television(&edid));
+    }
 
     #[test]
     fn a_monitor_is_named_by_its_pnp_vendor_its_name_and_its_serial_text_or_number() {

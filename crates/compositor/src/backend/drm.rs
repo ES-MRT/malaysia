@@ -40,6 +40,7 @@ use config::{ColorProfile, Displays, Mouse, Offer, SecondaryButton, SecondaryCli
 
 use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
+use crate::backend::signal::Signal;
 use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::{identity, publish, tell_twins_apart};
@@ -73,6 +74,8 @@ struct Monitor {
     built_in: bool,
     scanout_feedback: Option<DmabufFeedback>,
     color_profile: Option<ColorProfile>,
+    signal: Signal,
+    format: Fourcc,
 }
 
 pub struct Drm {
@@ -372,7 +375,12 @@ impl Drm {
         let color_profile = edid
             .as_deref()
             .and_then(|edid| ColorProfile::of_display(edid, &output.physical_properties().model));
+        let signal = Signal::of(&self.device, connector.handle());
         let offer = Offer {
+            name: edid.as_deref().and_then(edid::name).unwrap_or_default(),
+            television: edid.as_deref().is_some_and(edid::television),
+            color_range: signal.has_color_range(),
+            color_depths: signal.depths.clone(),
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
             variable_minimum: edid.and_then(|edid| refresh::variable_minimum(&edid)),
@@ -402,7 +410,10 @@ impl Drm {
             built_in: BUILT_IN_PANELS.contains(&connector.interface()),
             scanout_feedback,
             color_profile,
+            signal,
+            format: Fourcc::Argb8888,
         };
+        monitor.format = monitor.compositor.format();
         monitor.apply_refresh();
         Ok(monitor)
     }
@@ -451,6 +462,38 @@ impl Drm {
 
     pub fn apply_refresh(&mut self, output: &Output) -> Option<bool> {
         self.monitor(output)?.apply_refresh()
+    }
+
+    pub fn apply_signal(&mut self) {
+        let displays = Displays::load();
+        for monitor in &mut self.monitors {
+            let (identity, connector) = (&monitor.offer.identity, monitor.output.name());
+            let range = displays.color_range_of(identity, &connector);
+            monitor.signal.choose_range(&self.device, range);
+            let depth = displays.color_depth_of(identity, &connector);
+            if !monitor.signal.choose_depth(&self.device, depth) {
+                continue;
+            }
+            let code = match depth {
+                Some(10) => Fourcc::Xrgb2101010,
+                _ => monitor.format,
+            };
+            let formats = self
+                .driver
+                .swapchain_formats(self.renderer.egl_context().dmabuf_render_formats());
+            let modifiers: Vec<_> = formats
+                .iter()
+                .filter(|format| format.code == code)
+                .map(|format| format.modifier)
+                .collect();
+            let allocator = GbmAllocator::new(
+                self.gbm.clone(),
+                GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
+            );
+            if let Err(error) = monitor.compositor.set_format(allocator, code, modifiers) {
+                tracing::warn!(%error, ?code, "display format not changed");
+            }
+        }
     }
 
     pub fn variable_refresh(&self, output: &Output) -> bool {

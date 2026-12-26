@@ -25,6 +25,7 @@ use crate::controls::{
     BLUE, GRAY, LiveSwitch, StoredSwitch, embedded, not_changed, pane_form, saved, trailing,
     unavailable,
 };
+use crate::displays::display_name;
 use crate::localize::tr;
 use crate::picker::Picker;
 use crate::storage::{self, volume_name};
@@ -241,15 +242,11 @@ impl Component for About {
         let displays = offers();
         let mut form = Form::new().section(hardware).section(software);
         if !displays.is_empty() {
-            form = form.section(displays.into_iter().fold(
+            form = form.section(displays.iter().fold(
                 Section::titled(tr!("displays")),
                 |section, (connector, offer)| {
-                    let name = match offer.identity.is_empty() {
-                        true => connector,
-                        false => offer.identity,
-                    };
                     section.row(
-                        Row::page(name, "displays")
+                        Row::page(display_name(&displays, connector), "displays")
                             .detail(format!("{} × {}", offer.width, offer.height))
                             .symbol(Symbol::Display, BLUE),
                     )

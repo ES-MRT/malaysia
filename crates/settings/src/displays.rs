@@ -11,19 +11,26 @@ use bk::platform::Timers;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{
-    Displays, Layout, OWN_COLOR_PROFILE, Offer, RefreshRate, SRGB_COLOR_PROFILE,
-    color_profile_choices, domain_path, import_color_profile, offers,
+    Accessibility, ColorRange, Displays, Layout, OWN_COLOR_PROFILE, Offer, RefreshRate, SATURATION,
+    SRGB_COLOR_PROFILE, color_profile_choices, domain_path, import_color_profile, offers,
 };
 use ctdesign::{SETTINGS, TABLE};
 use services::backlight::{self, Backlight};
+use services::computer;
 
-use crate::arrange::{Arrangement, Screen, SingleDisplay, current_layout};
-use crate::controls::{BLUE, between_symbols, done_sheet, saved, unavailable, use_synced};
+use crate::accessibility::{DISPLAY_PAGE, DisplayContrast};
+use crate::arrange::{Arrangement, Screen, SingleDisplay, current_layout, main_at_origin, turned};
+use crate::controls::{
+    BLUE, between_symbols, done_sheet, saved, unavailable, use_synced, with_percent,
+};
 use crate::localize::tr;
+use crate::monitor::Kind;
 use crate::night_shift::NightShiftSheet;
 
 const MILLIHERTZ: u32 = 1000;
 const THUMBNAILS: usize = 5;
+const VIRTUAL: &str = "Virtual";
+const NESTED: &str = "winit";
 const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
 const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
 const OFFERS_TICK: Duration = Duration::from_millis(250);
@@ -32,6 +39,11 @@ const KEEP_SECONDS: u32 = 15;
 pub fn pane() -> Pane {
     let stored = use_watched(|| vec![domain_path("displays")], Displays::load);
     let stored = stored.read().clone();
+    let contrast = use_watched(
+        || vec![domain_path("accessibility")],
+        || Accessibility::load().display_contrast,
+    );
+    let contrast = *contrast.read();
     let offered = use_offers();
     let (_, layout) = current_layout();
     let selected = use_state(|| None::<String>);
@@ -51,6 +63,7 @@ pub fn pane() -> Pane {
             (display, offer),
             selected,
             show_all,
+            contrast,
         ),
     };
     Pane::new("displays", tr!("displays"), Symbol::SunMaxFill, BLUE, form)
@@ -75,6 +88,7 @@ fn display_form(
     (display, offer): (&String, &Offer),
     selected: State<Option<String>>,
     show_all: State<bool>,
+    contrast: f32,
 ) -> Form {
     let choices = choices(offer);
     let chosen = stored
@@ -91,7 +105,7 @@ fn display_form(
     let others: Vec<(String, String)> = offered
         .iter()
         .filter(|(_, other)| other.identity != offer.identity)
-        .map(|(name, other)| (other.identity.clone(), display_name(name)))
+        .map(|(name, other)| (other.identity.clone(), display_name(offered, name)))
         .collect();
     let used = match layout.mirror.get(&offer.identity) {
         Some(source) => {
@@ -103,9 +117,10 @@ fn display_form(
         None if offer.main => 0,
         None => 1,
     };
-    let mut screens = screens(stored, offered, &layout.mirror);
+    let screens = screens(stored, offered, &layout.mirror);
+    let arranged = screens.clone();
     let form = match others.is_empty() {
-        true => screens.pop().map_or_else(Form::new, |screen| {
+        true => screens.into_iter().next().map_or_else(Form::new, |screen| {
             Form::new().section(Section::new().header(SingleDisplay(screen)))
         }),
         false => Form::new()
@@ -126,7 +141,9 @@ fn display_form(
                         Row::new(tr!("display")).control(DisplayChoice {
                             displays: offered
                                 .iter()
-                                .map(|(name, offer)| (offer.identity.clone(), display_name(name)))
+                                .map(|(name, offer)| {
+                                    (offer.identity.clone(), display_name(offered, name))
+                                })
                                 .collect(),
                             chosen: offered.keys().position(|name| name == display),
                             selected,
@@ -177,43 +194,103 @@ fn display_form(
         None => form,
     };
     form.section(
-        Section::new().row(
-            Row::new(tr!("color-profile")).control(ColorProfileChoice {
+        Section::new()
+            .row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
                 display: offer.identity.clone(),
-                own: offer.own_color_profile.clone(),
-                chosen: stored
-                    .color_profile_of(&offer.identity, display)
-                    .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
-            }),
-        ),
+                choices,
+                chosen,
+            }))
+            .row(
+                Row::new(tr!("rotation")).control(RotationChoice {
+                    display: offer.identity.clone(),
+                    screens: arranged,
+                    chosen: ROTATIONS
+                        .iter()
+                        .position(|degrees| {
+                            Some(*degrees) == stored.rotation_of(&offer.identity, display)
+                        })
+                        .unwrap_or_default(),
+                }),
+            ),
     )
-    .section(
-        Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
-            display: offer.identity.clone(),
-            choices,
-            chosen,
-        })),
-    )
-    .section(
-        Section::new().row(
-            Row::new(tr!("rotation")).control(RotationChoice {
-                display: offer.identity.clone(),
-                chosen: ROTATIONS
-                    .iter()
-                    .position(|degrees| {
-                        Some(*degrees) == stored.rotation_of(&offer.identity, display)
-                    })
-                    .unwrap_or_default(),
-            }),
-        ),
-    )
+    .section(color(stored, (display, offer), contrast))
     .section(Section::new().header(MoreSettings))
 }
 
-fn display_name(connector: &str) -> String {
+fn color(stored: &Displays, (display, offer): (&String, &Offer), contrast: f32) -> Section {
+    let mut section = Section::titled(tr!("display-color")).row(
+        Row::new(tr!("color-profile")).control(ColorProfileChoice {
+            display: offer.identity.clone(),
+            own: offer.own_color_profile.clone(),
+            chosen: stored
+                .color_profile_of(&offer.identity, display)
+                .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
+        }),
+    );
+    if offer.color_range {
+        let range = stored.color_range_of(&offer.identity, display);
+        section = section.row(
+            Row::new(tr!("color-range"))
+                .detail(tr!("color-range-note"))
+                .control(ColorRangeChoice {
+                    display: offer.identity.clone(),
+                    chosen: range,
+                }),
+        );
+    }
+    if offer.color_depths.len() > 1 {
+        section = section.row(Row::new(tr!("color-depth")).control(ColorDepthChoice {
+            display: offer.identity.clone(),
+            depths: offer.color_depths.clone(),
+            chosen: stored.color_depth_of(&offer.identity, display),
+        }));
+    }
+    section
+        .row(
+            Row::new(tr!("saturation"))
+                .detail(tr!("saturation-note"))
+                .control(Saturation {
+                    display: offer.identity.clone(),
+                    saturation: stored.saturation_of(&offer.identity, display),
+                }),
+        )
+        .row(
+            Row::new(tr!("contrast"))
+                .detail(tr!("contrast-note"))
+                .control(DisplayContrast(contrast)),
+        )
+        .row(
+            Row::page(tr!("accessibility-display"), DISPLAY_PAGE).detail(tr!("contrast-elsewhere")),
+        )
+}
+
+fn kind(connector: &str, offer: &Offer) -> Kind {
     match backlight::built_in(connector) {
-        true => tr!("built-in-display").to_owned(),
-        false => connector.to_owned(),
+        true if computer::all_in_one() => Kind::AllInOne,
+        true => Kind::Laptop,
+        false if offer.television => Kind::Television,
+        false if connector.starts_with(VIRTUAL) || connector == NESTED => Kind::Virtual,
+        false => Kind::Monitor,
+    }
+}
+
+pub fn display_name(offered: &BTreeMap<String, Offer>, connector: &str) -> String {
+    let own = |connector: &str, offer: &Offer| match kind(connector, offer) {
+        Kind::Laptop | Kind::AllInOne => tr!("built-in-display").to_owned(),
+        _ if !offer.name.is_empty() => offer.name.clone(),
+        Kind::Virtual => tr!("virtual-display").to_owned(),
+        _ => connector.to_owned(),
+    };
+    let Some(offer) = offered.get(connector) else {
+        return connector.to_owned();
+    };
+    let name = own(connector, offer);
+    let shared = offered
+        .iter()
+        .any(|(other, offer)| other != connector && own(other, offer) == name);
+    match shared {
+        true => format!("{name} ({connector})"),
+        false => name,
     }
 }
 
@@ -230,20 +307,17 @@ fn screens(
                 .scale_of(&offer.identity, display)
                 .unwrap_or(offer.automatic_scale);
             let logical = |length: i32| (f64::from(length) / scale).round() as i32;
-            let turn = match offer.rotation {
-                270 => -90,
-                degrees => i32::from(degrees),
-            };
+            let turn = i32::from(offer.rotation);
             let (width, height) = match turn {
-                90 | -90 => (offer.height, offer.width),
+                90 | 270 => (offer.height, offer.width),
                 _ => (offer.width, offer.height),
             };
             let mirrors = offered
                 .iter()
                 .filter(|(_, other)| mirror.get(&other.identity) == Some(&offer.identity))
-                .map(|(name, _)| display_name(name));
+                .map(|(name, _)| display_name(offered, name));
             Screen {
-                label: std::iter::once(display_name(display))
+                label: std::iter::once(display_name(offered, display))
                     .chain(mirrors)
                     .collect::<Vec<_>>()
                     .join(" + "),
@@ -252,7 +326,7 @@ fn screens(
                 turn,
                 at: offer.at,
                 main: offer.main,
-                built_in: backlight::built_in(display),
+                kind: kind(display, offer),
             }
         })
         .collect();
@@ -627,6 +701,7 @@ impl Component for Advanced {
 #[derive(PartialEq)]
 struct RotationChoice {
     display: String,
+    screens: Vec<Screen>,
     chosen: usize,
 }
 
@@ -637,11 +712,16 @@ impl Component for RotationChoice {
 
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
+        let screens = self.screens.clone();
         let (selection, trial) = use_trial(self.chosen, move |chosen| {
-            saved(
-                "the rotation",
-                Displays::store_rotation(&display, ROTATIONS[chosen]),
-            )
+            let degrees = ROTATIONS[chosen];
+            saved("the rotation", Displays::store_rotation(&display, degrees))?;
+            if screens.len() < 2 {
+                return Ok(());
+            }
+            let (setup, mut layout) = current_layout();
+            layout.at = main_at_origin(&turned(screens.clone(), &display, i32::from(degrees)));
+            saved("the arrangement", Displays::store_layout(&setup, &layout))
         });
         let popup = ROTATIONS.iter().skip(1).fold(
             PopUpButton::new(tr!("rotation"), selection).item(tr!("rotation-standard")),
@@ -721,6 +801,94 @@ impl Component for ColorProfileChoice {
                 )
                 .single_button()
             })
+    }
+}
+
+#[derive(PartialEq)]
+struct ColorRangeChoice {
+    display: String,
+    chosen: ColorRange,
+}
+
+impl Component for ColorRangeChoice {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let (selection, trial) = use_trial(self.chosen as usize, move |chosen| {
+            saved(
+                "the RGB range",
+                Displays::store_color_range(&display, ColorRange::ALL[chosen]),
+            )
+        });
+        let popup = PopUpButton::new(tr!("color-range"), selection)
+            .item(tr!("color-range-automatic"))
+            .item(tr!("color-range-full"))
+            .item(tr!("color-range-limited"));
+        rect().child(popup).child(trial)
+    }
+}
+
+#[derive(PartialEq)]
+struct ColorDepthChoice {
+    display: String,
+    depths: Vec<u8>,
+    chosen: Option<u8>,
+}
+
+impl Component for ColorDepthChoice {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let depths = self.depths.clone();
+        let chosen = self
+            .depths
+            .iter()
+            .position(|depth| Some(*depth) == self.chosen)
+            .map_or(0, |position| position + 1);
+        let (selection, trial) = use_trial(chosen, move |chosen| {
+            let depth = chosen.checked_sub(1).map(|position| depths[position]);
+            saved(
+                "the color depth",
+                Displays::store_color_depth(&display, depth),
+            )
+        });
+        let popup = self.depths.iter().fold(
+            PopUpButton::new(tr!("color-depth"), selection).item(tr!("color-depth-automatic")),
+            |popup, bits: &u8| popup.item(tr!("color-depth-bits", bits = bits)),
+        );
+        rect().child(popup).child(trial)
+    }
+}
+
+#[derive(PartialEq)]
+struct Saturation {
+    display: String,
+    saturation: f32,
+}
+
+impl Component for Saturation {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let saturation = use_synced(self.saturation, move |saturation: f32| {
+            saved(
+                "the saturation",
+                Displays::store_saturation(&display, saturation),
+            )
+        });
+        let slider = Slider::new(tr!("saturation"), saturation)
+            .range(SATURATION)
+            .continuous(false);
+        with_percent(slider, *saturation.read())
     }
 }
 

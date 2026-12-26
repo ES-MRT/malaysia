@@ -24,6 +24,12 @@ pub struct Displays {
     pub rotation: BTreeMap<String, u16>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub color_profile: BTreeMap<String, String>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub color_range: BTreeMap<String, ColorRange>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub color_depth: BTreeMap<String, u8>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub saturation: BTreeMap<String, f32>,
     pub night_shift: NightShift,
     pub resolutions_as_list: bool,
 }
@@ -59,6 +65,21 @@ impl Displays {
             "color-profile",
             ValueKind::Table,
             "Color profile per display, by display id: \"srgb\", \"display\" (its own), \"display-p3\", \"adobe-rgb\" or the path of an ICC file.",
+        ).read_only(),
+        Setting::new(
+            "color-range",
+            ValueKind::Table,
+            "RGB range sent to each display, by display id: \"automatic\", \"full\" or \"limited\"; changed in Settings, where a wrong one can be undone.",
+        ).read_only(),
+        Setting::new(
+            "color-depth",
+            ValueKind::Table,
+            "Bits per color sent to each display, by display id: 8 or 10, or 0 to let the driver choose; changed in Settings, where a wrong one can be undone.",
+        ).read_only(),
+        Setting::new(
+            "saturation",
+            ValueKind::Table,
+            "Color saturation per display, by display id, from 0 (gray) to 2 (vivid); 1 leaves colors as they are.",
         ).read_only(),
         Setting::new(
             "night-shift.scheduled",
@@ -98,6 +119,7 @@ impl Displays {
     ];
 }
 
+pub const SATURATION: RangeInclusive<f32> = 0.0..=2.0;
 const NIGHT_SHIFT_KELVIN: RangeInclusive<f32> = 2700.0..=6000.0;
 const MINUTES_A_DAY: i64 = 24 * 60;
 
@@ -185,6 +207,27 @@ pub struct Layout {
     pub mirror: BTreeMap<String, String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ColorRange {
+    #[default]
+    Automatic,
+    Full,
+    Limited,
+}
+
+impl ColorRange {
+    pub const ALL: [ColorRange; 3] = [ColorRange::Automatic, ColorRange::Full, ColorRange::Limited];
+
+    fn key(self) -> &'static str {
+        match self {
+            ColorRange::Automatic => "automatic",
+            ColorRange::Full => "full",
+            ColorRange::Limited => "limited",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(try_from = "toml::Value", into = "toml::Value")]
 pub enum RefreshRate {
@@ -218,6 +261,8 @@ impl From<RefreshRate> for toml::Value {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Offer {
+    pub name: String,
+    pub television: bool,
     pub rates: Vec<u32>,
     pub variable: bool,
     pub variable_minimum: Option<u32>,
@@ -231,6 +276,8 @@ pub struct Offer {
     pub rotation: u16,
     pub main: bool,
     pub own_color_profile: String,
+    pub color_range: bool,
+    pub color_depths: Vec<u8>,
 }
 
 impl Displays {
@@ -284,6 +331,33 @@ impl Displays {
 
     pub fn color_profile_of(&self, identity: &str, connector: &str) -> Option<String> {
         chosen_for(&self.color_profile, identity, connector)
+    }
+
+    pub fn color_range_of(&self, identity: &str, connector: &str) -> ColorRange {
+        chosen_for(&self.color_range, identity, connector).unwrap_or_default()
+    }
+
+    pub fn color_depth_of(&self, identity: &str, connector: &str) -> Option<u8> {
+        chosen_for(&self.color_depth, identity, connector).filter(|depth| *depth != 0)
+    }
+
+    pub fn saturation_of(&self, identity: &str, connector: &str) -> f32 {
+        chosen_for(&self.saturation, identity, connector)
+            .filter(|saturation| SATURATION.contains(saturation))
+            .unwrap_or(1.0)
+    }
+
+    pub fn store_color_range(display: &str, range: ColorRange) -> io::Result<()> {
+        crate::store_at("displays", &["color-range", display], range.key().into())
+    }
+
+    pub fn store_color_depth(display: &str, depth: Option<u8>) -> io::Result<()> {
+        let depth = i64::from(depth.unwrap_or_default());
+        crate::store_at("displays", &["color-depth", display], depth.into())
+    }
+
+    pub fn store_saturation(display: &str, saturation: f32) -> io::Result<()> {
+        crate::store_at("displays", &["saturation", display], saturation.into())
     }
 
     pub fn store_color_profile(display: &str, choice: &str) -> io::Result<()> {
