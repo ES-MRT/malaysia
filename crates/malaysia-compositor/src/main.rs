@@ -21,6 +21,7 @@ mod localize {
     ctappearance::localize!();
 }
 mod nap;
+mod pacing;
 mod pick;
 mod pointer_constraints;
 mod protocols;
@@ -55,6 +56,7 @@ use limitless::server::style::limitless_window_style_v1::limitless_window_style_
 use malaysia_config::{Accessibility, Keyboard};
 use smithay::backend::egl::EGLDevice;
 use smithay::backend::renderer::ImportDma;
+use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::desktop::{PopupManager, Space};
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{SeatState, keyboard::XkbConfig};
@@ -66,16 +68,20 @@ use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_k
 use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use smithay::reexports::wayland_server::Display;
 use smithay::utils::{Clock, Monotonic};
+use smithay::wayland::commit_timing::CommitTimingManagerState;
 use smithay::wayland::compositor::CompositorState;
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::presentation::PresentationState;
-use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufState};
+use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
+use smithay::wayland::fifo::FifoManagerState;
+use smithay::wayland::fixes::FixesState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::image_capture_source::OutputCaptureSourceState;
 use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::input_method::InputMethodManagerState;
 use smithay::wayland::pointer_constraints::PointerConstraintsState;
+use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::security_context::SecurityContextState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
@@ -89,9 +95,11 @@ use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
 use smithay::wayland::shell::xdg::dialog::XdgDialogState;
 use smithay::wayland::shm::ShmState;
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
+use smithay::wayland::xdg_foreign::XdgForeignState;
 use tracing_subscriber::{filter::Targets, fmt, prelude::*};
 use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager;
 
@@ -119,8 +127,7 @@ use crate::shake::Shake;
 use crate::state::{Backend, ClientState, State};
 use crate::workspaces::expansion::Expansion;
 
-fn dmabuf_feedback(backend: &mut Backend) -> Result<DmabufFeedback, String> {
-    let renderer = backend.renderer();
+fn dmabuf_feedback(renderer: &GlesRenderer) -> Result<DmabufFeedbackBuilder, String> {
     let device = EGLDevice::device_for_display(renderer.egl_context().display())
         .map_err(|error| error.to_string())?;
     if device.is_software() {
@@ -130,10 +137,11 @@ fn dmabuf_feedback(backend: &mut Backend) -> Result<DmabufFeedback, String> {
         .try_get_render_node()
         .map_err(|error| error.to_string())?
         .ok_or("the EGL device has no render node")?;
-    DmabufFeedbackBuilder::new(node.dev_id(), renderer.dmabuf_formats())
-        .build()
-        .map_err(|error| error.to_string())
-        .inspect(|_| tracing::info!(%node, "dmabuf global on the render node"))
+    tracing::info!(%node, "dmabuf feedback on the render node");
+    Ok(DmabufFeedbackBuilder::new(
+        node.dev_id(),
+        renderer.dmabuf_formats(),
+    ))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -223,6 +231,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     XdgDecorationState::new::<State>(&display_handle);
     SecurityContextState::new::<State, _>(&display_handle, unsandboxed);
     PointerConstraintsState::new::<State>(&display_handle);
+    PointerGesturesState::new::<State>(&display_handle);
+    FixesState::new::<State>(&display_handle);
+    SinglePixelBufferState::new::<State>(&display_handle);
     RelativePointerManagerState::new::<State>(&display_handle);
     TextInputManagerState::new::<State>(&display_handle);
     InputMethodManagerState::new::<State, _>(&display_handle, unsandboxed);
@@ -259,14 +270,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let mut dmabuf_state = DmabufState::new();
-    match dmabuf_feedback(&mut backend) {
-        Ok(feedback) => {
-            dmabuf_state.create_global_with_default_feedback::<State>(&display_handle, &feedback);
-        }
-        Err(reason) => tracing::info!(reason, "no dmabuf global, wl_shm only"),
+    let rendering_feedback = dmabuf_feedback(backend.renderer())
+        .and_then(|feedback| feedback.build().map_err(|error| error.to_string()))
+        .inspect_err(|reason| tracing::info!(reason, "no dmabuf global, wl_shm only"))
+        .ok();
+    if let Some(feedback) = &rendering_feedback {
+        dmabuf_state.create_global_with_default_feedback::<State>(&display_handle, feedback);
     }
 
     PresentationState::new::<State>(&display_handle, Clock::<Monotonic>::new().id() as u32);
+    FifoManagerState::new::<State>(&display_handle);
+    CommitTimingManagerState::unmanaged::<State>(&display_handle);
     let frames = outputs
         .iter()
         .map(|output| {
@@ -299,6 +313,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
         shm_state: ShmState::new::<State>(&display_handle, []),
         dmabuf_state,
+        rendering_feedback,
         output_capture_source_state: OutputCaptureSourceState::new_with_filter::<State, _>(
             &display_handle,
             unsandboxed,
@@ -321,6 +336,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Backend::Winit(_) => None,
         },
         xdg_activation_state: XdgActivationState::new::<State>(&display_handle),
+        xdg_foreign_state: XdgForeignState::new::<State>(&display_handle),
         seat_state,
         seat,
         display_handle,
@@ -356,6 +372,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
         dnd_icon: None,
         frame_elements: Vec::new(),
+        pacing: Default::default(),
         closing: Vec::new(),
         theme_fade: None,
         display_filter: DisplayFilter::new(&accessibility),
@@ -466,11 +483,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .inspect_err(|error| tracing::warn!(%error, "the Screenshot toolbar cannot capture"))
         .ok();
     event_loop.run(None, &mut state, |state| {
-        for desktop in &mut state.desktops {
-            desktop.refresh();
-        }
-        state.popups.cleanup();
         if std::mem::take(&mut state.toplevels_changed) {
+            state.refresh_desktops();
             state.refresh_toplevels();
         }
         state.redraw_if_needed();

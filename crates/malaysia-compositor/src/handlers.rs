@@ -53,6 +53,7 @@ use smithay::wayland::text_input::TextInputActivation;
 use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
+use smithay::wayland::xdg_foreign::{XdgForeignHandler, XdgForeignState};
 
 use crate::displays::output_geometry;
 use crate::effects::DESTROYED_POPUP_FADE;
@@ -89,6 +90,7 @@ impl CompositorHandler for State {
 
     fn new_surface(&mut self, surface: &WlSurface) {
         add_pre_commit_hook::<Self, _>(surface, |state, _, surface| {
+            state.hold_until_its_time(surface);
             let unmapping = with_states(surface, |states| {
                 matches!(
                     states
@@ -151,6 +153,7 @@ impl CompositorHandler for State {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        self.hold_until_shown(surface);
         self.needs_redraw = true;
         if let Some(icon) = self
             .dnd_icon
@@ -837,6 +840,12 @@ impl XdgActivationHandler for State {
             keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
             self.needs_redraw = true;
         }
+    }
+}
+
+impl XdgForeignHandler for State {
+    fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
+        &mut self.xdg_foreign_state
     }
 }
 

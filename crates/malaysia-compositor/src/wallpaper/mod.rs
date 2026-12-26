@@ -12,6 +12,7 @@ use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::shell::wlr_layer::Layer;
 
 use crate::layers::{SCREENSHOT, is_haibara};
+use crate::pacing::Pacing;
 use crate::protocols::window_style::wallpaper_desktop;
 
 pub mod tint;
@@ -70,16 +71,20 @@ fn the_output_it_is_drawn_on<'a>(
     drawn_on
 }
 
-pub fn send_wallpaper_frames(output: &Output, time: Duration) {
+pub fn send_wallpaper_frames(drawn: (&Output, Duration), pacing: &Pacing, time: Duration) {
+    let (output, _) = drawn;
     for layer in layer_map_for_output(output).layers() {
         let always_due = is_haibara(layer) || layer.namespace() == SCREENSHOT;
         layer.send_frame(
             output,
             time,
             Some(HIDDEN_FRAME_INTERVAL),
-            |surface, states| match always_due {
-                true => Some(output.clone()),
-                false => surface_primary_scanout_output(surface, states),
+            |surface, states| {
+                let shown_on = match always_due {
+                    true => Some(output.clone()),
+                    false => surface_primary_scanout_output(surface, states),
+                };
+                pacing.let_next_through(drawn, shown_on, states)
             },
         );
     }

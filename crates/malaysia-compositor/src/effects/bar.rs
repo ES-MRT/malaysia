@@ -56,6 +56,7 @@ struct Drawn {
     thumbnail: Id,
     seen: Option<(TrafficInput, CommitCounter, LightsFade)>,
     commit: CommitCounter,
+    tinted: Option<((u32, CommitCounter), Look)>,
 }
 
 impl Default for Drawn {
@@ -67,6 +68,7 @@ impl Default for Drawn {
             thumbnail: Id::new(),
             seen: None,
             commit: CommitCounter::default(),
+            tinted: None,
         }
     }
 }
@@ -274,13 +276,22 @@ impl Effects {
         else {
             return;
         };
-        let tinted = cut
-            .wallpaper
-            .zip(self.appearance)
-            .map(|(wallpaper, appearance)| {
-                Look::new(&appearance.behind_window(blur::wallpaper_color(wallpaper)))
+        let mut drawn = window
+            .user_data()
+            .get_or_insert(RefCell::<Drawn>::default)
+            .borrow_mut();
+        let drawn = &mut *drawn;
+        let made_for = cut.wallpaper.map(|wallpaper| (wallpaper, self.style));
+        if drawn.tinted.as_ref().map(|(kept, _)| *kept) != made_for {
+            drawn.tinted = made_for.zip(self.appearance).map(|(made_for, appearance)| {
+                let tinted = appearance.behind_window(blur::wallpaper_color(made_for.0));
+                (made_for, Look::new(&tinted))
             });
-        let look = tinted.as_ref().unwrap_or(&self.bar.look);
+        }
+        let look = drawn
+            .tinted
+            .as_ref()
+            .map_or(&self.bar.look, |(_, look)| look);
         let pointer = window.lights().get();
         let input = TrafficInput {
             focused: cut.main,
@@ -290,10 +301,6 @@ impl Effects {
             fullscreen: is_full_screen(window),
             close_blocked: window.close_blocked().get(),
         };
-        let mut drawn = window
-            .user_data()
-            .get_or_insert(RefCell::<Drawn>::default)
-            .borrow_mut();
         let fade = lights_fade(window);
         let seen = Some((input, cut.commit, fade));
         if drawn.seen != seen {

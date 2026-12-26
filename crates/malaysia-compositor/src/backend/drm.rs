@@ -8,16 +8,17 @@ use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement};
 use smithay::backend::drm::exporter::gbm::{GbmFramebufferExporter, NodeFilter};
 use smithay::backend::drm::{
-    VrrSupport,
+    DrmSurface, VrrSupport,
     DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime,
 };
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
+use smithay::backend::renderer::ImportDma;
 use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
-use smithay::backend::udev::{UdevBackend, UdevEvent, primary_gpu};
+use smithay::backend::udev::{UdevBackend, UdevEvent};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::drm::control::{self, Device, ModeTypeFlags, connector, crtc};
@@ -28,17 +29,21 @@ use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind;
+use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
 use smithay::utils::{DeviceFd, Monotonic, Time};
+use smithay::wayland::dmabuf::DmabufFeedback;
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
 use malaysia_config::{Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
 
+use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
 use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::{identity, publish};
+use crate::dmabuf_feedback;
 use crate::effects::Effects;
 use crate::frames::monotonic_now;
 use crate::state::{Backend, Element, State};
@@ -66,10 +71,12 @@ struct Monitor {
     chosen: (usize, bool),
     offer: Offer,
     built_in: bool,
+    scanout_feedback: Option<DmabufFeedback>,
 }
 
 pub struct Drm {
     device: DrmDevice,
+    driver: Driver,
     gbm: GbmDevice<DrmDeviceFd>,
     scanner: DrmScanner,
     monitors: Vec<Monitor>,
@@ -102,7 +109,7 @@ impl Drm {
         }
         let path = match path {
             Some(path) => path,
-            None => primary_gpu(session.seat())?.ok_or("no GPU found")?,
+            None => gpu::card(&session.seat())?.ok_or("no GPU found")?,
         };
         tracing::info!(path = %path.display(), "drm backend");
         let fd = session.open(
@@ -111,9 +118,10 @@ impl Drm {
         )?;
         let fd = DrmDeviceFd::new(DeviceFd::from(fd));
         let (drm, notifier) = DrmDevice::new(fd.clone(), true)?;
+        let driver = Driver::of(&drm)?;
         let gbm = GbmDevice::new(fd)?;
         let egl = unsafe { EGLDisplay::new(gbm.clone())? };
-        let mut renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
+        let mut renderer = driver.renderer(EGLContext::new(&egl)?)?;
         let effects = Effects::new(&mut renderer, loop_handle)?;
 
         let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
@@ -152,6 +160,7 @@ impl Drm {
         })?;
         let mut drm = Drm {
             device: drm,
+            driver,
             gbm,
             scanner: DrmScanner::new(),
             monitors: Vec::new(),
@@ -340,12 +349,17 @@ impl Drm {
                 self.gbm.clone(),
                 GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
             ),
-            GbmFramebufferExporter::new(self.gbm.clone(), NodeFilter::None),
+            GbmFramebufferExporter::new(self.gbm.clone(), NodeFilter::All),
             [Fourcc::Argb8888, Fourcc::Xrgb8888],
-            self.renderer.egl_context().dmabuf_render_formats().clone(),
+            self.driver
+                .swapchain_formats(self.renderer.egl_context().dmabuf_render_formats()),
             self.device.cursor_size(),
             Some(self.gbm.clone()),
         )?;
+        let scanout_feedback = self
+            .scanout_tranche(compositor.surface())
+            .inspect_err(|error| tracing::warn!(error, "no dmabuf feedback for direct scanout"))
+            .ok();
         let variable_supported = compositor
             .vrr_supported(connector.handle())
             .is_ok_and(|support| support != VrrSupport::NotSupported);
@@ -374,9 +388,31 @@ impl Drm {
             chosen: (usize::MAX, false),
             offer,
             built_in: BUILT_IN_PANELS.contains(&connector.interface()),
+            scanout_feedback,
         };
         monitor.apply_refresh();
         Ok(monitor)
+    }
+
+    fn scanout_tranche(&self, surface: &DrmSurface) -> Result<DmabufFeedback, String> {
+        let device = surface
+            .device_fd()
+            .dev_id()
+            .map_err(|error| error.to_string())?;
+        let rendered = self.renderer.dmabuf_formats();
+        let formats = surface.plane_info().formats.intersection(&rendered);
+        dmabuf_feedback(&self.renderer)?
+            .add_preference_tranche(device, TrancheFlags::Scanout, formats.copied(), 4..=6)
+            .build()
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn scanout_feedback(&self, output: &Output) -> Option<&DmabufFeedback> {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.output == *output)?
+            .scanout_feedback
+            .as_ref()
     }
 
     fn monitor(&mut self, output: &Output) -> Option<&mut Monitor> {
@@ -506,7 +542,7 @@ impl Drm {
             &mut self.renderer,
             frame,
             malaysia_design::DESKTOP_BACKGROUND.premultiplied(),
-            FrameFlags::DEFAULT,
+            FrameFlags::DEFAULT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY,
         )?;
         let mut feedback = scanout(&result.states);
         if result.is_empty {

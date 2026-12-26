@@ -25,7 +25,7 @@ use crate::windows::frame::Window;
 const FLIP_TIMEOUT_REFRESHES: u32 = 30;
 const RENDER_TIME_FLOOR: Duration = Duration::from_millis(2);
 const RENDER_TIME_CEILING_REFRESHES: u32 = 2;
-const RENDER_TIME_DECAY: u32 = 16;
+const RENDER_TIME_WINDOW: u8 = 60;
 const DISPATCH_MARGIN: Duration = Duration::from_millis(1);
 const DOUBLE_BUFFERING_SHARE: f64 = 0.95;
 const FRAMES_BEFORE_DOUBLE_BUFFERING: u8 = 10;
@@ -36,7 +36,8 @@ pub struct FrameClock {
     pub refresh: Duration,
     pub variable: bool,
     last_presentation: Option<Duration>,
-    render_time: Duration,
+    longest_renders: [Duration; 2],
+    renders_in_window: u8,
     triple_buffering_allowed: bool,
     triple_buffering: bool,
     frames_under_budget: u8,
@@ -48,7 +49,8 @@ impl FrameClock {
             refresh,
             variable,
             last_presentation: None,
-            render_time: RENDER_TIME_FLOOR,
+            longest_renders: [Duration::ZERO; 2],
+            renders_in_window: 0,
             triple_buffering_allowed,
             triple_buffering: false,
             frames_under_budget: 0,
@@ -70,6 +72,15 @@ impl FrameClock {
         last + self.refresh * refreshes as u32
     }
 
+    pub fn latch_opens(&self, target: Duration) -> Duration {
+        let lead = match self.variable {
+            true => self.render_time() + DISPATCH_MARGIN,
+            false => self.refresh,
+        };
+        self.next_presentation(target.saturating_sub(Duration::from_nanos(1)))
+            .saturating_sub(lead)
+    }
+
     fn plan(&self, now: Duration, in_flight: u8) -> (Duration, Duration) {
         if in_flight > 0 {
             return (
@@ -77,7 +88,7 @@ impl FrameClock {
                 self.next_presentation(now) + self.refresh * u32::from(in_flight),
             );
         }
-        let lead = self.render_time + DISPATCH_MARGIN;
+        let lead = self.render_time() + DISPATCH_MARGIN;
         let next = self.next_presentation(now);
         if now + lead <= next {
             return (next - lead, next);
@@ -96,15 +107,22 @@ impl FrameClock {
         1 + u8::from(self.triple_buffering)
     }
 
-    fn rendered(&mut self, render_time: Duration) {
-        let estimate = if render_time >= self.render_time {
-            render_time
-        } else {
-            self.render_time - (self.render_time - render_time) / RENDER_TIME_DECAY
-        };
-        self.render_time = estimate
+    fn render_time(&self) -> Duration {
+        let [before, now] = self.longest_renders;
+        before
+            .max(now)
             .min(self.refresh * RENDER_TIME_CEILING_REFRESHES)
-            .max(RENDER_TIME_FLOOR);
+            .max(RENDER_TIME_FLOOR)
+    }
+
+    fn rendered(&mut self, render_time: Duration) {
+        let [_, longest] = &mut self.longest_renders;
+        *longest = render_time.max(*longest);
+        self.renders_in_window += 1;
+        if self.renders_in_window == RENDER_TIME_WINDOW {
+            self.longest_renders = [*longest, Duration::ZERO];
+            self.renders_in_window = 0;
+        }
         if !self.triple_buffering_allowed {
             return;
         }
@@ -121,7 +139,7 @@ impl FrameClock {
         if triple_buffering != self.triple_buffering {
             tracing::debug!(
                 triple_buffering = self.triple_buffering,
-                render_time = ?self.render_time,
+                render_time = ?self.render_time(),
                 "buffering changed"
             );
         }
@@ -170,6 +188,7 @@ pub struct Frames {
     waiting_for_dispatch: bool,
     watching_flips: bool,
     flip_progress: Duration,
+    pub drawn_at: Duration,
     callbacks_sent: Duration,
 }
 
@@ -197,6 +216,7 @@ impl Frames {
             waiting_for_dispatch: false,
             watching_flips: false,
             flip_progress: Duration::ZERO,
+            drawn_at: Duration::ZERO,
             callbacks_sent: Duration::ZERO,
         }
     }
@@ -450,6 +470,20 @@ mod tests {
     }
 
     #[test]
+    fn a_commit_for_a_later_time_waits_for_the_refresh_that_ends_at_or_after_it() {
+        let mut clock = FrameClock::new(REFRESH, true, false);
+        clock.presented(ms(100));
+        assert_eq!(clock.latch_opens(ms(132)), ms(116));
+        assert_eq!(clock.latch_opens(ms(133)), ms(132));
+        assert_eq!(clock.latch_opens(ms(90)), ms(100));
+        let mut variable = FrameClock::new(REFRESH, true, true);
+        variable.presented(ms(100));
+        variable.rendered(ms(5));
+        let opens = variable.latch_opens(ms(133));
+        assert!(ms(126) < opens && opens <= ms(127));
+    }
+
+    #[test]
     fn a_frame_starts_its_render_time_and_margin_before_the_next_vblank_or_at_once_when_late() {
         let mut clock = FrameClock::new(REFRESH, true, false);
         clock.presented(ms(100));
@@ -457,6 +491,20 @@ mod tests {
         assert_eq!(clock.plan(ms(101), 0), (ms(110), ms(116)));
         assert_eq!(clock.plan(ms(112), 0), (ms(112), ms(132)));
         assert_eq!(clock.plan(ms(101), 1), (ms(101), ms(132)));
+    }
+
+    #[test]
+    fn a_slow_render_is_expected_again_for_at_least_sixty_frames_and_forgotten_after_twice_that() {
+        let mut clock = FrameClock::new(REFRESH, true, false);
+        clock.rendered(ms(9));
+        for _ in 0..RENDER_TIME_WINDOW {
+            clock.rendered(ms(3));
+        }
+        assert_eq!(clock.render_time(), ms(9));
+        for _ in 0..RENDER_TIME_WINDOW {
+            clock.rendered(ms(3));
+        }
+        assert_eq!(clock.render_time(), ms(3));
     }
 
     #[test]

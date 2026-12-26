@@ -355,6 +355,10 @@ impl XdgDecorationHandler for State {
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
         self.decorate(&toplevel, Mode::ServerSide);
     }
+
+    fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
+        self.decorate(&toplevel, Mode::ClientSide);
+    }
 }
 
 impl KdeDecorationHandler for State {

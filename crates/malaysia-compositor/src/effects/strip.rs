@@ -149,6 +149,7 @@ impl Effects {
                 origin: desktop_offset,
                 factor: expansion,
                 program: self.clip.clone(),
+                fill: self.badge.clone(),
             };
             CropRenderElement::from_element(clipped, scale, thumbnail).map(Element::Thumbnail)
         }));

@@ -255,6 +255,8 @@ struct Regions {
     scroll_edge: Id,
     focus: FocusFade,
     seen: Option<Seen>,
+    tinting: Option<ctappearance::Resolved>,
+    material: Option<blur::Material>,
     commit: CommitCounter,
 }
 
@@ -1680,13 +1682,18 @@ impl Effects {
                     .flatten()
                     .unzip();
                 frame.extend(lines.map(Element::Lines));
-                frame.push(match (cut.window, cut.grown_from) {
+                let clip = cut.window.filter(|shape| {
+                    let opaque = element.opaque_regions(scale.into());
+                    !shape.leaves_whole(geometry, &opaque, cut.expansion)
+                });
+                frame.push(match (clip, cut.grown_from) {
                     (Some(shape), _) => Element::Clipped(Clipped {
                         surface: element,
                         shape,
                         origin: shape.bounds.loc,
                         factor: cut.expansion,
                         program: self.clip.clone(),
+                        fill: self.badge.clone(),
                     }),
                     (None, Some(origin)) => Element::Rescaled(RescaleRenderElement::from_element(
                         element,
@@ -1799,12 +1806,6 @@ impl Effects {
             return;
         }
         let opacity = cut.opacity * effect.opacity.unwrap_or(1.0);
-        let tinting = match cut.wallpaper {
-            Some(wallpaper) => self
-                .appearance
-                .map(|appearance| appearance.behind_window(blur::wallpaper_color(wallpaper))),
-            None => self.over_desktop,
-        };
         let now = Instant::now();
         let masking = effect.masked.then(|| {
             let state = states
@@ -1827,6 +1828,8 @@ impl Effects {
                     scroll_edge: Id::new(),
                     focus: FocusFade::resting(cut.main, now),
                     seen: None,
+                    tinting: None,
+                    material: None,
                     commit: CommitCounter::default(),
                 })
             })
@@ -1845,13 +1848,21 @@ impl Effects {
         if regions.seen != seen {
             regions.seen = seen;
             regions.commit.increment();
+            let tinting = match cut.wallpaper {
+                Some(wallpaper) => self
+                    .appearance
+                    .map(|appearance| appearance.behind_window(blur::wallpaper_color(wallpaper))),
+                None => self.over_desktop,
+            };
+            regions.tinting = tinting;
+            regions.material = effect.kind.map(|kind| {
+                let material = blur::material(kind, self.dark);
+                tinting
+                    .map_or(material, |tinting| material.parted(kind, &tinting))
+                    .tinted(kind, self.menu_tint, self.menu_blur)
+            });
         }
-        let material = effect.kind.map(|kind| {
-            let material = blur::material(kind, self.dark);
-            tinting
-                .map_or(material, |tinting| material.parted(kind, &tinting))
-                .tinted(kind, self.menu_tint, self.menu_blur)
-        });
+        let (tinting, material) = (regions.tinting, regions.material);
         let part = match cut.window {
             Some(_) => ctappearance::TintPart::Controls,
             None => ctappearance::TintPart::Menus,

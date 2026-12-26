@@ -750,6 +750,9 @@ impl State {
             self.arrange_expansion();
         }
         self.wallpaper_changed |= wallpaper;
+        if wallpaper && !moved {
+            return;
+        }
         let keyboard = self.seat.get_keyboard().unwrap();
         if let Some(exclusive) = self.exclusive_layer()
             && !keyboard.is_grabbed()

@@ -4,15 +4,19 @@ use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::Layo
 use malaysia_config::Action;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
-    GestureEndEvent, GestureSwipeUpdateEvent, InputBackend, InputEvent, InputTime, KeyState,
-    KeyboardKeyEvent, MouseButton, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
-    Switch, SwitchState, SwitchToggleEvent,
+    GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend,
+    InputEvent, InputTime, KeyState, KeyboardKeyEvent, MouseButton, PointerAxisEvent,
+    PointerButtonEvent, PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent,
 };
 use smithay::desktop::WindowSurfaceType;
 use smithay::input::SeatHandler;
 use smithay::input::dnd::DnDGrab;
 use smithay::input::keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms};
-use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
+use smithay::input::pointer::{
+    AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
+    GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
+    GestureSwipeUpdateEvent, MotionEvent,
+};
 use smithay::reexports::input::Device as InputDevice;
 use smithay::reexports::input::event::gesture::{
     GestureEventCoordinates, GestureSwipeUpdateEvent as LibinputSwipeUpdate,
@@ -611,8 +615,22 @@ impl State {
             }
             InputEvent::GestureSwipeBegin { event, .. } => {
                 self.end_swipe(true, event.time());
+                let wanted = [
+                    self.trackpad.swipe_between_desktops,
+                    self.trackpad.mission_control,
+                ];
+                let fingers = event.fingers();
+                if wanted.iter().all(|wanted| wanted.count() != fingers) {
+                    let begin = GestureSwipeBeginEvent {
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time: event.time(),
+                        fingers,
+                    };
+                    let pointer = self.seat.get_pointer().unwrap();
+                    return pointer.gesture_swipe_begin(self, &begin);
+                }
                 self.swipe = (!self.edit_space.editing && !self.lock.locked())
-                    .then(|| Swipe::with_fingers(event.fingers()));
+                    .then(|| Swipe::with_fingers(fingers));
             }
             InputEvent::GestureSwipeUpdate { event, .. } => {
                 let delta = (&event as &dyn Any)
@@ -622,9 +640,68 @@ impl State {
                         |event| (event.dx_unaccelerated(), event.dy_unaccelerated()).into(),
                     );
                 self.update_swipe(delta, event.time());
+                let update = GestureSwipeUpdateEvent {
+                    time: event.time(),
+                    delta: event.delta(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_swipe_update(self, &update);
             }
             InputEvent::GestureSwipeEnd { event, .. } => {
-                self.end_swipe(event.cancelled(), event.time())
+                self.end_swipe(event.cancelled(), event.time());
+                let end = GestureSwipeEndEvent {
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: event.time(),
+                    cancelled: event.cancelled(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_swipe_end(self, &end);
+            }
+            InputEvent::GesturePinchBegin { event, .. } => {
+                let begin = GesturePinchBeginEvent {
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: event.time(),
+                    fingers: event.fingers(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_pinch_begin(self, &begin);
+            }
+            InputEvent::GesturePinchUpdate { event, .. } => {
+                let update = GesturePinchUpdateEvent {
+                    time: event.time(),
+                    delta: event.delta(),
+                    scale: event.scale(),
+                    rotation: event.rotation(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_pinch_update(self, &update);
+            }
+            InputEvent::GesturePinchEnd { event, .. } => {
+                let end = GesturePinchEndEvent {
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: event.time(),
+                    cancelled: event.cancelled(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_pinch_end(self, &end);
+            }
+            InputEvent::GestureHoldBegin { event, .. } => {
+                let begin = GestureHoldBeginEvent {
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: event.time(),
+                    fingers: event.fingers(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_hold_begin(self, &begin);
+            }
+            InputEvent::GestureHoldEnd { event, .. } => {
+                let end = GestureHoldEndEvent {
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: event.time(),
+                    cancelled: event.cancelled(),
+                };
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.gesture_hold_end(self, &end);
             }
             InputEvent::SwitchToggle { event } if event.switch() == Some(Switch::Lid) => {
                 self.switch_lid(event.state() == SwitchState::On)

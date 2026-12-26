@@ -853,7 +853,7 @@ session (`loginctl lock-session`, the menu bar's Lock Screen), keeps the
 session's `LockedHint`, and holds a logind delay inhibitor so that the
 screen is locked before the system sleeps. After `lock-screen.domain`'s idle
 times it locks the screen and turns the display off (DPMS through KMS); any
-input turns it back on, and an app's idle inhibitor, or a cookie from
+input turns it back on, and the idle inhibitor of a window in view, or a cookie from
 `Inhibit` on `org.freedesktop.ScreenSaver`, holds both off. The compositor
 owns that name at `/org/freedesktop/ScreenSaver` and `/ScreenSaver`; a cookie
 ends with `UnInhibit` from the client that took it or when that client leaves
@@ -1334,7 +1334,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 | Portal | Own backend. Its picker is the permission to capture. |
 | Screenshots | The compositor takes the pictures and serves `ext-image-copy-capture` and the Screenshot portal; the toolbar is a shell component and the recorder, `malaysia-record`, a client of its own. |
 | Lock screen | The `lock` client on `ext-session-lock`, with PAM. If it dies, the screen stays locked. |
-| Clipboard | The compositor serves data control; history lives in Haibara, off by default. |
+| Clipboard | Data control in the compositor, not served yet; history lives in Haibara, off by default. |
 | Privileged protocols | Hidden from clients that come through the security context, such as Flatpak. |
 | X11 apps | `xwayland-satellite`. |
 | Displays | Hand-written output management; night light through the gamma table. |
@@ -1399,7 +1399,11 @@ socket name and why it stops.
    timeout 120 malaysia-compositor >~/malaysia.log 2>&1
    ```
 
-To pick a DRM device, pass it: `cargo run -- /dev/dri/card0`. The compositor
+The compositor runs on one GPU: the boot GPU, or the first one with a
+connected display when the boot GPU has none. To pick another, pass it:
+`cargo run -- /dev/dri/card0`, or `malaysia-session /dev/dri/card0` for the
+whole session. AMD, Intel and nouveau share one path; the proprietary NVIDIA
+driver has its own, in testing: it has never run on NVIDIA hardware. The compositor
 lights every connected display as one extended desktop, as GNOME does
 without a saved layout. The built-in panel (eDP, LVDS or DSI), or else the
 first display by name, is the main display, at the top left. The others
@@ -1855,22 +1859,26 @@ Previous Size) and Full Screen Tile.
 |---|---|
 | `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, `wl_data_device_manager` | |
 | `xdg_shell`, `xdg_activation_v1`, `xdg_wm_dialog_v1` | Modal dialogs are sheets. |
+| `zxdg_exporter_v2`, `zxdg_importer_v2` | A dialog of another process, such as the portal's Save As, takes the window of the app that asked for it as its parent and opens over it, also in full screen. |
 | `xdg-decoration`, `org_kde_kwin_server_decoration` | Server-side title bars. |
 | `wp_fractional_scale_v1`, `wp_viewporter` | A window's preferred scale is that of the display that shows most of it. |
 | `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
 | `zxdg_output_manager_v1` (3) | The logical size of each display; `grim` and `slurp` need it. |
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
-| `linux-dmabuf` | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. |
+| `wp_fifo_manager_v1`, `wp_commit_timing_manager_v1` | One frame for each refresh, and frames held until the time they ask for. A surface out of view (minimized, hidden, on another Space, or with the display asleep) moves on once a second, so its app never waits forever. |
+| `zwp_linux_dmabuf_v1` (6) | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. Directly on a display, a full-screen window is told the formats that the display shows without composing. |
+| `wp_single_pixel_buffer_manager_v1`, `wl_fixes` | |
 | `wp_linux_drm_syncobj_manager_v1` | Explicit sync, only directly on a display whose driver has syncobj eventfds. |
 | wlr-layer-shell | Background: `malaysia-wallpaper`. Bottom: `fushi`. Top and Overlay: `malaysia-shell`. Others are closed. A surface goes on the display it asks for, else on the main display. The menu bar takes its place before the Dock, whichever opens first, so it keeps the display's full width. |
 | `zwlr_foreign_toplevel_manager_v1` | Only `malaysia-shell`. |
 | `org_kde_kwin_appmenu` | |
 | `gtk_shell1` (4) | A GTK window's `set_dbus_properties` gives the menu bar its `org.gtk.Menus` and `org.gtk.Actions`; of two `gtk_surface1` for one surface the newest wins. The app menu and menu bar capabilities go only to a client that binds it while the menu bar runs. |
-| `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its surface lives. |
+| `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its window or layer is on a Space in view and the screen is not locked. |
 | `ext_session_lock_manager_v1` | While locked only the lock surface and the pointer are drawn and keys go only to it. `locked` is sent after the first frame drawn without the desktop. A second lock is refused while the first lock client lives. |
 | `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
 | `zwp_primary_selection_device_manager_v1` | Middle-click paste. |
 | `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops; relative motion, accelerated and raw. |
+| `zwp_pointer_gestures_v1` (3) | Pinches, holds, and the swipes with a number of fingers that no desktop gesture uses go to the app under the pointer. Only directly on a display. |
 | `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` | An input method types into the focused text field; its popup is placed against the field. |
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
 | `zwp_keyboard_shortcuts_inhibit_manager_v1` | While an app that is not sandboxed inhibits them, the desktop's shortcuts reach its focused surface as keys; Lock Screen, Force Quit, VT switching and Ctrl+Alt+Backspace still work. |
@@ -1878,7 +1886,7 @@ Previous Size) and Full Screen Tile.
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
 | `limitless_window_style_v1` (9), `limitless_focus_manager_v1` (10), `limitless_effects_v1` (9) | BarrierKit's private protocols. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
-| `limitless_backdrop_v1` (2) | The frames of the windows and the Dock, and where the pointer is, only to `malaysia-wallpaper` and only while it draws a shader; back from it, the snow that lies on each one, which the compositor draws. |
+| `limitless_backdrop_manager_v1` (2) | The frames of the windows and the Dock, and where the pointer is, only to `malaysia-wallpaper` and only while it draws a shader; back from it, the snow that lies on each one, which the compositor draws. |
 | `limitless_expansion_v1` (3) | `toggle` only from `malaysia-expansion`; `show_app_windows`, `hide_app` and `edit_controls` only from `malaysia-shell`. |
 
 A client is identified by the file behind `/proc/<pid>/exe`, which must be the
@@ -1895,6 +1903,7 @@ one installed beside the compositor.
 | `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop` and `wallpaper.png`, the files the compositor and the wallpaper write for the shell, from `$XDG_RUNTIME_DIR/malaysia`. |
 | `XKB_DEFAULT_LAYOUT` | Keyboard layout, for example `es`. When it is unset, `malaysia-session` and `dev.sh` take localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
+| `MALAYSIA_GPU_DRIVER` | The name of a DRM driver to treat the GPU as, for example `nvidia-drm` to try the NVIDIA path on another GPU. Not read when nested. |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
@@ -2275,7 +2284,7 @@ there. A shader with an error is not drawn and its tile stays grey:
 A `.frag` file added as a wallpaper, with Add Photo…, is drawn alone instead,
 with only `iResolution` and `iTime`.
 
-The windows and the pointer come through `limitless_backdrop_v1`, which only
+The windows and the pointer come through `limitless_backdrop_manager_v1`, which only
 `malaysia-wallpaper` gets; shaders run inside it and cannot send them anywhere.
 
 ### Search

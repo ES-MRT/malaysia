@@ -29,7 +29,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::render_elements;
 use smithay::utils::{IsAlive, Logical, Physical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, SurfaceData};
-use smithay::wayland::dmabuf::DmabufState;
+use smithay::wayland::dmabuf::{DmabufFeedback, DmabufState};
 use smithay::wayland::image_capture_source::OutputCaptureSourceState;
 use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::selection::data_device::DataDeviceState;
@@ -39,6 +39,7 @@ use smithay::wayland::shell::wlr_layer::{Layer, WlrLayerShellState};
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
 use smithay::wayland::xdg_activation::XdgActivationState;
+use smithay::wayland::xdg_foreign::XdgForeignState;
 
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
@@ -53,6 +54,7 @@ use crate::effects::{
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell, shell_layer};
+use crate::pacing::Pacing;
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
@@ -716,6 +718,7 @@ pub struct State {
     pub layer_shell_state: WlrLayerShellState,
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
+    pub rendering_feedback: Option<DmabufFeedback>,
     pub output_capture_source_state: OutputCaptureSourceState,
     pub image_copy_capture_state: ImageCopyCaptureState,
     pub captures: Vec<Capture>,
@@ -730,6 +733,7 @@ pub struct State {
     pub virtual_keymap: bool,
     pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
     pub xdg_activation_state: XdgActivationState,
+    pub xdg_foreign_state: XdgForeignState,
     pub seat: Seat<State>,
     pub needs_redraw: bool,
     pub fitted_work_area: Option<Rectangle<i32, Logical>>,
@@ -744,6 +748,7 @@ pub struct State {
     pub shake: Shake,
     pub dnd_icon: Option<DndIcon>,
     pub frame_elements: Vec<Element>,
+    pub pacing: Pacing,
     pub closing: Vec<Closing>,
     pub theme_fade: Option<ThemeFade>,
     pub display_filter: DisplayFilter,
@@ -798,7 +803,15 @@ pub struct ClientState {
 impl ClientData for ClientState {}
 
 impl State {
+    pub fn refresh_desktops(&mut self) {
+        for desktop in &mut self.desktops {
+            desktop.refresh();
+        }
+    }
+
     pub fn render(&mut self, index: usize, ahead: Duration) {
+        self.refresh_desktops();
+        self.popups.cleanup();
         if std::mem::take(&mut self.needs_redraw) {
             for frames in &mut self.frames {
                 frames.needs_redraw = true;
@@ -808,6 +821,7 @@ impl State {
         let output = self.frames[index].output.clone();
         let primary = output == self.output;
         let started = monotonic_now();
+        self.frames[index].drawn_at = started;
         let now = self.start_time.elapsed() + ahead;
         if primary {
             self.advance_slide(now);
@@ -828,6 +842,7 @@ impl State {
             self.advance_shake(now);
             self.tint_windows(now);
         }
+        self.refresh_inhibited();
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let origin = output.current_location().to_f64();
         let scene = self.mirror_source(&output).unwrap_or(&output);
@@ -982,27 +997,55 @@ impl State {
     }
 
     pub fn frame_done(&mut self, index: usize) {
+        self.send_callbacks(index);
+        self.release_holds();
+    }
+
+    fn send_callbacks(&mut self, index: usize) {
         self.callbacks_sent(index);
-        let output = self.frames[index].output.clone();
+        let frames = &self.frames[index];
+        let output = frames.output.clone();
+        let drawn = (&output, frames.drawn_at);
         let time = monotonic_now();
+        let scanout_feedback = match &self.backend {
+            Backend::Drm(drm) => drm.scanout_feedback(&output),
+            Backend::Winit(_) => None,
+        };
+        let feedback = self.rendering_feedback.as_ref().zip(scanout_feedback);
         for window in mapped_windows(&self.desktops) {
+            if let Some((rendering, scanout)) = feedback {
+                let chosen = match is_full_screen(window) {
+                    true => scanout,
+                    false => rendering,
+                };
+                window.send_dmabuf_feedback(&output, surface_primary_scanout_output, |_, _| chosen);
+            }
             window.send_frame(
                 &output,
                 time,
                 Some(HIDDEN_FRAME_INTERVAL),
-                surface_primary_scanout_output,
+                |surface, data| {
+                    let shown_on = surface_primary_scanout_output(surface, data);
+                    self.pacing.let_next_through(drawn, shown_on, data)
+                },
             );
         }
         self.send_backdrop(&output);
-        send_wallpaper_frames(&output, time);
+        send_wallpaper_frames(drawn, &self.pacing, time);
         if let Some(surface) = self.lock.surface_on(&output) {
-            let drawn_here = |_: &WlSurface, _: &SurfaceData| Some(output.clone());
+            let drawn_here = |_: &WlSurface, data: &SurfaceData| {
+                self.pacing
+                    .let_next_through(drawn, Some(output.clone()), data)
+            };
             send_frames_surface_tree(surface, &output, time, None, drawn_here);
         }
         if output != self.output {
             return;
         }
-        let primary_output = |_: &WlSurface, _: &SurfaceData| Some(self.output.clone());
+        let primary_output = |_: &WlSurface, data: &SurfaceData| {
+            self.pacing
+                .let_next_through(drawn, Some(output.clone()), data)
+        };
         if let CursorImageStatus::Surface(surface) = &self.cursor_status {
             send_frames_surface_tree(
                 surface,

@@ -354,7 +354,9 @@ pub fn reindex_origins(entries: &[Space<Window>], index_after: impl Fn(usize) ->
 }
 
 fn same_app(window: &Window, other: &Window) -> bool {
-    window.toplevel().unwrap().client() == other.toplevel().unwrap().client()
+    let (toplevel, other_toplevel) = (window.toplevel().unwrap(), other.toplevel().unwrap());
+    toplevel.client() == other_toplevel.client()
+        || toplevel.parent().as_ref() == Some(other_toplevel.wl_surface())
         || of_app(window, Some(other))
 }
 

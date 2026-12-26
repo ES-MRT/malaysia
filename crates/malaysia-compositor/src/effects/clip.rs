@@ -4,15 +4,15 @@ use smithay::backend::renderer::element::surface::{
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement};
 use smithay::backend::renderer::gles::{
-    GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
-    UniformType,
+    GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
+    UniformName, UniformType,
 };
 use smithay::backend::renderer::utils::{CommitCounter, DamageSet, OpaqueRegions};
 use smithay::backend::renderer::{FrameContext, Renderer, Texture, TextureFilter};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Transform};
 
-use super::Shape;
+use super::{Badge, Shape};
 
 pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError> {
     renderer.compile_custom_texture_shader(
@@ -36,6 +36,7 @@ pub struct Clipped {
     pub(super) origin: Point<i32, Physical>,
     pub(super) factor: f64,
     pub(super) program: GlesTexProgram,
+    pub(super) fill: GlesPixelProgram,
 }
 
 pub(super) fn scaled_about(
@@ -55,6 +56,22 @@ pub fn round_edges(rectangle: Rectangle<f64, Physical>) -> Rectangle<i32, Physic
         rectangle.loc.to_i32_round(),
         (rectangle.loc + rectangle.size).to_i32_round(),
     )
+}
+
+impl Shape {
+    pub(super) fn leaves_whole(
+        &self,
+        surface: Rectangle<i32, Physical>,
+        opaque: &[Rectangle<i32, Physical>],
+        factor: f64,
+    ) -> bool {
+        self.radius == 0.0
+            && factor == 1.0
+            && self.bounds.contains_rect(surface)
+            && opaque
+                .iter()
+                .any(|region| region.contains_rect(Rectangle::from_size(surface.size)))
+    }
 }
 
 impl Clipped {
@@ -152,6 +169,17 @@ impl RenderElement<GlesRenderer> for Clipped {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
+        if let WaylandSurfaceTexture::SolidColor(color) = self.surface.texture() {
+            let (id, color, fill) = (self.id().clone(), color.components(), self.fill.clone());
+            let mut filled = Badge::new(id, self.shape, color, [0.0; 4], 0.0, 0.0, fill);
+            filled.opacity = self.surface.alpha();
+            let within = (dst.loc - self.shape.bounds.loc).to_f64();
+            let src = Rectangle::new(
+                (within.x, within.y).into(),
+                (dst.size.w as f64, dst.size.h as f64).into(),
+            );
+            return filled.draw(frame, src, dst, damage, opaque_regions, cache);
+        }
         let (WaylandSurfaceTexture::Texture(texture), Transform::Normal) =
             (self.surface.texture(), self.surface.transform())
         else {
@@ -270,6 +298,7 @@ fn draw_clipped(
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Arrow, Curve};
     use super::*;
 
     #[test]
@@ -280,5 +309,31 @@ mod tests {
         let left = round_edges(scaled_about(left, origin, 0.33));
         let right = round_edges(scaled_about(right, origin, 0.33));
         assert_eq!(left.loc.x + left.size.w, right.loc.x);
+    }
+
+    #[test]
+    fn a_window_is_left_unclipped_only_square_unscaled_inside_its_frame_and_opaque_in_one_piece() {
+        let screen = Rectangle::from_size((1920, 1080).into());
+        let shape = Shape {
+            bounds: screen,
+            radius: 0.0,
+            curve: Curve::new(0.0),
+            arrow: Arrow::default(),
+            turn: 0.0,
+        };
+        let rounded = Shape {
+            radius: 0.5,
+            ..shape
+        };
+        let half = Rectangle::from_size((960, 1080).into());
+        let right = Rectangle::new((960, 0).into(), half.size);
+        let shadowed = Rectangle::new((-10, 0).into(), (1940, 1080).into());
+        assert!(shape.leaves_whole(screen, &[screen], 1.0));
+        assert!(shape.leaves_whole(right, &[half], 1.0));
+        assert!(!rounded.leaves_whole(screen, &[screen], 1.0));
+        assert!(!shape.leaves_whole(screen, &[screen], 0.99));
+        assert!(!shape.leaves_whole(shadowed, &[Rectangle::from_size(shadowed.size)], 1.0));
+        assert!(!shape.leaves_whole(screen, &[], 1.0));
+        assert!(!shape.leaves_whole(screen, &[half, right], 1.0));
     }
 }

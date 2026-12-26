@@ -73,7 +73,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   session resumes; a display left unlit (no modes yet, no free CRTC, or a
   failed light) is tried again on each probe, but a changed mode list on a lit
   display is ignored. Unplugging the last display leaves the compositor retrying to draw
-  on every refresh. Only one GPU is driven. The lock screen shows its sign-in on every
+  on every refresh. Only one GPU is driven, so a display wired to a second one
+  stays dark. The NVIDIA path is in testing: that it stops the driver's leak of
+  a fence per texture, and that the session starts there at all, is not
+  verified for lack of hardware; neither is the Intel swapchain without
+  compressed (CCS) buffers, nor picking the second GPU when only it has a
+  display. The lock screen shows its sign-in on every
   display, not only on the main one as macOS's, and a display plugged in
   while locked shows its wallpaper until the next lock.
 - Closed-display mode does not ask for an external keyboard and mouse, as
@@ -121,7 +126,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is not reverted if Settings dies before it ends. Adaptive sync is on for the whole
   desktop, not only full screen as KWin's default, and its range comes only
   from an EDID range-limits descriptor. Rates read with a point (59.94), not
-  the locale's comma. `wp_fifo` and `wp_commit_timing` are not served.
+  the locale's comma. `wp_commit_timing` was checked only nested, where there
+  are no vblank times, so whether a frame lands on the refresh it asks for is
+  not seen on a display.
 - A display mode with a zero total or refresh is left out of the display's
   modes, and of two modes with one rate the first listed runs, so a
   progressive mode is chosen before its interlaced twin; neither was tried
@@ -154,8 +161,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   seen only nested, the unlock with a test lock client, not on DRM.
 - The display sleep and the idle lock have one time each, not macOS's battery
   and power adapter pair, and no screen saver or dimming comes first. An idle
-  inhibitor counts while its surface lives, even hidden or on another
-  Desktop, where mutter counts only visible ones. Display sleep turns off the
+  inhibitor still counts when other windows cover its own whole. Display sleep turns off the
   KMS output and is checked only on the virtual GPU of the session check, not
   on a real panel.
 - `xwayland-satellite` starts on the first X11 client, as niri starts it,
@@ -188,7 +194,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the session check sets no Fushi.
 - The render time is read from the render fence when the driver exports one;
   otherwise the fence is waited on and the time includes the CPU work.
+  A frame starts early enough for the longest of the last 60 to 120 renders,
+  since the GPU changes its clock and the same frame takes 1 or 7 ms; that it
+  misses fewer refreshes is simulated, not yet seen on a real display.
   Nested, the host paces the frames; the render time is not used there.
+- A full-screen window with one opaque buffer and nothing over it goes to the
+  display without being composed, as in niri; not yet seen on a real display,
+  nor an app that changes its buffers to the formats the display takes.
 - Shading shadows and frame lines only around the window saves 16 to 42 % of
   GPU time per frame nested at the GPU's lowest clock; a real display has not
   been measured.
@@ -211,7 +223,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   apps (Ctrl+Alt+F is Emacs's forward-sexp), and Escape while Expansion is
   open. Super stands in for fn, so Ctrl+Super+F is Fill, where macOS's
   Control+Command+F is full screen.
-- `pointer-gestures` is not served, and the nested session gets no swipes.
+- Pinches, holds and the swipes left to apps were not tried on a touchpad,
+  and the nested session gets no gestures.
 - Pointer constraints and relative pointer are only listed by `wayland-info`;
   no game or remote desktop has tried them. A confined pointer stops on each
   axis that would leave the region, so it slides along a straight edge but
@@ -344,8 +357,6 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   origin when it leaves; macOS sends them to Desktop 1 when another Desktop is
   current. After a reorder, when that Desktop is not right before its Space,
   the row jumps with no slide.
-- A portal dialog (Save As) has no parent until xdg-foreign, so over a
-  full-screen app it goes to Desktop 1.
 - The row holds 16 entries; with 16, full screen is answered without the
   state. Expansion draws the shared wallpaper behind a full-screen window, not
   black, and has no button to leave full screen; a full-screen Space is named by its app's

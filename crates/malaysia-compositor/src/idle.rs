@@ -1,3 +1,4 @@
+use std::iter::successors;
 use std::time::{Duration, Instant};
 
 use malaysia_config::LockScreen;
@@ -5,10 +6,11 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{LoopHandle, RegistrationToken};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::wayland::compositor::add_destruction_hook;
+use smithay::wayland::compositor::{add_destruction_hook, get_parent};
 use smithay::wayland::idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState};
 use smithay::wayland::idle_notify::{IdleNotifierHandler, IdleNotifierState};
 
+use crate::frames::mapped_windows;
 use crate::screensaver::{Hold, Request};
 use crate::state::{Backend, State};
 
@@ -38,10 +40,6 @@ impl Idle {
             settings: LockScreen::load(),
             timer: None,
         }
-    }
-
-    fn inhibited(&self) -> bool {
-        !self.inhibitors.is_empty() || !self.holds.is_empty()
     }
 }
 
@@ -100,8 +98,30 @@ impl State {
 
     pub fn serve_screensaver(&mut self, request: Request) {
         settle(&mut self.idle.holds, request);
-        let inhibited = self.idle.inhibited();
+        self.refresh_inhibited();
+    }
+
+    pub fn refresh_inhibited(&mut self) {
+        let inhibited = self.inhibited();
         self.idle.notifier.set_is_inhibited(inhibited);
+    }
+
+    fn inhibited(&self) -> bool {
+        !self.idle.holds.is_empty()
+            || !self.lock.locked()
+                && (self.idle.inhibitors.iter()).any(|surface| self.in_sight(surface))
+    }
+
+    fn in_sight(&self, surface: &WlSurface) -> bool {
+        let root = successors(Some(surface.clone()), get_parent)
+            .last()
+            .map(|tree| self.root_surface(&tree));
+        root.is_some_and(|root| {
+            self.window_for_surface(&root).map_or_else(
+                || self.shell_layer(&root).is_some(),
+                |window| mapped_windows(&self.desktops).any(|shown| shown == window),
+            )
+        })
     }
 
     fn idle_wait(&self) -> Option<Duration> {
@@ -128,7 +148,7 @@ impl State {
     }
 
     fn idle_elapsed(&mut self) {
-        if self.idle.inhibited() && !self.display_asleep() {
+        if self.inhibited() && !self.display_asleep() {
             self.idle.last_activity = Instant::now();
             return;
         }
@@ -176,7 +196,7 @@ impl IdleInhibitHandler for State {
             state.uninhibit(surface.clone())
         });
         self.idle.inhibitors.push(surface);
-        self.idle.notifier.set_is_inhibited(true);
+        self.refresh_inhibited();
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
@@ -188,8 +208,7 @@ impl IdleInhibitHandler for State {
         {
             self.idle.inhibitors.swap_remove(ended);
         }
-        let inhibited = self.idle.inhibited();
-        self.idle.notifier.set_is_inhibited(inhibited);
+        self.refresh_inhibited();
     }
 }
 
