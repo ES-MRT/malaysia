@@ -419,7 +419,7 @@ fn glob(tokens: &[Token], text: &str) -> bool {
 }
 
 fn local(seconds: i64) -> libc::tm {
-    let mut tm = malaysia_config::local_time(seconds);
+    let mut tm = config::local_time(seconds);
     tm.tm_hour = 0;
     tm.tm_min = 0;
     tm.tm_sec = 0;

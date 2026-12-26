@@ -105,7 +105,7 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
    component (`menubar`, `dock`, `lock`, `launcher`, `force-quit`), each a
    Wayland client built with `bk`. The background is another binary,
    `malaysia-wallpaper`. No external shell (Quickshell removed). It reads
-   `.domain`, `~/.local/share/malaysia/` and the `malaysia-design` tokens.
+   `.domain`, `~/.local/share/malaysia/` and the `design` tokens.
 1. **GTK/Libadwaita:** they keep their headerbar and look; they get no
    titlebar or controls from the compositor.
 2. **Qt and other apps:** they get the compositor's unified chrome
@@ -119,10 +119,10 @@ Applies to decorations, chrome, shadows, blur, borders, themes and shell.
 5. **Design values:** radii, shadows, blur, colors and margins. The desktop's
    own surfaces (menu bar, Dock, Haibara, notifications, Spaces, Control
    Center, Force Quit, About, widgets, cursor, window-manager motion) read
-   `malaysia-design` (`crates/malaysia-design/tokens.json`), as libadwaita
+   `design` (`crates/design/tokens.json`), as libadwaita
    stands apart from GTK; what Malaysia draws on or for an app (materials,
    glass, shadows, title bar, scroll pocket) reads `ctdesign`. No design
-   literals in `crates/malaysia-compositor/src`.
+   literals in `crates/compositor/src`.
 6. **Appearance:** dark/light and accent are published through
    `org.freedesktop.appearance` (xdg-desktop-portal). The compositor reads
    them from its store.
@@ -256,7 +256,7 @@ They are followed to the letter. The shortest diff and the shortest answer win.
 ### How it applies in malaysia
 
 ```rust
-// ✗ design literal in crates/malaysia-compositor/src
+// ✗ design literal in crates/compositor/src
 const FADE: Duration = Duration::from_millis(250);
 // ✓ ctdesign token
 const DURATION: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
@@ -271,7 +271,7 @@ fn a_picture_fits_inside_its_slot_centred_and_keeps_its_shape() { … }
 - One module per topic (`cursor.rs`, `lock.rs`, `spaces.rs`…). If a file
   passes about 1500 lines, the next new function goes in its own module.
 - A new option, anything Settings may change while malaysia runs, is added
-  in `crates/malaysia-config` and nowhere else; the compositor's `config/` only
+  in `crates/config` and nowhere else; the compositor's `config/` only
   applies it.
 - The visible text of the shell and of Settings goes in
   `i18n/{en,es}/<crate>.ftl` and is read with `tr!`; never a literal in the

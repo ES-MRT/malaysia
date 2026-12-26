@@ -57,7 +57,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   secret agent, then the BlueZ agent and the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
   `pactl`), output management and night light, data control and clipboard
   history, logind's idle hint and the
-  `cursetools` proxies to logind, localed and accountsservice.
+  `services` proxies to logind, localed and accountsservice.
 - [macOS apps](README.md#macos-apps): Darling itself is not packaged, since
   nixpkgs dropped it in 25.05 and its nightly builds expect `/opt/darling`
   and Ubuntu's libraries. `sync` runs only when called, and reads the apps
@@ -1720,7 +1720,7 @@ scale, on a rotated output, or in the NixOS machine check.
   changes while a player plays. The bars still move under Reduce Motion.
 - Now Playing's time was compared in the box with Firefox 162 playing a local
   page's audio and video elements and with the example player
-  (`crates/malaysia-shell/examples/mpris.rs`): play and pause, a seek, a rate
+  (`crates/shell/examples/mpris.rs`): play and pause, a seek, a rate
   of 2, a player that seeks without `Seeked`, two players and the play key.
   A track that loops in Firefox stays at its end in the panel, because
   Firefox reports the end and sends no signal until it is paused. Not tried:

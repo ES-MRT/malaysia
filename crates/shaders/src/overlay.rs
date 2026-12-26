@@ -1,7 +1,7 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
-use malaysia_config::{BlackHole as HoleOptions, Snow as Options, WallpaperShader};
+use config::{BlackHole as HoleOptions, Snow as Options, WallpaperShader};
 
 use crate::black_hole::{BlackHole, Hole};
 use crate::custom::{Custom, Layers};

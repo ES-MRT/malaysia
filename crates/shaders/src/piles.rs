@@ -51,7 +51,7 @@ fn cell(drift: &Drift, index: usize) -> [u8; 2] {
 
 #[cfg(test)]
 mod tests {
-    use malaysia_config::Snow as Options;
+    use config::Snow as Options;
 
     use super::*;
     use crate::snow::Ledge;

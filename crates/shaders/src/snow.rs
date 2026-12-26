@@ -1,4 +1,4 @@
-use malaysia_config::Snow as Options;
+use config::Snow as Options;
 
 use crate::weather::Weather;
 
@@ -537,7 +537,7 @@ impl Snow {
 
 #[cfg(test)]
 mod tests {
-    use malaysia_config::SnowWeather;
+    use config::SnowWeather;
 
     use super::*;
 

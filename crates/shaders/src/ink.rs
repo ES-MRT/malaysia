@@ -2,8 +2,8 @@ use std::f32::consts::TAU;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::time::Instant;
 
-use malaysia_config::{FluidInk, InkPalette, MOST_INKS};
-use malaysia_design::{
+use config::{FluidInk, InkPalette, MOST_INKS};
+use design::{
     FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_NIGHT_EDGE,
     FLUID_INK_ORCHARD, FLUID_INK_PAPER,
 };

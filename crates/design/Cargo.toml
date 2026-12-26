@@ -1,0 +1,13 @@
+[package]
+name = "design"
+description = "The desktop's own design tokens: menu bar, Dock, Haibara, notifications, Spaces and the rest of the shell."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ctdesign.workspace = true
+ctappearance.workspace = true
+
+[build-dependencies]
+serde_json = "1"

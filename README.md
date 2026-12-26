@@ -46,19 +46,21 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-effects` | The effects of Sound Enhancements, as the LADSPA plugin `libmalaysia_effects.so` that the engine's `filter-chain` loads from beside `malaysia-sound` or from `../lib`: Clarity, Ambience, Night Mode, Boost and a limiter, in that order, on both channels together. No sample leaves it above −1 dBFS, or above the level it came in with when that was higher, up to 0 dBFS. It adds no delay and allocates nothing while it plays. |
 | `malaysia-prefsd` | The [preferences service](#preferences): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. D-Bus starts it on the first call. With arguments it is the `defaults`-style command line. |
 | `malaysia-mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout that an AI app starts. It gathers the tools every app offers over the [tools protocol](#tools-protocol) into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |
-| `malaysia-tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
+| `tools` | The crate behind every [tool provider](#tools-for-agents): the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. |
 | `malaysia-accessibility` | The [tool provider](#tools-for-agents) that reads and uses other apps through AT-SPI and the compositor's [agent input](#agent-input). D-Bus starts it on the first call, as a user unit that ends with the session. |
 | `malaysia-darling` | The bridge to [Darling](https://www.darlinghq.org), which runs [macOS apps](#macos-apps): it reads `.app` bundles, writes their desktop entries and icons, and starts them with `darling open`. |
 | `haibarad` | The [search service](#search) behind Haibara. D-Bus starts it on the first call. |
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
-| `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
-| `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
+| `config` | The crate that holds the desktop's settings, their defaults and how they are read. |
+| `design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
 | `shaders` | The crate of every [shader](#shaders): Fluid Ink, the snow, the black hole, the `.frag` files and what they read of the windows, the Dock and the pointer. `malaysia-wallpaper` draws them with its `gpu` feature; Settings draws the preview of the black hole with it too, and that of the snow from the simulation alone. |
-| `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
+| `services` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
 
-The code lives in `crates/`, one crate per program or library. Inside the compositor each
+The code lives in `crates/`, one folder per crate. `settings`
+also builds `malaysia-prefsd`, `malaysia-sound` and `malaysia-effects`, and
+`tools` also builds `malaysia-mcp` and `malaysia-accessibility`. Inside the compositor each
 area has a folder: `backend/`, `config/`, `effects/` (blur in
 `effects/blur/`), `protocols/`, `wallpaper/`, `windows/` and `workspaces/`.
 
@@ -233,7 +235,7 @@ The global menu bar shows the focused app's menus, read with
 `org_kde_kwin_appmenu`, the status items and the clock, which reads as macOS
 27's («Mon Dec 14  4:20 PM», «Lun 14 de dic  4:20 pm»). It
 starts Fushi through D-Bus and restarts it when it ends. It follows each
-service's signals through `cursetools`. It serves
+service's signals through `services`. It serves
 `com.canonical.AppMenu.Registrar`, which Qt's KDE platform theme and Chromium
 need before they publish a menu; a window whose app gives no address shows the
 menu its process registered there, as Electron does on Wayland (VS Code with
@@ -732,7 +734,7 @@ a capture shows.
   `app_icon`) at its end and the word Urgent over a critical one. It is
   the Regular glass of a large panel whatever its height, so what lies behind
   is always blurred.
-- `cargo run -p malaysia-shell --example notify -- <app> <title> <body>
+- `cargo run -p shell --example notify -- <app> <title> <body>
   [--actions N] [--reply] [--critical] [--resident] [--timeout ms]
   [--no-default] [--picture] [--app <id>]` sends one and prints what comes back.
 
@@ -973,9 +975,9 @@ a click on the job opens Print Center, `malaysia-shell print-center [queue]`:
 the waiting and the completed jobs, with buttons to pause the printer, pause or
 resume a job and remove it.
 
-Malaysia speaks IPP to CUPS itself (`cursetools::ipp`), over the socket or
+Malaysia speaks IPP to CUPS itself (`services::ipp`), over the socket or
 the host and port of `CUPS_SERVER`, and otherwise CUPS's own socket. To try it
-without a printer, `cargo run -p cursetools --example printers -- <socket>
+without a printer, `cargo run -p services --example printers -- <socket>
 <folder>` serves two simulated printers whose jobs advance by themselves;
 start the shell with `CUPS_SERVER=<socket>`. While they are in the
 folder, the file `jam-Studio_Color` jams that printer, `fail` makes the jobs
@@ -1398,7 +1400,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 
 | Part | Decision |
 |---|---|
-| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, GeoClue, logind, localed and accountsservice, in the crate `cursetools`; UDisks2 through BarrierKit's `simple::disks`, as Fushi. |
+| System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, GeoClue, logind, localed and accountsservice, in the crate `services`; UDisks2 through BarrierKit's `simple::disks`, as Fushi. |
 | Start | systemd user units for the shell components and the wallpaper; Haibara, `haibarad`, `malaysia-prefsd` and `malaysia-accessibility` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
 | Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
@@ -1684,7 +1686,7 @@ AdwaitaLegacy to hicolor, and Noto and DejaVu fonts.
    nix develop -c cargo test
    ```
 
-   `nix develop -c cargo test -p malaysia-sound -- --ignored` also checks
+   `nix develop -c cargo test -p settings --bin malaysia-sound -- --ignored` also checks
    Sound Enhancements for real: it starts a PipeWire and a WirePlumber of its
    own with a null output, plays tones into it and measures them at that
    output, with them off, with Bass or Treble at 6 dB, with Boost at 150 %
@@ -2064,7 +2066,7 @@ malaysia-prefsd delete dock autohide
 
 Parts of Malaysia offer tools an AI agent can call without a screenshot.
 Each is a provider of the [tools protocol](#tools-protocol) built on
-`malaysia-tools`, which serves `org.malaysia.Tools1` from a table of tools
+`tools`, which serves `org.malaysia.Tools1` from a table of tools
 and answers only unsandboxed callers, as `org.malaysia.Preferences1` does.
 A caller that is not one of Malaysia's own programs, whose executables sit
 beside the provider's, is answered only while `agent-control` is on and the
@@ -2089,7 +2091,7 @@ and last while the window is open; Space indexes follow Mission Control's
 strip and shift when Spaces come and go.
 
 The description of each setting lives next to the key it describes: a
-`Setting` table in each `malaysia-config` domain and in `ctappearance`'s
+`Setting` table in each `config` domain and in `ctappearance`'s
 `AppearanceConfig`, which `set_setting` also uses to check a value.
 
 ### Agent input
@@ -2106,7 +2108,7 @@ text, which goes to the focused field through text-input, or by key when it
 names a key.
 
 While an agent holds the input, a halo in the accent color
-(`cursor.agent-halo-*` in `malaysia-design`) follows the pointer and the menu
+(`cursor.agent-halo-*` in `design`) follows the pointer and the menu
 bar's Activity capsule lists the AI app with a button that stops it. Moving the real mouse,
 pressing Esc twice within `cursor.agent-release-ms`, turning either setting
 off, locking the screen or showing an `agent-alert` or a power alert give the pointer and

@@ -20,7 +20,7 @@ async-io = "2"
 crc32fast = "1"
 ctappearance.workspace = true
 libc = "0.2"
-malaysia-config.workspace = true
+config.workspace = true
 nix = { version = "0.31", default-features = false, features = ["poll", "signal"] }
 simple.workspace = true
 zbus.workspace = true

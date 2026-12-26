@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::sync::LazyLock;
 
-use malaysia_config::{Behind, BlackHole as Options};
+use config::{Behind, BlackHole as Options};
 
 use crate::draw::{
     Pass, SNAPSHOT, bind_sources, connect, encode, field, refill, render_pipeline, snapshot,

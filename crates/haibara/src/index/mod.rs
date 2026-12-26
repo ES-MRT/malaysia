@@ -20,9 +20,9 @@ use std::sync::{Arc, Condvar, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
+use config::Haibara;
 use ctappearance::xdg;
 use haibara::frame::Confinement;
-use malaysia_config::Haibara;
 use simple::text::{Format, MAX_FILE};
 
 use crate::system::{self, lock};

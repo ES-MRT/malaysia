@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-record", "crates/malaysia-settings", "crates/cursetools", "crates/shaders", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility", "crates/malaysia-sound", "crates/malaysia-effects", "crates/malaysia-darling"]
+members = ["crates/compositor", "crates/config", "crates/darling", "crates/design", "crates/haibara", "crates/record", "crates/services", "crates/settings", "crates/shaders", "crates/shell", "crates/tools", "crates/wallpaper"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,11 +17,11 @@ simple = { git = "https://github.com/ES-MRT/barrierkit", rev = "f3c17b1e362455f3
 limitless = { git = "https://github.com/ES-MRT/barrierkit", rev = "f3c17b1e362455f3bbc82b365a39bacb6a7805ff", default-features = false, features = ["client", "server"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 calloop = { version = "0.14.5", default-features = false, features = ["signals"] }
-cursetools = { path = "crates/cursetools" }
-malaysia-config = { path = "crates/malaysia-config" }
-malaysia-design = { path = "crates/malaysia-design" }
+services = { path = "crates/services" }
+config = { path = "crates/config" }
+design = { path = "crates/design" }
 shaders = { path = "crates/shaders" }
-malaysia-tools = { path = "crates/malaysia-tools" }
+tools = { path = "crates/tools" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
 ferricast-core = { git = "https://github.com/HBlanqueto/ferricast", rev = "8d4e9d7d4d0f58b869c1bdb55d53591ca06898cf", default-features = false }

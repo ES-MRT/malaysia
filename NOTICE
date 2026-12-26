@@ -48,12 +48,12 @@ their modified versions are under the SIL Open Font License, Version 1.1, in
 `data/characters/OFL.txt`.
 
 
-crates/malaysia-compositor/src/effects/clip.frag, lines 1 to 18 and 25 to 32, comes from
+crates/compositor/src/effects/clip.frag, lines 1 to 18 and 25 to 32, comes from
 src/backend/renderer/gles/shaders/implicit/texture.frag of Smithay
 (https://github.com/Smithay/smithay, rev 65aa86fa5236e41775c313408102a5d5c2d1e2ca).
-crates/malaysia-compositor/src/window_grab.rs, and the checks of
+crates/compositor/src/window_grab.rs, and the checks of
 `move_request` and `resize_request` in
-crates/malaysia-compositor/src/handlers.rs, come from
+crates/compositor/src/handlers.rs, come from
 smallvil/src/grabs/move_grab.rs, smallvil/src/grabs/resize_grab.rs and
 smallvil/src/handlers/xdg_shell.rs of the same rev.
 
@@ -79,7 +79,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-crates/malaysia-compositor/src/effects/corner/mod.rs, `Curve::new` and
+crates/compositor/src/effects/corner/mod.rs, `Curve::new` and
 `Curve::fit`, transcribe `getPathParamsForCorner` of figma-squircle
 (https://github.com/phamfoo/figma-squircle, src/draw.ts).
 
@@ -105,7 +105,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-crates/malaysia-compositor/src/effects/shadow.frag follows the method of Evan
+crates/compositor/src/effects/shadow.frag follows the method of Evan
 Wallace's "Fast Rounded Rectangle Shadows"
 (https://madebyevan.com/shaders/fast-rounded-rectangle-shadows/): the error
 function approximation, the blurred row with its curved half width and the

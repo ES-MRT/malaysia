@@ -1,0 +1,24 @@
+[package]
+name = "record"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "malaysia-record"
+path = "src/main.rs"
+
+[dependencies]
+bytes = "1"
+ferricast-codec.workspace = true
+ferricast-core.workspace = true
+ferricast-encoder.workspace = true
+gbm = { version = "0.18", default-features = false }
+memmap2 = "0.9"
+nix = { version = "0.31", default-features = false, features = ["fs", "signal"] }
+openh264 = { version = "0.9.10", default-features = false, features = ["source"] }
+rustix = { version = "1", default-features = false, features = ["time"] }
+shiguredo_mp4 = "2026.5.0"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+yuv = { version = "0.8.16", default-features = false, features = ["avx", "rdm", "sse"] }

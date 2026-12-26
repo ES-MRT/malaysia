@@ -1,0 +1,491 @@
+use std::time::Duration;
+
+use smithay::backend::input::InputTime;
+use smithay::desktop::{PopupManager, Space, layer_map_for_output};
+use smithay::output::Output;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
+use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER, Serial};
+
+use crate::capture::transformed_size;
+use crate::displays::{map_outputs, unmap_outputs};
+use crate::frames::{Frames, monotonic_now};
+use crate::protocols::window_style::Panel;
+use crate::spring::{Motion, Spring};
+use crate::state::State;
+use crate::windows::frame::Window;
+use crate::windows::sheet::modal_child;
+use crate::windows::tiling::keep_own_size;
+use crate::windows::window_grab::{Drag, WindowGrab};
+use crate::workspaces::full_screen::reindex_origins;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Direction {
+    Left,
+    Right,
+}
+
+impl Direction {
+    pub fn left_right<T>(self, this: T, other: T) -> (T, T) {
+        match self {
+            Direction::Left => (this, other),
+            Direction::Right => (other, this),
+        }
+    }
+}
+
+pub struct Slide {
+    pub position: Spring,
+    pub carried: Option<Window>,
+    pub vacated: Option<usize>,
+}
+
+impl Slide {
+    pub fn new(
+        (from, velocity): (f64, f64),
+        now: Duration,
+        carried: Option<Window>,
+        vacated: Option<usize>,
+    ) -> Slide {
+        Slide {
+            position: Spring::new(from, velocity, now),
+            carried,
+            vacated,
+        }
+    }
+}
+
+const OMEGA: f64 = design::DESKTOP_SWITCH_OMEGA as f64;
+const DAMPING: f64 = design::DESKTOP_SWITCH_DAMPING as f64;
+pub const MAX_DESKTOPS: usize = 16;
+
+pub fn gap(scale: f64) -> i32 {
+    (f64::from(design::DESKTOP_GAP) * scale).round() as i32
+}
+
+pub fn stride(width: i32, scale: f64) -> i32 {
+    width + gap(scale)
+}
+
+pub fn gap_x(position: f64, width: i32, scale: f64) -> Option<i32> {
+    let gap = gap(scale);
+    let next = position.floor() as usize + 1;
+    let x = desktop_x(next, position, stride(width, scale)) - gap;
+    (x + gap > 0 && x < width).then_some(x)
+}
+
+pub fn desktop_x(index: usize, position: f64, stride: i32) -> i32 {
+    ((index as f64 - position) * f64::from(stride)).round() as i32
+}
+
+pub fn suspend(window: &Window, output: &Output) {
+    let toplevel = window.toplevel().unwrap();
+    toplevel.with_pending_state(|state| {
+        state.states.set(ToplevelState::Suspended);
+    });
+    send_changed_state(window);
+    window.send_frame(output, monotonic_now(), Some(Duration::ZERO), |_, _| None);
+}
+
+pub fn send_changed_state(window: &Window) {
+    let toplevel = window.toplevel().unwrap();
+    if toplevel.is_initial_configure_sent() {
+        keep_own_size(window);
+        toplevel.send_pending_configure();
+    }
+}
+
+pub fn move_window(window: &Window, from: &mut Space<Window>, to: &mut Space<Window>) {
+    let location = from.element_location(window).unwrap();
+    from.unmap_elem(window);
+    to.map_element(window.clone(), location, false);
+    while let Some(sheet) = modal_child(from, window) {
+        move_window(&sheet, from, to);
+    }
+}
+
+fn switch_target(direction: Direction, current: usize, last: usize) -> Option<usize> {
+    match direction {
+        Direction::Left => current.checked_sub(1),
+        Direction::Right => (current < last).then_some(current + 1),
+    }
+}
+
+fn after_removal(removed: usize, index: usize) -> usize {
+    index - usize::from(index > removed)
+}
+
+pub fn after_insertion(at: usize, index: usize) -> usize {
+    index + usize::from(index >= at)
+}
+
+fn beside(current: usize, entry: usize) -> usize {
+    match entry > current {
+        true => current + 1,
+        false => current - 1,
+    }
+}
+
+pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
+    if index == from {
+        to
+    } else {
+        after_insertion(to, after_removal(from, index))
+    }
+}
+
+pub(crate) fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
+    map_outputs(desktop, frames);
+    for window in desktop.elements() {
+        window.toplevel().unwrap().with_pending_state(|state| {
+            state.states.unset(ToplevelState::Suspended);
+        });
+        send_changed_state(window);
+    }
+}
+
+impl State {
+    pub fn strip(&self, now: Duration) -> (f64, f64) {
+        let target = self.current_desktop as f64;
+        self.slide.as_ref().map_or((target, 0.0), |slide| {
+            slide.position.at(OMEGA, DAMPING, target, now)
+        })
+    }
+
+    pub fn slide_held(&self) -> bool {
+        self.slide
+            .as_ref()
+            .is_some_and(|slide| !slide.position.moving())
+    }
+
+    pub fn hold_slide(&mut self, position: f64) {
+        let slide = self.slide.get_or_insert(Slide {
+            position: Spring::default(),
+            carried: None,
+            vacated: None,
+        });
+        slide.position = Spring::resting(position);
+        self.needs_redraw = true;
+    }
+
+    pub fn release_slide(&mut self, target: usize, velocity: f64, time: InputTime) {
+        let now = self.start_time.elapsed();
+        let from = self.strip(now).0;
+        self.go_to_desktop(target, time);
+        if let Some(slide) = &mut self.slide {
+            slide.position.motion = Some(Motion::new(from, velocity, now));
+        }
+    }
+
+    pub fn advance_slide(&mut self, now: Duration) {
+        let width = transformed_size(&self.output).map_or(0, |size| size.w);
+        let scale = self.output.current_scale().fractional_scale();
+        let target = self.current_desktop as f64;
+        let Some(moving) = self.slide.as_mut().and_then(|slide| {
+            let stride = f64::from(stride(width, scale));
+            slide.position.advance(OMEGA, DAMPING, target, now, stride)
+        }) else {
+            return;
+        };
+        if moving {
+            self.needs_redraw = true;
+            return;
+        }
+        self.slide = None;
+        if !self.expansion.strip.grown {
+            self.suspend_hidden_desktops();
+        }
+    }
+
+    pub fn suspend_hidden_desktops(&mut self) {
+        for (index, desktop) in self.desktops.iter_mut().enumerate() {
+            if index != self.current_desktop && desktop.outputs().next().is_some() {
+                for window in desktop.elements() {
+                    suspend(window, &self.output);
+                }
+                unmap_outputs(desktop, &self.frames);
+            }
+        }
+    }
+
+    pub fn wake_desktops(&mut self) {
+        for desktop in &mut self.desktops {
+            wake(desktop, &self.frames);
+        }
+    }
+
+    pub fn dismiss_popups(&self) {
+        for window in self.desktops[self.current_desktop].elements() {
+            let toplevel = window.toplevel().unwrap();
+            for (popup, _) in PopupManager::popups_for_surface(toplevel.wl_surface()) {
+                let _ = PopupManager::dismiss_popup(toplevel.wl_surface(), &popup);
+            }
+        }
+    }
+
+    pub fn top_window(&self) -> Option<Window> {
+        self.desktops[self.current_desktop]
+            .elements()
+            .rev()
+            .filter(|window| {
+                window.alive()
+                    && !window
+                        .panel()
+                        .is_some_and(|flags| flags.contains(Panel::KeyOnlyIfNeeded))
+            })
+            .min_by_key(|window| window.panel().is_some())
+            .cloned()
+    }
+
+    pub fn output_geometry(&self) -> Option<Rectangle<i32, Logical>> {
+        self.desktops[self.current_desktop].output_geometry(&self.output)
+    }
+
+    pub fn work_area(&self) -> Option<Rectangle<i32, Logical>> {
+        self.work_area_of(&self.output)
+    }
+
+    pub fn work_area_of(&self, output: &Output) -> Option<Rectangle<i32, Logical>> {
+        let screen = self.desktops[self.current_desktop].output_geometry(output)?;
+        let zone = layer_map_for_output(output).non_exclusive_zone();
+        Some(Rectangle::new(screen.loc + zone.loc, zone.size))
+    }
+
+    pub fn active_output(&self) -> Output {
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        let focused = focus.and_then(|surface| match self.window_for_surface(&surface) {
+            Some(window) => Some(self.window_output(window)),
+            None => self.layer_output(&surface),
+        });
+        focused.unwrap_or_else(|| self.pointed_output().clone())
+    }
+
+    pub fn pointed_output(&self) -> &Output {
+        let pointer = self.seat.get_pointer().unwrap().current_location();
+        self.output_at(pointer).unwrap_or(&self.output)
+    }
+
+    pub fn window_output(&self, window: &Window) -> Output {
+        let frame = self.desktops[self.current_desktop].element_geometry(window);
+        frame
+            .and_then(|frame| {
+                self.output_at(frame.loc.to_f64() + frame.size.to_f64().downscale(2.0))
+            })
+            .unwrap_or(&self.output)
+            .clone()
+    }
+
+    pub fn switch_desktop(&mut self, direction: Direction, time: InputTime) {
+        let last = self.desktops.len() - 1;
+        if let Some(target) = switch_target(direction, self.current_desktop, last) {
+            self.go_to_desktop(target, time);
+        }
+    }
+
+    pub fn go_to_desktop(&mut self, target: usize, time: InputTime) {
+        if target != self.current_desktop && self.expansion.dragged.is_none() {
+            self.show_desktop(target, time);
+            self.rearrange_expansion();
+        }
+    }
+
+    pub fn add_desktop(&mut self) -> Option<usize> {
+        let index = self.new_desktop_index()?;
+        let mut desktop = Space::default();
+        if self.expansion.strip.grown {
+            map_outputs(&mut desktop, &self.frames);
+        }
+        self.desktops.insert(index, desktop);
+        self.reindex(|other| after_insertion(index, other));
+        self.expansion.strip.dock(index, self.start_time.elapsed());
+        Some(index)
+    }
+
+    pub fn entry_holding(&self, window: &Window) -> Option<usize> {
+        self.desktops
+            .iter()
+            .position(|entry| entry.element_location(window).is_some())
+    }
+
+    pub fn reindex(&mut self, index_after: impl Fn(usize) -> usize) {
+        self.current_desktop = index_after(self.current_desktop);
+        self.expansion.desktop = index_after(self.expansion.desktop);
+        self.slide = None;
+        self.expansion.strip.hovered = None;
+        self.expansion.strip.moving = None;
+        for (_, desktop, _) in &mut self.hidden_panels {
+            *desktop = index_after(*desktop);
+        }
+        for minimized in &mut self.minimized {
+            minimized.entry = index_after(minimized.entry);
+        }
+        for hidden in &mut self.hidden {
+            hidden.entry = index_after(hidden.entry);
+        }
+        reindex_origins(&self.desktops, index_after);
+    }
+
+    pub fn bring_beside_current(&mut self, entry: usize) -> usize {
+        let beside = beside(self.current_desktop, entry);
+        if beside != entry {
+            self.move_entry(entry, beside);
+        }
+        beside
+    }
+
+    pub fn move_entry(&mut self, from: usize, to: usize) {
+        if from < to {
+            self.desktops[from..=to].rotate_left(1);
+        } else {
+            self.desktops[to..=from].rotate_right(1);
+        }
+        self.reindex(|index| moved_index(index, from, to));
+        self.rearrange_expansion();
+    }
+
+    pub fn remove_entry(&mut self, index: usize, heir: usize) {
+        let mut removed = self.desktops.remove(index);
+        let heir = after_removal(index, heir);
+        loop {
+            let Some(window) = removed.elements().next().cloned() else {
+                break;
+            };
+            move_window(&window, &mut removed, &mut self.desktops[heir]);
+        }
+        self.reindex(|other| {
+            if other == index {
+                heir
+            } else {
+                after_removal(index, other)
+            }
+        });
+        self.expansion
+            .strip
+            .remove(index, self.start_time.elapsed());
+        wake(&mut self.desktops[self.current_desktop], &self.frames);
+        if heir == self.current_desktop && !self.expansion.open {
+            self.focus_top_window(SERIAL_COUNTER.next_serial());
+        }
+        if !self.expansion.strip.grown {
+            self.suspend_hidden_desktops();
+        }
+        self.rearrange_expansion();
+        self.needs_redraw = true;
+    }
+
+    pub fn focus_top_window(&mut self, serial: Serial) {
+        match self.top_window() {
+            Some(window) => self.focus_window(&window, serial),
+            None => self.clear_focus(serial),
+        }
+    }
+
+    pub fn show_desktop(&mut self, target: usize, time: InputTime) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let carried = pointer
+            .with_grab(|_, grab| {
+                grab.downcast_ref::<WindowGrab>()
+                    .filter(|grab| matches!(grab.drag, Drag::Move { .. }))
+                    .map(|grab| grab.window.clone())
+            })
+            .flatten()
+            .filter(|_| self.is_desktop(target))
+            .and_then(|window| {
+                let location = self.desktops[self.current_desktop].element_location(&window)?;
+                Some((window, location))
+            });
+        let now = self.start_time.elapsed();
+        self.slide = Some(Slide::new(
+            self.strip(now),
+            now,
+            carried.as_ref().map(|(window, _)| window.clone()),
+            None,
+        ));
+        self.growth.clear();
+        match &carried {
+            Some((window, _)) => {
+                self.desktops[self.current_desktop].unmap_elem(window);
+                self.by_surface
+                    .remove(window.toplevel().unwrap().wl_surface());
+            }
+            None => pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time),
+        }
+        let serial = SERIAL_COUNTER.next_serial();
+        self.dismiss_popups();
+        for window in self.desktops[self.current_desktop].elements() {
+            window.set_activated(false);
+            send_changed_state(window);
+        }
+        map_outputs(&mut self.desktops[target], &self.frames);
+        if let Some((window, location)) = carried {
+            self.desktops[target].map_element(window.clone(), location, true);
+            self.by_surface
+                .insert(window.toplevel().unwrap().wl_surface().clone(), window);
+        }
+        for window in self.desktops[target].elements() {
+            window.toplevel().unwrap().with_pending_state(|state| {
+                state.states.unset(ToplevelState::Suspended);
+            });
+        }
+        self.current_desktop = target;
+        if !self.expansion.open {
+            self.focus_top_window(serial);
+        }
+        for window in self.desktops[target].elements() {
+            send_changed_state(window);
+        }
+        self.move_pointer(pointer.current_location(), time);
+        self.needs_redraw = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_moves_one_desktop_and_stops_at_the_first_and_the_last() {
+        assert_eq!(switch_target(Direction::Left, 0, 2), None);
+        assert_eq!(switch_target(Direction::Left, 2, 2), Some(1));
+        assert_eq!(switch_target(Direction::Right, 0, 1), Some(1));
+        assert_eq!(switch_target(Direction::Right, 1, 1), None);
+        assert_eq!(switch_target(Direction::Right, 0, 0), None);
+    }
+
+    #[test]
+    fn a_recently_used_desktop_lands_beside_the_current_one_on_the_side_it_came_from() {
+        assert_eq!(beside(1, 4), 2);
+        assert_eq!(beside(3, 0), 2);
+        assert_eq!(moved_index(1, 4, beside(1, 4)), 1);
+        assert_eq!(moved_index(3, 0, beside(3, 0)), 3);
+    }
+
+    #[test]
+    fn moving_an_entry_shifts_only_the_indexes_between_its_ends() {
+        assert_eq!(moved_index(1, 1, 3), 3);
+        assert_eq!(moved_index(2, 1, 3), 1);
+        assert_eq!(moved_index(3, 1, 3), 2);
+        assert_eq!(moved_index(0, 1, 3), 0);
+        assert_eq!(moved_index(4, 1, 3), 4);
+        assert_eq!(moved_index(3, 3, 1), 1);
+        assert_eq!(moved_index(1, 3, 1), 2);
+        assert_eq!(moved_index(2, 3, 1), 3);
+        assert_eq!(moved_index(4, 3, 1), 4);
+        assert_eq!(moved_index(2, 2, 2), 2);
+    }
+
+    #[test]
+    fn the_next_desktop_starts_one_gap_past_the_output_edge() {
+        assert_eq!(desktop_x(1, 0.0, stride(1280, 1.0)), 1280 + 64);
+        assert_eq!(desktop_x(0, 1.0, stride(2560, 2.0)), -(2560 + 128));
+        assert_eq!(desktop_x(1, 1.0, stride(2560, 2.0)), 0);
+    }
+
+    #[test]
+    fn the_gap_sits_right_of_the_desktop_the_strip_is_on_and_is_absent_at_rest_and_left_of_the_first()
+     {
+        assert_eq!(gap_x(0.5, 1280, 1.0), Some(1280 + 64 - 672 - 64));
+        assert_eq!(gap_x(0.0, 1280, 1.0), None);
+        assert_eq!(gap_x(1.0, 1280, 1.0), None);
+        assert_eq!(gap_x(-0.03, 1280, 1.0), None);
+    }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+calloop.workspace = true
+ctappearance.workspace = true
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+tracing.workspace = true
+toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }

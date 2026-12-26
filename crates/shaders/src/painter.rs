@@ -1,5 +1,5 @@
-use malaysia_config::Snow as Options;
-use malaysia_design::{SNOW_SHADE, SNOW_WHITE};
+use config::Snow as Options;
+use design::{SNOW_SHADE, SNOW_WHITE};
 
 use crate::snow::{BURIED, CELL, Snow};
 

@@ -1,0 +1,1446 @@
+mod dynamic;
+mod gpu;
+mod portal;
+
+use std::error::Error;
+use std::hash::{BuildHasher, RandomState};
+use std::os::fd::AsFd;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime};
+
+use config::{
+    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow,
+    WallpaperScale, WallpaperShader, pick,
+};
+use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
+use ferricast_player::{Clock, Due, Player};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
+use libheif_rs::{ColorSpace, HeifContext, LibHeif, Plane, RgbChroma};
+use limitless::client::backdrop::limitless_backdrop_v1::limitless_backdrop_manager_v1::LimitlessBackdropManagerV1;
+use limitless::client::backdrop::limitless_backdrop_v1::limitless_backdrop_v1::{
+    Event as BackdropEvent, LimitlessBackdropV1,
+};
+use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
+use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
+use sctk::dispatch2::Dispatch2;
+use sctk::output::{OutputHandler, OutputInfo, OutputState};
+use sctk::reexports::calloop::channel::{self, Event};
+use sctk::reexports::calloop::generic::Generic;
+use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
+use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode};
+use sctk::reexports::calloop_wayland_source::WaylandSource;
+use sctk::reexports::client::globals::registry_queue_init;
+use sctk::reexports::client::protocol::wl_output::{Transform, WlOutput};
+use sctk::reexports::client::protocol::wl_surface::WlSurface;
+use sctk::reexports::client::{Connection, Proxy, QueueHandle};
+use sctk::reexports::protocols::wp::viewporter::client::wp_viewport::WpViewport;
+use sctk::reexports::protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
+use sctk::registry::{ProvidesRegistryState, RegistryState};
+use sctk::shell::WaylandSurface;
+use sctk::shell::wlr_layer::{
+    Anchor, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
+};
+use sctk::{delegate_dispatch2, delegate_registry, registry_handlers};
+use shaders::{Above, BURIED, CELL};
+use tracing_subscriber::filter::Targets;
+use tracing_subscriber::prelude::*;
+
+use crate::gpu::{Gpu, Picture, video_rgba};
+
+const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
+const CALM_FRAMES_PER_SECOND: f32 = 30.0;
+const UNKNOWN_REFRESH: f32 = 60.0;
+const MINIATURE_WIDTH: u32 = 320;
+const THUMBNAIL: (u32, u32) = (320, 200);
+const SELECTION_DOMAIN: &str = "wallpaper";
+const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
+const INK_STILL_QUIET: Duration = Duration::from_millis(400);
+const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
+
+static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+struct Wallpaper {
+    target: wgpu::Surface<'static>,
+    layer: LayerSurface,
+    viewport: WpViewport,
+    output: WlOutput,
+    size: (u32, u32),
+    pixels: Option<(u32, u32)>,
+    destination: (u32, u32),
+    buffer: (u32, u32),
+    awaiting_frame: bool,
+    pace: Pace,
+    rested_at: Instant,
+    stirred: bool,
+    above: Above,
+    backdrop: Option<LimitlessBackdropV1>,
+}
+
+impl Wallpaper {
+    fn configured(&self) -> bool {
+        self.size.0 > 0 && self.size.1 > 0
+    }
+
+    fn buffer_size(&self) -> (u32, u32) {
+        self.pixels.unwrap_or(self.size)
+    }
+
+    fn due_in(&self) -> Duration {
+        match self.stirred {
+            true => Duration::ZERO,
+            false => self.rested_at.saturating_duration_since(Instant::now()),
+        }
+    }
+
+    fn stale(&self) -> bool {
+        (self.destination, self.buffer) != (self.size, self.buffer_size())
+    }
+
+    fn draw(&mut self, gpu: &mut Gpu, qh: &QueueHandle<App>) {
+        if !self.configured() || self.awaiting_frame {
+            return;
+        }
+        if self.destination != self.size {
+            self.viewport
+                .set_destination(self.size.0 as i32, self.size.1 as i32);
+            self.destination = self.size;
+        }
+        let buffer = self.buffer_size();
+        if buffer != self.buffer {
+            gpu.configure(&self.target, buffer);
+            self.buffer = buffer;
+        }
+        let surface = self.layer.wl_surface();
+        let request_frame = || {
+            surface.frame(qh, FrameCallbackData(surface.clone()));
+        };
+        self.above.size = [self.size.0 as f32, self.size.1 as f32];
+        let above = &mut self.above;
+        self.stirred = false;
+        self.rested_at = Instant::now() + self.pace.after_draw;
+        self.awaiting_frame = gpu.draw(&self.target, buffer, above, request_frame) || {
+            gpu.configure(&self.target, buffer);
+            gpu.draw(&self.target, buffer, above, request_frame)
+        };
+        if !self.awaiting_frame {
+            self.size = (0, 0);
+        }
+        self.tell_piles(gpu.snow_with_windows());
+    }
+
+    fn tell_piles(&mut self, with_windows: bool) {
+        let Some(backdrop) = &self.backdrop else {
+            return;
+        };
+        let snow = self.above.snow.as_ref().filter(|_| with_windows);
+        self.above.piles.tell(snow, |frame, cells| {
+            backdrop.pile(frame as i32, CELL as u32, BURIED as u32, cells.to_vec());
+        });
+    }
+
+    fn follow_backdrop(
+        &mut self,
+        manager: Option<&LimitlessBackdropManagerV1>,
+        followed: bool,
+        qh: &QueueHandle<App>,
+    ) {
+        if !followed {
+            self.leave_backdrop();
+        } else if self.backdrop.is_none() {
+            let surface = self.layer.wl_surface();
+            self.backdrop =
+                manager.map(|manager| manager.get_backdrop(surface, qh, Follows(surface.clone())));
+        }
+    }
+
+    fn leave_backdrop(&mut self) {
+        if let Some(backdrop) = self.backdrop.take() {
+            backdrop.destroy();
+            self.above.piles.clear();
+        }
+    }
+}
+
+impl Drop for Wallpaper {
+    fn drop(&mut self) {
+        self.leave_backdrop();
+    }
+}
+
+struct Video {
+    player: Player,
+    clock: Clock,
+}
+
+struct App {
+    registry: RegistryState,
+    outputs: OutputState,
+    compositor: CompositorState,
+    layer_shell: LayerShell,
+    viewporter: WpViewporter,
+    gpu: Gpu,
+    video: Option<Video>,
+    motion_reduced: bool,
+    paused: bool,
+    fallback: Option<PathBuf>,
+    shown: Option<PathBuf>,
+    shown_reduced: Option<((u32, u32), u32)>,
+    shown_dark: bool,
+    shown_color: Option<[u8; 3]>,
+    shown_ink: Option<(FluidInk, bool)>,
+    ink_still_due: Instant,
+    dynamic: bool,
+    shuffle: Option<String>,
+    wallpapers: Vec<Wallpaper>,
+    own_desktop: Option<u32>,
+    window_style: Option<LimitlessWindowStyleV1>,
+    backdrops: Option<LimitlessBackdropManagerV1>,
+    own_desktops: Vec<(u32, Child)>,
+}
+
+impl App {
+    fn next_draw(&self) -> Option<Duration> {
+        let moving = self.video.is_some() || self.gpu.animated();
+        if self.motion_reduced || self.paused || !moving {
+            return None;
+        }
+        self.wallpapers
+            .iter()
+            .filter(|wallpaper| wallpaper.configured() && !wallpaper.awaiting_frame)
+            .map(Wallpaper::due_in)
+            .min()
+    }
+
+    fn next_frame(&mut self) {
+        let Some(video) = self.video.as_mut() else {
+            return;
+        };
+        let mut rewound = false;
+        loop {
+            match video.player.next_frame().and_then(|frame| {
+                frame
+                    .map(|frame| frame.into_cpu().map_err(Into::into))
+                    .transpose()
+            }) {
+                Ok(Some(frame)) => {
+                    if video.clock.wait_for(frame.timestamp_us) != Due::Late {
+                        self.gpu.show(&frame);
+                        return;
+                    }
+                    continue;
+                }
+                Err(error) if !rewound => tracing::warn!(%error, "the video starts again"),
+                Ok(None) if !rewound => {}
+                _ => break,
+            }
+            match video.player.rewind() {
+                Ok(()) => video.clock = Clock::new(LATE_FRAME_LIMIT),
+                Err(error) => {
+                    tracing::warn!(%error, "the video stops");
+                    break;
+                }
+            }
+            rewound = true;
+        }
+        tracing::warn!("the video stops; the last frame stays");
+        self.video = None;
+    }
+
+    fn show(&mut self, path: &Path, dark: bool, qh: &QueueHandle<App>) -> bool {
+        let displays = self.displays();
+        let opened = match config::is_shader(path) {
+            true => open_shader(&mut self.gpu, path).map(|()| (None, None, false)),
+            false => open(path, dark, |picture| {
+                let Picture::Still(plane) = picture else {
+                    return self.gpu.set_picture(picture).map(|()| None);
+                };
+                let whole = (plane.width, plane.height);
+                let by = reduction(whole, &displays);
+                if by == 1 {
+                    self.gpu.set_picture(picture)?;
+                } else {
+                    let small = reduced(plane, by);
+                    let (width, height) = small.dimensions();
+                    let plane = rgba_plane(small.as_raw(), width, height);
+                    self.gpu.set_picture(Picture::Still(&plane))?;
+                }
+                Ok(Some((whole, by)))
+            }),
+        };
+        match opened {
+            Ok((reduced, video, dynamic)) => {
+                self.shown_reduced = reduced;
+                self.video = video;
+                self.hold_still();
+                self.shown = Some(path.to_owned());
+                self.shown_color = None;
+                self.shown_ink = None;
+                self.shown_dark = dark;
+                self.dynamic = dynamic;
+                self.redraw(qh);
+                true
+            }
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "the wallpaper is not shown");
+                false
+            }
+        }
+    }
+
+    fn displays(&self) -> Vec<(u32, u32)> {
+        match self.gpu.scale {
+            WallpaperScale::Center | WallpaperScale::Custom => Vec::new(),
+            _ => self.wallpapers.iter().map(Wallpaper::buffer_size).collect(),
+        }
+    }
+
+    fn sharpen(&mut self, qh: &QueueHandle<App>) {
+        let displays = self.displays();
+        let coarse = self
+            .shown_reduced
+            .is_some_and(|(whole, by)| reduction(whole, &displays) < by);
+        if let Some(path) = self.shown.clone().filter(|_| coarse) {
+            self.show(&path, self.shown_dark, qh);
+        }
+    }
+
+    fn restyle(&mut self, scheme_changed: bool, qh: &QueueHandle<App>) {
+        self.motion_reduced = config::appearance().reduced_motion;
+        self.hold_still();
+        if scheme_changed {
+            self.select(qh);
+        }
+    }
+
+    fn hold_still(&mut self) {
+        self.gpu.still = self.motion_reduced || self.paused;
+        if let Some(video) = &self.video {
+            match self.gpu.still {
+                true => video.clock.pause(),
+                false => video.clock.resume(),
+            }
+        }
+    }
+
+    fn redraw(&mut self, qh: &QueueHandle<App>) {
+        for wallpaper in &mut self.wallpapers {
+            wallpaper.buffer = (0, 0);
+            wallpaper.draw(&mut self.gpu, qh);
+        }
+    }
+
+    fn show_color(&mut self, color: [u8; 3], qh: &QueueHandle<App>) {
+        let [red, green, blue] = color;
+        self.gpu.set_color(color);
+        remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1));
+        self.video = None;
+        self.shown = None;
+        self.shown_color = Some(color);
+        self.shown_ink = None;
+        self.dynamic = false;
+        self.redraw(qh);
+    }
+
+    fn show_ink(&mut self, ink: FluidInk, dark: bool, qh: &QueueHandle<App>) {
+        let ground = |(ink, dark): &(FluidInk, bool)| (ink.palette, ink.background, *dark);
+        let now = (ink, dark);
+        if self.shown_ink.as_ref() == Some(&now) {
+            return;
+        }
+        self.gpu.set_ink(&now.0, dark);
+        if self.shown_ink.as_ref().map(ground) != Some(ground(&now)) {
+            remember_ink(&self.gpu, &now.0, dark);
+        }
+        let fresh = self.shown_ink.replace(now).is_none();
+        (self.video, self.shown, self.shown_color) = (None, None, None);
+        self.dynamic = false;
+        match fresh {
+            true => self.redraw(qh),
+            false => self.draw_ready(qh),
+        }
+    }
+
+    fn shuffle_now(&mut self) {
+        let selection = config::Wallpaper::load();
+        let previous = selection.choice();
+        let seed = RandomState::new().hash_one(SystemTime::now());
+        if let Some(pool) = selection.shuffle.as_deref()
+            && let Some(choice) = pick(&selection.shuffle_pool(), previous.as_ref(), seed)
+            && let Err(error) = config::Wallpaper::store_shuffled(pool, previous.as_ref(), &choice)
+        {
+            tracing::warn!(%error, "the shuffled wallpaper is not kept");
+        }
+    }
+
+    fn shuffle_when_due(&mut self, qh: &QueueHandle<App>) {
+        if self.shuffle.is_none() {
+            return;
+        }
+        let selection = config::Wallpaper::load();
+        let periodic = selection.shuffle_every != ShuffleEvery::Login;
+        if periodic && selection.shuffle_due(SystemTime::now()) {
+            self.shuffle_now();
+            self.select(qh);
+        }
+    }
+
+    fn follow_own_desktops(&mut self) {
+        let own = config::Wallpaper::own_desktops();
+        self.own_desktops.retain_mut(|(desktop, child)| {
+            let kept = own.contains(desktop) && matches!(child.try_wait(), Ok(None));
+            if !kept {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            kept
+        });
+        for desktop in own {
+            if self
+                .own_desktops
+                .iter()
+                .any(|(running, _)| *running == desktop)
+            {
+                continue;
+            }
+            let spawned = std::env::current_exe().and_then(|exe| {
+                Command::new(exe)
+                    .args(std::env::args_os().skip(1))
+                    .env(OWN_DESKTOP, desktop.to_string())
+                    .stdin(Stdio::piped())
+                    .spawn()
+            });
+            match spawned {
+                Ok(child) => self.own_desktops.push((desktop, child)),
+                Err(error) => {
+                    tracing::warn!(desktop, %error, "the Desktop shows the shared wallpaper")
+                }
+            }
+        }
+    }
+
+    fn select(&mut self, qh: &QueueHandle<App>) {
+        if self.own_desktop.is_none() {
+            self.follow_own_desktops();
+        }
+        let mut chosen = chosen(self.fallback.as_deref(), self.own_desktop);
+        if chosen.shuffle != self.shuffle {
+            self.shuffle = chosen.shuffle.clone();
+            if self.shuffle.is_some() && config::Wallpaper::load().shuffle_due(SystemTime::now()) {
+                self.shuffle_now();
+                chosen = crate::chosen(self.fallback.as_deref(), self.own_desktop);
+            }
+        }
+        let scale = match chosen.color {
+            Some(_) => WallpaperScale::Stretch,
+            None => chosen.scale,
+        };
+        self.paused = chosen.paused;
+        self.hold_still();
+        let with_windows = self.gpu.snow_with_windows();
+        if self
+            .gpu
+            .set_overlay(&chosen.shader, &chosen.snow, &chosen.black_hole)
+        {
+            let followed = self.gpu.follows_windows();
+            for wallpaper in &mut self.wallpapers {
+                wallpaper.above.clear();
+                wallpaper.follow_backdrop(self.backdrops.as_ref(), followed, qh);
+            }
+            self.redraw(qh);
+        } else if self.gpu.still {
+            self.redraw(qh);
+        } else if with_windows != self.gpu.snow_with_windows() {
+            self.draw_ready(qh);
+        }
+        if let Some(ink) = chosen.ink {
+            self.show_ink(ink, chosen.dark, qh);
+            return;
+        }
+        let reframed = (scale, chosen.crop) != (self.gpu.scale, self.gpu.crop);
+        self.gpu.scale = scale;
+        self.gpu.crop = chosen.crop;
+        if let Some(color) = chosen.color {
+            match self.shown_color != Some(color) {
+                true => self.show_color(color, qh),
+                false if reframed => self.redraw(qh),
+                false => {}
+            }
+            return;
+        }
+        match chosen.path {
+            Some(path)
+                if self.shown.as_ref() != Some(&path)
+                    || (self.dynamic && self.shown_dark != chosen.dark) =>
+            {
+                let nothing_shown =
+                    self.shown.is_none() && self.shown_color.is_none() && self.shown_ink.is_none();
+                if !self.show(&path, chosen.dark, qh) && nothing_shown {
+                    self.show_color([0, 0, 0], qh);
+                }
+            }
+            _ if reframed => {
+                self.redraw(qh);
+                self.sharpen(qh);
+            }
+            _ => {}
+        }
+    }
+
+    fn draw_ready(&mut self, qh: &QueueHandle<App>) {
+        for wallpaper in &mut self.wallpapers {
+            wallpaper.draw(&mut self.gpu, qh);
+        }
+    }
+
+    fn draw_due(&mut self, qh: &QueueHandle<App>) {
+        for wallpaper in &mut self.wallpapers {
+            if wallpaper.due_in().is_zero() {
+                wallpaper.draw(&mut self.gpu, qh);
+            }
+        }
+    }
+}
+
+fn mode_pixels(info: &OutputInfo) -> Option<(u32, u32)> {
+    let mode = info.modes.iter().find(|mode| mode.current)?;
+    let (width, height) = (mode.dimensions.0 as u32, mode.dimensions.1 as u32);
+    Some(match info.transform {
+        Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270 => {
+            (height, width)
+        }
+        _ => (width, height),
+    })
+}
+
+struct Pace {
+    after_draw: Duration,
+    after_frame: Duration,
+}
+
+fn calm_pace(refresh: f32) -> Pace {
+    let refresh = if refresh > 0.0 {
+        refresh
+    } else {
+        UNKNOWN_REFRESH
+    };
+    let refreshes = (refresh / CALM_FRAMES_PER_SECOND).round().max(1.0);
+    let short_of = |part| Duration::from_secs_f32((refreshes - part) / refresh);
+    Pace {
+        after_draw: short_of(0.1),
+        after_frame: short_of(0.9),
+    }
+}
+
+fn output_pace(info: Option<&OutputInfo>) -> Pace {
+    let mode = info.and_then(|info| info.modes.iter().find(|mode| mode.current));
+    calm_pace(mode.map_or(0.0, |mode| mode.refresh_rate as f32 / 1000.0))
+}
+
+fn wallpaper_of<'a>(
+    wallpapers: &'a mut [Wallpaper],
+    surface: &WlSurface,
+) -> Option<&'a mut Wallpaper> {
+    wallpapers
+        .iter_mut()
+        .find(|wallpaper| wallpaper.layer.wl_surface() == surface)
+}
+
+fn top_luma(plane: &Plane<&[u8]>) -> f32 {
+    let rows = (plane.height * 3 / 100).max(1) as usize;
+    let (sum, count) = (0..rows)
+        .flat_map(|row| {
+            (0..plane.width as usize)
+                .step_by(4)
+                .map(move |x| row * plane.stride + x * 4)
+        })
+        .filter_map(|at| plane.data.get(at..at + 3))
+        .fold((0.0, 0u32), |(sum, count), rgb| {
+            let luma = 0.2126 * f32::from(rgb[0])
+                + 0.7152 * f32::from(rgb[1])
+                + 0.0722 * f32::from(rgb[2]);
+            (sum + luma / 255.0, count + 1)
+        });
+    sum / count.max(1) as f32
+}
+
+fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
+    let step = |length: u32| (length as usize / 256).max(1);
+    (0..plane.height as usize)
+        .step_by(step(plane.height))
+        .flat_map(|row| {
+            (0..plane.width as usize)
+                .step_by(step(plane.width))
+                .map(move |x| row * plane.stride + x * 4)
+        })
+        .filter_map(|at| plane.data.get(at..at + 3))
+        .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+        .collect()
+}
+
+struct Chosen {
+    shuffle: Option<String>,
+    path: Option<PathBuf>,
+    color: Option<[u8; 3]>,
+    ink: Option<FluidInk>,
+    dark: bool,
+    scale: WallpaperScale,
+    crop: Option<[f32; 4]>,
+    paused: bool,
+    shader: WallpaperShader,
+    snow: Snow,
+    black_hole: BlackHole,
+}
+
+fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
+    let selection = config::Wallpaper::load_on(desktop);
+    let path = selection
+        .picture
+        .clone()
+        .filter(|picture| picture.is_file())
+        .or_else(|| fallback.map(Path::to_owned));
+    let dark = selection.dark(config::appearance().scheme.is_dark());
+    let hidden = selection.shader == WallpaperShader::BlackHole
+        && selection.black_hole.behind != Behind::Wallpaper;
+    Chosen {
+        color: selection
+            .color
+            .filter(|_| !hidden)
+            .or((hidden || path.is_none()).then_some([0, 0, 0])),
+        path,
+        ink: selection
+            .ink()
+            .filter(|ink| !hidden && (ink.shown || fallback.is_none()))
+            .cloned(),
+        dark,
+        scale: selection.scale,
+        crop: selection.crop,
+        paused: selection.paused,
+        shuffle: selection.shuffle,
+        shader: selection.shader,
+        snow: selection.snow,
+        black_hole: selection.black_hole,
+    }
+}
+
+fn make_ink_thumbnail(gpu: &Gpu) {
+    let ink = config::Wallpaper::load().fluid_ink;
+    if let Err(error) = ink_still(gpu, &ink, false) {
+        tracing::warn!(%error, "Fluid Ink has no thumbnail");
+    }
+}
+
+fn make_all_thumbnails(gpu: &Gpu) {
+    let selection = config::Wallpaper::load();
+    let (shaders, files): (Vec<PathBuf>, Vec<PathBuf>) = selection
+        .gallery()
+        .into_iter()
+        .partition(|file| config::is_shader(file));
+    let wallpapers = shaders.iter().map(|file| (file, false));
+    let overlays = config::shaders();
+    for (shader, overlay) in wallpapers.chain(overlays.iter().map(|file| (file, true))) {
+        if let Err(error) = make_shader_thumbnail(gpu, shader, overlay) {
+            tracing::warn!(file = %shader.display(), %error, "the shader has no thumbnail");
+        }
+    }
+    make_thumbnails(files);
+}
+
+fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<(), Box<dyn Error>> {
+    let Some(paths) = config::thumbnail_path(file, false)
+        .zip(config::frame_path(file, false))
+        .filter(|(small, frame)| !small.exists() || !frame.exists())
+    else {
+        return Ok(());
+    };
+    let (width, height) = THUMBNAIL;
+    let pixels = match overlay {
+        true => gpu.custom_snapshot(file, THUMBNAIL)?,
+        false => gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
+    };
+    let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
+    store_pictures(&paths, &(still.clone(), still))
+}
+
+fn remember_ink(gpu: &Gpu, ink: &FluidInk, dark: bool) {
+    match (ink.palette, ink.background) {
+        (InkPalette::Custom, Some([red, green, blue])) => {
+            remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1))
+        }
+        (InkPalette::Custom, None) => {}
+        _ => match ink_still(gpu, ink, dark) {
+            Ok(still) => {
+                remember_wallpaper(&rgba_plane(still.as_raw(), still.width(), still.height()))
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the menu bar ink and the window tint keep their last values")
+            }
+        },
+    }
+}
+
+fn ink_still(gpu: &Gpu, ink: &FluidInk, dark: bool) -> Result<RgbaImage, Box<dyn Error>> {
+    let path = |dark| config::fluid_ink_thumbnail(ink, dark).ok_or("no cache folder");
+    if let Ok(still) = image::open(path(dark)?) {
+        return Ok(still.into_rgba8());
+    }
+    let (width, height) = THUMBNAIL;
+    let mut stills = Vec::new();
+    for (dark, pixels) in gpu.ink_snapshots(ink, THUMBNAIL)?.into_iter().enumerate() {
+        let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
+        store_png(&path(dark == 1)?, &still)?;
+        stills.push(still);
+    }
+    let kept = [path(false)?, path(true)?];
+    for file in std::fs::read_dir(kept[0].parent().ok_or("no cache folder")?)?.flatten() {
+        let custom = file
+            .file_name()
+            .to_string_lossy()
+            .starts_with(CUSTOM_INK_THUMBNAILS);
+        if custom && ink.palette == InkPalette::Custom && !kept.contains(&file.path()) {
+            std::fs::remove_file(file.path())?;
+        }
+    }
+    if let Some(made) = config::thumbnails_made_path() {
+        ctappearance::replace_file(&made, b"", 0o644)?;
+    }
+    Ok(stills.swap_remove(usize::from(dark)))
+}
+
+fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
+    let source = std::fs::read_to_string(path)?;
+    gpu.set_shader(&source)?;
+    let (width, height) = THUMBNAIL;
+    remember_wallpaper(&rgba_plane(
+        &gpu.shader_snapshot(&source, THUMBNAIL)?,
+        width,
+        height,
+    ));
+    Ok(())
+}
+
+fn make_thumbnails(files: Vec<PathBuf>) {
+    let spawned = std::thread::Builder::new()
+        .name("wallpaper thumbnails".into())
+        .spawn(move || {
+            let _pass = ONE_PASS_AT_A_TIME.lock();
+            let mut made = false;
+            for file in files {
+                match make_thumbnail(&file) {
+                    Ok(made_one) => made |= made_one,
+                    Err(error) => {
+                        tracing::warn!(file = %file.display(), %error, "the wallpaper has no thumbnail")
+                    }
+                }
+            }
+            if made
+                && let Some(path) = config::thumbnails_made_path()
+                && let Err(error) = ctappearance::replace_file(&path, b"", 0o644)
+            {
+                tracing::warn!(%error, "Settings shows the new thumbnails when it opens again");
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "the wallpapers get no thumbnails");
+    }
+}
+
+fn make_thumbnail(file: &Path) -> Result<bool, Box<dyn Error>> {
+    let paths = |dark| config::thumbnail_path(file, dark).zip(config::frame_path(file, dark));
+    let Some(light) = paths(false).filter(|(small, frame)| !small.exists() || !frame.exists())
+    else {
+        return Ok(false);
+    };
+    let still = with_still(file, false, |plane, dynamic| Ok((pictures(plane), dynamic)))?;
+    let shown = match still {
+        Some((shown, dynamic)) => {
+            if let Some(dark) = paths(true).filter(|_| dynamic)
+                && let Some(dark_shown) = with_still(file, true, |plane, _| Ok(pictures(plane)))?
+            {
+                store_pictures(&dark, &dark_shown)?;
+            }
+            shown
+        }
+        None => {
+            let mut player = Player::open(file)?;
+            let frame = player
+                .next_frame()?
+                .ok_or("the video has no frame")?
+                .into_cpu()?;
+            let height = player.video().height as usize;
+            let color = player
+                .video()
+                .colour
+                .map_or_else(|| YuvColour::guess(height), |colour| colour.yuv(height));
+            let (rgba, width, height) = video_rgba(&frame, color);
+            pictures(&rgba_plane(&rgba, width, height))
+        }
+    };
+    store_pictures(&light, &shown)?;
+    Ok(true)
+}
+
+fn pictures(plane: &Plane<&[u8]>) -> (RgbaImage, RgbaImage) {
+    (thumbnail(plane), miniature(plane))
+}
+
+fn store_pictures(
+    (small_path, frame_path): &(PathBuf, PathBuf),
+    (small, frame): &(RgbaImage, RgbaImage),
+) -> Result<(), Box<dyn Error>> {
+    store_png(small_path, small)?;
+    store_png(frame_path, frame)
+}
+
+fn own_desktop() -> Option<u32> {
+    std::env::var(OWN_DESKTOP).ok()?.parse().ok()
+}
+
+fn remember_wallpaper(plane: &Plane<&[u8]>) {
+    if own_desktop().is_some() {
+        return;
+    }
+    if let Err(error) = store_miniature(plane) {
+        tracing::warn!(%error, "Settings keeps the last miniature of the wallpaper");
+    }
+    let dominant = ctappearance::backdrop::dominant_from_pixels(&sampled_rgba8(plane));
+    if let Err(error) = ctappearance::store_wallpaper_state(top_luma(plane), dominant) {
+        tracing::warn!(%error, "the menu bar ink and the window tint keep their last values: the wallpaper state was not written");
+    }
+}
+
+fn miniature(plane: &Plane<&[u8]>) -> RgbaImage {
+    let width = MINIATURE_WIDTH.min(plane.width.max(1));
+    let height =
+        (u64::from(plane.height) * u64::from(width) / u64::from(plane.width.max(1))).max(1) as u32;
+    resampled(plane, (0, 0, plane.width, plane.height), (width, height))
+}
+
+fn thumbnail(plane: &Plane<&[u8]>) -> RgbaImage {
+    let (width, height) = (u64::from(plane.width), u64::from(plane.height));
+    let (wide, high) = (u64::from(THUMBNAIL.0), u64::from(THUMBNAIL.1));
+    let (shown_width, shown_height) = if width * high > height * wide {
+        (height * wide / high, height)
+    } else {
+        (width, width * high / wide)
+    };
+    let window = (
+        ((width - shown_width) / 2) as u32,
+        ((height - shown_height) / 2) as u32,
+        shown_width.max(1) as u32,
+        shown_height.max(1) as u32,
+    );
+    resampled(plane, window, THUMBNAIL)
+}
+
+fn resampled(
+    plane: &Plane<&[u8]>,
+    (left, top, width, height): (u32, u32, u32, u32),
+    size: (u32, u32),
+) -> RgbaImage {
+    RgbaImage::from_fn(size.0, size.1, |x, y| {
+        let source_x =
+            left as usize + (u64::from(x) * u64::from(width) / u64::from(size.0)) as usize;
+        let source_y =
+            top as usize + (u64::from(y) * u64::from(height) / u64::from(size.1)) as usize;
+        let at = source_y * plane.stride + source_x * 4;
+        match plane.data.get(at..at + 3) {
+            Some(rgb) => Rgba([rgb[0], rgb[1], rgb[2], 255]),
+            None => Rgba([0, 0, 0, 255]),
+        }
+    })
+}
+
+fn store_miniature(plane: &Plane<&[u8]>) -> Result<(), Box<dyn Error>> {
+    let path = config::wallpaper_miniature_path().ok_or("XDG_RUNTIME_DIR is not set")?;
+    store_png(&path, &miniature(plane))
+}
+
+fn store_png(path: &Path, image: &RgbaImage) -> Result<(), Box<dyn Error>> {
+    if let Some(folder) = path.parent() {
+        ctappearance::create_private_dir(folder)?;
+    }
+    let mut png = Vec::new();
+    image.write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)?;
+    ctappearance::replace_file(path, &png, 0o644)?;
+    Ok(())
+}
+
+fn with_still<T>(
+    path: &Path,
+    dark: bool,
+    use_plane: impl FnOnce(&Plane<&[u8]>, bool) -> Result<T, Box<dyn Error>>,
+) -> Result<Option<T>, Box<dyn Error>> {
+    let heif = path.extension().is_some_and(|extension| {
+        extension.eq_ignore_ascii_case("heic") || extension.eq_ignore_ascii_case("heif")
+    });
+    if heif {
+        let context = HeifContext::read_from_file(&path.to_string_lossy())?;
+        let primary = context.primary_image_handle()?;
+        let mut metadata = [0; 8];
+        let count = primary.metadata_block_ids(&mut metadata, b"mime");
+        let indexes = metadata[..count]
+            .iter()
+            .filter_map(|&id| primary.metadata(id).ok())
+            .find_map(|xmp| dynamic::appearance_indexes(&xmp));
+        let handle = match indexes {
+            Some((light, dark_index)) => {
+                let shown = if dark { dark_index } else { light };
+                let id = *context
+                    .image_ids()
+                    .get(shown)
+                    .ok_or("the dynamic picture has no image for this appearance")?;
+                context.image_handle(id)?
+            }
+            None => primary,
+        };
+        Limits::default().reserve(u64::from(handle.width()) * u64::from(handle.height()) * 4)?;
+        let image = LibHeif::new().decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)?;
+        let plane = image.planes().interleaved.ok_or("no RGBA plane")?;
+        return use_plane(&plane, indexes.is_some()).map(Some);
+    }
+    let raster = path.extension().is_some_and(|extension| {
+        ["png", "jpg", "jpeg"]
+            .iter()
+            .any(|name| extension.eq_ignore_ascii_case(name))
+    });
+    if !raster {
+        return Ok(None);
+    }
+    let mut decoder = ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_decoder()?;
+    Limits::default().reserve(decoder.total_bytes())?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    let image = image.into_rgba8();
+    let (width, height) = image.dimensions();
+    use_plane(&rgba_plane(image.as_raw(), width, height), false).map(Some)
+}
+
+fn reduction((width, height): (u32, u32), displays: &[(u32, u32)]) -> u32 {
+    displays
+        .iter()
+        .filter_map(|&(wide, high)| Some(width.checked_div(wide)?.min(height.checked_div(high)?)))
+        .min()
+        .unwrap_or(1)
+        .max(1)
+}
+
+fn reduced(plane: &Plane<&[u8]>, by: u32) -> RgbaImage {
+    let (step, row) = (by as usize, by as usize * 4);
+    RgbaImage::from_fn(plane.width / by, plane.height / by, |x, y| {
+        let mut sums = [0; 4];
+        for line in 0..step {
+            let at = (y as usize * step + line) * plane.stride + x as usize * row;
+            for pixel in plane.data[at..at + row].as_chunks::<4>().0 {
+                for (sum, &part) in sums.iter_mut().zip(pixel) {
+                    *sum += u32::from(part);
+                }
+            }
+        }
+        Rgba(sums.map(|sum| ((sum + by * by / 2) / (by * by)) as u8))
+    })
+}
+
+fn rgba_plane(data: &[u8], width: u32, height: u32) -> Plane<&[u8]> {
+    Plane {
+        data,
+        width,
+        height,
+        stride: width as usize * 4,
+        bits_per_pixel: 32,
+        storage_bits_per_pixel: 32,
+    }
+}
+
+fn open<T>(
+    path: &Path,
+    dark: bool,
+    use_picture: impl FnOnce(Picture) -> Result<T, Box<dyn Error>>,
+) -> Result<(T, Option<Video>, bool), Box<dyn Error>> {
+    let mut use_picture = Some(use_picture);
+    let still = with_still(path, dark, |plane, dynamic| {
+        let use_picture = use_picture.take().ok_or("the picture was already used")?;
+        let shown = use_picture(Picture::Still(plane))?;
+        remember_wallpaper(plane);
+        Ok((shown, dynamic))
+    })?;
+    if let Some((shown, dynamic)) = still {
+        return Ok((shown, None, dynamic));
+    }
+    let use_picture = use_picture.ok_or("the picture was already used")?;
+    let mut player = Player::open(path)?;
+    let first = player.next_frame()?.ok_or("the video has no frame")?;
+    let video = player.video();
+    let height = video.height as usize;
+    let color = video
+        .colour
+        .map_or_else(|| YuvColour::guess(height), |colour| colour.yuv(height));
+    let (frame, video) = match player.next_frame()? {
+        Some(second) => {
+            let clock = Clock::new(LATE_FRAME_LIMIT);
+            (second, Some(Video { player, clock }))
+        }
+        None => (first, None),
+    };
+    let frame = frame.into_cpu()?;
+    let shown = use_picture(Picture::Video {
+        frame: &frame,
+        color,
+    })?;
+    let (rgba, width, height) = video_rgba(&frame, color);
+    remember_wallpaper(&rgba_plane(&rgba, width, height));
+    Ok((shown, video, false))
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    tracing_subscriber::fmt()
+        .finish()
+        .with("info,ferricast=warn".parse::<Targets>()?)
+        .init();
+    BackendSelection::set_override(
+        CodecTarget::decode(Codec::H264),
+        Some(AutoSelect::default().into()),
+    );
+    let fallback = std::env::args_os()
+        .nth(1)
+        .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
+        .map(PathBuf::from);
+    let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)))?;
+    let own_desktop = own_desktop();
+    if own_desktop.is_none() {
+        make_all_thumbnails(&gpu);
+        make_ink_thumbnail(&gpu);
+    }
+    let mut event_loop = EventLoop::try_new()?;
+    let connection = Connection::connect_to_env()?;
+    let (globals, mut queue) = registry_queue_init(&connection)?;
+    let qh = queue.handle();
+    let mut app = App {
+        registry: RegistryState::new(&globals),
+        outputs: OutputState::new(&globals, &qh),
+        compositor: CompositorState::bind(&globals, &qh)?,
+        layer_shell: LayerShell::bind(&globals, &qh)?,
+        viewporter: globals.bind(&qh, 1..=1, NoEvents)?,
+        gpu,
+        video: None,
+        motion_reduced: config::appearance().reduced_motion,
+        paused: false,
+        fallback,
+        shown: None,
+        shown_reduced: None,
+        shown_dark: false,
+        shown_color: None,
+        shown_ink: None,
+        ink_still_due: Instant::now(),
+        dynamic: false,
+        shuffle: None,
+        wallpapers: Vec::new(),
+        own_desktop,
+        window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
+        backdrops: globals.bind(&qh, 2..=2, NoEvents).ok(),
+        own_desktops: Vec::new(),
+    };
+    queue.roundtrip(&mut app)?;
+    app.select(&qh);
+    WaylandSource::new(connection, queue)
+        .insert(event_loop.handle())
+        .map_err(|error| error.error)?;
+    if own_desktop.is_some() {
+        let parent = std::io::stdin().as_fd().try_clone_to_owned()?;
+        event_loop
+            .handle()
+            .insert_source(
+                Generic::new(parent, Interest::READ, Mode::Level),
+                |_, _, _| std::process::exit(0),
+            )
+            .map_err(|error| error.error)?;
+    }
+    let (requests, received) = channel::channel();
+    let _portal = own_desktop
+        .is_none()
+        .then(|| portal::serve(requests))
+        .transpose()
+        .inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
+    let portal_qh = qh.clone();
+    event_loop
+        .handle()
+        .insert_source(received, move |event, _, app: &mut App| {
+            if let Event::Msg((path, shown)) = event {
+                let dark = chosen(None, None).dark;
+                let stored = app.show(&path, dark, &portal_qh)
+                    && config::Wallpaper::store_picture(None, &path)
+                        .inspect_err(
+                            |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
+                        )
+                        .is_ok();
+                let _ = shown.send(stored);
+            }
+        })
+        .map_err(|error| error.error)?;
+    follow_preferences(&event_loop.handle(), qh.clone())?;
+    let shuffle_qh = qh.clone();
+    event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(SHUFFLE_CHECK),
+            move |_, _, app: &mut App| {
+                app.shuffle_when_due(&shuffle_qh);
+                TimeoutAction::ToDuration(SHUFFLE_CHECK)
+            },
+        )
+        .map_err(|error| error.error)?;
+    loop {
+        event_loop.dispatch(app.next_draw(), &mut app)?;
+        if app.next_draw() == Some(Duration::ZERO) {
+            app.next_frame();
+            event_loop.dispatch(Duration::ZERO, &mut app)?;
+            app.draw_due(&qh);
+        }
+    }
+}
+
+fn follow_preferences(
+    event_loop: &LoopHandle<'static, App>,
+    qh: QueueHandle<App>,
+) -> Result<(), Box<dyn Error>> {
+    let mut dark = config::appearance().scheme.is_dark();
+    let timers = event_loop.clone();
+    event_loop.insert_source(
+        config::changes(),
+        move |event, _, app: &mut App| match event {
+            Event::Msg(Change::Keys { domain, .. }) if domain == SELECTION_DOMAIN => {
+                app.select(&qh);
+                if app.own_desktop.is_none() {
+                    make_all_thumbnails(&app.gpu);
+                    app.ink_still_due = Instant::now() + INK_STILL_QUIET;
+                    let quiet = Timer::from_duration(INK_STILL_QUIET);
+                    let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
+                        if app.ink_still_due <= Instant::now() {
+                            make_ink_thumbnail(&app.gpu);
+                        }
+                        TimeoutAction::Drop
+                    });
+                    if let Err(error) = waiting {
+                        tracing::warn!(error = %error.error, "Fluid Ink keeps its last thumbnail");
+                    }
+                }
+            }
+            Event::Msg(Change::Appearance(appearance)) => {
+                let now_dark = appearance.config.color_scheme.is_dark();
+                app.restyle(now_dark != dark, &qh);
+                dark = now_dark;
+            }
+            _ => {}
+        },
+    )?;
+    Ok(())
+}
+
+impl OutputHandler for App {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.outputs
+    }
+
+    fn new_output(&mut self, connection: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            self.compositor.create_surface(qh),
+            Layer::Background,
+            Some("malaysia-wallpaper"),
+            Some(&output),
+        );
+        layer.set_anchor(Anchor::all());
+        layer.set_exclusive_zone(-1);
+        if let (Some(style), Some(desktop)) = (&self.window_style, self.own_desktop) {
+            style.set_desktop(layer.wl_surface(), desktop);
+        }
+        layer.commit();
+        let target = match self.gpu.surface(connection, layer.wl_surface()) {
+            Ok(target) => target,
+            Err(error) => {
+                tracing::error!(%error, "no Vulkan surface");
+                return;
+            }
+        };
+        let viewport = self
+            .viewporter
+            .get_viewport(layer.wl_surface(), qh, NoEvents);
+        let info = self.outputs.info(&output);
+        let pixels = info.as_ref().and_then(mode_pixels);
+        let mut wallpaper = Wallpaper {
+            target,
+            layer,
+            viewport,
+            output,
+            size: (0, 0),
+            pixels,
+            destination: (0, 0),
+            buffer: (0, 0),
+            awaiting_frame: false,
+            pace: output_pace(info.as_ref()),
+            rested_at: Instant::now(),
+            stirred: false,
+            above: Above::default(),
+            backdrop: None,
+        };
+        wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.follows_windows(), qh);
+        self.wallpapers.push(wallpaper);
+    }
+
+    fn update_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
+        let info = self.outputs.info(&output);
+        let Some(wallpaper) = self
+            .wallpapers
+            .iter_mut()
+            .find(|wallpaper| wallpaper.output == output)
+        else {
+            return;
+        };
+        wallpaper.pixels = info.as_ref().and_then(mode_pixels);
+        wallpaper.pace = output_pace(info.as_ref());
+        if wallpaper.stale() {
+            wallpaper.draw(&mut self.gpu, qh);
+        }
+        self.sharpen(qh);
+    }
+
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+        self.wallpapers
+            .retain(|wallpaper| wallpaper.output != output);
+    }
+}
+
+impl LayerShellHandler for App {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        self.wallpapers
+            .retain(|wallpaper| wallpaper.layer.wl_surface() != layer.wl_surface());
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
+        let Some(wallpaper) = wallpaper_of(&mut self.wallpapers, layer.wl_surface()) else {
+            return;
+        };
+        wallpaper.size = configure.new_size;
+        wallpaper.draw(&mut self.gpu, qh);
+        self.sharpen(qh);
+    }
+}
+
+impl CompositorHandler for App {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: i32,
+    ) {
+    }
+
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: Transform,
+    ) {
+    }
+
+    fn frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, surface: &WlSurface, _: u32) {
+        let Some(wallpaper) = wallpaper_of(&mut self.wallpapers, surface) else {
+            return;
+        };
+        wallpaper.awaiting_frame = false;
+        let calm = self.video.is_none() && !self.gpu.blustery(&wallpaper.above);
+        wallpaper.rested_at = match calm {
+            true => wallpaper
+                .rested_at
+                .max(Instant::now() + wallpaper.pace.after_frame),
+            false => Instant::now(),
+        };
+        if wallpaper.stale() {
+            wallpaper.draw(&mut self.gpu, qh);
+        }
+    }
+
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: &WlOutput,
+    ) {
+    }
+
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: &WlOutput,
+    ) {
+    }
+}
+
+impl ProvidesRegistryState for App {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+
+    registry_handlers![OutputState];
+}
+
+struct NoEvents;
+
+impl<I: Proxy> Dispatch2<I, App> for NoEvents {
+    fn event(&self, _: &mut App, _: &I, _: I::Event, _: &Connection, _: &QueueHandle<App>) {}
+}
+
+struct Follows(WlSurface);
+
+impl Dispatch2<LimitlessBackdropV1, App> for Follows {
+    fn event(
+        &self,
+        app: &mut App,
+        _: &LimitlessBackdropV1,
+        event: BackdropEvent,
+        _: &Connection,
+        _: &QueueHandle<App>,
+    ) {
+        let Some(wallpaper) = wallpaper_of(&mut app.wallpapers, &self.0) else {
+            return;
+        };
+        match event {
+            BackdropEvent::Frames { space, frames } => {
+                wallpaper.above.read_frames(space, &frames);
+                wallpaper.stirred = true;
+            }
+            BackdropEvent::Pointer { x, y } => {
+                wallpaper.above.pointer = Some([x as f32, y as f32]);
+                wallpaper.stirred |= app.gpu.follows_pointer();
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_registry!(App);
+delegate_dispatch2!(App);
+
+#[cfg(test)]
+mod pace_and_size_tests {
+    use super::*;
+
+    #[test]
+    fn a_calm_wallpaper_draws_on_the_refresh_nearest_to_thirty_a_second() {
+        for (rate, refreshes) in [
+            (24.0, 1.0),
+            (60.0, 2.0),
+            (59.94, 2.0),
+            (120.0, 4.0),
+            (144.0, 5.0),
+        ] {
+            let pace = calm_pace(rate);
+            let drawn = pace.after_draw.as_secs_f32() * rate;
+            let shown = pace.after_frame.as_secs_f32() * rate;
+            assert!(refreshes - 1.0 < shown && shown < drawn && drawn < refreshes);
+        }
+        assert_eq!(calm_pace(0.0).after_draw, calm_pace(60.0).after_draw);
+    }
+
+    #[test]
+    fn a_picture_shrinks_by_whole_pixels_and_still_covers_the_largest_display() {
+        let (laptop, desk) = ((1920, 1080), (3840, 2160));
+        assert_eq!(reduction((6016, 6016), &[laptop]), 3);
+        assert_eq!(reduction((6016, 6016), &[laptop, desk]), 1);
+        assert_eq!(reduction((3840, 2100), &[laptop]), 1);
+        assert_eq!(reduction((6016, 6016), &[]), 1);
+        assert_eq!(reduction((6016, 6016), &[(0, 0)]), 1);
+    }
+
+    #[test]
+    fn a_reduced_picture_averages_each_block_and_skips_the_padding_of_its_rows() {
+        let data = [
+            [0, 0, 0, 255],
+            [100, 0, 0, 255],
+            [8, 8, 8, 255],
+            [9, 9, 9, 9],
+            [0, 40, 0, 255],
+            [100, 40, 0, 255],
+            [8, 8, 8, 255],
+            [9, 9, 9, 9],
+        ];
+        let plane = Plane {
+            stride: 16,
+            ..rgba_plane(data.as_flattened(), 3, 2)
+        };
+        let small = reduced(&plane, 2);
+        assert_eq!(small.dimensions(), (1, 1));
+        assert_eq!(small.get_pixel(0, 0).0, [50, 20, 0, 255]);
+    }
+}
+
+#[cfg(test)]
+mod bar_luma_tests {
+    use super::*;
+
+    #[test]
+    fn the_bar_luma_reads_only_the_top_rows() {
+        let (width, height) = (8, 100);
+        let mut data = vec![0u8; width * height * 4];
+        data[..width * 3 * 4].fill(255);
+        assert!((top_luma(&rgba_plane(&data, width as u32, height as u32)) - 1.0).abs() < 1e-3);
+        data[..width * 3 * 4].fill(0);
+        assert_eq!(
+            top_luma(&rgba_plane(&data, width as u32, height as u32)),
+            0.0
+        );
+    }
+
+    #[test]
+    fn the_dominant_sample_is_small_and_opaque_whatever_the_picture() {
+        let (width, height) = (1024, 600);
+        let data = vec![9u8; width * height * 4];
+        let sample = sampled_rgba8(&rgba_plane(&data, width as u32, height as u32));
+        assert_eq!(sample.len() / 4, 256 * 300);
+        assert!(sample.chunks(4).all(|pixel| pixel == [9, 9, 9, 255]));
+    }
+
+    #[test]
+    fn the_miniature_keeps_the_pictures_shape_at_most_miniature_width_wide() {
+        let data = vec![7u8; 1600 * 900 * 4];
+        let small = miniature(&rgba_plane(&data, 1600, 900));
+        assert_eq!(
+            small.dimensions(),
+            (MINIATURE_WIDTH, MINIATURE_WIDTH * 9 / 16)
+        );
+        assert!(small.pixels().all(|pixel| pixel.0 == [7, 7, 7, 255]));
+        assert_eq!(
+            miniature(&rgba_plane(&[1, 2, 3, 4], 1, 1)).dimensions(),
+            (1, 1)
+        );
+    }
+
+    #[test]
+    fn a_thumbnail_is_the_middle_of_the_picture_at_the_thumbnails_shape() {
+        let mut data = vec![0u8; 1600 * 900 * 4];
+        for row in data.chunks_mut(1600 * 4) {
+            row[..80 * 4].fill(255);
+        }
+        let small = thumbnail(&rgba_plane(&data, 1600, 900));
+        assert_eq!(small.dimensions(), THUMBNAIL);
+        assert!(small.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]));
+        let single = thumbnail(&rgba_plane(&[1, 2, 3, 4], 1, 1));
+        assert_eq!(single.get_pixel(0, 0).0, [1, 2, 3, 255]);
+    }
+}

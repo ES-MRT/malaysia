@@ -1,4 +1,4 @@
-use malaysia_config::SnowWeather;
+use config::SnowWeather;
 
 use crate::snow::random;
 

@@ -1,0 +1,17 @@
+[package]
+name = "tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+atspi-common = { version = "0.13", default-features = false }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
+config.workspace = true
+ctappearance.workspace = true
+futures-channel = "0.3"
+reis = { version = "0.7.1", default-features = false }
+rustix = { version = "1", default-features = false, features = ["time"] }
+serde = "1"
+serde_json = "1"
+zbus.workspace = true

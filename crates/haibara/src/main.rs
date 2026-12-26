@@ -6,7 +6,7 @@ mod system;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use malaysia_config::{Change, GameMode, Haibara};
+use config::{Change, GameMode, Haibara};
 use nix::sys::signal::{SigSet, Signal, kill};
 use nix::unistd::Pid;
 
@@ -44,7 +44,7 @@ fn main() {
         let _ = kill(Pid::this(), Signal::SIGTERM);
     });
     let configured = Arc::clone(&index);
-    malaysia_config::subscribe(move |change| {
+    config::subscribe(move |change| {
         if matches!(change, Change::Keys { domain, .. } if domain == "haibara" || domain == "game-mode")
         {
             configured.configure(settings());

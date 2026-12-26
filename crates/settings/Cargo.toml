@@ -1,0 +1,40 @@
+[package]
+name = "settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "malaysia-settings"
+path = "src/main.rs"
+
+[lib]
+name = "malaysia_effects"
+path = "src/effects/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+bk = { workspace = true, features = ["charts"] }
+config.workspace = true
+ctappearance.workspace = true
+ctdesign.workspace = true
+design.workspace = true
+freya-engine = "=0.5.4"
+futures-channel = "0.3"
+futures-util = "0.3"
+i18n-embed = { version = "0.16", features = ["fluent-system"] }
+i18n-embed-fl = "0.10"
+libc = "0.2"
+rust-embed = "8"
+serde = "1"
+serde_json = "1"
+services.workspace = true
+shaders = { workspace = true, features = ["gpu"] }
+simple = { workspace = true, features = ["thumbnailing"] }
+toml = { version = "1", default-features = false, features = ["display", "parse", "std"] }
+tools.workspace = true
+torin = "=0.5.4"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zbus.workspace = true
+zeroize = "1"

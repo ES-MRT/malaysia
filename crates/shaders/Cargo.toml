@@ -5,10 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-gpu = ["dep:malaysia-design", "dep:tracing", "dep:wgpu"]
+gpu = ["dep:design", "dep:tracing", "dep:wgpu"]
 
 [dependencies]
-malaysia-config.workspace = true
-malaysia-design = { workspace = true, optional = true }
+config.workspace = true
+design = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }

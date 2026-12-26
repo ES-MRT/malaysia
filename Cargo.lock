@@ -764,12 +764,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "compositor"
+version = "0.1.0"
+dependencies = [
+ "calloop",
+ "config",
+ "cosmic-text",
+ "ctappearance",
+ "ctdesign",
+ "design",
+ "futures-channel",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "libc",
+ "limitless",
+ "png",
+ "rust-embed",
+ "serde_json",
+ "smithay",
+ "smithay-drm-extras",
+ "tools",
+ "tracing",
+ "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols-plasma",
+ "wayland-scanner",
+ "xcursor",
+ "zbus",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
+]
+
+[[package]]
+name = "config"
+version = "0.1.0"
+dependencies = [
+ "calloop",
+ "ctappearance",
+ "libc",
+ "serde",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
 ]
 
 [[package]]
@@ -930,31 +972,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "cursetools"
-version = "0.1.0"
-dependencies = [
- "async-io",
- "base64",
- "bk",
- "ctappearance",
- "freya-core",
- "futures-channel",
- "futures-util",
- "libc",
- "malaysia-config",
- "memmap2",
- "serde_json",
- "sha2",
- "torin",
- "zbus",
- "zeroize",
-]
-
-[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+
+[[package]]
+name = "darling"
+version = "0.1.0"
+dependencies = [
+ "ctappearance",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "quick-xml",
+ "rust-embed",
+ "zbus",
+]
+
+[[package]]
+name = "design"
+version = "0.1.0"
+dependencies = [
+ "ctappearance",
+ "ctdesign",
+ "serde_json",
+]
 
 [[package]]
 name = "digest"
@@ -1779,10 +1821,10 @@ name = "haibara"
 version = "0.1.0"
 dependencies = [
  "async-io",
+ "config",
  "crc32fast",
  "ctappearance",
  "libc",
- "malaysia-config",
  "nix",
  "simple",
  "zbus",
@@ -2347,228 +2389,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "malaysia-accessibility"
-version = "0.1.0"
-dependencies = [
- "atspi-common",
- "malaysia-tools",
- "reis",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "zbus",
-]
-
-[[package]]
-name = "malaysia-compositor"
-version = "0.1.0"
-dependencies = [
- "calloop",
- "cosmic-text",
- "ctappearance",
- "ctdesign",
- "futures-channel",
- "i18n-embed",
- "i18n-embed-fl",
- "libc",
- "limitless",
- "malaysia-config",
- "malaysia-design",
- "malaysia-tools",
- "png",
- "rust-embed",
- "serde_json",
- "smithay",
- "smithay-drm-extras",
- "tracing",
- "tracing-subscriber",
- "wayland-client",
- "wayland-protocols-plasma",
- "wayland-scanner",
- "xcursor",
- "zbus",
-]
-
-[[package]]
-name = "malaysia-config"
-version = "0.1.0"
-dependencies = [
- "calloop",
- "ctappearance",
- "libc",
- "serde",
- "toml 1.2.3+spec-1.1.0",
- "tracing",
-]
-
-[[package]]
-name = "malaysia-darling"
-version = "0.1.0"
-dependencies = [
- "ctappearance",
- "i18n-embed",
- "i18n-embed-fl",
- "quick-xml",
- "rust-embed",
- "zbus",
-]
-
-[[package]]
-name = "malaysia-design"
-version = "0.1.0"
-dependencies = [
- "ctappearance",
- "ctdesign",
- "serde_json",
-]
-
-[[package]]
-name = "malaysia-effects"
-version = "0.1.0"
-
-[[package]]
-name = "malaysia-mcp"
-version = "0.1.0"
-dependencies = [
- "ctappearance",
- "malaysia-config",
- "serde_json",
- "zbus",
-]
-
-[[package]]
-name = "malaysia-prefsd"
-version = "0.1.0"
-dependencies = [
- "ctappearance",
- "ctdesign",
- "malaysia-config",
- "malaysia-tools",
- "serde",
- "serde_json",
- "toml 1.2.3+spec-1.1.0",
- "tracing",
- "tracing-subscriber",
- "zbus",
-]
-
-[[package]]
-name = "malaysia-record"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "ferricast-codec",
- "ferricast-core",
- "ferricast-encoder",
- "gbm",
- "memmap2",
- "nix",
- "openh264",
- "rustix 1.1.6",
- "shiguredo_mp4",
- "wayland-client",
- "wayland-protocols",
- "yuv",
-]
-
-[[package]]
-name = "malaysia-settings"
-version = "0.1.0"
-dependencies = [
- "bk",
- "ctappearance",
- "ctdesign",
- "cursetools",
- "freya-engine",
- "futures-channel",
- "futures-util",
- "i18n-embed",
- "i18n-embed-fl",
- "malaysia-config",
- "malaysia-design",
- "rust-embed",
- "serde_json",
- "shaders",
- "simple",
- "torin",
- "zbus",
- "zeroize",
-]
-
-[[package]]
-name = "malaysia-shell"
-version = "0.1.0"
-dependencies = [
- "async-io",
- "bk",
- "ctappearance",
- "ctdesign",
- "cursetools",
- "freya-core",
- "freya-engine",
- "futures-channel",
- "futures-util",
- "i18n-embed",
- "i18n-embed-fl",
- "limitless",
- "malaysia-config",
- "malaysia-design",
- "malaysia-tools",
- "nix",
- "quick-xml",
- "rust-embed",
- "serde",
- "serde_json",
- "simple",
- "torin",
- "tz-rs",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "zbus",
- "zeroize",
-]
-
-[[package]]
-name = "malaysia-sound"
-version = "0.1.0"
-dependencies = [
- "libc",
- "malaysia-config",
-]
-
-[[package]]
-name = "malaysia-tools"
-version = "0.1.0"
-dependencies = [
- "base64",
- "futures-channel",
- "malaysia-config",
- "serde_json",
- "zbus",
-]
-
-[[package]]
-name = "malaysia-wallpaper"
-version = "0.1.0"
-dependencies = [
- "ctappearance",
- "ferricast-core",
- "ferricast-player",
- "image",
- "libheif-rs",
- "limitless",
- "malaysia-config",
- "malaysia-design",
- "shaders",
- "smithay-client-toolkit 0.21.1",
- "tracing",
- "tracing-subscriber",
- "wgpu",
- "zbus",
-]
 
 [[package]]
 name = "matroska-demuxer"
@@ -3645,6 +3465,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "record"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ferricast-codec",
+ "ferricast-core",
+ "ferricast-encoder",
+ "gbm",
+ "memmap2",
+ "nix",
+ "openh264",
+ "rustix 1.1.6",
+ "shiguredo_mp4",
+ "wayland-client",
+ "wayland-protocols",
+ "yuv",
+]
+
+[[package]]
 name = "redox_event"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3975,6 +3814,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "services"
+version = "0.1.0"
+dependencies = [
+ "async-io",
+ "base64",
+ "bk",
+ "config",
+ "ctappearance",
+ "freya-core",
+ "futures-channel",
+ "futures-util",
+ "libc",
+ "memmap2",
+ "serde_json",
+ "sha2",
+ "torin",
+ "zbus",
+ "zeroize",
+]
+
+[[package]]
+name = "settings"
+version = "0.1.0"
+dependencies = [
+ "bk",
+ "config",
+ "ctappearance",
+ "ctdesign",
+ "design",
+ "freya-engine",
+ "futures-channel",
+ "futures-util",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "libc",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "services",
+ "shaders",
+ "simple",
+ "toml 1.2.3+spec-1.1.0",
+ "tools",
+ "torin",
+ "tracing",
+ "tracing-subscriber",
+ "zbus",
+ "zeroize",
+]
+
+[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3989,8 +3879,8 @@ dependencies = [
 name = "shaders"
 version = "0.1.0"
 dependencies = [
- "malaysia-config",
- "malaysia-design",
+ "config",
+ "design",
  "tracing",
  "wgpu",
 ]
@@ -4002,6 +3892,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
+]
+
+[[package]]
+name = "shell"
+version = "0.1.0"
+dependencies = [
+ "async-io",
+ "bk",
+ "config",
+ "ctappearance",
+ "ctdesign",
+ "design",
+ "freya-core",
+ "freya-engine",
+ "futures-channel",
+ "futures-util",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "limitless",
+ "nix",
+ "quick-xml",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "services",
+ "simple",
+ "tools",
+ "torin",
+ "tz-rs",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "zbus",
+ "zeroize",
 ]
 
 [[package]]
@@ -4735,6 +4659,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "tools"
+version = "0.1.0"
+dependencies = [
+ "atspi-common",
+ "base64",
+ "config",
+ "ctappearance",
+ "futures-channel",
+ "reis",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "torin"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4977,6 +4917,26 @@ checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
 dependencies = [
  "same-file",
  "winapi-util",
+]
+
+[[package]]
+name = "wallpaper"
+version = "0.1.0"
+dependencies = [
+ "config",
+ "ctappearance",
+ "design",
+ "ferricast-core",
+ "ferricast-player",
+ "image",
+ "libheif-rs",
+ "limitless",
+ "shaders",
+ "smithay-client-toolkit 0.21.1",
+ "tracing",
+ "tracing-subscriber",
+ "wgpu",
+ "zbus",
 ]
 
 [[package]]
