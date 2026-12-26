@@ -147,6 +147,14 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   and Alt+Super+8 goes back to the last zoom, twice at first. It also works
   while the screen is locked. Screenshots and screen sharing get the frame
   without the zoom, and at a zoom of 1 nothing more is drawn than before.
+- **Assisted keys.** Settings › Accessibility › Keyboard's Slow Keys and
+  Sticky Keys act on the keys typed by hand, before the shortcuts and the
+  apps, never on a virtual keyboard or an agent. A slow key counts once it is
+  held for the delay. With Sticky Keys a tapped Shift, Control, Option or
+  Command stays down through the next key or click, two taps lock it and a
+  third lets it go; held with another key it works as usual. Tiles at the top
+  right show the keys held down, inverted when locked, and are hidden while the
+  screen is locked and left out of screenshots.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
@@ -1114,13 +1122,15 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   Mode, never, always, only on battery or only on power adapter.
 - **Accessibility:** Vision › Zoom holds Use keyboard shortcuts to zoom, which
   turns its three shortcuts on together, Use scroll gesture with modifier keys
-  to zoom, and the maximum and minimum zoom. Vision › Display holds Invert
-  colors, Increase contrast, Reduce transparency, Differentiate without color,
-  Show toolbar button shapes and Display contrast; Text size; Pointer (Shake
-  mouse pointer to locate, Pointer size); and Color Filters (the switch, Filter
-  type, a Tint for Color Tint, and Intensity). Vision › Motion holds Reduce
-  motion and Prefer non-blinking cursor. Every control applies at once, and the
-  pane follows the files when they change.
+  to zoom, and the maximum and minimum zoom. Physical and Motor › Keyboard
+  holds Sticky Keys, Press the Shift key five times to toggle Sticky Keys,
+  Display pressed keys on screen, Slow Keys and its Acceptance delay. Vision ›
+  Display holds Invert colors, Increase contrast, Reduce transparency,
+  Differentiate without color, Show toolbar button shapes and Display contrast;
+  Text size; Pointer (Shake mouse pointer to locate, Pointer size); and Color
+  Filters (the switch, Filter type, a Tint for Color Tint, and Intensity).
+  Vision › Motion holds Reduce motion and Prefer non-blinking cursor. Every
+  control applies at once, and the pane follows the files when they change.
 - **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured by a
   menu and a window over the wallpaper in use (its light or dark picture when
   it has both), and Auto by the light one beside the dark one, and the Liquid
@@ -1799,6 +1809,10 @@ default. Every key is read live unless the table says otherwise.
 | | `color-filter-intensity`, `display-contrast` | 0.15 to 1; 1 to 2 | `1`, `1` |
 | | `zoom-scroll` | `true`, `false`: Control and the wheel zoom the screen | `false` |
 | | `zoom-minimum`, `zoom-maximum` | 1 to 20 times | `1`, `10` |
+| | `sticky-keys` | `true`, `false`: a tapped modifier stays down until the next key | `false` |
+| | `sticky-keys-shortcut` | `true`, `false`: five presses of Shift turn `sticky-keys` on or off, never while locked | `false` |
+| | `sticky-keys-display` | `true`, `false`: show the keys held down | `true` |
+| | `slow-keys`, `slow-keys-delay` | `true`, `false`; 0.1 to 2 seconds | `false`, `0.25` |
 | | | a key missing here is read from its old snake_case name in `appearance` | |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |

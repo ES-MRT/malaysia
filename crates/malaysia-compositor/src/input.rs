@@ -11,7 +11,9 @@ use smithay::backend::input::{
 use smithay::desktop::WindowSurfaceType;
 use smithay::input::SeatHandler;
 use smithay::input::dnd::DnDGrab;
-use smithay::input::keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms};
+use smithay::input::keyboard::{
+    FilterResult, KeyboardSource, Keycode, Keysym, ModifiersState, keysyms,
+};
 use smithay::input::pointer::{
     AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
     GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
@@ -28,6 +30,7 @@ use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
+use crate::assisted_keys::typed_by_hand;
 use crate::keys::shortcut_keysym;
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
@@ -212,6 +215,8 @@ impl State {
         let keyboard = self.seat.get_keyboard().unwrap();
         keyboard.release_source(self, KeyboardSource::Physical);
         self.suppressed_keys.clear();
+        self.assisted_keys.forget();
+        self.needs_redraw = true;
         self.cancel_switch();
     }
 
@@ -308,6 +313,109 @@ impl State {
         }
     }
 
+    pub fn press_key(&mut self, keycode: Keycode, key_state: KeyState, time: InputTime) {
+        self.keep_lock_focus();
+        let serial = SERIAL_COUNTER.next_serial();
+        let pressed = key_state == KeyState::Pressed;
+        let action = self
+            .seat
+            .get_keyboard()
+            .unwrap()
+            .input(
+                self,
+                keycode,
+                key_state,
+                serial,
+                time,
+                |state, modifiers, handle| {
+                    if !pressed {
+                        if !(modifiers.logo || modifiers.ctrl || modifiers.alt) {
+                            state.finish_switch();
+                        }
+                        return match state.suppressed_keys.iter().position(|key| *key == keycode) {
+                            Some(index) => {
+                                state.suppressed_keys.swap_remove(index);
+                                FilterResult::Intercept(None)
+                            }
+                            None => FilterResult::Forward,
+                        };
+                    }
+                    let keysym = shortcut_keysym(&handle);
+                    let bound = state.bound_action(modifiers, keycode, &handle);
+                    if state.app_switcher.held && !keysym.is_modifier_key() {
+                        state.suppressed_keys.push(keycode);
+                        let call = match bound {
+                            Some((Action::SwitchApps, true)) => Some(&PREVIOUS_APP),
+                            Some((Action::SwitchApps, false)) => Some(&NEXT_APP),
+                            _ => switcher_call(modifiers, keysym, keycode.raw()),
+                        };
+                        return FilterResult::Intercept(call.map(KeyAction::SwitchApp));
+                    }
+                    let escape = keysym.raw() == keysyms::KEY_Escape;
+                    let action = if escape && state.pick.is_some() {
+                        Some(KeyAction::CancelPick)
+                    } else if escape && state.selection.is_some() {
+                        Some(KeyAction::CancelSelection)
+                    } else if keysym.raw() == keysyms::KEY_space && state.selection.is_some() {
+                        Some(KeyAction::ToggleWindowSelection)
+                    } else if escape && state.dragging() {
+                        Some(KeyAction::CancelDrag)
+                    } else {
+                        key_action(
+                            modifiers,
+                            keysym,
+                            keycode.raw(),
+                            bound,
+                            state.expansion.open,
+                        )
+                        .filter(|action| state.may_run(action))
+                    };
+                    match action {
+                        Some(action) => {
+                            state.suppressed_keys.push(keycode);
+                            FilterResult::Intercept(Some(action))
+                        }
+                        None => FilterResult::Forward,
+                    }
+                },
+            )
+            .flatten();
+        if action.is_some() {
+            self.end_swipe(true, time);
+        }
+        match action {
+            Some(KeyAction::Quit) => {
+                tracing::info!("stopping: quit key");
+                self.loop_signal.stop();
+            }
+            Some(KeyAction::SwitchVt(vt)) => {
+                if let Backend::Drm(drm) = &mut self.backend {
+                    drm.change_vt(vt);
+                }
+            }
+            Some(KeyAction::GoToDesktop(_)) if self.expansion.app.is_some() => {}
+            Some(KeyAction::GoToDesktop(number)) => {
+                if let Some(index) =
+                    nth_desktop(number, self.desktops.len(), |index| self.is_desktop(index))
+                {
+                    self.go_to_desktop(index, time);
+                }
+            }
+            Some(KeyAction::CloseExpansion) => self.close_expansion(None, time),
+            Some(KeyAction::Preview) => self.toggle_preview(),
+            Some(KeyAction::CancelDrag) => {
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.unset_grab(self, serial, time);
+            }
+            Some(KeyAction::CancelPick) => self.finish_pick(false),
+            Some(KeyAction::SwitchApp(call)) => self.call_switcher(call),
+            Some(KeyAction::Shortcut(shortcut, back)) => self.run_shortcut(shortcut, back, time),
+            Some(KeyAction::CancelSelection) => self.finish_selection(None),
+            Some(KeyAction::ToggleWindowSelection) => self.toggle_window_selection(),
+            None => {}
+        }
+    }
+
     pub fn process_input_event<I: InputBackend + 'static>(&mut self, event: InputEvent<I>) {
         if self.takes_control_back(&event) {
             self.release_agent();
@@ -321,117 +429,14 @@ impl State {
         match event {
             InputEvent::Keyboard { event, .. } => {
                 self.restore_keymap::<I>();
-                self.keep_lock_focus();
                 self.note_keyboard(&event.device());
-                let serial = SERIAL_COUNTER.next_serial();
                 let Some(keycode) = self.remapped::<I>(event.key_code()) else {
                     return;
                 };
-                let pressed = event.state() == KeyState::Pressed;
-                let action = self
-                    .seat
-                    .get_keyboard()
-                    .unwrap()
-                    .input(
-                        self,
-                        keycode,
-                        event.state(),
-                        serial,
-                        event.time(),
-                        |state, modifiers, handle| {
-                            if !pressed {
-                                if !(modifiers.logo || modifiers.ctrl || modifiers.alt) {
-                                    state.finish_switch();
-                                }
-                                return match state
-                                    .suppressed_keys
-                                    .iter()
-                                    .position(|key| *key == keycode)
-                                {
-                                    Some(index) => {
-                                        state.suppressed_keys.swap_remove(index);
-                                        FilterResult::Intercept(None)
-                                    }
-                                    None => FilterResult::Forward,
-                                };
-                            }
-                            let keysym = shortcut_keysym(&handle);
-                            let bound = state.bound_action(modifiers, keycode, &handle);
-                            if state.app_switcher.held && !keysym.is_modifier_key() {
-                                state.suppressed_keys.push(keycode);
-                                let call = match bound {
-                                    Some((Action::SwitchApps, true)) => Some(&PREVIOUS_APP),
-                                    Some((Action::SwitchApps, false)) => Some(&NEXT_APP),
-                                    _ => switcher_call(modifiers, keysym, keycode.raw()),
-                                };
-                                return FilterResult::Intercept(call.map(KeyAction::SwitchApp));
-                            }
-                            let escape = keysym.raw() == keysyms::KEY_Escape;
-                            let action = if escape && state.pick.is_some() {
-                                Some(KeyAction::CancelPick)
-                            } else if escape && state.selection.is_some() {
-                                Some(KeyAction::CancelSelection)
-                            } else if keysym.raw() == keysyms::KEY_space
-                                && state.selection.is_some()
-                            {
-                                Some(KeyAction::ToggleWindowSelection)
-                            } else if escape && state.dragging() {
-                                Some(KeyAction::CancelDrag)
-                            } else {
-                                key_action(
-                                    modifiers,
-                                    keysym,
-                                    keycode.raw(),
-                                    bound,
-                                    state.expansion.open,
-                                )
-                                .filter(|action| state.may_run(action))
-                            };
-                            match action {
-                                Some(action) => {
-                                    state.suppressed_keys.push(keycode);
-                                    FilterResult::Intercept(Some(action))
-                                }
-                                None => FilterResult::Forward,
-                            }
-                        },
-                    )
-                    .flatten();
-                if action.is_some() {
-                    self.end_swipe(true, event.time());
-                }
-                match action {
-                    Some(KeyAction::Quit) => {
-                        tracing::info!("stopping: quit key");
-                        self.loop_signal.stop();
-                    }
-                    Some(KeyAction::SwitchVt(vt)) => {
-                        if let Backend::Drm(drm) = &mut self.backend {
-                            drm.change_vt(vt);
-                        }
-                    }
-                    Some(KeyAction::GoToDesktop(_)) if self.expansion.app.is_some() => {}
-                    Some(KeyAction::GoToDesktop(number)) => {
-                        if let Some(index) =
-                            nth_desktop(number, self.desktops.len(), |index| self.is_desktop(index))
-                        {
-                            self.go_to_desktop(index, event.time());
-                        }
-                    }
-                    Some(KeyAction::CloseExpansion) => self.close_expansion(None, event.time()),
-                    Some(KeyAction::Preview) => self.toggle_preview(),
-                    Some(KeyAction::CancelDrag) => {
-                        let pointer = self.seat.get_pointer().unwrap();
-                        pointer.unset_grab(self, serial, event.time());
-                    }
-                    Some(KeyAction::CancelPick) => self.finish_pick(false),
-                    Some(KeyAction::SwitchApp(call)) => self.call_switcher(call),
-                    Some(KeyAction::Shortcut(shortcut, back)) => {
-                        self.run_shortcut(shortcut, back, event.time())
-                    }
-                    Some(KeyAction::CancelSelection) => self.finish_selection(None),
-                    Some(KeyAction::ToggleWindowSelection) => self.toggle_window_selection(),
-                    None => {}
+                if typed_by_hand::<I>() {
+                    self.hear_key(keycode, event.state(), event.time());
+                } else {
+                    self.press_key(keycode, event.state(), event.time());
                 }
             }
             InputEvent::DeviceAdded { device } => {
@@ -569,6 +574,9 @@ impl State {
                     },
                 );
                 pointer.frame(self);
+                if state == ButtonState::Released {
+                    self.lift_sticky_keys(event.time());
+                }
                 if state == ButtonState::Pressed {
                     self.pointer_press = pointer.current_focus().map(|focus| (serial, focus));
                 }

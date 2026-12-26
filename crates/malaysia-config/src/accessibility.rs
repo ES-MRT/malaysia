@@ -7,6 +7,7 @@ pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=2.0;
 pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
 pub const POINTER_SIZE: RangeInclusive<f32> = 1.0..=4.0;
 pub const ZOOM: RangeInclusive<f32> = 1.0..=20.0;
+pub const SLOW_KEYS_DELAY: RangeInclusive<f32> = 0.1..=2.0;
 
 const MOVED_FROM_APPEARANCE: [&str; 7] = [
     "shake_to_locate",
@@ -38,6 +39,12 @@ pub struct Accessibility {
     pub zoom_minimum: f32,
     #[serde(deserialize_with = "zoom")]
     pub zoom_maximum: f32,
+    pub sticky_keys: bool,
+    pub sticky_keys_shortcut: bool,
+    pub sticky_keys_display: bool,
+    pub slow_keys: bool,
+    #[serde(deserialize_with = "slow_keys_delay")]
+    pub slow_keys_delay: f32,
 }
 
 impl Accessibility {
@@ -109,6 +116,34 @@ impl Accessibility {
             ValueKind::Number(*ZOOM.start() as f64, *ZOOM.end() as f64),
             "The most the screen zooms in, from 1 to 20 times as large.",
         ),
+        Setting::new(
+            "sticky-keys",
+            ValueKind::Switch,
+            "Shift, Control, Option and Command stay down after a tap until the next key, and after two taps until a third.",
+        ),
+        Setting::new(
+            "sticky-keys-shortcut",
+            ValueKind::Switch,
+            "Pressing Shift five times turns sticky-keys on or off.",
+        ),
+        Setting::new(
+            "sticky-keys-display",
+            ValueKind::Switch,
+            "Shows on screen which keys sticky-keys holds down.",
+        ),
+        Setting::new(
+            "slow-keys",
+            ValueKind::Switch,
+            "A key counts only after it is held for slow-keys-delay.",
+        ),
+        Setting::new(
+            "slow-keys-delay",
+            ValueKind::Number(
+                *SLOW_KEYS_DELAY.start() as f64,
+                *SLOW_KEYS_DELAY.end() as f64,
+            ),
+            "Seconds a key is held before slow-keys accepts it, from 0.1 to 2.",
+        ),
     ];
 }
 
@@ -160,6 +195,11 @@ impl Default for Accessibility {
             zoom_scroll: false,
             zoom_minimum: *ZOOM.start(),
             zoom_maximum: 10.0,
+            sticky_keys: false,
+            sticky_keys_shortcut: false,
+            sticky_keys_display: true,
+            slow_keys: false,
+            slow_keys_delay: 0.25,
         }
     }
 }
@@ -178,6 +218,10 @@ fn intensity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error
 
 fn zoom<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, ZOOM)
+}
+
+fn slow_keys_delay<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, SLOW_KEYS_DELAY)
 }
 
 fn color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Error> {

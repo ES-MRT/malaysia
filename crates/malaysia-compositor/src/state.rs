@@ -41,6 +41,7 @@ use smithay::wayland::shm::ShmState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::wayland::xdg_foreign::XdgForeignState;
 
+use crate::assisted_keys::AssistedKeys;
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::capture::{Capture, Readback, transformed_size};
@@ -765,6 +766,7 @@ pub struct State {
     pub theme_fade: Option<ThemeFade>,
     pub display_filter: DisplayFilter,
     pub zoom: Zoom,
+    pub assisted_keys: AssistedKeys,
     pub look: Option<(ColorScheme, Rgba)>,
     pub popups_fading_until: Duration,
     pub minimized: Vec<Minimized>,
@@ -881,6 +883,23 @@ impl State {
             effects.push_agent_halo(
                 (at - origin).to_physical(scale),
                 scale,
+                &mut self.frame_elements,
+            );
+        }
+        if primary
+            && !self.lock.locked()
+            && let Some(holds) = self.assisted_keys.displayed()
+            && let Some(mut area) = self.work_area()
+        {
+            area.loc -= output.current_location();
+            let mac = self.keys.shows_mac_labels();
+            let (renderer, effects) = self.backend.renderer_and_effects();
+            effects.push_sticky_keys(
+                renderer,
+                area,
+                holds,
+                mac,
+                output.current_scale().fractional_scale(),
                 &mut self.frame_elements,
             );
         }

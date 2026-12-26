@@ -1,4 +1,5 @@
 mod agent;
+mod assisted_keys;
 mod backend;
 mod capture;
 mod capture_bus;
@@ -105,6 +106,7 @@ use smithay::wayland::xdg_foreign::XdgForeignState;
 use tracing_subscriber::{filter::Targets, fmt, prelude::*};
 use wayland_protocols_plasma::appmenu::server::org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager;
 
+use crate::assisted_keys::AssistedKeys;
 use crate::backend::drm::Drm;
 use crate::backend::winit::Winit;
 use crate::cursor::Cursors;
@@ -388,6 +390,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         theme_fade: None,
         display_filter: DisplayFilter::new(&accessibility),
         zoom: Zoom::new(&accessibility),
+        assisted_keys: AssistedKeys::new(&accessibility),
         look: None,
         popups_fading_until: Duration::ZERO,
         wallpaper_sample: None,

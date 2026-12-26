@@ -74,6 +74,7 @@ pub struct Labels {
     app_names: AppNames,
     title: Label,
     empty: Label,
+    sticky_keys: [[Label; 2]; 4],
 }
 
 fn fit(pixels: i32, scale: f64) -> (i32, i32) {
@@ -366,7 +367,28 @@ impl Labels {
                 text: tr!("no-windows").to_owned(),
                 ..Label::default()
             },
+            sticky_keys: Default::default(),
         }
+    }
+
+    pub fn sticky_key(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        [index, locked]: [usize; 2],
+        name: &str,
+        ink: Rgba,
+        scale: f64,
+    ) -> Option<&Text> {
+        let label = &mut self.sticky_keys[index][locked];
+        set_text(label, name);
+        self.fonts.refresh(
+            label,
+            renderer,
+            malaysia_design::STICKY_KEYS_FONT,
+            ink,
+            (f64::from(malaysia_design::STICKY_KEYS_WIDTH) * scale) as i32,
+            scale,
+        )
     }
 
     pub fn desktop_name(

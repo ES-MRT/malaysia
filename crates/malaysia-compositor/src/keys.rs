@@ -93,6 +93,10 @@ impl Keys {
         keys
     }
 
+    pub fn shows_mac_labels(&self) -> bool {
+        self.mac_labels == Some(true)
+    }
+
     fn follow(&mut self, keyboard: &Keyboard) {
         self.swaps_function_row = self.apple_keyboard
             && kernel_sends_function_keys_first()

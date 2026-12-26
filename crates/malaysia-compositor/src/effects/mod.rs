@@ -11,6 +11,7 @@ mod lines;
 mod pile;
 mod shaded;
 mod shadow;
+mod sticky_keys;
 mod strip;
 mod tile_drag;
 
@@ -118,6 +119,7 @@ pub struct Effects {
     no_windows: Id,
     split_handle: Id,
     agent_halo: Id,
+    sticky_keys: [[Id; 2]; 4],
     tile_drag: [Id; 4],
     strip: Chrome,
     labels: RefCell<Labels>,
@@ -546,6 +548,7 @@ impl Effects {
             no_windows: Id::new(),
             split_handle: Id::new(),
             agent_halo: Id::new(),
+            sticky_keys: std::array::from_fn(|_| std::array::from_fn(|_| Id::new())),
             tile_drag: std::array::from_fn(|_| Id::new()),
             strip: Chrome::new(),
             labels: RefCell::new(Labels::new(loop_handle)),

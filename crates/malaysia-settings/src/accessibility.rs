@@ -6,7 +6,8 @@ use bk::prelude::*;
 use ctdesign::{Rgba, TEXT_SIZES};
 use malaysia_config::{
     Accessibility, AppearanceConfig, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST,
-    Keyboard, MenuBar, POINTER_SIZE, StoredValue, ZOOM, domain_path, load_appearance,
+    Keyboard, MenuBar, POINTER_SIZE, SLOW_KEYS_DELAY, StoredValue, ZOOM, domain_path,
+    load_appearance,
 };
 
 use crate::controls::{BLUE, keep, saved, use_synced};
@@ -15,6 +16,7 @@ use crate::localize::{LOADER, tr};
 
 const ZOOM_PAGE: &str = "accessibility-zoom";
 const DISPLAY_PAGE: &str = "accessibility-display";
+const KEYBOARD_PAGE: &str = "accessibility-keyboard";
 const MOTION_PAGE: &str = "accessibility-motion";
 const TEXT_SIZE_PAGE: &str = "accessibility-text-size";
 
@@ -46,6 +48,10 @@ pub fn pane() -> Pane {
                 .row(Row::page(tr!("motion"), MOTION_PAGE).symbol(Symbol::PlayCircle, BLUE)),
         )
         .section(
+            Section::titled(tr!("physical-and-motor"))
+                .row(Row::page(tr!("keyboard"), KEYBOARD_PAGE).symbol(Symbol::Keyboard, BLUE)),
+        )
+        .section(
             Section::titled(tr!("other-environments"))
                 .row(Row::page(tr!("freedesktop"), freedesktop::PAGE)),
         );
@@ -59,6 +65,7 @@ pub fn pane() -> Pane {
     .page(zoom_page(&accessibility, &keyboard))
     .page(display_page(&accessibility, &appearance, &menu_bar).page(text_size_page(&appearance)))
     .page(motion_page(&appearance))
+    .page(keyboard_page(&accessibility))
     .page(freedesktop::page())
 }
 
@@ -310,4 +317,44 @@ fn motion_page(appearance: &AppearanceConfig) -> Pane {
             .row(toggle(tr!("prefer-non-blinking-cursor"), steady_cursor)),
     );
     Pane::new(MOTION_PAGE, tr!("motion"), Symbol::PlayCircle, BLUE, form)
+}
+
+fn keyboard_page(accessibility: &Accessibility) -> Pane {
+    let sticky = use_synced(
+        accessibility.sticky_keys,
+        kept("accessibility", "sticky-keys"),
+    );
+    let by_shift = use_synced(
+        accessibility.sticky_keys_shortcut,
+        kept("accessibility", "sticky-keys-shortcut"),
+    );
+    let displayed = use_synced(
+        accessibility.sticky_keys_display,
+        kept("accessibility", "sticky-keys-display"),
+    );
+    let slow = use_synced(accessibility.slow_keys, kept("accessibility", "slow-keys"));
+    let delay = use_synced(
+        accessibility.slow_keys_delay,
+        kept("accessibility", "slow-keys-delay"),
+    );
+    let form = Form::new()
+        .section(
+            Section::new()
+                .row(toggle(tr!("sticky-keys"), sticky).detail(tr!("sticky-keys-detail")))
+                .row(toggle(tr!("sticky-keys-shortcut"), by_shift))
+                .row(toggle(tr!("sticky-keys-display"), displayed)),
+        )
+        .section(
+            Section::new()
+                .row(toggle(tr!("slow-keys"), slow).detail(tr!("slow-keys-detail")))
+                .row(
+                    Row::new(tr!("acceptance-delay")).control(
+                        Slider::new(tr!("acceptance-delay"), delay)
+                            .range(SLOW_KEYS_DELAY)
+                            .labels(&[tr!("delay-short"), tr!("delay-long")])
+                            .continuous(false),
+                    ),
+                ),
+        );
+    Pane::new(KEYBOARD_PAGE, tr!("keyboard"), Symbol::Keyboard, BLUE, form)
 }
