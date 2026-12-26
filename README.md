@@ -330,10 +330,17 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   switches, `switch.2`). A BarrierKit symbol in the bar is 14 pt, the size
   macOS 27.3 draws its own at, measured at 1x; Bluetooth's mark is 13.4.
 
-Three items are macOS 27's capsules: 23 points tall on a black veil, left of
-the other status items and never hidden when the bar is full. While its
-panel is open a capsule shows an up chevron; the panel is dark glass in Light
-and Dark, centred under the capsule.
+While windows cover the whole width under the bar (tiled side by side, or one
+that fills the screen), the compositor darkens the whole wallpaper by half, as
+macOS 27.3 does, and a clear bar shows it.
+
+Three items are macOS 27's capsules: 24 points tall on a black veil, left of
+the other status items and never hidden when the bar is full. A 1-point rim
+runs inside each: almost invisible white over most bars, and stronger over a
+nearly black one, where Activity's turns blue and the others stay neutral.
+The rim never takes the artwork's color. While its
+panel is open a capsule shows an up chevron and no rim; the panel is dark
+glass in Light and Dark, centred under the capsule.
 
 - **Activity,** only while there is something to list: the icon of the first
   app and the number of apps. Its panel has a row per app, the AI apps first,

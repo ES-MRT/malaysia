@@ -20,7 +20,8 @@ use malaysia_config::{Enhancements, MenuBar};
 use malaysia_design::{
     INDICATOR_STAY_MS, MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT,
     MENUBAR_CAPSULE_COUNT_GAP, MENUBAR_CAPSULE_GAP, MENUBAR_CAPSULE_INK, MENUBAR_CAPSULE_PADDING_X,
-    MENUBAR_STATUS_ITEM_WIDTH, NOTIFICATION_SLIDE_OUT_MS,
+    MENUBAR_CAPSULE_RIM_ACTIVITY, MENUBAR_CAPSULE_RIM_STRONG, MENUBAR_STATUS_ITEM_WIDTH,
+    NOTIFICATION_SLIDE_OUT_MS,
 };
 use torin::prelude::{Alignment, Area, Direction, Size};
 
@@ -69,6 +70,7 @@ pub(super) struct Extras {
     pub(super) opened: Opened,
     pub(super) ink: Rgba,
     pub(super) pill: Rgba,
+    pub(super) bar_luma: Option<f32>,
     pub(super) room: f32,
 }
 
@@ -184,6 +186,7 @@ impl Component for Extras {
             opened,
             ink,
             pill,
+            bar_luma,
             room,
         } = *self;
         let backlit = use_hook(|| {
@@ -222,26 +225,31 @@ impl Component for Extras {
                 }
                 .into_element()
             };
-        let capsule_item = |id: &str, alt: &str, content: Rect, width: f32, open: Opener| {
-            let content = content
-                .direction(Direction::Horizontal)
-                .cross_align(Alignment::Center)
-                .into_element();
-            StatusItem {
-                id: id.to_owned(),
-                glyph: None,
-                label: None,
-                alt: alt.to_owned(),
-                ink,
-                pill,
-                opened,
-                switches_on_hover: true,
-                summoned: None,
-                capsule: Some((content, width + 2.0 * MENUBAR_CAPSULE_PADDING_X)),
-                open,
-            }
-            .into_element()
-        };
+        let capsule_item =
+            |id: &str, alt: &str, content: Rect, width: f32, rim: Rgba, open: Opener| {
+                let content = content
+                    .direction(Direction::Horizontal)
+                    .cross_align(Alignment::Center)
+                    .into_element();
+                StatusItem {
+                    id: id.to_owned(),
+                    glyph: None,
+                    label: None,
+                    alt: alt.to_owned(),
+                    ink,
+                    pill,
+                    opened,
+                    switches_on_hover: true,
+                    summoned: None,
+                    capsule: Some((
+                        content,
+                        width + 2.0 * MENUBAR_CAPSULE_PADDING_X,
+                        capsule::rim(bar_luma, rim),
+                    )),
+                    open,
+                }
+                .into_element()
+            };
         let mut capsules = Vec::new();
         let mut capsules_width = 0.0;
         if let Some(first) = uses.read().first() {
@@ -261,6 +269,7 @@ impl Component for Extras {
                     }))
                     .child(text(count, HEADLINE, MENUBAR_CAPSULE_INK)),
                 width,
+                MENUBAR_CAPSULE_RIM_ACTIVITY,
                 Callback::new(move |(item, dismissed): (Area, Dismissed)| {
                     let size = activity::panel_size(uses.peek().len());
                     let area = capsule::under(item, size.0);
@@ -279,6 +288,7 @@ impl Component for Extras {
                 alt,
                 content,
                 width,
+                MENUBAR_CAPSULE_RIM_STRONG,
                 Callback::new(move |(item, dismissed): (Area, Dismissed)| {
                     let rows = ready(&printing.feed.peek()).jobs.len();
                     let size = activity::panel_size(rows);
@@ -331,6 +341,7 @@ impl Component for Extras {
                         ink: MENUBAR_CAPSULE_INK,
                     }),
                 width,
+                MENUBAR_CAPSULE_RIM_STRONG,
                 now_playing.clone(),
             ));
         }

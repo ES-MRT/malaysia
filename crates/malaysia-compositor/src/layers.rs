@@ -6,7 +6,7 @@ use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::desktop::{
-    LayerMap, LayerSurface, PopupManager, WindowSurfaceType, layer_map_for_output,
+    LayerMap, LayerSurface, PopupManager, Space, WindowSurfaceType, layer_map_for_output,
 };
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
@@ -92,13 +92,52 @@ pub struct BarReveal {
     drawn: f64,
     notified: [Option<Window>; 2],
     paced_by: Option<OwnBar>,
-    pub over_full_screen: bool,
+    pub over: BarOver,
+    pub shade: Spring,
+    shaded: bool,
+    shade_desktop: usize,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum BarOver {
+    #[default]
+    Wallpaper,
+    FullScreen,
+    Windows,
 }
 
 struct OwnBar {
     surface: WlSurface,
     top: i32,
     expires_at: Duration,
+}
+
+pub fn windows_span_the_bar(desktop: &Space<Window>, output: &Output, layers: &LayerMap) -> bool {
+    let zone = layers.non_exclusive_zone();
+    let frames = || {
+        desktop
+            .elements()
+            .filter_map(|window| desktop.element_geometry(window))
+    };
+    desktop.output_geometry(output).is_some_and(|screen| {
+        span_the_top(frames, Rectangle::new(screen.loc + zone.loc, zone.size))
+    })
+}
+
+fn span_the_top<Frames: Iterator<Item = Rectangle<i32, Logical>>>(
+    frames: impl Fn() -> Frames,
+    area: Rectangle<i32, Logical>,
+) -> bool {
+    let mut reached = area.loc.x;
+    while let Some(right) = frames()
+        .filter(|frame| frame.loc.y <= area.loc.y && frame.loc.x <= reached)
+        .map(|frame| frame.loc.x + frame.size.w)
+        .max()
+        .filter(|right| *right > reached)
+    {
+        reached = right;
+    }
+    reached >= area.loc.x + area.size.w
 }
 
 fn share_under(top: i32, bottom: i32) -> f64 {
@@ -587,15 +626,41 @@ impl State {
         self.needs_redraw = true;
     }
 
+    fn advance_shade(&mut self, now: Duration) {
+        let desktop = &self.desktops[self.current_desktop];
+        let shaded = !self.expansion.open
+            && windows_span_the_bar(desktop, &self.output, &layer_map_for_output(&self.output));
+        let reveal = &mut self.bar_reveal;
+        let target = f64::from(u8::from(shaded));
+        if reveal.shade_desktop != self.current_desktop {
+            reveal.shade = Spring::resting(target);
+        } else if shaded != reveal.shaded {
+            let old_target = f64::from(u8::from(reveal.shaded));
+            reveal.shade.retarget(OMEGA, DAMPING, old_target, now);
+        }
+        reveal.shade_desktop = self.current_desktop;
+        reveal.shaded = shaded;
+        let levels = f64::from(u8::MAX);
+        self.needs_redraw |=
+            reveal.shade.advance(OMEGA, DAMPING, target, now, levels) == Some(true);
+    }
+
     pub fn advance_bar(&mut self, now: Duration) {
+        self.advance_shade(now);
         let current = self.uncovered_full_screen_windows();
         if current[0].is_none() {
             self.bar_reveal.armed_at = None;
         }
-        let was_over = self.bar_reveal.over_full_screen;
-        let over = current[0].is_some() && (was_over || self.slide.is_none());
+        let was_over = self.bar_reveal.over;
+        let full_screen =
+            current[0].is_some() && (was_over == BarOver::FullScreen || self.slide.is_none());
+        let over = match full_screen {
+            true => BarOver::FullScreen,
+            false if self.bar_reveal.shaded => BarOver::Windows,
+            false => BarOver::Wallpaper,
+        };
         if over != was_over {
-            self.bar_reveal.over_full_screen = over;
+            self.bar_reveal.over = over;
             self.send_shell_bar();
         }
         if (self.bar_reveal.shown || self.bar_reveal.notified[0].is_some())
@@ -939,5 +1004,22 @@ impl WlrLayerShellHandler for State {
         if keyboard.current_focus().as_ref() == Some(surface.wl_surface()) {
             self.focus_top_window(SERIAL_COUNTER.next_serial());
         }
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::*;
+
+    #[test]
+    fn windows_span_the_bar_only_when_they_touch_it_and_leave_no_gap() {
+        let frame = |x, y, w| Rectangle::new((x, y).into(), (w, 500).into());
+        let spans = |frames: &[_]| span_the_top(|| frames.iter().copied(), frame(0, 30, 1280));
+        assert!(spans(&[frame(640, 30, 640), frame(0, 30, 640)]));
+        assert!(spans(&[frame(0, 30, 1280)]));
+        assert!(!spans(&[frame(0, 30, 640)]));
+        assert!(!spans(&[frame(0, 30, 630), frame(640, 30, 640)]));
+        assert!(!spans(&[frame(0, 31, 1280)]));
+        assert!(!spans(&[]));
     }
 }

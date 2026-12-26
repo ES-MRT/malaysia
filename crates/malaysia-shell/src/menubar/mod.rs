@@ -50,8 +50,8 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use malaysia_config::{Action, Change, Keyboard, MenuBar};
 use malaysia_design::{
-    MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X, MENUBAR_ITEM_PADDING_X,
-    MENUBAR_LARGE_TEXT, MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
+    DESKTOP_SHADE, MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X,
+    MENUBAR_ITEM_PADDING_X, MENUBAR_LARGE_TEXT, MENUBAR_TITLE_OPEN_OVER_DARK, shell_palette,
 };
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -205,18 +205,21 @@ impl App for Bar {
         let (body, headline) = faces(menu_bar.read().large_text);
         let palette = shell_palette(&resolved());
         let solid_pill = resolved().menu.bar_title_open_bg;
-        let (fill, ink, pill) = if *self.followed.over_full_screen.read() {
-            let ink = palette.full_screen_text;
-            (palette.full_screen_bar, ink, MENUBAR_TITLE_OPEN_OVER_DARK)
+        let (fill, ink, pill, luma) = if *self.followed.over_full_screen.read() {
+            let (fill, ink) = (palette.full_screen_bar, palette.full_screen_text);
+            (fill, ink, MENUBAR_TITLE_OPEN_OVER_DARK, Some(fill.luma()))
         } else if palette.bar.a == 0.0 {
-            let (ink, pill) =
-                ink_over_wallpaper(*bar_luma.read()).unwrap_or((palette.text, solid_pill));
-            (palette.bar, ink, pill)
+            let luma = (*bar_luma.read()).map(|luma| match *self.followed.over_windows.read() {
+                true => luma * (1.0 - DESKTOP_SHADE.a),
+                false => luma,
+            });
+            let (ink, pill) = ink_over_wallpaper(luma).unwrap_or((palette.text, solid_pill));
+            (palette.bar, ink, pill, luma)
         } else {
             let fill = palette.bar_fill(&resolved());
-            let (ink, _) =
-                ink_over_wallpaper(Some(fill.luma())).unwrap_or((palette.text, solid_pill));
-            (fill, ink, solid_pill)
+            let luma = Some(fill.luma());
+            let (ink, _) = ink_over_wallpaper(luma).unwrap_or((palette.text, solid_pill));
+            (fill, ink, solid_pill, luma)
         };
         let will_open = {
             let (requests, address) = (requests.clone(), shown.address.clone());
@@ -429,6 +432,7 @@ impl App for Bar {
                         opened,
                         ink,
                         pill,
+                        bar_luma: luma,
                         room: room.read().0,
                     }),
             )

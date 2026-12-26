@@ -5,7 +5,8 @@ use ctappearance::ColorScheme;
 use ctdesign::{CORNER_MENU_BAR_EXTRA, MenuPalette, Rgba};
 use freya_core::prelude::*;
 use malaysia_design::{
-    MENUBAR_CAPSULE_PANEL_RADIUS, MENUBAR_CAPSULE_PANEL_VEIL, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
+    MENUBAR_CAPSULE_PANEL_RADIUS, MENUBAR_CAPSULE_PANEL_VEIL, MENUBAR_CAPSULE_RIM,
+    MENUBAR_CAPSULE_RIM_STRONG_BELOW, MENUBAR_STATUS_ITEM_OPEN_OUTSET_X,
 };
 use torin::prelude::Area;
 
@@ -14,6 +15,13 @@ use super::status::closes_on_escape;
 
 #[derive(Clone, Copy)]
 struct OnCapsule;
+
+pub(super) fn rim(bar_luma: Option<f32>, strong: Rgba) -> Rgba {
+    match bar_luma {
+        Some(luma) if luma < MENUBAR_CAPSULE_RIM_STRONG_BELOW => strong,
+        _ => MENUBAR_CAPSULE_RIM,
+    }
+}
 
 pub(super) fn under(item: Area, width: f32) -> Area {
     let mut area = item;

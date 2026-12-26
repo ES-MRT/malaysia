@@ -37,6 +37,7 @@ DESKTOP_SWITCH_DAMPING f32 spring.desktop-switch-damping
 DESKTOP_GAP f32 spring.desktop-gap
 DESKTOP_GAP_COLOR Rgba spring.desktop-gap-color
 DESKTOP_BACKGROUND Rgba spring.desktop-background
+DESKTOP_SHADE Rgba spring.desktop-shade
 CURSOR_FALLBACK_SIZE i32 cursor.fallback-size
 CURSOR_FALLBACK_COLOR Rgba cursor.fallback-color
 CURSOR_AGENT_HALO_DIAMETER f32 cursor.agent-halo-diameter
@@ -330,6 +331,10 @@ MENUBAR_CAPSULE_CONTENT f32 shell.menubar.capsule.content
 MENUBAR_CAPSULE_ARTWORK_RADIUS f32 shell.menubar.capsule.artwork-radius
 MENUBAR_CAPSULE_FILL Rgba shell.menubar.capsule.fill
 MENUBAR_CAPSULE_INK Rgba shell.menubar.capsule.ink
+MENUBAR_CAPSULE_RIM Rgba shell.menubar.capsule.rim
+MENUBAR_CAPSULE_RIM_STRONG Rgba shell.menubar.capsule.rim-strong
+MENUBAR_CAPSULE_RIM_ACTIVITY Rgba shell.menubar.capsule.rim-activity
+MENUBAR_CAPSULE_RIM_STRONG_BELOW f32 shell.menubar.capsule.rim-strong-below
 MENUBAR_CAPSULE_PANEL_RADIUS f32 shell.menubar.capsule.panel-radius
 MENUBAR_CAPSULE_PANEL_VEIL Rgba shell.menubar.capsule.panel-veil
 ACTIVITY_WIDTH f32 shell.menubar.activity.width

@@ -35,6 +35,7 @@ pub struct Chrome {
     pub ring_color: Rgba,
     close: Id,
     backdrops: [Id; MAX_DESKTOPS + 1],
+    shades: [Id; MAX_DESKTOPS],
     placeholders: [Id; 2],
     placeholder_plus: [[Id; 2]; 2],
 }
@@ -52,6 +53,7 @@ impl Chrome {
             ring_color: ctdesign::ACCENTS[0].colors(false, false).ring,
             close: Id::new(),
             backdrops: std::array::from_fn(|_| Id::new()),
+            shades: std::array::from_fn(|_| Id::new()),
             placeholders: [Id::new(), Id::new()],
             placeholder_plus: std::array::from_fn(|_| [Id::new(), Id::new()]),
         }
@@ -204,6 +206,30 @@ impl Effects {
             }
             frame.extend(text.element(location, bar, opacity, scale));
         }
+    }
+
+    pub fn push_shade(
+        &self,
+        index: usize,
+        area: Rectangle<i32, Physical>,
+        shown: f32,
+        frame: &mut Vec<Element>,
+    ) {
+        if shown <= 0.0 {
+            return;
+        }
+        let color = malaysia_design::DESKTOP_SHADE;
+        let color = ctdesign::Rgba {
+            a: color.a * shown,
+            ..color
+        };
+        frame.push(Element::Solid(SolidColorRenderElement::new(
+            self.strip.shades[index].clone(),
+            area,
+            (color.a * f32::from(u8::MAX)) as usize,
+            color.premultiplied(),
+            Kind::Unspecified,
+        )));
     }
 
     pub fn push_backdrop(

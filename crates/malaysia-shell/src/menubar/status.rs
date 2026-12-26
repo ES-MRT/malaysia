@@ -100,7 +100,7 @@ pub(super) struct StatusItem {
     pub(super) opened: Opened,
     pub(super) switches_on_hover: bool,
     pub(super) summoned: Option<State<Option<String>>>,
-    pub(super) capsule: Option<(Element, f32)>,
+    pub(super) capsule: Option<(Element, f32, Rgba)>,
     pub(super) open: Opener,
 }
 
@@ -154,25 +154,27 @@ impl Component for StatusItem {
             }
         };
         let width = match &self.capsule {
-            Some((_, capsule)) => capsule_item_width(*capsule),
+            Some((_, capsule, _)) => capsule_item_width(*capsule),
             None => item_width(self.label.as_deref(), self.glyph.is_some()),
         };
-        let capsule = self.capsule.as_ref().map(|(content, capsule)| {
-            let (fill, shown) = match is_open {
+        let capsule = self.capsule.as_ref().map(|(content, capsule, rim)| {
+            let (fill, rim, shown) = match is_open {
                 true => (
                     self.pill,
+                    Rgba::TRANSPARENT,
                     Image::system(Symbol::ChevronUp)
                         .font(HEADLINE)
                         .color(self.ink)
                         .into_element(),
                 ),
-                false => (MENUBAR_CAPSULE_FILL, content.clone()),
+                false => (MENUBAR_CAPSULE_FILL, *rim, content.clone()),
             };
             rect()
                 .width(Size::px(*capsule))
                 .height(Size::px(MENUBAR_CAPSULE_HEIGHT))
                 .corner_radius(MENUBAR_CAPSULE_HEIGHT / 2.0)
                 .background(color(fill))
+                .border(Border::new().width(ctdesign::HAIRLINE).fill(color(rim)))
                 .center()
                 .child(shown)
         });

@@ -67,6 +67,7 @@ pub struct Followed {
     pub pid: State<u32>,
     pub toplevels: State<Vec<Toplevel>>,
     pub over_full_screen: State<bool>,
+    pub over_windows: State<bool>,
     pub idle: State<bool>,
 }
 
@@ -494,6 +495,7 @@ fn connect(
         pid: State::create_global(0),
         toplevels: State::create_global(Vec::new()),
         over_full_screen: State::create_global(false),
+        over_windows: State::create_global(false),
         idle: State::create_global(false),
     };
     rt.extension = Some(Extension {

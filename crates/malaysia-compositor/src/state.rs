@@ -53,7 +53,9 @@ use crate::effects::{
     Placement, Shadow, Title, round_edges,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
-use crate::layers::{BarReveal, ShellShown, push_desktop, push_shell, shell_layer};
+use crate::layers::{
+    BarReveal, ShellShown, push_desktop, push_shell, shell_layer, windows_span_the_bar,
+};
 use crate::pacing::Pacing;
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
@@ -131,6 +133,7 @@ pub struct Row<'a> {
     pub cover: Option<f32>,
     pub primary: bool,
     pub greetings_held: bool,
+    pub shade: f32,
 }
 
 pub fn hovered<'a>(row: &Row<'a>) -> Option<&'a Window> {
@@ -263,6 +266,7 @@ pub fn elements(
         closing,
         now,
         windows_shown,
+        shade,
         ..
     } = row;
     effects.windows_shown.set(windows_shown);
@@ -457,6 +461,12 @@ pub fn elements(
         if x.abs() >= width || desktop.outputs().next().is_none() || !behind {
             continue;
         }
+        let shade = match index == current {
+            true => shade,
+            false => f32::from(u8::from(windows_span_the_bar(desktop, output, layers))),
+        };
+        let area = Rectangle::new((x, 0).into(), (width, height).into());
+        effects.push_shade(index, area, shade, frame);
         let number = desktop_of(desktops, index);
         match backdrop_pictures
             .iter()
@@ -991,6 +1001,7 @@ impl State {
             cover: self.lock.cover(now),
             primary,
             greetings_held: self.greetings_held,
+            shade: self.bar_reveal.shade.value as f32,
         };
         let (renderer, effects) = self.backend.renderer_and_effects();
         elements(renderer, effects, row, output, &mut self.frame_elements);

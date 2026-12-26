@@ -2006,6 +2006,11 @@ scale, on a rotated output, or in the NixOS machine check.
   the capsule's fills and the dark panel in light come from the Timer capsule
   of a macOS 27 virtual machine. Over a light wallpaper the panel keeps less
   of the color behind it than the Mac's.
+- The capsules' rim and the wallpaper's shade: the opacities (white 5 % and
+  16.5 %, blue 33 %) and the 50 % shade were measured on macOS 27.3 at 1x. Estimated:
+  the bar luminance where the rim turns strong (.05, between a weak rim at
+  .057 and a strong one at .041), that covering the whole width is what brings
+  the shade, and its fade. Only the first display's wallpaper darkens.
 
 ## macOS measurements
 

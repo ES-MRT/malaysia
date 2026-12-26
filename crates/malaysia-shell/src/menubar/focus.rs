@@ -66,7 +66,10 @@ impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
             }),
             Event::Pid { pid } => followed.pid.set_if_modified(pid),
             Event::Menu { service, path } => followed.menu.set(MenuAddress { service, path }),
-            Event::Bar { revealed } => followed.over_full_screen.set(revealed == 1),
+            Event::Bar { revealed } => {
+                followed.over_full_screen.set_if_modified(revealed == 1);
+                followed.over_windows.set_if_modified(revealed == 2);
+            }
             _ => return,
         }
         rt.ping.ping();
