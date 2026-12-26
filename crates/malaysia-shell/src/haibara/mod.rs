@@ -13,7 +13,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use bk::animation::use_reduced_motion;
+use bk::buttons::MenuButton;
 use bk::extension::connection;
+use bk::menu::{CheckState, MenuItem};
 use bk::modifiers::ViewModifiers;
 use bk::platform::RunError;
 use bk::prelude::{
@@ -28,6 +30,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use malaysia_config::AppsLayout;
 use malaysia_design::{
     HAIBARA_APPS_CLOSE_MS, HAIBARA_APPS_HEIGHT, HAIBARA_APPS_OPEN_MS, HAIBARA_APPS_WIDTH,
     HAIBARA_APPS_ZOOM, HAIBARA_BAR_HEIGHT as BAR, HAIBARA_BUTTON as BUTTON,
@@ -52,7 +55,6 @@ use crate::localize::tr;
 use crate::toplevels::app_windows;
 use apps_view::AppsView;
 use hits::{Highlight, Hit, Row, Target};
-use malaysia_design::HAIBARA_APPS_COLUMNS as COLUMNS;
 use rank::History;
 use scope::{FileKind, Scope};
 
@@ -397,6 +399,14 @@ fn file_hit(path: &std::path::Path) -> Hit {
     }
 }
 
+fn app_hit(app: DesktopApp) -> Hit {
+    Hit {
+        title: app.name.clone(),
+        subtitle: String::new(),
+        target: Target::App(Box::new(app)),
+    }
+}
+
 fn results_height(rows: usize, chip_row: f32) -> f32 {
     match rows {
         0 => BAR,
@@ -606,10 +616,16 @@ impl App for Haibara {
             }
             _ => Vec::new(),
         };
+        let in_list = settings.read().apps_view == AppsLayout::List;
         let (grid, recents) = match view {
             View::Apps => {
-                let (recents, all) =
-                    apps_view::arranged(apps, &typed, *category.read(), &history.read());
+                let (recents, all) = apps_view::arranged(
+                    apps,
+                    &typed,
+                    *category.read(),
+                    &history.read(),
+                    apps_view::columns(in_list),
+                );
                 let count = recents.len();
                 (recents.into_iter().chain(all).collect(), count)
             }
@@ -644,8 +660,8 @@ impl App for Haibara {
         let (width, height) = match view {
             View::Search if browsing => (malaysia_design::HAIBARA_HOVER_FIELD, BAR),
             View::Search => (WIDTH, results_height(found.len(), chip_row)),
-            View::Apps => (HAIBARA_APPS_WIDTH, HAIBARA_APPS_HEIGHT),
-            View::Files | View::Actions => (WIDTH, HAIBARA_FILES_HEIGHT),
+            View::Apps if !in_list => (HAIBARA_APPS_WIDTH, HAIBARA_APPS_HEIGHT),
+            View::Apps | View::Files | View::Actions => (WIDTH, HAIBARA_FILES_HEIGHT),
             View::Clipboard => (WIDTH, HAIBARA_CLIPBOARD_HEIGHT),
         };
         let last_height = use_hook(|| Rc::new(std::cell::Cell::new(BAR)));
@@ -847,25 +863,18 @@ impl App for Haibara {
                     return;
                 }
                 if view == View::Apps {
-                    let last = grid.len().saturating_sub(1);
                     let next = match (key, chosen) {
                         (NamedKey::Enter, _) => {
                             if let Some(app) = grid.get(if chosen { selected } else { 0 }) {
-                                let hit = Hit {
-                                    title: app.name.clone(),
-                                    subtitle: String::new(),
-                                    target: Target::App(Box::new(app.clone())),
-                                };
-                                launch(&strip, &hit, &mut history, "");
+                                launch(&strip, &app_hit(app.clone()), &mut history, "");
                                 session.close(&strip, HAIBARA_CLOSE_MS);
                             }
                             return;
                         }
                         (_, false) => 0,
-                        (NamedKey::ArrowDown, true) => (selected + COLUMNS).min(last),
-                        (NamedKey::ArrowUp, true) => selected.saturating_sub(COLUMNS),
-                        (NamedKey::Tab, true) => (selected + 1).min(last),
-                        _ => selected,
+                        (_, true) => {
+                            apps_view::stepped(selected, key, recents, grid.len(), in_list)
+                        }
                     };
                     selected_state.set(next);
                     chosen_state.set(true);
@@ -1048,10 +1057,50 @@ impl App for Haibara {
                 }
             }
         };
+        let layout_menu = (view == View::Apps).then(|| {
+            let choice = |layout, id, label| {
+                MenuItem::action(id, label).with_check(CheckState::Checkbox(
+                    (layout == AppsLayout::List) == in_list,
+                ))
+            };
+            let items = vec![
+                MenuItem::header(tr!("view-content-as")),
+                choice(AppsLayout::Grid, AppsLayout::GRID, tr!("view-grid")),
+                choice(AppsLayout::List, AppsLayout::LIST, tr!("view-list")),
+            ];
+            rect()
+                .position(Position::new_absolute().right(GLYPH_INSET).top(0.0))
+                .height(Size::px(BAR))
+                .main_align(Alignment::Center)
+                .child(
+                    MenuButton::system_image(tr!("view-content-as"), Symbol::Ellipsis, items)
+                        .on_activate(move |id: String| {
+                            let layout = match id == AppsLayout::LIST {
+                                true => AppsLayout::List,
+                                false => AppsLayout::Grid,
+                            };
+                            settings.write().apps_view = layout;
+                            let mut chosen = session.chosen;
+                            chosen.set(false);
+                            if let Err(error) = malaysia_config::store("haibara", "apps-view", id) {
+                                eprintln!("the view of the apps is not kept: {error}");
+                            }
+                        }),
+                )
+        });
+        let menu_room = match layout_menu {
+            Some(_) => TEXT_INSET,
+            None => 0.0,
+        };
         let header = rect()
             .width(Size::fill())
             .height(Size::px(BAR))
-            .child(field)
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .padding(Gaps::new(0.0, menu_room, 0.0, 0.0))
+                    .child(field),
+            )
             .child(
                 rect()
                     .position(
@@ -1066,7 +1115,8 @@ impl App for Haibara {
                     ),
             )
             .maybe_child(completion)
-            .maybe_child(field_icon);
+            .maybe_child(field_icon)
+            .maybe_child(layout_menu);
         let divider = rect()
             .width(Size::fill())
             .padding(Gaps::new_symmetric(0.0, HAIBARA_DIVIDER_INSET))
@@ -1101,15 +1151,11 @@ impl App for Haibara {
                 selected: chosen.then_some(selected),
                 category,
                 present: present.to_vec(),
+                list: in_list,
                 on_open: Callback::new({
                     let strip = strip.clone();
                     move |app: DesktopApp| {
-                        let hit = Hit {
-                            title: app.name.clone(),
-                            subtitle: String::new(),
-                            target: Target::App(Box::new(app)),
-                        };
-                        launch(&strip, &hit, &mut history, "");
+                        launch(&strip, &app_hit(app), &mut history, "");
                         session.close(&strip, HAIBARA_CLOSE_MS);
                     }
                 }),

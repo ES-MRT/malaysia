@@ -117,6 +117,7 @@ creativity = Creatividad
 games = Juegos
 information = Información y lectura
 entertainment = Ocio
+other = Otras
 developer = Herramientas de desarrollo
 files = Archivos
 actions = Acciones

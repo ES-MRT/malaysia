@@ -643,7 +643,6 @@ HAIBARA_HOVER_FIELD f32 shell.haibara.hover-field
 HAIBARA_APPS_WIDTH f32 shell.haibara.apps-width
 HAIBARA_APPS_HEIGHT f32 shell.haibara.apps-height
 HAIBARA_APPS_COLUMNS usize shell.haibara.apps-columns
-HAIBARA_APPS_CELL_WIDTH f32 shell.haibara.apps-cell-width
 HAIBARA_APPS_CELL_HEIGHT f32 shell.haibara.apps-cell-height
 HAIBARA_APPS_ICON f32 shell.haibara.apps-icon
 HAIBARA_FILES_HEIGHT f32 shell.haibara.files-height

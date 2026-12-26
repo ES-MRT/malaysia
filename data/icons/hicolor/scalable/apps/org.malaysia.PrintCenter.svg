@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <path id="plate" d="M404.6 0L619.4 0C735.9 0 794.1 0 856.8 19.8C925.3 44.8 979.2 98.7 1004.2 167.2C1024 229.9 1024 288.1 1024 404.6L1024 619.4C1024 735.9 1024 794.1 1004.2 856.8C979.2 925.3 925.3 979.2 856.8 1004.2C794.1 1024 735.9 1024 619.4 1024L404.6 1024C288.1 1024 229.9 1024 167.2 1004.2C98.7 979.2 44.8 925.3 19.8 856.8C0 794.1 0 735.9 0 619.4L0 404.6C0 288.1 0 229.9 19.8 167.2C44.8 98.7 98.7 44.8 167.2 19.8C229.9 0 288.1 0 404.6 0Z"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9d9de"/><stop offset="1" stop-color="#97979e"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#66666c"/><stop offset="1" stop-color="#2b2b2f"/></linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#48484d"/><stop offset="1" stop-color="#333337"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2e2e7"/><stop offset="0.25" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <g transform="matrix(0.8047 0 0 0.8047 100 100)">
+    <use xlink:href="#plate" fill="url(#bg)"/>
+    <rect x="196" y="366" width="632" height="330" rx="78" fill="#000" opacity="0.35" transform="translate(0 22)" filter="url(#soft)"/>
+    <rect x="300" y="236" width="424" height="220" rx="46" fill="url(#lid)"/>
+    <rect x="196" y="352" width="632" height="334" rx="78" fill="url(#body)"/>
+    <rect x="288" y="546" width="448" height="38" rx="19" fill="#0e0e10"/>
+    <path d="M322 566H702V758Q702 790 670 790H354Q322 790 322 758Z" fill="#000" opacity="0.3" transform="translate(0 14)" filter="url(#soft)"/>
+    <path d="M322 566H702V758Q702 790 670 790H354Q322 790 322 758Z" fill="url(#paper)"/>
+    <circle cx="742" cy="442" r="20" fill="#5fe08a"/>
+  </g>
+</svg>

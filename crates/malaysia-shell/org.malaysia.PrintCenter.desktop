@@ -3,5 +3,6 @@ Type=Application
 Name=Print Center
 Name[es]=Centro de impresión
 Exec=malaysia-shell print-center
-Icon=printer
+Icon=org.malaysia.PrintCenter
+Categories=Utility;
 OnlyShowIn=X-Malaysia;

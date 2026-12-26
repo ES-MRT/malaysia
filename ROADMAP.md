@@ -1660,6 +1660,10 @@ scale, on a rotated output, or in the NixOS machine check.
   bar, the lock screen, the widget and the media keys each remember the
   followed player, so one started while two players are paused can follow
   the other.
+- Haibara's Apps view as a grid and as a list, its Other category, and the
+  Screenshot app opened from it: seen in the box only, nested at 1280x800, in
+  light and dark. The sideways scroll of the categories with a wheel or a
+  trackpad is not seen.
 - Screenshot toolbar and recording: seen in the box only, nested at 1280x800
   on llvmpipe, in light and dark, with foot. Seen: the three captures, a
   capture saved in Documents, the window alone under another window with and

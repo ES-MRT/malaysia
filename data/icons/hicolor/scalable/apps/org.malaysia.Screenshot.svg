@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <path id="plate" d="M404.6 0L619.4 0C735.9 0 794.1 0 856.8 19.8C925.3 44.8 979.2 98.7 1004.2 167.2C1024 229.9 1024 288.1 1024 404.6L1024 619.4C1024 735.9 1024 794.1 1004.2 856.8C979.2 925.3 925.3 979.2 856.8 1004.2C794.1 1024 735.9 1024 619.4 1024L404.6 1024C288.1 1024 229.9 1024 167.2 1004.2C98.7 979.2 44.8 925.3 19.8 856.8C0 794.1 0 735.9 0 619.4L0 404.6C0 288.1 0 229.9 19.8 167.2C44.8 98.7 98.7 44.8 167.2 19.8C229.9 0 288.1 0 404.6 0Z"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e6e6ea"/></linearGradient>
+    <linearGradient id="frame" x1="0" y1="214" x2="0" y2="810" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8b8b91"/><stop offset="1" stop-color="#5c5c62"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58585e"/><stop offset="1" stop-color="#1d1d20"/></linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8e8e94"/><stop offset="1" stop-color="#3b3b40"/></linearGradient>
+    <radialGradient id="lens" cx="0.4" cy="0.32" r="0.78"><stop offset="0" stop-color="#4a5f8c"/><stop offset="0.5" stop-color="#1b2338"/><stop offset="1" stop-color="#07090f"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <g transform="matrix(0.8047 0 0 0.8047 100 100)">
+    <use xlink:href="#plate" fill="url(#bg)"/>
+    <path d="M214 396V322Q214 214 322 214H396M628 214H702Q810 214 810 322V396M810 628V702Q810 810 702 810H628M396 810H322Q214 810 214 702V628" fill="none" stroke="url(#frame)" stroke-width="46" stroke-linecap="round"/>
+    <path d="M362 392H408C424 392 434 386 442 372L456 348C464 334 474 328 490 328H534C550 328 560 334 568 348L582 372C590 386 600 392 616 392H662C704 392 726 414 726 456V620C726 662 704 684 662 684H362C320 684 298 662 298 620V456C298 414 320 392 362 392Z" fill="#000" opacity="0.3" transform="translate(0 20)" filter="url(#soft)"/>
+    <path d="M362 392H408C424 392 434 386 442 372L456 348C464 334 474 328 490 328H534C550 328 560 334 568 348L582 372C590 386 600 392 616 392H662C704 392 726 414 726 456V620C726 662 704 684 662 684H362C320 684 298 662 298 620V456C298 414 320 392 362 392Z" fill="url(#body)"/>
+    <circle cx="512" cy="534" r="108" fill="url(#ring)"/>
+    <circle cx="512" cy="534" r="86" fill="url(#lens)"/>
+    <path d="M460 512A56 56 0 0 1 498 480" fill="none" stroke="#fff" stroke-opacity="0.7" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="664" cy="450" r="17" fill="#d8d8dc"/>
+  </g>
+</svg>

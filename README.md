@@ -545,6 +545,10 @@ conversions.
 - Super+1 to Super+4, or the four buttons that show beside the empty field,
   open Apps (the grid that replaces Launchpad), Files (kind filters over
   Suggestions and Recents), Actions and Clipboard.
+- Apps shows a row with the recent apps, then all of them. The categories
+  above narrow it and scroll sideways; Other holds Malaysia's own apps, those
+  whose id starts with `org.malaysia.`. The «…» button at the end of the field
+  shows the apps as a grid or as a list.
 - Actions lists, grouped by app, what Haibara can run: Shortcuts (Dark Mode,
   Wi‑Fi and Bluetooth on or off, Lock Screen, Sleep, Restart, Shut Down, Log
   Out, the last three with their alert), each Settings pane and sub-pane and
@@ -587,8 +591,8 @@ panel or alert holds the keyboard.
 
 `malaysia-shell screenshot` is macOS's Screenshot toolbar: a glass bar near
 the bottom of the main display. Shift+Super+5 and Print, `malaysia-shell
-screenshot --open`, Control Center's Screenshot and Screen Recording controls
-and a portal screenshot that asks open it, through `Open` on
+screenshot --open`, the Screenshot app, Control Center's Screenshot and Screen
+Recording controls and a portal screenshot that asks open it, through `Open` on
 `org.malaysia.Screenshot`. From the left
 it holds close; Capture Entire Screen, Capture Selected Window and Capture
 Selected Portion; Record Entire Screen and Record Selected Portion; Options;
@@ -1771,6 +1775,7 @@ default. Every key is read live unless the table says otherwise.
 | `haibara` | `excluded` | absolute folders never indexed; a change rebuilds the index | `[]` |
 | | `paused` | `true`, `false`: no crawl, live changes still apply | `false` |
 | | `apps`, `calculator`, `files`, `folders`, `actions`, `system-settings` | `true`, `false`: the results Haibara shows | `true` |
+| | `apps-view` | `grid`, `list`: how the Apps view shows the apps | `grid` |
 | `other-desktops` | `firefox-traffic-lights` | `true`, `false`: prefsd adds the traffic lights to each Firefox profile, and takes away what it added when it is `false` | `false` |
 | `other-desktops` | `firefox-global-menu` | `true`, `false`: prefsd turns on Firefox's global menu in each Firefox profile, and takes away what it added when it is `false` | `false` |
 | | `own-themes` | `true`, `false`: GTK and Qt apps take the themes below instead of Malaysia's tinted ones, and GTK 3 apps lose the traffic lights, which only Malaysia-Live-A/B draw | `false` |

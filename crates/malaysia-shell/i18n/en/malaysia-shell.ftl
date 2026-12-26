@@ -117,6 +117,7 @@ creativity = Creativity
 games = Games
 information = Information & Reading
 entertainment = Entertainment
+other = Other
 developer = Developer Tools
 files = Files
 actions = Actions

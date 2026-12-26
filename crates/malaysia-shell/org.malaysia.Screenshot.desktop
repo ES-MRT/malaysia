@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot
+Name[es]=Captura de pantalla
+Comment=Take pictures of the screen or record it
+Comment[es]=Haz capturas de la pantalla o grábala
+Exec=malaysia-shell screenshot --open
+Icon=org.malaysia.Screenshot
+Categories=Utility;
+OnlyShowIn=X-Malaysia;

@@ -3,6 +3,19 @@ use std::path::PathBuf;
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppsLayout {
+    #[default]
+    Grid,
+    List,
+}
+
+impl AppsLayout {
+    pub const GRID: &str = "grid";
+    pub const LIST: &str = "list";
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Haibara {
@@ -14,6 +27,7 @@ pub struct Haibara {
     pub folders: bool,
     pub actions: bool,
     pub system_settings: bool,
+    pub apps_view: AppsLayout,
 }
 
 impl Haibara {
@@ -46,6 +60,11 @@ impl Haibara {
             ValueKind::Switch,
             "Haibara finds the panes of System Settings.",
         ),
+        Setting::new(
+            "apps-view",
+            ValueKind::Choice(&[AppsLayout::GRID, AppsLayout::LIST]),
+            "How Haibara's Apps view shows the apps: grid or list.",
+        ),
     ];
 }
 
@@ -70,6 +89,7 @@ impl Default for Haibara {
             folders: true,
             actions: true,
             system_settings: true,
+            apps_view: AppsLayout::default(),
         }
     }
 }
