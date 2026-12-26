@@ -40,27 +40,7 @@ impl Component for BlackHoleSheet {
                 .unwrap_or_default(),
             |index: usize| store("behind", BEHINDS[index].1),
         );
-        let light = use_preset(self.options.light, |light| store("light", light));
-        let part = |key: &'static str, value: f32| {
-            use_synced(value, move |value: f32| store(key, f64::from(value)))
-        };
-        let size = part("size", self.options.size);
-        let bend = part("bend", self.options.bend);
-        let tilt = part("tilt", self.options.tilt);
-        let disc = part("disc", self.options.disc);
-        let brightness = part("brightness", self.options.brightness);
-        let beamed = use_synced(self.options.beamed, |on: bool| store("beamed", on));
-        let bends = matches!(self.options.behind, Behind::Wallpaper | Behind::Stars);
-        let slider = |title: &'static str, value, enabled: bool| {
-            Row::new(title).control(Slider::new(title, value).disabled(!enabled))
-        };
-        let lights = [
-            ([0xff, 0xcc, 0x99], tr!("light-gargantua")),
-            ([0xff, 0x73, 0x2e], tr!("light-ember")),
-            ([0x5c, 0xad, 0xff], tr!("light-ice")),
-            ([0xad, 0x66, 0xff], tr!("light-violet")),
-            ([0x4d, 0xff, 0xa8], tr!("light-aurora")),
-        ];
+        let rows = use_hole_rows(&self.options, self.options.behind);
         let section = Section::new()
             .illustration(
                 rect()
@@ -82,23 +62,44 @@ impl Component for BlackHoleSheet {
                         .item(tr!("behind-vortex"))
                         .item(tr!("behind-black")),
                 ),
-            )
-            .row(Row::new(tr!("black-hole-light")).control(presets(
-                tr!("black-hole-light"),
-                lights,
-                light,
-            )))
-            .row(slider(tr!("black-hole-size"), size, true))
-            .row(slider(tr!("black-hole-bend"), bend, bends))
-            .row(slider(tr!("black-hole-tilt"), tilt, true))
-            .row(slider(tr!("black-hole-disc"), disc, true))
-            .row(slider(tr!("black-hole-brightness"), brightness, true))
-            .row(
-                Row::new(tr!("black-hole-beamed"))
-                    .control(Switch::new(tr!("black-hole-beamed"), beamed).size(ControlSize::Mini)),
             );
-        rect()
-            .height(Size::px(SHEET_HEIGHT))
-            .child(done_sheet(Form::new().section(section), self.presented))
+        rect().height(Size::px(SHEET_HEIGHT)).child(done_sheet(
+            Form::new().section(rows.into_iter().fold(section, Section::row)),
+            self.presented,
+        ))
     }
+}
+
+pub fn use_hole_rows(options: &BlackHole, behind: Behind) -> [Row; 7] {
+    let light = use_preset(options.light, |light| store("light", light));
+    let part = |key: &'static str, value: f32| {
+        use_synced(value, move |value: f32| store(key, f64::from(value)))
+    };
+    let size = part("size", options.size);
+    let bend = part("bend", options.bend);
+    let tilt = part("tilt", options.tilt);
+    let disc = part("disc", options.disc);
+    let brightness = part("brightness", options.brightness);
+    let beamed = use_synced(options.beamed, |on: bool| store("beamed", on));
+    let bends = matches!(behind, Behind::Wallpaper | Behind::Stars);
+    let slider = |title: &'static str, value, enabled: bool| {
+        Row::new(title).control(Slider::new(title, value).disabled(!enabled))
+    };
+    let lights = [
+        ([0xff, 0xcc, 0x99], tr!("light-gargantua")),
+        ([0xff, 0x73, 0x2e], tr!("light-ember")),
+        ([0x5c, 0xad, 0xff], tr!("light-ice")),
+        ([0xad, 0x66, 0xff], tr!("light-violet")),
+        ([0x4d, 0xff, 0xa8], tr!("light-aurora")),
+    ];
+    [
+        Row::new(tr!("black-hole-light")).control(presets(tr!("black-hole-light"), lights, light)),
+        slider(tr!("black-hole-size"), size, true),
+        slider(tr!("black-hole-bend"), bend, bends),
+        slider(tr!("black-hole-tilt"), tilt, true),
+        slider(tr!("black-hole-disc"), disc, true),
+        slider(tr!("black-hole-brightness"), brightness, true),
+        Row::new(tr!("black-hole-beamed"))
+            .control(Switch::new(tr!("black-hole-beamed"), beamed).size(ControlSize::Mini)),
+    ]
 }

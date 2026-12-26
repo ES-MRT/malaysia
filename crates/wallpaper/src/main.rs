@@ -1,3 +1,4 @@
+mod cover;
 mod dynamic;
 mod gpu;
 mod portal;
@@ -11,8 +12,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, Sea, ShuffleEvery,
-    Snow, WallpaperScale, WallpaperShader, pick,
+    BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, Sea, ShuffleEvery, Snow,
+    WallpaperScale, WallpaperShader, pick,
 };
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
@@ -47,6 +48,7 @@ use shaders::{Above, BURIED, CELL};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
+use crate::cover::Cover;
 use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
@@ -190,6 +192,8 @@ struct App {
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
     shown_ink: Option<(FluidInk, bool)>,
+    covered: bool,
+    cover: Option<Cover>,
     ink_still_due: Instant,
     dynamic: bool,
     shuffle: Option<String>,
@@ -334,7 +338,9 @@ impl App {
     fn show_color(&mut self, color: [u8; 3], qh: &QueueHandle<App>) {
         let [red, green, blue] = color;
         self.gpu.set_color(color);
-        remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1));
+        if !self.covered {
+            remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1));
+        }
         self.video = None;
         self.shown = None;
         self.shown_color = Some(color);
@@ -431,6 +437,10 @@ impl App {
                 self.shuffle_now();
                 chosen = crate::chosen(self.fallback.as_deref(), self.own_desktop);
             }
+        }
+        if self.covered != chosen.covered {
+            self.covered = chosen.covered;
+            self.shown_color = None;
         }
         let scale = match chosen.color {
             Some(_) => WallpaperScale::Stretch,
@@ -581,7 +591,9 @@ fn sampled_rgba8(plane: &Plane<&[u8]>) -> Vec<u8> {
         .collect()
 }
 
+#[derive(PartialEq)]
 struct Chosen {
+    covered: bool,
     shuffle: Option<String>,
     path: Option<PathBuf>,
     color: Option<[u8; 3]>,
@@ -604,17 +616,17 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         .filter(|picture| picture.is_file())
         .or_else(|| fallback.map(Path::to_owned));
     let dark = selection.dark(config::appearance().scheme.is_dark());
-    let hidden = selection.shader == WallpaperShader::BlackHole
-        && selection.black_hole.behind != Behind::Wallpaper;
+    let covered = selection.covered();
     Chosen {
         color: selection
             .color
-            .filter(|_| !hidden)
-            .or((hidden || path.is_none()).then_some([0, 0, 0])),
+            .filter(|_| !covered)
+            .or((covered || path.is_none()).then_some([0, 0, 0])),
         path,
+        covered,
         ink: selection
             .ink()
-            .filter(|ink| !hidden && (ink.shown || fallback.is_none()))
+            .filter(|ink| !covered && (ink.shown || fallback.is_none()))
             .cloned(),
         dark,
         scale: selection.scale,
@@ -1039,6 +1051,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_dark: false,
         shown_color: None,
         shown_ink: None,
+        covered: false,
+        cover: None,
         ink_still_due: Instant::now(),
         dynamic: false,
         shuffle: None,
@@ -1050,6 +1064,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     queue.roundtrip(&mut app)?;
     app.select(&qh);
+    app.remember_cover(&qh);
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|error| error.error)?;
@@ -1093,6 +1108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             Timer::from_duration(SHUFFLE_CHECK),
             move |_, _, app: &mut App| {
                 app.shuffle_when_due(&shuffle_qh);
+                app.remember_cover(&shuffle_qh);
                 TimeoutAction::ToDuration(SHUFFLE_CHECK)
             },
         )
@@ -1122,9 +1138,11 @@ fn follow_preferences(
                     make_all_thumbnails(&app.gpu);
                     app.ink_still_due = Instant::now() + INK_STILL_QUIET;
                     let quiet = Timer::from_duration(INK_STILL_QUIET);
-                    let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
+                    let cover_qh = qh.clone();
+                    let waiting = timers.insert_source(quiet, move |_, _, app: &mut App| {
                         if app.ink_still_due <= Instant::now() {
                             make_ink_thumbnail(&app.gpu);
+                            app.remember_cover(&cover_qh);
                         }
                         TimeoutAction::Drop
                     });

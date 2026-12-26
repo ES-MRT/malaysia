@@ -37,7 +37,7 @@ impl Overlay {
             WallpaperShader::BlackHole => {
                 Some(Overlay::BlackHole(BlackHole::new(device, queue, hole)))
             }
-            WallpaperShader::Sea => Some(Overlay::Sea(Sea::new(device, queue, sea))),
+            WallpaperShader::Sea => Some(Overlay::Sea(Sea::new(device, queue, sea, hole))),
             WallpaperShader::File(file) => Custom::read(device, queue, sampler, file)
                 .inspect_err(|error| {
                     tracing::warn!(file = %file.display(), %error, "the shader is not shown")
@@ -65,21 +65,16 @@ impl Overlay {
         }
     }
 
-    pub fn wallpaper(
-        &self,
-        above: &mut Above,
-        size: (u32, u32),
-        shown: (u32, u32),
-    ) -> Option<wgpu::TextureView> {
+    pub fn wallpaper(&self, above: &mut Above, size: (u32, u32)) -> Option<wgpu::TextureView> {
         match self {
             Overlay::Snow(_) => None,
             Overlay::BlackHole(hole) => {
-                hole.fit(above, size, shown);
+                hole.fit(above, size);
                 above.hole.as_ref().map(|hole| hole.wallpaper.whole.clone())
             }
             Overlay::Sea(sea) => {
-                sea.fit(above, size, shown);
-                above.sea.as_ref().map(|sea| sea.wallpaper.whole.clone())
+                sea.fit(above, size);
+                sea.wallpaper(above)
             }
             Overlay::Custom(custom) => {
                 custom.fit(above, size);

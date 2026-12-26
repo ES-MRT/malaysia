@@ -333,6 +333,15 @@ Both:
 | `sea.water` | the color of the water, `[red, green, blue]`, 0 to 255 | `[79, 211, 214]` |
 | `sea.clarity` | 0 to 1: more shows the sand deeper and mirrors the wallpaper sharper | `0.6` |
 | `sea.horizon` | how far down the screen the water begins, 0.3 to 0.85 | `0.6` |
+| `sea.sky` | what is over the sea: `wallpaper`, `natural`, `stars`, `black`, `vortex` (only with the black hole) | `wallpaper` |
+| `sea.hour-fixed`, `sea.hour` | `true` keeps the natural sky at `hour`, 0 to 24; `false` follows the clock | `false`, `17.5` |
+| `sea.weather` | the weather of the natural sky: `clear`, `clouds`, `rain`, `storm` | `clear` |
+| `sea.waves` | `calm`, `giant`, `tsunami` | `calm` |
+| `sea.height` | the height of the giant waves and the tsunami, 0 to 1: 8 to 48 metres | `0.5` |
+| `sea.black-hole` | `true`, `false`: the black hole is in the sky, with the options of `black-hole` but `behind` and `place` | `false` |
+| `sea.hole-stands` | in the natural sky: `placed`, `sun`, `moon` | `placed` |
+| `sea.hole-place` | the middle of that hole, `[across, down]` from the top left, 0 to 1 | `[0.5, 0.3]` |
+| `sea.gravity` | `true`, `false`: the hole raises the waves | `false` |
 | `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |
 | `collections` | tables of `name`, `folders` and `images` | `[]` |
 | `custom-colors` | the colors added in Settings, each `[red, green, blue]` | `[]` |

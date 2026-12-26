@@ -455,13 +455,20 @@ pub fn pane() -> Pane {
         ink: gallery.selection.fluid_ink.clone(),
         paused: gallery.selection.paused,
         overlaid: gallery.selection.shader != WallpaperShader::None,
+        covered: gallery
+            .selection
+            .covered()
+            .then(|| match gallery.selection.shader {
+                WallpaperShader::Sea => tr!("wallpaper-covered-sea"),
+                _ => tr!("wallpaper-covered-hole"),
+            }),
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
         crop: gallery.selection.crop,
         dark,
     };
-    let source = gallery.source();
+    let source = gallery.source().filter(|_| !gallery.selection.covered());
     let initial_color = gallery
         .selection
         .custom_colors
@@ -598,6 +605,7 @@ struct Header {
     ink: FluidInk,
     paused: bool,
     overlaid: bool,
+    covered: Option<&'static str>,
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
@@ -703,8 +711,10 @@ impl Component for Header {
             _ => None,
         };
         let framed = file.filter(|(look, _)| *look != Look::Animated);
+        let covered = self.covered.is_some();
         let scale_popup = || {
             let popup = PopUpButton::new(tr!("wallpaper-scale"), scale)
+                .disabled(covered)
                 .item(tr!("wallpaper-fill"))
                 .item(tr!("wallpaper-fit"))
                 .item(tr!("wallpaper-stretch"))
@@ -716,6 +726,7 @@ impl Component for Header {
                 .maybe_child((self.scale == WallpaperScale::Custom).then(|| {
                     Button::new(tr!("collection-edit"))
                         .style(ButtonStyle::borderless)
+                        .disabled(covered)
                         .on_press(move |_| framing_shown.set(true))
                 }))
                 .child(popup)
@@ -756,10 +767,12 @@ impl Component for Header {
                         .maybe_child((self.ink.palette == InkPalette::Custom).then(|| {
                             Button::new(tr!("collection-edit"))
                                 .style(ButtonStyle::borderless)
+                                .disabled(covered)
                                 .on_press(move |_| palette_shown.set(true))
                         }))
                         .child(
                             PopUpButton::new(tr!("wallpaper-ink-palette"), palette)
+                                .disabled(covered)
                                 .item(tr!("wallpaper-ink-lagoon"))
                                 .item(tr!("wallpaper-ink-ember"))
                                 .item(tr!("wallpaper-ink-orchard"))
@@ -770,7 +783,7 @@ impl Component for Header {
             );
             rows.push(
                 Row::new(tr!("wallpaper-ink-swirl"))
-                    .control(Slider::new(tr!("wallpaper-ink-swirl"), swirl)),
+                    .control(Slider::new(tr!("wallpaper-ink-swirl"), swirl).disabled(covered)),
             );
         }
         let moves = matches!(file, Some((Look::Video | Look::Animated, _)));
@@ -809,6 +822,14 @@ impl Component for Header {
                     .width(Size::px(PREVIEW.0))
                     .height(Size::px(PREVIEW.1))
             });
+        let top = match self.covered {
+            Some(note) => Section::new().header(
+                text(note, CAPTION, Palette::current().secondary_label)
+                    .width(Size::fill())
+                    .max_lines(None),
+            ),
+            None => Section::new(),
+        };
         VStack::new()
             .spacing(HEADER_SPACING)
             .child(
@@ -843,7 +864,7 @@ impl Component for Header {
                                                     },
                                                 )
                                             }))
-                                            .fold(Section::new(), Section::row),
+                                            .fold(top, Section::row),
                                     ),
                             )
                             .child(HeaderButtons),

@@ -305,7 +305,7 @@ impl Component for ShaderRow {
             )
             .option(
                 tr!("shader-sea"),
-                plain().child(still(Scene::Sea(self.sea.clone()))),
+                plain().child(still(Scene::Sea(self.sea.clone(), self.black_hole.clone()))),
             );
         let cards = self.files.iter().fold(cards, |cards, (file, tile)| {
             let chosen = self.shader == WallpaperShader::File(file.clone());
@@ -371,6 +371,7 @@ impl Component for ShaderRow {
                 .into_element(),
                 WallpaperShader::Sea => SeaSheet {
                     options: sea.clone(),
+                    hole: black_hole.clone(),
                     ground: tile.clone(),
                     dark,
                     presented,

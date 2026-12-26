@@ -61,7 +61,7 @@ impl BlackHole {
         }
     }
 
-    pub fn fit(&self, above: &mut Above, size: (u32, u32), shown: (u32, u32)) {
+    pub fn fit(&self, above: &mut Above, size: (u32, u32)) {
         let Some((_, format)) = &self.drawn else {
             return;
         };
@@ -79,7 +79,7 @@ impl BlackHole {
             sources: painter.bound([source; 4]),
             target: target.clone(),
         };
-        let wallpaper = painter.halved(shown, *format);
+        let wallpaper = painter.halved(size, *format);
         above.hole = Some(Hole {
             size,
             traced: painter.bound([&wallpaper.every; 4]),
@@ -105,12 +105,23 @@ impl BlackHole {
         above: &mut Above,
         delta: f32,
     ) {
+        self.draw_as(&self.options, encoder, view, above, delta);
+    }
+
+    pub fn draw_as(
+        &self,
+        options: &Options,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        above: &mut Above,
+        delta: f32,
+    ) {
         let (Some((develop, _)), Some(hole)) = (&self.drawn, &mut above.hole) else {
             return;
         };
         hole.turn = (hole.turn + delta / PERIOD).fract();
         self.painter
-            .write(frame_values(&self.options, hole.size, hole.turn));
+            .write(frame_values(options, hole.size, hole.turn));
         hole.wallpaper.refill(encoder);
         let mut trace = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &hole.seen.each_ref().map(|view| {

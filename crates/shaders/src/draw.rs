@@ -288,8 +288,8 @@ pub(crate) fn refill(encoder: &mut wgpu::CommandEncoder, pass: &Pass) {
 }
 
 pub(crate) struct Painter {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
     module: wgpu::ShaderModule,
     sources: wgpu::BindGroupLayout,
     layout: wgpu::PipelineLayout,

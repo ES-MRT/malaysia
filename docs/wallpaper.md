@@ -128,17 +128,31 @@ The hole does not follow the windows or the pointer.
 
 ### Sea
 
-A calm sea covers the wallpaper below a horizon and mirrors what is above it, so
-the wallpaper is its sky. A video or Fluid Ink moves in the reflection too.
+A sea covers the display below a horizon and mirrors what is above it: the
+wallpaper, even a video or Fluid Ink, or a sky of its own.
 
 1. In the Shaders row, choose Sea.
 2. Press Options… and drag the horizon up or down, or move it with the arrow
-   keys, 2 % at a time.
+   keys, 2 % at a time. A black hole in the sky is dragged too, or moved with
+   Shift and the arrow keys.
 
 | Option | What it does |
 |---|---|
+| What is over the sea | Chosen Wallpaper; Natural, with the sun, the moon and weather; Stars; Black; or, with the black hole, Vortex. |
+| Time | Natural follows the clock or stays at the hour you fix. The sun rises at 6 and sets at 18; the moon takes the night. |
+| Weather | Sunny, Cloudy, Rain with rings on the water, or Storm with lightning. |
 | Color of the water | Four colors, or any other. |
 | Transparency and reflection | More shows the sand deeper, calms the small waves and sharpens the reflection. |
+| Waves | Calm, Giant Waves, or a Tsunami that comes from afar about once a minute. |
+| Height of the waves | From 8 to 48 metres. |
+| In the sky of this sea | The [black hole](#black-hole), with the options you gave it there. The sea keeps its own place for it and decides what is behind it. |
+| Place | In the Natural sky: where you put it, or instead of the sun or the moon, moving as they do. |
+| Its gravity moves the sea | The waves come from the hole and rise with its size. The note below says the tide and how much slower clocks would run. |
+
+With any sky but Chosen Wallpaper, the wallpaper cannot be seen, so it is not
+drawn and a video is not played. The top of the pane says so. Choose any
+wallpaper and it returns as the sky. The same happens with the black hole when
+Stars, Vortex or Black is behind it.
 
 The sea does not follow the windows or the pointer.
 
@@ -246,6 +260,16 @@ bend into the bright lines on the sand. The last one mirrors the wallpaper above
 the horizon, bends the sand seen through the water and mixes both by the angle
 you look from. The motion repeats every ten minutes. The preview in Settings is
 made as the black hole's is.
+
+The passes follow each other: the sky (`sky.wgsl`) or the wallpaper, then the
+black hole over it, then the sea, which mirrors both. Giant waves and the tsunami
+have a program of their own that looks for the water along each line of sight, so
+a calm sea does not pay for them. The screen rides over the waves and never goes
+under. Lightning flashes at most three times in a second.
+
+When the sky hides the wallpaper, the daemon writes a small picture of the scene
+in its place, again every quarter of an hour if the sky follows the clock. The
+menu bar takes its text color from it.
 
 ### Frame rate and memory
 

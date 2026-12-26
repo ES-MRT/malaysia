@@ -729,10 +729,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Vulkan device of their own and show only the wallpaper where there is none.
   Behind them the previews show the 320 px miniature, or a plain color while
   there is none.
-- The sea is calm, under the chosen wallpaper only: skies of its own, weather,
-  giant waves, tsunamis and the black hole in its sky are not made. Its cost was
-  measured as the black hole's was, 6 ms a frame at 1280×800 and 27 ms at
-  3840×2160 with the picture read back, and is as unknown on a Linux GPU.
+- The sea's natural sky knows the hour, not where you are: the sun always rises
+  at 6 and sets at 18, the moon is always full, and the weather is chosen, not
+  that of the place. Rain does not run down the display. The cost of the sea was
+  measured as the black hole's was: a calm sea takes 6 ms a frame at 1280×800
+  and 27 ms at 3840×2160 with the picture read back, giant waves 12 and 57 ms;
+  it is as unknown on a Linux GPU.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

@@ -176,7 +176,7 @@ them anywhere. How often it is drawn is in
 | `ink.rs`, `ink.wgsl` | Fluid Ink. |
 | `snow.rs`, `weather.rs`, `piles.rs`, `painter.rs`, `snow.wgsl` | Snow: the flakes, the spells, the piles and how they are drawn. |
 | `black_hole.rs`, `black_hole.wgsl` | The black hole. |
-| `sea.rs`, `sea.wgsl` | The sea. |
+| `sea.rs`, `sea.wgsl`, `sky.wgsl` | The sea and the skies of its own. |
 | `stage.rs` | The black hole or the sea drawn alone, for the previews of Settings. |
 | `common.wgsl` | What the black hole and the sea share. |
 | `draw.rs` | What they share to talk to the graphics card. |

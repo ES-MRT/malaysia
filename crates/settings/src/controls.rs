@@ -214,11 +214,14 @@ pub fn slider_pair(first: (&'static str, Slider), second: (&'static str, Slider)
         .child(column(second))
 }
 
-pub fn done_sheet(form: Form, mut open: State<bool>) -> Element {
-    let done = HStack::new()
+pub fn done(mut open: State<bool>) -> HStack {
+    HStack::new()
         .child(Spacer::new())
-        .child(Button::new(tr!("done")).on_press(move |_| open.set(false)));
-    embedded(form.section(Section::new().header(done))).into_element()
+        .child(Button::new(tr!("done")).on_press(move |_| open.set(false)))
+}
+
+pub fn done_sheet(form: Form, open: State<bool>) -> Element {
+    embedded(form.section(Section::new().header(done(open)))).into_element()
 }
 
 pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {

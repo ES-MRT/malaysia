@@ -32,6 +32,8 @@ pub use glsl::Glsl;
 pub use ink::{Ink, THUMBNAIL_ROWS};
 #[cfg(feature = "gpu")]
 pub use overlay::{Above, Frame, Overlay};
+#[cfg(feature = "gpu")]
+pub use sea::gravity;
 pub use snow::{BURIED, CELL, Ledge, Snow};
 #[cfg(feature = "gpu")]
 pub use stage::{Scene, Stage};
