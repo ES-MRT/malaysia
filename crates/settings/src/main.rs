@@ -22,6 +22,7 @@ mod game_controllers;
 mod game_mode;
 mod general;
 mod graphics;
+mod graphics_cards;
 mod graphics_driver;
 mod graphics_live;
 mod graphics_logs;

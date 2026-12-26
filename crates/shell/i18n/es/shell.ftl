@@ -145,6 +145,7 @@ pane-appearance = Apariencia
 pane-desktop-dock = Escritorio y Dock
 pane-wallpaper = Fondo de pantalla
 graphics = Gráficos
+pane-graphics-card = Tarjeta gráfica
 pane-graphics-driver = Controlador y librerías
 pane-displays = Pantallas
 pane-menubar = Barra de menús

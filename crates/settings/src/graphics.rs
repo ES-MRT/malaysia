@@ -1,17 +1,26 @@
-use bk::patterns::settings::Pane;
+use std::time::Duration;
+
+use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
-use design::{SETTINGS_GRAPHICS_DRAWING, SETTINGS_GRAPHICS_LIST_DRAWING};
+use config::GameMode;
+use design::SETTINGS_GRAPHICS_DRAWING;
 use services::bus::run_while_shown;
+use services::gpu::games::for_games;
 use services::gpu::libraries::{self, Libraries, Support};
 use services::gpu::{self, Brand, Card, Kind};
+use services::poll::use_polled_while_drawn;
 
 use crate::controls::{CYAN, embedded, pane_form, secondary, spinner, trailing, unavailable};
+use crate::graphics_cards::{ManyCards, WhichCard, card_list, use_game_card};
 use crate::graphics_driver::Driver;
 use crate::graphics_live::Live;
 use crate::localize::tr;
 use crate::storage::dot;
 
 pub const DRIVER: &str = "graphics-driver";
+const CARD: &str = "graphics-card";
+const INLINE: usize = 2;
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
 const GLYPH: Symbol = Symbol::SquareStack3dUpFill;
 
 macro_rules! drawings {
@@ -32,7 +41,7 @@ const VIRTUAL: &[u8] = include_bytes!("cards/virtual.svg");
 pub fn pane() -> Pane {
     let shared = Shared {
         cards: use_state(|| None),
-        chosen: use_state(|| 0),
+        chosen: use_state(|| None),
         libraries: use_state(|| None),
     };
     Pane::new(
@@ -42,9 +51,17 @@ pub fn pane() -> Pane {
         CYAN,
         pane_form(Overview(shared)),
     )
+    .topic(tr!("graphics-which-card"))
     .topic(tr!("graphics-usage"))
     .topic(tr!("graphics-power-limit"))
     .topic(tr!("graphics-export"))
+    .page(Pane::new(
+        CARD,
+        tr!("graphics-unknown"),
+        GLYPH,
+        CYAN,
+        pane_form(OneCard(shared)),
+    ))
     .page(
         Pane::new(
             DRIVER,
@@ -60,39 +77,46 @@ pub fn pane() -> Pane {
 #[derive(Clone, Copy, PartialEq)]
 pub struct Shared {
     cards: State<Option<Vec<Card>>>,
-    chosen: State<usize>,
+    chosen: State<Option<String>>,
     libraries: State<Option<(String, Libraries)>>,
 }
 
 impl Shared {
     pub fn use_cards(mut self) -> Option<Vec<Card>> {
-        use_hook(move || {
-            run_while_shown(gpu::cards, move |cards| {
-                let chosen = *self.chosen.peek();
-                self.cards.set(Some(cards));
-                self.choose(chosen);
-            });
+        let polled = use_polled_while_drawn(LOOK_AGAIN, gpu::follow());
+        let found = use_memo(move || polled.read().clone());
+        use_side_effect(move || {
+            let Some(cards) = found.read().clone() else {
+                return;
+            };
+            let shown = shown_of(&cards, self.chosen.peek().as_deref());
+            self.cards.set(Some(cards));
+            if let Some(card) = shown {
+                self.look_at(card);
+            }
         });
         self.cards.read().clone()
     }
 
-    fn choose(mut self, index: usize) {
-        let card = self
-            .cards
-            .peek()
-            .as_ref()
-            .and_then(|cards| cards.get(index).cloned());
-        self.chosen.set(index);
-        if let Some(card) = card {
-            run_while_shown(
-                move || (card.id.clone(), libraries::read(&card)),
-                move |read| self.libraries.set(Some(read)),
-            );
-        }
+    fn choose(mut self, card: Card) {
+        self.chosen.set(Some(card.id.clone()));
+        self.look_at(card);
+    }
+
+    fn look_at(mut self, card: Card) {
+        run_while_shown(
+            move || (card.id.clone(), libraries::read(&card)),
+            move |read| self.libraries.set(Some(read)),
+        );
     }
 
     pub fn chosen(self, cards: &[Card]) -> Option<Card> {
-        cards.get(*self.chosen.read()).or(cards.first()).cloned()
+        shown_of(cards, self.chosen.read().as_deref())
+    }
+
+    fn has_lost(self, shown: &Card) -> bool {
+        let chosen = self.chosen.read();
+        chosen.as_ref().is_some_and(|chosen| *chosen != shown.id)
     }
 
     pub fn libraries(self, card: &Card) -> Option<Libraries> {
@@ -102,17 +126,23 @@ impl Shared {
     }
 }
 
+fn shown_of(cards: &[Card], chosen: Option<&str>) -> Option<Card> {
+    let chosen = cards.iter().find(|card| Some(card.id.as_str()) == chosen);
+    chosen.or(cards.first()).cloned()
+}
+
 pub fn name(card: &Card, libraries: Option<&Libraries>) -> String {
     if card.kind == Kind::Virtual {
         return tr!("graphics-virtual").to_owned();
     }
-    libraries
+    let name = libraries
         .and_then(|libraries| libraries.renderer.clone())
         .or(card.name.clone())
         .unwrap_or_else(|| match card.brand.name() {
             Some(brand) => tr!("graphics-of-brand", brand = brand),
             None => tr!("graphics-unknown").to_owned(),
-        })
+        });
+    card.numbered(name)
 }
 
 pub fn drawing(card: &Card, [width, height]: [f32; 2]) -> Image {
@@ -200,66 +230,83 @@ struct Overview(Shared);
 impl Component for Overview {
     fn render(&self) -> impl IntoElement {
         let shared = self.0;
+        let link = PageLink::current();
+        let games = use_game_card();
         let Some(cards) = shared.use_cards() else {
-            let row = Row::new(tr!("graphics-searching"));
-            return embedded(
-                Form::new()
-                    .section(Section::new().row(row.control(spinner(tr!("graphics-searching"))))),
-            )
-            .into_element();
+            return looking().into_element();
         };
         let Some(card) = shared.chosen(&cards) else {
             return unavailable(tr!("graphics-none")).into_element();
         };
-        let libraries = shared.libraries(&card);
-        let list = (cards.len() > 1)
-            .then(|| embedded(Form::new().section(card_list(shared, &cards, &card))));
+        if cards.len() > INLINE {
+            let ids: Vec<&str> = cards.iter().map(|card| card.id.as_str()).collect();
+            let many = rect().key(ids.join(" ")).width(Size::fill());
+            return many
+                .child(ManyCards {
+                    shared,
+                    cards,
+                    open: Callback::new(move |card: Card| {
+                        shared.choose(card);
+                        if let Some(link) = link {
+                            link.open(CARD);
+                        }
+                    }),
+                })
+                .into_element();
+        }
+        let live = live(shared, &cards, &card, &games.read());
+        if cards.len() == 1 {
+            return live;
+        }
+        let open = Callback::new(move |card| shared.choose(card));
+        let list = card_list(shared, &cards, &[], &games.read(), open);
         VStack::new()
             .width(Size::fill())
             .spacing(FormStyle::tengen().section_spacing)
-            .maybe_child(list)
-            .child(rect().key(card.id.clone()).width(Size::fill()).child(Live {
-                name: name(&card, libraries.as_ref()),
-                driver: driver_row(&card, libraries.as_ref()),
-                in_software: matches!(
-                    libraries.as_ref().map(|libraries| &libraries.opengl),
-                    Some(Support::InSoftware(_))
-                ),
-                card,
-            }))
+            .child(embedded(Form::new().section(list)))
+            .child(WhichCard { shared, cards })
+            .child(live)
             .into_element()
     }
 }
 
-fn card_list(shared: Shared, cards: &[Card], chosen: &Card) -> Section {
-    let mut any_asleep = false;
-    let section = cards
-        .iter()
-        .enumerate()
-        .fold(Section::new(), |section, (index, card)| {
-            let asleep = card.is_asleep();
-            any_asleep |= asleep;
-            let own = (card.id == chosen.id)
-                .then(|| shared.libraries(card))
-                .flatten();
-            let detail = match card.draws_desktop {
-                true => format!("{}. {}", kind(card), tr!("graphics-draws-desktop")),
-                false => kind(card).to_owned(),
-            };
-            let status = match (asleep, card.draws_desktop) {
-                (true, _) => tr!("graphics-at-rest"),
-                (false, true) => tr!("graphics-in-use"),
-                (false, false) => tr!("graphics-awake"),
-            };
-            section.row(
-                Row::navigation(name(card, own.as_ref()), move |()| shared.choose(index))
-                    .icon(drawing(card, SETTINGS_GRAPHICS_LIST_DRAWING))
-                    .detail(detail)
-                    .badge(status),
-            )
-        });
-    section.footer(match any_asleep {
-        true => tr!("graphics-list-asleep-note"),
-        false => tr!("graphics-list-note"),
-    })
+#[derive(PartialEq)]
+struct OneCard(Shared);
+
+impl Component for OneCard {
+    fn render(&self) -> impl IntoElement {
+        let shared = self.0;
+        let games = use_game_card();
+        let Some(cards) = shared.use_cards() else {
+            return looking().into_element();
+        };
+        match shared.chosen(&cards) {
+            Some(card) if !shared.has_lost(&card) => live(shared, &cards, &card, &games.read()),
+            _ => unavailable(tr!("graphics-gone")).into_element(),
+        }
+    }
+}
+
+fn looking() -> Form {
+    let title = tr!("graphics-searching");
+    embedded(Form::new().section(Section::new().row(Row::new(title).control(spinner(title)))))
+}
+
+fn live(shared: Shared, cards: &[Card], card: &Card, games: &GameMode) -> Element {
+    let libraries = shared.libraries(card);
+    let runs_games = for_games(cards, &games.graphics_card) == Some(card);
+    rect()
+        .key(card.id.clone())
+        .width(Size::fill())
+        .child(Live {
+            name: name(card, libraries.as_ref()),
+            driver: driver_row(card, libraries.as_ref()),
+            in_software: matches!(
+                libraries.as_ref().map(|libraries| &libraries.opengl),
+                Some(Support::InSoftware(_))
+            ),
+            among_others: (cards.len() > 1).then_some(runs_games),
+            card: card.clone(),
+        })
+        .into_element()
 }

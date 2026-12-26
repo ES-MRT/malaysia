@@ -18,6 +18,7 @@ pub struct GameMode {
     pub frame_limit: u32,
     pub scaling: GameScaling,
     pub instant_replay: bool,
+    pub graphics_card: String,
     pub active: bool,
     pub silenced: bool,
     #[serde(deserialize_with = "crate::valid_entries")]
@@ -104,6 +105,7 @@ impl Default for GameMode {
             frame_limit: 0,
             scaling: GameScaling::None,
             instant_replay: false,
+            graphics_card: GameMode::AUTOMATIC_CARD.to_owned(),
             active: false,
             silenced: false,
             games: BTreeMap::new(),
@@ -176,6 +178,7 @@ impl Sharpness {
 }
 
 impl GameMode {
+    pub const AUTOMATIC_CARD: &str = "automatic";
     pub const FRAME_LIMITS: [u32; 5] = [0, 30, 60, 120, 144];
 
     pub const SETTINGS: &[Setting] = &[
@@ -218,6 +221,11 @@ impl GameMode {
             "instant-replay",
             ValueKind::Switch,
             "Game Mode keeps the last 30 seconds of the game in memory, to save them on request.",
+        ),
+        Setting::new(
+            "graphics-card",
+            ValueKind::Text,
+            "The graphics card that runs the games opened from the desktop: automatic, or a card's PCI address, such as 0000:03:00.0. A card that is not connected counts as automatic.",
         ),
         Setting::new(
             "active",

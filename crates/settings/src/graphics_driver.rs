@@ -49,7 +49,7 @@ impl Component for Driver {
                     .footer(tr!("graphics-how-to-add-note")),
             ),
         };
-        embedded(form.section(Section::new().header(ExportLogs { card })))
+        embedded(form.section(Section::new().header(ExportLogs { cards: vec![card] })))
     }
 }
 

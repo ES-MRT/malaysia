@@ -10,13 +10,14 @@ use design::{SETTINGS_GRAPHICS_BAR, SETTINGS_GRAPHICS_VALUE, SETTINGS_USAGE_CHAR
 use services::bus::run_while_shown;
 use services::gpu::clients::DESKTOP;
 use services::gpu::power_limit::{self, PowerLimit};
-use services::gpu::{Card, Fan, Figures, Kind, Reader, Reading};
+use services::gpu::{Card, Fan, Figures, Kind, Reader, Reading, Share};
 use services::groups::refused;
 use services::poll::use_polled_while_drawn;
 
 use crate::apps::{ListedApp, app_row, named};
 use crate::controls::{INDIGO, StoredSwitch, embedded, secondary, trailing, use_synced};
 use crate::graphics::{heading, kind};
+use crate::graphics_cards::described;
 use crate::graphics_logs::ExportLogs;
 use crate::localize::tr;
 
@@ -46,18 +47,35 @@ fn follow(card: Card) -> impl FnMut() -> Shown + Send {
             last.elapsed(),
         );
         last = Instant::now();
-        let programs = reading.programs.iter();
         Shown {
             history: history.clone(),
-            programs: programs
-                .map(|share| {
-                    let app = (share.app != DESKTOP).then(|| named(&share.app));
-                    (app, share.usage)
-                })
+            programs: reading
+                .programs
+                .iter()
+                .map(|share| (listed(share), share.usage))
                 .collect(),
             reading,
         }
     }
+}
+
+pub fn listed(share: &Share) -> Option<ListedApp> {
+    (share.app != DESKTOP).then(|| named(&share.app))
+}
+
+pub fn programs(
+    title: &'static str,
+    used: impl Iterator<Item = (Option<ListedApp>, String)>,
+) -> Option<Section> {
+    let mut used = used.peekable();
+    used.peek()?;
+    Some(used.fold(Section::titled(title), |section, (app, usage)| {
+        let row = match &app {
+            Some(app) => app_row(app),
+            None => Row::new(tr!("malaysia")).symbol(Symbol::Display, INDIGO),
+        };
+        section.row(row.control(secondary(usage)))
+    }))
 }
 
 fn remembered(mut history: Vec<f64>, usage: Option<f32>, gap: Duration) -> Vec<f64> {
@@ -79,6 +97,7 @@ pub struct Live {
     pub name: String,
     pub driver: Row,
     pub in_software: bool,
+    pub among_others: Option<bool>,
 }
 
 impl Component for Live {
@@ -106,6 +125,10 @@ impl Component for Live {
                 )
             ),
         };
+        let note = match self.among_others {
+            Some(runs_games) => described(&note, card, runs_games),
+            None => note,
+        };
         let status = match at_rest {
             true => (SystemColor::Gray, tr!("graphics-at-rest")),
             false => (SystemColor::Green, tr!("graphics-awake")),
@@ -119,32 +142,37 @@ impl Component for Live {
             Some(shown) => self.data(form, &figures, shown),
             None => form,
         };
-        let options = Section::titled(tr!("graphics-options")).row(
+        let menu_bar = self.among_others.is_none().then(|| {
             Row::new(tr!("graphics-menu-bar")).control(StoredSwitch {
                 domain: "menubar",
                 key: "graphics",
                 label: tr!("graphics-menu-bar"),
                 on: bar.read().graphics,
-            }),
-        );
-        let options = match figures.limit.filter(|_| can_limit) {
-            Some(limit) => options.row(
-                Row::new(tr!("graphics-power-limit"))
-                    .detail(tr!(
-                        "graphics-power-limit-note",
-                        watts = format!("{:.0}", limit.usual)
-                    ))
-                    .control(LimitSlider {
-                        card: card.clone(),
-                        limit,
-                    }),
+            })
+        });
+        let limit = figures.limit.filter(|_| can_limit).map(|limit| {
+            Row::new(tr!("graphics-power-limit"))
+                .detail(tr!(
+                    "graphics-power-limit-note",
+                    watts = format!("{:.0}", limit.usual)
+                ))
+                .control(LimitSlider {
+                    card: card.clone(),
+                    limit,
+                })
+        });
+        let options: Vec<Row> = menu_bar.into_iter().chain(limit).collect();
+        let form = match options.is_empty() {
+            true => form,
+            false => form.section(
+                options
+                    .into_iter()
+                    .fold(Section::titled(tr!("graphics-options")), Section::row),
             ),
-            None => options,
         };
-        embedded(
-            form.section(options)
-                .section(Section::new().header(ExportLogs { card: card.clone() })),
-        )
+        embedded(form.section(Section::new().header(ExportLogs {
+            cards: vec![card.clone()],
+        })))
     }
 }
 
@@ -169,26 +197,16 @@ impl Live {
                 form.section(rows.into_iter().fold(section, Section::row))
             }
         };
-        if shown.programs.is_empty() {
-            return form;
+        let used = shown.programs.iter().cloned();
+        let used = used.map(|(app, usage)| (app, percent(usage)));
+        match programs(tr!("graphics-programs"), used) {
+            Some(programs) => form.section(programs),
+            None => form,
         }
-        let programs = Section::titled(tr!("graphics-programs"));
-        form.section(
-            shown
-                .programs
-                .iter()
-                .fold(programs, |section, (app, usage)| {
-                    let row = match app {
-                        Some(app) => app_row(app),
-                        None => Row::new(tr!("malaysia")).symbol(Symbol::Display, INDIGO),
-                    };
-                    section.row(row.control(secondary(percent(*usage))))
-                }),
-        )
     }
 }
 
-fn percent(value: f32) -> String {
+pub fn percent(value: f32) -> String {
     tr!("percent", value = format!("{value:.0}"))
 }
 

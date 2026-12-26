@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::thread::JoinHandle;
 
-use config::{GameMode, VerticalSync};
+use config::GameMode;
 use ctappearance::desktop_entry::{DesktopAction, DesktopEntry};
 use services::apps::data_dirs;
 pub use services::apps::{generic_icon, themed_icon};
+use services::gpu::{self, games};
 use simple::launch::launch;
 
 pub const FUSHI: &str = "org.malaysia.Fushi";
@@ -95,8 +96,11 @@ impl App {
         let (mut app, files) = (self.clone(), files.to_vec());
         std::thread::spawn(move || {
             let token = async_io::block_on(token);
-            if let Some(exec) = app.synchronized_exec() {
+            if action.is_none()
+                && let Some(exec) = app.game_exec()
+            {
                 app.entry.exec = exec;
+                app.entry.dbus_activatable = false;
             }
             match launch(&app.entry, action.as_ref(), &files, token.as_deref()) {
                 Ok(started) if started.is_empty() => return,
@@ -107,14 +111,22 @@ impl App {
         })
     }
 
-    fn synchronized_exec(&self) -> Option<String> {
+    fn game_exec(&self) -> Option<String> {
         let settings = GameMode::load();
-        let game = settings.games.iter().find(|(id, game)| {
-            game.vertical_sync != VerticalSync::Automatic
-                && App::find(id).is_some_and(|app| app.id == self.id)
-        });
-        let variables = game?.1.vertical_sync.environment().join(" ");
-        Some(format!("env {variables} {}", self.entry.exec))
+        let mut games = settings.games.iter();
+        let played = games.find(|(id, _)| App::find(id).is_some_and(|app| app.id == self.id));
+        let listed = self.entry.categories.iter().any(|name| name == "Game");
+        if self.entry.exec.is_empty() || played.is_none() && !listed {
+            return None;
+        }
+        let sync = played.map(|(_, game)| game.vertical_sync.environment());
+        let variables: Vec<String> = sync
+            .into_iter()
+            .flatten()
+            .map(|variable| (*variable).to_owned())
+            .chain(games::environment(&gpu::cards(), &settings.graphics_card))
+            .collect();
+        (!variables.is_empty()).then(|| format!("env {} {}", variables.join(" "), self.entry.exec))
     }
 
     fn wait(&self, mut child: Child) {

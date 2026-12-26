@@ -171,6 +171,7 @@ The compositor publishes what each display offers in
 | `frame-limit` | the most frames per second, `0` for no limit | `0` |
 | `scaling` | `none`, `whole`, `sharp`: how a game smaller than the display is enlarged | `none` |
 | `instant-replay` | `true`, `false`: keep the last 30 seconds of the game | `false` |
+| `graphics-card` | `automatic`, or the PCI address of the [card that runs the games](graphics.md#choose-the-card-for-games) | `automatic` |
 | `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`); the desktop adds each game | `on` `true`, the rest as in Game Mode |
 | `active`, `silenced` | whether it is on now, and whether it silenced notifications; the desktop keeps them | `false` |
 
@@ -210,6 +211,7 @@ The compositor publishes what each display offers in
 |---|---|---|
 | `wifi`; `battery`, `haibara` | `true`, `false` | `false`; `true` |
 | `bluetooth`, `vpn`, `graphics`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
+| `graphics-card` | `busiest`, or the PCI address of the card that Graphics shows | `busiest` |
 | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
 | `fast-user-switching-shows` | `full-name`, `account-name`, `icon` | `full-name` |
 | `clock-day-of-week`, `clock-date`, `clock-am-pm`, `clock-24-hour` | `true`, `false` | `true`, `true`, `true`, `false` |

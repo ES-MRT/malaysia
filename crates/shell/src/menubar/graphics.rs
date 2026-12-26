@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use bk::prelude::{Bytes, Rgba};
 use bk::symbol::Image;
-use config::{GameMode, GameOverlay};
+use config::{GameMode, GameOverlay, MenuBar};
 use freya_core::prelude::*;
 use services::apps::{entry, generic_icon, themed_icon};
 use services::gpu::clients::DESKTOP;
-use services::gpu::{self, Fan, Figures, Reader, Reading};
+use services::gpu::{self, Card, Fan, Figures, Reader, Reading};
 use services::poll::use_awaited;
 
 use super::extras::menu;
@@ -28,6 +28,7 @@ pub(super) const WIDEST: &str = "100%";
 
 #[derive(Clone, Default, PartialEq)]
 struct Watched {
+    usage: Option<f32>,
     cards: Vec<(String, Reading)>,
     programs: Vec<(Option<App>, f32)>,
     game_figures: bool,
@@ -58,29 +59,36 @@ impl Menu {
 }
 
 fn follow(menu: Arc<Menu>) -> impl FnMut() -> Watched + Send {
-    let mut found = None;
+    let mut look = gpu::follow();
+    let (mut found, mut readers) = (Vec::<Card>::new(), Vec::new());
     move || {
         let is_open = *menu.is_open();
-        let readers = found.get_or_insert_with(|| {
-            gpu::cards()
-                .into_iter()
-                .map(|card| {
-                    let name = card.name.clone();
-                    let name = name.unwrap_or_else(|| tr!("graphics").to_owned());
-                    (name, Reader::new(card, false))
-                })
-                .collect::<Vec<_>>()
-        });
-        let shown = if is_open { readers.len() } else { 1 };
-        let cards: Vec<(String, Reading)> = readers
-            .iter_mut()
-            .take(shown)
-            .map(|(name, reader)| {
-                reader.follow_programs(is_open);
-                (name.clone(), reader.read())
-            })
-            .collect();
+        let connected = look();
+        if connected != found {
+            let new = |card: &Card| Reader::new(card.clone(), false);
+            readers = connected.iter().map(new).collect();
+            found = connected;
+        }
+        let chosen = MenuBar::load().graphics_card;
+        let chosen = found.iter().position(|card| card.id == chosen);
+        let mut usage = None;
+        let mut cards = Vec::new();
+        for (index, (card, reader)) in found.iter().zip(&mut readers).enumerate() {
+            let is_followed = chosen.is_none_or(|chosen| chosen == index);
+            if !is_open && !is_followed {
+                continue;
+            }
+            reader.follow_programs(is_open);
+            let reading = reader.read();
+            if is_followed && reading.figures.usage > usage {
+                usage = reading.figures.usage;
+            }
+            let name = card.name.clone();
+            let name = name.unwrap_or_else(|| tr!("graphics").to_owned());
+            cards.push((card.numbered(name), reading));
+        }
         Watched {
+            usage,
             programs: busiest(&cards),
             game_figures: is_open && GameMode::load().overlay != GameOverlay::None,
             cards,
@@ -123,8 +131,7 @@ impl Component for Graphics {
         shown.tell(self.opened.read().as_ref().is_some_and(|(id, _)| id == ID));
         let waited = shown.clone();
         let watched = use_awaited(|| move || waited.wait(), Watched::default, follow(shown));
-        let first = watched.read().cards.first().cloned();
-        let usage = first.and_then(|(_, reading)| reading.figures.usage);
+        let usage = watched.read().usage;
         StatusItem {
             id: ID.to_owned(),
             glyph: Some(Glyph::Bar(Bytes::from_static(GLYPH))),

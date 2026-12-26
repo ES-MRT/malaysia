@@ -1365,6 +1365,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   NVIDIA through `nvidia-smi`, until a restart) and the crash dump are not
   verified on AMD, Intel or NVIDIA hardware, nor with a hybrid laptop's card
   asleep. BarrierKit lacks a graphics card symbol, so the pane uses a stand-in.
+  Several cards were seen simulated in the box: no game has yet run on the card
+  chosen for it, and no real external card was connected. Between two NVIDIA cards,
+  OpenGL games always use the first.
 - Game Mode: no content-type hint, no skipping of color filters for direct
   scanout, and no tearing until Smithay supports it, so Vertical sync off gives
   whole frames without waiting (`mailbox`), not torn ones. The frame limit,

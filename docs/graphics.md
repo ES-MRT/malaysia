@@ -16,9 +16,31 @@ and not at all when it is closed or hidden.
   them. An integrated card has no fan and no memory of its own.
 - **Programs That Use It Most** lists up to five of your programs, from 1 %.
 
-With two or more cards, click one in the list to see its data. A card **At rest**
-is turned off to save energy, or no program of yours holds it. Its data are not
-read, because reading would keep it awake.
+With two cards, click one in the list to see its data below. With three or more,
+the list also shows the use and temperature of each, the programs are those of all
+of them, and a click opens the card's own page. A card **At rest** is turned off to
+save energy, or no program of yours holds it. Its data are not read, because
+reading would keep it awake.
+
+Equal cards are numbered, (1) and (2), in the order of the computer's slots. An
+external card appears in the list when you connect it and goes away when you
+remove it.
+
+### Choose the card for games
+
+With two or more cards, **Which Card Is Used** has a **Games** menu. It counts
+from the next time you open a game.
+
+- **Automatic** leaves the games on the desktop's card when it is discrete or
+  external. When it is integrated, it takes a discrete card first and an external
+  one next.
+- Any other choice is that card. While it is not connected, Automatic decides, and
+  your choice comes back with it.
+
+It counts for the apps that say they are games and for those that Game Mode has
+seen, when you open them from Malaysia. The games of Steam, Lutris or Heroic take
+the card that you gave to the launcher itself; close it and open it again after a
+change.
 
 ### Check the driver and the libraries
 
@@ -31,8 +53,9 @@ Click Copy, paste it and rebuild. Malaysia installs nothing on its own.
 ### Show it in the menu bar
 
 Turn on Show in Menu Bar, here or in Settings › Menu Bar. The
-[menu bar](menu-bar.md#read-the-status-items) shows how much the card that draws
-the desktop is used.
+[menu bar](menu-bar.md#read-the-status-items) shows how much the card is used.
+With two or more cards, choose here which one: **The busiest one**, one of them, or
+Don't show.
 
 ### Lower the card's power
 
@@ -70,6 +93,11 @@ program is added to the system, and no reading needs an administrator.
 | Name | OpenGL's renderer, NVIDIA's `/proc/driver/nvidia`, udev's database or `pci.ids`; without them, a plain name |
 | Kind | External when the kernel marks it `removable`; integrated on Intel's own bus, on an AMD processor and off PCI; else discrete |
 | Draws the desktop | The one that `malaysia-compositor` has open |
+| Number | Equal PCI vendor and model, counted in the order of their PCI addresses |
+| Slot | `/sys/bus/pci/slots`, when the computer names them; only for discrete cards |
+
+The list of `/sys/class/drm` is looked at every two seconds while the pane or the
+menu bar shows a card, and the cards are read again only when it changes.
 
 A screen without a graphics card, such as DisplayLink, is left out when there is
 another card.
@@ -90,6 +118,22 @@ another card.
 - A card in runtime suspend is known by `power/runtime_status`, which does not
   wake it. A second card that may sleep and that no program holds is left alone
   too.
+
+### How a game gets its card
+
+The shell starts the game with the variables that Mesa and NVIDIA's driver read,
+as GNOME and KDE do through switcheroo-control. It sets none with one card, nor
+when Automatic stays on the desktop's.
+
+| Card | Variables |
+|---|---|
+| Mesa's | `DRI_PRIME=pci-<address>`; on AMD and Intel, `VK_LOADER_DRIVERS_SELECT`; next to an NVIDIA card, `__GLX_VENDOR_LIBRARY_NAME=mesa` |
+| NVIDIA's driver | `__NV_PRIME_RENDER_OFFLOAD=1`, `__GLX_VENDOR_LIBRARY_NAME=nvidia`, `__VK_LAYER_NV_optimus=NVIDIA_only`, `VK_LOADER_DRIVERS_SELECT=*nvidia*` and `DRI_PRIME=pci-<address>!` for Mesa's Vulkan layer |
+
+- Between two NVIDIA cards, only Vulkan games follow the choice, and only with
+  Mesa's Vulkan layer installed. OpenGL games use the first one: NVIDIA documents
+  no variable that chooses by address.
+- A game that chooses its own card in its settings keeps it.
 
 ### How a library is found
 

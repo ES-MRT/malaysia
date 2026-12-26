@@ -1,4 +1,5 @@
 pub mod clients;
+pub mod games;
 pub mod libraries;
 pub mod logs;
 mod nvml;
@@ -34,6 +35,7 @@ const SCREEN_ONLY_DRIVERS: [&str; 6] = [
     "simple-framebuffer",
     "simpledrm",
 ];
+const NODES: &str = "sys/class/drm";
 const PCI_IDS: [&str; 4] = [
     "usr/share/hwdata/pci.ids",
     "usr/share/misc/pci.ids",
@@ -84,6 +86,8 @@ pub struct Card {
     pub kind: Kind,
     pub driver: String,
     pub name: Option<String>,
+    pub number: Option<usize>,
+    pub slot: Option<String>,
     pub draws_desktop: bool,
     pub(crate) device: PathBuf,
     pub(crate) nodes: Vec<String>,
@@ -91,6 +95,13 @@ pub struct Card {
 }
 
 impl Card {
+    pub fn numbered(&self, name: String) -> String {
+        match self.number {
+            Some(number) => format!("{name} ({number})"),
+            None => name,
+        }
+    }
+
     pub fn is_asleep(&self) -> bool {
         text(&self.device.join("power/runtime_status")).as_deref() == Some("suspended")
     }
@@ -106,6 +117,18 @@ impl Card {
     fn render_node(&self) -> Option<&String> {
         let render = self.nodes.iter().find(|node| node.starts_with("renderD"));
         render.or(self.nodes.first())
+    }
+}
+
+pub fn follow() -> impl FnMut() -> Vec<Card> + Send {
+    let (mut nodes, mut found) = (Vec::new(), Vec::new());
+    move || {
+        let listed = entries(&Path::new("/").join(NODES));
+        if nodes != listed || found.is_empty() {
+            nodes = listed;
+            found = cards();
+        }
+        found.clone()
     }
 }
 
@@ -129,15 +152,13 @@ pub fn cards() -> Vec<Card> {
 
 fn likely_desktop(root: &Path, cards: &[Card]) -> Option<usize> {
     let lit = |card: &Card| {
-        entries(&root.join("sys/class/drm"))
-            .iter()
-            .any(|connector| {
-                let name = name_of(connector);
-                card.nodes
-                    .iter()
-                    .any(|node| name.starts_with(&format!("{node}-")))
-                    && text(&connector.join("status")).as_deref() == Some("connected")
-            })
+        entries(&root.join(NODES)).iter().any(|connector| {
+            let name = name_of(connector);
+            card.nodes
+                .iter()
+                .any(|node| name.starts_with(&format!("{node}-")))
+                && text(&connector.join("status")).as_deref() == Some("connected")
+        })
     };
     let first = |card: &Card| text(&card.device.join("boot_vga")).as_deref() == Some("1");
     cards
@@ -150,7 +171,7 @@ fn likely_desktop(root: &Path, cards: &[Card]) -> Option<usize> {
 
 pub(crate) fn detect(root: &Path) -> Vec<Card> {
     let mut found = BTreeMap::<PathBuf, Vec<String>>::new();
-    for entry in entries(&root.join("sys/class/drm")) {
+    for entry in entries(&root.join(NODES)) {
         let node = name_of(&entry);
         let is_node = ["card", "renderD"].iter().any(|kind| {
             node.strip_prefix(kind).is_some_and(|number| {
@@ -167,10 +188,38 @@ pub(crate) fn detect(root: &Path) -> Vec<Card> {
         .collect();
     let draws = |card: &Card| !SCREEN_ONLY_DRIVERS.contains(&card.driver.as_str());
     let has_real = cards.iter().any(draws);
-    cards
+    let mut cards: Vec<Card> = cards
         .into_iter()
         .filter(|card| draws(card) || !has_real)
-        .collect()
+        .collect();
+    number_equals(&mut cards);
+    cards
+}
+
+fn number_equals(cards: &mut [Card]) {
+    let models: Vec<_> = cards.iter().map(|card| (card.brand, card.model)).collect();
+    for (index, card) in cards.iter_mut().enumerate() {
+        let own = models[index];
+        let equals =
+            |models: &[(Brand, Option<u32>)]| models.iter().filter(|model| **model == own).count();
+        let is_repeated = card.model.is_some() && equals(&models) > 1;
+        card.number = is_repeated.then(|| equals(&models[..=index]));
+    }
+}
+
+fn slot(root: &Path, device: &Path) -> Option<String> {
+    let slots = entries(&root.join("sys/bus/pci/slots"));
+    let holds = |slot: &&PathBuf| {
+        let address = text(&slot.join("address")).filter(|address| !address.is_empty());
+        address.is_some_and(|address| {
+            device.ancestors().any(|above| {
+                name_of(above)
+                    .strip_prefix(&address)
+                    .is_some_and(|function| function.starts_with('.'))
+            })
+        })
+    };
+    slots.iter().find(holds).map(|slot| name_of(slot))
 }
 
 fn card(root: &Path, device: PathBuf, mut nodes: Vec<String>) -> Card {
@@ -203,6 +252,8 @@ fn card(root: &Path, device: PathBuf, mut nodes: Vec<String>) -> Card {
         brand,
         kind,
         driver,
+        number: None,
+        slot: slot(root, &device).filter(|_| kind == Kind::Discrete),
         draws_desktop: false,
         device,
         nodes,

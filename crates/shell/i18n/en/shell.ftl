@@ -145,6 +145,7 @@ pane-appearance = Appearance
 pane-desktop-dock = Desktop & Dock
 pane-wallpaper = Wallpaper
 graphics = Graphics
+pane-graphics-card = Graphics Card
 pane-graphics-driver = Driver and Libraries
 pane-displays = Displays
 pane-menubar = Menu Bar

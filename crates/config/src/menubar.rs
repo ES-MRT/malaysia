@@ -18,6 +18,7 @@ pub struct MenuBar {
     pub fast_user_switching_shows: UserShown,
     pub vpn: bool,
     pub graphics: bool,
+    pub graphics_card: String,
     pub haibara: bool,
     pub clock_day_of_week: bool,
     pub clock_date: bool,
@@ -30,6 +31,7 @@ pub struct MenuBar {
 pub const RECENT_ITEMS: [u8; 7] = [0, 5, 10, 15, 20, 30, 50];
 
 impl MenuBar {
+    pub const BUSIEST_CARD: &str = "busiest";
     pub const SETTINGS: &[Setting] = &[
         Setting::new("wifi", ValueKind::Switch, "The menu bar shows Wi-Fi."),
         Setting::new(
@@ -99,6 +101,11 @@ impl MenuBar {
             "The menu bar shows how much the graphics card is used.",
         ),
         Setting::new(
+            "graphics-card",
+            ValueKind::Text,
+            "The graphics card that the menu bar shows: busiest, or a card's PCI address, such as 0000:03:00.0. A card that is not connected counts as busiest.",
+        ),
+        Setting::new(
             "clock-day-of-week",
             ValueKind::Switch,
             "The menu bar clock shows the day of the week.",
@@ -166,6 +173,7 @@ impl Default for MenuBar {
             fast_user_switching_shows: UserShown::FullName,
             vpn: false,
             graphics: false,
+            graphics_card: MenuBar::BUSIEST_CARD.to_owned(),
             haibara: true,
             clock_day_of_week: true,
             clock_date: true,

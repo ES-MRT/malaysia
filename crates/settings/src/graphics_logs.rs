@@ -14,20 +14,20 @@ use crate::password::sheet_footer;
 
 #[derive(PartialEq)]
 pub struct ExportLogs {
-    pub card: Card,
+    pub cards: Vec<Card>,
 }
 
 impl Component for ExportLogs {
     fn render(&self) -> impl IntoElement {
         let mut open = use_state(|| false);
-        let card = self.card.clone();
+        let cards = self.cards.clone();
         HStack::new()
             .width(Size::fill())
             .child(Spacer::new())
             .child(Button::new(tr!("graphics-export-ellipsis")).on_press(move |_| open.set(true)))
             .sheet(open, move || {
                 ExportSheet {
-                    card: card.clone(),
+                    cards: cards.clone(),
                     open,
                 }
                 .into_element()
@@ -51,14 +51,14 @@ fn own_folders() -> Vec<(String, PathBuf)> {
 
 #[derive(PartialEq)]
 struct ExportSheet {
-    card: Card,
+    cards: Vec<Card>,
     open: State<bool>,
 }
 
 impl Component for ExportSheet {
     fn render(&self) -> impl IntoElement {
         let mut open = self.open;
-        let card = self.card.clone();
+        let cards = self.cards.clone();
         let period = use_state(|| 0usize);
         let (kernel, malaysia, dump) =
             (use_state(|| true), use_state(|| true), use_state(|| false));
@@ -69,9 +69,9 @@ impl Component for ExportSheet {
         let mut busy = use_state(|| false);
         let mut failed = use_state(|| None::<String>);
         use_hook(|| {
-            let card = card.clone();
+            let cards = cards.clone();
             run_while_shown(
-                move || logs::available(&[card]),
+                move || logs::available(&cards),
                 move |found| available.set(Some(found)),
             );
         });
@@ -160,11 +160,11 @@ impl Component for ExportSheet {
                 malaysia: *malaysia.peek(),
                 crash_dump: has_dump && *dump.peek(),
             };
-            let card = card.clone();
+            let cards = cards.clone();
             failed.set(None);
             busy.set(true);
             run_while_shown(
-                move || logs::export(&[card], &request),
+                move || logs::export(&cards, &request),
                 move |exported| {
                     busy.set(false);
                     match exported {

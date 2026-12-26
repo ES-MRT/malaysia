@@ -48,7 +48,7 @@ at that pane.
 | Focus | A moon, or the glyph of the Focus that is on. Its menu turns each on for an hour, until this evening or until turned off. |
 | Game Mode | Only while it is on. |
 | Timer | The time left. A click starts or stops it. |
-| Graphics | How much the [graphics card](graphics.md) is used. Its menu has, for each card, the temperature, the power, the fan and the memory; the three programs that use them most; Show in Games, which turns on the figures over a game; and Graphics Settings…. |
+| Graphics | How much the [graphics card](graphics.md) is used; with several, the busiest one or [the one you choose](graphics.md#show-it-in-the-menu-bar). Its menu has, for each card, the temperature, the power, the fan and the memory; the three programs that use them most; Show in Games, which turns on the figures over a game; and Graphics Settings…. |
 | Fast User Switching | The full name, account name or an icon. Its menu lists the accounts that can sign in, with their pictures, and Login Window…, which locks the session. |
 | Haibara, Control Center | Open or close [Haibara](haibara.md) and [Control Center](control-center.md). |
 | Apps' icons | The tray: icons that apps add, with their menus. |
