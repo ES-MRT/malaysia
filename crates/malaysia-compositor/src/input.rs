@@ -44,7 +44,7 @@ use crate::shell_call::{
 use crate::state::{Backend, State};
 use crate::windows::app_switcher::switcher_call;
 use crate::windows::frame::Window;
-use crate::windows::sheet::{child_below, floating_below, main_window, modal_child};
+use crate::windows::sheet::{self, child_below, floating_below, main_window, modal_child};
 use crate::workspaces::desktops::{Direction, send_changed_state};
 use crate::workspaces::full_screen::nth_desktop;
 use crate::workspaces::swipe::{self, Swipe};
@@ -253,9 +253,12 @@ impl State {
         if shortcut == Action::Help {
             self.reveal_bar();
         }
-        if shortcut == Action::ForceQuit
-            && let Some(open) = self.open_force_quit()
-        {
+        let window = match shortcut {
+            Action::ForceQuit => Some(sheet::FORCE_QUIT),
+            Action::AccessibilityShortcuts => Some(sheet::ACCESSIBILITY_SHORTCUTS),
+            _ => None,
+        };
+        if let Some(open) = window.and_then(|id| self.open_shell_window(id)) {
             return self.activate_toplevel(&open);
         }
         if let Some((_, call)) = SHELL_CALLS.iter().find(|(action, _)| *action == shortcut) {

@@ -14,6 +14,7 @@ use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use super::with_keys;
 use crate::about;
+use crate::accessibility_shortcuts;
 use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::localize::tr;
 use crate::power::{self, Allowed, Power};
@@ -135,7 +136,7 @@ pub(super) fn choose_system(id: &str) {
     } else if id == FORCE_QUIT {
         open_shell(&[FORCE_QUIT]);
     } else if id == ACCESSIBILITY_SHORTCUTS {
-        crate::accessibility_shortcuts::choose(|| open_shell(&[ACCESSIBILITY_SHORTCUTS]));
+        accessibility_shortcuts::choose(|app| app.open(&[]));
     } else if let Some(power) = Power::from_arg(id) {
         open_shell(&["power", power.arg()]);
     }
@@ -153,7 +154,7 @@ impl Shortcuts {
     }
 
     fn accessibility_shortcuts(&self) {
-        choose_system(ACCESSIBILITY_SHORTCUTS);
+        accessibility_shortcuts::choose(|app| _ = app.open_without_token(&[]));
     }
 
     fn lock_screen(&self) {

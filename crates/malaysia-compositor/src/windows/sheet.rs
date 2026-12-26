@@ -22,12 +22,9 @@ const ALERTS: [&str; 3] = [
     "org.malaysia.Authenticate",
     "org.malaysia.Power",
 ];
-const FORCE_QUIT: &str = "org.malaysia.ForceQuit";
-const SYSTEM_WINDOWS: [&str; 3] = [
-    "org.malaysia.About",
-    "org.malaysia.AccessibilityShortcuts",
-    FORCE_QUIT,
-];
+pub const FORCE_QUIT: &str = "org.malaysia.ForceQuit";
+pub const ACCESSIBILITY_SHORTCUTS: &str = "org.malaysia.AccessibilityShortcuts";
+const SYSTEM_WINDOWS: [&str; 3] = ["org.malaysia.About", ACCESSIBILITY_SHORTCUTS, FORCE_QUIT];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct ShellOwned;
@@ -238,7 +235,7 @@ pub fn center_sheets(desktop: &mut Space<Window>, window: &Window) {
 }
 
 impl State {
-    pub fn open_force_quit(&self) -> Option<Window> {
+    pub fn open_shell_window(&self, wanted: &str) -> Option<Window> {
         self.desktops
             .iter()
             .flat_map(Space::elements)
@@ -247,7 +244,7 @@ impl State {
                 window.alive()
                     && shell_owned(window)
                     && with_text(window.toplevel().unwrap().wl_surface(), app_id, |id| {
-                        id == FORCE_QUIT
+                        id == wanted
                     }) == Some(true)
             })
             .cloned()

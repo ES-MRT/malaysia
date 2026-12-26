@@ -12,8 +12,9 @@ use malaysia_design::{
 };
 use torin::prelude::Content;
 
+use crate::apps::App as DesktopApp;
 use crate::localize::{LOADER, tr};
-use crate::menubar::settings_pane;
+use crate::menubar::{settings_app, settings_pane};
 
 const APP_ID: &str = "org.malaysia.AccessibilityShortcuts";
 const SETTINGS_PAGE: &str = "accessibility-shortcut";
@@ -36,15 +37,15 @@ pub fn run() -> Result<(), RunError> {
         .run()
 }
 
-pub fn choose(open: impl FnOnce()) {
+pub fn choose(open: impl FnOnce(DesktopApp)) {
     let accessibility = Accessibility::load();
     match accessibility.shortcut_features[..] {
-        [] => settings_pane(SETTINGS_PAGE),
+        [] => settings_app(SETTINGS_PAGE).map_or((), open),
         [feature] => {
             let on = feature.on(&accessibility, &load_appearance(), &Keyboard::load());
             store(feature, !on);
         }
-        _ => open(),
+        _ => DesktopApp::find(APP_ID).map_or((), open),
     }
 }
 

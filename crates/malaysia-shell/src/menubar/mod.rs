@@ -598,12 +598,17 @@ fn toggle_notification_center() {
 }
 
 pub(crate) fn settings_pane(pane: &'static str) {
-    let Some(settings) = DesktopApp::find(SETTINGS) else {
-        return eprintln!("System Settings is not installed");
-    };
+    match settings_app(pane) {
+        Some(settings) => settings.open(&[]),
+        None => eprintln!("System Settings is not installed"),
+    }
+}
+
+pub(crate) fn settings_app(pane: &'static str) -> Option<DesktopApp> {
+    let settings = DesktopApp::find(SETTINGS)?;
     let entry = DesktopEntry {
         exec: format!("{} x-malaysia-settings:{pane}", settings.entry.exec),
         ..settings.entry.clone()
     };
-    DesktopApp { entry, ..settings }.open(&[]);
+    Some(DesktopApp { entry, ..settings })
 }
