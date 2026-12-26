@@ -16,6 +16,8 @@ works at once, with no button to save.
 - With nothing typed, the field shows Suggestions, the panes you visit most, and
   Recents, the last ten.
 - Your account is at the top of the sidebar.
+- The ? at the end of a pane opens the part of this guide about it in your
+  browser. The guide is in English.
 - The View menu has Back, Forward, Search and one item for each pane, sorted by
   title, with a check on the one shown.
 
@@ -25,7 +27,7 @@ works at once, with no button to save.
 |---|---|---|
 | Wi‑Fi, Bluetooth, Network, VPN | Join networks, pair devices, import VPN files. | [below](#network-and-energy) |
 | Energy or Battery | Energy mode, sleep, and the battery's charge, health and use. | [below](#energy-and-battery) |
-| General | About, Storage, Date & Time, Language & Region, Login Items. | |
+| General | About, Storage, Date & Time, Language & Region, Login Items. | [below](#general) |
 | Accessibility | Zoom, keys, pointer, colors, contrast and motion. | [Accessibility](accessibility.md) |
 | Appearance | Light and dark, glass, colors, icons and windows. | [below](#appearance) |
 | Menu Bar | The clock, Recent Items and which status items show. | [Menu bar](menu-bar.md) |
@@ -78,6 +80,18 @@ shows only the rows your computer can carry out.
   an administrator.
 - **Wake for network access:** another device can wake the computer over Ethernet
   with a Wake-on-LAN magic packet. It asks for an administrator.
+
+### General
+
+- **About:** the computer's name, which you can change, its chip and memory, the
+  system, and its displays and disks.
+- **Storage:** what fills the startup disk, by kind of file.
+- **Date & Time:** the 24-hour clock, whether the time sets itself, and the time
+  zone.
+- **Language & Region:** the language of the desktop, and the region, which sets
+  how dates, numbers and currency are shown. Apps use a new region after you log
+  out and log in again.
+- **Login Items:** the apps that open when you log in.
 
 ### Appearance
 
@@ -407,6 +421,8 @@ as `opencode.malaysia-backup`. An app shows as connected when its own file names
 - **Title bar:** at rest it has the pane's color. Once the form scrolls under
   it, or the window is inactive, it is an even blurred band with a sharp end. The
   rows that pass the search field end in a straight line at its foot.
+- **Help button:** 24 points, 10 under the last card and level with its right edge.
+  `crates/settings/src/help.rs` pairs each pane with a heading of this guide.
 - **Wallpaper's tiles** are five to a row at 108:70 with 10 points between them.
 
 ## Limits

@@ -1035,8 +1035,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   reports two fingers as scrolling, with no edge), a list taller than
   the screen scrolls with no scroll bar and glass for at most 32 cards and
   widgets.
-  Settings › Notifications has no Learn More link or help button (Malaysia has
-  no help pages to open), its Show notifications rows are not indented as
+  Settings › Notifications has no Learn More link, its Show notifications rows are not indented as
   macOS's, and it has no rows for showing notifications while the display sleeps
   or is mirrored or for Summarize Notifications (no backend for either);
   there are no `org.gtk.Notifications` or portal notifications, and the list is not kept
@@ -1192,6 +1191,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   start with Displays, Bluetooth and Menu Bar; the popover's place, width,
   corner and rows are measured on macOS 27 in dark at 1x only, and how macOS
   ranks its Suggestions is not documented.
+- The help button opens the guide on GitHub, in English: there is no help viewer
+  and nothing to read without a connection.
 - The knob lens (a dark ring and a light rim over the track) is measured on
   macOS 27 in dark at 1x only. The slider lens and the held shadow come from
   the code before the rebuild and were not measured again; the only sliders

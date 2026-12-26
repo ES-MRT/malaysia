@@ -21,6 +21,7 @@ mod game_mode;
 mod general;
 mod groups;
 mod haibara;
+mod help;
 mod input_sources;
 mod internet_accounts;
 mod keyboard;
@@ -166,6 +167,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .sidebar_toggle(false)
         .sidebar_resizable(false)
         .suggestions(&["displays", "bluetooth", "menubar"])
+        .help(help::open)
         .group(connections)
         .group(system)
         .group(attention)
@@ -218,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn haibara_and_the_tools_list_every_pane_of_settings() {
+    fn haibara_the_tools_and_the_help_list_every_pane_of_settings() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let read = |file: &str| std::fs::read_to_string(crates.join(file)).unwrap();
         let panes: BTreeSet<String> = std::fs::read_dir(crates.join("settings/src"))
@@ -227,6 +229,9 @@ mod tests {
             .filter(|source| !source.contains("PANE_DECLARATIONS"))
             .flat_map(|source| declared_in(&source))
             .collect();
+        for pane in &panes {
+            assert!(crate::help::topic(pane).is_some(), "no help for {pane}");
+        }
         let tools = read("settings/src/bin/malaysia-prefsd/tools.rs");
         assert_eq!(quoted(between(&tools, "\"enum\": [", "]")), panes);
         let haibara = read("shell/src/haibara/actions.rs");
