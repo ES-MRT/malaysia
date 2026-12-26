@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -9,7 +10,10 @@ use bk::patterns::settings::Pane;
 use bk::platform::Timers;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
-use config::{Displays, Layout, Offer, RefreshRate, domain_path, offers};
+use config::{
+    Displays, Layout, OWN_COLOR_PROFILE, Offer, RefreshRate, SRGB_COLOR_PROFILE,
+    color_profile_choices, domain_path, import_color_profile, offers,
+};
 use ctdesign::{SETTINGS, TABLE};
 use services::backlight::{self, Backlight};
 
@@ -173,6 +177,17 @@ fn display_form(
         None => form,
     };
     form.section(
+        Section::new().row(
+            Row::new(tr!("color-profile")).control(ColorProfileChoice {
+                display: offer.identity.clone(),
+                own: offer.own_color_profile.clone(),
+                chosen: stored
+                    .color_profile_of(&offer.identity, display)
+                    .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
+            }),
+        ),
+    )
+    .section(
         Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
             display: offer.identity.clone(),
             choices,
@@ -633,6 +648,79 @@ impl Component for RotationChoice {
             |popup, degrees: &u16| popup.item(tr!("rotation-degrees", degrees = degrees)),
         );
         rect().child(popup).child(trial)
+    }
+}
+
+#[derive(PartialEq)]
+struct ColorProfileChoice {
+    display: String,
+    own: String,
+    chosen: String,
+}
+
+impl Component for ColorProfileChoice {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let mut installed = use_state(color_profile_choices);
+        let importing = use_state(|| false);
+        let mut refused = use_state(|| false);
+        let own = (!self.own.is_empty()).then(|| (OWN_COLOR_PROFILE.to_owned(), self.own.clone()));
+        let choices: Vec<(String, String)> =
+            own.into_iter().chain(installed.read().clone()).collect();
+        let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
+        let current = ids
+            .iter()
+            .position(|id| *id == self.chosen)
+            .or_else(|| ids.iter().position(|id| id == SRGB_COLOR_PROFILE))
+            .unwrap_or_default();
+        let display = self.display.clone();
+        let selection = use_synced(current, move |chosen| match ids.get(chosen) {
+            Some(id) => saved(
+                "the color profile",
+                Displays::store_color_profile(&display, id),
+            ),
+            None => {
+                let mut importing = importing;
+                importing.set(true);
+                Err(std::io::ErrorKind::Interrupted.into())
+            }
+        });
+        let popup = choices
+            .into_iter()
+            .fold(
+                PopUpButton::new(tr!("color-profile"), selection),
+                |popup, (_, name)| popup.item(name),
+            )
+            .separator()
+            .item(tr!("color-profile-other"));
+        let display = self.display.clone();
+        rect()
+            .child(popup)
+            .file_importer(
+                importing,
+                vec![ContentType::extension("icc"), ContentType::extension("icm")],
+                false,
+                move |files: Vec<PathBuf>| {
+                    let Some(file) = files.first() else {
+                        return;
+                    };
+                    let stored = import_color_profile(file).and_then(|kept| {
+                        installed.set(color_profile_choices());
+                        Displays::store_color_profile(&display, &kept.to_string_lossy())
+                    });
+                    refused.set(saved("the color profile", stored).is_err());
+                },
+            )
+            .alert(refused, || {
+                Alert::new(
+                    tr!("color-profile-refused"),
+                    tr!("color-profile-refused-detail"),
+                )
+                .single_button()
+            })
     }
 }
 

@@ -34,8 +34,8 @@ const PLAYER_ACTIONS: [(&str, &str); 6] = [
 
 fn backlight_listed(backlight: &Backlight) -> Value {
     let kind = match backlight.subsystem {
-        "backlight" => "display",
-        _ => "keyboard",
+        "leds" => "keyboard",
+        _ => "display",
     };
     let level = hundredths(backlight.level as f32 / backlight.max as f32);
     json!({"backlight": backlight.name, "kind": kind, "level": level})

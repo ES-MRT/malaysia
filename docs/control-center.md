@@ -106,7 +106,8 @@ What is in it is kept in
 
 ### Backends
 
-The controls use NetworkManager, BlueZ, MPRIS, logind's `SetBrightness`, `pactl`,
+The controls use NetworkManager, BlueZ, MPRIS, logind's `SetBrightness`,
+[DDC/CI](displays.md#brightness-of-a-monitor), `pactl`,
 power-profiles-daemon, UPower, Do Not Disturb, the Dock's autohide, a Timer and
 Stopwatch of the shell's own, Haibara's Apps view and the Screenshot toolbar.
 

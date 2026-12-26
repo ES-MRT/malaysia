@@ -1,6 +1,7 @@
 mod accessibility;
 mod appearance;
 mod arrangement;
+mod color_profile;
 mod control_center;
 mod displays;
 mod dock;
@@ -32,12 +33,16 @@ pub use accessibility::{
 };
 pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use arrangement::{Place, joined, overlaps, snapped};
+pub use color_profile::{
+    ColorCorrection, ColorProfile, OWN_COLOR_PROFILE, RAMP_STEPS, SRGB_COLOR_PROFILE,
+    color_profile_choices, import_color_profile,
+};
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
     Displays, Layout, Offer, RefreshRate, current_desktop, current_desktop_path, display_identity,
-    local_minute, local_time, offers, publish_current_desktop, publish_offers, setup,
+    local_minute, local_time, offers, publish_current_desktop, publish_offers, runtime_path, setup,
     wallpaper_miniature_path,
 };
 pub use dock::{

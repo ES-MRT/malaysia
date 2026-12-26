@@ -6,6 +6,7 @@ pub mod bus;
 pub mod camera;
 pub mod computer;
 pub mod cups;
+pub mod ddc;
 pub mod equalizer;
 pub mod fprint;
 pub mod gamepads;

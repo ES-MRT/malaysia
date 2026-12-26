@@ -100,6 +100,7 @@ impl State {
         self.apply_rotation();
         self.apply_scale();
         self.arrange_outputs();
+        self.choose_color_profiles();
     }
 
     fn apply_refresh(&mut self) {

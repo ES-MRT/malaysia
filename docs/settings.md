@@ -96,8 +96,8 @@ row, option and effect does.
 ### Displays
 
 A small monitor for each display shows its wallpaper and name. Below are Use as,
-Resolution, Refresh rate, Rotation, Advanced…, Night Shift… and, on a built-in
-display, Brightness.
+Resolution, Color profile, Refresh rate, Rotation, Advanced…, Night Shift… and,
+on a built-in display or a monitor that allows it, Brightness.
 
 - Resolution lists the sizes a display can look like. The automatic one is
   marked Default. Refresh rate has Variable when the display can do it.
@@ -306,7 +306,7 @@ service the first time it shows, and follows its signals.
 | Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ, and `nmcli` to import VPN files. |
 | Energy, Game Mode | UPower, power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
 | General | systemd's hostnamed, timedated and localed. |
-| Displays | The compositor, and logind for Brightness. |
+| Displays | The compositor, and logind or [DDC/CI](displays.md#brightness-of-a-monitor) for Brightness. |
 | Sound | PipeWire or PulseAudio, through `pactl`, `paplay` and `parec`. Alert sounds come from the freedesktop sound themes. |
 | Privacy & Security | The desktop portal's permissions, and GeoClue, whose agent is `malaysia-prefsd`. |
 | Password | The system's `passwd`, and fprintd. |

@@ -36,7 +36,7 @@ use smithay::wayland::presentation::Refresh;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
-use config::{Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
+use config::{ColorProfile, Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
 
 use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
@@ -72,6 +72,7 @@ struct Monitor {
     offer: Offer,
     built_in: bool,
     scanout_feedback: Option<DmabufFeedback>,
+    color_profile: Option<ColorProfile>,
 }
 
 pub struct Drm {
@@ -368,6 +369,9 @@ impl Drm {
             .vrr_supported(connector.handle())
             .is_ok_and(|support| support != VrrSupport::NotSupported);
         let output_modes: Vec<Mode> = modes.iter().copied().map(Mode::from).collect();
+        let color_profile = edid
+            .as_deref()
+            .and_then(|edid| ColorProfile::of_display(edid, &output.physical_properties().model));
         let offer = Offer {
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
@@ -378,6 +382,10 @@ impl Drm {
             automatic_scale: scale,
             sizes: refresh::sizes(&output_modes),
             identity: identity(&output),
+            own_color_profile: color_profile
+                .as_ref()
+                .map(|profile| profile.name.clone())
+                .unwrap_or_default(),
             ..Offer::default()
         };
         tracing::info!(?offer, "refresh offered");
@@ -393,6 +401,7 @@ impl Drm {
             offer,
             built_in: BUILT_IN_PANELS.contains(&connector.interface()),
             scanout_feedback,
+            color_profile,
         };
         monitor.apply_refresh();
         Ok(monitor)
@@ -430,6 +439,14 @@ impl Drm {
             .iter()
             .find(|monitor| monitor.output == *output)
             .map(|monitor| &monitor.offer)
+    }
+
+    pub fn color_profile(&self, output: &Output) -> Option<&ColorProfile> {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.output == *output)?
+            .color_profile
+            .as_ref()
     }
 
     pub fn apply_refresh(&mut self, output: &Output) -> Option<bool> {

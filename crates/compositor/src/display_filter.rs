@@ -1,13 +1,16 @@
 use std::time::Duration;
 
-use config::{Accessibility, ColorFilter, Displays, local_minute};
+use config::{
+    Accessibility, ColorCorrection, ColorFilter, ColorProfile, Displays, RAMP_STEPS,
+    SRGB_COLOR_PROFILE, local_minute,
+};
 use ctdesign::Rgba;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::{Error as DamageError, OutputDamageTracker};
 use smithay::backend::renderer::element::{self, Id, Kind, RenderElement, RenderElementStates};
 use smithay::backend::renderer::gles::{
     GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
-    UniformType,
+    UniformType, ffi,
 };
 use smithay::backend::renderer::utils::{CommitCounter, DamageSet};
 use smithay::backend::renderer::{Bind, Offscreen, Texture};
@@ -18,12 +21,15 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
 use crate::capture::transformed_size;
-use crate::state::{Element, State};
+use crate::displays::identity;
+use crate::state::{Backend, Element, State};
 use crate::zoom::Zoomed;
 
 type Matrix = [[f32; 3]; 3];
 
 const IDENTITY: Matrix = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+const RAMP_UNIT: i32 = 1;
 
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 
@@ -125,8 +131,67 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
             UniformName::new("blue", UniformType::_3f),
             UniformName::new("inverted", UniformType::_1f),
             UniformName::new("contrast", UniformType::_1f),
+            UniformName::new("profiled", UniformType::_1f),
+            UniformName::new("profile_red", UniformType::_3f),
+            UniformName::new("profile_green", UniformType::_3f),
+            UniformName::new("profile_blue", UniformType::_3f),
+            UniformName::new("ramp", UniformType::_1i),
+            UniformName::new("ramp_steps", UniformType::_1f),
         ],
     )
+}
+
+#[derive(Clone)]
+struct Correction {
+    matrix: Matrix,
+    ramp: GlesTexture,
+}
+
+impl Correction {
+    fn new(
+        renderer: &mut GlesRenderer,
+        correction: &ColorCorrection,
+    ) -> Result<Correction, GlesError> {
+        let texture = renderer.with_context(|gl| unsafe {
+            let mut texture = 0;
+            gl.GenTextures(1, &mut texture);
+            gl.BindTexture(ffi::TEXTURE_2D, texture);
+            gl.TexImage2D(
+                ffi::TEXTURE_2D,
+                0,
+                ffi::RGBA16F as i32,
+                RAMP_STEPS as i32,
+                1,
+                0,
+                ffi::RGBA,
+                ffi::FLOAT,
+                correction.ramp.as_ptr().cast(),
+            );
+            for (parameter, value) in [
+                (ffi::TEXTURE_MIN_FILTER, ffi::LINEAR),
+                (ffi::TEXTURE_MAG_FILTER, ffi::LINEAR),
+                (ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE),
+                (ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE),
+            ] {
+                gl.TexParameteri(ffi::TEXTURE_2D, parameter, value as i32);
+            }
+            gl.BindTexture(ffi::TEXTURE_2D, 0);
+            texture
+        })?;
+        let size = Size::from((RAMP_STEPS as i32, 1));
+        let ramp =
+            unsafe { GlesTexture::from_raw(renderer, Some(ffi::RGBA16F), true, texture, size) };
+        Ok(Correction {
+            matrix: correction.matrix,
+            ramp,
+        })
+    }
+}
+
+struct Profiled {
+    output: WeakOutput,
+    choice: String,
+    correction: Option<Correction>,
 }
 
 struct Target {
@@ -187,6 +252,7 @@ impl Target {
 pub struct DisplayFilter {
     filter: Option<Filter>,
     targets: Vec<Target>,
+    profiled: Vec<Profiled>,
 }
 
 impl DisplayFilter {
@@ -194,6 +260,7 @@ impl DisplayFilter {
         DisplayFilter {
             filter: Filter::chosen(settings, night_tint()),
             targets: Vec::new(),
+            profiled: Vec::new(),
         }
     }
 
@@ -205,8 +272,13 @@ impl DisplayFilter {
         zoomed: Option<Zoomed>,
         elements: &[Element],
     ) -> Option<(Element, RenderElementStates)> {
-        if self.filter.is_none() && zoomed.is_none() {
-            self.targets.clear();
+        let correction = self
+            .profiled
+            .iter()
+            .find(|profiled| profiled.output == *output)
+            .and_then(|profiled| profiled.correction.clone());
+        if self.filter.is_none() && zoomed.is_none() && correction.is_none() {
+            self.targets.retain(|target| target.output != *output);
             return None;
         }
         let size = transformed_size(output)?;
@@ -247,6 +319,7 @@ impl DisplayFilter {
             texture: target.texture.clone(),
             program: program.clone(),
             filter: self.filter.unwrap_or(UNFILTERED),
+            correction,
             view,
         };
         Some((Element::Filtered(filtered), states))
@@ -262,6 +335,59 @@ impl State {
             self.needs_redraw = true;
         }
     }
+
+    pub fn choose_color_profiles(&mut self) {
+        let displays = Displays::load();
+        self.display_filter
+            .profiled
+            .retain(|profiled| profiled.output.upgrade().is_some());
+        for index in 0..self.frames.len() {
+            let output = self.frames[index].output.clone();
+            let choice = displays
+                .color_profile_of(&identity(&output), &output.name())
+                .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned());
+            let profiled = &self.display_filter.profiled;
+            if profiled
+                .iter()
+                .any(|known| known.output == output && known.choice == choice)
+            {
+                continue;
+            }
+            let own = match &self.backend {
+                Backend::Drm(drm) => drm.color_profile(&output),
+                Backend::Winit(_) => None,
+            };
+            let profile = ColorProfile::chosen(&choice, own);
+            if profile.is_none() && choice != SRGB_COLOR_PROFILE {
+                tracing::warn!(output = output.name(), choice, "color profile not read");
+            }
+            let correction =
+                profile
+                    .and_then(|profile| profile.correction())
+                    .and_then(|correction| {
+                        Correction::new(self.backend.renderer(), &correction)
+                            .inspect_err(
+                                |error| tracing::warn!(%error, "color profile not applied"),
+                            )
+                            .ok()
+                    });
+            tracing::info!(
+                output = output.name(),
+                choice,
+                corrected = correction.is_some(),
+                "color profile chosen"
+            );
+            let filter = &mut self.display_filter;
+            filter.targets.retain(|target| target.output != output);
+            filter.profiled.retain(|known| known.output != output);
+            filter.profiled.push(Profiled {
+                output: output.downgrade(),
+                choice,
+                correction,
+            });
+            self.needs_redraw = true;
+        }
+    }
 }
 
 pub struct Filtered {
@@ -271,6 +397,7 @@ pub struct Filtered {
     texture: GlesTexture,
     program: GlesTexProgram,
     filter: Filter,
+    correction: Option<Correction>,
     view: Rectangle<f64, Buffer>,
 }
 
@@ -320,6 +447,17 @@ impl RenderElement<GlesRenderer> for Filtered {
         _cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
         let [red, green, blue] = self.filter.matrix;
+        let [profile_red, profile_green, profile_blue] = self
+            .correction
+            .as_ref()
+            .map_or(IDENTITY, |correction| correction.matrix);
+        if let Some(correction) = &self.correction {
+            frame.with_context(|gl| unsafe {
+                gl.ActiveTexture(ffi::TEXTURE0 + RAMP_UNIT as u32);
+                gl.BindTexture(ffi::TEXTURE_2D, correction.ramp.tex_id());
+                gl.ActiveTexture(ffi::TEXTURE0);
+            })?;
+        }
         frame.render_texture_from_to(
             &self.texture,
             src,
@@ -335,6 +473,12 @@ impl RenderElement<GlesRenderer> for Filtered {
                 Uniform::new("blue", blue),
                 Uniform::new("inverted", f32::from(u8::from(self.filter.inverted))),
                 Uniform::new("contrast", self.filter.contrast),
+                Uniform::new("profiled", f32::from(u8::from(self.correction.is_some()))),
+                Uniform::new("profile_red", profile_red),
+                Uniform::new("profile_green", profile_green),
+                Uniform::new("profile_blue", profile_blue),
+                Uniform::new("ramp", RAMP_UNIT),
+                Uniform::new("ramp_steps", RAMP_STEPS as f32),
             ],
         )
     }

@@ -20,7 +20,9 @@ use futures_util::future::{Either, select};
 use services::backlight;
 use services::bluez::{self, Bluetooth};
 use services::bus::{Feed, report, run, use_live};
+use services::ddc;
 use services::nm::{self, Nm};
+use services::poll::{changes_in, use_awaited};
 use services::power::{POWER_SAVER, Profiles, Supply};
 use services::sound::{self, Volume};
 use torin::prelude::{Alignment, Area, Direction, Size};
@@ -87,6 +89,13 @@ fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
             false,
         ))
     })
+}
+
+fn lit() -> (bool, bool) {
+    (
+        backlight::display().is_some(),
+        backlight::keyboard().is_some(),
+    )
 }
 
 impl Component for Extras {
@@ -189,12 +198,18 @@ impl Component for Extras {
             bar_luma,
             room,
         } = *self;
-        let backlit = use_hook(|| {
-            (
-                backlight::display().is_some(),
-                backlight::keyboard().is_some(),
-            )
-        });
+        let backlit = use_awaited(
+            || changes_in(config::runtime_path("").into_iter().collect()),
+            lit,
+            {
+                let mut find_monitors = ddc::finder();
+                move || {
+                    find_monitors();
+                    lit()
+                }
+            },
+        );
+        let backlit = *backlit.read();
         let user_shown =
             use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
         let uses = use_memo(move || {

@@ -21,7 +21,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_backlights",
         title: "List backlights",
-        description: "Lists the lights this computer can dim: each display's backlight (kind display) and the keyboard's backlight (kind keyboard), with backlight (the name set_backlight takes) and level, from 0 (off) to 1 (brightest). The menu bar's brightness slider changes the first display.",
+        description: "Lists the lights this computer can dim: each display's backlight, a monitor's own brightness included (kind display), and the keyboard's backlight (kind keyboard), with backlight (the name set_backlight takes) and level, from 0 (off) to 1 (brightest). The menu bar's brightness slider changes the main display.",
         properties: "{}",
         required: &[],
         effect: Effect::Reads,
@@ -29,7 +29,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "set_backlight",
         title: "Set a backlight",
-        description: "Sets one backlight's level, from 0 (off) to 1 (brightest), through the login manager, as the brightness keys do. A display at 0 may look off. Returns every backlight.",
+        description: "Sets one backlight's level, from 0 (off) to 1 (brightest), as the brightness keys do. A display at 0 may look off. Returns every backlight.",
         properties: r#"{"backlight": {"type": "string", "description": "The backlight's name, as list_backlights gives it."}, "value": {"type": "number", "minimum": 0, "maximum": 1}}"#,
         required: &["backlight", "value"],
         effect: Effect::Sets,

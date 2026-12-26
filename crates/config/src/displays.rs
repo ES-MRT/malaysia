@@ -22,6 +22,8 @@ pub struct Displays {
     pub mode: BTreeMap<String, (i32, i32)>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub rotation: BTreeMap<String, u16>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub color_profile: BTreeMap<String, String>,
     pub night_shift: NightShift,
     pub resolutions_as_list: bool,
 }
@@ -52,6 +54,11 @@ impl Displays {
             "rotation",
             ValueKind::Table,
             "Rotation per display in degrees (0, 90, 180 or 270), by display id.",
+        ).read_only(),
+        Setting::new(
+            "color-profile",
+            ValueKind::Table,
+            "Color profile per display, by display id: \"srgb\", \"display\" (its own), \"display-p3\", \"adobe-rgb\" or the path of an ICC file.",
         ).read_only(),
         Setting::new(
             "night-shift.scheduled",
@@ -217,6 +224,7 @@ pub struct Offer {
     pub at: (i32, i32),
     pub rotation: u16,
     pub main: bool,
+    pub own_color_profile: String,
 }
 
 impl Displays {
@@ -266,6 +274,14 @@ impl Displays {
 
     pub fn rotation_of(&self, identity: &str, connector: &str) -> Option<u16> {
         chosen_for(&self.rotation, identity, connector)
+    }
+
+    pub fn color_profile_of(&self, identity: &str, connector: &str) -> Option<String> {
+        chosen_for(&self.color_profile, identity, connector)
+    }
+
+    pub fn store_color_profile(display: &str, choice: &str) -> io::Result<()> {
+        crate::store_at("displays", &["color-profile", display], choice.into())
     }
 
     pub fn store_rotation(display: &str, degrees: u16) -> io::Result<()> {
@@ -320,7 +336,7 @@ impl Displays {
     }
 }
 
-fn chosen_for<T: Copy>(
+fn chosen_for<T: Clone>(
     choices: &BTreeMap<String, T>,
     identity: &str,
     connector: &str,
@@ -330,7 +346,7 @@ fn chosen_for<T: Copy>(
         .get(identity)
         .or_else(|| choices.get(shared?))
         .or_else(|| choices.get(connector))
-        .copied()
+        .cloned()
 }
 
 pub fn setup(identities: &[String]) -> String {
@@ -339,7 +355,7 @@ pub fn setup(identities: &[String]) -> String {
     sorted.join("+")
 }
 
-fn runtime_path(name: &str) -> Option<PathBuf> {
+pub fn runtime_path(name: &str) -> Option<PathBuf> {
     std::env::var_os("MALAYSIA_RUNTIME_DIR")
         .map(PathBuf::from)
         .or_else(|| {

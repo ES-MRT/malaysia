@@ -173,6 +173,9 @@ forks](patches.md).
   check. Fingerprints are off there by default (`fprintAuth`).
 - **Small programs the desktop calls:** `pactl`, from the `pulseaudio` package,
   and `bwrap`, which runs file readers in a sandbox.
+- **Brightness of a monitor:** the `i2c-dev` kernel module and a udev rule that
+  opens the graphics card's I2C buses to the person at the computer
+  ([Displays](displays.md#brightness-of-a-monitor)).
 - **Look:** Adwaita Sans is the default sans font, and `NIXOS_OZONE_WL=1` makes
   Chromium and Electron apps run on Wayland.
 

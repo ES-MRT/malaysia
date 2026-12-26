@@ -94,8 +94,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and its tint cannot be seen in screenshots, which skip the display filter;
   it was checked through the filter the compositor chose. The
   brightness slider of the built-in display was not checked on real hardware.
+  Color profile gives the colors ColorSync gives for six profiles, compared by
+  number; it was not seen on a real display, nor was the profile read from an
+  EDID. It takes every app as sRGB, and has no HDR. The brightness of a monitor
+  over DDC/CI was tried only against a stand-in for the monitor's end of the
+  channel: no real monitor, none of the three drivers and not the udev rule. A
+  change made with the monitor's own buttons is not seen until it is plugged in
+  again or the menu bar restarts.
   Next to
-  macOS 27 the pane has no Color profile, When connected to a TV, + menu
+  macOS 27 the pane has no When connected to a TV, + menu
   (AirPlay) or ? buttons, and Advanced… has no Link to Mac or iPad: Linux has
   no counterpart for them here. The time fields of Settings were matched to a
   capture of macOS in dark, so the fill of the one being edited is not compared

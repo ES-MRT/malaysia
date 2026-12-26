@@ -74,7 +74,7 @@ Ctrl+Super+drag does nothing in full screen, in Split View and on a sheet.
 | Input | What happens |
 |---|---|
 | Volume keys, mute | A sixteenth louder or quieter, which also ends a mute; mute and back. |
-| Brightness keys, keyboard light keys | A sixteenth brighter or dimmer; nothing without a backlight. |
+| Brightness keys, keyboard light keys | A sixteenth brighter or dimmer; the main display, or the built-in one when the main one cannot. |
 | Previous, play or pause, next | Control the player that Now Playing follows. |
 
 A glass capsule at the top right shows the key's symbol and one segment for each

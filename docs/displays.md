@@ -60,7 +60,24 @@ the same way. A window halfway shows on both.
 - Both start with up to five choices that include the default. Show all
   resolutions lists every scale and the display's modes, and the chosen mode's
   size sets the scales and refresh rates offered.
-- **Brightness** shows on a display with a backlight, such as a laptop's panel.
+- **Brightness** shows on a laptop's panel, and on a monitor that lets the
+  computer change it. If yours does not show it, look for DDC/CI in the
+  monitor's own menu and turn it on.
+
+### Match the colors of your display
+
+**Color profile** says how your display shows colors, so that Malaysia can
+correct the picture for it. It changes at once, and only on that display.
+
+| Choice | When |
+|---|---|
+| sRGB IEC61966-2.1 | The default. Colors go to the display as they are. |
+| The display's name | The colors the display says it has. Try it on a display whose colors look too strong. |
+| Display P3, Adobe RGB (1998) | The display's own menu is set to that mode. |
+| Other… | An ICC file, from the maker of the display or from a calibration tool. Malaysia keeps a copy in `~/.local/share/icc`. |
+
+The profiles installed in the system are in the list too. Screenshots keep the
+colors of the apps, without the correction.
 
 ### Rotate a display
 
@@ -171,6 +188,35 @@ it. The drop applies on its own, as in GNOME and KDE.
   [display filter](windows.md#display-filters), checking the clock once a minute.
   Sharing it costs one pass over the picture, not two.
 
+### Color profiles
+
+`crates/config/src/color_profile.rs` reads a profile, from an ICC file or from
+the primaries and gamma in the EDID, and turns it into a matrix from sRGB and a
+curve for each channel, with the file's calibration (`vcgt`) at the end. White
+stays the display's own white, as in macOS.
+
+- The correction is the last step of the [display filter](windows.md#display-filters),
+  after Night Shift, so it shares that pass. With sRGB there is no pass at all.
+- The default is sRGB, as KWin's. macOS starts with the display's own profile.
+- Only profiles made of a matrix and curves work. Those made only of tables are
+  left out of the list, as are files that would leave the picture dark.
+- Apps are taken as sRGB: `wp_color_manager_v1` and HDR are not offered.
+
+### Brightness of a monitor
+
+A monitor takes its brightness over DDC/CI, a small channel in the video cable
+(`crates/services/src/ddc.rs`).
+
+- The menu bar's process asks each monitor for its brightness when it is plugged
+  in and writes it in `$XDG_RUNTIME_DIR/malaysia/brightness`. Settings, Control
+  Center and the brightness keys read it there, so they all show the same level.
+- Changes are sent at most twice a second, as KDE does, because a monitor may
+  store each one.
+- The channel is `/dev/i2c-*`. The [NixOS module](install-nixos.md#what-the-module-sets-up)
+  loads `i2c-dev` and lets the person at the computer use the buses of the graphics card.
+- With NVIDIA's driver, which does not say which bus is whose, the monitor is
+  found by its EDID.
+
 ### Mirrors
 
 A mirror sits on its source's place at the scale that fits the source into its
@@ -218,7 +264,7 @@ at = { "ACM Monitor27 A1B2C3" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
   what it knows of each output. With none it gets the default arrangement.
 - A mirror is written in the layout's `mirror` table
   (`mirror = { "<mirror>" = "<source>" }`), a rotation in `[rotation]` and Night
-  Shift in `[night-shift]`.
+  Shift in `[night-shift]`. A color profile is in `[color-profile]`.
 - The compositor publishes what each display offers, its place and which one is
   the main in `$XDG_RUNTIME_DIR/malaysia/displays.toml`, which Settings reads.
 

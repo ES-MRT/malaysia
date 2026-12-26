@@ -251,7 +251,7 @@ asking again and again.
 | Item | Backend |
 |---|---|
 | Battery | UPower, only when it has one; Low Power Mode is power-profiles-daemon. |
-| Display, Keyboard Brightness | logind's `SetBrightness`. |
+| Display, Keyboard Brightness | logind's `SetBrightness`, and [DDC/CI](displays.md#brightness-of-a-monitor) for a monitor. |
 | Sound | `pactl`. The Sound Enhancements row is there on PipeWire. |
 | Stop item, screen in Activity | The programs with an `ext-image-copy-capture` session, which the compositor names in `Capturing`. |
 | Microphone in Activity | `pactl` source outputs. |

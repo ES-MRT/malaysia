@@ -170,6 +170,7 @@
               install -Dm644 data/surround/* -t $out/share/malaysia/surround
               install -Dm644 data/characters/* -t $out/share/malaysia/characters
               install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
+              install -Dm644 data/udev/* -t $out/lib/udev/rules.d
               substituteInPlace $out/share/dbus-1/services/* $out/lib/systemd/user/*.service \
                 --subst-var-by bindir $out/bin
               install -Dm755 data/session/malaysia-session -t $out/bin
@@ -231,6 +232,8 @@
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
             services.dbus.packages = [ malaysia ] ++ fushiPackages;
             systemd.packages = [ malaysia ] ++ fushiPackages;
+            services.udev.packages = [ malaysia ];
+            boot.kernelModules = [ "i2c-dev" ];
             xdg.mime.defaultApplications = lib.mkIf (cfg.fushi.package != null) {
               "inode/directory" = "org.malaysia.Fushi.desktop";
             };

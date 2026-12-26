@@ -108,6 +108,7 @@ snake_case. A hand edit that breaks the file keeps the last good values.
 |---|---|---|
 | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
+| `color-profile` | a table of monitor to `srgb`, `display` (its own), `display-p3`, `adobe-rgb` or the path of an ICC file | `srgb` |
 | `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
 | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | `layout` | a table of setup to `main` (a monitor), `at` (a table of monitor to `[x, y]` in logical pixels) and `mirror` (a table of monitor to the one it copies) | the main display at the top left, the others to its right |
@@ -373,7 +374,7 @@ Both are stored only: nothing acts on them yet.
 | `DISPLAY` | The display of X11 apps. The compositor sets it; see below. |
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
 | `MALAYSIA_DATA_DIR` | Moves the data folder, `~/.local/share/malaysia` when unset. |
-| `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop` and `wallpaper.png`, the files the compositor and the wallpaper write for the shell, from `$XDG_RUNTIME_DIR/malaysia`. |
+| `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop`, `wallpaper.png` and `brightness`, the files the compositor, the wallpaper and the menu bar write for the rest, from `$XDG_RUNTIME_DIR/malaysia`. |
 | `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT` | Keyboard layout, for example `es`, and its variant. When the layout is unset, `malaysia-session` and `dev.sh` take localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `MALAYSIA_GPU_DRIVER` | The name of a DRM driver to treat the GPU as, for example `nvidia-drm` to try the NVIDIA path on another GPU. Not read when nested. |

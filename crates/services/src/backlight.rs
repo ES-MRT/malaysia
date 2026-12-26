@@ -2,7 +2,10 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
+use config::offers;
+
 use crate::bus::system;
+use crate::ddc;
 
 const BACKLIGHT: &str = "/sys/class/backlight";
 const LEDS: &str = "/sys/class/leds";
@@ -18,7 +21,11 @@ pub struct Backlight {
 }
 
 pub fn display() -> Option<Backlight> {
-    devices(BACKLIGHT, "backlight", "").next()
+    offers()
+        .into_iter()
+        .find(|(_, offer)| offer.main)
+        .and_then(|(connector, _)| of_connector(&connector))
+        .or_else(|| devices(BACKLIGHT, "backlight", "").next())
 }
 
 pub fn keyboard() -> Option<Backlight> {
@@ -27,17 +34,19 @@ pub fn keyboard() -> Option<Backlight> {
 
 pub fn all() -> Vec<Backlight> {
     devices(BACKLIGHT, "backlight", "")
+        .chain(ddc::all())
         .chain(devices(LEDS, "leds", KEYBOARD_LED))
         .collect()
 }
 
 pub fn of_connector(connector: &str) -> Option<Backlight> {
-    devices(BACKLIGHT, "backlight", "").find(|backlight| {
+    let own = devices(BACKLIGHT, "backlight", "").find(|backlight| {
         let parent = Path::new(BACKLIGHT).join(&backlight.name).join("device");
         let parent = std::fs::canonicalize(parent).unwrap_or_default();
         let parent = parent.file_name().unwrap_or_default().to_string_lossy();
         lights(&parent, connector)
-    })
+    });
+    own.or_else(|| ddc::backlight(connector))
 }
 
 fn lights(parent: &str, connector: &str) -> bool {
@@ -85,6 +94,9 @@ fn devices(class: &str, subsystem: &'static str, named: &str) -> impl Iterator<I
 }
 
 pub fn store(subsystem: &str, name: &str, level: u32) -> zbus::Result<()> {
+    if subsystem == ddc::SUBSYSTEM {
+        return ddc::store(name, level).map_err(|error| zbus::Error::Failure(error.to_string()));
+    }
     system()?
         .call_method(
             Some("org.freedesktop.login1"),
