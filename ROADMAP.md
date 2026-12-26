@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [README.md](README.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-25.
+Last update: 2026-12-26.
 
 ## Status
 
@@ -13,8 +13,8 @@ Every step through 93 is done except step 55 (menus and popovers as glass);
 the steps after it brought the login session, the lock screen, idle, X11
 apps, the input protocols and the tools protocol, through which apps offer
 tools to AI apps. [Next](#next) lists what comes. Nested,
-Malaysia has run on the development laptop's AMD GPU; directly on a real
-display it has not run yet.
+Malaysia has run on the development laptop's AMD GPU; directly it has run on
+an NVIDIA GPU with four displays, one of them rotated.
 
 ## Steps
 
@@ -257,6 +257,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS passes disagree on its 2 % scale.
 - Every window is cut to its window geometry, so a client's own shadow (GTK)
   is not shown. A rotated or flipped buffer is drawn square.
+- Directly on NVIDIA, the display with Vesktop froze once; it has not happened
+  again and its cause is not known. Vesktop's window is still hard to move
+  there; nested it moves by its own title bar.
 - A window narrower or shorter than 3.5 times its corner gets Figma's shorter
   tails; macOS is not measured there.
 - Placement cascades per app on each Desktop, as macOS; an app's first window
