@@ -7,6 +7,14 @@ The file `nix/appmenu-gtk-module-wayland-realize.patch` changes
 quotes its lines.
 
 
+xwayland-satellite
+MPL-2.0
+
+The file `nix/xwayland-satellite-window-geometry.patch` changes files of
+xwayland-satellite (https://github.com/Supreeeme/xwayland-satellite, tag
+v0.8.3), quotes their lines and is under the same license.
+
+
 GTK Shell protocol
 LGPL-2.1-or-later
 

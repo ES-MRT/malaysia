@@ -78,6 +78,11 @@
             glib-compile-schemas $out/share/gsettings-schemas/$name/glib-2.0/schemas
           '';
         };
+      xwaylandSatellite =
+        pkgs:
+        pkgs.xwayland-satellite.overrideAttrs {
+          patches = [ ./nix/xwayland-satellite-window-geometry.patch ];
+        };
       qtPlatformTheme =
         qt:
         qt.qtbase.stdenv.mkDerivation {
@@ -213,7 +218,7 @@
             environment.systemPackages = [
               malaysia
               pkgs.foot
-              pkgs.xwayland-satellite
+              (xwaylandSatellite pkgs)
               pkgs.pulseaudio
               pkgs.bubblewrap
               pkgs.adwaita-icon-theme
@@ -847,7 +852,7 @@
               pipewire
               rustfmt
               wireplumber
-              xwayland-satellite
+              (xwaylandSatellite pkgs)
             ];
             inherit (self.packages.${system}.default) SKIA_BINARIES_URL;
             RUSTFLAGS = "-C link-arg=-fuse-ld=mold";

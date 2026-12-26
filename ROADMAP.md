@@ -175,8 +175,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   GTK 4 dialog on X11, not in the login session. `org.freedesktop.ScreenSaver`
   serves only `Inhibit` and `UnInhibit`, not `GetActive` or `ActiveChanged`;
   it is checked nested against the idle lock and the gtk Inhibit portal, not
-  against display sleep on DRM. X11 apps are checked only with `xeyes` nested and
+  against display sleep on DRM. X11 apps are checked only nested and with
   `xdpyinfo` in the session check.
+- `nix/xwayland-satellite-window-geometry.patch` reads `_GTK_FRAME_EXTENTS`
+  (OnlyOffice's transparent margin) and announces it, so that GTK 3 apps such
+  as Firefox draw no solid border, opens a window that starts maximized as
+  a window, keeps the compositor's size while a window is maximized or in full
+  screen, rounds sizes at fractional scales
+  ([issue 479](https://github.com/Supreeeme/xwayland-satellite/issues/479))
+  and gives a modal dialog without decorations its own window. It is checked
+  nested with OnlyOffice, Firefox 162 and WPS Office 11.1 under qemu, not on a
+  real panel, and it is not proposed upstream. WPS maximized, restored and
+  tiled was seen with an earlier version of it. At 100 %, a Firefox profile that was maximized
+  goes back to a smaller window at once, for a cause not found. At 125 %, OnlyOffice opens at twice the size and in full
+  screen when it is the first X11 app, with the patch and without it. WPS draws itself at twice the size
+  at 125 %, and does not tile where half the screen is narrower than the
+  minimum it asks for. LibreOffice on X11 opens in full screen, with the patch
+  and without it; on Wayland, its default, it opens in a window.
 - Settings › Displays › Resolution's thumbnails draw a window that grows
   with the scale, not macOS's pictures of the desktop. The monitors at the
   top all show the one wallpaper `malaysia-wallpaper` draws on every display. A display that reports a wrong size gets a wrong scale; one that

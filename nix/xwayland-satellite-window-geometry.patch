@@ -1,0 +1,789 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index d3bf003..bac17cb 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -18,7 +18,7 @@ pub trait XConnection: Sized + 'static {
+     type X11Selection: X11Selection;
+ 
+     fn set_window_dims(&mut self, window: x::Window, dims: PendingSurfaceState) -> bool;
+-    fn set_fullscreen(&mut self, window: x::Window, fullscreen: bool);
++    fn set_state(&mut self, window: x::Window, fullscreen: bool, maximized: bool);
+     fn focus_window(&mut self, window: x::Window, output_name: Option<String>);
+     fn send_take_focus(&mut self, window: x::Window);
+     fn close_window(&mut self, window: x::Window);
+diff --git a/src/server/event.rs b/src/server/event.rs
+index acf51d9..e827565 100644
+--- a/src/server/event.rs
++++ b/src/server/event.rs
+@@ -300,18 +300,21 @@ impl SurfaceEvents {
+             let (scale_factor, window, window_data, role) = query.get().unwrap();
+ 
+             let window = *window;
+-            let x = (pending.x.max(0) as f64 * scale_factor.0) as i32 + window_data.output_offset.x;
+-            let y = (pending.y.max(0) as f64 * scale_factor.0) as i32 + window_data.output_offset.y;
++            let margin = window_data.attrs.logical_margin(scale_factor.0);
++            let x = (pending.x.max(0) as f64 * scale_factor.0).round() as i32
++                + window_data.output_offset.x;
++            let y = (pending.y.max(0) as f64 * scale_factor.0).round() as i32
++                + window_data.output_offset.y;
+             let width = if pending.width > 0 {
+-                (pending.width as f64 * scale_factor.0) as u16
++                ((pending.width + margin.width()) as f64 * scale_factor.0).round() as u16
+             } else {
+                 window_data.attrs.dims.width
+             };
+             let height = if pending.height > 0 {
+-                let mut logical_height = pending.height;
++                let mut logical_height = pending.height + margin.height();
+                 if let SurfaceRole::Toplevel(Some(toplevel)) = role {
+                     if let Some(d) = &toplevel.decoration.satellite {
+-                        let surface_width = (width as f64 / scale_factor.0).ceil() as i32;
++                        let surface_width = (width as f64 / scale_factor.0).round() as i32;
+                         if d.will_draw_decorations(surface_width) {
+                             logical_height = (logical_height
+                                 - DecorationsDataSatellite::TITLEBAR_HEIGHT)
+@@ -319,7 +322,7 @@ impl SurfaceEvents {
+                         }
+                     }
+                 }
+-                (logical_height as f64 * scale_factor.0) as u16
++                (logical_height as f64 * scale_factor.0).round() as u16
+             } else {
+                 window_data.attrs.dims.height
+             };
+@@ -334,6 +337,8 @@ impl SurfaceEvents {
+                 width,
+                 height,
+             };
++            window_data.attrs.configured_dims =
++                (pending.width > 0 && pending.height > 0).then_some(window_data.attrs.dims);
+             let pending = PendingSurfaceState {
+                 x,
+                 y,
+@@ -388,13 +393,19 @@ impl SurfaceEvents {
+                 let mut role = data.get::<&mut SurfaceRole>().unwrap();
+                 if let SurfaceRole::Toplevel(Some(toplevel)) = &mut *role {
+                     let prev_fs = toplevel.fullscreen;
++                    let prev_maximized = toplevel.maximized;
+                     toplevel.fullscreen =
+                         states.contains(&(u32::from(xdg_toplevel::State::Fullscreen) as u8));
+-                    if toplevel.fullscreen != prev_fs {
+-                        state.connection.set_fullscreen(
++                    toplevel.maximized =
++                        states.contains(&(u32::from(xdg_toplevel::State::Maximized) as u8));
++                    if toplevel.fullscreen != prev_fs || toplevel.maximized != prev_maximized {
++                        state.connection.set_state(
+                             *data.get::<&x::Window>().unwrap(),
+                             toplevel.fullscreen,
++                            toplevel.maximized,
+                         );
++                    }
++                    if toplevel.fullscreen != prev_fs {
+                         if let Some(decorations) = toplevel.decoration.satellite.as_mut() {
+                             decorations.handle_fullscreen(toplevel.fullscreen);
+                         }
+@@ -437,11 +448,15 @@ impl SurfaceEvents {
+                 );
+ 
+                 let mut role = data.get::<&mut SurfaceRole>().unwrap();
+-                let xdg = role.xdg_mut().unwrap();
++                let SurfaceRole::Popup(Some(popup)) = &mut *role else {
++                    unreachable!();
++                };
++                let margin = popup.parent_margin;
++                let xdg = &mut popup.xdg;
+                 let first_configure = !xdg.configured;
+                 xdg.pending = Some(PendingSurfaceState {
+-                    x,
+-                    y,
++                    x: x + margin.left,
++                    y: y + margin.top,
+                     width,
+                     height,
+                 });
+@@ -484,8 +499,8 @@ pub(super) fn update_surface_viewport(
+     let dims = &window_data.attrs.dims;
+     let size_hints = &window_data.attrs.size_hints;
+ 
+-    let width = (dims.width as f64 / scale_factor.0).ceil() as i32;
+-    let height = (dims.height as f64 / scale_factor.0).ceil() as i32;
++    let width = (dims.width as f64 / scale_factor.0).round() as i32;
++    let height = (dims.height as f64 / scale_factor.0).round() as i32;
+     if width > 0 && height > 0 {
+         viewport.set_destination(width, height);
+     }
+@@ -502,14 +517,28 @@ pub(super) fn update_surface_viewport(
+     }
+     debug!("{} viewport: {width}x{height}", surface.id());
+ 
+-    if let Some(hints) = size_hints {
+-        if let Some(data) = toplevel_data {
+-            update_size_hints(data, hints, scale_factor.0);
+-        };
++    if let Some(data) = toplevel_data {
++        let margin = window_data.attrs.logical_margin(scale_factor.0);
++        if window_data.attrs.shadow_margin.is_some() {
++            data.xdg.surface.set_window_geometry(
++                margin.left,
++                margin.top,
++                1.max(width - margin.width()),
++                1.max(height - margin.height()),
++            );
++        }
++        if let Some(hints) = size_hints {
++            update_size_hints(data, hints, &margin, scale_factor.0);
++        }
+     }
+ }
+ 
+-pub(super) fn update_size_hints(data: &ToplevelData, hints: &WmNormalHints, scale: f64) {
++pub(super) fn update_size_hints(
++    data: &ToplevelData,
++    hints: &WmNormalHints,
++    margin: &ShadowMargin,
++    scale: f64,
++) {
+     let decorations_height = if data.decoration.satellite.is_some() {
+         DecorationsDataSatellite::TITLEBAR_HEIGHT
+     } else {
+@@ -517,16 +546,18 @@ pub(super) fn update_size_hints(data: &ToplevelData, hints: &WmNormalHints, scal
+     };
+     if let Some(min_size) = &hints.min_size {
+         data.toplevel.set_min_size(
+-            (min_size.width as f64 / scale) as i32,
+-            ((min_size.height as f64 / scale) as i32).saturating_add(decorations_height),
++            0.max((min_size.width as f64 / scale) as i32 - margin.width()),
++            0.max((min_size.height as f64 / scale) as i32 - margin.height())
++                .saturating_add(decorations_height),
+         );
+     } else {
+         data.toplevel.set_min_size(0, 0);
+     }
+     if let Some(max_size) = &hints.max_size {
+         data.toplevel.set_max_size(
+-            (max_size.width as f64 / scale) as i32,
+-            ((max_size.height as f64 / scale) as i32).saturating_add(decorations_height),
++            0.max((max_size.width as f64 / scale) as i32 - margin.width()),
++            0.max((max_size.height as f64 / scale) as i32 - margin.height())
++                .saturating_add(decorations_height),
+         );
+     } else {
+         data.toplevel.set_max_size(0, 0);
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index a436331..6936db3 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -8,7 +8,8 @@ mod tests;
+ 
+ use self::event::*;
+ use crate::xstate::{
+-    Decorations, MoveResizeDirection, WindowDims, WindowRole, WmHints, WmName, WmNormalHints,
++    Decorations, MoveResizeDirection, ShadowMargin, WindowDims, WindowRole, WmHints, WmName,
++    WmNormalHints,
+ };
+ use crate::{X11Selection, XConnection, timespec_from_millis};
+ use clientside::MyWorld;
+@@ -104,6 +105,7 @@ struct WindowAttributes {
+     accepts_input: bool,
+     has_take_focus: bool,
+     role: WindowRole,
++    maps_maximized: bool,
+     override_redirect: bool,
+     dims: WindowDims,
+     size_hints: Option<WmNormalHints>,
+@@ -111,6 +113,8 @@ struct WindowAttributes {
+     class: Option<String>,
+     group: Option<x::Window>,
+     decorations: Option<Decorations>,
++    shadow_margin: Option<ShadowMargin>,
++    configured_dims: Option<WindowDims>,
+     transient_for: Option<x::Window>,
+ }
+ 
+@@ -118,6 +122,13 @@ impl WindowAttributes {
+     fn require_wm_focus(&self) -> bool {
+         !self.override_redirect && (self.has_take_focus || self.accepts_input)
+     }
++
++    fn logical_margin(&self, scale: f64) -> ShadowMargin {
++        self.shadow_margin
++            .filter(|_| !self.role.is_popup())
++            .unwrap_or_default()
++            .to_logical(scale)
++    }
+ }
+ 
+ #[derive(Debug, Default, PartialEq, Eq, Copy, Clone)]
+@@ -240,6 +251,7 @@ struct ToplevelData {
+     toplevel: XdgToplevel,
+     xdg: XdgSurfaceData,
+     fullscreen: bool,
++    maximized: bool,
+     decoration: decoration::DecorationsData,
+ }
+ 
+@@ -247,6 +259,7 @@ struct ToplevelData {
+ struct PopupData {
+     popup: XdgPopup,
+     positioner: XdgPositioner,
++    parent_margin: ShadowMargin,
+     xdg: XdgSurfaceData,
+ }
+ 
+@@ -436,8 +449,8 @@ impl<S: X11Selection> XConnection for NoConnection<S> {
+     fn raise_to_top(&mut self, _: x::Window) {
+         debug!("could not raise window to top without XWayland initialized");
+     }
+-    fn set_fullscreen(&mut self, _: x::Window, _: bool) {
+-        debug!("could not toggle fullscreen without XWayland initialized");
++    fn set_state(&mut self, _: x::Window, _: bool, _: bool) {
++        debug!("could not set the state without XWayland initialized");
+     }
+     fn set_window_dims(&mut self, _: x::Window, _: crate::server::PendingSurfaceState) -> bool {
+         debug!("could not set window dimensions without XWayland initialized");
+@@ -1024,12 +1037,60 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+             debug!("setting {window:?} hints {hints:?}");
+             let mut query = data.query::<(&SurfaceRole, &SurfaceScaleFactor)>();
+             if let Some((SurfaceRole::Toplevel(Some(data)), scale_factor)) = query.get() {
+-                event::update_size_hints(data, &hints, scale_factor.0);
++                let margin = win.attrs.logical_margin(scale_factor.0);
++                event::update_size_hints(data, &hints, &margin, scale_factor.0);
+             }
+             win.attrs.size_hints = Some(hints);
+         }
+     }
+ 
++    pub fn set_shadow_margin(&mut self, window: x::Window, margin: ShadowMargin) {
++        let Some(id) = self.windows.get(&window).copied() else {
++            debug!("not setting shadow margin for unknown window {window:?}");
++            return;
++        };
++
++        {
++            let mut win = self.world.get::<&mut WindowData>(id).unwrap();
++            if win.attrs.shadow_margin.unwrap_or_default() == margin {
++                return;
++            }
++            debug!("setting {window:?} shadow margin {margin:?}");
++            let scale = self.world.get::<&SurfaceScaleFactor>(id).map_or(1.0, |s| s.0);
++            let previous = win.attrs.logical_margin(scale);
++            win.attrs.shadow_margin = Some(margin);
++            let margin = win.attrs.logical_margin(scale);
++
++            if !win.attrs.role.is_popup() && win.attrs.configured_dims == Some(win.attrs.dims) {
++                let resize = |length: u16, change: i32| {
++                    (((length as f64 / scale).round() as i32 + change) as f64 * scale).round()
++                        as u16
++                };
++                let dims = &mut win.attrs.dims;
++                dims.width = resize(dims.width, margin.width() - previous.width());
++                dims.height = resize(dims.height, margin.height() - previous.height());
++                let dims = *dims;
++                win.attrs.configured_dims = Some(dims);
++                drop(win);
++                self.world
++                    .insert_one(
++                        id,
++                        PendingSurfaceState {
++                            x: dims.x.into(),
++                            y: dims.y.into(),
++                            width: dims.width.into(),
++                            height: dims.height.into(),
++                        },
++                    )
++                    .unwrap();
++            }
++        }
++
++        if self.world.get::<&SurfaceRole>(id).is_ok() {
++            update_surface_viewport(&self.world, self.world.query_one(id).unwrap());
++        }
++    }
++
+     pub fn set_win_decorations(&mut self, window: x::Window, decorations: Decorations) {
+         let Some(data) = self
+             .windows
+@@ -1079,6 +1140,16 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+         !win.mapped || win.attrs.role.is_popup()
+     }
+ 
++    pub fn expanded_dims(&self, window: x::Window) -> Option<WindowDims> {
++        let data = self.world.entity(*self.windows.get(&window)?).ok()?;
++        let role = data.get::<&SurfaceRole>()?;
++        let SurfaceRole::Toplevel(Some(toplevel)) = &*role else {
++            return None;
++        };
++        (toplevel.fullscreen || toplevel.maximized)
++            .then(|| data.get::<&WindowData>().unwrap().attrs.dims)
++    }
++
+     pub fn reconfigure_window(&mut self, event: x::ConfigureNotifyEvent) {
+         let Some((mut win, data)) = self
+             .windows
+@@ -1122,8 +1193,10 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+         match role {
+             SurfaceRole::Popup(Some(popup)) => {
+                 popup.positioner.set_offset(
+-                    ((event.x() as i32 - win.output_offset.x) as f64 / scale_factor.0) as i32,
+-                    ((event.y() as i32 - win.output_offset.y) as f64 / scale_factor.0) as i32,
++                    ((event.x() as i32 - win.output_offset.x) as f64 / scale_factor.0) as i32
++                        - popup.parent_margin.left,
++                    ((event.y() as i32 - win.output_offset.y) as f64 / scale_factor.0) as i32
++                        - popup.parent_margin.top,
+                 );
+                 popup.positioner.set_size(
+                     1.max((event.width() as f64 / scale_factor.0) as i32),
+@@ -1228,6 +1301,41 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+         }
+     }
+ 
++    pub fn set_maps_maximized(&mut self, window: x::Window, maximized: bool) {
++        if let Some(id) = self.windows.get(&window).copied() {
++            let mut win = self.world.get::<&mut WindowData>(id).unwrap();
++            win.attrs.maps_maximized = maximized;
++        }
++    }
++
++    pub fn set_maximized(&mut self, window: x::Window, state: super::xstate::SetState) {
++        let Some(role) = self
++            .windows
++            .get(&window)
++            .and_then(|id| self.world.get::<&SurfaceRole>(*id).ok())
++        else {
++            warn!("Tried to maximize window without role: {window:?}");
++            return;
++        };
++
++        let SurfaceRole::Toplevel(Some(toplevel)) = &*role else {
++            warn!("Tried to maximize a non toplevel: {window:?}");
++            return;
++        };
++
++        use crate::xstate::SetState;
++        let maximize = match state {
++            SetState::Add => true,
++            SetState::Remove => false,
++            SetState::Toggle => !toplevel.maximized,
++        };
++        if maximize {
++            toplevel.toplevel.set_maximized();
++        } else {
++            toplevel.toplevel.unset_maximized();
++        }
++    }
++
+     pub fn set_transient_for(&mut self, window: x::Window, parent: x::Window) {
+         let Some(mut win) = self
+             .windows
+@@ -1419,8 +1527,12 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+             splash = window_data.attrs.role == WindowRole::Splash;
+ 
+             let (width, height) = (window_data.attrs.dims.width, window_data.attrs.dims.height);
++            let maximized = window_data.attrs.maps_maximized;
+             for (_, dimensions) in self.world.query::<&OutputDimensions>().iter() {
+-                if dimensions.width == width as i32 && dimensions.height == height as i32 {
++                if !maximized
++                    && dimensions.width == width as i32
++                    && dimensions.height == height as i32
++                {
+                     fullscreen = true;
+                     popup_for = None;
+                     break;
+@@ -1513,6 +1625,11 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+             toplevel.set_fullscreen(None);
+         }
+ 
++        let maps_maximized = window.attrs.maps_maximized;
++        if maps_maximized {
++            toplevel.set_maximized();
++        }
++
+         let wl_decoration = self.decoration_manager.as_ref().map(|decoration_manager| {
+             let decoration =
+                 decoration_manager.get_toplevel_decoration(&toplevel, &self.qh, entity);
+@@ -1589,6 +1706,7 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+             },
+             toplevel,
+             fullscreen: false,
++            maximized: maps_maximized,
+             decoration: DecorationsData {
+                 wl: wl_decoration,
+                 satellite: sat_decoration,
+@@ -1625,16 +1743,20 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+             1.max((window.attrs.dims.width as f64 / initial_scale) as i32),
+             1.max((window.attrs.dims.height as f64 / initial_scale) as i32),
+         );
+-        let x = ((window.attrs.dims.x - parent_dims.x) as f64 / initial_scale) as i32;
+-        let y = ((window.attrs.dims.y - parent_dims.y) as f64 / initial_scale) as i32;
++        let parent_margin = parent_window.attrs.logical_margin(initial_scale);
++        let x = ((window.attrs.dims.x - parent_dims.x) as f64 / initial_scale) as i32
++            - parent_margin.left;
++        let y = ((window.attrs.dims.y - parent_dims.y) as f64 / initial_scale) as i32
++            - parent_margin.top;
+         positioner.set_offset(x, y);
+         positioner.set_anchor(Anchor::TopLeft);
+         positioner.set_gravity(Gravity::BottomRight);
+         positioner.set_anchor_rect(
+             0,
+             0,
+-            (parent_window.attrs.dims.width as f64 / initial_scale) as i32,
+-            (parent_window.attrs.dims.height as f64 / initial_scale) as i32,
++            (parent_window.attrs.dims.width as f64 / initial_scale) as i32 - parent_margin.width(),
++            (parent_window.attrs.dims.height as f64 / initial_scale) as i32
++                - parent_margin.height(),
+         );
+         positioner
+             .set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY);
+@@ -1648,6 +1770,7 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+         PopupData {
+             popup,
+             positioner,
++            parent_margin,
+             xdg: XdgSurfaceData {
+                 surface: xdg,
+                 configured: false,
+diff --git a/src/server/tests.rs b/src/server/tests.rs
+index fa70c7d..b9c5532 100644
+--- a/src/server/tests.rs
++++ b/src/server/tests.rs
+@@ -1,6 +1,6 @@
+ use super::{InnerServerState, NoConnection, ServerState, WindowDims, selection::Clipboard};
+ use crate::server::selection::{Primary, SelectionType};
+-use crate::xstate::{SetState, WinSize, WmName};
++use crate::xstate::{SetState, ShadowMargin, WinSize, WmName};
+ use crate::{XConnection, timespec_from_millis};
+ use rustix::event::{PollFd, PollFlags, poll};
+ use std::collections::HashMap;
+@@ -210,7 +210,7 @@ impl super::XConnection for FakeXConnection {
+     }
+ 
+     #[track_caller]
+-    fn set_fullscreen(&mut self, window: xcb::x::Window, fullscreen: bool) {
++    fn set_state(&mut self, window: xcb::x::Window, fullscreen: bool, _maximized: bool) {
+         self.window_mut(window).fullscreen = fullscreen;
+     }
+ 
+@@ -2374,6 +2374,33 @@ fn tablet_smoke_test() {
+     )
+ }
+ 
++#[test]
++fn expanded_window_keeps_the_configured_size() {
++    let (mut f, comp) = TestFixture::new_with_compositor();
++    let win = Window::new(1);
++    let (_, id) = f.create_toplevel(&comp, win);
++    f.satellite.set_shadow_margin(
++        win,
++        ShadowMargin {
++            left: 26,
++            right: 26,
++            top: 24,
++            bottom: 28,
++        },
++    );
++    assert!(f.satellite.expanded_dims(win).is_none());
++
++    f.testwl
++        .configure_toplevel(id, 1280, 800, vec![xdg_toplevel::State::Fullscreen]);
++    f.run();
++    let dims = f.satellite.expanded_dims(win).unwrap();
++    assert_eq!((dims.width, dims.height), (1332, 852));
++
++    f.satellite.set_shadow_margin(win, ShadowMargin::default());
++    let dims = f.satellite.expanded_dims(win).unwrap();
++    assert_eq!((dims.width, dims.height), (1280, 800));
++}
++
+ #[test]
+ fn fullscreen_heuristic() {
+     let (mut f, comp) = TestFixture::new_with_compositor();
+@@ -3175,8 +3202,8 @@ fn client_side_decorations_fractional_scale() {
+         f.run();
+         f.run();
+ 
+-        let x_width = (100.0 * scale).floor() as u16;
+-        let x_height = (content_height * scale) as u16;
++        let x_width = (100.0 * scale).round() as u16;
++        let x_height = (content_height * scale).round() as u16;
+         let dims = f.connection().window(window).dims;
+         assert_eq!(
+             (dims.width, dims.height),
+diff --git a/src/xstate/mod.rs b/src/xstate/mod.rs
+index 6f08eb9..397d459 100644
+--- a/src/xstate/mod.rs
++++ b/src/xstate/mod.rs
+@@ -291,8 +291,11 @@ impl XState {
+             &[
+                 self.atoms.active_win,
+                 self.atoms.motif_wm_hints,
++                self.atoms.gtk_frame_extents,
+                 self.atoms.net_wm_state,
+                 self.atoms.wm_fullscreen,
++                self.atoms.wm_maximized_horz,
++                self.atoms.wm_maximized_vert,
+                 self.atoms.moveresize,
+             ],
+         );
+@@ -477,6 +480,28 @@ impl XState {
+                 xcb::Event::X(x::Event::ConfigureRequest(e)) => {
+                     debug!("{:?} request: {:?}", e.window(), e.value_mask());
+ 
++                    if let Some(dims) = server_state.expanded_dims(e.window()) {
++                        unwrap_or_skip_bad_window_cont!(self.connection.send_and_check_request(
++                            &x::SendEvent {
++                                propagate: false,
++                                destination: x::SendEventDest::Window(e.window()),
++                                event_mask: x::EventMask::STRUCTURE_NOTIFY,
++                                event: &x::ConfigureNotifyEvent::new(
++                                    e.window(),
++                                    e.window(),
++                                    x::WINDOW_NONE,
++                                    dims.x,
++                                    dims.y,
++                                    dims.width,
++                                    dims.height,
++                                    0,
++                                    false,
++                                ),
++                            }
++                        ));
++                        continue;
++                    }
++
+                     let mut list = Vec::new();
+                     let mask = e.value_mask();
+ 
+@@ -556,6 +581,9 @@ impl XState {
+                         x if x == self.atoms.wm_fullscreen => {
+                             server_state.set_fullscreen(e.window(), action);
+                         }
++                        x if x == self.atoms.wm_maximized_horz => {
++                            server_state.set_maximized(e.window(), action);
++                        }
+                         _ => {}
+                     }
+                 }
+@@ -660,9 +688,21 @@ impl XState {
+             .get_net_wm_window_types(window)?
+             .unwrap_or_else(Vec::new);
+ 
++        if let Some(margin) = self.get_shadow_margin(window)? {
++            server_state.set_shadow_margin(window, margin);
++        }
++
++        let states = self.get_net_wm_state(window)?.unwrap_or_default();
++        server_state.set_maps_maximized(
++            window,
++            states.contains(&self.atoms.wm_maximized_horz)
++                && states.contains(&self.atoms.wm_maximized_vert),
++        );
++
+         let heuristics = WindowRoleHeuristics {
+             override_redirect,
+             has_transient_for: transient_for.is_some(),
++            modal: states.contains(&self.atoms.wm_modal),
+             window_types,
+             motif_wm_hints,
+             wm_class,
+@@ -786,6 +826,15 @@ impl XState {
+         PropertyCookieWrapper::new(&self.connection, cookie).resolve(resolver)
+     }
+ 
++    fn get_shadow_margin(&self, window: x::Window) -> XResult<Option<ShadowMargin>> {
++        let cookie =
++            self.get_property_cookie(window, self.atoms.gtk_frame_extents, x::ATOM_CARDINAL, 4);
++        let resolver = |reply: x::GetPropertyReply| ShadowMargin::from_property(reply.value());
++        PropertyCookieWrapper::new(&self.connection, cookie)
++            .resolve(resolver)
++            .map(Option::flatten)
++    }
++
+     fn get_transient_for(&self, window: x::Window) -> XResult<Option<x::Window>> {
+         let cookie =
+             self.get_property_cookie(window, self.atoms.wm_transient_for, x::ATOM_WINDOW, 1);
+@@ -801,6 +850,12 @@ impl XState {
+         PropertyCookieWrapper::new(&self.connection, cookie).resolve(resolver)
+     }
+ 
++    fn get_net_wm_state(&self, window: x::Window) -> XResult<Option<Vec<x::Atom>>> {
++        let cookie = self.get_property_cookie(window, self.atoms.net_wm_state, x::ATOM_ATOM, 16);
++        let resolver = |reply: x::GetPropertyReply| reply.value::<x::Atom>().to_vec();
++        PropertyCookieWrapper::new(&self.connection, cookie).resolve(resolver)
++    }
++
+     fn get_override_redirect(&self, window: x::Window) -> XResult<bool> {
+         self.connection
+             .wait_for_reply(
+@@ -875,6 +930,12 @@ impl XState {
+                     server_state.set_win_decorations(window, decorations);
+                 }
+             }
++            x if x == self.atoms.gtk_frame_extents => {
++                let margin = unwrap_or_skip_bad_window_ret!(self.get_shadow_margin(window));
++                if let Some(margin) = margin {
++                    server_state.set_shadow_margin(window, margin);
++                }
++            }
+             _ => {
+                 if log::log_enabled!(log::Level::Debug) {
+                     debug!(
+@@ -904,11 +965,15 @@ xcb::atoms_struct! {
+         net_wm_name => b"_NET_WM_NAME" only_if_exists = false,
+         wm_pid => b"_NET_WM_PID" only_if_exists = false,
+         net_wm_state => b"_NET_WM_STATE" only_if_exists = false,
++        wm_modal => b"_NET_WM_STATE_MODAL" only_if_exists = false,
+         wm_fullscreen => b"_NET_WM_STATE_FULLSCREEN" only_if_exists = false,
++        wm_maximized_horz => b"_NET_WM_STATE_MAXIMIZED_HORZ" only_if_exists = false,
++        wm_maximized_vert => b"_NET_WM_STATE_MAXIMIZED_VERT" only_if_exists = false,
+         active_win => b"_NET_ACTIVE_WINDOW" only_if_exists = false,
+         client_list => b"_NET_CLIENT_LIST" only_if_exists = false,
+         supported => b"_NET_SUPPORTED" only_if_exists = false,
+         motif_wm_hints => b"_MOTIF_WM_HINTS" only_if_exists = false,
++        gtk_frame_extents => b"_GTK_FRAME_EXTENTS" only_if_exists = false,
+         utf8_string => b"UTF8_STRING" only_if_exists = false,
+         clipboard => b"CLIPBOARD" only_if_exists = false,
+         clipboard_targets => b"_clipboard_targets" only_if_exists = false,
+@@ -950,6 +1015,47 @@ pub struct WindowDims {
+     pub height: u16,
+ }
+ 
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct ShadowMargin {
++    pub left: i32,
++    pub right: i32,
++    pub top: i32,
++    pub bottom: i32,
++}
++
++impl ShadowMargin {
++    fn from_property(value: &[u32]) -> Option<Self> {
++        let &[left, right, top, bottom] = value else {
++            return None;
++        };
++        let side = |length: u32| u16::try_from(length).ok().map(i32::from);
++        Some(Self {
++            left: side(left)?,
++            right: side(right)?,
++            top: side(top)?,
++            bottom: side(bottom)?,
++        })
++    }
++
++    pub fn to_logical(self, scale: f64) -> Self {
++        let side = |length: i32| (length as f64 / scale).round() as i32;
++        Self {
++            left: side(self.left),
++            right: side(self.right),
++            top: side(self.top),
++            bottom: side(self.bottom),
++        }
++    }
++
++    pub fn width(&self) -> i32 {
++        self.left + self.right
++    }
++
++    pub fn height(&self) -> i32 {
++        self.top + self.bottom
++    }
++}
++
+ bitflags! {
+     /// From ICCCM spec.
+     /// https://tronche.com/gui/x/icccm/sec-4.html#s-4.1.2.3
+@@ -1147,6 +1253,7 @@ const POPUP_WM_CLASSES: [&str; 2] = [
+ struct WindowRoleHeuristics {
+     override_redirect: bool,
+     has_transient_for: bool,
++    modal: bool,
+     window_types: Vec<x::Atom>,
+     motif_wm_hints: Option<motif::Hints>,
+     wm_class: Option<String>,
+@@ -1196,7 +1303,7 @@ impl WindowRoleHeuristics {
+                 x if x == window_atoms.normal => return WindowRole::Toplevel,
+                 x if x == window_atoms.dialog => {
+                     return WindowRole::new_basic(
+-                        self.has_transient_for && motif_no_decor && forced_size,
++                        self.has_transient_for && !self.modal && motif_no_decor && forced_size,
+                     );
+                 }
+                 x if x == window_atoms.utility => {
+@@ -1224,10 +1331,11 @@ impl WindowRoleHeuristics {
+ 
+     fn log(&self, connection: &xcb::Connection) -> String {
+         format!(
+-            "override_redirect: {}, has_transient_for: {}, window_types: {:?}, \
++            "override_redirect: {}, has_transient_for: {}, modal: {}, window_types: {:?}, \
+             motif_wm_hints: {:?}, wm_class: {:?}, wm_normal_hints: {:?}",
+             self.override_redirect,
+             self.has_transient_for,
++            self.modal,
+             self.window_types
+                 .iter()
+                 .map(|t| get_atom_name(connection, *t))
+@@ -1357,12 +1465,14 @@ impl XConnection for RealConnection {
+         true
+     }
+ 
+-    fn set_fullscreen(&mut self, window: x::Window, fullscreen: bool) {
+-        let data = if fullscreen {
+-            std::slice::from_ref(&self.atoms.wm_fullscreen)
+-        } else {
+-            &[]
+-        };
++    fn set_state(&mut self, window: x::Window, fullscreen: bool, maximized: bool) {
++        let mut data = Vec::new();
++        if fullscreen {
++            data.push(self.atoms.wm_fullscreen);
++        }
++        if maximized {
++            data.extend([self.atoms.wm_maximized_horz, self.atoms.wm_maximized_vert]);
++        }
+ 
+         if let Err(e) = self
+             .connection
+@@ -1371,10 +1481,10 @@ impl XConnection for RealConnection {
+                 window,
+                 property: self.atoms.net_wm_state,
+                 r#type: x::ATOM_ATOM,
+-                data,
++                data: &data,
+             })
+         {
+-            warn!("Failed to set fullscreen state on {window:?} ({e})");
++            warn!("Failed to set state on {window:?} ({e})");
+         }
+     }
+ 
+diff --git a/src/xstate/tests.rs b/src/xstate/tests.rs
+index d59099c..f1f0bed 100644
+--- a/src/xstate/tests.rs
++++ b/src/xstate/tests.rs
+@@ -240,6 +240,7 @@ mod window_role_heuristics {
+             window_types: vec![win_types.utility, win_types.normal],
+             wm_class: Some("wechat".into()),
+             wm_normal_hints: Some(wm_normal_hints.into()),
++            modal: false,
+         };
+         assert_eq!(win.guess_window_role(&win_types), WindowRole::Popup);
+     }
+@@ -261,6 +262,7 @@ mod window_role_heuristics {
+             window_types: vec![win_types.utility],
+             motif_wm_hints: Some(motif::Hints::from([0x2_u32, 0, 0, 0, 0].as_slice())),
+             wm_class: Some("Godot".into()),
++            modal: false,
+         };
+         assert_eq!(win.guess_window_role(&win_types), WindowRole::Popup);
+     }
+diff --git a/testwl/src/lib.rs b/testwl/src/lib.rs
+index b9b5503..8761e4a 100644
+--- a/testwl/src/lib.rs
++++ b/testwl/src/lib.rs
+@@ -1727,6 +1727,7 @@ impl Dispatch<XdgSurface, SurfaceId> for State {
+                     );
+                 }
+             }
++            xdg_surface::Request::SetWindowGeometry { .. } => {}
+             other => todo!("unhandled request {other:?}"),
+         }
+     }

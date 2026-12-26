@@ -1373,7 +1373,7 @@ These decisions were made on 2026-11-25 and 2026-12-10;
 | Lock screen | The `lock` client on `ext-session-lock`, with PAM. If it dies, the screen stays locked. |
 | Clipboard | Data control in the compositor, not served yet; history lives in Haibara, off by default. |
 | Privileged protocols | Hidden from clients that come through the security context, such as Flatpak. |
-| X11 apps | `xwayland-satellite`. |
+| X11 apps | `xwayland-satellite` with `nix/xwayland-satellite-window-geometry.patch`, so that apps that draw their own shadow, such as OnlyOffice, get the border and the shadow at their edge, GTK apps such as Firefox draw no second border inside it, and WPS Office opens in a window instead of full screen. |
 | Displays | Hand-written output management; night light through the gamma table. |
 | Idle | `ext-idle-notify`, idle inhibit, logind's idle hint, `org.freedesktop.ScreenSaver`. |
 | Keyboard | The compositor applies the xkb layout, defaulting to localed's. |
@@ -1574,7 +1574,7 @@ the lid through libinput and the power source through UPower.
 2. Rebuild the system, then choose Malaysia in the display manager's session
    menu and log in.
 
-The module adds the Malaysia session, `xwayland-satellite`,
+The module adds the Malaysia session, `xwayland-satellite` with Malaysia's patch,
 `NIXOS_OZONE_WL=1` so that Chromium and Electron apps run on Wayland, `foot`,
 the D-Bus services and user units of `haibarad` and `malaysia-prefsd`, Malaysia's and GTK's portals,
 polkit (127 or later, whose helper socket the authentication agent uses), the `malaysia-lock` PAM service, graphics drivers and Adwaita Sans as
