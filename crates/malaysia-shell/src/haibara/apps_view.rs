@@ -2,7 +2,7 @@ use bk::drag::{DragPayload, use_drag_source};
 use bk::prelude::{Palette, ScrollView, use_scroll_controller};
 use bk::symbol::Image;
 use bk::theme::color;
-use ctdesign::{CALLOUT, TITLE_2};
+use ctdesign::{CALLOUT, HEADLINE, TITLE_2};
 use freya_core::prelude::*;
 use malaysia_design::{
     HAIBARA_APP_ICON as ROW_ICON, HAIBARA_APPS_CELL_HEIGHT as CELL_HEIGHT, HAIBARA_APPS_COLUMNS,
@@ -23,7 +23,6 @@ type Label = fn() -> &'static str;
 const CATEGORIES: &[(Label, &[&str])] = &[
     (|| tr!("productivity"), &["Office"]),
     (|| tr!("utilities"), &["Utility", "System", "Settings"]),
-    (|| tr!("other"), &[]),
     (
         || tr!("social"),
         &["Network", "Chat", "InstantMessaging", "Email"],
@@ -38,13 +37,16 @@ const CATEGORIES: &[(Label, &[&str])] = &[
     (|| tr!("developer"), &["Development"]),
 ];
 const OWN: &str = "org.malaysia.";
+const OTHER: usize = 2;
+
+pub type Sections = [usize; 3];
 
 fn in_category(app: &DesktopApp, category: Option<usize>) -> bool {
-    category.is_none_or(|index| match CATEGORIES[index].1 {
-        [] => app.id.starts_with(OWN),
-        wanted => wanted
+    category.is_none_or(|index| {
+        CATEGORIES[index]
+            .1
             .iter()
-            .any(|wanted| app.entry.categories.iter().any(|has| has == wanted)),
+            .any(|wanted| app.entry.categories.iter().any(|has| has == wanted))
     })
 }
 
@@ -55,45 +57,77 @@ pub fn columns(list: bool) -> usize {
     }
 }
 
-fn across(list: bool) -> usize {
-    match list {
+fn across(section: usize, list: bool) -> usize {
+    match list && section > 0 {
         true => 1,
-        false => HAIBARA_APPS_COLUMNS,
+        false => columns(list),
     }
 }
 
-pub fn stepped(at: usize, key: NamedKey, recents: usize, count: usize, list: bool) -> usize {
-    let across = across(list);
-    let next = match key {
-        NamedKey::ArrowDown if at < recents => recents + at.min(across - 1),
-        NamedKey::ArrowDown => at + across,
-        NamedKey::ArrowUp if at < recents => at,
-        NamedKey::ArrowUp if at < recents + across => match recents {
-            0 => at,
-            _ => (at - recents).min(recents - 1),
-        },
-        NamedKey::ArrowUp => at - across,
-        NamedKey::Tab => at + 1,
-        _ => at,
-    };
-    next.min(count.saturating_sub(1))
+fn section_of(at: usize, sections: &Sections) -> (usize, usize) {
+    let mut start = 0;
+    for (section, count) in sections.iter().enumerate() {
+        if at < start + count {
+            return (section, start);
+        }
+        start += count;
+    }
+    (0, 0)
 }
 
-fn span(at: usize, recents: usize, list: bool) -> (f32, f32) {
-    let height = match list && at >= recents {
+pub fn stepped(at: usize, key: NamedKey, sections: &Sections, list: bool) -> usize {
+    let count: usize = sections.iter().sum();
+    let (section, start) = section_of(at, sections);
+    let (width, end) = (across(section, list), start + sections[section]);
+    let (row, column) = ((at - start) / width, (at - start) % width);
+    match key {
+        NamedKey::ArrowDown if start + (row + 1) * width < end => (at + width).min(end - 1),
+        NamedKey::ArrowDown if end < count => {
+            let (below, _) = section_of(end, sections);
+            end + column.min(across(below, list).min(sections[below]) - 1)
+        }
+        NamedKey::ArrowUp if row > 0 => at - width,
+        NamedKey::ArrowUp if start > 0 => {
+            let (above, first) = section_of(start - 1, sections);
+            let width = across(above, list);
+            let last_row = (sections[above] - 1) / width;
+            (first + last_row * width + column.min(width - 1)).min(start - 1)
+        }
+        NamedKey::Tab => (at + 1).min(count.saturating_sub(1)),
+        _ => at,
+    }
+}
+
+fn row_height(section: usize, list: bool) -> f32 {
+    match list && section > 0 {
         true => ROW,
         false => CELL_HEIGHT,
+    }
+}
+
+fn above(section: usize, start: usize) -> f32 {
+    let divider = match start {
+        0 => 0.0,
+        _ => INSET + 1.0,
     };
-    let top = match at.checked_sub(recents) {
-        None => 0.0,
-        Some(after) => {
-            let above = match recents {
-                0 => 0.0,
-                _ => CELL_HEIGHT + INSET + 1.0,
-            };
-            above + (after / across(list)) as f32 * height
-        }
+    let heading = match section {
+        OTHER => CHIP,
+        _ => 0.0,
     };
+    divider + heading
+}
+
+fn span(at: usize, sections: &Sections, list: bool) -> (f32, f32) {
+    let (chosen, first) = section_of(at, sections);
+    let (mut top, mut start) = (0.0, 0);
+    for section in (0..chosen).filter(|section| sections[*section] > 0) {
+        let rows = sections[section].div_ceil(across(section, list));
+        top += above(section, start) + rows as f32 * row_height(section, list);
+        start += sections[section];
+    }
+    let row = (at - first) / across(chosen, list);
+    let height = row_height(chosen, list);
+    top += above(chosen, first) + row as f32 * height;
     (top, top + height)
 }
 
@@ -103,12 +137,12 @@ pub fn arranged(
     category: Option<usize>,
     history: &History,
     columns: usize,
-) -> (Vec<DesktopApp>, Vec<DesktopApp>) {
+) -> (Vec<DesktopApp>, Sections) {
     let filter = bk::views::search::fold(filter.trim());
     let wanted = |app: &&DesktopApp| {
         in_category(app, category) && bk::views::search::fold(&app.name).contains(&filter)
     };
-    let recents = history
+    let mut shown: Vec<DesktopApp> = history
         .recent()
         .filter_map(|key| key.strip_prefix("app:"))
         .filter_map(|id| apps.iter().find(|app| app.id == id))
@@ -116,13 +150,20 @@ pub fn arranged(
         .take(columns)
         .cloned()
         .collect();
-    (recents, apps.iter().filter(wanted).cloned().collect())
+    let recents = shown.len();
+    let (own, others): (Vec<&DesktopApp>, Vec<&DesktopApp>) = apps
+        .iter()
+        .filter(wanted)
+        .partition(|app| category.is_none() && app.id.starts_with(OWN));
+    let sections = [recents, others.len(), own.len()];
+    shown.extend(others.into_iter().chain(own).cloned());
+    (shown, sections)
 }
 
 #[derive(PartialEq)]
 pub struct AppsView {
     pub apps: Vec<DesktopApp>,
-    pub recents: usize,
+    pub sections: Sections,
     pub selected: Option<usize>,
     pub category: State<Option<usize>>,
     pub present: Vec<bool>,
@@ -135,10 +176,10 @@ impl Component for AppsView {
         let palette = Palette::current();
         let controller = use_scroll_controller();
         use_side_effect_with_deps(
-            &(self.selected, self.recents, self.list),
-            move |(selected, recents, list)| {
+            &(self.selected, self.sections, self.list),
+            move |(selected, sections, list)| {
                 if let Some(at) = selected {
-                    let (top, bottom) = span(*at, *recents, *list);
+                    let (top, bottom) = span(*at, sections, *list);
                     controller.reveal_y(top, bottom);
                 }
             },
@@ -181,35 +222,62 @@ impl Component for AppsView {
                 })
                 .collect()
         };
-        let (recents, all) = self.apps.split_at(self.recents);
-        let grid = |rows: Vec<Element>| {
+        let grid = |start: usize, apps: &[DesktopApp]| {
             rect()
                 .a11y_role(AccessibilityRole::Grid)
                 .padding(Gaps::new_symmetric(0.0, INSET))
-                .children(rows)
+                .children(grid_rows(start, apps))
                 .into_element()
         };
-        let every = match self.list {
-            true => rect()
+        let rows = |start: usize, apps: &[DesktopApp]| {
+            rect()
                 .a11y_role(AccessibilityRole::List)
                 .width(Size::fill())
                 .children(
-                    all.iter()
+                    apps.iter()
                         .enumerate()
-                        .map(|(index, app)| cell(recents.len() + index, app, None)),
+                        .map(|(index, app)| cell(start + index, app, None)),
                 )
-                .into_element(),
-            false => grid(grid_rows(recents.len(), all)),
+                .into_element()
         };
-        let divider = rect()
-            .width(Size::fill())
-            .padding(Gaps::new_symmetric(INSET / 2.0, INSET))
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(1.0))
-                    .background(color(palette.separator)),
-            );
+        let divider = || {
+            rect()
+                .width(Size::fill())
+                .padding(Gaps::new_symmetric(INSET / 2.0, INSET))
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .height(Size::px(1.0))
+                        .background(color(palette.separator)),
+                )
+                .into_element()
+        };
+        let heading = || {
+            rect()
+                .height(Size::px(CHIP))
+                .padding(Gaps::new_symmetric(0.0, INSET))
+                .child(bk::style::text(tr!("other"), HEADLINE, palette.label))
+                .into_element()
+        };
+        let mut contents = Vec::new();
+        let mut start = 0;
+        for (section, &count) in self.sections.iter().enumerate() {
+            if count == 0 {
+                continue;
+            }
+            if start > 0 {
+                contents.push(divider());
+            }
+            if section == OTHER {
+                contents.push(heading());
+            }
+            let apps = &self.apps[start..start + count];
+            contents.push(match self.list && section > 0 {
+                true => rows(start, apps),
+                false => grid(start, apps),
+            });
+            start += count;
+        }
         rect()
             .width(Size::fill())
             .height(Size::fill())
@@ -234,9 +302,7 @@ impl Component for AppsView {
                 ScrollView::new()
                     .controller(controller)
                     .top_line(true)
-                    .maybe_child((!recents.is_empty()).then(|| grid(grid_rows(0, recents))))
-                    .maybe_child((!recents.is_empty()).then_some(divider))
-                    .child(every),
+                    .children(contents),
             )
     }
 }
@@ -340,26 +406,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arrows_cross_between_the_recent_apps_and_all_of_them_in_a_grid_and_in_a_list() {
+    fn arrows_cross_between_the_sections_of_a_grid_and_of_a_list() {
         use NamedKey::{ArrowDown, ArrowUp, Tab};
-        assert_eq!(stepped(1, ArrowDown, 3, 20, false), 4);
-        assert_eq!(stepped(8, ArrowUp, 3, 20, false), 2);
-        assert_eq!(stepped(4, ArrowDown, 3, 20, false), 11);
-        assert_eq!(stepped(1, ArrowDown, 3, 20, true), 3);
-        assert_eq!(stepped(3, ArrowUp, 3, 20, true), 0);
-        assert_eq!(stepped(7, ArrowDown, 3, 20, true), 8);
-        assert_eq!(stepped(0, ArrowUp, 0, 20, true), 0);
-        assert_eq!(stepped(19, Tab, 3, 20, true), 19);
-        assert_eq!(stepped(0, ArrowDown, 0, 0, true), 0);
+        let sections = [3, 17, 5];
+        assert_eq!(stepped(1, ArrowDown, &sections, false), 4);
+        assert_eq!(stepped(8, ArrowUp, &sections, false), 2);
+        assert_eq!(stepped(4, ArrowDown, &sections, false), 11);
+        assert_eq!(stepped(14, ArrowDown, &sections, false), 19);
+        assert_eq!(stepped(19, ArrowDown, &sections, false), 22);
+        assert_eq!(stepped(24, ArrowUp, &sections, false), 19);
+        assert_eq!(stepped(22, ArrowDown, &sections, false), 22);
+        assert_eq!(stepped(1, ArrowDown, &sections, true), 3);
+        assert_eq!(stepped(3, ArrowUp, &sections, true), 0);
+        assert_eq!(stepped(19, ArrowDown, &sections, true), 20);
+        assert_eq!(stepped(20, ArrowUp, &sections, true), 19);
+        assert_eq!(stepped(24, Tab, &sections, true), 24);
+        assert_eq!(stepped(0, ArrowUp, &[0, 4, 0], true), 0);
+        assert_eq!(stepped(0, ArrowDown, &[0, 0, 0], true), 0);
     }
 
     #[test]
-    fn a_row_starts_below_the_recent_apps_and_their_line() {
-        assert_eq!(span(2, 3, true), (0.0, CELL_HEIGHT));
-        let below = CELL_HEIGHT + INSET + 1.0;
-        assert_eq!(span(4, 3, true), (below + ROW, below + 2.0 * ROW));
-        assert_eq!(span(3, 0, true), (3.0 * ROW, 4.0 * ROW));
-        let second = 3 + HAIBARA_APPS_COLUMNS;
-        assert_eq!(span(second, 3, false).0, below + CELL_HEIGHT);
+    fn a_row_starts_below_the_sections_before_it_their_lines_and_the_heading() {
+        let line = INSET + 1.0;
+        let all = CELL_HEIGHT + line;
+        assert_eq!(span(2, &[3, 5, 0], true), (0.0, CELL_HEIGHT));
+        assert_eq!(span(4, &[3, 5, 0], true), (all + ROW, all + 2.0 * ROW));
+        assert_eq!(span(3, &[0, 5, 0], true).0, 3.0 * ROW);
+        let own = all + 5.0 * ROW + line + CHIP;
+        assert_eq!(span(9, &[3, 5, 4], true).0, own + ROW);
+        assert_eq!(
+            span(3 + 9, &[3, 9, 4], false).0,
+            all + 2.0 * CELL_HEIGHT + line + CHIP
+        );
+        assert_eq!(span(1, &[0, 0, 4], true).0, CHIP + ROW);
     }
 }

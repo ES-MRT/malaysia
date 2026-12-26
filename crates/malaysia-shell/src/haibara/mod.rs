@@ -617,19 +617,15 @@ impl App for Haibara {
             _ => Vec::new(),
         };
         let in_list = settings.read().apps_view == AppsLayout::List;
-        let (grid, recents) = match view {
-            View::Apps => {
-                let (recents, all) = apps_view::arranged(
-                    apps,
-                    &typed,
-                    *category.read(),
-                    &history.read(),
-                    apps_view::columns(in_list),
-                );
-                let count = recents.len();
-                (recents.into_iter().chain(all).collect(), count)
-            }
-            _ => (Vec::new(), 0),
+        let (grid, sections) = match view {
+            View::Apps => apps_view::arranged(
+                apps,
+                &typed,
+                *category.read(),
+                &history.read(),
+                apps_view::columns(in_list),
+            ),
+            _ => (Vec::new(), [0; 3]),
         };
         let phase = *session.phase.read();
         let selected = (*session.selected.read()).min(
@@ -872,9 +868,7 @@ impl App for Haibara {
                             return;
                         }
                         (_, false) => 0,
-                        (_, true) => {
-                            apps_view::stepped(selected, key, recents, grid.len(), in_list)
-                        }
+                        (_, true) => apps_view::stepped(selected, key, &sections, in_list),
                     };
                     selected_state.set(next);
                     chosen_state.set(true);
@@ -1147,7 +1141,7 @@ impl App for Haibara {
         let body: Element = match view {
             View::Apps => AppsView {
                 apps: grid.clone(),
-                recents,
+                sections,
                 selected: chosen.then_some(selected),
                 category,
                 present: present.to_vec(),

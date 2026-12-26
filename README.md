@@ -545,10 +545,11 @@ conversions.
 - Super+1 to Super+4, or the four buttons that show beside the empty field,
   open Apps (the grid that replaces Launchpad), Files (kind filters over
   Suggestions and Recents), Actions and Clipboard.
-- Apps shows a row with the recent apps, then all of them. The categories
-  above narrow it and scroll sideways; Other holds Malaysia's own apps, those
-  whose id starts with `org.malaysia.`. The «…» button at the end of the field
-  shows the apps as a grid or as a list.
+- Apps shows a row with the recent apps, then the installed ones and, under
+  the title Other, Malaysia's own, those whose id starts with `org.malaysia.`.
+  The categories above narrow the apps, with no Other section, and scroll
+  sideways. The «…» button at the end of the field shows the apps as a grid or
+  as a list.
 - Actions lists, grouped by app, what Haibara can run: Shortcuts (Dark Mode,
   Wi‑Fi and Bluetooth on or off, Lock Screen, Sleep, Restart, Shut Down, Log
   Out, the last three with their alert), each Settings pane and sub-pane and
