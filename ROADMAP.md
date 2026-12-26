@@ -1357,24 +1357,27 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Environments › freedesktop Options, laid out from Apple's macOS 26 guide, not
   measured on macOS. Menu bar size Large sets the menus' titles and the clock
   at 15 points in a bar of the same height; status item labels keep their size.
-  Not offered: Smart invert, Dim flashing lights, Auto-play animated images
-  (nothing plays them) and Vehicle Motion Cues. Zoom has the full screen style
-  only: no Split Screen or Picture-in-Picture, no other modifier than Control,
-  no trackpad gesture, no image smoothing choice, no following of the keyboard
-  focus, and the picture always moves with the pointer. Its step, its range of
-  1 to 20 and its first zoom of 2 are choices, not measured on a Mac. Sticky
-  Keys has no beep and no choice of the tiles' corner, Slow Keys has no key
-  click sounds, and the delay's range, the second allowed between two of the
-  five presses and the tiles' look are choices, not measured. Pointer Control
-  has Mouse Keys only: no double-click speed, no spring-loading, no ignoring of
-  the trackpad, and no other pointer or head control; the speeds, delays and
-  first step are choices, not measured. The accessibility shortcut has no
-  triple press of Touch ID, speaks no items, has no menu bar item and does
-  nothing while the screen is locked; its window was laid out without a capture
-  of the Mac's. Prefer non-blinking cursor keeps the caret of BarrierKit's text
-  editors lit, but a `TextField` still blinks: Freya 0.5.4's `Input` blinks on
-  its own. Display contrast has no measured macOS curve; its maximum of 2 is a
-  choice.
+  Invert colors is macOS's Classic mode; Smart is not offered, because it
+  leaves pictures, video and dark apps as they are, and a compositor gets each
+  window as one finished picture: only the app knows where its photos are, and
+  Wayland's content type marks whole surfaces. Not offered: Dim flashing
+  lights, Auto-play animated images (nothing plays them) and Vehicle Motion
+  Cues. Zoom has the full screen style only: no Split Screen or
+  Picture-in-Picture, no other modifier than Control, no trackpad gesture, no
+  image smoothing choice, no following of the keyboard focus, and the picture
+  always moves with the pointer. Its step, its range of 1 to 20 and its first
+  zoom of 2 are choices, not measured on a Mac. Sticky Keys has no beep and no
+  choice of the tiles' corner, Slow Keys has no key click sounds, and the
+  delay's range, the second allowed between two of the five presses and the
+  tiles' look are choices, not measured. Pointer Control has Mouse Keys only:
+  no double-click speed, no spring-loading, no ignoring of the trackpad, and no
+  other pointer or head control; the speeds, delays and first step are choices,
+  not measured. The accessibility shortcut has no triple press of Touch ID,
+  speaks no items, has no menu bar item and does nothing while the screen is
+  locked; its window was laid out without a capture of the Mac's. Prefer
+  non-blinking cursor keeps the caret of BarrierKit's text editors lit, but a
+  `TextField` still blinks: Freya 0.5.4's `Input` blinks on its own. Display
+  contrast has no measured macOS curve; its maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
 ### Search
