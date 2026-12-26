@@ -508,8 +508,9 @@ it has no window).
   runs its `Exec` argv in its `Path` without a shell and moves into a scope of
   its own
   (`app-malaysia-<app id>-<pid>.scope`), so a shell restart does not take it
-  down. Both get an xdg-activation token, good for ten seconds or until the
-  next click. Haibara and Fushi open apps the same way, through BarrierKit's
+  down, and what it prints goes to the journal under its app id
+  (`journalctl --user -t <app id>`). Both get an xdg-activation token, good for
+  ten seconds or until the next click. Haibara and Fushi open apps the same way, through BarrierKit's
   `simple::launch`. A failed launch is logged and stops the bounce.
 - **Icons.** An app's Icon Composer document
   (`icons/hicolor/scalable/apps/<Icon>.icon`) is drawn per icon style, or its

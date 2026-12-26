@@ -1314,7 +1314,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Search
 
-- Haibara: the idle delay before the browse buttons show (3 s), how they
+- Haibara: Settings' sub-panes among the actions, and the journal under the
+  app's id for apps opened from Haibara or the Dock, are not seen in a
+  session. The idle delay before the browse buttons show (3 s), how they
   come in and the selection's move between rows were not in the Mac
   recordings and are estimated; the keyboard selection's #678cf6 was measured
   with the blue accent only, so other accents keep their own color; typing

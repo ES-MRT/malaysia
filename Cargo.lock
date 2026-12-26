@@ -486,7 +486,7 @@ checksum = "e445576659fd04a57b44cbd00aa37aaa815ebefa0aa3cb677a6b5e63d883074f"
 [[package]]
 name = "bk"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=ea4a047c096fcee4d6f69713e20caef45302bafa#ea4a047c096fcee4d6f69713e20caef45302bafa"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=f3c17b1e362455f3bbc82b365a39bacb6a7805ff#f3c17b1e362455f3bbc82b365a39bacb6a7805ff"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -908,7 +908,7 @@ dependencies = [
 [[package]]
 name = "ctappearance"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=ea4a047c096fcee4d6f69713e20caef45302bafa#ea4a047c096fcee4d6f69713e20caef45302bafa"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=f3c17b1e362455f3bbc82b365a39bacb6a7805ff#f3c17b1e362455f3bbc82b365a39bacb6a7805ff"
 dependencies = [
  "ctdesign",
  "i18n-embed",
@@ -923,7 +923,7 @@ dependencies = [
 [[package]]
 name = "ctdesign"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=ea4a047c096fcee4d6f69713e20caef45302bafa#ea4a047c096fcee4d6f69713e20caef45302bafa"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=f3c17b1e362455f3bbc82b365a39bacb6a7805ff#f3c17b1e362455f3bbc82b365a39bacb6a7805ff"
 dependencies = [
  "serde",
  "serde_json",
@@ -2290,7 +2290,7 @@ dependencies = [
 [[package]]
 name = "limitless"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=ea4a047c096fcee4d6f69713e20caef45302bafa#ea4a047c096fcee4d6f69713e20caef45302bafa"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=f3c17b1e362455f3bbc82b365a39bacb6a7805ff#f3c17b1e362455f3bbc82b365a39bacb6a7805ff"
 dependencies = [
  "bitflags 2.13.2",
  "wayland-backend",
@@ -4049,7 +4049,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simple"
 version = "0.1.0"
-source = "git+https://github.com/ES-MRT/barrierkit?rev=ea4a047c096fcee4d6f69713e20caef45302bafa#ea4a047c096fcee4d6f69713e20caef45302bafa"
+source = "git+https://github.com/ES-MRT/barrierkit?rev=f3c17b1e362455f3bbc82b365a39bacb6a7805ff#f3c17b1e362455f3bbc82b365a39bacb6a7805ff"
 dependencies = [
  "aes",
  "crc32fast",

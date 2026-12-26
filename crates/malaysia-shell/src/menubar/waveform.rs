@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bk::backdrop::image_palette;
 use bk::canvas::{AnimatedCanvas, CanvasContext, Drawing, use_drawing};
@@ -18,6 +18,8 @@ use simple::sound::{Listener, Spectrum};
 use torin::prelude::Size;
 
 use super::tray::{MAX_PICTURE_BYTES, file_within};
+
+const DRAWN_EVERY: Duration = Duration::from_millis(33);
 
 pub(crate) const WAVEFORM_WIDTH: f32 =
     WAVEFORM_BARS as f32 * (WAVEFORM_BAR + WAVEFORM_GAP) - WAVEFORM_GAP;
@@ -157,7 +159,11 @@ impl Component for Waveform {
         rect()
             .width(Size::px(WAVEFORM_WIDTH))
             .height(Size::px(WAVEFORM_HEIGHT))
-            .child(AnimatedCanvas::new(bars).paused(!self.playing))
+            .child(
+                AnimatedCanvas::new(bars)
+                    .minimum_interval(DRAWN_EVERY)
+                    .paused(!self.playing),
+            )
     }
 }
 
