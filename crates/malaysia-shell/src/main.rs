@@ -1,4 +1,5 @@
 mod about;
+mod accessibility_shortcuts;
 mod agent_alert;
 mod apps;
 mod auth;
@@ -83,6 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
         Some("auth") => Ok(auth::run()?),
         Some("authenticate") => Ok(auth::authenticate()?),
+        Some("accessibility-shortcuts") => Ok(accessibility_shortcuts::run()?),
         Some("force-quit") => Ok(force_quit::run()?),
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
         Some("lock") => Ok(lock::run()?),
@@ -130,7 +132,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|print|print-center|agent-alert|media-keys|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview]|power|print|print-center|agent-alert|media-keys|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

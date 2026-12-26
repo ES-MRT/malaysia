@@ -739,6 +739,9 @@ ABOUT_PANEL_DESCRIPTION_GAP f32 shell.about-panel.description-gap
 ABOUT_PANEL_VERSION_GAP f32 shell.about-panel.version-gap
 ABOUT_PANEL_COPYRIGHT_GAP f32 shell.about-panel.copyright-gap
 ABOUT_PANEL_COPYRIGHT_LINE_GAP f32 shell.about-panel.copyright-line-gap
+ACCESSIBILITY_SHORTCUTS_WIDTH u32 shell.accessibility-shortcuts.width
+ACCESSIBILITY_SHORTCUTS_HEIGHT u32 shell.accessibility-shortcuts.height
+ACCESSIBILITY_SHORTCUTS_PADDING f32 shell.accessibility-shortcuts.padding
 FORCE_QUIT_WIDTH u32 shell.force-quit.width
 FORCE_QUIT_HEIGHT u32 shell.force-quit.height
 FORCE_QUIT_PADDING f32 shell.force-quit.padding

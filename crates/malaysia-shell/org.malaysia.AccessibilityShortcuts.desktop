@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Accessibility Shortcuts
+Name[es]=Atajos de accesibilidad
+Exec=malaysia-shell accessibility-shortcuts
+Icon=computer
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

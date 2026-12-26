@@ -162,6 +162,12 @@ area has a folder: `backend/`, `config/`, `effects/` (blur in
   holds the button down and the period lets it go. Keys held with Command or
   Option, or with Control other than the click, stay shortcuts, and while the
   screen is locked every key types.
+- **Accessibility shortcut.** Alt+Super+F5 and Control Center's Accessibility
+  Shortcuts open `malaysia-shell accessibility-shortcuts`, a window with a
+  switch for each feature chosen in Settings › Accessibility › Shortcut; with
+  one chosen they turn it on or off without the window, and with none they open
+  that page. Zoom is the switch of its keyboard shortcuts. The shortcut does
+  nothing while the screen is locked.
 - **Window motion.** Zoom moves the frame along macOS 27's sine, a tile along
   its overdamped spring, and a closing window fades and shrinks to 98 %; the
   traffic lights' glyphs fade and a pressed light relaxes as AppKit's.
@@ -1133,13 +1139,14 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   holds Sticky Keys, Press the Shift key five times to toggle Sticky Keys,
   Display pressed keys on screen, Slow Keys and its Acceptance delay; Pointer
   Control holds Mouse Keys, Press the Option key five times to toggle Mouse
-  Keys, Initial delay and Maximum speed. Vision › Display holds Invert colors,
-  Increase contrast, Reduce transparency, Differentiate without color, Show
-  toolbar button shapes and Display contrast; Text size; Pointer (Shake mouse
-  pointer to locate, Pointer size); and Color Filters (the switch, Filter type,
-  a Tint for Color Tint, and Intensity). Vision › Motion holds Reduce motion
-  and Prefer non-blinking cursor. Every control applies at once, and the pane
-  follows the files when they change.
+  Keys, Initial delay and Maximum speed. General › Shortcut chooses what the
+  accessibility shortcut turns on and off. Vision › Display holds Invert
+  colors, Increase contrast, Reduce transparency, Differentiate without color,
+  Show toolbar button shapes and Display contrast; Text size; Pointer (Shake
+  mouse pointer to locate, Pointer size); and Color Filters (the switch, Filter
+  type, a Tint for Color Tint, and Intensity). Vision › Motion holds Reduce
+  motion and Prefer non-blinking cursor. Every control applies at once, and the
+  pane follows the files when they change.
 - **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured by a
   menu and a window over the wallpaper in use (its light or dark picture when
   it has both), and Auto by the light one beside the dark one, and the Liquid
@@ -1825,6 +1832,7 @@ default. Every key is read live unless the table says otherwise.
 | | `mouse-keys` | `true`, `false`: the number pad and some letters move the pointer | `false` |
 | | `mouse-keys-shortcut` | `true`, `false`: five presses of Option turn `mouse-keys` on or off, never while locked | `false` |
 | | `mouse-keys-delay`, `mouse-keys-speed` | 0.1 to 2 seconds; 100 to 3000 points a second | `0.5`, `1000` |
+| | `shortcut-features` | a list of `zoom`, `invert-colors`, `color-filters`, `increase-contrast`, `reduce-transparency`, `reduce-motion`, `sticky-keys`, `slow-keys` and `mouse-keys`: what the accessibility shortcut turns on and off | all |
 | | | a key missing here is read from its old snake_case name in `appearance` | |
 | `displays` | `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
@@ -1929,6 +1937,7 @@ function row itself, each key with its printed feature; it never writes
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: move every window off the display, or bring them back. |
 | Ctrl+F3 | Give the keyboard to the Dock. |
 | Alt+Super+D | Turn the Dock's hiding on or off. |
+| Alt+Super+F5 | Open Accessibility Shortcuts, or turn the only chosen feature on or off. |
 | Alt+Super+8, Alt+Super+=, Alt+Super+- | Zoom the screen, or go back; zoom in; zoom out. Off until Settings › Accessibility › Zoom turns them on; + zooms in too where it has its own key. Also while locked. |
 | Ctrl+wheel up, down | Zoom the screen in or out, once Settings › Accessibility › Zoom turns it on. |
 | Super+H, Alt+Super+H | Hide the front app, or the others. |

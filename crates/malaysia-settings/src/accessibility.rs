@@ -5,9 +5,9 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use ctdesign::{Rgba, TEXT_SIZES};
 use malaysia_config::{
-    Accessibility, AppearanceConfig, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST,
-    Keyboard, MOUSE_KEYS_DELAY, MOUSE_KEYS_SPEED, MenuBar, POINTER_SIZE, SLOW_KEYS_DELAY,
-    StoredValue, ZOOM, domain_path, load_appearance,
+    Accessibility, AccessibilityFeature, Action, AppearanceConfig, COLOR_FILTER_INTENSITY,
+    ColorFilter, DISPLAY_CONTRAST, Keyboard, MOUSE_KEYS_DELAY, MOUSE_KEYS_SPEED, MenuBar,
+    POINTER_SIZE, SLOW_KEYS_DELAY, StoredValue, ZOOM, domain_path, load_appearance,
 };
 
 use crate::controls::{BLUE, keep, saved, use_synced};
@@ -18,6 +18,7 @@ const ZOOM_PAGE: &str = "accessibility-zoom";
 const DISPLAY_PAGE: &str = "accessibility-display";
 const KEYBOARD_PAGE: &str = "accessibility-keyboard";
 const POINTER_PAGE: &str = "accessibility-pointer";
+const SHORTCUT_PAGE: &str = "accessibility-shortcut";
 const MOTION_PAGE: &str = "accessibility-motion";
 const TEXT_SIZE_PAGE: &str = "accessibility-text-size";
 
@@ -57,6 +58,12 @@ pub fn pane() -> Pane {
                 ),
         )
         .section(
+            Section::titled(tr!("general")).row(
+                Row::page(tr!("accessibility-shortcut"), SHORTCUT_PAGE)
+                    .symbol(Symbol::Accessibility, BLUE),
+            ),
+        )
+        .section(
             Section::titled(tr!("other-environments"))
                 .row(Row::page(tr!("freedesktop"), freedesktop::PAGE)),
         );
@@ -67,11 +74,12 @@ pub fn pane() -> Pane {
         BLUE,
         form,
     )
-    .page(zoom_page(&accessibility, &keyboard))
+    .page(zoom_page(&accessibility, &appearance, &keyboard))
     .page(display_page(&accessibility, &appearance, &menu_bar).page(text_size_page(&appearance)))
     .page(motion_page(&appearance))
     .page(keyboard_page(&accessibility))
     .page(pointer_page(&accessibility))
+    .page(shortcut_page(&accessibility, &keyboard))
     .page(freedesktop::page())
 }
 
@@ -82,20 +90,22 @@ fn kept<T: Into<StoredValue>>(
     move |value| keep(domain, key, value)
 }
 
-fn shifts_hue(filter: ColorFilter) -> bool {
-    filter != ColorFilter::Grayscale
+fn kept_feature(feature: AccessibilityFeature) -> impl Fn(bool) -> std::io::Result<()> {
+    move |on| saved(feature.key(), feature.store(on))
 }
 
 fn toggle(title: &'static str, on: State<bool>) -> Row {
     Row::new(title).control(Switch::new(title, on).size(ControlSize::Mini))
 }
 
-fn zoom_page(accessibility: &Accessibility, keyboard: &Keyboard) -> Pane {
+fn zoom_page(
+    accessibility: &Accessibility,
+    appearance: &AppearanceConfig,
+    keyboard: &Keyboard,
+) -> Pane {
     let shortcuts = use_synced(
-        keyboard
-            .zoom_shortcuts()
-            .all(|shortcut| shortcut.on(keyboard)),
-        |on| saved("zoom-shortcuts", Keyboard::store_zoom_shortcuts(on)),
+        AccessibilityFeature::Zoom.on(accessibility, appearance, keyboard),
+        kept_feature(AccessibilityFeature::Zoom),
     );
     let scrolls = use_synced(
         accessibility.zoom_scroll,
@@ -160,14 +170,10 @@ fn display_page(
         kept("appearance", "differentiate_without_color"),
     );
     let button_shapes = use_synced(appearance.show_borders, kept("appearance", "show_borders"));
-    let inverted = use_synced(accessibility.invert_colors, |on| {
-        keep("accessibility", "invert-colors", on)?;
-        let accessibility = Accessibility::load();
-        match on && accessibility.color_filters && shifts_hue(accessibility.color_filter) {
-            true => keep("accessibility", "color-filters", false),
-            false => Ok(()),
-        }
-    });
+    let inverted = use_synced(
+        accessibility.invert_colors,
+        kept_feature(AccessibilityFeature::InvertColors),
+    );
     let display_contrast = use_synced(
         accessibility.display_contrast,
         kept("accessibility", "display-contrast"),
@@ -180,13 +186,10 @@ fn display_page(
         accessibility.pointer_size,
         kept("accessibility", "pointer-size"),
     );
-    let filtered = use_synced(accessibility.color_filters, |on| {
-        keep("accessibility", "color-filters", on)?;
-        match on && shifts_hue(Accessibility::load().color_filter) {
-            true => keep("accessibility", "invert-colors", false),
-            false => Ok(()),
-        }
-    });
+    let filtered = use_synced(
+        accessibility.color_filters,
+        kept_feature(AccessibilityFeature::ColorFilters),
+    );
     let chosen_filter = ColorFilter::ALL
         .iter()
         .position(|filter| *filter == accessibility.color_filter)
@@ -197,7 +200,7 @@ fn display_page(
             "color-filter",
             ColorFilter::ALL[index].key(),
         )?;
-        match Accessibility::load().color_filters && shifts_hue(ColorFilter::ALL[index]) {
+        match Accessibility::load().color_filters && ColorFilter::ALL[index].shifts_hue() {
             true => keep("accessibility", "invert-colors", false),
             false => Ok(()),
         }
@@ -407,6 +410,60 @@ fn pointer_page(accessibility: &Accessibility) -> Pane {
         POINTER_PAGE,
         tr!("pointer-control"),
         Symbol::ComputerMouseFill,
+        BLUE,
+        form,
+    )
+}
+
+#[derive(PartialEq)]
+struct FeatureChoice {
+    feature: AccessibilityFeature,
+    title: String,
+    chosen: bool,
+}
+
+impl Component for FeatureChoice {
+    fn render(&self) -> impl IntoElement {
+        let feature = self.feature;
+        let chosen = use_synced(self.chosen, move |chosen| {
+            let before = Accessibility::load().shortcut_features;
+            let features: Vec<_> = AccessibilityFeature::ALL
+                .into_iter()
+                .filter(|other| match *other == feature {
+                    true => chosen,
+                    false => before.contains(other),
+                })
+                .map(AccessibilityFeature::key)
+                .collect();
+            keep("accessibility", "shortcut-features", features)
+        });
+        Switch::new(self.title.clone(), chosen).size(ControlSize::Mini)
+    }
+}
+
+fn shortcut_page(accessibility: &Accessibility, keyboard: &Keyboard) -> Pane {
+    let keys = keyboard
+        .keys_of(Action::AccessibilityShortcuts)
+        .map(format_shortcut);
+    let features = AccessibilityFeature::ALL.into_iter().fold(
+        Section::titled(tr!("accessibility-shortcut-features")),
+        |section, feature| {
+            let title = LOADER.get(feature.key());
+            section.row(Row::new(title.clone()).control(FeatureChoice {
+                feature,
+                title,
+                chosen: accessibility.shortcut_features.contains(&feature),
+            }))
+        },
+    );
+    let form = Form::new().section(match keys {
+        Some(keys) => features.footer(tr!("accessibility-shortcut-detail", keys = keys)),
+        None => features,
+    });
+    Pane::new(
+        SHORTCUT_PAGE,
+        tr!("accessibility-shortcut-title"),
+        Symbol::Accessibility,
         BLUE,
         form,
     )

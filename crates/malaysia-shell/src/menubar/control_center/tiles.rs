@@ -21,6 +21,7 @@ use malaysia_design::{
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::super::now_playing::{artwork, transport};
+use super::super::system_menu::{ACCESSIBILITY_SHORTCUTS, choose_system};
 use super::super::{battery, capture, fast_user, focuses};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
@@ -265,6 +266,9 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
                     eprintln!("the apps view did not open: {error}");
                 }
             });
+        }),
+        Control::AccessibilityShortcuts => Look::toggle(glyph(control), false, None, || {
+            choose_system(ACCESSIBILITY_SHORTCUTS)
         }),
         Control::Screenshot => Look::toggle(glyph(control), false, None, capture::open_toolbar),
         Control::ScreenRecording => {

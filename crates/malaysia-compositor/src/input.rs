@@ -35,11 +35,11 @@ use crate::keys::shortcut_keysym;
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
-    BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK, FORCE_QUIT, HIDE_FRONT_APP,
-    HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP, LOCK_SCREEN, LOG_OUT,
-    LOG_OUT_NOW, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE, PREVIOUS_APP,
-    PREVIOUS_TRACK, QUIT_FRONT_APP, SEARCH_HELP, SHOW_APPS, ShellCall, TOGGLE_DOCK_HIDING,
-    TOGGLE_NOTIFICATION_CENTER, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
+    ACCESSIBILITY_SHORTCUTS, BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK,
+    FORCE_QUIT, HIDE_FRONT_APP, HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP,
+    LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE,
+    PREVIOUS_APP, PREVIOUS_TRACK, QUIT_FRONT_APP, SEARCH_HELP, SHOW_APPS, ShellCall,
+    TOGGLE_DOCK_HIDING, TOGGLE_NOTIFICATION_CENTER, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
 };
 use crate::state::{Backend, State};
 use crate::windows::app_switcher::switcher_call;
@@ -53,13 +53,14 @@ const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
 pub const NOTCH: f64 = 15.0;
 
-const SHELL_CALLS: [(Action, &ShellCall); 25] = [
+const SHELL_CALLS: [(Action, &ShellCall); 26] = [
     (Action::ToggleDockHiding, &TOGGLE_DOCK_HIDING),
     (Action::ShowApps, &SHOW_APPS),
     (Action::NotificationCenter, &TOGGLE_NOTIFICATION_CENTER),
     (Action::CaptureTool, &OPEN_SCREENSHOT),
     (Action::DoNotDisturb, &DO_NOT_DISTURB),
     (Action::FocusDock, &FOCUS_DOCK),
+    (Action::AccessibilityShortcuts, &ACCESSIBILITY_SHORTCUTS),
     (Action::Search, &TOGGLE_SEARCH),
     (Action::Help, &SEARCH_HELP),
     (Action::HideApp, &HIDE_FRONT_APP),

@@ -1,7 +1,10 @@
+use std::io;
 use std::ops::RangeInclusive;
 
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::{AppearanceConfig, Keyboard, store};
 
 pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=2.0;
 pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
@@ -21,7 +24,7 @@ const MOVED_FROM_APPEARANCE: [&str; 7] = [
     "color_filter_intensity",
 ];
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Accessibility {
     pub shake_to_locate: bool,
@@ -53,6 +56,7 @@ pub struct Accessibility {
     pub mouse_keys_delay: f32,
     #[serde(deserialize_with = "mouse_keys_speed")]
     pub mouse_keys_speed: f32,
+    pub shortcut_features: Vec<AccessibilityFeature>,
 }
 
 impl Accessibility {
@@ -178,6 +182,11 @@ impl Accessibility {
             ),
             "The most points a second mouse-keys moves the pointer, from 100 to 3000.",
         ),
+        Setting::new(
+            "shortcut-features",
+            ValueKind::List,
+            "What the accessibility shortcut turns on and off: zoom, invert-colors, color-filters, increase-contrast, reduce-transparency, reduce-motion, sticky-keys, slow-keys, mouse-keys.",
+        ),
     ];
 }
 
@@ -213,6 +222,93 @@ impl ColorFilter {
             ColorFilter::ColorTint => "color-tint",
         }
     }
+
+    pub fn shifts_hue(self) -> bool {
+        self != ColorFilter::Grayscale
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccessibilityFeature {
+    Zoom,
+    InvertColors,
+    ColorFilters,
+    IncreaseContrast,
+    ReduceTransparency,
+    ReduceMotion,
+    StickyKeys,
+    SlowKeys,
+    MouseKeys,
+}
+
+impl AccessibilityFeature {
+    pub const ALL: [AccessibilityFeature; 9] = [
+        AccessibilityFeature::Zoom,
+        AccessibilityFeature::InvertColors,
+        AccessibilityFeature::ColorFilters,
+        AccessibilityFeature::IncreaseContrast,
+        AccessibilityFeature::ReduceTransparency,
+        AccessibilityFeature::ReduceMotion,
+        AccessibilityFeature::StickyKeys,
+        AccessibilityFeature::SlowKeys,
+        AccessibilityFeature::MouseKeys,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            AccessibilityFeature::Zoom => "zoom",
+            AccessibilityFeature::InvertColors => "invert-colors",
+            AccessibilityFeature::ColorFilters => "color-filters",
+            AccessibilityFeature::IncreaseContrast => "increase-contrast",
+            AccessibilityFeature::ReduceTransparency => "reduce-transparency",
+            AccessibilityFeature::ReduceMotion => "reduce-motion",
+            AccessibilityFeature::StickyKeys => "sticky-keys",
+            AccessibilityFeature::SlowKeys => "slow-keys",
+            AccessibilityFeature::MouseKeys => "mouse-keys",
+        }
+    }
+
+    pub fn on(
+        self,
+        accessibility: &Accessibility,
+        appearance: &AppearanceConfig,
+        keyboard: &Keyboard,
+    ) -> bool {
+        match self {
+            AccessibilityFeature::Zoom => keyboard
+                .zoom_shortcuts()
+                .all(|shortcut| shortcut.on(keyboard)),
+            AccessibilityFeature::InvertColors => accessibility.invert_colors,
+            AccessibilityFeature::ColorFilters => accessibility.color_filters,
+            AccessibilityFeature::IncreaseContrast => appearance.contrast,
+            AccessibilityFeature::ReduceTransparency => appearance.reduce_transparency,
+            AccessibilityFeature::ReduceMotion => appearance.reduced_motion,
+            AccessibilityFeature::StickyKeys => accessibility.sticky_keys,
+            AccessibilityFeature::SlowKeys => accessibility.slow_keys,
+            AccessibilityFeature::MouseKeys => accessibility.mouse_keys,
+        }
+    }
+
+    pub fn store(self, on: bool) -> io::Result<()> {
+        let (domain, key) = match self {
+            AccessibilityFeature::Zoom => return Keyboard::store_zoom_shortcuts(on),
+            AccessibilityFeature::IncreaseContrast => ("appearance", "contrast"),
+            AccessibilityFeature::ReduceTransparency => ("appearance", "reduce_transparency"),
+            AccessibilityFeature::ReduceMotion => ("appearance", "reduced_motion"),
+            _ => ("accessibility", self.key()),
+        };
+        store(domain, key, on)?;
+        let rival = match self {
+            AccessibilityFeature::InvertColors => "color-filters",
+            AccessibilityFeature::ColorFilters => "invert-colors",
+            _ => return Ok(()),
+        };
+        match on && Accessibility::load().color_filter.shifts_hue() {
+            true => store(domain, rival, false),
+            false => Ok(()),
+        }
+    }
 }
 
 impl Default for Accessibility {
@@ -238,6 +334,7 @@ impl Default for Accessibility {
             mouse_keys_shortcut: false,
             mouse_keys_delay: 0.5,
             mouse_keys_speed: 1000.0,
+            shortcut_features: AccessibilityFeature::ALL.to_vec(),
         }
     }
 }

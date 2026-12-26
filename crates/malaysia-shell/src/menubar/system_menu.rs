@@ -22,6 +22,7 @@ use crate::toplevels::Toplevel;
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const ABOUT: &str = "about-this-computer";
 pub(super) const FORCE_QUIT: &str = "force-quit";
+pub(super) const ACCESSIBILITY_SHORTCUTS: &str = "accessibility-shortcuts";
 const NOW: &str = "now:";
 
 pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
@@ -133,6 +134,8 @@ pub(super) fn choose_system(id: &str) {
         recents::clear();
     } else if id == FORCE_QUIT {
         open_shell(&[FORCE_QUIT]);
+    } else if id == ACCESSIBILITY_SHORTCUTS {
+        crate::accessibility_shortcuts::choose(|| open_shell(&[ACCESSIBILITY_SHORTCUTS]));
     } else if let Some(power) = Power::from_arg(id) {
         open_shell(&["power", power.arg()]);
     }
@@ -147,6 +150,10 @@ struct Shortcuts;
 impl Shortcuts {
     fn force_quit(&self) {
         choose_system(FORCE_QUIT);
+    }
+
+    fn accessibility_shortcuts(&self) {
+        choose_system(ACCESSIBILITY_SHORTCUTS);
     }
 
     fn lock_screen(&self) {

@@ -23,7 +23,11 @@ const ALERTS: [&str; 3] = [
     "org.malaysia.Power",
 ];
 const FORCE_QUIT: &str = "org.malaysia.ForceQuit";
-const SYSTEM_WINDOWS: [&str; 2] = ["org.malaysia.About", FORCE_QUIT];
+const SYSTEM_WINDOWS: [&str; 3] = [
+    "org.malaysia.About",
+    "org.malaysia.AccessibilityShortcuts",
+    FORCE_QUIT,
+];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct ShellOwned;
