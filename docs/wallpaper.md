@@ -244,7 +244,8 @@ The wallpaper shown is also written small to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, for the monitors in Settings ›
 Displays. Its brightness and main color go to `wallpaper.state` in the data
 folder: the menu bar chooses light or dark text with them, and windows take
-their tint.
+their tint. With an added shader they are those of the shader over the
+wallpaper.
 
 ## Limits
 

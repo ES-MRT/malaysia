@@ -163,7 +163,7 @@ impl Custom {
             return;
         }
         let texture = |size, format| {
-            let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
+            let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST;
             field(&self.device, size, 1, format, drawn).create_view(&Default::default())
         };
         let remembered = match self.memory {

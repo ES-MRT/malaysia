@@ -723,8 +723,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   shader file that does not compile is reported only in the log of
   `malaysia-wallpaper` and draws nothing; a file edited while it is chosen
   shows after another choice. A shader file has no options of its own in
-  Settings, and reads the frames of 32 windows at most. Add Shader… was not
-  tried, since the box has no FileChooser portal.
+  Settings, and reads the frames of 32 windows at most. The menu bar's text
+  follows how the shader looks three seconds in, not what it does later.
 - The black hole's cost was measured only on an Apple M4 with Metal, 7 to 9 ms
   a frame at 1280×800 with the picture read back; not on a Linux GPU, at 4K,
   with two displays or at scale 2. Its preview in Settings opens a Vulkan

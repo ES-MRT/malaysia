@@ -14,6 +14,7 @@ use config::{
     Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow,
     WallpaperScale, WallpaperShader, pick,
 };
+use design::SHADER_THUMBNAIL;
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
 use ferricast_player::{Clock, Due, Player};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
@@ -190,6 +191,7 @@ struct App {
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
     shown_ink: Option<(FluidInk, bool)>,
+    remembered: (WallpaperShader, Option<SystemTime>),
     ink_still_due: Instant,
     dynamic: bool,
     shuffle: Option<String>,
@@ -303,6 +305,27 @@ impl App {
             .is_some_and(|(whole, by)| reduction(whole, &displays) < by);
         if let Some(path) = self.shown.clone().filter(|_| coarse) {
             self.show(&path, self.shown_dark, qh);
+        }
+        self.remember_shader();
+    }
+
+    fn remember_shader(&mut self) {
+        let Some(miniature) =
+            config::wallpaper_miniature_path().filter(|_| self.own_desktop.is_none())
+        else {
+            return;
+        };
+        let written = std::fs::metadata(&miniature).and_then(|metadata| metadata.modified());
+        let now = (self.gpu.overlay_shown.clone(), written.ok());
+        if self.remembered == now {
+            return;
+        }
+        let before = std::mem::replace(&mut self.remembered, now);
+        let from_file = |shader: &WallpaperShader| matches!(shader, WallpaperShader::File(_));
+        if (from_file(&before.0) || from_file(&self.remembered.0))
+            && let Err(error) = remember_under_shader(&self.gpu, &miniature)
+        {
+            tracing::warn!(%error, "the menu bar ink does not follow the shader");
         }
     }
 
@@ -421,6 +444,11 @@ impl App {
     }
 
     fn select(&mut self, qh: &QueueHandle<App>) {
+        self.show_chosen(qh);
+        self.remember_shader();
+    }
+
+    fn show_chosen(&mut self, qh: &QueueHandle<App>) {
         if self.own_desktop.is_none() {
             self.follow_own_desktops();
         }
@@ -639,28 +667,37 @@ fn make_all_thumbnails(gpu: &Gpu) {
         .partition(|file| config::is_shader(file));
     let wallpapers = shaders.iter().map(|file| (file, false));
     let overlays = config::shaders();
+    let mut made = false;
     for (shader, overlay) in wallpapers.chain(overlays.iter().map(|file| (file, true))) {
-        if let Err(error) = make_shader_thumbnail(gpu, shader, overlay) {
-            tracing::warn!(file = %shader.display(), %error, "the shader has no thumbnail");
+        match make_shader_thumbnail(gpu, shader, overlay) {
+            Ok(made_one) => made |= made_one,
+            Err(error) => {
+                tracing::warn!(file = %shader.display(), %error, "the shader has no thumbnail")
+            }
         }
     }
-    make_thumbnails(files);
+    make_thumbnails(files, made);
 }
 
-fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<(), Box<dyn Error>> {
+fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, Box<dyn Error>> {
     let Some(paths) = config::thumbnail_path(file, false)
         .zip(config::frame_path(file, false))
         .filter(|(small, frame)| !small.exists() || !frame.exists())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let (width, height) = THUMBNAIL;
     let pixels = match overlay {
-        true => gpu.custom_snapshot(file, THUMBNAIL)?,
+        true => {
+            let [red, green, blue] = SHADER_THUMBNAIL.map(|part| (part * 255.0).round() as u8);
+            let ground = RgbaImage::from_pixel(width, height, Rgba([red, green, blue, 255]));
+            gpu.custom_snapshot(file, &rgba_plane(ground.as_raw(), width, height))?
+        }
         false => gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
     };
     let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
-    store_pictures(&paths, &(still.clone(), still))
+    store_pictures(&paths, &(still.clone(), still))?;
+    Ok(true)
 }
 
 fn remember_ink(gpu: &Gpu, ink: &FluidInk, dark: bool) {
@@ -720,12 +757,11 @@ fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn make_thumbnails(files: Vec<PathBuf>) {
+fn make_thumbnails(files: Vec<PathBuf>, mut made: bool) {
     let spawned = std::thread::Builder::new()
         .name("wallpaper thumbnails".into())
         .spawn(move || {
             let _pass = ONE_PASS_AT_A_TIME.lock();
-            let mut made = false;
             for file in files {
                 match make_thumbnail(&file) {
                     Ok(made_one) => made |= made_one,
@@ -804,10 +840,35 @@ fn remember_wallpaper(plane: &Plane<&[u8]>) {
     if let Err(error) = store_miniature(plane) {
         tracing::warn!(%error, "Settings keeps the last miniature of the wallpaper");
     }
+    remember_colors(plane);
+}
+
+fn remember_colors(plane: &Plane<&[u8]>) {
     let dominant = ctappearance::backdrop::dominant_from_pixels(&sampled_rgba8(plane));
     if let Err(error) = ctappearance::store_wallpaper_state(top_luma(plane), dominant) {
         tracing::warn!(%error, "the menu bar ink and the window tint keep their last values: the wallpaper state was not written");
     }
+}
+
+fn remember_under_shader(gpu: &Gpu, miniature: &Path) -> Result<(), Box<dyn Error>> {
+    let (width, height) = THUMBNAIL;
+    let ground = image::open(miniature)?.into_rgba8();
+    let ground = thumbnail(&rgba_plane(
+        ground.as_raw(),
+        ground.width(),
+        ground.height(),
+    ));
+    let ground = rgba_plane(ground.as_raw(), width, height);
+    let seen = match &gpu.overlay_shown {
+        WallpaperShader::File(file) => gpu.custom_snapshot(file, &ground).ok(),
+        _ => None,
+    };
+    remember_colors(&rgba_plane(
+        seen.as_deref().unwrap_or(ground.data),
+        width,
+        height,
+    ));
+    Ok(())
 }
 
 fn miniature(plane: &Plane<&[u8]>) -> RgbaImage {
@@ -1035,6 +1096,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_dark: false,
         shown_color: None,
         shown_ink: None,
+        remembered: (WallpaperShader::None, None),
         ink_still_due: Instant::now(),
         dynamic: false,
         shuffle: None,

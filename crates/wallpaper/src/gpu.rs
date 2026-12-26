@@ -10,7 +10,6 @@ use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use config::{BlackHole, FluidInk, Snow, WallpaperScale, WallpaperShader, uv_window};
-use design::SHADER_THUMBNAIL;
 use shaders::{
     Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
     render_pipeline, snapshot,
@@ -59,7 +58,7 @@ pub struct Gpu {
     shader: Option<Glsl>,
     ink: Option<Ink>,
     overlay: Option<Overlay>,
-    overlay_shown: WallpaperShader,
+    pub overlay_shown: WallpaperShader,
     pub still: bool,
 }
 
@@ -202,8 +201,9 @@ impl Gpu {
     pub fn custom_snapshot(
         &self,
         file: &Path,
-        size: (u32, u32),
+        ground: &Plane<&[u8]>,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let size = (ground.width, ground.height);
         let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, file)?;
         custom.set_format(SNAPSHOT);
         let mut above = Above {
@@ -215,12 +215,16 @@ impl Gpu {
             ..Above::default()
         };
         custom.fit(&mut above, size);
-        let wallpaper = above.layers.as_ref().ok_or("no layers")?.wallpaper.clone();
-        let [r, g, b] = SHADER_THUMBNAIL.map(f64::from);
+        let layers = above.layers.as_ref().ok_or("no layers")?;
+        write(
+            &self.queue,
+            layers.wallpaper.texture(),
+            ground.data,
+            ground.stride as u32,
+        );
         let mut pixels = Vec::new();
         for _ in 0..SNAPSHOT_FRAMES {
             pixels = snapshot(&self.device, &self.queue, size, |encoder, view| {
-                clearing(encoder, &wallpaper, wgpu::Color { r, g, b, a: 1.0 });
                 custom.draw(encoder, view, &mut above, SNAPSHOT_STEP);
             })?;
         }
