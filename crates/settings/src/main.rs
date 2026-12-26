@@ -131,9 +131,11 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(menu_bar::pane(battery))
         .pane(desktop_dock::pane())
         .pane(wallpaper::pane())
-        .pane(displays::pane())
         .pane(assistant::pane())
         .pane(haibara::pane());
+    let screen = PaneGroup::new(None)
+        .pane(displays::pane())
+        .pane(game_mode::pane(power.profiles));
     let attention = PaneGroup::new(None)
         .pane(notifications::pane())
         .pane(sound::pane(use_live()))
@@ -148,10 +150,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(lock_screen::pane(battery))
         .pane(privacy::pane())
         .pane(password::pane(users, reader))
-        .pane(users::pane(users));
-    let accounts = PaneGroup::new(None)
-        .pane(internet_accounts::pane(use_live()))
-        .pane(game_mode::pane(power.profiles));
+        .pane(users::pane(users))
+        .pane(internet_accounts::pane(use_live()));
     let pointers = *use_pointers().read();
     let gamepads = use_gamepads();
     let mut input = PaneGroup::new(None).pane(keyboard::pane());
@@ -176,9 +176,9 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .help(help::open)
         .group(connections)
         .group(system)
+        .group(screen)
         .group(attention)
         .group(security)
-        .group(accounts)
         .group(input)
 }
 

@@ -33,9 +33,10 @@ works at once, with no button to save.
 | Menu Bar | The clock, Recent Items and which status items show. | [Menu bar](menu-bar.md) |
 | Desktop & Dock | The Dock, widgets, tiling and Mission Control. | [below](#desktop--dock) |
 | Wallpaper | Pictures, videos, Fluid Ink and shaders. | [Wallpaper](wallpaper.md) |
-| Displays | Resolution, arrangement and Night Shift. | [Displays](displays.md) |
 | Assistant | What AI apps may do. | [below](#assistant) |
 | Haibara | What search shows and which folders it leaves out. | [Haibara](haibara.md) |
+| Displays | Resolution, arrangement and Night Shift. | [Displays](displays.md) |
+| Game Mode | What happens while a game fills the screen. | [below](#game-mode) |
 | Notifications | How each app may call you. | [Notifications](notifications.md) |
 | Sound | Volume, devices, alerts and the equalizer. | [below](#sound) |
 | Focus | Silence apps by hand or by schedule. | [below](#focus) |
@@ -45,7 +46,6 @@ works at once, with no button to save.
 | Password or Touch ID & Password | Your password and fingerprints. | [below](#password) |
 | Users & Groups | Accounts and their pictures. | [below](#users--groups) |
 | Internet Accounts | Mail, calendars and files online. | [below](#internet-accounts) |
-| Game Mode | What happens while a game fills the screen. | [below](#game-mode) |
 | Keyboard | Repeat, modifiers, shortcuts and languages. | [below](#keyboard-mouse-trackpad-and-controllers) |
 | Mouse, Trackpad, Game Controllers | Shown while one is connected. | [below](#keyboard-mouse-trackpad-and-controllers) |
 | Printers & Scanners | Printers, ink and what is printing. | [below](#printers--scanners) |
