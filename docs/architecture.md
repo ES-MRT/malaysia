@@ -241,7 +241,7 @@ each library was chosen is in [Libraries](libraries.md).
 |---|---|
 | System services | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon, GeoClue, logind, localed and accountsservice, in the crate `services`; UDisks2 through BarrierKit's `simple::disks`, as Fushi. |
 | Start | systemd user units for the shell components and the wallpaper; Haibara, `haibarad`, `malaysia-prefsd` and `malaysia-accessibility` are D-Bus activated; the compositor starts `lock` and `xwayland-satellite`. |
-| Agents | An `auth` component: polkit agent (built), NetworkManager secret agent, BlueZ agent and keyring prompter. |
+| Agents | An `auth` component: the polkit agent and the [network and Bluetooth agents](network.md#how-it-is-built) (built), and the keyring prompter. |
 | Notifications | Own `org.freedesktop.Notifications` server (spec 1.3). |
 | Secrets | `oo7-daemon` with `pam_oo7`; `gnome-keyring` as fallback. |
 | Audio | The `pipewire` crate; `pipewire-pulse` as fallback. |

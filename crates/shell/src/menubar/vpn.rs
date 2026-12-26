@@ -1,6 +1,7 @@
 use freya_core::prelude::Callback;
 use services::bus::{report, run};
-use services::nm::{self, Nm};
+use services::nm::{self, Link, Nm};
+use services::vpn::elapsed;
 
 use super::settings_pane;
 use super::status_menu::Row;
@@ -13,8 +14,19 @@ pub(super) fn rows(nm: &Nm) -> Vec<Row> {
         .map(|vpn| {
             let profile = vpn.profile.to_string();
             let active = vpn.active.as_ref().map(|path| path.to_string());
+            let label = match vpn.since {
+                Some(since) => format!(
+                    "{} · {}",
+                    vpn.name,
+                    elapsed(since, std::time::SystemTime::now())
+                ),
+                None if vpn.link == Link::Connecting => {
+                    format!("{} · {}", vpn.name, tr!("connecting"))
+                }
+                None => vpn.name.clone(),
+            };
             Row::Title {
-                label: vpn.name.clone(),
+                label,
                 on: active.is_some(),
                 toggle: Callback::new(move |on: bool| {
                     let (profile, active) = (profile.clone(), active.clone());

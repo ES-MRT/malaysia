@@ -18,6 +18,7 @@ use freya_core::prelude::*;
 use services::portrait::portrait;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
+use super::clock::use_second;
 use super::control_center::dark_glass;
 use super::status::{Glyph, closes_on_escape, use_fitted};
 
@@ -96,6 +97,7 @@ pub(super) struct StatusMenu {
 
 impl App for StatusMenu {
     fn render(&self) -> impl IntoElement {
+        use_second().read();
         let rows = (self.rows)();
         use_fitted(self.area, menu_size(&rows));
         rect()

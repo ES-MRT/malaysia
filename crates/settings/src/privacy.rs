@@ -2,17 +2,17 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{Privacy, domain_path};
-use services::bus::{Presence, presence, run_on, run_while_shown, session, system};
+use services::bus::{run_on, run_while_shown, session};
+use services::firewall::{self, Firewall};
 use services::permissions::{self, AppPermissions};
 use services::volumes::startup_disk_encrypted;
 
 use crate::apps::{app_row, named};
 use crate::controls::{
-    BLUE, CYAN, GRAY, GREEN, INDIGO, LiveSwitch, ORANGE, RED, StoredSwitch, embedded, not_changed,
-    pane_form,
+    BLUE, CYAN, FIREWALL, GRAY, GREEN, INDIGO, LiveSwitch, ORANGE, RED, StoredSwitch, drawn_tile,
+    embedded, not_changed, pane_form,
 };
 use crate::localize::tr;
-use crate::network::FIREWALL;
 
 const LOCATION_PAGE: &str = "privacy-location";
 
@@ -240,7 +240,7 @@ impl Component for Overview {
     fn render(&self) -> impl IntoElement {
         let mut counts = use_state(|| None::<Vec<String>>);
         let mut encrypted = use_state(|| None::<bool>);
-        let mut fire = use_state(|| Presence::Missing);
+        let mut fire = use_state(|| Firewall::Loading);
         use_hook(move || {
             run_while_shown(
                 || {
@@ -253,10 +253,7 @@ impl Component for Overview {
                 move |read| counts.set(read.ok()),
             );
             run_while_shown(startup_disk_encrypted, move |read| encrypted.set(read));
-            run_while_shown(
-                || system().and_then(|bus| presence(&bus, FIREWALL)),
-                move |read| fire.set(read.unwrap_or(Presence::Missing)),
-            );
+            run_while_shown(firewall::reader(), move |read| fire.set(read));
         });
         let location_on = match use_location_services() {
             true => tr!("on"),
@@ -315,16 +312,16 @@ impl Component for Overview {
                 .status(dot)
                 .symbol(Symbol::InternalDrive, GRAY)
         });
-        let wall = match *fire.read() {
-            Presence::Missing => None,
-            Presence::Active => Some((SystemColor::Green, tr!("active"))),
-            Presence::Inactive => Some((SystemColor::Red, tr!("inactive"))),
+        let wall = match &*fire.read() {
+            Firewall::Loading | Firewall::Missing => None,
+            fire if fire.is_on() => Some((SystemColor::Green, tr!("active"))),
+            _ => Some((SystemColor::Red, tr!("inactive"))),
         }
         .map(|(dot, detail)| {
             Row::page(tr!("firewall"), "network")
                 .detail(detail)
                 .status(dot)
-                .symbol(Symbol::Lock, ORANGE)
+                .icon(drawn_tile(FIREWALL, ORANGE))
         });
         let security: Vec<Row> = encryption.into_iter().chain(wall).collect();
         if !security.is_empty() {

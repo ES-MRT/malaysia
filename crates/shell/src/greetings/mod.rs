@@ -56,7 +56,7 @@ use design::{
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use services::bus::{self, Feed, Live, use_live};
-use services::nm::{self, Join, Joined, Link, Network, Nm};
+use services::nm::{self, Asks, Join, Joined, Link, Network, Nm, Security};
 use services::timedate;
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -1917,7 +1917,10 @@ fn simulated_nm() -> Nm {
         name: name.to_owned(),
         ssid: name.as_bytes().to_vec(),
         bars,
-        locked,
+        security: match locked {
+            true => Security::Personal,
+            false => Security::Open,
+        },
         access_point: OwnedObjectPath::default(),
         profile: None,
     };
@@ -1939,7 +1942,7 @@ fn network_row(network: &Network, selected: bool) -> impl IntoElement + use<> {
         .spacing(ctdesign::SPACE_2)
         .child(Text::new(network.name.clone()))
         .child(Spacer::new())
-        .maybe_child(network.locked.then(|| {
+        .maybe_child(network.locked().then(|| {
             Image::system(Symbol::Lock)
                 .font(ctdesign::BODY)
                 .style(move |style| ImageStyle {
@@ -1955,7 +1958,7 @@ fn network_row(network: &Network, selected: bool) -> impl IntoElement + use<> {
 }
 
 fn needs_password(network: &Network) -> bool {
-    network.locked && network.profile.is_none()
+    network.locked() && network.profile.is_none()
 }
 
 fn join(
@@ -1971,7 +1974,10 @@ fn join(
         ssid: network.ssid,
         access_point: Some(network.access_point),
         profile: network.profile,
+        security: network.security,
         password,
+        enterprise: None,
+        asks: Asks::ThisApp,
     };
     bus::run(
         move |bus| nm::join(bus, request),

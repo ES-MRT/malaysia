@@ -366,9 +366,8 @@ nor a `picture`. Then `color` wins over `picture`.
 | Key | Values | Default |
 |---|---|---|
 | `ask-to-join-networks` | `off`, `notify`, `ask` | `notify` |
-| `ask-to-join-hotspots` | `never`, `ask`, `automatic` | `ask` |
 
-Both are stored only: nothing acts on them yet.
+[Be told about networks](network.md#be-told-about-networks) says what each does.
 
 ## Environment variables
 

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bk::WindowGlass;
-use bk::app::use_animation_timeline;
+use bk::app::{Shortcut, use_animation_timeline};
 use bk::password::PasswordField;
 use bk::platform::{PanelBehavior, RunError, WindowResizability};
 use bk::prelude::*;
@@ -42,6 +42,19 @@ pub struct Panel {
     pub refused: Option<Instant>,
 }
 
+pub struct Frame {
+    pub glyph: Symbol,
+    pub badge: Option<PathBuf>,
+    pub title: String,
+    pub message: Option<String>,
+    pub prompt: Option<String>,
+    pub fields: Vec<Element>,
+    pub refused: Option<Instant>,
+    pub allow: Option<String>,
+    pub return_allows: bool,
+    pub refuse: &'static str,
+}
+
 pub fn run<E: IntoElement>(
     app_id: &'static str,
     title: String,
@@ -78,6 +91,34 @@ pub fn panel(
     parts: Panel,
     submit: impl Fn(Zeroizing<String>) + Clone + 'static,
 ) -> impl IntoElement {
+    let mut field = parts.field;
+    let secret = SecureField::new(field, tr!("auth-password"))
+        .auto_focus(true)
+        .width(Size::fill())
+        .on_submit(submit.clone());
+    frame(
+        Frame {
+            glyph: Symbol::LockFill,
+            badge: parts.badge,
+            title: parts.title,
+            message: parts.message,
+            prompt: Some(parts.prompt),
+            fields: vec![parts.who, secret.into()],
+            refused: parts.refused,
+            allow: Some(tr!("agent-allow").to_owned()),
+            return_allows: false,
+            refuse: tr!("agent-dont-allow"),
+        },
+        move || {
+            if let Some(password) = field.write().take() {
+                submit(password);
+            }
+        },
+    )
+}
+
+pub fn frame(parts: Frame, allow: impl FnMut() + 'static) -> impl IntoElement {
+    let mut allow = allow;
     let elapsed = parts.refused.map(|at| at.elapsed());
     use_animation_timeline(
         elapsed.is_some_and(|elapsed| elapsed < Duration::from_millis(AUTH_SHAKE_MS)),
@@ -103,7 +144,6 @@ pub fn panel(
         };
         text(content, face, ink).width(Size::fill()).max_lines(None)
     };
-    let mut field = parts.field;
     let content = VStack::new()
         .spacing(0.0)
         .cross_align(Alignment::Start)
@@ -134,7 +174,7 @@ pub fn panel(
                         .background(color(AUTH_LOCK_CIRCLE_FILL))
                         .center()
                         .child(
-                            Image::system(Symbol::LockFill)
+                            Image::system(parts.glyph)
                                 .size(AUTH_LOCK_GLYPH)
                                 .color(AUTH_LOCK_INK),
                         ),
@@ -152,7 +192,11 @@ pub fn panel(
                         .message
                         .map(|message| line(message, BODY, palette.label)),
                 )
-                .child(line(parts.prompt, BODY, palette.tertiary_label)),
+                .maybe_child(
+                    parts
+                        .prompt
+                        .map(|prompt| line(prompt, BODY, palette.tertiary_label)),
+                ),
         )
         .child(
             VStack::new()
@@ -165,32 +209,26 @@ pub fn panel(
                     0.0,
                 ))
                 .on_mouse_down(|event: Event<MouseEventData>| event.stop_propagation())
-                .child(parts.who)
-                .child(
-                    SecureField::new(field, tr!("auth-password"))
-                        .auto_focus(true)
-                        .width(Size::fill())
-                        .on_submit(submit.clone()),
-                ),
+                .children(parts.fields),
         )
         .child(
             VStack::new()
                 .spacing(AUTH_PANEL_BUTTON_GAP)
                 .width(Size::fill())
                 .on_mouse_down(|event: Event<MouseEventData>| event.stop_propagation())
-                .child(
-                    Button::new(tr!("agent-allow"))
+                .maybe_child(parts.allow.map(|label| {
+                    let button = Button::new(label)
                         .style(|button| button.bordered_prominent())
                         .size(ControlSize::Large)
                         .width(Size::fill())
-                        .on_press(move |_| {
-                            if let Some(password) = field.write().take() {
-                                submit(password);
-                            }
-                        }),
-                )
+                        .on_press(move |_| allow());
+                    match parts.return_allows {
+                        true => button.keyboard_shortcut(Shortcut::DEFAULT_ACTION),
+                        false => button,
+                    }
+                }))
                 .child(
-                    Button::new(tr!("agent-dont-allow"))
+                    Button::new(parts.refuse)
                         .size(ControlSize::Large)
                         .width(Size::fill())
                         .on_press(|_| refuse()),

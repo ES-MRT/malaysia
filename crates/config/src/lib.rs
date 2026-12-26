@@ -88,7 +88,7 @@ pub use wallpaper::{
     wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
-pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};
+pub use wifi::{AskToJoinNetworks, Wifi};
 
 use std::collections::BTreeMap;
 use std::io;

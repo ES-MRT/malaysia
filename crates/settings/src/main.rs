@@ -14,6 +14,8 @@ mod crop;
 mod desktop_dock;
 mod displays;
 mod energy;
+mod enterprise;
+mod firewall;
 mod focus;
 mod freedesktop;
 mod game_controllers;
@@ -38,12 +40,15 @@ mod pointers;
 mod printers;
 mod privacy;
 mod screen_time;
+mod service_details;
 mod shaders;
 mod shortcuts;
 mod sound;
 mod sound_enhancements;
 mod storage;
 mod users;
+mod vpn;
+mod vpn_forms;
 mod wallpaper;
 mod wifi;
 mod localize {
@@ -115,8 +120,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     let connections = PaneGroup::new(None)
         .pane(wifi::pane(nm))
         .pane(bluetooth::pane(use_live()))
-        .pane(network::network_pane(nm))
-        .pane(network::vpn_pane(nm))
+        .pane(network::pane(nm))
+        .pane(vpn::pane(nm))
         .pane(energy::pane(power, battery));
     let system = PaneGroup::new(None)
         .pane(general::pane())

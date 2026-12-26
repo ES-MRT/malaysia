@@ -1,6 +1,7 @@
 use freya_core::prelude::{Bytes, Callback, State, WritableUtils};
 use services::bus::{report, run};
-use services::nm::{self, Link, Network, Nm};
+use services::nm::{self, Link, Network, Nm, Security};
+use zbus::zvariant::OwnedObjectPath;
 
 use super::settings_pane;
 use super::status::Glyph;
@@ -86,7 +87,7 @@ pub(super) fn rows(nm: &Nm, others_shown: State<bool>) -> Vec<Row> {
         rows.extend(
             others
                 .into_iter()
-                .map(|network| network_row(network, false, || settings_pane("wifi"))),
+                .map(|network| other_row(network, nm.wifi.clone())),
         );
     }
     rows.push(Row::Separator);
@@ -94,11 +95,22 @@ pub(super) fn rows(nm: &Nm, others_shown: State<bool>) -> Vec<Row> {
     rows
 }
 
+fn other_row(network: &Network, device: Option<OwnedObjectPath>) -> Row {
+    let wanted = network.clone();
+    network_row(network, false, move || match &device {
+        Some(device) if wanted.security != Security::Enterprise => {
+            let request = nm::first_time(device.clone(), &wanted);
+            run(move |bus| nm::join(bus, request), report("Wi-Fi join"));
+        }
+        _ => settings_pane("wifi"),
+    })
+}
+
 fn network_row(network: &Network, joined: bool, press: impl Fn() + 'static) -> Row {
     Row::Item {
         leading: Some((bars(network), joined)),
         label: network.name.clone(),
-        trailing: match network.locked {
+        trailing: match network.locked() {
             true => Trailing::Lock,
             false => Trailing::None,
         },

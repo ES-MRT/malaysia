@@ -3,11 +3,12 @@ use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
 use services::bluez::{self, Bluetooth, Device};
-use services::bus::{Feed, Live, detach, report, run};
+use services::bus::{Feed, Live, detach, report, run, run_authorized};
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
-    BLUE, LiveSwitch, busy_header, embedded, pane_form, put_back, spinner, symbol, unavailable,
+    BLUE, LiveSwitch, busy_header, embedded, pane_form, put_back, reason, spinner, symbol,
+    unavailable, use_saving,
 };
 use crate::localize::tr;
 
@@ -56,7 +57,9 @@ impl Component for Devices {
         let mut busy = use_state(Vec::<OwnedObjectPath>::new);
         let mut shown = use_state(|| None::<Device>);
         let mut showing = use_state(|| false);
-        let mut confirming = use_state(|| false);
+        let confirming = use_state(|| false);
+        let mut failed = use_state(|| None::<(String, String)>);
+        let mut failing = use_state(|| false);
         let feed = live.feed.read().clone();
         let bluetooth = match feed {
             Feed::Loading => return rect().into_element(),
@@ -142,6 +145,7 @@ impl Component for Devices {
                 )),
                 |section, device| {
                     let path = device.path.clone();
+                    let name = device.name.clone();
                     let pairing = busy.read().contains(&path);
                     let row =
                         Row::new(device.name.clone()).icon(symbol(device_symbol(&device.icon)));
@@ -164,13 +168,19 @@ impl Component for Devices {
                             let device = path.clone();
                             busy.write().push(device.clone());
                             let finished = device.clone();
-                            run(
+                            let name = name.clone();
+                            run_authorized(
                                 move |bus| bluez::pair(bus, device.as_str()),
                                 move |result| {
                                     if let Some(mut busy) = busy.try_write() {
                                         busy.retain(|path| *path != finished);
                                     }
-                                    report("Bluetooth pairing")(result);
+                                    if let Err(error) = result
+                                        && !was_cancelled(&error)
+                                    {
+                                        failed.set(Some((name.clone(), reason(&error))));
+                                        failing.set(true);
+                                    }
                                 },
                             );
                         }))
@@ -182,42 +192,18 @@ impl Component for Devices {
         rect()
             .width(Size::fill())
             .child(form)
-            .sheet(showing, move || {
-                let Some(device) = shown.peek().clone() else {
-                    return rect().into_element();
-                };
-                let path = device.path.clone();
-                let connected = device.connected;
-                VStack::new()
-                    .spacing(SPACE_3)
-                    .child(
-                        HStack::new()
-                            .spacing(SPACE_2)
-                            .cross_align(Alignment::Center)
-                            .child(symbol(device_symbol(&device.icon)))
-                            .child(Text::new(device.name.clone()).font(HEADLINE)),
-                    )
-                    .child(SheetButtons::new(
-                        tr!("forget-device"),
-                        move |_| {
-                            showing.set(false);
-                            confirming.set(true);
-                        },
-                        if connected {
-                            tr!("disconnect")
-                        } else {
-                            tr!("connect")
-                        },
-                        move |_| {
-                            showing.set(false);
-                            let device = path.clone();
-                            run(
-                                move |bus| bluez::connect(bus, device.as_str(), !connected),
-                                report("Bluetooth connect"),
-                            );
-                        },
-                    ))
-                    .into_element()
+            .sheet(showing, move || match shown.peek().clone() {
+                Some(device) => DeviceSheet {
+                    device,
+                    open: showing,
+                    confirming,
+                }
+                .into_element(),
+                None => rect().into_element(),
+            })
+            .alert(failing, move || {
+                let (name, detail) = failed.peek().clone().unwrap_or_default();
+                Alert::new(tr!("pairing-failed", name = name), detail).single_button()
             })
             .alert(confirming, move || {
                 let device = shown.peek().clone();
@@ -242,5 +228,81 @@ impl Component for Devices {
                 .destructive()
             })
             .into_element()
+    }
+}
+
+fn was_cancelled(error: &zbus::Error) -> bool {
+    matches!(error, zbus::Error::MethodError(name, _, _)
+        if name.as_str() == "org.bluez.Error.AuthenticationCanceled")
+}
+
+#[derive(PartialEq)]
+struct DeviceSheet {
+    device: Device,
+    open: State<bool>,
+    confirming: State<bool>,
+}
+
+impl Component for DeviceSheet {
+    fn render(&self) -> impl IntoElement {
+        let (mut open, mut confirming) = (self.open, self.confirming);
+        let device = self.device.clone();
+        let saving = use_saving(open);
+        let name = use_state(|| device.name.clone());
+        let trusted = use_state(|| device.trusted);
+        let mut section = Section::new()
+            .row(Row::new(tr!("device-name")).control(TextField::new(name, tr!("field-required"))))
+            .row(
+                Row::toggle(tr!("connect-automatically"), trusted)
+                    .detail(tr!("connect-automatically-detail")),
+            )
+            .row(Row::value(tr!("bluetooth-address"), device.address.clone()));
+        if let Some(level) = device.battery {
+            section = section.row(Row::value(tr!("battery"), format!("{level} %")));
+        }
+        let (path, connected) = (device.path.clone(), device.connected);
+        let toggle = Button::new(match connected {
+            true => tr!("disconnect"),
+            false => tr!("connect"),
+        })
+        .on_press(move |_| {
+            let path = path.clone();
+            saving.run(move |bus| bluez::connect(bus, &path, !connected));
+        });
+        let save = move |_| {
+            let (device, name) = (device.clone(), name.peek().trim().to_owned());
+            let trusted = *trusted.peek();
+            saving.run(move |bus| {
+                if name != device.name {
+                    bluez::rename(bus, &device.path, &name)?;
+                }
+                if trusted != device.trusted {
+                    bluez::set_trusted(bus, &device.path, trusted)?;
+                }
+                Ok(())
+            });
+        };
+        VStack::new()
+            .spacing(SPACE_3)
+            .child(
+                HStack::new()
+                    .spacing(SPACE_2)
+                    .cross_align(Alignment::Center)
+                    .child(symbol(device_symbol(&self.device.icon)))
+                    .child(Text::new(self.device.name.clone()).font(HEADLINE))
+                    .child(Spacer::new())
+                    .child(toggle),
+            )
+            .child(embedded(Form::new()).section(section))
+            .maybe_child(saving.footer())
+            .child(
+                SheetButtons::new(tr!("cancel"), move |_| open.set(false), tr!("ok"), save)
+                    .leading(Button::new(tr!("forget-device")).on_press(move |_| {
+                        open.set(false);
+                        confirming.set(true);
+                    }))
+                    .confirm_disabled(name.read().trim().is_empty())
+                    .disabled(saving.working()),
+            )
     }
 }

@@ -116,7 +116,7 @@ pub fn agreed(
     secret.filter(|secret| !secret.is_empty() && again.as_ref() == Some(secret))
 }
 
-pub fn sheet_footer(busy: bool, told: Option<&'static str>) -> Option<Element> {
+pub fn sheet_footer(busy: bool, told: Option<impl Into<Cow<'static, str>>>) -> Option<Element> {
     match busy {
         true => Some(spinner(tr!("password-working")).into_element()),
         false => told.map(|told| {

@@ -2,18 +2,24 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bk::app::use_watched;
+use bk::app::{Shortcut, use_watched};
 use bk::buttons::MenuButton;
 use bk::date::{CivilDate, CivilDateTime};
 use bk::date_picker::{DateElements, DatePicker};
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::progress::Spinner;
+use bk::sidebar::SymbolTile;
+use bk::styles::{MenuButtonStyle, SymbolTileStyle};
+use bk::views::table::Visibility;
 use config::{MenuBar, wallpaper_miniature_path};
 use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
-use services::bus::report;
+use services::bus::{report, run_authorized};
+use torin::prelude::Position;
+use zbus::blocking::Connection;
 
 use crate::localize::tr;
+use crate::password::sheet_footer;
 
 const HOUR: u16 = 60;
 pub const ORANGE: Rgba = SETTINGS.tile_orange;
@@ -38,6 +44,45 @@ pub fn app_icon(path: &std::path::Path) -> Rect {
                 .app_icon()
                 .size(tile / ICON_PLATE.body),
         )
+}
+
+pub const FIREWALL: &[u8] = include_bytes!("symbols/firewall.svg");
+pub const WIRED: &[u8] = include_bytes!("symbols/ethernet.svg");
+
+pub fn drawn_tile(drawing: &'static [u8], tint: Rgba) -> Element {
+    let resolved = bk::theme::resolved();
+    let (_, ink) = ctappearance::icon_plate::tile(
+        resolved.icon_style,
+        resolved.icon_dark,
+        resolved.icon_tint,
+        tint,
+    );
+    let inset = (SETTINGS.form_row_icon - SETTINGS.form_row_glyph) / 2.0;
+    SymbolTile::new(Symbol::Network, tint)
+        .style(|style| SymbolTileStyle {
+            symbol_size: 0.0,
+            ..style
+        })
+        .child(
+            rect()
+                .position(Position::new_absolute().top(inset).left(inset))
+                .child(
+                    Image::data(drawing)
+                        .rendering_mode(TemplateRenderingMode::Template)
+                        .size(SETTINGS.form_row_glyph)
+                        .color(ink.unwrap_or(resolved.on_accent)),
+                ),
+        )
+        .into_element()
+}
+
+pub fn action_menu(label: &'static str, symbol: Symbol, items: Vec<MenuItem>) -> MenuButton {
+    MenuButton::system_image(label, symbol, items)
+        .menu_indicator(Visibility::Visible)
+        .style(|style| MenuButtonStyle {
+            icon_only_background: style.background.clone(),
+            ..style
+        })
 }
 
 const SIGNAL: [&[u8]; 3] = [
@@ -86,6 +131,14 @@ pub fn put_back<R>(
         }
         report(action)(result)
     }
+}
+
+pub fn done_row(mut open: State<bool>) -> HStack {
+    HStack::new().child(Spacer::new()).child(
+        Button::new(tr!("done"))
+            .keyboard_shortcut(Shortcut::CANCEL_ACTION)
+            .on_press(move |_| open.set(false)),
+    )
 }
 
 pub fn embedded(form: Form) -> Form {
@@ -264,6 +317,48 @@ pub fn keep(domain: &str, key: &str, value: impl Into<config::StoredValue>) -> s
 
 pub fn saved(what: &str, stored: std::io::Result<()>) -> std::io::Result<()> {
     stored.inspect_err(|error| eprintln!("{what} was not saved: {error}"))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Saving {
+    open: State<bool>,
+    busy: State<bool>,
+    pub failed: State<Option<String>>,
+}
+
+pub fn use_saving(open: State<bool>) -> Saving {
+    Saving {
+        open,
+        busy: use_state(|| false),
+        failed: use_state(|| None),
+    }
+}
+
+impl Saving {
+    pub fn run(self, job: impl FnOnce(&Connection) -> zbus::Result<()> + Send + 'static) {
+        let Saving {
+            mut open,
+            mut busy,
+            mut failed,
+        } = self;
+        failed.set(None);
+        busy.set(true);
+        run_authorized(job, move |saved| {
+            busy.set(false);
+            match saved {
+                Ok(()) => open.set(false),
+                Err(error) => failed.set(Some(reason(&error))),
+            }
+        });
+    }
+
+    pub fn working(self) -> bool {
+        *self.busy.read()
+    }
+
+    pub fn footer(self) -> Option<Element> {
+        sheet_footer(self.working(), self.failed.read().clone())
+    }
 }
 
 pub fn reason(error: &zbus::Error) -> String {

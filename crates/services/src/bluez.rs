@@ -13,6 +13,8 @@ const BATTERY: &str = "org.bluez.Battery1";
 pub struct Device {
     pub path: OwnedObjectPath,
     pub name: String,
+    pub address: String,
+    pub trusted: bool,
     pub icon: String,
     pub paired: bool,
     pub connected: bool,
@@ -54,7 +56,9 @@ pub fn read(bus: &Connection) -> zbus::Result<Bluetooth> {
             (Some(&adapter) == bluetooth.adapter.as_ref()).then_some(())?;
             Some(Device {
                 path: path.clone(),
-                name: get(device, "Name")?,
+                name: get(device, "Alias").filter(|_| device.contains_key("Name"))?,
+                address: get(device, "Address").unwrap_or_default(),
+                trusted: get(device, "Trusted").unwrap_or_default(),
                 icon: get(device, "Icon").unwrap_or_default(),
                 paired: get(device, "Paired").unwrap_or_default(),
                 connected: get(device, "Connected").unwrap_or_default(),
@@ -129,4 +133,12 @@ pub fn forget(bus: &Connection, adapter: &str, device: &OwnedObjectPath) -> zbus
         &(device,),
     )
     .map(drop)
+}
+
+pub fn rename(bus: &Connection, device: &str, name: &str) -> zbus::Result<()> {
+    set(bus, BLUEZ, device, DEVICE, "Alias", name.to_owned())
+}
+
+pub fn set_trusted(bus: &Connection, device: &str, on: bool) -> zbus::Result<()> {
+    set(bus, BLUEZ, device, DEVICE, "Trusted", on)
 }

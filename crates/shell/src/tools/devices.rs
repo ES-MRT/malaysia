@@ -203,7 +203,7 @@ pub(super) fn networks() -> Result<Value, String> {
             json!({
                 "network": network.name,
                 "bars": network.bars,
-                "locked": network.locked,
+                "locked": network.locked(),
                 "known": network.profile.is_some(),
             })
         })

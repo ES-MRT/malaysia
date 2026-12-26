@@ -25,7 +25,7 @@ works at once, with no button to save.
 
 | Pane | What you do there | More |
 |---|---|---|
-| Wi‑Fi, Bluetooth, Network, VPN | Join networks, pair devices, import VPN files. | [below](#network-and-energy) |
+| Wi‑Fi, Bluetooth, Network, VPN | Join networks, pair devices, set up connections, VPNs and the firewall. | [Network](network.md) |
 | Energy or Battery | Energy mode, sleep, and the battery's charge, health and use. | [below](#energy-and-battery) |
 | General | About, Storage, Date & Time, Language & Region, Login Items. | [below](#general) |
 | Accessibility | Zoom, keys, pointer, colors, contrast and motion. | [Accessibility](accessibility.md) |
@@ -50,12 +50,7 @@ works at once, with no button to save.
 | Mouse, Trackpad, Game Controllers | Shown while one is connected. | [below](#keyboard-mouse-trackpad-and-controllers) |
 | Printers & Scanners | Printers, ink and what is printing. | [below](#printers--scanners) |
 
-### Network and energy
-
-- VPN imports WireGuard and OpenVPN files.
-- Without NetworkManager the Wi‑Fi switch is dimmed, and the pane says why.
-
-#### Energy and battery
+### Energy and battery
 
 The pane is called Battery on a laptop and Energy on a computer without one. It
 shows only the rows your computer can carry out.
@@ -341,7 +336,7 @@ service the first time it shows, and follows its signals.
 
 | Pane | Works over |
 |---|---|
-| Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ, and `nmcli` to import VPN files. |
+| Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ and firewalld; see [Network](network.md#how-it-is-built). |
 | Energy or Battery | UPower, power-profiles-daemon and logind; UDisks2 for the disks (`ata-pm-standby`) and NetworkManager to wake over Ethernet (`802-3-ethernet.wake-on-lan` in every wired profile). |
 | Game Mode | power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
 | General | systemd's hostnamed, timedated and localed. |

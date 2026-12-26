@@ -1,5 +1,9 @@
+mod ask;
 mod dialog;
 mod helper;
+mod network;
+mod network_offers;
+mod pairing;
 mod panel;
 
 use std::collections::HashMap;
@@ -10,6 +14,7 @@ use std::sync::Mutex;
 use futures_channel::oneshot;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
+pub use ask::run as ask;
 pub use dialog::run as authenticate;
 pub use dialog::shake_offset;
 pub use panel::{Panel, open as open_panel, panel, run as run_panel};
@@ -119,7 +124,33 @@ fn locale() -> String {
         .unwrap_or_default()
 }
 
+fn each_time_it_runs(
+    bus: &zbus::blocking::Connection,
+    service: &'static str,
+    register: impl Fn() -> zbus::Result<()>,
+) -> zbus::Result<()> {
+    let dbus = zbus::blocking::fdo::DBusProxy::new(bus)?;
+    let owners = dbus.receive_name_owner_changed_with_args(&[(0, service)])?;
+    let told = |registered: zbus::Result<()>| {
+        if let Err(error) = registered {
+            eprintln!("the agent of {service} is not registered: {error}");
+        }
+    };
+    if dbus.name_has_owner(service.try_into()?)? {
+        told(register());
+    }
+    for change in owners {
+        if change.args().is_ok_and(|args| args.new_owner().is_some()) {
+            told(register());
+        }
+    }
+    Ok(())
+}
+
 pub fn run() -> zbus::Result<()> {
+    network::start();
+    network_offers::start();
+    pairing::start();
     let bus = zbus::blocking::connection::Builder::system()?
         .serve_at(AGENT_PATH, Agent::default())?
         .build()?;
@@ -137,16 +168,7 @@ pub fn run() -> zbus::Result<()> {
         )?;
         Ok(())
     };
-    let polkit_owners = zbus::blocking::fdo::DBusProxy::new(&bus)?
-        .receive_name_owner_changed_with_args(&[(0, POLKIT)])?;
-    register()?;
-    for change in polkit_owners {
-        if change.args().is_ok_and(|args| args.new_owner().is_some())
-            && let Err(error) = register()
-        {
-            eprintln!("the polkit agent is not registered again: {error}");
-        }
-    }
+    each_time_it_runs(&bus, POLKIT, register)?;
     loop {
         std::thread::park();
     }

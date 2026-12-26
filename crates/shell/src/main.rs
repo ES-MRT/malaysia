@@ -84,6 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
         Some("auth") => Ok(auth::run()?),
         Some("authenticate") => Ok(auth::authenticate()?),
+        Some("ask") => Ok(auth::ask()?),
         Some("accessibility-shortcuts") => Ok(accessibility_shortcuts::run()?),
         Some("force-quit") => Ok(force_quit::run()?),
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),

@@ -53,8 +53,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Not built yet
 
 - From the [design decisions](docs/architecture.md#design-decisions): the rest of the
-  `auth` component, whose polkit agent is built: next the NetworkManager
-  secret agent, then the BlueZ agent and the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
+  `auth` component, whose polkit, NetworkManager and BlueZ agents are
+  built: the keyring prompter; `oo7` secrets, PipeWire audio (sound goes through
   `pactl`), output management and night light, data control and clipboard
   history, logind's idle hint and the
   `services` proxies to logind, localed and accountsservice.
@@ -867,8 +867,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   wait. Greetings runs after login, so it has none of them.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
-- Menu bar status items: no Personal Hotspot section; an Other Networks row
-  opens Wi‑Fi Settings instead of asking for a password; the clock has no
+- Menu bar status items: no Personal Hotspot section; the clock has no
   open pill.
 - Control Center: the controls without a Linux backend in Malaysia are drawn
   dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home, Quick
@@ -1028,9 +1027,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   are the display's two suns; Control Center's small Display tile and the
   brightness indicator still draw a sun of their own. Settings › Menu Bar has no rows for the items left out, and its
   Clock Options sheet only the four clock options; its icons are tiles of
-  original symbols, not macOS's app icons. Display, Keyboard Brightness and
-  VPN were not run in the box (no backlight, keyboard LED or VPN profile
-  there).
+  original symbols, not macOS's app icons. Display and Keyboard Brightness
+  were not run in the box (no backlight or keyboard LED there).
 - Notification Center: no two-finger swipe from the trackpad's edge (libinput
   reports two fingers as scrolling, with no edge), a list taller than
   the screen scrolls with no scroll bar and glass for at most 32 cards and
@@ -1355,12 +1353,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   height. On one Mac, macOS 27.2.1 reported a `visibleFrame` that still left
   out the Dock's height with auto-hide on; Malaysia follows Apple's documented
   small boundary area instead.
-- Wi‑Fi: no Personal Hotspot, no Details… tabs other than TCP/IP, no 802.1X,
-  and Ask to Join only stores its choice; nothing reads it yet.
-- Bluetooth: no PIN or passkey confirmation agent, so devices that ask for one
-  fail to pair.
-- Network: no per-service settings beyond the details sheet; the firewall row
-  only shows whether firewalld runs.
+- Wi‑Fi: no question before joining a phone's hotspot.
+- VPN: forms only for OpenVPN, IKEv2, L2TP, Cisco IPsec and OpenConnect; the
+  other plugins connect and are removed, and are edited with their own tool.
+  A WireGuard key pair is not made here.
+- Network: [what macOS has and Malaysia leaves out](docs/network.md#not-on-linux-or-left-out);
+  no bridge or bond is made here, only shown.
+- Sheets of Settings with a password field: Return does not press the default
+  button, because BarrierKit's `SheetButtons` gives it no shortcut.
 - Energy and Battery: checked only against `crates/services/examples/power.rs`,
   a stand-in for UPower, power-profiles-daemon, UDisks2, NetworkManager and
   logind. Not tried: a real battery, charge limit, disk, network card or sleep.
@@ -1500,6 +1500,15 @@ scale, on a rotated output, or in the NixOS machine check.
   processes must let the shell read that environment, an x86_64 computer, an
   app built only for Intel, an app Darling does not ship, and `.dmg` or
   `.pkg` files.
+- Wi‑Fi, Bluetooth, Network and VPN were driven on 2026-12-26 nested in the
+  `vm.sh` box, in light and dark and in English and Spanish, against the
+  [simulated services](docs/network.md#try-it-without-a-network): joining with a
+  wrong and a right password, WPA3, the hotspot, the offer of a near network,
+  the three kinds of pairing code, each action on a service, the firewall, and
+  adding, connecting and deleting a VPN. Not verified: real NetworkManager,
+  BlueZ and firewalld, a real VPN plugin, importing a file (`nmcli` is not in
+  the box), an enterprise network joined to the end, a password kept in the
+  keyring and the Connect button of the offer.
 
 ### Hardware and session
 

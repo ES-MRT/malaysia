@@ -17,8 +17,9 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
 
-const ALERTS: [&str; 3] = [
+const ALERTS: [&str; 4] = [
     "org.malaysia.AgentAlert",
+    "org.malaysia.Ask",
     "org.malaysia.Authenticate",
     "org.malaysia.Power",
 ];
