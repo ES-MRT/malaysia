@@ -46,10 +46,14 @@ fn lights(parent: &str, connector: &str) -> bool {
         .and_then(|card| card.split_once('-'))
     {
         Some((_, lit)) => lit == connector,
-        None => BUILT_IN_PANELS
-            .iter()
-            .any(|panel| connector.starts_with(panel)),
+        None => built_in(connector),
     }
+}
+
+pub fn built_in(connector: &str) -> bool {
+    BUILT_IN_PANELS
+        .iter()
+        .any(|panel| connector.starts_with(panel))
 }
 
 fn devices(class: &str, subsystem: &'static str, named: &str) -> impl Iterator<Item = Backlight> {

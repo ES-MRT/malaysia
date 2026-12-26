@@ -1495,7 +1495,11 @@ at = { "AUS VG27WQ3B T6LMTF141794" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
 ```
 
 Settings › Displays draws the displays where they are, each with its size and
-rotation, the main one with a white menu bar. A click chooses the display that
+rotation, the main one with a white menu bar. A built-in panel (`eDP-`,
+`LVDS-` or `DSI-`) is named Built-in Display and has the outline of a laptop,
+any other its connector and the outline of a monitor, upright or on its side.
+A monitor that rests on another display has no stand, and a display that is
+rotated turns on its stand, unless Reduce Motion is on. A click chooses the display that
 the rest of the pane changes, as does the Display pop-up, which also lists the
 mirrors. A drag moves a display and writes that table when it is dropped, as
 in GNOME and KDE, with no sheet to confirm: it lands touching the nearest edge

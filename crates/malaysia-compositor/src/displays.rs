@@ -10,7 +10,7 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point, Rectangle, Size};
+use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
 use malaysia_config::{Displays, joined, offers, publish_offers};
 
@@ -377,9 +377,19 @@ impl State {
         let mut changed = false;
         for output in self.outputs() {
             if let Some(offer) = offered.get_mut(&output.name()) {
-                let place = (output.current_location().into(), *output == self.output);
-                changed |= (offer.at, offer.main) != place;
-                (offer.at, offer.main) = place;
+                let rotation = match output.current_transform() {
+                    Transform::_90 => 90,
+                    Transform::_180 => 180,
+                    Transform::_270 => 270,
+                    _ => 0,
+                };
+                let place = (
+                    output.current_location().into(),
+                    rotation,
+                    *output == self.output,
+                );
+                changed |= (offer.at, offer.rotation, offer.main) != place;
+                (offer.at, offer.rotation, offer.main) = place;
             }
         }
         if changed && let Err(error) = publish_offers(&offered) {

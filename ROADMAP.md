@@ -101,7 +101,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   capture of macOS in dark, so the fill of the one being edited is not compared
   in light, and General's date and time was not seen with a 12-hour clock: the box has no
   date service. The pane was tried
-  nested with two displays and with four simulated ones. Coming back from another
+  nested with two displays and with four simulated ones; its drawings of a
+  laptop and a monitor and the turn when one is rotated are Malaysia's own, not
+  compared with macOS, and a drag, a turn and the menu bar moved to the other
+  display were seen nested only. Coming back from another
   VT resets every display at once, since the other session may leave them on
   other CRTCs; that, displays with the same serial and the joined arrangement are
   not yet seen on real displays. A monitor without a serial is told apart by its

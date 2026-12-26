@@ -87,7 +87,7 @@ fn display_form(
     let others: Vec<(String, String)> = offered
         .iter()
         .filter(|(_, other)| other.identity != offer.identity)
-        .map(|(name, other)| (other.identity.clone(), name.clone()))
+        .map(|(name, other)| (other.identity.clone(), display_name(name)))
         .collect();
     let used = match layout.mirror.get(&offer.identity) {
         Some(source) => {
@@ -122,7 +122,7 @@ fn display_form(
                         Row::new(tr!("display")).control(DisplayChoice {
                             displays: offered
                                 .iter()
-                                .map(|(name, offer)| (offer.identity.clone(), name.clone()))
+                                .map(|(name, offer)| (offer.identity.clone(), display_name(name)))
                                 .collect(),
                             chosen: offered.keys().position(|name| name == display),
                             selected,
@@ -195,6 +195,13 @@ fn display_form(
     .section(Section::new().header(MoreSettings))
 }
 
+fn display_name(connector: &str) -> String {
+    match backlight::built_in(connector) {
+        true => tr!("built-in-display").to_owned(),
+        false => connector.to_owned(),
+    }
+}
+
 fn screens(
     stored: &Displays,
     offered: &BTreeMap<String, Offer>,
@@ -208,23 +215,29 @@ fn screens(
                 .scale_of(&offer.identity, display)
                 .unwrap_or(offer.automatic_scale);
             let logical = |length: i32| (f64::from(length) / scale).round() as i32;
-            let (width, height) = match stored.rotation_of(&offer.identity, display) {
-                Some(90 | 270) => (offer.height, offer.width),
+            let turn = match offer.rotation {
+                270 => -90,
+                degrees => i32::from(degrees),
+            };
+            let (width, height) = match turn {
+                90 | -90 => (offer.height, offer.width),
                 _ => (offer.width, offer.height),
             };
             let mirrors = offered
                 .iter()
                 .filter(|(_, other)| mirror.get(&other.identity) == Some(&offer.identity))
-                .map(|(name, _)| name.as_str());
+                .map(|(name, _)| display_name(name));
             Screen {
-                label: std::iter::once(display.as_str())
+                label: std::iter::once(display_name(display))
                     .chain(mirrors)
                     .collect::<Vec<_>>()
                     .join(" + "),
                 identity: offer.identity.clone(),
                 size: (logical(width), logical(height)),
+                turn,
                 at: offer.at,
                 main: offer.main,
+                built_in: backlight::built_in(display),
             }
         })
         .collect();

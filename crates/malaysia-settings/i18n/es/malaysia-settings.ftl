@@ -246,6 +246,7 @@ black-hole-brightness = Brillo
 black-hole-beamed = Un lado más brillante, como en la realidad
 displays = Pantallas
 displays-unavailable = Malaysia no se ejecuta directamente en una pantalla.
+built-in-display = Pantalla integrada
 arrange-help = Arrastra las pantallas para colocarlas. Arrastra la barra de menús blanca a otra pantalla para que sea la principal.
 display-scale = Resolución
 scale-looks-like = Parece { $width } × { $height }

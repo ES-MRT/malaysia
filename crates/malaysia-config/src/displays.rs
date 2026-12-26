@@ -215,6 +215,7 @@ pub struct Offer {
     pub sizes: Vec<(i32, i32)>,
     pub identity: String,
     pub at: (i32, i32),
+    pub rotation: u16,
     pub main: bool,
 }
 

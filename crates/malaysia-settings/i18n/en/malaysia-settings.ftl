@@ -246,6 +246,7 @@ black-hole-brightness = Brightness
 black-hole-beamed = One side brighter, as in reality
 displays = Displays
 displays-unavailable = Malaysia is not running directly on a display.
+built-in-display = Built-in Display
 arrange-help = Drag the displays to place them. Drag the white menu bar to another display to make it the main display.
 display-scale = Resolution
 scale-looks-like = Looks like { $width } × { $height }
