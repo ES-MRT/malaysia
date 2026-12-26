@@ -307,7 +307,10 @@ impl PointerGrab<State> for WindowGrab {
                 let mut location = (initial.loc.to_f64()
                     + (event.location - self.start_data.location))
                     .to_i32_round::<i32>();
-                if let Some(area) = data.work_area_of(&data.active_output()) {
+                if let Some(area) = data
+                    .output_at(event.location)
+                    .and_then(|output| data.work_area_of(output))
+                {
                     location.y = location.y.max(area.loc.y);
                 }
                 data.desktops[data.current_desktop].relocate_element(&self.window, location);
@@ -318,7 +321,10 @@ impl PointerGrab<State> for WindowGrab {
                 let pinned = data.dock.top_window_drag
                     && data
                         .output_geometry()
-                        .is_some_and(|output| event.location.y <= f64::from(output.loc.y));
+                        .map(|output| output.to_f64())
+                        .is_some_and(|output| {
+                            output.contains(event.location) && event.location.y <= output.loc.y
+                        });
                 if !pinned {
                     *pinned_since = None;
                 } else if pinned_since.is_none() {
