@@ -92,8 +92,8 @@ function approximation, the blurred row with its curved half width and the
 Gaussian samples along y. The article's code is CC0
 (http://creativecommons.org/publicdomain/zero/1.0/).
 
-crates/malaysia-wallpaper/src/ink.wgsl and the steps of
-crates/malaysia-wallpaper/src/ink.rs follow the method of Pavel Dobryakov's
+crates/shaders/src/ink.wgsl and the steps of
+crates/shaders/src/ink.rs follow the method of Pavel Dobryakov's
 WebGL-Fluid-Simulation
 (https://github.com/PavelDoGreat/WebGL-Fluid-Simulation): the splat, curl,
 vorticity, divergence, pressure, gradient subtraction and advection passes.

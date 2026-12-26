@@ -1,11 +1,6 @@
-mod above;
-mod custom;
 mod dynamic;
 mod gpu;
-mod ink;
-mod piles;
 mod portal;
-mod snow;
 
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
@@ -28,7 +23,6 @@ use malaysia_config::{
     CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow, WallpaperScale,
     WallpaperShader, pick,
 };
-use malaysia_snow::{BURIED, CELL};
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
 use sctk::output::{OutputHandler, OutputInfo, OutputState};
@@ -49,10 +43,10 @@ use sctk::shell::wlr_layer::{
     Anchor, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
 };
 use sctk::{delegate_dispatch2, delegate_registry, registry_handlers};
+use shaders::{Above, BURIED, CELL};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
-use crate::above::Above;
 use crate::gpu::{Gpu, Picture, video_rgba};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);

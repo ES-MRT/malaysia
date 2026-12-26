@@ -1,7 +1,8 @@
 use std::error::Error;
+use std::path::Path;
 
-use crate::above::{Above, Frame};
-use crate::gpu::{SHADER_VERTEX, SNAPSHOT, checked, encode, glsl_module};
+use crate::draw::{SNAPSHOT, VERTEX, checked, encode, glsl_module};
+use crate::overlay::{Above, Frame};
 
 const MOST_WINDOWS: usize = 32;
 const FRAME_VALUES: usize = 16 + 8 * MOST_WINDOWS;
@@ -71,7 +72,16 @@ fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 }
 
 impl Custom {
-    pub fn new(
+    pub fn read(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        sampler: &wgpu::Sampler,
+        file: &Path,
+    ) -> Result<Custom, Box<dyn Error>> {
+        Custom::new(device, queue, sampler, &std::fs::read_to_string(file)?)
+    }
+
+    fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         sampler: &wgpu::Sampler,
@@ -105,7 +115,7 @@ impl Custom {
         let mut custom = Custom {
             device: device.clone(),
             queue: queue.clone(),
-            vertex: module(SHADER_VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
+            vertex: module(VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
             image: fragment(IMAGE_MAIN)?,
             memory: None,
             layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

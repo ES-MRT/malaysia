@@ -1,6 +1,6 @@
 use malaysia_config::SnowWeather;
 
-use crate::random;
+use crate::snow::random;
 
 const SPELLS: usize = 5;
 const CLEAR: usize = 0;

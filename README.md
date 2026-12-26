@@ -53,7 +53,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
-| `malaysia-snow` | The crate that simulates the snow of [Shaders](#shaders), its flakes, weather and drifts, for the wallpaper and for the preview in Settings. |
+| `shaders` | The crate of every [shader](#shaders): Fluid Ink, the snow, the `.frag` files and what they read of the windows, the Dock and the pointer. `malaysia-wallpaper` draws them with its `gpu` feature; the preview in Settings uses only the simulated snow. |
 | `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
@@ -2102,7 +2102,7 @@ compositor writes the number of the Desktop shown to
 
 `shader` is what it draws over the wallpaper, whichever that is: `none`,
 `snow` or the path of a shader of yours (see [Shaders](#shaders)). The snow is
-simulated on the CPU by `malaysia-snow`, up to 5000 flakes stepped once a
+simulated on the CPU by `shaders`, up to 5000 flakes stepped once a
 frame, and drawn in one pass on Vulkan. Its table `snow` holds the `weather`
 (`changing`, `flurries`, `snowfall` or `storm`), `amount` and `wind` (0 to 1),
 `settles`, `with-windows` and `follows-pointer`. `changing` goes at random between five

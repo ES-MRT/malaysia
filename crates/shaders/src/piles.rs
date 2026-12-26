@@ -1,4 +1,4 @@
-use malaysia_snow::{BURIED, Drift, Snow};
+use crate::snow::{BURIED, Drift, Snow};
 
 const STEPS_PER_PIXEL: f32 = 8.0;
 const SOLID_FROM: f32 = 1.5;
@@ -52,9 +52,9 @@ fn cell(drift: &Drift, index: usize) -> [u8; 2] {
 #[cfg(test)]
 mod tests {
     use malaysia_config::Snow as Options;
-    use malaysia_snow::Ledge;
 
     use super::*;
+    use crate::snow::Ledge;
 
     const WINDOW: Ledge = Ledge {
         id: 7,

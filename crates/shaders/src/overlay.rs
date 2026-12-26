@@ -1,11 +1,12 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
-use malaysia_snow::{Ledge, Snow};
+use malaysia_config::{Snow as Options, WallpaperShader};
 
 use crate::custom::{Custom, Layers};
+use crate::painter::SnowPainter;
 use crate::piles::Piles;
-use crate::snow::SnowPainter;
+use crate::snow::{Ledge, Snow};
 
 const LONGEST_STEP: f32 = 1.0 / 20.0;
 
@@ -15,6 +16,27 @@ pub enum Overlay {
 }
 
 impl Overlay {
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        sampler: &wgpu::Sampler,
+        shader: &WallpaperShader,
+        options: &Options,
+    ) -> Option<Overlay> {
+        match shader {
+            WallpaperShader::None => None,
+            WallpaperShader::Snow => {
+                Some(Overlay::Snow(SnowPainter::new(device, queue, options)))
+            }
+            WallpaperShader::File(file) => Custom::read(device, queue, sampler, file)
+                .inspect_err(|error| {
+                    tracing::warn!(file = %file.display(), %error, "the shader is not shown")
+                })
+                .ok()
+                .map(Overlay::Custom),
+        }
+    }
+
     pub fn set_format(&mut self, format: wgpu::TextureFormat) {
         match self {
             Overlay::Snow(snow) => snow.set_format(format),
@@ -77,7 +99,7 @@ impl Above {
         }
     }
 
-    pub fn snowing(&mut self, options: &malaysia_config::Snow, delta: f32) -> &Snow {
+    pub fn snowing(&mut self, options: &Options, delta: f32) -> &Snow {
         let snow = self.snow.get_or_insert_with(|| {
             Snow::new(self.size, options, 1.0, RandomState::new().hash_one(0))
         });

@@ -10,7 +10,7 @@ use ctdesign::{BUTTON, LIST_GROUP, SETTINGS};
 use freya_engine::prelude::{Color4f, Paint, SkRect};
 use malaysia_config::{Snow as Options, SnowWeather, Wallpaper, WallpaperShader};
 use malaysia_design::{SNOW_SHADE, SNOW_WHITE};
-use malaysia_snow::{CELL, Ledge, Snow};
+use shaders::{CELL, Ledge, Snow};
 use torin::prelude::{Content, Gaps, Position};
 
 use crate::controls::{done_sheet, saved, use_synced};

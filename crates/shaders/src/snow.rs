@@ -1,5 +1,3 @@
-mod weather;
-
 use malaysia_config::Snow as Options;
 
 use crate::weather::Weather;
@@ -431,7 +429,7 @@ impl Snow {
             } else if self.flakes.len() > wanted {
                 self.flakes.swap_remove(index);
             } else {
-                self.flakes[index] = crate::flake(self.size, -MARGIN, &mut self.chance);
+                self.flakes[index] = self::flake(self.size, -MARGIN, &mut self.chance);
                 index += 1;
             }
         }

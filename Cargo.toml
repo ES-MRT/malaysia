@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-snow", "crates/malaysia-wallpaper", "crates/malaysia-record", "crates/malaysia-settings", "crates/cursetools", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility", "crates/malaysia-sound", "crates/malaysia-effects", "crates/malaysia-darling"]
+members = ["crates/malaysia-compositor", "crates/malaysia-design", "crates/malaysia-config", "crates/haibara", "crates/malaysia-shell", "crates/malaysia-wallpaper", "crates/malaysia-record", "crates/malaysia-settings", "crates/cursetools", "crates/shaders", "crates/malaysia-prefsd", "crates/malaysia-mcp", "crates/malaysia-tools", "crates/malaysia-accessibility", "crates/malaysia-sound", "crates/malaysia-effects", "crates/malaysia-darling"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,7 +20,7 @@ calloop = { version = "0.14.5", default-features = false, features = ["signals"]
 cursetools = { path = "crates/cursetools" }
 malaysia-config = { path = "crates/malaysia-config" }
 malaysia-design = { path = "crates/malaysia-design" }
-malaysia-snow = { path = "crates/malaysia-snow" }
+shaders = { path = "crates/shaders" }
 malaysia-tools = { path = "crates/malaysia-tools" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }

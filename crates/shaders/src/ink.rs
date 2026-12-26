@@ -8,7 +8,8 @@ use malaysia_design::{
     FLUID_INK_ORCHARD, FLUID_INK_PAPER,
 };
 
-use crate::gpu::{encode, render_pipeline};
+use crate::draw::{encode, render_pipeline};
+use crate::snow::random;
 
 pub const THUMBNAIL_ROWS: u32 = 48;
 const ROWS: u32 = 192;
@@ -97,13 +98,6 @@ fn shaders() -> String {
         "const EXPOSURE = {EXPOSURE:?};\n{}",
         include_str!("ink.wgsl")
     )
-}
-
-fn random(chance: &mut u64) -> f32 {
-    *chance ^= *chance << 13;
-    *chance ^= *chance >> 7;
-    *chance ^= *chance << 17;
-    (*chance >> 40) as f32 / (1 << 24) as f32
 }
 
 fn pigment(look: &Look, position: f32, amount: f32) -> [f32; 4] {

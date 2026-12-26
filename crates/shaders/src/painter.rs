@@ -1,6 +1,7 @@
 use malaysia_config::Snow as Options;
 use malaysia_design::{SNOW_SHADE, SNOW_WHITE};
-use malaysia_snow::{BURIED, CELL, Snow};
+
+use crate::snow::{BURIED, CELL, Snow};
 
 const FLAKE: f32 = 0.0;
 const CRYSTAL: f32 = 1.0;
