@@ -197,7 +197,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   A frame starts early enough for the longest of the last 60 to 120 renders,
   since the GPU changes its clock and the same frame takes 1 or 7 ms; that it
   misses fewer refreshes is simulated, not yet seen on a real display.
-  Nested, the host paces the frames; the render time is not used there.
+  Nested, the host's frame callback is the clock: a frame starts as late as on
+  a display, less a third of a refresh left for the host to compose. The rate
+  is the host monitor's; when only the rate changes, it is read again at the
+  next focus. The frame is composed in a texture and copied to the window: when
+  a side pass took the window's surface away, the NVIDIA driver showed an old
+  or partial frame. Measured on niri and sway; not seen on mutter or KWin.
 - A full-screen window with one opaque buffer and nothing over it goes to the
   display without being composed, as in niri; not yet seen on a real display,
   nor an app that changes its buffers to the formats the display takes.

@@ -27,6 +27,7 @@ const RENDER_TIME_FLOOR: Duration = Duration::from_millis(2);
 const RENDER_TIME_CEILING_REFRESHES: u32 = 2;
 const RENDER_TIME_WINDOW: u8 = 60;
 const DISPATCH_MARGIN: Duration = Duration::from_millis(1);
+const HOST_COMPOSITING_SHARE: u32 = 3;
 const DOUBLE_BUFFERING_SHARE: f64 = 0.95;
 const FRAMES_BEFORE_DOUBLE_BUFFERING: u8 = 10;
 const TRIPLE_BUFFERING_KILL_SWITCH: &str = "MALAYSIA_DISABLE_TRIPLE_BUFFERING";
@@ -310,23 +311,23 @@ impl State {
             }
             match &self.backend {
                 Backend::Drm(drm) if !drm.is_active() => {}
-                Backend::Drm(_) => self.schedule_render(index),
-                Backend::Winit(winit) if frames.in_flight == 0 => {
-                    winit.request_redraw();
-                    self.frame_in_flight(index);
-                }
-                Backend::Winit(_) => {}
+                _ => self.schedule_render(index),
             }
         }
     }
 
     fn schedule_render(&mut self, index: usize) {
         let frames = &self.frames[index];
-        if frames.in_flight >= frames.clock.frames_allowed() {
+        let (frames_allowed, host_compositing) = match &self.backend {
+            Backend::Drm(_) => (frames.clock.frames_allowed(), Duration::ZERO),
+            Backend::Winit(_) => (1, frames.clock.refresh / HOST_COMPOSITING_SHARE),
+        };
+        if frames.in_flight >= frames_allowed {
             return;
         }
         let now = monotonic_now();
         let (dispatch, target) = frames.clock.plan(now, frames.in_flight);
+        let dispatch = dispatch.saturating_sub(host_compositing);
         if dispatch <= now {
             return self.render(index, target - now);
         }
@@ -337,9 +338,7 @@ impl State {
                 return TimeoutAction::Drop;
             };
             state.frames[index].waiting_for_dispatch = false;
-            if let Backend::Drm(drm) = &state.backend
-                && drm.is_active()
-            {
+            if !matches!(&state.backend, Backend::Drm(drm) if !drm.is_active()) {
                 state.render(index, target.saturating_sub(monotonic_now()));
             }
             TimeoutAction::Drop
@@ -432,14 +431,15 @@ impl State {
                 if stalled < timeout {
                     return TimeoutAction::ToDuration(timeout - stalled);
                 }
+                let Backend::Drm(drm) = &mut state.backend else {
+                    return TimeoutAction::ToDuration(timeout);
+                };
                 tracing::warn!(
                     ?stalled,
                     output = output.name(),
                     "a frame was never presented"
                 );
-                if let Backend::Drm(drm) = &mut state.backend {
-                    drm.forget_flip(&output);
-                }
+                drm.forget_flip(&output);
                 state.flip_finished(index);
                 TimeoutAction::ToDuration(timeout)
             }) {

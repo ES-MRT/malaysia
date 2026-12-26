@@ -944,21 +944,17 @@ impl State {
             self.confirm_lock();
         }
         match (&self.backend, rendered) {
-            (Backend::Drm(_), true) => {
+            (Backend::Winit(winit), true) if winit.is_unseen(&output) => {
+                self.measure_render(index, started, None);
+                self.frame_done(index);
+                self.wait_for_estimated_vblank(index);
+            }
+            (_, true) => {
                 self.frame_in_flight(index);
                 self.measure_render(index, started, fence);
                 self.frame_done(index);
             }
-            (Backend::Winit(_), _) => {
-                self.frames[index].in_flight = 0;
-                if rendered {
-                    self.measure_render(index, started, None);
-                    self.frame_done(index);
-                } else {
-                    self.wait_for_estimated_vblank(index);
-                }
-            }
-            (Backend::Drm(_), false) => self.wait_for_estimated_vblank(index),
+            (_, false) => self.wait_for_estimated_vblank(index),
         }
     }
 
