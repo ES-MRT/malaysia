@@ -568,7 +568,7 @@ impl RenderElement<GlesRenderer> for Backdrop {
             (across, down),
             self.shape.bounds.loc,
         );
-        let transform = frame.transformation();
+        let transform = frame.transformation().invert();
         let material = &self.material;
         let size = self.shape.bounds.size;
         let scale = self.scale as f32;
