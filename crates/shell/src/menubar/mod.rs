@@ -20,6 +20,7 @@ mod ink;
 mod items;
 pub(crate) mod mpris;
 pub(crate) mod now_playing;
+mod power_source;
 pub(crate) mod printing;
 mod recents;
 mod registrar;

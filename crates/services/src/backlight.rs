@@ -2,13 +2,15 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
-use config::offers;
+use config::{Energy, offers};
 
 use crate::bus::system;
 use crate::ddc;
+use crate::power::keep;
 
 const BACKLIGHT: &str = "/sys/class/backlight";
 const LEDS: &str = "/sys/class/leds";
+const BEFORE_BATTERY: &str = "brightness-before-battery";
 const KEYBOARD_LED: &str = "kbd_backlight";
 const BUILT_IN_PANELS: [&str; 3] = ["eDP-", "LVDS-", "DSI-"];
 
@@ -25,7 +27,11 @@ pub fn display() -> Option<Backlight> {
         .into_iter()
         .find(|(_, offer)| offer.main)
         .and_then(|(connector, _)| of_connector(&connector))
-        .or_else(|| devices(BACKLIGHT, "backlight", "").next())
+        .or_else(panel)
+}
+
+pub fn panel() -> Option<Backlight> {
+    devices(BACKLIGHT, "backlight", "").next()
 }
 
 pub fn keyboard() -> Option<Backlight> {
@@ -108,6 +114,38 @@ pub fn store(subsystem: &str, name: &str, level: u32) -> zbus::Result<()> {
         .map(drop)
 }
 
+pub fn dim_on_battery(on_battery: bool) {
+    let energy = Energy::load();
+    let Some(panel) = panel() else {
+        return;
+    };
+    let dims = energy.dim_on_battery && on_battery;
+    let Some((level, before)) = dimming(dims, panel.level, energy.brightness_before_battery) else {
+        return;
+    };
+    match before {
+        Some(before) => keep(BEFORE_BATTERY, i64::from(before)),
+        None => {
+            if let Err(error) = config::unset("energy", BEFORE_BATTERY) {
+                eprintln!("{BEFORE_BATTERY} was not removed: {error}");
+            }
+        }
+    }
+    if let Err(error) = store(panel.subsystem, &panel.name, level) {
+        eprintln!("the display was not dimmed: {error}");
+    }
+}
+
+fn dimming(dims: bool, level: u32, before: Option<u32>) -> Option<(u32, Option<u32>)> {
+    let dimmed = |level: u32| level - level / 4;
+    match (dims, before) {
+        (true, None) => Some((dimmed(level), Some(level))),
+        (false, Some(before)) if level == dimmed(before) => Some((before, None)),
+        (false, Some(_)) => Some((level, None)),
+        _ => None,
+    }
+}
+
 pub fn set(subsystem: &'static str, name: String, level: u32) {
     type Wanted = (&'static str, String, u32);
     static LEVELS: OnceLock<Sender<Wanted>> = OnceLock::new();
@@ -135,6 +173,16 @@ pub fn set(subsystem: &'static str, name: String, level: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_adapter_brings_back_the_brightness_unless_the_person_changed_it_on_battery() {
+        assert_eq!(dimming(true, 400, None), Some((300, Some(400))));
+        assert_eq!(dimming(true, 300, Some(400)), None);
+        assert_eq!(dimming(false, 300, Some(400)), Some((400, None)));
+        assert_eq!(dimming(false, 120, Some(400)), Some((120, None)));
+        assert_eq!(dimming(false, 400, None), None);
+        assert_eq!(dimming(true, 1, None), Some((1, Some(1))));
+    }
 
     #[test]
     fn a_backlight_lights_the_connector_it_hangs_from_or_else_the_built_in_panel() {

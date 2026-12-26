@@ -146,7 +146,11 @@ The compositor publishes what each display offers in
 | Key | Values | Default |
 |---|---|---|
 | `low-power-mode` | `never`, `always`, `on-battery`, `on-adapter` | `never` |
-| `profile-before-low-power` | the power profile to restore when Low Power Mode ends; the desktop keeps it | none |
+| `high-power-mode` | `never`, `always`, `on-battery`, `on-adapter`: when High Power is on; `low-power-mode` comes first | `never` |
+| `prevent-sleep-on-adapter` | `true`, `false`: `false` sleeps a minute after the display turns off, as on battery | `true` |
+| `dim-on-battery` | `true`, `false` | `true` |
+| `profile-before-low-power` | the power profile to restore when Low Power Mode or High Power ends; the desktop keeps it | none |
+| `brightness-before-battery`, `charging-to-full` | the brightness to restore on the adapter, and whether the charge limit is lifted until the battery is full; the desktop keeps them | none, `false` |
 
 ### `focus`
 

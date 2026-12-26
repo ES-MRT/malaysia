@@ -188,7 +188,10 @@ impl State {
                 self.lock.before_sleep.push(locked);
                 self.lock_session();
             }
-            Request::Woke => self.judge_lid(UNDOCKED_GRACE),
+            Request::Woke => {
+                self.note_activity();
+                self.judge_lid(UNDOCKED_GRACE)
+            }
         }
     }
 

@@ -20,6 +20,7 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 pub struct Lid {
     closed: bool,
     pub on_power: bool,
+    pub has_battery: bool,
     judged_at: Option<Duration>,
 }
 
@@ -71,6 +72,7 @@ impl State {
 
 pub fn watch_power(handle: &LoopHandle<'static, State>, lid: &mut Lid) -> zbus::Result<()> {
     let connection = Connection::system()?;
+    lid.has_battery = config::has_battery();
     lid.on_power = on_power(&connection)?;
     let signals = MessageIterator::for_match_rule(
         MatchRule::builder()

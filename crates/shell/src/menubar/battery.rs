@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use bk::style::Palette;
-use config::{Energy, LowPowerMode};
+use config::{AppliesOn, Energy};
 use ctdesign::{ACCENT_SWATCHES, Rgba};
 use design::{
     MENUBAR_BATTERY_BODY_HEIGHT, MENUBAR_BATTERY_BODY_WIDTH, MENUBAR_BATTERY_BOLT_GAP,
@@ -9,10 +9,12 @@ use design::{
     MENUBAR_BATTERY_HUNDRED_HEIGHT, MENUBAR_BATTERY_LEVEL_MIN, MENUBAR_BATTERY_LOW,
     MENUBAR_BATTERY_TRACK,
 };
-use freya_core::prelude::{Effect, State, WritableUtils};
-use services::bus::{Feed, Live, report, run, system};
-use services::power::{self, CHARGING, FULLY_CHARGED, POWER_SAVER, Profiles, Supply};
+use services::bus::{Feed, report, run};
+use services::power::{
+    self, Battery, CHARGING, FULLY_CHARGED, POWER_SAVER, Profiles, Supply, TimeLeft,
+};
 
+use super::power_source::CHARGED;
 use super::settings_pane;
 use super::status_menu::Row;
 use crate::localize::tr;
@@ -237,6 +239,35 @@ fn source(supply: &Supply) -> &'static str {
     }
 }
 
+fn time_left(battery: &Battery) -> Option<String> {
+    let time = |seconds: i64| {
+        let minutes = seconds / 60;
+        tr!(
+            "widget-duration",
+            hours = (minutes / 60),
+            minutes = (minutes % 60)
+        )
+    };
+    Some(match battery.time_left()? {
+        TimeLeft::Full => tr!("battery-full").to_owned(),
+        TimeLeft::ToFull(seconds) => tr!("battery-time-to-full", time = time(seconds)),
+        TimeLeft::ToEmpty(seconds) => tr!("battery-time-left", time = time(seconds)),
+    })
+}
+
+fn charge_to_full() {
+    power::keep("charging-to-full", true);
+    run(
+        |bus| power::set_charge_limit(bus, false),
+        |result| {
+            if result.is_err() {
+                power::keep("charging-to-full", false);
+            }
+            report("charge limit")(result);
+        },
+    );
+}
+
 pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
     let percent = supply
         .battery
@@ -250,6 +281,13 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
         Row::Heading(tr!("battery").to_owned(), format!("{percent:.0}%")),
         Row::Header(source(supply).to_owned()),
     ];
+    if let Some(battery) = &supply.battery {
+        rows.extend(time_left(battery).map(Row::Header));
+        let limited = battery.charge_limit.is_some_and(|limit| limit.on);
+        if limited && !supply.on_battery && battery.percentage < CHARGED {
+            rows.push(Row::action(tr!("battery-charge-to-full"), charge_to_full));
+        }
+    }
     if let Some(on) = saver {
         let on_battery = supply.on_battery;
         let active = match profiles {
@@ -273,11 +311,14 @@ pub(super) fn rows(supply: &Supply, profiles: &Feed<Profiles>) -> Vec<Row> {
 }
 
 pub(crate) fn low_power_profile(wanted: bool, on_battery: bool, active: &str) -> Option<String> {
-    let mode = match wanted {
-        true => LowPowerMode::Always,
-        false => LowPowerMode::Never,
+    let wanted = Energy {
+        low_power_mode: match wanted {
+            true => AppliesOn::Always,
+            false => AppliesOn::Never,
+        },
+        ..Energy::load()
     };
-    power::choose_low_power(mode, on_battery, active)
+    power::choose_modes(wanted, on_battery, active)
 }
 
 pub(super) fn set_low_power(wanted: bool, on_battery: bool, active: &str) {
@@ -286,39 +327,6 @@ pub(super) fn set_low_power(wanted: bool, on_battery: bool, active: &str) {
             move |bus| power::set_profile(bus, profile),
             report("power profile"),
         );
-    }
-}
-
-fn follow_low_power(supply: Live<Supply>, profiles: Live<Profiles>, mut seen: State<Option<bool>>) {
-    let on_battery = match &*supply.feed.read() {
-        Feed::Ready(supply) => supply.on_battery,
-        _ => return,
-    };
-    let Feed::Ready(offered) = &*profiles.feed.read() else {
-        return;
-    };
-    let previous = *seen.peek();
-    if previous == Some(on_battery) {
-        return;
-    }
-    seen.set(Some(on_battery));
-    if previous.is_none() {
-        return;
-    }
-    let mode = Energy::load().low_power_mode;
-    if let Some(profile) = power::choose_low_power(mode, on_battery, &offered.active) {
-        std::thread::spawn(move || {
-            report("power profile")(system().and_then(|bus| power::set_profile(&bus, profile)))
-        });
-    }
-}
-
-pub(super) fn start(supply: Live<Supply>, profiles: Live<Profiles>) {
-    supply.start(power::watch_supply);
-    if let Some(sender) = profiles.listen() {
-        std::thread::spawn(move || power::watch_profiles(sender));
-        let seen = State::create_global(None);
-        Effect::create_global(move || follow_low_power(supply, profiles, seen));
     }
 }
 

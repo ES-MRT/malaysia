@@ -1,3 +1,5 @@
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -5,7 +7,7 @@ use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::calloop::channel::{self, Event};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
-use zbus::zvariant::{OwnedFd, OwnedObjectPath};
+use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue};
 use zbus::{MatchRule, Message};
 
 use crate::state::State;
@@ -14,6 +16,7 @@ const LOGIND: &str = "org.freedesktop.login1";
 const MANAGER_PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 const SESSION: &str = "org.freedesktop.login1.Session";
+const SOUND_CARDS: &str = "/proc/asound";
 const LOCK_BEFORE_SLEEP: Duration = Duration::from_secs(4);
 
 pub enum Request {
@@ -29,20 +32,78 @@ pub struct Logind {
     _lid_and_sleep_key: Option<OwnedFd>,
 }
 
+fn suspend(connection: &Connection) {
+    let sent = Message::method_call(MANAGER_PATH, "Suspend")
+        .and_then(|message| message.destination(LOGIND))
+        .and_then(|message| message.interface(MANAGER))
+        .and_then(|message| {
+            message
+                .with_flags(zbus::message::Flags::NoReplyExpected)?
+                .build(&(false,))
+        })
+        .and_then(|message| connection.send(&message));
+    if let Err(error) = sent {
+        tracing::warn!(%error, "logind did not take the sleep request");
+    }
+}
+
+fn blocked(connection: &Connection) -> zbus::Result<String> {
+    let blocked: OwnedValue = connection
+        .call_method(
+            Some(LOGIND),
+            MANAGER_PATH,
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &(MANAGER, "BlockInhibited"),
+        )?
+        .body()
+        .deserialize()?;
+    Ok(blocked.try_into()?)
+}
+
+fn keeps_awake(blocked: &str) -> bool {
+    blocked
+        .split(':')
+        .any(|what| matches!(what, "idle" | "sleep"))
+}
+
+fn sound_plays() -> bool {
+    let inside = |folder: PathBuf, named: &'static str| {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(move |path| {
+                path.file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with(named))
+            })
+    };
+    inside(SOUND_CARDS.into(), "card")
+        .flat_map(|card| inside(card, "pcm"))
+        .filter(|stream| stream.as_os_str().as_bytes().ends_with(b"p"))
+        .flat_map(|playback| inside(playback, "sub"))
+        .any(|sub| {
+            std::fs::read_to_string(sub.join("status"))
+                .is_ok_and(|status| status.contains("RUNNING"))
+        })
+}
+
 impl Logind {
     pub fn suspend(&self) {
-        let sent = Message::method_call(MANAGER_PATH, "Suspend")
-            .and_then(|message| message.destination(LOGIND))
-            .and_then(|message| message.interface(MANAGER))
-            .and_then(|message| {
-                message
-                    .with_flags(zbus::message::Flags::NoReplyExpected)?
-                    .build(&(false,))
-            })
-            .and_then(|message| self.connection.send(&message));
-        if let Err(error) = sent {
-            tracing::warn!(%error, "logind did not take the sleep request");
-        }
+        suspend(&self.connection);
+    }
+
+    pub fn suspend_unless_busy(&self) {
+        let connection = self.connection.clone();
+        std::thread::spawn(move || match blocked(&connection) {
+            Ok(blocked) if keeps_awake(&blocked) || sound_plays() => {}
+            Ok(_) => {
+                tracing::info!("nobody uses the computer: sleeping");
+                suspend(&connection);
+            }
+            Err(error) => tracing::warn!(%error, "logind did not say what keeps it awake"),
+        });
     }
 
     pub fn set_locked_hint(&self, locked: bool) {
@@ -167,4 +228,17 @@ fn forward(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_block_on_idle_or_sleep_keeps_the_computer_awake() {
+        assert!(keeps_awake("shutdown:sleep"));
+        assert!(keeps_awake("idle"));
+        assert!(!keeps_awake("handle-lid-switch:handle-suspend-key"));
+        assert!(!keeps_awake(""));
+    }
 }

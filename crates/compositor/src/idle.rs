@@ -1,7 +1,7 @@
 use std::iter::successors;
 use std::time::{Duration, Instant};
 
-use config::LockScreen;
+use config::{Energy, LockScreen};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{LoopHandle, RegistrationToken};
 use smithay::reexports::wayland_server::DisplayHandle;
@@ -15,6 +15,8 @@ use crate::screensaver::{Hold, Request};
 use crate::state::{Backend, State};
 
 const RETRY: Duration = Duration::from_millis(100);
+const AWAKE_AFTER_DISPLAY: Duration = Duration::from_secs(60);
+const SCREEN_ON_STEP: Duration = Duration::from_secs(60);
 
 pub struct Idle {
     notifier: IdleNotifierState<State>,
@@ -24,6 +26,8 @@ pub struct Idle {
     locked_by_idle: bool,
     lock_once_asleep: Option<Duration>,
     pub settings: LockScreen,
+    pub energy: Energy,
+    awake_since: Instant,
     timer: Option<RegistrationToken>,
 }
 
@@ -38,9 +42,16 @@ impl Idle {
             locked_by_idle: false,
             lock_once_asleep: None,
             settings: LockScreen::load(),
+            energy: Energy::load(),
+            awake_since: Instant::now(),
             timer: None,
         }
     }
+}
+
+fn sleeps_when_idle(energy: &Energy, has_battery: bool, on_power: bool) -> bool {
+    let on_battery = has_battery && !on_power;
+    on_battery || !energy.prevent_sleep_on_adapter
 }
 
 fn settle(holds: &mut Vec<Hold>, request: Request) {
@@ -74,6 +85,7 @@ impl State {
     }
 
     pub fn watch_idle(&mut self) {
+        self.idle.awake_since = Instant::now();
         if let Some(timer) = self.idle.timer.take() {
             self.loop_handle.remove(timer);
         }
@@ -127,8 +139,43 @@ impl State {
     fn idle_wait(&self) -> Option<Duration> {
         let idle = self.idle.last_activity.elapsed();
         self.pending_timeouts()
-            .map(|timeout| timeout.saturating_sub(idle).max(RETRY))
+            .map(|timeout| timeout.saturating_sub(idle))
+            .chain(self.sleep_wait())
+            .map(|wait| wait.max(RETRY))
             .min()
+    }
+
+    fn sleep_wait(&self) -> Option<Duration> {
+        let sleeps = sleeps_when_idle(&self.idle.energy, self.lid.has_battery, self.lid.on_power);
+        (sleeps && self.display_asleep())
+            .then(|| AWAKE_AFTER_DISPLAY.saturating_sub(self.idle.awake_since.elapsed()))
+    }
+
+    fn sleep_computer(&mut self) {
+        self.idle.awake_since = Instant::now();
+        if self.inhibited() {
+            return;
+        }
+        if let Some(logind) = &self.lock.logind {
+            logind.suspend_unless_busy();
+        }
+    }
+
+    pub fn record_screen_on(&self) {
+        let step = Timer::from_duration(SCREEN_ON_STEP);
+        let recorded = self.loop_handle.insert_source(step, |_, _, state| {
+            if !state.display_asleep() {
+                std::thread::spawn(|| {
+                    if let Err(error) = config::record_screen_on(SCREEN_ON_STEP.as_secs()) {
+                        tracing::warn!(%error, "the time the screen is on was not saved");
+                    }
+                });
+            }
+            TimeoutAction::ToDuration(SCREEN_ON_STEP)
+        });
+        if let Err(error) = recorded {
+            tracing::error!(%error, "the screen's timer failed");
+        }
     }
 
     fn pending_timeouts(&self) -> impl Iterator<Item = Duration> {
@@ -152,6 +199,9 @@ impl State {
             self.idle.last_activity = Instant::now();
             return;
         }
+        if self.sleep_wait().is_some_and(|wait| wait.is_zero()) {
+            self.sleep_computer();
+        }
         let idle = self.idle.last_activity.elapsed();
         let on_battery = !self.lid.on_power;
         let reached = |timeout: Option<Duration>| timeout.is_some_and(|timeout| idle >= timeout);
@@ -173,6 +223,7 @@ impl State {
             && !drm.asleep()
         {
             self.idle.lock_once_asleep = lock_timeout;
+            self.idle.awake_since = Instant::now();
             drm.sleep();
             tracing::info!("display asleep");
             self.confirm_lock();
@@ -215,6 +266,18 @@ impl IdleInhibitHandler for State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_computer_on_the_adapter_or_without_a_battery_sleeps_only_when_allowed() {
+        let mut energy = Energy::default();
+        let sleeps = |energy: &Energy| {
+            [(true, false), (true, true), (false, false), (false, true)]
+                .map(|(has_battery, on_power)| sleeps_when_idle(energy, has_battery, on_power))
+        };
+        assert_eq!(sleeps(&energy), [true, false, false, false]);
+        energy.prevent_sleep_on_adapter = false;
+        assert_eq!(sleeps(&energy), [true; 4]);
+    }
 
     #[test]
     fn a_cookie_is_given_back_once_by_its_own_client_and_a_client_that_leaves_gives_back_all_its_own()

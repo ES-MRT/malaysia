@@ -24,7 +24,7 @@ works at once, with no button to save.
 | Pane | What you do there | More |
 |---|---|---|
 | Wi‑Fi, Bluetooth, Network, VPN | Join networks, pair devices, import VPN files. | [below](#network-and-energy) |
-| Energy or Battery | Low Power Mode. | [below](#network-and-energy) |
+| Energy or Battery | Energy mode, sleep, and the battery's charge, health and use. | [below](#energy-and-battery) |
 | General | About, Storage, Date & Time, Language & Region, Login Items. | |
 | Accessibility | Zoom, keys, pointer, colors, contrast and motion. | [Accessibility](accessibility.md) |
 | Appearance | Light and dark, glass, colors, icons and windows. | [below](#appearance) |
@@ -52,8 +52,32 @@ works at once, with no button to save.
 
 - VPN imports WireGuard and OpenVPN files.
 - Without NetworkManager the Wi‑Fi switch is dimmed, and the pane says why.
-- Low Power Mode has four choices: never, always, only on battery or only on
-  power adapter.
+
+#### Energy and battery
+
+The pane is called Battery on a laptop and Energy on a computer without one. It
+shows only the rows your computer can carry out.
+
+- **Low Power Mode:** a switch, or on a laptop never, always, only on battery or
+  only on power adapter. If the computer also has a high performance profile, a
+  laptop picks Automatic, Low Power or High Power for each power source.
+- **Battery Health:** Normal, or Service Recommended below 80 % of the original
+  capacity. The info button adds the capacity and the cycle count.
+- **Charge Limit:** stops charging at the level UPower keeps, often 80 %.
+  Charge to Full Now, in the battery's menu, lifts it once.
+- **Last 24 Hours, Last 7 Days:** the level and the charge used, from UPower's
+  history, and the time the screen was on, which only a laptop records, for seven
+  days, in `screen-on.toml` of the data folder.
+- **Slightly dim the display on battery:** to three quarters of its brightness,
+  and back on the adapter unless you changed it.
+- **Prevent automatic sleeping:** when off, the computer sleeps one minute after
+  the display turns off. On battery it always does. It waits while an app keeps
+  it awake or sound plays, and never sleeps if the
+  [display](lock-and-login.md#lock-the-computer) never turns off.
+- **Put hard disks to sleep:** spinning disks stop after ten minutes. It asks for
+  an administrator.
+- **Wake for network access:** another device can wake the computer over Ethernet
+  with a Wake-on-LAN magic packet. It asks for an administrator.
 
 ### Appearance
 
@@ -304,7 +328,8 @@ service the first time it shows, and follows its signals.
 | Pane | Works over |
 |---|---|
 | Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ, and `nmcli` to import VPN files. |
-| Energy, Game Mode | UPower, power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
+| Energy or Battery | UPower, power-profiles-daemon and logind; UDisks2 for the disks (`ata-pm-standby`) and NetworkManager to wake over Ethernet (`802-3-ethernet.wake-on-lan` in every wired profile). |
+| Game Mode | power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
 | General | systemd's hostnamed, timedated and localed. |
 | Displays | The compositor, and logind or [DDC/CI](displays.md#brightness-of-a-monitor) for Brightness. |
 | Sound | PipeWire or PulseAudio, through `pactl`, `paplay` and `parec`. Alert sounds come from the freedesktop sound themes. |

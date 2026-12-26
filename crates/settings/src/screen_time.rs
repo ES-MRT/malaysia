@@ -79,7 +79,7 @@ fn use_week() -> Vec<Day> {
         .clone()
 }
 
-fn duration(seconds: u64) -> String {
+pub fn duration(seconds: u64) -> String {
     let (hours, minutes) = (seconds / HOUR, seconds / MINUTE % 60);
     match (hours, minutes) {
         (0, _) => tr!("duration-minutes", minutes = minutes),
@@ -102,7 +102,7 @@ fn totals(days: &[Day]) -> Vec<(String, u64)> {
     apps
 }
 
-fn day_initials() -> Vec<String> {
+pub fn day_initials() -> Vec<String> {
     let initials: Vec<char> = tr!("weekday-initials").chars().collect();
     (0..WEEK as i64)
         .rev()

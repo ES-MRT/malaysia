@@ -32,7 +32,7 @@ fn readers(domain: &str) -> &'static [Reader] {
         "mouse" | "trackpad" => &[Reader::Pointers],
         "dock" => &[Reader::Dock],
         "privacy" => &[Reader::Agents],
-        "lock-screen" => &[Reader::Idle],
+        "lock-screen" | "energy" => &[Reader::Idle],
         "displays" => &[Reader::Displays, Reader::Accessibility],
         "accessibility" | "appearance" => &[Reader::Accessibility],
         _ => &[],
@@ -77,6 +77,7 @@ impl State {
             Reader::Agents => self.forbid_agents(),
             Reader::Idle => {
                 self.idle.settings = config::LockScreen::load();
+                self.idle.energy = config::Energy::load();
                 self.watch_idle();
             }
             Reader::Displays => self.apply_displays(),

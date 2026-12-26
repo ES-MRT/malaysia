@@ -49,7 +49,7 @@ pub use dock::{
     DOCK_ICON_SIZES, Dock, DoubleClickAction, KeptFolder, MinimizeEffect, Orientation,
     StackDisplay, StackSort, StackView,
 };
-pub use energy::{Energy, LowPowerMode};
+pub use energy::{AppliesOn, Energy, EnergyMode, has_battery};
 pub use focus::{Focus, Focuses, Schedule};
 pub use game_mode::{Game, GameMode, GameModeChoice, store_game};
 pub use haibara::{AppsLayout, Haibara};
@@ -67,7 +67,8 @@ pub use other_desktops::OtherDesktops;
 pub use printing::{PrintSettings, Printing};
 pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use screen_time::{
-    Day, Notice, ScreenTime, delete_usage, record_usage, today, usage_path, week_of_usage,
+    Day, Notice, ScreenTime, day_of, delete_usage, kept_days, record_screen_on, record_usage,
+    today, usage_path, week_of_screen_on, week_of_usage,
 };
 pub use screenshot::Screenshot;
 pub use settings::{DOMAINS, Domain, value_at};

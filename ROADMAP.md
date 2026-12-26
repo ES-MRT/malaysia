@@ -1363,10 +1363,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   fail to pair.
 - Network: no per-service settings beyond the details sheet; the firewall row
   only shows whether firewalld runs.
-- Energy: Low Power Mode picks power-profiles-daemon's power-saver, and the
-  menu bar applies Only on Battery and Only on Power Adapter when the power
-  source changes; no other energy options, no battery history and no usage
-  chart.
+- Energy and Battery: checked only against `crates/services/examples/power.rs`,
+  a stand-in for UPower, power-profiles-daemon, UDisks2, NetworkManager and
+  logind. Not tried: a real battery, charge limit, disk, network card or sleep.
+  History covers seven days, what UPower keeps, not macOS's ten. Not offered:
+  Start up after a power failure (each firmware does it its own way),
+  Optimized Charging, automatic graphics switching, HDR video, Power Nap, energy
+  by app, waking over Wi‑Fi, the help (?) button, and what happens when the
+  battery runs out, which is UPower's `CriticalPowerAction` and needs root.
+  Sound over Bluetooth does not hold off automatic sleep.
 - Accessibility holds only Vision › Zoom, Display and Motion, Physical and
   Motor › Keyboard and Pointer Control, General › Shortcut, and Apps from Other
   Environments › freedesktop Options, laid out from Apple's macOS 26 guide, not

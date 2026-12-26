@@ -40,6 +40,7 @@ use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
+use super::power_source;
 use super::printing::{self, Printing, Printouts};
 use super::sound::{speaker_glyph, volume_keys};
 use super::status::{
@@ -164,7 +165,7 @@ impl Component for Extras {
         use_hook(move || {
             nm.start(nm::watch);
             bluetooth.start(bluez::watch);
-            battery::start(supply, profiles);
+            power_source::start(supply, profiles);
             playing.start(mpris::watch);
             if let Some(recordings) = recording.listen() {
                 volume.start(move |volumes| sound::watch(volumes, recordings));

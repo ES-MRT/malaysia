@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
@@ -115,6 +115,10 @@ pub fn usage_path() -> Option<PathBuf> {
     Some(ctappearance::data_dir().join("screen-time.toml"))
 }
 
+fn screen_on_path() -> PathBuf {
+    ctappearance::data_dir().join("screen-on.toml")
+}
+
 fn day(days_ago: i32) -> String {
     let (_, now) = crate::local_minute();
     let mut date = crate::local_time(now);
@@ -122,6 +126,10 @@ fn day(days_ago: i32) -> String {
     date.tm_hour = NOON;
     date.tm_isdst = -1;
     unsafe { libc::mktime(&mut date) };
+    date_name(&date)
+}
+
+fn date_name(date: &libc::tm) -> String {
     format!(
         "{:04}-{:02}-{:02}",
         date.tm_year + 1900,
@@ -130,8 +138,16 @@ fn day(days_ago: i32) -> String {
     )
 }
 
+pub fn day_of(seconds: i64) -> String {
+    date_name(&crate::local_time(seconds))
+}
+
 pub fn today() -> String {
     day(0)
+}
+
+pub fn kept_days() -> Vec<String> {
+    (0..KEPT_DAYS).rev().map(day).collect()
 }
 
 fn usage() -> io::Result<BTreeMap<String, Day>> {
@@ -147,20 +163,39 @@ fn days_in(read: io::Result<String>) -> io::Result<BTreeMap<String, Day>> {
     }
 }
 
-pub fn week_of_usage() -> Vec<Day> {
-    let mut days = usage().unwrap_or_default();
-    (0..KEPT_DAYS)
-        .rev()
-        .map(|ago| days.remove(&day(ago)).unwrap_or_default())
+fn week_of(mut days: BTreeMap<String, Day>) -> Vec<Day> {
+    kept_days()
+        .iter()
+        .map(|day| days.remove(day).unwrap_or_default())
         .collect()
 }
 
+pub fn week_of_usage() -> Vec<Day> {
+    week_of(usage().unwrap_or_default())
+}
+
+pub fn week_of_screen_on() -> Vec<Day> {
+    week_of(days_in(std::fs::read_to_string(screen_on_path())).unwrap_or_default())
+}
+
 pub fn record_usage(app_id: &str, seconds: u64) -> io::Result<u64> {
-    let path = usage_path().ok_or(io::ErrorKind::NotFound)?;
-    let mut days = usage()?;
-    let total = add(&mut days, &today(), &day(KEPT_DAYS - 1), app_id, seconds);
+    record(
+        &usage_path().ok_or(io::ErrorKind::NotFound)?,
+        app_id,
+        seconds,
+    )
+}
+
+pub fn record_screen_on(seconds: u64) -> io::Result<u64> {
+    let (minute, _) = crate::local_minute();
+    record(&screen_on_path(), &format!("{:02}", minute / 60), seconds)
+}
+
+fn record(path: &Path, key: &str, seconds: u64) -> io::Result<u64> {
+    let mut days = days_in(std::fs::read_to_string(path))?;
+    let total = add(&mut days, &today(), &day(KEPT_DAYS - 1), key, seconds);
     let text = toml::to_string(&days).map_err(io::Error::other)?;
-    ctappearance::replace_file(&path, text.as_bytes(), 0o600)?;
+    ctappearance::replace_file(path, text.as_bytes(), 0o600)?;
     Ok(total)
 }
 
