@@ -237,6 +237,7 @@ Fushi is one Rust program. These paths are in its repository, under `src/`:
 | `org.malaysia.Fushi` | The app itself: opening folders and its menus. |
 | `org.freedesktop.FileManager1` | The common way for any app to say «show this file»: `ShowFolders`, `ShowItems`, `ShowItemProperties`. |
 | `org.malaysia.Fushi.Tools` | The tools for AI apps. |
+| `org.freedesktop.impl.portal.desktop.fushi` | The window that [opens and saves files](portals.md#opening-and-saving-files) in other apps, a process of its own (`fushi --panel`). |
 
 ### The desktop layer
 
@@ -333,10 +334,6 @@ iPad](https://github.com/ES-MRT/fushi/blob/main/docs/ios-devices.md).
 
 ## Limits
 
-- **The open panel in other apps is not Fushi's yet.** Fushi has one (`fushi
-  --panel`, for opening files, not for saving), but it installs no file that
-  offers it to the portal. Other apps show GTK's window; see
-  [Portals](portals.md#opening-and-saving-files).
 - A `.zip` that would pass 4 GB is refused, and there is no Compress with a
   password.
 - iPhone: no restoring, no music or photo sync. It was measured on one iPhone 4

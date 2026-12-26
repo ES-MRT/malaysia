@@ -52,8 +52,19 @@ import replaced is kept as `gtk.css.bak`) and a color scheme to
 
 ### Opening and saving files
 
-The window that asks for a file is GTK's, from the gtk portal. Fushi's own open
-panel is [not connected yet](fushi.md#limits).
+The window that asks for a file is Fushi's, with the look of macOS's panels.
+
+- **Open:** your sidebar, icons or a list, and search. A file the app cannot
+  take is gray. Show Options has the app's own filters and choices.
+- **Save:** first a small panel with the name, the tags, the format and the
+  folder. The arrow beside the folder shows all your folders and New Folder, and
+  the panel stays that way the next time. It asks before it replaces a file.
+- An app that saves several files at once asks for a folder; a taken name gets a
+  number.
+
+Apps ask through the portal by themselves: Firefox, GTK and Qt apps, Electron
+and Flatpak. An app that draws its own window for files keeps it. Without Fushi
+installed the window is GTK's.
 
 ## How it is built
 
@@ -65,6 +76,7 @@ flowchart LR
   wallpaper["malaysia-wallpaper"]
   compositor["malaysia-compositor"]
   menubar["malaysia-shell menubar"]
+  fushi["fushi --panel"]
   gtk["xdg-desktop-portal-gtk"]
   keyring["gnome-keyring"]
   domain["appearance.domain"]
@@ -74,7 +86,8 @@ flowchart LR
   portal -->|"Screenshot, PickColor"| compositor
   portal -->|"Print"| menubar
   portal -->|"Secret"| keyring
-  portal -->|"FileChooser, Access, the rest"| gtk
+  portal -->|"FileChooser"| fushi
+  portal -->|"Access, the rest"| gtk
   domain --> prefsd
 ```
 
@@ -87,6 +100,7 @@ flowchart LR
 | Screenshot and color picking | the compositor | `org.freedesktop.impl.portal.desktop.malaysia.compositor` |
 | Print | `malaysia-shell menubar` | `org.freedesktop.impl.portal.desktop.malaysia.print` |
 | Secret | `gnome-keyring` | its own |
+| FileChooser | `fushi --panel`, or gtk without Fushi | `org.freedesktop.impl.portal.desktop.fushi` |
 | Every other one | the gtk portal | its own |
 
 - `data/portal` holds `malaysia.portal`, `malaysia-compositor.portal`,
@@ -94,6 +108,8 @@ flowchart LR
   `malaysia-portals.conf`, which has the choices above. With
   `XDG_DESKTOP_PORTAL_DIR` set, xdg-desktop-portal reads `malaysia-portals.conf`
   from that folder.
+- `fushi.portal` and the D-Bus file that starts the panel come in Fushi's
+  package, which the NixOS module adds to `xdg.portal.extraPortals`.
 - **Why four names:** each portal lives in the process that already owns what it
   gives. The compositor has the pixels and `malaysia-prefsd` has the settings,
   so nothing is copied between processes.
@@ -250,12 +266,25 @@ any other caller gets `AccessDenied`.
 - A request the portal closes ends: the loupe goes away, and the toolbar's next
   picture is no longer its answer.
 
+### FileChooser
+
+Fushi serves it from a process of its own, so a failure in the panel does not
+close the desktop. D-Bus starts it with the first request, and it ends about ten
+seconds after its last window closes. `malaysia-portals.conf` says `fushi;gtk`:
+the portal uses gtk's only when `fushi.portal` is not installed. How it works
+inside is in [Fushi's Linux
+services](https://github.com/ES-MRT/fushi/blob/main/docs/linux-integration.md).
+
 ### Print
 
 See [Printing](system-windows.md#printing).
 
 ## Limits
 
+- The window for files does not attach to the window of the app that asked: it
+  opens as a window of its own. It has no columns view.
+- The tags chosen in Save are set when the app writes the file; one that takes
+  longer than nine seconds stays without them.
 - Flatpak itself has not been run on Malaysia; only a small client behind its
   security context was. See [ROADMAP.md](../ROADMAP.md#not-verified).
 - None of Malaysia's own portals serves ScreenCast or RemoteDesktop, which apps

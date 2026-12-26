@@ -244,7 +244,8 @@
               extraPortals = [
                 malaysia
                 pkgs.xdg-desktop-portal-gtk
-              ];
+              ]
+              ++ fushiPackages;
               configPackages = [ malaysia ];
             };
             system.replaceDependencies.replacements = [

@@ -695,7 +695,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Start Dictation… and Emoji & Symbols, which Malaysia does not have.
 - Settings › Wallpaper has no Screen Saver… or Clock
   appearance… buttons, since Malaysia has neither. Add Photo… was not tried
-  in the box, which has no FileChooser portal; the photos row was checked
+  in the box; the photos row was checked
   by writing `photos` by hand. Its tiles are 112 × 70, the thumbnails'
   16:10, not macOS's 108 × 70, and a row shows four before Show All, not
   five, since the pane is narrower than macOS's. Colors are named by their
