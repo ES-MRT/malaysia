@@ -32,6 +32,7 @@ mod input_sources;
 mod internet_accounts;
 mod keyboard;
 mod lock_screen;
+mod login_shell;
 mod menu_bar;
 mod monitor;
 mod network;
@@ -39,6 +40,7 @@ mod night_shift;
 mod notifications;
 mod passwd;
 mod password;
+mod personal;
 mod picker;
 mod picture;
 mod pointers;
@@ -57,6 +59,7 @@ mod vpn;
 mod vpn_forms;
 mod wallpaper;
 mod wifi;
+mod your_account;
 mod localize {
     bk::localize!();
 }
@@ -158,13 +161,14 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     use_hook(move || password::find_reader(reader));
     let users = use_live();
     use_hook(move || users.start(accounts::watch));
-    let picture = account::own(users).and_then(|user| user.picture);
+    let own = account::own(users);
+    let account = own.as_ref().map_or(account, account::Account::of);
+    let picture = own.and_then(|user| user.picture);
     let security = PaneGroup::new(None)
         .pane(lock_screen::pane(battery))
         .pane(privacy::pane())
         .pane(password::pane(users, reader))
-        .pane(users::pane(users))
-        .pane(internet_accounts::pane(use_live()));
+        .pane(users::pane(users));
     let pointers = *use_pointers().read();
     let gamepads = use_gamepads();
     let mut input = PaneGroup::new(None).pane(keyboard::pane());
@@ -183,6 +187,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))
         .account_picture(picture)
+        .account_pane(your_account::pane(users, reader, use_live()))
         .sidebar_toggle(false)
         .sidebar_resizable(false)
         .suggestions(&["displays", "bluetooth", "menubar"])

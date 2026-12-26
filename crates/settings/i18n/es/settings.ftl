@@ -1588,3 +1588,97 @@ hotspot-footer = Otros dispositivos usan la conexión a Internet de este equipo.
 turn-on = Activar
 bluetooth-address = Dirección
 pairing-failed = No se pudo conectar a “{ $name }”.
+
+your-account = Tu cuenta
+personal-information = Información personal
+sign-in-and-security = Inicio de sesión y seguridad
+shell = Shell
+software-update = Actualización de software
+account-devices = Dispositivos
+account-this-computer = Este equipo
+account-device-cable = Conectado por cable
+account-unavailable = La cuenta no se puede leer ni cambiar porque AccountsService no está disponible en este equipo.
+log-out = Cerrar sesión…
+account-lock = Bloqueo
+account-automatic-login = Iniciar sesión automáticamente
+account-automatic-login-detail = Quien encienda el equipo entrará sin contraseña.
+accounts-own-footer = Son solo tuyas. Cada usuario agrega las suyas en su propia sesión.
+account-kinds = Tipos que se pueden agregar
+account-kind-mail = Con su servidor de entrada y de salida
+account-kind-microsoft = Correo, calendarios y archivos
+account-kind-cloud = Calendarios, contactos y archivos
+account-kinds-footer = Los archivos de OneDrive, Nextcloud y WebDAV salen en la barra lateral de Fushi. Google Drive no está disponible.
+users-internet-accounts-detail = Están en tu cuenta, porque son solo tuyas.
+personal-picture = Foto
+personal-picture-detail = Personajes, emoji, monograma, cámara o tus fotos
+personal-on-this-computer = Tu cuenta en este equipo
+personal-name = Nombre
+personal-email = Correo
+personal-language = Idioma
+personal-language-footer = La pantalla de inicio de sesión abre tu sesión en este idioma. El idioma de Malaysia está en General > Idioma y región.
+personal-location = Ubicación
+personal-account-type = Tipo de cuenta
+personal-home = Carpeta personal
+personal-card = Tu ficha
+personal-phone = Teléfono
+personal-birthday = Fecha de nacimiento
+personal-gender = Género
+personal-gender-female = Femenino
+personal-gender-male = Masculino
+personal-gender-other = Otro
+personal-address = Dirección
+personal-street = Calle
+personal-city = Ciudad
+personal-region = Estado o provincia
+personal-postal-code = Código postal
+personal-country = País
+personal-not-set = Sin indicar
+personal-add = Agregar…
+personal-card-footer = Es opcional. Se guarda en tu carpeta personal como tarjeta de contacto (vCard) que solo tú puedes leer, y no se comparte con nadie.
+personal-card-unreadable = Tu tarjeta de contacto no se puede leer, así que Ajustes deja el archivo como está.
+personal-card-not-saved = No se pudo guardar tu tarjeta de contacto.
+personal-users = Usuarios y grupos…
+shell-description = El programa que lee lo que escribes en la terminal
+shell-warning = Con otro shell, es posible que no puedas iniciar sesión. El cambio se aplica la próxima vez que la inicies.
+shell-details = Detalles
+shell-version = Versión
+shell-location = Ubicación
+shell-configuration = Archivo de configuración
+shell-configuration-missing = Todavía no existe.
+shell-open = Abrir
+shell-installed = Instalados
+shell-in-use = En uso
+shell-nixos = En NixOS, el shell que diga la configuración del sistema vuelve a ponerse al actualizar. Para que el cambio dure, escríbelo también allí.
+graphics-card = Gráfica
+linux-kernel = Kernel de Linux
+last-startup = Último arranque
+today-at = Hoy, { $time }
+long-date = { $day } de { $month ->
+    [1] enero
+    [2] febrero
+    [3] marzo
+    [4] abril
+    [5] mayo
+    [6] junio
+    [7] julio
+    [8] agosto
+    [9] septiembre
+    [10] octubre
+    [11] noviembre
+   *[12] diciembre
+} de { $year }
+system-versions = Versiones anteriores del sistema
+system-versions-count = { $count ->
+    [one] { $count } versión
+   *[other] { $count } versiones
+}
+system-versions-clean = Limpiar…
+system-versions-cleaning = Limpiando
+system-versions-footer = Sirven para volver atrás si una actualización falla. El espacio que liberan solo se sabe al eliminarlas.
+system-versions-failed = No se pudieron eliminar las versiones anteriores.
+system-versions-question = { $count ->
+    [one] ¿Eliminar { $count } versión anterior del sistema?
+   *[other] ¿Eliminar { $count } versiones anteriores del sistema?
+}
+system-versions-detail = Se eliminarán las versiones { $versions } y los paquetes que nada más usa. No se puede deshacer ni volver a ellas. Se conservan las versiones { $kept }: la actual, la que arrancó el equipo y la anterior.
+system-versions-confirm = Eliminar

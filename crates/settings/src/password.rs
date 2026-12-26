@@ -57,9 +57,9 @@ fn finger_name(finger: &str) -> &'static str {
 }
 
 #[derive(PartialEq)]
-struct Password {
-    users: Live<Vec<User>>,
-    reader: State<Option<Reader>>,
+pub struct Password {
+    pub users: Live<Vec<User>>,
+    pub reader: State<Option<Reader>>,
 }
 
 impl Component for Password {

@@ -6,7 +6,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
 use bk::views::feedback::SheetButtons;
-use config::{MenuBar, domain_path, local_minute, offers};
+use config::{MenuBar, domain_path, local_minute, local_time, offers};
 use ctappearance::byte_count;
 use design::{
     ABOUT_DRAWING_HEIGHT, ABOUT_DRAWING_WIDTH, SETTINGS_HERO_GLYPH, SETTINGS_HERO_TILE,
@@ -14,6 +14,7 @@ use design::{
 };
 use services::bus::{run, run_while_shown, system};
 use services::computer;
+use services::gpu;
 use services::hostname::{computer_name, set_computer_name};
 use services::locale::{self, Region};
 use services::login_items::{login_items, open_at_login};
@@ -22,16 +23,16 @@ use services::volumes::{Volume, volumes};
 
 use crate::apps::{ListedApp, app_row, installed_except};
 use crate::controls::{
-    BLUE, GRAY, LiveSwitch, StoredSwitch, embedded, not_changed, pane_form, saved, trailing,
-    unavailable,
+    BLUE, GRAY, LiveSwitch, StoredSwitch, date_label, embedded, not_changed, pane_form, saved,
+    time_label, trailing, unavailable,
 };
 use crate::displays::display_name;
 use crate::localize::tr;
 use crate::picker::Picker;
 use crate::storage::{self, volume_name};
 
-const ABOUT: &str = "general-about";
-const STORAGE: &str = "general-storage";
+pub const ABOUT: &str = "general-about";
+pub const STORAGE: &str = "general-storage";
 const DATE_TIME: &str = "general-date-time";
 const LANGUAGE: &str = "general-language";
 const LOGIN_ITEMS: &str = "general-login-items";
@@ -147,6 +148,9 @@ struct Facts {
     serial: Option<String>,
     system: Option<(String, String)>,
     volumes: Vec<Volume>,
+    graphics: String,
+    kernel: Option<String>,
+    started: Option<i64>,
 }
 
 impl Facts {
@@ -159,7 +163,32 @@ impl Facts {
             serial: computer::serial_number(),
             system: computer::system(),
             volumes: volumes(),
+            graphics: graphics_names(),
+            kernel: computer::kernel(),
+            started: computer::started_at(),
         }
+    }
+}
+
+fn graphics_names() -> String {
+    let names: Vec<String> = gpu::cards()
+        .into_iter()
+        .filter_map(|card| card.name)
+        .collect();
+    names.join(" + ")
+}
+
+fn started_label(seconds: i64) -> String {
+    let local = local_time(seconds);
+    let date = CivilDate {
+        year: local.tm_year + 1900,
+        month: local.tm_mon as u32 + 1,
+        day: local.tm_mday as u32,
+    };
+    let time = time_label((local.tm_hour * 60 + local.tm_min) as u16);
+    match date == CivilDate::today() {
+        true => tr!("today-at", time = time),
+        false => format!("{}, {time}", date_label(date)),
     }
 }
 
@@ -220,17 +249,19 @@ impl Component for About {
                     .control(TextField::new(name, tr!("computer-name")).on_submit(rename)),
             );
         }
-        hardware = hardware
-            .row(Row::value(
-                tr!("chip"),
-                facts.processor.clone().unwrap_or_else(unknown),
-            ))
-            .row(Row::value(
-                tr!("memory"),
-                facts
-                    .memory
-                    .map_or_else(unknown, |size| tr!("gigabytes", size = size)),
-            ));
+        hardware = hardware.row(Row::value(
+            tr!("chip"),
+            facts.processor.clone().unwrap_or_else(unknown),
+        ));
+        if !facts.graphics.is_empty() {
+            hardware = hardware.row(Row::value(tr!("graphics-card"), facts.graphics.clone()));
+        }
+        hardware = hardware.row(Row::value(
+            tr!("memory"),
+            facts
+                .memory
+                .map_or_else(unknown, |size| tr!("gigabytes", size = size)),
+        ));
         if let Some(serial) = &facts.serial {
             hardware = hardware.row(Row::value(tr!("serial-number"), serial.clone()));
         }
@@ -238,7 +269,13 @@ impl Component for About {
         if let Some((name, version)) = &facts.system {
             software = software.row(Row::value(name.clone(), version.clone()));
         }
+        if let Some(kernel) = &facts.kernel {
+            software = software.row(Row::value(tr!("linux-kernel"), kernel.clone()));
+        }
         software = software.row(Row::value(tr!("malaysia"), env!("CARGO_PKG_VERSION")));
+        if let Some(started) = facts.started {
+            software = software.row(Row::value(tr!("last-startup"), started_label(started)));
+        }
         let displays = offers();
         let mut form = Form::new().section(hardware).section(software);
         if !displays.is_empty() {

@@ -10,6 +10,26 @@ const DEVICE_TREE_SERIAL: &str = "/proc/device-tree/serial-number";
 const THINKPAD: &[u8] = include_bytes!("thinkpad.svg");
 const GENERIC: &[u8] = include_bytes!("generic.svg");
 const CHASSIS_ALL_IN_ONE: &str = "13";
+const TOWER: &[u8] = include_bytes!("tower.svg");
+const ALL_IN_ONE: &[u8] = include_bytes!("all-in-one.svg");
+const MINI_PC: &[u8] = include_bytes!("mini-pc.svg");
+const VIRTUAL_MACHINE: &[u8] = include_bytes!("virtual-machine.svg");
+const HYPERVISORS: [&str; 11] = [
+    "qemu",
+    "kvm",
+    "vmware",
+    "virtualbox",
+    "virtualization",
+    "virtual machine",
+    "dummy-virt",
+    "parallels",
+    "xen",
+    "bochs",
+    "bhyve",
+];
+const NIXOS: &str = "NixOS";
+const KERNEL_RELEASE: &str = "/proc/sys/kernel/osrelease";
+const KERNEL_COUNTERS: &str = "/proc/stat";
 const PLACEHOLDERS: [&str; 8] = [
     "to be filled",
     "system product",
@@ -103,10 +123,42 @@ pub fn all_in_one() -> bool {
 }
 
 pub fn drawing() -> &'static [u8] {
-    match model().is_some_and(|model| model.contains("ThinkPad")) {
-        true => THINKPAD,
-        false => GENERIC,
+    drawing_of(
+        dmi("chassis_type").parse().ok(),
+        &format!("{} {}", dmi("sys_vendor"), model().unwrap_or_default()),
+        config::has_battery(),
+    )
+}
+
+fn drawing_of(chassis: Option<u32>, model: &str, has_battery: bool) -> &'static [u8] {
+    let lower = model.to_ascii_lowercase();
+    match chassis {
+        _ if HYPERVISORS.iter().any(|name| lower.contains(name)) => VIRTUAL_MACHINE,
+        _ if model.contains("ThinkPad") => THINKPAD,
+        Some(8..=11 | 14 | 30..=32) => GENERIC,
+        Some(13) => ALL_IN_ONE,
+        Some(35 | 36) => MINI_PC,
+        Some(3..=7 | 15..=17 | 23 | 24) => TOWER,
+        _ if has_battery => GENERIC,
+        _ => TOWER,
     }
+}
+
+pub fn runs_nixos() -> bool {
+    system().is_some_and(|(name, _)| name == NIXOS)
+}
+
+pub fn kernel() -> Option<String> {
+    Some(read(KERNEL_RELEASE).trim().to_owned()).filter(|release| !release.is_empty())
+}
+
+pub fn started_at() -> Option<i64> {
+    read(KERNEL_COUNTERS)
+        .lines()
+        .find_map(|line| line.strip_prefix("btime "))?
+        .trim()
+        .parse()
+        .ok()
 }
 
 fn model_name(vendor: &str, [product, version, family, board]: [&str; 4]) -> Option<String> {
@@ -287,6 +339,36 @@ mod tests {
             ("Arch Linux".to_owned(), "rolling".to_owned())
         );
         assert_eq!(named("NAME=Void\n"), ("Void".to_owned(), String::new()));
+    }
+
+    #[test]
+    fn the_drawing_follows_the_case_the_computer_says_it_has() {
+        for (chassis, model, has_battery, drawing) in [
+            (Some(10), "LENOVO ThinkPad L14 Gen 2", true, THINKPAD),
+            (Some(31), "Dell Inc. XPS 13", true, GENERIC),
+            (Some(3), "ASUSTeK PRIME B550M-A", false, TOWER),
+            (Some(13), "HP All-in-One 24", false, ALL_IN_ONE),
+            (Some(35), "Intel NUC11", false, MINI_PC),
+            (
+                Some(1),
+                "QEMU Standard PC (Q35 + ICH9, 2009)",
+                false,
+                VIRTUAL_MACHINE,
+            ),
+            (
+                Some(3),
+                "Microsoft Corporation Virtual Machine",
+                true,
+                VIRTUAL_MACHINE,
+            ),
+            (None, " Apple MacBook Air (M1, 2020)", true, GENERIC),
+            (Some(2), "", false, TOWER),
+        ] {
+            assert!(
+                drawing_of(chassis, model, has_battery) == drawing,
+                "{model}"
+            );
+        }
     }
 
     #[test]

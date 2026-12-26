@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::process::Command;
 use std::rc::Rc;
 
 use bk::app::{Shortcut, use_watched};
@@ -49,6 +50,9 @@ pub fn app_icon(path: &std::path::Path) -> Rect {
 }
 
 pub const FIREWALL: &[u8] = include_bytes!("symbols/firewall.svg");
+pub const CONTACT_CARD: &[u8] = include_bytes!("symbols/contact-card.svg");
+pub const SHIELD: &[u8] = include_bytes!("symbols/shield.svg");
+pub const TERMINAL: &[u8] = include_bytes!("symbols/terminal.svg");
 pub const WIRED: &[u8] = include_bytes!("symbols/ethernet.svg");
 
 pub fn drawn_tile(drawing: &'static [u8], tint: Rgba) -> Element {
@@ -405,6 +409,22 @@ pub fn reason(error: &zbus::Error) -> String {
 
 pub fn not_changed(error: &zbus::Error) -> String {
     tr!("not-changed", reason = reason(error))
+}
+
+pub fn ask_shell(arguments: &[&str]) {
+    match Command::new("malaysia-shell").args(arguments).spawn() {
+        Ok(mut asked) => _ = std::thread::spawn(move || asked.wait()),
+        Err(error) => eprintln!("malaysia-shell did not open {arguments:?}: {error}"),
+    }
+}
+
+pub fn date_label(date: CivilDate) -> String {
+    tr!(
+        "long-date",
+        month = date.month,
+        day = date.day,
+        year = date.year.to_string()
+    )
 }
 
 pub fn time(minutes: u16) -> CivilDateTime {

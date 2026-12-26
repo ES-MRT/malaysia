@@ -38,9 +38,32 @@ const PASSWORD_DELAY: [i64; 9] = [
     NEVER_ASK,
 ];
 
-pub fn pane(battery: bool) -> Pane {
+pub fn use_settings() -> LockScreen {
     let settings = use_watched(|| vec![config::domain_path(DOMAIN)], LockScreen::load);
-    let settings = settings.read().clone();
+    settings.read().clone()
+}
+
+pub fn password_row(settings: &LockScreen) -> Row {
+    Row::new(tr!("lock-require-password")).control(PasswordDelay {
+        chosen: position(&PASSWORD_DELAY, NEVER_ASK, settings.password_delay()),
+    })
+}
+
+pub fn show_user_row(settings: &LockScreen) -> Row {
+    switch("show-user", tr!("lock-show-user"), settings.show_user)
+}
+
+fn switch(key: &'static str, label: &'static str, on: bool) -> Row {
+    Row::new(label).control(StoredSwitch {
+        domain: DOMAIN,
+        key,
+        label,
+        on,
+    })
+}
+
+pub fn pane(battery: bool) -> Pane {
+    let settings = use_settings();
     let on_power = settings.display_sleep_seconds;
     let display_row = |title: &'static str, key: &'static str, seconds: u64| {
         let seconds = i64::try_from(seconds).unwrap_or(i64::MAX);
@@ -74,27 +97,11 @@ pub fn pane(battery: bool) -> Pane {
             on_power,
         )),
     };
-    let switch = |key: &'static str, label: &'static str, on: bool| {
-        Row::new(label).control(StoredSwitch {
-            domain: DOMAIN,
-            key,
-            label,
-            on,
-        })
-    };
     let form = Form::new()
-        .section(timing.row(
-            Row::new(tr!("lock-require-password")).control(PasswordDelay {
-                chosen: position(&PASSWORD_DELAY, NEVER_ASK, settings.password_delay()),
-            }),
-        ))
+        .section(timing.row(password_row(&settings)))
         .section(
             Section::new()
-                .row(switch(
-                    "show-user",
-                    tr!("lock-show-user"),
-                    settings.show_user,
-                ))
+                .row(show_user_row(&settings))
                 .row(Row::new(tr!("lock-show-message")).control(Message {
                     on: settings.show_message,
                     message: settings.message,

@@ -1588,3 +1588,97 @@ hotspot-footer = Other devices use the internet connection of this computer. Whi
 turn-on = Turn On
 bluetooth-address = Address
 pairing-failed = Could not connect to “{ $name }”.
+
+your-account = Your Account
+personal-information = Personal Information
+sign-in-and-security = Sign-In & Security
+shell = Shell
+software-update = Software Update
+account-devices = Devices
+account-this-computer = This Computer
+account-device-cable = Connected by Cable
+account-unavailable = The account can’t be read or changed because AccountsService isn’t available on this computer.
+log-out = Log Out…
+account-lock = Lock
+account-automatic-login = Log in automatically
+account-automatic-login-detail = Whoever turns on this computer gets in without a password.
+accounts-own-footer = These are only yours. Each user adds their own in their own session.
+account-kinds = Types You Can Add
+account-kind-mail = With its incoming and outgoing servers
+account-kind-microsoft = Mail, calendars, and files
+account-kind-cloud = Calendars, contacts, and files
+account-kinds-footer = Files from OneDrive, Nextcloud, and WebDAV appear in the Fushi sidebar. Google Drive isn’t available.
+users-internet-accounts-detail = They are in your account, because they are only yours.
+personal-picture = Picture
+personal-picture-detail = Characters, emoji, a monogram, the camera, or your photos
+personal-on-this-computer = Your Account on This Computer
+personal-name = Name
+personal-email = Email
+personal-language = Language
+personal-language-footer = The login screen starts your session in this language. The language of Malaysia is in General > Language & Region.
+personal-location = Location
+personal-account-type = Account Type
+personal-home = Home Folder
+personal-card = Your Card
+personal-phone = Phone
+personal-birthday = Birthday
+personal-gender = Gender
+personal-gender-female = Female
+personal-gender-male = Male
+personal-gender-other = Other
+personal-address = Address
+personal-street = Street
+personal-city = City
+personal-region = State or Province
+personal-postal-code = Postal Code
+personal-country = Country
+personal-not-set = Not Set
+personal-add = Add…
+personal-card-footer = This is optional. It is kept in your home folder as a contact card (vCard) that only you can read, and it isn’t shared with anyone.
+personal-card-unreadable = Your contact card can’t be read, so Settings leaves the file as it is.
+personal-card-not-saved = Your contact card could not be saved.
+personal-users = Users & Groups…
+shell-description = The program that reads what you type in the terminal
+shell-warning = With another shell you may not be able to log in. The change applies the next time you log in.
+shell-details = Details
+shell-version = Version
+shell-location = Location
+shell-configuration = Configuration File
+shell-configuration-missing = It doesn’t exist yet.
+shell-open = Open
+shell-installed = Installed
+shell-in-use = In Use
+shell-nixos = In NixOS, the shell named in the system configuration comes back with each update. To keep the change, write it there too.
+graphics-card = Graphics
+linux-kernel = Linux Kernel
+last-startup = Last Startup
+today-at = Today, { $time }
+long-date = { $month ->
+    [1] January
+    [2] February
+    [3] March
+    [4] April
+    [5] May
+    [6] June
+    [7] July
+    [8] August
+    [9] September
+    [10] October
+    [11] November
+   *[12] December
+} { $day }, { $year }
+system-versions = Previous System Versions
+system-versions-count = { $count ->
+    [one] { $count } version
+   *[other] { $count } versions
+}
+system-versions-clean = Clean Up…
+system-versions-cleaning = Cleaning up
+system-versions-footer = They let you go back if an update fails. How much space they free is known only after they are deleted.
+system-versions-failed = The previous versions could not be deleted.
+system-versions-question = { $count ->
+    [one] Delete { $count } previous version of the system?
+   *[other] Delete { $count } previous versions of the system?
+}
+system-versions-detail = Versions { $versions } will be deleted, with the packages nothing else uses. You can’t undo this or go back to them. The versions kept are { $kept }: the current one, the one you started with, and the one before.
+system-versions-confirm = Delete

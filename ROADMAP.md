@@ -1190,8 +1190,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Settings
 
-- Panes: macOS's without Apple Account, Family, iCloud, Wallet & Apple Pay and
-  Game Center, whose place Game Mode takes. General lacks Software Update, AirDrop &
+- Panes: macOS's without Family, iCloud, Wallet & Apple Pay and Game Center,
+  whose place Game Mode takes. Your Account is the local counterpart of Apple
+  Account. General lacks Software Update, AirDrop &
   Handoff, Sharing, Time Machine and Transfer or Reset.
   Search finds titles, not the networks or devices inside a pane. Suggestions
   start with Displays, Bluetooth and Menu Bar; the popover's place, width,
@@ -1343,6 +1344,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   system's configuration, so hostnamed and localed refuse the change and the
   page says why; the time zone and the clock do change. Seen in the session
   machine.
+- Your Account: an iPhone or iPad is listed only when UPower reports it, and its
+  row opens nothing. The session language is kept in AccountsService and applies
+  only if the login screen uses it.
+- Previous System Versions tells how many there are, not their size, which Nix
+  knows only after deleting. Clean Up… was tried with stand-ins, never on a real
+  NixOS.
 - Internet Accounts: the sign-in to Microsoft 365 was tested with stand-ins for
   the browser, Microsoft and GNOME Online Accounts, not with a real account.
   Google needs GNOME Online Accounts' own sign-in window (`libgoa-backend`),

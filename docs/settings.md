@@ -15,7 +15,8 @@ works at once, with no button to save.
 
 - With nothing typed, the field shows Suggestions, the panes you visit most, and
   Recents, the last ten.
-- Your account is at the top of the sidebar.
+- Your account is at the top of the sidebar. A press on it opens
+  [Your Account](#your-account).
 - The ? at the end of a pane opens the part of this guide about it in your
   browser. The guide is in English.
 - The View menu has Back, Forward, Search and one item for each pane, sorted by
@@ -25,6 +26,7 @@ works at once, with no button to save.
 
 | Pane | What you do there | More |
 |---|---|---|
+| Your Account | Your details, sign-in, shell, internet accounts and devices. | [below](#your-account) |
 | Wi‑Fi, Bluetooth, Network, VPN | Join networks, pair devices, set up connections, VPNs and the firewall. | [Network](network.md) |
 | Energy or Battery | Energy mode, sleep, and the battery's charge, health and use. | [below](#energy-and-battery) |
 | General | About, Storage, Date & Time, Language & Region, Login Items. | [below](#general) |
@@ -46,10 +48,29 @@ works at once, with no button to save.
 | Privacy & Security | Location, permissions and AI apps. | [below](#privacy--security) |
 | Password or Touch ID & Password | Your password and fingerprints. | [below](#password) |
 | Users & Groups | Accounts and their pictures. | [below](#users--groups) |
-| Internet Accounts | Mail, calendars and files online. | [below](#internet-accounts) |
 | Keyboard | Repeat, modifiers, shortcuts and languages. | [below](#keyboard-mouse-trackpad-and-controllers) |
 | Mouse, Trackpad, Game Controllers | Shown while one is connected. | [below](#keyboard-mouse-trackpad-and-controllers) |
 | Printers & Scanners | Printers, ink and what is printing. | [below](#printers--scanners) |
+
+### Your Account
+
+Press your name at the top of the sidebar.
+
+- **Personal Information:** your picture, name, email, location and the language
+  of your session. Your card has your phone, birthday, gender and address. All
+  of it is optional. Only you can read the card, and Settings shares it with
+  nobody.
+- **Sign-In & Security:** your password and fingerprints, when the lock screen
+  asks for the password, and logging in by itself. They are the settings of
+  [Password](#password), Lock Screen and [Users & Groups](#users--groups).
+- **Shell:** the program that reads what you type in the terminal, its version
+  and its configuration file, and the ones installed. In NixOS write the change
+  in the system configuration too, or the next update undoes it.
+- **Internet Accounts:** see [below](#internet-accounts).
+- **Storage:** the page of [General](#general).
+- **Devices:** this computer, which opens About, and an iPhone or iPad connected
+  by cable.
+- **Log Out…** asks first, as the system menu does.
 
 ### Energy and battery
 
@@ -79,9 +100,14 @@ shows only the rows your computer can carry out.
 
 ### General
 
-- **About:** the computer's name, which you can change, its chip and memory, the
-  system, and its displays and disks.
-- **Storage:** what fills the startup disk, by kind of file.
+- **About:** the computer's name, which you can change, its chip, graphics and
+  memory, the system, the kernel, when it last started, and its displays and
+  disks.
+- **Storage:** what fills the startup disk, by kind of file. In NixOS, Previous
+  System Versions counts the versions you can go back to, and Clean Up… deletes
+  them. It asks for an administrator and cannot be undone. It keeps the current
+  version, the one that is running, the one the computer started with and the
+  one before the current.
 - **Date & Time:** the 24-hour clock, whether the time sets itself, and the time
   zone.
 - **Language & Region:** the language of the desktop, and the region, which sets
@@ -254,7 +280,8 @@ Style.
 
 ### Internet Accounts
 
-Add Microsoft 365, mail, Nextcloud and WebDAV accounts, and choose what each is
+They are in [Your Account](#your-account), since each user has their own. Users &
+Groups leads there too. Add Microsoft 365, mail, Nextcloud and WebDAV accounts, and choose what each is
 used for. The files of OneDrive, Nextcloud and WebDAV show in Fushi's sidebar.
 Google Drive does not, since GNOME's services dropped it. For Microsoft 365 your
 browser opens Microsoft's own page.
@@ -307,8 +334,8 @@ It opens Settings at that pane, or moves the open window to it. The names are
 `wifi`, `bluetooth`, `network`, `vpn`, `energy`, `general`, `accessibility`,
 `appearance`, `menubar`, `desktop-dock`, `wallpaper`, `displays`, `assistant`,
 `haibara`, `notifications`, `sound`, `focus`, `screen-time`, `lock-screen`,
-`privacy`, `password`, `users`, `internet-accounts`, `game-mode`, `keyboard`,
-`mouse`, `trackpad`, `game-controllers` and `printers`.
+`privacy`, `password`, `users`, `account`, `internet-accounts`, `game-mode`,
+`keyboard`, `mouse`, `trackpad`, `game-controllers` and `printers`.
 
 ## How it is built
 
@@ -353,10 +380,11 @@ service the first time it shows, and follows its signals.
 
 | Pane | Works over |
 |---|---|
+| Your Account | AccountsService; `/etc/shells`; UPower for an iPhone or iPad. The card is `~/.local/share/malaysia/me.vcf`, a vCard 4.0 file of mode 0600. Settings keeps the properties it does not know. |
 | Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ and firewalld; see [Network](network.md#how-it-is-built). |
 | Energy or Battery | UPower, power-profiles-daemon and logind; UDisks2 for the disks (`ata-pm-standby`) and NetworkManager to wake over Ethernet (`802-3-ethernet.wake-on-lan` in every wired profile). |
 | Game Mode | power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
-| General | systemd's hostnamed, timedated and localed. |
+| General | systemd's hostnamed, timedated and localed. The drawing of the computer follows its chassis type in DMI. Clean Up… runs `nix-env --delete-generations`, `switch-to-configuration boot` and `nix-collect-garbage` through `pkexec`, which checks again there that no version in use is deleted. |
 | Displays | The compositor, and logind or [DDC/CI](displays.md#brightness-of-a-monitor) for Brightness. |
 | Sound | PipeWire or PulseAudio, through `pactl`, `paplay` and `parec`. Alert sounds come from the freedesktop sound themes. |
 | Privacy & Security | The desktop portal's permissions, and GeoClue, whose agent is `malaysia-prefsd`. |

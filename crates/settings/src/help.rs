@@ -2,7 +2,7 @@ use bk::prelude::spawn;
 
 const GUIDE: &str = "https://github.com/ES-MRT/malaysia/blob/the-culling-branch/docs/";
 
-const TOPICS: [(&str, &str); 39] = [
+const TOPICS: [(&str, &str); 40] = [
     ("wifi", "network.md#join-a-wifi-network"),
     ("bluetooth", "network.md#pair-a-bluetooth-device"),
     ("network", "network.md#change-a-connection"),
@@ -59,6 +59,7 @@ const TOPICS: [(&str, &str); 39] = [
     ("privacy", "settings.md#privacy--security"),
     ("password", "settings.md#password"),
     ("users", "settings.md#users--groups"),
+    ("account", "settings.md#your-account"),
     ("internet-accounts", "settings.md#internet-accounts"),
     ("game-mode", "settings.md#game-mode"),
     ("keyboard", INPUT),

@@ -1,5 +1,4 @@
 use std::io;
-use std::process::Command;
 use std::time::Duration;
 
 use bk::indicator::CapacityIndicator;
@@ -12,7 +11,8 @@ use services::cups::{self, Jobs, Nearby, Printer, PrinterState, Printers};
 use services::poll::use_polled;
 
 use crate::controls::{
-    GRAY, busy_header, done_sheet, embedded, pane_form, spinner, symbol, unavailable, use_synced,
+    GRAY, ask_shell, busy_header, done_sheet, embedded, pane_form, spinner, symbol, unavailable,
+    use_synced,
 };
 use crate::localize::tr;
 
@@ -64,16 +64,6 @@ fn in_background(action: &'static str, job: impl FnOnce() -> io::Result<()> + Se
             eprintln!("{action}: {error}");
         }
     });
-}
-
-fn open_queue(queue: &str) {
-    let opened = Command::new("malaysia-shell")
-        .args(["print-center", queue])
-        .spawn();
-    match opened {
-        Ok(mut opened) => _ = std::thread::spawn(move || opened.wait()),
-        Err(error) => eprintln!("the print queue did not open: {error}"),
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -365,10 +355,12 @@ impl Component for PrinterSheet {
                 )
             }),
         };
-        let waiting =
-            waiting.header(HStack::new().child(Spacer::new()).child(
-                Button::new(tr!("printer-queue-open")).on_press(move |_| open_queue(&opened)),
-            ));
+        let waiting = waiting.header(
+            HStack::new().child(Spacer::new()).child(
+                Button::new(tr!("printer-queue-open"))
+                    .on_press(move |_| ask_shell(&["print-center", &opened])),
+            ),
+        );
         let form = Form::new().section(about).section(waiting);
         VStack::new()
             .spacing(SPACE_3)

@@ -19,12 +19,13 @@ use crate::controls::{
 };
 use crate::localize::tr;
 
+pub const ID: &str = "internet-accounts";
 const ICON_PIXELS: u32 = 256;
 const WEB_SERVICES: [Service; 3] = [Service::Calendar, Service::Contacts, Service::Files];
 
 pub fn pane(accounts: Live<Accounts>) -> Pane {
     Pane::new(
-        "internet-accounts",
+        ID,
         tr!("internet-accounts"),
         Symbol::Envelope,
         BLUE,
@@ -127,13 +128,25 @@ impl Component for AccountList {
         };
         let known: Vec<Account> = accounts.accounts.clone();
         let form = embedded(Form::new())
-            .section(section)
+            .section(section.footer(tr!("accounts-own-footer")))
             .section(
                 Section::new().header(HStack::new().child(Spacer::new()).child(AddAccount {
                     providers: accounts.providers.clone(),
                     known: known.clone(),
                 })),
             );
+        let form = match accounts.providers.is_empty() {
+            true => form,
+            false => {
+                let kinds = accounts.providers.iter().fold(
+                    Section::titled(tr!("account-kinds")),
+                    |section, provider| {
+                        section.row(Row::new(title(provider)).detail(what_it_has(provider)))
+                    },
+                );
+                form.section(kinds.footer(tr!("account-kinds-footer")))
+            }
+        };
         rect()
             .width(Size::fill())
             .child(form)
@@ -417,6 +430,14 @@ fn title(provider: &str) -> &'static str {
         MICROSOFT => tr!("account-provider-microsoft"),
         NEXTCLOUD => tr!("account-provider-nextcloud"),
         _ => tr!("account-provider-web"),
+    }
+}
+
+fn what_it_has(provider: &str) -> &'static str {
+    match provider {
+        IMAP_SMTP => tr!("account-kind-mail"),
+        MICROSOFT => tr!("account-kind-microsoft"),
+        _ => tr!("account-kind-cloud"),
     }
 }
 

@@ -16,6 +16,10 @@ const BATTERY_TYPE: u32 = 2;
 const MOUSE_TYPE: u32 = 5;
 const KEYBOARD_TYPE: u32 = 6;
 const PHONE_TYPE: u32 = 8;
+const MEDIA_PLAYER_TYPE: u32 = 9;
+const TABLET_TYPE: u32 = 10;
+const APPLE: &str = "Apple";
+const OVER_BLUETOOTH: &str = "/org/bluez";
 const TOUCHPAD_TYPE: u32 = 14;
 const HEADSET_TYPE: u32 = 17;
 const HEADPHONES_TYPE: u32 = 19;
@@ -285,6 +289,38 @@ fn read_devices(bus: &Connection) -> zbus::Result<Vec<Device>> {
         .collect();
     devices.sort_by_key(|device| device.kind != DeviceKind::Computer);
     Ok(devices)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CabledDevice {
+    pub name: String,
+    pub is_tablet: bool,
+}
+
+pub fn watch_cabled_apple_devices(sender: UnboundedSender<Feed<Vec<CabledDevice>>>) {
+    follow(
+        UPOWER,
+        |bus, _| {
+            let devices = present_devices(bus)?;
+            Ok(devices
+                .iter()
+                .filter_map(|(_, device)| cabled_apple_device(device))
+                .collect())
+        },
+        sender,
+    );
+}
+
+fn cabled_apple_device(device: &Properties) -> Option<CabledDevice> {
+    let kind = get(device, "Type")?;
+    let text = |key| get::<String>(device, key).unwrap_or_default();
+    let found = matches!(kind, PHONE_TYPE | MEDIA_PLAYER_TYPE | TABLET_TYPE)
+        && text("Vendor").starts_with(APPLE)
+        && !text("NativePath").starts_with(OVER_BLUETOOTH);
+    found.then(|| CabledDevice {
+        name: text("Model"),
+        is_tablet: kind == TABLET_TYPE,
+    })
 }
 
 pub fn watch_profiles(sender: UnboundedSender<Feed<Profiles>>) {

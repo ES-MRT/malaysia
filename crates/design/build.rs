@@ -164,6 +164,8 @@ SETTINGS_PICKER_WIDTH f32 settings-general.picker-width
 SETTINGS_PICKER_HEIGHT f32 settings-general.picker-height
 ACCOUNT_PICTURE f32 settings-general.account-picture
 ACCOUNT_PICTURE_LARGE f32 settings-general.account-picture-large
+ACCOUNT_PICTURE_PAGE f32 settings-general.account-picture-page
+ACCOUNT_DEVICE [f32;2] settings-general.account-device
 PICTURE_SHEET [f32;2] settings-general.picture-sheet
 PICTURE_SECTIONS f32 settings-general.picture-sections
 PICTURE_PREVIEW f32 settings-general.picture-preview

@@ -44,6 +44,9 @@ struct User {
     kind: i32,
     automatic: bool,
     shell: String,
+    email: String,
+    language: String,
+    location: String,
 }
 
 fn path(id: u64) -> OwnedObjectPath {
@@ -59,6 +62,9 @@ fn person(folder: PathBuf, id: u64, login: &str, name: &str, kind: i32) -> User 
         kind,
         automatic: false,
         shell: "/bin/sh".to_owned(),
+        email: String::new(),
+        language: String::new(),
+        location: String::new(),
     }
 }
 
@@ -155,6 +161,42 @@ impl User {
         Ok(emitter.changed().await?)
     }
 
+    async fn set_email(
+        &mut self,
+        email: String,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> Result<()> {
+        asked(&self.folder, &format!("SetEmail {} {email}", self.login))?;
+        self.email = email;
+        Ok(emitter.changed().await?)
+    }
+
+    async fn set_language(
+        &mut self,
+        language: String,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> Result<()> {
+        asked(
+            &self.folder,
+            &format!("SetLanguage {} {language}", self.login),
+        )?;
+        self.language = language;
+        Ok(emitter.changed().await?)
+    }
+
+    async fn set_location(
+        &mut self,
+        location: String,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> Result<()> {
+        asked(
+            &self.folder,
+            &format!("SetLocation {} {location}", self.login),
+        )?;
+        self.location = location;
+        Ok(emitter.changed().await?)
+    }
+
     async fn set_automatic_login(
         &mut self,
         on: bool,
@@ -217,6 +259,21 @@ impl User {
     #[zbus(property)]
     fn shell(&self) -> &str {
         &self.shell
+    }
+
+    #[zbus(property)]
+    fn email(&self) -> &str {
+        &self.email
+    }
+
+    #[zbus(property)]
+    fn language(&self) -> &str {
+        &self.language
+    }
+
+    #[zbus(property)]
+    fn location(&self) -> &str {
+        &self.location
     }
 
     #[zbus(property)]

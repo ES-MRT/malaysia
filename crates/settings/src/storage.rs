@@ -2,12 +2,15 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use bk::prelude::*;
+use bk::views::feedback::Alert;
 use ctappearance::byte_count;
 use design::{SETTINGS_STORAGE_BAR_HEIGHT, SETTINGS_STORAGE_BAR_RADIUS, SETTINGS_STORAGE_DOT};
 use services::bus::run_while_shown;
+use services::groups::refused;
+use services::system_versions::{self, Versions, ranges};
 use services::volumes::{Volume, volumes};
 
-use crate::controls::{embedded, secondary, spinner};
+use crate::controls::{embedded, secondary, spinner, trailing};
 use crate::localize::tr;
 
 const SMALLEST_LISTED: u64 = 1_000_000;
@@ -122,10 +125,11 @@ impl Component for Storage {
     fn render(&self) -> impl IntoElement {
         let mut listed = use_state(Vec::<Volume>::new);
         let mut parts = use_state(|| None::<Vec<Part>>);
-        use_hook(move || {
+        let measure = move || {
             run_while_shown(volumes, move |read| listed.set(read));
             run_while_shown(home_parts, move |read| parts.set(Some(read)));
-        });
+        };
+        use_hook(measure);
         let listed = listed.read().clone();
         let home = home_volume(&listed);
         let measured = parts.read().clone();
@@ -167,7 +171,91 @@ impl Component for Storage {
                     available = byte_count(volume.available)
                 )))
             });
-        embedded(form)
+        rect()
+            .width(Size::fill())
+            .spacing(SPACE_4)
+            .child(embedded(form))
+            .child(SystemVersions {
+                on_clean: Callback::new(move |()| measure()),
+            })
+    }
+}
+
+#[derive(PartialEq)]
+struct SystemVersions {
+    on_clean: Callback<(), ()>,
+}
+
+impl Component for SystemVersions {
+    fn render(&self) -> impl IntoElement {
+        let mut versions = use_state(|| None::<Versions>);
+        let mut confirming = use_state(|| false);
+        let mut wanted = use_state(Vec::<u32>::new);
+        let mut busy = use_state(|| false);
+        let mut failed = use_state(|| false);
+        let look = move || run_while_shown(system_versions::read, move |read| versions.set(read));
+        use_hook(look);
+        let on_clean = self.on_clean.clone();
+        use_side_effect(move || {
+            let numbers = wanted.read().clone();
+            if numbers.is_empty() {
+                return;
+            }
+            let on_clean = on_clean.clone();
+            failed.set(false);
+            busy.set(true);
+            run_while_shown(
+                move || system_versions::clean_up(&numbers),
+                move |cleaned| {
+                    busy.set(false);
+                    wanted.set(Vec::new());
+                    if let Err(error) = cleaned
+                        && !refused(&error)
+                    {
+                        eprintln!("the previous versions were not deleted: {error}");
+                        failed.set(true);
+                    }
+                    look();
+                    on_clean.call(());
+                },
+            );
+        });
+        let Some(found) = versions.read().clone() else {
+            return rect().into_element();
+        };
+        let count = secondary(tr!("system-versions-count", count = found.previous));
+        let clean = match *busy.read() {
+            true => spinner(tr!("system-versions-cleaning")).into_element(),
+            false => Button::new(tr!("system-versions-clean"))
+                .disabled(found.removable.is_empty())
+                .on_press(move |_| confirming.set(true))
+                .into_element(),
+        };
+        let row =
+            Row::new(tr!("system-versions")).control(trailing(vec![count.into_element(), clean]));
+        let footer = match *failed.read() {
+            true => tr!("system-versions-failed"),
+            false => tr!("system-versions-footer"),
+        };
+        rect()
+            .width(Size::fill())
+            .child(embedded(Form::new()).section(Section::new().row(row).footer(footer)))
+            .alert(confirming, move || {
+                let numbers = found.removable.clone();
+                Alert::new(
+                    tr!("system-versions-question", count = numbers.len()),
+                    tr!(
+                        "system-versions-detail",
+                        versions = ranges(&numbers),
+                        kept = ranges(&found.kept)
+                    ),
+                )
+                .confirm(tr!("system-versions-confirm"), move |_| {
+                    wanted.set(numbers.clone())
+                })
+                .destructive()
+            })
+            .into_element()
     }
 }
 

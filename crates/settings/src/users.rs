@@ -8,10 +8,12 @@ use design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
 use services::accounts::{self, Refusal, User};
 use services::bus::{Feed, Live, run_authorized};
 use services::portrait::portrait;
+use services::shells;
 
 use crate::account::{Account, own_id};
-use crate::controls::{BLUE, embedded, pane_form};
+use crate::controls::{BLUE, LiveSwitch, embedded, pane_form};
 use crate::groups::use_groups;
+use crate::internet_accounts;
 use crate::localize::tr;
 use crate::passwd;
 use crate::password::{ChangePassword, agreed, secret_row, sheet_footer, typed};
@@ -32,7 +34,7 @@ pub fn pane(users: Live<Vec<User>>) -> Pane {
     .topic(tr!("users-automatic-login"))
 }
 
-fn picture_button(user: &User, side: f32, press: impl FnMut() + 'static) -> Rect {
+pub fn picture_button(user: &User, side: f32, press: impl FnMut() + 'static) -> Rect {
     let mut press = press;
     rect()
         .a11y_role(AccessibilityRole::Button)
@@ -42,7 +44,7 @@ fn picture_button(user: &User, side: f32, press: impl FnMut() + 'static) -> Rect
         .child(portrait(user.picture.clone(), &user.name, side))
 }
 
-fn kind(administrator: bool) -> &'static str {
+pub fn kind(administrator: bool) -> &'static str {
     match administrator {
         true => tr!("users-administrator"),
         false => tr!("users-standard"),
@@ -163,6 +165,13 @@ impl Component for Users {
                 Row::new(tr!("users-automatic-login")).control(AutomaticLogin { live, users }),
             ));
         }
+        form = form.section(
+            Section::new().row(
+                Row::page(tr!("internet-accounts"), internet_accounts::ID)
+                    .detail(tr!("users-internet-accounts-detail"))
+                    .symbol(Symbol::Envelope, BLUE),
+            ),
+        );
         let sheet = move |view: fn(Chosen, Sheets) -> Element| {
             move || match chosen.read().clone() {
                 Some(chosen) => view(chosen, sheets),
@@ -282,6 +291,41 @@ impl Component for AutomaticLogin {
 }
 
 #[derive(PartialEq)]
+pub struct OwnAutomaticLogin {
+    pub user: User,
+}
+
+impl Component for OwnAutomaticLogin {
+    fn render(&self) -> impl IntoElement {
+        let mut failing = use_state(|| false);
+        let mut failure = use_state(|| "");
+        let user = self.user.path.clone();
+        rect()
+            .child(LiveSwitch {
+                label: tr!("account-automatic-login").into(),
+                size: ControlSize::Mini,
+                on: self.user.signs_in_automatically,
+                toggle: Callback::new(move |(on, mut shown): (bool, State<bool>)| {
+                    let user = user.clone();
+                    run_authorized(
+                        move |bus| accounts::set_automatic_login(bus, &user, on),
+                        move |changed| {
+                            if let Err(error) = changed {
+                                shown.set(!on);
+                                failure.set(told(&error));
+                                failing.set(true);
+                            }
+                        },
+                    );
+                }),
+            })
+            .alert(failing, move || {
+                Alert::new(*failure.read(), "").single_button()
+            })
+    }
+}
+
+#[derive(PartialEq)]
 struct UserInfo {
     chosen: Chosen,
     sheets: Sheets,
@@ -390,7 +434,7 @@ impl Component for AdvancedOptions {
     fn render(&self) -> impl IntoElement {
         let mut open = self.open;
         let user = self.user.clone();
-        let offered = use_hook(|| shells(&read("/etc/shells"), &user.shell));
+        let offered = use_hook(|| shells::listed(&user.shell));
         let stored = offered.iter().position(|shell| *shell == user.shell);
         let stored = stored.unwrap_or_default();
         let shell = use_state(|| stored);
@@ -451,19 +495,6 @@ impl Component for AdvancedOptions {
 
 fn read(file: &str) -> String {
     std::fs::read_to_string(file).unwrap_or_default()
-}
-
-fn shells(file: &str, current: &str) -> Vec<String> {
-    let mut shells: Vec<String> = file
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with('/'))
-        .chain([current])
-        .map(str::to_owned)
-        .collect();
-    shells.sort();
-    shells.dedup();
-    shells
 }
 
 fn primary_group(passwd: &str, login: &str) -> Option<u32> {

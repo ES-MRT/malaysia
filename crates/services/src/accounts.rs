@@ -31,6 +31,9 @@ pub struct User {
     pub has_password: bool,
     pub shell: String,
     pub home: String,
+    pub email: String,
+    pub language: String,
+    pub location: String,
     pub picture: Option<Bytes>,
 }
 
@@ -74,6 +77,9 @@ fn read_user(bus: &Connection, path: OwnedObjectPath) -> Option<User> {
         has_password: get(&user, "PasswordMode") != Some(PASSWORD_NONE),
         shell: get(&user, "Shell").unwrap_or_default(),
         home: get(&user, "HomeDirectory").unwrap_or_default(),
+        email: get(&user, "Email").unwrap_or_default(),
+        language: get(&user, "Language").unwrap_or_default(),
+        location: get(&user, "Location").unwrap_or_default(),
         picture: read_picture(&user),
         path,
     })
@@ -144,6 +150,18 @@ pub fn delete(bus: &Connection, id: u64, home_too: bool) -> zbus::Result<()> {
 
 pub fn rename(bus: &Connection, user: &OwnedObjectPath, name: &str) -> zbus::Result<()> {
     change(bus, user, "SetRealName", &(name,))
+}
+
+pub fn set_email(bus: &Connection, user: &OwnedObjectPath, email: &str) -> zbus::Result<()> {
+    change(bus, user, "SetEmail", &(email,))
+}
+
+pub fn set_language(bus: &Connection, user: &OwnedObjectPath, locale: &str) -> zbus::Result<()> {
+    change(bus, user, "SetLanguage", &(locale,))
+}
+
+pub fn set_location(bus: &Connection, user: &OwnedObjectPath, location: &str) -> zbus::Result<()> {
+    change(bus, user, "SetLocation", &(location,))
 }
 
 pub fn set_administrator(

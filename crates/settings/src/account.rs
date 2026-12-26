@@ -4,7 +4,7 @@ use bk::adornments::initials;
 use services::accounts::User;
 use services::bus::{Feed, Live};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Account {
     pub name: String,
     pub initials: String,
@@ -16,6 +16,14 @@ impl Account {
         let name = own_id()
             .and_then(|uid| full_name(&passwd, uid))
             .unwrap_or_else(|| std::env::var("USER").unwrap_or_default());
+        Self::named(name)
+    }
+
+    pub fn of(user: &User) -> Self {
+        Self::named(user.name.clone())
+    }
+
+    fn named(name: String) -> Self {
         Self {
             initials: initials(&name),
             name,
