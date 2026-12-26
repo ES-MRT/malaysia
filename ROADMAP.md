@@ -1348,7 +1348,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Google needs GNOME Online Accounts' own sign-in window (`libgoa-backend`),
   which Malaysia does not open.
 - Game Mode: no content-type hint, no skipping of color filters for direct
-  scanout, and no tearing until Smithay supports it.
+  scanout, and no tearing until Smithay supports it, so Vertical sync off gives
+  whole frames without waiting (`mailbox`), not torn ones. The frame limit,
+  scaling, sharpness and figures were seen with a test program nested, not with a
+  real game or on a real GPU. Instant replay encodes in software where the driver
+  has no VA-API encoder, as NVIDIA's.
 - BarrierKit has no trackpad or at sign symbol, and the Mouse tile does not
   take its mouse yet: those tiles take the nearest one.
 - Layout: the window, sidebar, search field, rows, cards and bar follow

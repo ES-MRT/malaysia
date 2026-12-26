@@ -75,6 +75,7 @@ pub struct Labels {
     title: Label,
     empty: Label,
     sticky_keys: [[Label; 2]; 4],
+    game_figures: Label,
 }
 
 fn fit(pixels: i32, scale: f64) -> (i32, i32) {
@@ -368,6 +369,7 @@ impl Labels {
                 ..Label::default()
             },
             sticky_keys: Default::default(),
+            game_figures: Label::default(),
         }
     }
 
@@ -387,6 +389,24 @@ impl Labels {
             design::STICKY_KEYS_FONT,
             ink,
             (f64::from(design::STICKY_KEYS_WIDTH) * scale) as i32,
+            scale,
+        )
+    }
+
+    pub fn game_figures(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        figures: &str,
+        limit: i32,
+        scale: f64,
+    ) -> Option<&Text> {
+        set_text(&mut self.game_figures, figures);
+        self.fonts.refresh(
+            &mut self.game_figures,
+            renderer,
+            design::STICKY_KEYS_FONT,
+            design::STICKY_KEYS_INK,
+            limit,
             scale,
         )
     }

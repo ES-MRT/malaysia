@@ -51,7 +51,9 @@ pub use dock::{
 };
 pub use energy::{AppliesOn, Energy, EnergyMode, has_battery};
 pub use focus::{Focus, Focuses, Schedule};
-pub use game_mode::{Game, GameMode, GameModeChoice, store_game};
+pub use game_mode::{
+    Game, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, VerticalSync, store_game,
+};
 pub use haibara::{AppsLayout, Haibara};
 pub use keyboard::{
     INPUT_SOURCES, KeyLabels, Keyboard, ModifierKey, SwitchInputSource, apple_keyboard,

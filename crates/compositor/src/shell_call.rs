@@ -41,6 +41,11 @@ pub const OPEN_SCREENSHOT: ShellCall = ShellCall {
     member: "Open",
 };
 
+pub const SAVE_REPLAY: ShellCall = ShellCall {
+    member: "SaveReplay",
+    ..OPEN_SCREENSHOT
+};
+
 pub const NEXT_APP: ShellCall = switcher("Next");
 pub const PREVIOUS_APP: ShellCall = switcher("Previous");
 pub const ACTIVATE_APP: ShellCall = switcher("Activate");

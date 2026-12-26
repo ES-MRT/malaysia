@@ -51,7 +51,7 @@ use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
-    Placement, Shadow, Title, round_edges,
+    Placement, Played, Shadow, Title, round_edges,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
@@ -107,6 +107,7 @@ render_elements! {
     Pile=Pile,
     Loupe=Magnified,
     Filtered=Filtered,
+    Played=Played,
 }
 
 impl Row<'_> {
@@ -808,6 +809,7 @@ pub struct State {
     pub window_buttons: crate::window_buttons::WindowButtons,
     pub leaving_to_close: Option<Window>,
     pub agent: crate::agent::Agent,
+    pub game: crate::game::Game,
 }
 
 #[derive(Default)]
@@ -861,6 +863,7 @@ impl State {
             self.tint_windows(now);
         }
         self.refresh_inhibited();
+        self.follow_game();
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let origin = output.current_location().to_f64();
         let scene = self.mirror_source(&output).unwrap_or(&output);
@@ -931,6 +934,7 @@ impl State {
         if let Some(fade) = self.theme_fade.as_ref() {
             self.frame_elements.extend(fade.element(&output, now));
         }
+        self.push_game_figures(&output);
         self.push_scene(&output, now);
         let scene = self.mirror_source(&output).unwrap_or(&output);
         let zoomed = self.zoom.on(pointer, output_geometry(scene).to_f64());

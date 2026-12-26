@@ -74,14 +74,20 @@ impl State {
                 surface_primary_scanout_output(surface, states),
             )
         });
-        let Some(timestamp) = timestamp else {
+        let slot = match synchronized {
+            true => None,
+            false => self.game.slot(surface),
+        };
+        let latch = timestamp.map(|timestamp| {
+            let wait = Time::elapsed(&Clock::<Monotonic>::new().now(), timestamp.into());
+            let target = monotonic_now().saturating_add(wait);
+            shown_on
+                .and_then(|output| self.frames_index(&output))
+                .map_or(target, |index| self.frames[index].clock.latch_opens(target))
+        });
+        let Some(until) = latch.max(slot) else {
             return;
         };
-        let wait = Time::elapsed(&Clock::<Monotonic>::new().now(), timestamp.into());
-        let target = monotonic_now().saturating_add(wait);
-        let until = shown_on
-            .and_then(|output| self.frames_index(&output))
-            .map_or(target, |index| self.frames[index].clock.latch_opens(target));
         if until > monotonic_now() {
             let barrier = Barrier::new(false);
             add_blocker(surface, barrier.clone());

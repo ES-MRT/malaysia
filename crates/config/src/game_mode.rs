@@ -14,6 +14,10 @@ pub struct GameMode {
     pub performance_profile: bool,
     pub silence_notifications: bool,
     pub pause_indexing: bool,
+    pub overlay: GameOverlay,
+    pub frame_limit: u32,
+    pub scaling: GameScaling,
+    pub instant_replay: bool,
     pub active: bool,
     pub silenced: bool,
     #[serde(deserialize_with = "crate::valid_entries")]
@@ -29,12 +33,51 @@ pub enum GameModeChoice {
     Off,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameOverlay {
+    #[default]
+    None,
+    Frames,
+    Card,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameScaling {
+    #[default]
+    None,
+    Whole,
+    Sharp,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum VerticalSync {
+    #[default]
+    Automatic,
+    On,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sharpness {
+    #[default]
+    None,
+    Medium,
+    High,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Game {
     pub name: String,
     pub icon: Option<PathBuf>,
     pub on: bool,
+    pub frame_limit: Option<u32>,
+    pub vertical_sync: VerticalSync,
+    pub sharpness: Sharpness,
 }
 
 impl Default for Game {
@@ -43,6 +86,9 @@ impl Default for Game {
             name: String::new(),
             icon: None,
             on: true,
+            frame_limit: None,
+            vertical_sync: VerticalSync::Automatic,
+            sharpness: Sharpness::None,
         }
     }
 }
@@ -54,6 +100,10 @@ impl Default for GameMode {
             performance_profile: true,
             silence_notifications: true,
             pause_indexing: true,
+            overlay: GameOverlay::None,
+            frame_limit: 0,
+            scaling: GameScaling::None,
+            instant_replay: false,
             active: false,
             silenced: false,
             games: BTreeMap::new(),
@@ -77,7 +127,57 @@ impl GameModeChoice {
     }
 }
 
+impl GameOverlay {
+    pub const ALL: [(GameOverlay, &str); 3] = [
+        (GameOverlay::Frames, "frames"),
+        (GameOverlay::Card, "card"),
+        (GameOverlay::None, "none"),
+    ];
+}
+
+impl GameScaling {
+    pub const ALL: [(GameScaling, &str); 3] = [
+        (GameScaling::None, "none"),
+        (GameScaling::Whole, "whole"),
+        (GameScaling::Sharp, "sharp"),
+    ];
+}
+
+impl VerticalSync {
+    pub const ALL: [(VerticalSync, &str); 3] = [
+        (VerticalSync::Automatic, "automatic"),
+        (VerticalSync::On, "on"),
+        (VerticalSync::Off, "off"),
+    ];
+
+    pub fn environment(self) -> &'static [&'static str] {
+        match self {
+            VerticalSync::Automatic => &[],
+            VerticalSync::On => &[
+                "MESA_VK_WSI_PRESENT_MODE=fifo",
+                "vblank_mode=3",
+                "__GL_SYNC_TO_VBLANK=1",
+            ],
+            VerticalSync::Off => &[
+                "MESA_VK_WSI_PRESENT_MODE=mailbox",
+                "vblank_mode=0",
+                "__GL_SYNC_TO_VBLANK=0",
+            ],
+        }
+    }
+}
+
+impl Sharpness {
+    pub const ALL: [(Sharpness, &str); 3] = [
+        (Sharpness::None, "none"),
+        (Sharpness::Medium, "medium"),
+        (Sharpness::High, "high"),
+    ];
+}
+
 impl GameMode {
+    pub const FRAME_LIMITS: [u32; 5] = [0, 30, 60, 120, 144];
+
     pub const SETTINGS: &[Setting] = &[
         Setting::new(
             "mode",
@@ -100,6 +200,26 @@ impl GameMode {
             "Game Mode pauses Haibara's indexing of files.",
         ),
         Setting::new(
+            "overlay",
+            ValueKind::Choice(&["none", "frames", "card"]),
+            "What Game Mode writes over the game: nothing, the frames per second, or also the use and temperature of the graphics card.",
+        ),
+        Setting::new(
+            "frame-limit",
+            ValueKind::Integer(0, 1000),
+            "The most frames per second a game may show in Game Mode; 0 is no limit.",
+        ),
+        Setting::new(
+            "scaling",
+            ValueKind::Choice(&["none", "whole", "sharp"]),
+            "How Game Mode enlarges a game drawn smaller than the display: none leaves it to the game, whole uses exact multiples, sharp smooths and sharpens it.",
+        ),
+        Setting::new(
+            "instant-replay",
+            ValueKind::Switch,
+            "Game Mode keeps the last 30 seconds of the game in memory, to save them on request.",
+        ),
+        Setting::new(
             "active",
             ValueKind::Switch,
             "Game Mode is on now; the desktop keeps it.",
@@ -114,7 +234,7 @@ impl GameMode {
         Setting::new(
             "games",
             ValueKind::Table,
-            "The games that filled the screen, by app id: name, icon and on, whether Game Mode turns on for them.",
+            "The games that filled the screen, by app id: name, icon, on (whether Game Mode turns on for them), frame-limit, vertical-sync and sharpness.",
         )
         .read_only(),
     ];
@@ -129,6 +249,13 @@ impl GameMode {
             (_, Some(game)) => self.games.get(game).is_none_or(|game| game.on),
             (mode, None) => mode == GameModeChoice::On,
         }
+    }
+
+    pub fn frame_limit_of(&self, game: &str) -> u32 {
+        self.games
+            .get(game)
+            .and_then(|game| game.frame_limit)
+            .unwrap_or(self.frame_limit)
     }
 
     pub fn pauses_indexing(&self) -> bool {

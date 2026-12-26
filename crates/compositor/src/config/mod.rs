@@ -24,6 +24,7 @@ enum Reader {
     Idle,
     Displays,
     Accessibility,
+    Game,
 }
 
 fn readers(domain: &str) -> &'static [Reader] {
@@ -35,6 +36,7 @@ fn readers(domain: &str) -> &'static [Reader] {
         "lock-screen" | "energy" => &[Reader::Idle],
         "displays" => &[Reader::Displays, Reader::Accessibility],
         "accessibility" | "appearance" => &[Reader::Accessibility],
+        "game-mode" => &[Reader::Game],
         _ => &[],
     }
 }
@@ -82,6 +84,7 @@ impl State {
             }
             Reader::Displays => self.apply_displays(),
             Reader::Accessibility => self.apply_accessibility(),
+            Reader::Game => self.reload_game(),
         }
     }
 

@@ -1,3 +1,4 @@
+mod replay;
 mod selection;
 
 use std::borrow::Cow;
@@ -191,6 +192,14 @@ impl Calls {
     fn open(&self) {
         call(Call::Open);
     }
+
+    async fn keep_replay(&self, wanted: bool) {
+        replay::keep(wanted).await;
+    }
+
+    async fn save_replay(&self) {
+        replay::save().await;
+    }
 }
 
 async fn serve() -> zbus::Result<()> {
@@ -213,10 +222,25 @@ async fn serve() -> zbus::Result<()> {
 }
 
 pub fn open() -> zbus::Result<()> {
+    tell("Open", &())
+}
+
+pub fn keep_replay(wanted: bool) -> zbus::Result<()> {
+    tell("KeepReplay", &(wanted,))
+}
+
+pub fn save_replay() -> zbus::Result<()> {
+    tell("SaveReplay", &())
+}
+
+fn tell<B>(member: &str, body: &B) -> zbus::Result<()>
+where
+    B: serde::Serialize + DynamicType,
+{
     async_io::block_on(async {
         connection()
             .await?
-            .call_method(Some(NAME), PATH, Some(NAME), "Open", &())
+            .call_method(Some(NAME), PATH, Some(NAME), member, body)
             .await
             .map(drop)
     })
@@ -251,6 +275,11 @@ where
             eprintln!("the compositor did not answer {member}: {error}");
         }
     });
+}
+
+fn recorder() -> Command {
+    let beside = std::env::current_exe().map(|shell| shell.with_file_name(RECORDER));
+    Command::new(beside.unwrap_or_else(|_| RECORDER.into()))
 }
 
 fn disk_filled(recorder_exit: Option<i32>) -> bool {
@@ -612,8 +641,7 @@ impl Session {
 
     fn record(&self, shot: &Open, area: Option<Area>, options: &Screenshot) {
         let (width, height) = shot.screen;
-        let beside = std::env::current_exe().map(|shell| shell.with_file_name(RECORDER));
-        let mut recorder = Command::new(beside.unwrap_or_else(|_| RECORDER.into()));
+        let mut recorder = recorder();
         recorder.args(["--display", shot.display.as_str()]);
         if let Some([x, y, wide, tall]) = area {
             let part = [x / width, y / height, wide / width, tall / height];

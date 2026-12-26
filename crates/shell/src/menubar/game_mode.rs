@@ -38,6 +38,7 @@ const GAMESCOPE: &str = "gamescope";
 pub(super) struct GameState {
     game: Option<(String, String)>,
     on: bool,
+    replays: bool,
 }
 
 impl GameState {
@@ -75,6 +76,7 @@ struct Game {
 #[derive(Default)]
 struct Applied {
     silences: bool,
+    replays: bool,
     hold: Option<u32>,
     process: Option<Process>,
 }
@@ -181,12 +183,19 @@ fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> Gam
     let silences = on && settings.silence_notifications;
     let begins = silences && !std::mem::replace(&mut applied.silences, silences);
     silence(settings.silenced, silences, begins);
+    let replays = on && settings.instant_replay && game.is_some();
+    if std::mem::replace(&mut applied.replays, replays) != replays
+        && let Err(error) = crate::screenshot::keep_replay(replays)
+    {
+        eprintln!("the last seconds of the game are not kept: {error}");
+    }
     if settings.active != on {
         keep("active", on);
     }
     GameState {
         game: game.map(|game| (game.id, game.name)),
         on,
+        replays,
     }
 }
 
@@ -437,6 +446,15 @@ pub(super) fn rows(state: &GameState) -> Vec<Row> {
         toggle: Callback::new(move |on| choose(game.clone(), on)),
     }];
     rows.extend(name.map(Row::Header));
+    if state.replays {
+        rows.push(Row::action(tr!("game-mode-save-replay"), || {
+            std::thread::spawn(|| {
+                if let Err(error) = crate::screenshot::save_replay() {
+                    eprintln!("the replay was not asked for: {error}");
+                }
+            });
+        }));
+    }
     rows.push(Row::Separator);
     rows.push(Row::action(tr!("game-mode-settings"), || {
         settings_pane(DOMAIN)

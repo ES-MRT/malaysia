@@ -167,7 +167,11 @@ The compositor publishes what each display offers in
 |---|---|---|
 | `mode` | `automatic`, `on`, `off` | `automatic` |
 | `performance-profile`, `silence-notifications`, `pause-indexing` | `true`, `false` | `true` |
-| `games.<id>` | `name`, `icon`, `on`; the desktop adds each game | `on` `true` |
+| `overlay` | `none`, `frames`, `card`: what is written over the game | `none` |
+| `frame-limit` | the most frames per second, `0` for no limit | `0` |
+| `scaling` | `none`, `whole`, `sharp`: how a game smaller than the display is enlarged | `none` |
+| `instant-replay` | `true`, `false`: keep the last 30 seconds of the game | `false` |
+| `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`); the desktop adds each game | `on` `true`, the rest as in Game Mode |
 | `active`, `silenced` | whether it is on now, and whether it silenced notifications; the desktop keeps them | `false` |
 
 ### `haibara`

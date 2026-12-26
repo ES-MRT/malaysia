@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::num::NonZeroU32;
@@ -155,114 +156,134 @@ pub fn sample_entry(packet: &[u8]) -> Result<SampleEntry, Failure> {
     )?))
 }
 
-pub struct Film {
+enum Piece {
+    Picture {
+        packet: Vec<u8>,
+        keyframe: bool,
+        since: Duration,
+        until: Duration,
+    },
+    Sound {
+        packet: Bytes,
+        since: Duration,
+    },
+}
+
+struct Writer {
     file: BufWriter<File>,
     muxer: Mp4FileMuxer,
     position: u64,
-    encoder: Encoder,
-    voice: OpusEncoder,
     sound_blocks: u64,
     started: Option<Duration>,
-    keyframe_at: Duration,
-    held: Vec<u8>,
-    held_since: Duration,
-    held_keyframe: bool,
 }
 
-impl Film {
-    pub fn create(path: &str, encoder: Encoder) -> Result<Film, Failure> {
+pub struct Replay {
+    span: Duration,
+    kept: VecDeque<Piece>,
+}
+
+enum Store {
+    File(Box<Writer>),
+    Memory(Replay),
+}
+
+pub struct Film {
+    store: Store,
+    encoder: Encoder,
+    voice: OpusEncoder,
+    keyframe_at: Duration,
+    held: Option<Held>,
+}
+
+#[derive(Clone)]
+struct Held {
+    packet: Vec<u8>,
+    keyframe: bool,
+    since: Duration,
+}
+
+impl Held {
+    fn shown_until(self, until: Duration) -> Piece {
+        Piece::Picture {
+            packet: self.packet,
+            keyframe: self.keyframe,
+            since: self.since,
+            until,
+        }
+    }
+}
+
+impl Writer {
+    fn create(path: &str) -> Result<Writer, Failure> {
         let muxer = Mp4FileMuxer::new()?;
-        Ok(Film {
+        Ok(Writer {
             file: BufWriter::new(File::create(path)?),
             position: muxer.initial_boxes_bytes().len() as u64,
             muxer,
-            encoder,
-            voice: OpusEncoder::default(),
             sound_blocks: 0,
             started: None,
-            keyframe_at: Duration::ZERO,
-            held: Vec::new(),
-            held_since: Duration::ZERO,
-            held_keyframe: false,
         })
     }
 
-    pub fn show(&mut self, index: usize, presented: Duration) -> Result<(), Failure> {
-        self.write_held(presented)?;
-        let keyframe = self.started.is_some() && presented >= self.keyframe_at + KEYFRAME_INTERVAL;
-        self.held_keyframe = self.encoder.encode(index, keyframe, &mut self.held)?;
-        if self.held_keyframe {
-            self.keyframe_at = presented;
-        }
-        self.held_since = presented;
-        if self.started.is_none() {
-            self.file.write_all(self.muxer.initial_boxes_bytes())?;
-            self.started = Some(presented);
-        }
+    fn start(&mut self, at: Duration) -> Result<(), Failure> {
+        self.file.write_all(self.muxer.initial_boxes_bytes())?;
+        self.started = Some(at);
         Ok(())
     }
 
-    fn write_held(&mut self, until: Duration) -> Result<(), Failure> {
-        let Some(started) = self.started.filter(|_| !self.held.is_empty()) else {
+    fn write(&mut self, piece: &Piece) -> Result<(), Failure> {
+        let Some(started) = self.started else {
             return Ok(());
         };
-        let sample_entry = match self.held_keyframe {
-            true => Some(sample_entry(&self.held)?),
+        match piece {
+            Piece::Picture {
+                packet,
+                keyframe,
+                since,
+                until,
+            } => {
+                let shown_at = |moment: Duration| video_ticks(moment.saturating_sub(started));
+                let duration = shown_at(*until).saturating_sub(shown_at(*since)) as u32;
+                self.write_picture(packet, *keyframe, duration)
+            }
+            Piece::Sound { packet, since } => {
+                let Some(elapsed) = since.checked_sub(started) else {
+                    return Ok(());
+                };
+                for _ in 0..missing_sound_blocks(self.sound_blocks, elapsed) {
+                    self.write_sound(&OPUS_SILENCE)?;
+                }
+                self.write_sound(packet)
+            }
+        }
+    }
+
+    fn write_picture(
+        &mut self,
+        packet: &[u8],
+        keyframe: bool,
+        duration: u32,
+    ) -> Result<(), Failure> {
+        let sample_entry = match keyframe {
+            true => Some(sample_entry(packet)?),
             false => None,
         };
         let mut size = 0;
-        for unit in nal_units(&self.held).filter(|unit| !is_parameter_set(unit)) {
+        for unit in nal_units(packet).filter(|unit| !is_parameter_set(unit)) {
             self.file.write_all(&(unit.len() as u32).to_be_bytes())?;
             self.file.write_all(unit)?;
             size += 4 + unit.len();
         }
-        self.held.clear();
-        let shown_at = |moment: Duration| video_ticks(moment.saturating_sub(started));
-        let duration = shown_at(until).saturating_sub(shown_at(self.held_since)) as u32;
         self.append(Sample {
             track_kind: TrackKind::Video,
             sample_entry,
-            keyframe: self.held_keyframe,
+            keyframe,
             timescale: VIDEO_TICKS,
             duration,
             composition_time_offset: None,
             data_offset: self.position,
             data_size: size,
         })
-    }
-
-    pub fn hear_voices(&mut self) -> Result<(), Failure> {
-        Ok(self.voice.configure(&AudioEncoderConfig {
-            codec: AudioCodec::Opus,
-            sample_rate: SOUND_RATE.get(),
-            channels: 2,
-            bitrate_kbps: SOUND_KBPS,
-            ..AudioEncoderConfig::default()
-        })?)
-    }
-
-    pub fn hear(&mut self, samples: Bytes, since: Duration) -> Result<(), Failure> {
-        let Some(started) = self.started else {
-            return Ok(());
-        };
-        self.voice.encode(&AudioFrame {
-            codec: AudioCodec::Pcm,
-            data: samples,
-            timestamp_us: since.as_micros() as u64,
-            sample_rate: SOUND_RATE.get(),
-            channels: 2,
-        })?;
-        for packet in self.voice.take_output() {
-            let heard_at = Duration::from_micros(packet.timestamp_us);
-            let Some(elapsed) = heard_at.checked_sub(started) else {
-                continue;
-            };
-            for _ in 0..missing_sound_blocks(self.sound_blocks, elapsed) {
-                self.write_sound(&OPUS_SILENCE)?;
-            }
-            self.write_sound(&packet.data)?;
-        }
-        Ok(())
     }
 
     fn write_sound(&mut self, packet: &[u8]) -> Result<(), Failure> {
@@ -291,16 +312,178 @@ impl Film {
         Ok(())
     }
 
-    pub fn finish(mut self, ended: Duration) -> Result<(), Failure> {
+    fn finish(mut self) -> Result<(), Failure> {
         if self.started.is_none() {
             return Err("the display gave no picture".into());
         }
-        self.write_held(ended)?;
         for (offset, bytes) in self.muxer.finalize()?.offset_and_bytes_pairs() {
             self.file.seek(SeekFrom::Start(offset))?;
             self.file.write_all(bytes)?;
         }
         Ok(self.file.flush()?)
+    }
+}
+
+impl Replay {
+    fn start_of_last(&self, ended: Duration) -> Option<Duration> {
+        let mut keyframes = self.kept.iter().filter_map(|piece| match piece {
+            Piece::Picture {
+                keyframe: true,
+                since,
+                ..
+            } => Some(*since),
+            _ => None,
+        });
+        let first = keyframes.next()?;
+        Some(
+            keyframes
+                .take_while(|since| *since + self.span <= ended)
+                .last()
+                .unwrap_or(first),
+        )
+    }
+
+    fn keep(&mut self, piece: Piece) {
+        let ended = match &piece {
+            Piece::Picture {
+                keyframe: true,
+                until,
+                ..
+            } => Some(*until),
+            _ => None,
+        };
+        self.kept.push_back(piece);
+        if let Some(start) = ended.and_then(|ended| self.start_of_last(ended)) {
+            self.kept.retain(|piece| piece.since() >= start);
+        }
+    }
+}
+
+impl Piece {
+    fn since(&self) -> Duration {
+        match self {
+            Piece::Picture { since, .. } | Piece::Sound { since, .. } => *since,
+        }
+    }
+}
+
+impl Store {
+    fn keep(&mut self, piece: Piece) -> Result<(), Failure> {
+        match self {
+            Store::File(writer) => writer.write(&piece),
+            Store::Memory(replay) => {
+                replay.keep(piece);
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Film {
+    pub fn create(path: &str, encoder: Encoder) -> Result<Film, Failure> {
+        Ok(Film::new(
+            Store::File(Box::new(Writer::create(path)?)),
+            encoder,
+        ))
+    }
+
+    pub fn replay(span: Duration, encoder: Encoder) -> Film {
+        let replay = Replay {
+            span,
+            kept: VecDeque::new(),
+        };
+        Film::new(Store::Memory(replay), encoder)
+    }
+
+    fn new(store: Store, encoder: Encoder) -> Film {
+        Film {
+            store,
+            encoder,
+            voice: OpusEncoder::default(),
+            keyframe_at: Duration::ZERO,
+            held: None,
+        }
+    }
+
+    pub fn show(&mut self, index: usize, presented: Duration) -> Result<(), Failure> {
+        let first = self.held.is_none();
+        if let Some(held) = self.held.take() {
+            self.store.keep(held.shown_until(presented))?;
+        }
+        let keyframe = !first && presented >= self.keyframe_at + KEYFRAME_INTERVAL;
+        let mut packet = Vec::new();
+        let keyframe = self.encoder.encode(index, keyframe, &mut packet)?;
+        if keyframe {
+            self.keyframe_at = presented;
+        }
+        self.held = Some(Held {
+            packet,
+            keyframe,
+            since: presented,
+        });
+        match &mut self.store {
+            Store::File(writer) if first => writer.start(presented),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn hear_voices(&mut self) -> Result<(), Failure> {
+        Ok(self.voice.configure(&AudioEncoderConfig {
+            codec: AudioCodec::Opus,
+            sample_rate: SOUND_RATE.get(),
+            channels: 2,
+            bitrate_kbps: SOUND_KBPS,
+            ..AudioEncoderConfig::default()
+        })?)
+    }
+
+    pub fn hear(&mut self, samples: Bytes, since: Duration) -> Result<(), Failure> {
+        if self.held.is_none() {
+            return Ok(());
+        }
+        self.voice.encode(&AudioFrame {
+            codec: AudioCodec::Pcm,
+            data: samples,
+            timestamp_us: since.as_micros() as u64,
+            sample_rate: SOUND_RATE.get(),
+            channels: 2,
+        })?;
+        for packet in self.voice.take_output() {
+            self.store.keep(Piece::Sound {
+                since: Duration::from_micros(packet.timestamp_us),
+                packet: packet.data,
+            })?;
+        }
+        Ok(())
+    }
+
+    pub fn save(&self, path: &str, ended: Duration) -> Result<(), Failure> {
+        let Store::Memory(replay) = &self.store else {
+            return Ok(());
+        };
+        let held = self.held.clone().map(|held| held.shown_until(ended));
+        let start = replay
+            .start_of_last(ended)
+            .or(held.as_ref().map(Piece::since))
+            .ok_or("the display gave no picture")?;
+        let mut writer = Writer::create(path)?;
+        writer.start(start)?;
+        for piece in replay.kept.iter().chain(&held) {
+            if piece.since() >= start {
+                writer.write(piece)?;
+            }
+        }
+        writer.finish()
+    }
+
+    pub fn finish(mut self, ended: Duration) -> Result<(), Failure> {
+        if let Some(held) = self.held.take() {
+            self.store.keep(held.shown_until(ended))?;
+        }
+        match self.store {
+            Store::File(writer) => writer.finish(),
+            Store::Memory(_) => Ok(()),
+        }
     }
 }
 
@@ -318,5 +501,28 @@ mod tests {
         assert_eq!(missing_sound_blocks(0, Duration::from_millis(47)), 2);
         assert_eq!(missing_sound_blocks(3, Duration::from_millis(67)), 0);
         assert_eq!(missing_sound_blocks(4, Duration::from_millis(67)), 0);
+    }
+
+    #[test]
+    fn a_replay_starts_at_the_last_keyframe_that_still_covers_its_seconds_and_forgets_the_rest() {
+        let second = Duration::from_secs;
+        let mut replay = Replay {
+            span: second(4),
+            kept: VecDeque::new(),
+        };
+        for at in 0..10 {
+            replay.keep(Piece::Sound {
+                packet: Bytes::new(),
+                since: second(at),
+            });
+            replay.keep(Piece::Picture {
+                packet: Vec::new(),
+                keyframe: at % 2 == 0,
+                since: second(at),
+                until: second(at + 1),
+            });
+        }
+        assert_eq!(replay.start_of_last(second(10)), Some(second(6)));
+        assert_eq!(replay.kept.front().map(Piece::since), Some(second(4)));
     }
 }

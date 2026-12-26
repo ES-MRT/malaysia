@@ -1,0 +1,254 @@
+use std::cell::Cell;
+use std::fmt::Write;
+use std::time::Duration;
+
+use config::{GameMode, GameOverlay, GameScaling};
+use smithay::backend::renderer::utils::with_renderer_surface_state;
+use smithay::output::Output;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
+use smithay::wayland::compositor::{BufferAssignment, SurfaceAttributes, get_parent, with_states};
+
+use crate::displays::output_geometry;
+use crate::effects::{GameLook, app_id, with_text};
+use crate::frames::monotonic_now;
+use crate::localize::tr;
+use crate::state::State;
+use crate::workspaces::full_screen::fills_screen;
+
+const COUNTED: Duration = Duration::from_secs(1);
+
+pub struct Game {
+    settings: GameMode,
+    playing: Option<Playing>,
+    frames: u32,
+    counted_at: Duration,
+    card: String,
+    figures: String,
+}
+
+struct Playing {
+    surface: WlSurface,
+    interval: Option<Duration>,
+}
+
+#[derive(Default)]
+struct LastSlot(Cell<Duration>);
+
+fn next_slot(last: Duration, now: Duration, interval: Duration) -> Duration {
+    (last + interval).max(now.saturating_sub(interval / 2))
+}
+
+pub fn fits(source: Size<f64, Buffer>, screen: Size<i32, Physical>) -> bool {
+    let (width, height) = (f64::from(screen.w), f64::from(screen.h));
+    source.w > 0.0
+        && source.h > 0.0
+        && source.w <= width
+        && source.h <= height
+        && (source.w < width || source.h < height)
+}
+
+pub fn whole_area(
+    screen: Rectangle<i32, Physical>,
+    source: Size<f64, Buffer>,
+) -> Rectangle<i32, Physical> {
+    let times = (f64::from(screen.size.w) / source.w)
+        .min(f64::from(screen.size.h) / source.h)
+        .floor();
+    let size: Size<i32, Physical> = (
+        (source.w * times).round() as i32,
+        (source.h * times).round() as i32,
+    )
+        .into();
+    let bars = screen.size - size;
+    Rectangle::new(screen.loc + Point::from((bars.w / 2, bars.h / 2)), size)
+}
+
+impl Game {
+    pub fn load() -> Game {
+        Game {
+            settings: GameMode::load(),
+            playing: None,
+            frames: 0,
+            counted_at: Duration::ZERO,
+            card: String::new(),
+            figures: String::new(),
+        }
+    }
+
+    pub fn slot(&mut self, surface: &WlSurface) -> Option<Duration> {
+        let playing = self.playing.as_ref()?;
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        if root != playing.surface {
+            return None;
+        }
+        with_states(surface, |states| {
+            let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+            if !matches!(
+                attributes.pending().buffer,
+                Some(BufferAssignment::NewBuffer(_))
+            ) {
+                return None;
+            }
+            self.frames += 1;
+            let interval = playing.interval?;
+            let now = monotonic_now();
+            let last = &states.data_map.get_or_insert(LastSlot::default).0;
+            last.set(next_slot(last.get(), now, interval));
+            (last.get() > now).then_some(last.get())
+        })
+    }
+
+    fn count(&mut self) {
+        let now = monotonic_now();
+        let elapsed = now.saturating_sub(self.counted_at);
+        if elapsed < COUNTED {
+            return;
+        }
+        let rate = (f64::from(self.frames) / elapsed.as_secs_f64()).round();
+        self.frames = 0;
+        self.counted_at = now;
+        self.figures.clear();
+        let _ = write!(self.figures, "{rate} {}", tr!("frames-per-second"));
+        if self.settings.overlay == GameOverlay::Card && !self.card.is_empty() {
+            let _ = write!(self.figures, "  {}", self.card);
+        }
+    }
+}
+
+impl State {
+    pub fn reload_game(&mut self) {
+        self.game.settings = GameMode::load();
+        self.game.playing = None;
+        self.needs_redraw = true;
+    }
+
+    pub fn show_card_figures(&mut self, card: String) {
+        self.game.card = card;
+    }
+
+    pub fn follow_game(&mut self) {
+        let desktop = &self.desktops[self.current_desktop];
+        let window = match self.game.settings.active && !self.expansion.open {
+            true => desktop.elements().find(|window| fills_screen(window)),
+            false => None,
+        };
+        let surface = window.map(|window| window.toplevel().unwrap().wl_surface());
+        if surface == self.game.playing.as_ref().map(|playing| &playing.surface) {
+            return;
+        }
+        let settings = &self.game.settings;
+        let found = surface.and_then(|surface| {
+            with_text(surface, app_id, |id| {
+                let game = settings.games.get(id)?;
+                let limit = settings.frame_limit_of(id);
+                Some((
+                    Playing {
+                        surface: surface.clone(),
+                        interval: (limit > 0).then(|| Duration::from_secs(1) / limit),
+                    },
+                    GameLook {
+                        surface: surface.clone(),
+                        scaling: settings.scaling,
+                        sharpness: game.sharpness,
+                    },
+                ))
+            })
+            .flatten()
+        });
+        let (playing, look) = found.unzip();
+        self.game.playing = playing;
+        self.game.figures.clear();
+        self.game.frames = 0;
+        self.game.counted_at = monotonic_now();
+        self.backend.renderer_and_effects().1.game.replace(look);
+    }
+
+    pub fn push_game_figures(&mut self, output: &Output) {
+        if self.game.settings.overlay == GameOverlay::None || self.lock.locked() {
+            return;
+        }
+        let shown_here = self.game.playing.as_ref().is_some_and(|playing| {
+            self.window_for_surface(&playing.surface)
+                .and_then(|window| self.desktops[self.current_desktop].element_location(window))
+                .is_some_and(|location| output_geometry(output).contains(location))
+        });
+        if !shown_here {
+            return;
+        }
+        self.game.count();
+        if self.game.figures.is_empty() {
+            return;
+        }
+        let (renderer, effects) = self.backend.renderer_and_effects();
+        effects.push_game_figures(
+            renderer,
+            output,
+            &self.game.figures,
+            &mut self.frame_elements,
+        );
+    }
+
+    pub fn point_in_whole_game(
+        &self,
+        surface: &WlSurface,
+        screen: Rectangle<i32, Logical>,
+        location: Point<f64, Logical>,
+    ) -> Option<Point<f64, Logical>> {
+        if self.game.settings.scaling != GameScaling::Whole
+            || self.game.playing.as_ref()?.surface != *surface
+        {
+            return None;
+        }
+        let scale = self.output_at(location)?.current_scale().fractional_scale();
+        let source = with_renderer_surface_state(surface, |state| {
+            let view = state.view()?;
+            let times = f64::from(state.buffer_scale());
+            (view.dst == screen.size)
+                .then(|| Size::from((view.src.size.w * times, view.src.size.h * times)))
+        })??;
+        let physical = screen.to_physical_precise_round(scale);
+        if !fits(source, physical.size) {
+            return None;
+        }
+        let area = whole_area(physical, source).to_f64().to_logical(scale);
+        let within = location - area.loc;
+        Some(Point::from((
+            (within.x / area.size.w).clamp(0.0, 1.0) * f64::from(screen.size.w),
+            (within.y / area.size.h).clamp(0.0, 1.0) * f64::from(screen.size.h),
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INTERVAL: Duration = Duration::from_millis(20);
+
+    fn ms(value: u64) -> Duration {
+        Duration::from_millis(value)
+    }
+
+    #[test]
+    fn a_limited_game_keeps_its_rate_and_forgives_a_frame_that_came_a_little_early() {
+        assert_eq!(next_slot(ms(100), ms(101), INTERVAL), ms(120));
+        assert_eq!(next_slot(ms(100), ms(125), INTERVAL), ms(120));
+        assert_eq!(next_slot(ms(120), ms(139), INTERVAL), ms(140));
+        assert_eq!(next_slot(ms(100), ms(500), INTERVAL), ms(490));
+    }
+
+    #[test]
+    fn a_whole_scaled_game_is_centred_at_the_largest_exact_multiple_that_fits() {
+        let screen = Rectangle::new((10, 0).into(), (2560, 1440).into());
+        let twice = whole_area(screen, (1280.0, 720.0).into());
+        assert_eq!(twice, screen);
+        let once = whole_area(screen, (1920.0, 1080.0).into());
+        assert_eq!(once, Rectangle::new((330, 180).into(), (1920, 1080).into()));
+        assert!(!fits((2560.0, 1440.0).into(), screen.size));
+        assert!(!fits((3840.0, 2160.0).into(), screen.size));
+    }
+}

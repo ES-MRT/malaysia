@@ -96,6 +96,7 @@ pub enum Action {
     SaveWindow,
     CopyWindow,
     CaptureTool,
+    SaveReplay,
     Search,
     AccessibilityShortcuts,
     ToggleScreenZoom,
@@ -170,7 +171,7 @@ const fn shortcut(
     }
 }
 
-pub const SHORTCUTS: [Shortcut; 51] = {
+pub const SHORTCUTS: [Shortcut; 52] = {
     use Action::*;
     use ShortcutGroup::{Accessibility, Apps, Dock, Haibara, Keyboard, Screenshots, Windows};
     const SPACES: ShortcutGroup = ShortcutGroup::MissionControl;
@@ -248,6 +249,7 @@ pub const SHORTCUTS: [Shortcut; 51] = {
             "Control+Shift+Super+4",
         ),
         shortcut(CaptureTool, "capture-tool", Screenshots, "Shift+Super+5"),
+        shortcut(SaveReplay, "save-replay", Screenshots, "Shift+Super+6"),
         shortcut(Search, "search", Haibara, "Super+space"),
         shortcut(
             AccessibilityShortcuts,

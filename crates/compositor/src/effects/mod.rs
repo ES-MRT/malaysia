@@ -9,6 +9,7 @@ mod genie;
 mod label;
 mod lines;
 mod pile;
+mod play;
 mod shaded;
 mod shadow;
 mod sticky_keys;
@@ -57,6 +58,7 @@ pub use genie::Genie;
 pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
 pub use pile::{Pile, drop_pile, keep_pile};
+pub use play::{GameLook, Played};
 pub use shadow::Shadow;
 
 use crate::layers::is_haibara;
@@ -94,6 +96,10 @@ pub struct Effects {
     pub display_filter: GlesTexProgram,
     clip: GlesTexProgram,
     pile: GlesTexProgram,
+    play: GlesTexProgram,
+    pub game: RefCell<Option<GameLook>>,
+    game_bars: Id,
+    game_figures: Id,
     lines: GlesPixelProgram,
     shadow: GlesPixelProgram,
     badge: GlesPixelProgram,
@@ -523,6 +529,10 @@ impl Effects {
             display_filter: crate::display_filter::compile(renderer)?,
             clip: clip::compile(renderer)?,
             pile: pile::compile(renderer)?,
+            play: play::compile(renderer)?,
+            game: RefCell::default(),
+            game_bars: Id::new(),
+            game_figures: Id::new(),
             lines: lines::compile(renderer)?,
             shadow: shadow::compile(renderer)?,
             badge: badge::compile(renderer)?,
@@ -1673,6 +1683,13 @@ impl Effects {
                     .flatten()
                     .unzip();
                 frame.extend(lines.map(Element::Lines));
+                let element = match cut.window.filter(|_| cut.expansion == 1.0) {
+                    Some(shape) => self.push_played(root, shape.bounds, element, scale, frame),
+                    None => Some(element),
+                };
+                let Some(element) = element else {
+                    return;
+                };
                 let clip = cut.window.filter(|shape| {
                     let opaque = element.opaque_regions(scale.into());
                     !shape.leaves_whole(geometry, &opaque, cut.expansion)

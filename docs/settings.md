@@ -262,7 +262,23 @@ browser opens Microsoft's own page.
 
 It turns on while a game fills the screen in front. It asks for the performance
 power profile, gives the game more processor time, turns on Do Not Disturb and
-pauses Haibara's indexing. Each game can be left out.
+pauses Haibara's indexing.
+
+**Picture** changes how every game looks:
+
+- **On-screen information** writes the frames per second in a corner, alone or with
+  the use and temperature of the graphics card.
+- **Frame limit** keeps a game from drawing more frames than you need, for less
+  heat and noise.
+- **Scaling** enlarges a game with a lower resolution than the display. Integer
+  repeats each pixel, for pixel art, with black around it. Smooth and sharp is for
+  the rest.
+- **Instant replay** keeps the last 30 seconds with their sound in memory. Press
+  Shift+Super+6, or choose Save the Last 30 Seconds in the Game Mode menu.
+
+**Options**, beside each game, leaves it out of Game Mode or gives it its own frame
+limit, vertical sync and sharpness. Vertical sync applies to a game opened from
+Malaysia, the next time it opens. For a Steam game, change it in Steam.
 
 ### Keyboard, mouse, trackpad and controllers
 

@@ -27,7 +27,7 @@ use smithay::reexports::wayland_server::protocol::{
     wl_data_source::WlDataSource, wl_surface::WlSurface,
 };
 use smithay::reexports::wayland_server::{Client, Resource};
-use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial};
+use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::assisted_keys::typed_by_hand;
@@ -38,7 +38,7 @@ use crate::shell_call::{
     ACCESSIBILITY_SHORTCUTS, BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK,
     FORCE_QUIT, HIDE_FRONT_APP, HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP,
     LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE,
-    PREVIOUS_APP, PREVIOUS_TRACK, QUIT_FRONT_APP, SEARCH_HELP, SHOW_APPS, ShellCall,
+    PREVIOUS_APP, PREVIOUS_TRACK, QUIT_FRONT_APP, SAVE_REPLAY, SEARCH_HELP, SHOW_APPS, ShellCall,
     TOGGLE_DOCK_HIDING, TOGGLE_NOTIFICATION_CENTER, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
 };
 use crate::state::{Backend, State};
@@ -53,11 +53,12 @@ const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
 pub const NOTCH: f64 = 15.0;
 
-const SHELL_CALLS: [(Action, &ShellCall); 26] = [
+const SHELL_CALLS: [(Action, &ShellCall); 27] = [
     (Action::ToggleDockHiding, &TOGGLE_DOCK_HIDING),
     (Action::ShowApps, &SHOW_APPS),
     (Action::NotificationCenter, &TOGGLE_NOTIFICATION_CENTER),
     (Action::CaptureTool, &OPEN_SCREENSHOT),
+    (Action::SaveReplay, &SAVE_REPLAY),
     (Action::DoNotDisturb, &DO_NOT_DISTURB),
     (Action::FocusDock, &FOCUS_DOCK),
     (Action::AccessibilityShortcuts, &ACCESSIBILITY_SHORTCUTS),
@@ -128,6 +129,7 @@ fn captures(action: Action) -> bool {
             | Action::SaveWindow
             | Action::CopyWindow
             | Action::CaptureTool
+            | Action::SaveReplay
     )
 }
 
@@ -987,7 +989,10 @@ impl State {
         window
             .surface_under(location - window_location.to_f64(), WindowSurfaceType::ALL)
             .map(|(surface, surface_location)| {
-                (surface, (surface_location + window_location).to_f64())
+                let at = (surface_location + window_location).to_f64();
+                let screen = Rectangle::new(window_location, window.geometry().size);
+                let within = self.point_in_whole_game(&surface, screen, location);
+                (surface, within.map_or(at, |within| location - within))
             })
     }
 }

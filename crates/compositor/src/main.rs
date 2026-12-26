@@ -11,6 +11,7 @@ mod displays;
 mod dock;
 mod effects;
 mod frames;
+mod game;
 mod handlers;
 mod idle;
 mod input;
@@ -393,6 +394,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         display_filter: DisplayFilter::new(&accessibility),
         zoom: Zoom::new(&accessibility),
         assisted_keys: AssistedKeys::new(&accessibility),
+        game: crate::game::Game::load(),
         mouse_keys: MouseKeys::new(&accessibility),
         look: None,
         popups_fading_until: Duration::ZERO,

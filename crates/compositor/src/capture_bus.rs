@@ -39,6 +39,7 @@ pub enum Request {
         copy: bool,
     },
     Windows(String, oneshot::Sender<Listing>),
+    GameFigures(String),
     Cancel,
     Stop,
 }
@@ -135,6 +136,15 @@ impl Service {
         ours(bus, &header).await?;
         let path = new_recording().map_err(|error| fdo::Error::IOError(error.to_string()))?;
         Ok(path.to_string_lossy().into_owned())
+    }
+
+    async fn show_game_figures(
+        &self,
+        figures: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<()> {
+        self.ask(Request::GameFigures(figures), header, bus).await
     }
 
     async fn cancel(
@@ -238,6 +248,7 @@ impl State {
                 });
                 let _ = reply.send((output.name(), screen.size.into(), frames.collect()));
             }
+            Request::GameFigures(figures) => self.show_card_figures(figures),
             Request::Cancel => self.portal_shot = None,
             Request::Stop => self.stop_captures(),
         }

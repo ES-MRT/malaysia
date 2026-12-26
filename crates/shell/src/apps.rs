@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::thread::JoinHandle;
 
+use config::{GameMode, VerticalSync};
 use ctappearance::desktop_entry::{DesktopAction, DesktopEntry};
 use services::apps::data_dirs;
 pub use services::apps::{generic_icon, themed_icon};
@@ -91,9 +92,12 @@ impl App {
         token: impl Future<Output = Option<String>> + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
     ) -> JoinHandle<()> {
-        let (app, files) = (self.clone(), files.to_vec());
+        let (mut app, files) = (self.clone(), files.to_vec());
         std::thread::spawn(move || {
             let token = async_io::block_on(token);
+            if let Some(exec) = app.synchronized_exec() {
+                app.entry.exec = exec;
+            }
             match launch(&app.entry, action.as_ref(), &files, token.as_deref()) {
                 Ok(started) if started.is_empty() => return,
                 Ok(started) => started.into_iter().for_each(|child| app.wait(child)),
@@ -101,6 +105,16 @@ impl App {
             }
             ended();
         })
+    }
+
+    fn synchronized_exec(&self) -> Option<String> {
+        let settings = GameMode::load();
+        let game = settings.games.iter().find(|(id, game)| {
+            game.vertical_sync != VerticalSync::Automatic
+                && App::find(id).is_some_and(|app| app.id == self.id)
+        });
+        let variables = game?.1.vertical_sync.environment().join(" ");
+        Some(format!("env {variables} {}", self.entry.exec))
     }
 
     fn wait(&self, mut child: Child) {

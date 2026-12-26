@@ -44,8 +44,10 @@ use film::{
 };
 use graphics::HardwareEncoder;
 
-const USAGE: &str = "usage: malaysia-record --display <name> [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] <output.mp4>";
+const USAGE: &str = "usage: malaysia-record --display <name> [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] (<output.mp4> | --replay <seconds>, then the path of each file to save on the standard input)";
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / FRAMES_PER_SECOND as u64);
+const MICROPHONE: &str = "@DEFAULT_SOURCE@";
+const PLAYED_SOUND: &str = "@DEFAULT_MONITOR@";
 const SMALLEST_SIDE: u32 = 16;
 const PIXEL_BYTES: usize = 4;
 
@@ -57,34 +59,42 @@ struct Order {
     area: [f64; 4],
     microphone: bool,
     pointer: bool,
+    replay: Option<Duration>,
     output: String,
 }
 
 impl Order {
     fn parse(arguments: &[String]) -> Option<Order> {
-        let (output, flags) = arguments.split_last()?;
         let mut order = Order {
             display: String::new(),
             area: [0.0, 0.0, 1.0, 1.0],
             microphone: false,
             pointer: false,
-            output: Some(output).filter(|path| !path.starts_with("--"))?.clone(),
+            replay: None,
+            output: String::new(),
         };
-        let mut flags = flags.iter();
-        while let Some(flag) = flags.next() {
-            match flag.as_str() {
-                "--display" => order.display = flags.next()?.clone(),
+        let mut arguments = arguments.iter();
+        while let Some(argument) = arguments.next() {
+            match argument.as_str() {
+                "--display" => order.display = arguments.next()?.clone(),
                 "--area" => {
                     let edges: Result<Vec<f64>, _> =
-                        flags.next()?.split(',').map(str::parse).collect();
+                        arguments.next()?.split(',').map(str::parse).collect();
                     order.area = edges.ok()?.try_into().ok()?;
                 }
                 "--microphone" => order.microphone = true,
                 "--pointer" => order.pointer = true,
+                "--replay" => {
+                    order.replay = Some(Duration::from_secs(arguments.next()?.parse().ok()?));
+                }
+                path if !path.starts_with("--") && arguments.len() == 0 => {
+                    order.output = path.to_owned();
+                }
                 _ => return None,
             }
         }
-        (!order.display.is_empty()).then_some(order)
+        let complete = order.output.is_empty() == order.replay.is_some();
+        (complete && !order.display.is_empty()).then_some(order)
     }
 }
 
@@ -124,6 +134,7 @@ fn now() -> Duration {
 enum Message {
     Captured { index: usize, presented: Duration },
     Heard { samples: Bytes, since: Duration },
+    Save(String),
     Stopped,
 }
 
@@ -294,17 +305,31 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
         buffers,
         size,
     };
-    let mut film = Film::create(&order.output, encoder)?;
-    let microphone = match order.microphone {
-        true => film
-            .hear_voices()
-            .and_then(|()| listen(messages.clone()))
-            .inspect_err(|error| eprintln!("the microphone is not recorded: {error}"))
-            .ok(),
-        false => None,
+    let mut film = match order.replay {
+        Some(span) => Film::replay(span, encoder),
+        None => Film::create(&order.output, encoder)?,
     };
+    let device = match order.replay {
+        Some(_) => Some(PLAYED_SOUND),
+        None => order.microphone.then_some(MICROPHONE),
+    };
+    let sound = device.and_then(|device| {
+        film.hear_voices()
+            .and_then(|()| listen(device, messages.clone()))
+            .inspect_err(|error| eprintln!("the sound is not recorded: {error}"))
+            .ok()
+    });
     let (signalled, encoded) = (connection.clone(), connection.clone());
-    let (signal_queue, encoder_queue) = (queue.clone(), queue);
+    let (signal_queue, encoder_queue) = (queue.clone(), queue.clone());
+    if order.replay.is_some() {
+        let messages = messages.clone();
+        thread::spawn(move || {
+            for path in std::io::stdin().lines().map_while(Result::ok) {
+                let _ = messages.send(Message::Save(path));
+            }
+            wake(&connection, &queue);
+        });
+    }
     thread::spawn(move || {
         if stopping.wait().is_ok() {
             wake(&signalled, &signal_queue);
@@ -319,7 +344,7 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     while !recorder.stopped && events.blocking_dispatch(&mut recorder).is_ok() {}
     let ended = now();
     let _ = messages.send(Message::Stopped);
-    if let Some(mut parec) = microphone {
+    if let Some(mut parec) = sound {
         let _ = parec.kill();
         let _ = parec.wait();
     }
@@ -340,6 +365,10 @@ fn shoot(film: &mut Film, screen: &Screen, messages: &Receiver<Message>) -> Resu
                 film.show(index, presented)?;
             }
             Message::Heard { samples, since } => film.hear(samples, since)?,
+            Message::Save(path) => {
+                film.save(&path, now())?;
+                println!("{path}");
+            }
             Message::Stopped => break,
         }
     }
@@ -351,10 +380,11 @@ fn wake(connection: &Connection, queue: &QueueHandle<Recorder>) {
     let _ = connection.flush();
 }
 
-fn listen(messages: Sender<Message>) -> Result<Child, Failure> {
+fn listen(device: &str, messages: Sender<Message>) -> Result<Child, Failure> {
     let mut parec = Command::new("parec")
         .args(["--format=s16le", "--channels=2"])
         .arg(format!("--rate={SOUND_RATE}"))
+        .arg(format!("--device={device}"))
         .args(["--latency-msec=20", "--client-name=malaysia-record"])
         .stdout(Stdio::piped())
         .spawn()?;
@@ -510,14 +540,18 @@ mod tests {
                 area: [0.25, 0.0, 0.5, 1.0],
                 microphone: true,
                 pointer: true,
+                replay: None,
                 output: "a.mp4".into(),
             })
         );
+        let replay = Order::parse(&arguments("--display DP-1 --replay 30")).unwrap();
+        assert_eq!(replay.replay, Some(Duration::from_secs(30)));
         for wrong in [
             "--display DP-1 --pointer",
             "--display DP-1 --area 0,0,1 a.mp4",
             "--display DP-1 --loud a.mp4",
             "--pointer a.mp4",
+            "--display DP-1 --replay 30 a.mp4",
         ] {
             assert_eq!(Order::parse(&arguments(wrong)), None, "{wrong}");
         }

@@ -11,3 +11,4 @@ screen-recording = Grabación de pantalla { $date } a las { $time }{ $evening ->
         [no] {" "}am
        *[none] {""}
     }
+frames-per-second = FPS

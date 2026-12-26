@@ -65,6 +65,9 @@ STICKY_KEYS_FILL Rgba sticky-keys.fill
 STICKY_KEYS_INK Rgba sticky-keys.ink
 STICKY_KEYS_LOCKED_FILL Rgba sticky-keys.locked-fill
 STICKY_KEYS_LOCKED_INK Rgba sticky-keys.locked-ink
+GAME_SHARPNESS_MEDIUM f32 game.sharpness-medium
+GAME_SHARPNESS_HIGH f32 game.sharpness-high
+GAME_BARS Rgba game.bars
 ZOOM_STEP f32 zoom.step
 ZOOM_FIRST f32 zoom.first
 ZOOM_OMEGA f32 zoom.omega
