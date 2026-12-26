@@ -1,8 +1,9 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
-use malaysia_config::{Snow as Options, WallpaperShader};
+use malaysia_config::{BlackHole as HoleOptions, Snow as Options, WallpaperShader};
 
+use crate::black_hole::{BlackHole, Hole};
 use crate::custom::{Custom, Layers};
 use crate::painter::SnowPainter;
 use crate::piles::Piles;
@@ -12,6 +13,7 @@ const LONGEST_STEP: f32 = 1.0 / 20.0;
 
 pub enum Overlay {
     Snow(SnowPainter),
+    BlackHole(BlackHole),
     Custom(Custom),
 }
 
@@ -22,11 +24,15 @@ impl Overlay {
         sampler: &wgpu::Sampler,
         shader: &WallpaperShader,
         options: &Options,
+        hole: &HoleOptions,
     ) -> Option<Overlay> {
         match shader {
             WallpaperShader::None => None,
             WallpaperShader::Snow => {
                 Some(Overlay::Snow(SnowPainter::new(device, queue, options)))
+            }
+            WallpaperShader::BlackHole => {
+                Some(Overlay::BlackHole(BlackHole::new(device, queue, hole)))
             }
             WallpaperShader::File(file) => Custom::read(device, queue, sampler, file)
                 .inspect_err(|error| {
@@ -40,6 +46,7 @@ impl Overlay {
     pub fn set_format(&mut self, format: wgpu::TextureFormat) {
         match self {
             Overlay::Snow(snow) => snow.set_format(format),
+            Overlay::BlackHole(hole) => hole.set_format(format),
             Overlay::Custom(custom) => custom.set_format(format),
         }
     }
@@ -47,6 +54,7 @@ impl Overlay {
     pub fn formatted(&self) -> bool {
         match self {
             Overlay::Snow(snow) => snow.formatted(),
+            Overlay::BlackHole(hole) => hole.formatted(),
             Overlay::Custom(custom) => custom.formatted(),
         }
     }
@@ -67,6 +75,7 @@ pub struct Above {
     pub snow: Option<Snow>,
     pub piles: Piles,
     pub layers: Option<Layers>,
+    pub hole: Option<Hole>,
     pub stepped: Option<Instant>,
 }
 
@@ -74,6 +83,7 @@ impl Above {
     pub fn clear(&mut self) {
         self.snow = None;
         self.layers = None;
+        self.hole = None;
         self.stepped = None;
     }
 

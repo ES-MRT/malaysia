@@ -1,7 +1,9 @@
 use std::error::Error;
 use std::path::Path;
 
-use crate::draw::{SNAPSHOT, VERTEX, checked, encode, glsl_module};
+use crate::draw::{
+    SNAPSHOT, VERTEX, bind_sources, checked, encode, field, glsl_module, sources_layout,
+};
 use crate::overlay::{Above, Frame};
 
 const MOST_WINDOWS: usize = 32;
@@ -58,19 +60,6 @@ fn remembers(source: &str) -> bool {
     source.contains("mainMemory")
 }
 
-fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
-}
-
 impl Custom {
     pub fn read(
         device: &wgpu::Device,
@@ -89,29 +78,7 @@ impl Custom {
     ) -> Result<Custom, Box<dyn Error>> {
         let module = |code, stage| glsl_module(device, code, stage);
         let fragment = |main| module(code(source, main), wgpu::naga::ShaderStage::Fragment);
-        let sources = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                texture_entry(2),
-                texture_entry(3),
-            ],
-        });
+        let sources = sources_layout(device, 2);
         let mut custom = Custom {
             device: device.clone(),
             queue: queue.clone(),
@@ -195,24 +162,9 @@ impl Custom {
         {
             return;
         }
-        let texture = |(width, height), format| {
-            self.device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: None,
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::RENDER_ATTACHMENT,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default())
+        let texture = |size, format| {
+            let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
+            field(&self.device, size, 1, format, drawn).create_view(&Default::default())
         };
         let remembered = match self.memory {
             Some(_) => size,
@@ -221,28 +173,13 @@ impl Custom {
         let wallpaper = texture(size, *format);
         let memories = [(); 2].map(|()| texture(remembered, REMEMBERED));
         let sources = std::array::from_fn(|index| {
-            self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout: &self.sources,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: self.frame.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&wallpaper),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(&memories[index]),
-                    },
-                ],
-            })
+            bind_sources(
+                &self.device,
+                &self.sources,
+                &self.frame,
+                &self.sampler,
+                &[&wallpaper, &memories[index]],
+            )
         });
         above.layers = Some(Layers {
             size,

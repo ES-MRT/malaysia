@@ -2,6 +2,8 @@ mod snow;
 mod weather;
 
 #[cfg(feature = "gpu")]
+mod black_hole;
+#[cfg(feature = "gpu")]
 mod custom;
 #[cfg(feature = "gpu")]
 mod draw;
@@ -17,9 +19,11 @@ mod painter;
 mod piles;
 
 #[cfg(feature = "gpu")]
+pub use black_hole::{BlackHole, BlackHoleStage};
+#[cfg(feature = "gpu")]
 pub use custom::Custom;
 #[cfg(feature = "gpu")]
-pub use draw::{SNAPSHOT, clearing, encode, ready, render_pipeline};
+pub use draw::{SNAPSHOT, clearing, connect, encode, render_pipeline, snapshot};
 #[cfg(feature = "gpu")]
 pub use glsl::Glsl;
 #[cfg(feature = "gpu")]

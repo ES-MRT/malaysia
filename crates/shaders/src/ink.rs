@@ -8,7 +8,7 @@ use malaysia_design::{
     FLUID_INK_ORCHARD, FLUID_INK_PAPER,
 };
 
-use crate::draw::{encode, render_pipeline};
+use crate::draw::{Pass, bind_sources, encode, field, refill, render_pipeline, sources_layout};
 use crate::snow::random;
 
 pub const THUMBNAIL_ROWS: u32 = 48;
@@ -52,7 +52,7 @@ const NO_SPLAT: Splat = Splat {
     pigment: [0.0; 4],
 };
 
-fn linear(part: u8) -> f32 {
+pub(crate) fn linear(part: u8) -> f32 {
     (f32::from(part) / 255.0).powf(2.2)
 }
 
@@ -178,13 +178,6 @@ fn step_values<'a>(
     values
 }
 
-#[derive(Clone)]
-struct Pass {
-    pipeline: wgpu::RenderPipeline,
-    sources: wgpu::BindGroup,
-    target: wgpu::TextureView,
-}
-
 struct Inked {
     advect: Pass,
     shrink: Pass,
@@ -205,24 +198,6 @@ struct Fields {
     inked: [Inked; 2],
     spill: [Pass; 5],
     spill_fresh: bool,
-}
-
-fn refill(encoder: &mut wgpu::CommandEncoder, pass: &Pass) {
-    let mut drawn = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &pass.target,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        ..Default::default()
-    });
-    drawn.set_pipeline(&pass.pipeline);
-    drawn.set_bind_group(0, &pass.sources, &[]);
-    drawn.draw(0..3, 0..1);
 }
 
 pub struct Ink {
@@ -253,41 +228,7 @@ impl Ink {
         sampler: &wgpu::Sampler,
         repeated: bool,
     ) -> Ink {
-        let visibility = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
-        let field = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        };
-        let sources = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                field(2),
-                field(3),
-                field(4),
-            ],
-        });
+        let sources = sources_layout(device, 3);
         let relaxed = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -375,61 +316,26 @@ impl Ink {
             &self.module,
             Some(&self.layout),
             fragment,
-            format,
+            &[format],
         )
     }
 
     fn bound(&self, fields: [&wgpu::TextureView; 3]) -> wgpu::BindGroup {
-        let [first, second, third] = fields.map(wgpu::BindingResource::TextureView);
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &self.sources,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.frame.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: first,
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: second,
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: third,
-                },
-            ],
-        })
+        bind_sources(
+            &self.device,
+            &self.sources,
+            &self.frame,
+            &self.sampler,
+            &fields,
+        )
     }
 
     pub fn fit(&mut self, aspect: f32, rows: u32) {
         let columns = ((aspect * 12.0).round() as u32).clamp(4, 40);
         let coarse = (columns * rows / 12, rows);
         let fine = (coarse.0 * PIGMENT_CELLS, rows * PIGMENT_CELLS);
-        let field = |(width, height): (u32, u32), format, written| {
-            self.device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: None,
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: written | wgpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default())
+        let field = |size, format, written| {
+            field(&self.device, size, 1, format, written).create_view(&Default::default())
         };
         let coarser = (coarse.0 / PIGMENT_CELLS, rows / PIGMENT_CELLS);
         let drawn = |size, format| field(size, format, wgpu::TextureUsages::RENDER_ATTACHMENT);

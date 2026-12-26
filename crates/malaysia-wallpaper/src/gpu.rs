@@ -9,11 +9,11 @@ use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
-use malaysia_config::{FluidInk, Snow, WallpaperScale, WallpaperShader, uv_window};
+use malaysia_config::{BlackHole, FluidInk, Snow, WallpaperScale, WallpaperShader, uv_window};
 use malaysia_design::SHADER_THUMBNAIL;
 use shaders::{
-    Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, encode, ready,
-    render_pipeline,
+    Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
+    render_pipeline, snapshot,
 };
 
 type YuvToRgb = [[f32; 4]; 3];
@@ -65,21 +65,7 @@ pub struct Gpu {
 
 impl Gpu {
     pub fn new(picture: Picture) -> Result<Self, Box<dyn Error>> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN,
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
-        let adapter = ready(instance.request_adapter(&Default::default()))
-            .ok_or("the adapter request is pending")??;
-        let info = adapter.get_info();
-        tracing::info!(adapter = %info.name, driver = %info.driver, "vulkan adapter");
-        let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor {
-            required_features: adapter.features() & wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
-            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            ..Default::default()
-        }))
-        .ok_or("the device request is pending")??;
+        let (instance, adapter, device, queue) = connect()?;
         let (source, color) = source(&device, &queue, &picture)?;
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -165,8 +151,8 @@ impl Gpu {
         self.shader.is_some() || self.ink.is_some() || self.overlay.is_some()
     }
 
-    pub fn overlaid(&self) -> bool {
-        self.overlay.is_some()
+    pub fn follows_windows(&self) -> bool {
+        matches!(self.overlay, Some(Overlay::Snow(_) | Overlay::Custom(_)))
     }
 
     pub fn snow_with_windows(&self) -> bool {
@@ -176,7 +162,7 @@ impl Gpu {
     pub fn follows_pointer(&self) -> bool {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => snow.options.follows_pointer,
-            overlay => overlay.is_some(),
+            _ => self.follows_windows(),
         }
     }
 
@@ -187,15 +173,29 @@ impl Gpu {
         }
     }
 
-    pub fn set_overlay(&mut self, shader: &WallpaperShader, options: &Snow) -> bool {
+    pub fn set_overlay(
+        &mut self,
+        shader: &WallpaperShader,
+        options: &Snow,
+        hole: &BlackHole,
+    ) -> bool {
         if self.overlay_shown == *shader {
-            if let Some(Overlay::Snow(snow)) = &mut self.overlay {
-                snow.options.clone_from(options);
+            match &mut self.overlay {
+                Some(Overlay::Snow(snow)) => snow.options.clone_from(options),
+                Some(Overlay::BlackHole(shown)) => shown.options.clone_from(hole),
+                _ => {}
             }
             return false;
         }
         self.overlay_shown.clone_from(shader);
-        self.overlay = Overlay::new(&self.device, &self.queue, &self.sampler, shader, options);
+        self.overlay = Overlay::new(
+            &self.device,
+            &self.queue,
+            &self.sampler,
+            shader,
+            options,
+            hole,
+        );
         true
     }
 
@@ -219,7 +219,7 @@ impl Gpu {
         let [r, g, b] = SHADER_THUMBNAIL.map(f64::from);
         let mut pixels = Vec::new();
         for _ in 0..SNAPSHOT_FRAMES {
-            pixels = self.snapshot(size, |encoder, view| {
+            pixels = snapshot(&self.device, &self.queue, size, |encoder, view| {
                 clearing(encoder, &wallpaper, wgpu::Color { r, g, b, a: 1.0 });
                 custom.draw(encoder, view, &mut above, SNAPSHOT_STEP);
             })?;
@@ -234,7 +234,7 @@ impl Gpu {
     ) -> Result<Vec<u8>, Box<dyn Error>> {
         let mut shader = Glsl::new(&self.device, &self.queue, source)?;
         shader.set_format(SNAPSHOT);
-        self.snapshot(size, |encoder, view| {
+        snapshot(&self.device, &self.queue, size, |encoder, view| {
             shader.draw(encoder, view, size, 0.0);
         })
     }
@@ -250,66 +250,11 @@ impl Gpu {
         ink.fit(size.0 as f32 / size.1 as f32, THUMBNAIL_ROWS);
         let mut shot = |dark| {
             ink.show(shown, dark);
-            self.snapshot(size, |encoder, view| {
+            snapshot(&self.device, &self.queue, size, |encoder, view| {
                 ink.picture(encoder, view, size);
             })
         };
         Ok([shot(false)?, shot(true)?])
-    }
-
-    fn snapshot(
-        &self,
-        (width, height): (u32, u32),
-        draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
-    ) -> Result<Vec<u8>, Box<dyn Error>> {
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
-        let target = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: SNAPSHOT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let stride = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: u64::from(stride * height),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let view = target.create_view(&Default::default());
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        draw(&mut encoder, &view);
-        encoder.copy_texture_to_buffer(
-            target.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(stride),
-                    rows_per_image: Some(height),
-                },
-            },
-            size,
-        );
-        self.queue.submit([encoder.finish()]);
-        let slice = buffer.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        self.device.poll(wgpu::PollType::wait_indefinitely())?;
-        let mapped = slice.get_mapped_range()?;
-        Ok(mapped
-            .chunks(stride as usize)
-            .flat_map(|row| &row[..width as usize * 4])
-            .copied()
-            .collect())
     }
 
     pub fn show(&mut self, frame: &RawFrame) {
@@ -425,6 +370,13 @@ impl Gpu {
                     None => shown.clone(),
                 }
             }
+            Some(Overlay::BlackHole(hole)) => {
+                hole.fit(above, size, size);
+                match &above.hole {
+                    Some(hole) => hole.wallpaper.clone(),
+                    None => shown.clone(),
+                }
+            }
             _ => shown.clone(),
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -476,6 +428,10 @@ impl Gpu {
             Some(Overlay::Custom(custom)) => {
                 drop(pass);
                 custom.draw(&mut encoder, &shown, above, delta);
+            }
+            Some(Overlay::BlackHole(hole)) => {
+                drop(pass);
+                hole.draw(&mut encoder, &shown, above, delta);
             }
             None => drop(pass),
         }
@@ -670,7 +626,7 @@ fn pipeline(
         Source::Video { .. } => "video",
     };
     let shader = device.create_shader_module(wgpu::include_wgsl!("wallpaper.wgsl"));
-    render_pipeline(device, &shader, None, fragment, format)
+    render_pipeline(device, &shader, None, fragment, &[format])
 }
 
 fn bind_group(

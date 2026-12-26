@@ -8,11 +8,12 @@ use bk::prelude::*;
 use bk::trash::trash_item;
 use ctdesign::{BUTTON, LIST_GROUP, SETTINGS};
 use freya_engine::prelude::{Color4f, Paint, SkRect};
-use malaysia_config::{Snow as Options, SnowWeather, Wallpaper, WallpaperShader};
+use malaysia_config::{BlackHole, SNOW, Snow as Options, SnowWeather, Wallpaper, WallpaperShader};
 use malaysia_design::{SNOW_SHADE, SNOW_WHITE};
 use shaders::{CELL, Ledge, Snow};
 use torin::prelude::{Content, Gaps, Position};
 
+use crate::black_hole::{BlackHoleSheet, BlackHoleView};
 use crate::controls::{done_sheet, saved, use_synced};
 use crate::localize::tr;
 use crate::wallpaper::{
@@ -41,7 +42,7 @@ const WINDOW: Place = Place {
     height: 88.0,
     radius: 7.0,
 };
-const DOCK: Place = Place {
+pub const DOCK: Place = Place {
     id: 2,
     left: 104.0,
     top: 176.0,
@@ -50,7 +51,7 @@ const DOCK: Place = Place {
     radius: 6.0,
 };
 
-struct Place {
+pub struct Place {
     id: u32,
     left: f32,
     top: f32,
@@ -70,7 +71,7 @@ impl Place {
         }
     }
 
-    fn shape(&self) -> Rect {
+    pub fn shape(&self) -> Rect {
         rect()
             .position(Position::new_absolute().left(self.left).top(self.top))
             .width(Size::px(self.width))
@@ -180,7 +181,7 @@ impl Component for SnowPreview {
     }
 }
 
-fn ground(tile: Option<&Tile>, dark: bool, size: (f32, f32)) -> Rect {
+pub fn ground(tile: Option<&Tile>, dark: bool, size: (f32, f32)) -> Rect {
     tile.map_or_else(
         || {
             rect()
@@ -192,7 +193,7 @@ fn ground(tile: Option<&Tile>, dark: bool, size: (f32, f32)) -> Rect {
     )
 }
 
-fn over(drawn: impl IntoElement) -> Rect {
+pub fn over(drawn: impl IntoElement) -> Rect {
     rect()
         .position(Position::new_absolute().left(0.0).top(0.0))
         .width(Size::percent(100.0))
@@ -236,6 +237,7 @@ fn remove(file: &Path, chosen: bool) {
 pub struct ShaderRow {
     pub shader: WallpaperShader,
     pub snow: Options,
+    pub black_hole: BlackHole,
     pub files: Vec<(PathBuf, Tile)>,
     pub ground: Option<Tile>,
     pub dark: bool,
@@ -245,7 +247,12 @@ impl Component for ShaderRow {
     fn render(&self) -> impl IntoElement {
         let mut adding = use_state(|| false);
         let mut presented = use_state(|| false);
-        let shaders: Vec<WallpaperShader> = [WallpaperShader::None, WallpaperShader::Snow]
+        let own = [
+            WallpaperShader::None,
+            WallpaperShader::Snow,
+            WallpaperShader::BlackHole,
+        ];
+        let shaders: Vec<WallpaperShader> = own
             .into_iter()
             .chain(
                 self.files
@@ -267,6 +274,13 @@ impl Component for ShaderRow {
                 ..Options::default()
             },
         };
+        let bending = BlackHoleView {
+            options: self.black_hole.clone(),
+            moving: false,
+            size: TILE,
+            ground: self.ground.clone(),
+            dark: self.dark,
+        };
         let plain = || ground(self.ground.as_ref(), self.dark, TILE);
         let cards = ChoiceCards::new(tr!("wallpaper-shaders"), choice)
             .style(|style| ChoiceCardsStyle {
@@ -277,7 +291,8 @@ impl Component for ShaderRow {
             })
             .width(Size::flex(1.0))
             .option(tr!("none"), plain())
-            .option(tr!("shader-snow"), plain().child(over(snowing)));
+            .option(tr!("shader-snow"), plain().child(over(snowing)))
+            .option(tr!("shader-black-hole"), plain().child(over(bending)));
         let cards = self.files.iter().fold(cards, |cards, (file, tile)| {
             let chosen = self.shader == WallpaperShader::File(file.clone());
             let file = file.clone();
@@ -287,12 +302,18 @@ impl Component for ShaderRow {
             );
             cards.option(tile.name(), picture)
         });
-        let options = (self.shader == WallpaperShader::Snow).then(|| {
+        let has_options = matches!(
+            self.shader,
+            WallpaperShader::Snow | WallpaperShader::BlackHole
+        );
+        let options = has_options.then(|| {
             Button::new(tr!("shader-options"))
                 .style(ButtonStyle::borderless)
                 .on_press(move |_| presented.set(true))
         });
-        let (snow, tile, dark) = (self.snow.clone(), self.ground.clone(), self.dark);
+        let (snow, black_hole) = (self.snow.clone(), self.black_hole.clone());
+        let bends = self.shader == WallpaperShader::BlackHole;
+        let (tile, dark) = (self.ground.clone(), self.dark);
         VStack::new()
             .padding(Gaps::new(0.0, 0.0, ROW_BOTTOM, 0.0))
             .spacing(SETTINGS.card_gap as f32)
@@ -325,14 +346,21 @@ impl Component for ShaderRow {
                 true,
                 |chosen: Vec<PathBuf>| add(&chosen),
             )
-            .sheet(presented, move || {
-                SnowSheet {
+            .sheet(presented, move || match bends {
+                true => BlackHoleSheet {
+                    options: black_hole.clone(),
+                    ground: tile.clone(),
+                    dark,
+                    presented,
+                }
+                .into_element(),
+                false => SnowSheet {
                     options: snow.clone(),
                     ground: tile.clone(),
                     dark,
                     presented,
                 }
-                .into_element()
+                .into_element(),
             })
     }
 }
@@ -348,7 +376,7 @@ struct SnowSheet {
 fn store(key: &str, value: impl Into<malaysia_config::StoredValue>) -> std::io::Result<()> {
     saved(
         "the snow",
-        Wallpaper::store_snow(edited_desktop(), key, value),
+        Wallpaper::store_shader_option(edited_desktop(), SNOW, key, value),
     )
 }
 

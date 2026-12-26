@@ -1,3 +1,4 @@
+use std::error::Error;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
@@ -79,8 +80,12 @@ pub fn render_pipeline(
     shader: &wgpu::ShaderModule,
     layout: Option<&wgpu::PipelineLayout>,
     fragment: &str,
-    format: wgpu::TextureFormat,
+    formats: &[wgpu::TextureFormat],
 ) -> wgpu::RenderPipeline {
+    let targets: Vec<_> = formats
+        .iter()
+        .map(|format| Some((*format).into()))
+        .collect();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
         layout,
@@ -94,7 +99,7 @@ pub fn render_pipeline(
             module: shader,
             entry_point: Some(fragment),
             compilation_options: Default::default(),
-            targets: &[Some(format.into())],
+            targets: &targets,
         }),
         primitive: Default::default(),
         depth_stencil: None,
@@ -102,4 +107,179 @@ pub fn render_pipeline(
         multiview_mask: None,
         cache: None,
     })
+}
+
+pub fn connect()
+-> Result<(wgpu::Instance, wgpu::Adapter, wgpu::Device, wgpu::Queue), Box<dyn Error>> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::VULKAN,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let adapter = ready(instance.request_adapter(&Default::default()))
+        .ok_or("the adapter request is pending")??;
+    let info = adapter.get_info();
+    tracing::info!(adapter = %info.name, driver = %info.driver, "vulkan adapter");
+    let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_features: adapter.features() & wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+        required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    }))
+    .ok_or("the device request is pending")??;
+    Ok((instance, adapter, device, queue))
+}
+
+pub fn snapshot(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    (width, height): (u32, u32),
+    draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let size = wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: SNAPSHOT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let stride = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(stride * height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let view = target.create_view(&Default::default());
+    let mut encoder = device.create_command_encoder(&Default::default());
+    draw(&mut encoder, &view);
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(stride),
+                rows_per_image: Some(height),
+            },
+        },
+        size,
+    );
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely())?;
+    let mapped = slice.get_mapped_range()?;
+    Ok(mapped
+        .chunks(stride as usize)
+        .flat_map(|row| &row[..width as usize * 4])
+        .copied()
+        .collect())
+}
+
+pub(crate) fn sources_layout(device: &wgpu::Device, fields: u32) -> wgpu::BindGroupLayout {
+    let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
+        ty,
+        count: None,
+    };
+    let frame = wgpu::BindingType::Buffer {
+        ty: wgpu::BufferBindingType::Uniform,
+        has_dynamic_offset: false,
+        min_binding_size: None,
+    };
+    let field = wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
+    };
+    let filtering = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+    let mut entries = vec![entry(0, frame), entry(1, filtering)];
+    entries.extend((2..2 + fields).map(|binding| entry(binding, field)));
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &entries,
+    })
+}
+
+pub(crate) fn bind_sources(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    frame: &wgpu::Buffer,
+    sampler: &wgpu::Sampler,
+    fields: &[&wgpu::TextureView],
+) -> wgpu::BindGroup {
+    let fields = fields
+        .iter()
+        .map(|field| wgpu::BindingResource::TextureView(field));
+    let resources = [
+        frame.as_entire_binding(),
+        wgpu::BindingResource::Sampler(sampler),
+    ];
+    let entries: Vec<_> = (0..)
+        .zip(resources.into_iter().chain(fields))
+        .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+        .collect();
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout,
+        entries: &entries,
+    })
+}
+
+pub(crate) fn field(
+    device: &wgpu::Device,
+    (width, height): (u32, u32),
+    mip_level_count: u32,
+    format: wgpu::TextureFormat,
+    written: wgpu::TextureUsages,
+) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: written | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
+}
+
+#[derive(Clone)]
+pub(crate) struct Pass {
+    pub pipeline: wgpu::RenderPipeline,
+    pub sources: wgpu::BindGroup,
+    pub target: wgpu::TextureView,
+}
+
+pub(crate) fn refill(encoder: &mut wgpu::CommandEncoder, pass: &Pass) {
+    let mut drawn = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &pass.target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    drawn.set_pipeline(&pass.pipeline);
+    drawn.set_bind_group(0, &pass.sources, &[]);
+    drawn.draw(0..3, 0..1);
 }

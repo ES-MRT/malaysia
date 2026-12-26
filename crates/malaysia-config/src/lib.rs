@@ -73,11 +73,12 @@ pub use sound::{
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
-    COLLECTION_POOL, CUSTOM_INK_THUMBNAILS, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS,
-    ShuffleEvery, Snow, SnowWeather, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance,
-    WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader, crop_window,
-    fluid_ink_thumbnail, frame_path, is_shader, is_video, pick, shaders, shaders_folder,
-    system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window, wallpapers_in,
+    BLACK_HOLE, Behind, BlackHole, COLLECTION_POOL, CUSTOM_INK_THUMBNAILS, FOLDER_POOL, FluidInk,
+    InkPalette, MOST_INKS, SNOW, ShuffleEvery, Snow, SnowWeather, WALLPAPER_COLORS, Wallpaper,
+    WallpaperAppearance, WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader,
+    crop_window, fluid_ink_thumbnail, frame_path, is_shader, is_video, pick, shaders,
+    shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window,
+    wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinHotspots, AskToJoinNetworks, Wifi};

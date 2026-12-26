@@ -196,11 +196,23 @@ impl Tile {
         saved("the wallpaper", stored)
     }
 
-    pub fn picture(&self, dark: bool, (width, height): (f32, f32)) -> Rect {
-        let shown = match dark {
+    pub fn still(&self, dark: bool) -> Option<&PathBuf> {
+        match dark {
             true => self.dark_thumbnail.as_ref().or(self.thumbnail.as_ref()),
             false => self.thumbnail.as_ref(),
-        };
+        }
+    }
+
+    pub fn flat(&self) -> [u8; 3] {
+        match (&self.source, &self.swatches) {
+            (Source::Color(color), _) => *color,
+            (_, Some((_, background))) => *background,
+            _ => [0; 3],
+        }
+    }
+
+    pub fn picture(&self, dark: bool, (width, height): (f32, f32)) -> Rect {
+        let shown = self.still(dark);
         let tile = rect().width(Size::px(width)).height(Size::px(height));
         match self.source {
             Source::Color([red, green, blue]) => {
@@ -237,7 +249,7 @@ impl Tile {
     }
 }
 
-fn rgba([red, green, blue]: [u8; 3]) -> Rgba {
+pub fn rgba([red, green, blue]: [u8; 3]) -> Rgba {
     Rgba::rgba8(red, green, blue, 1.0)
 }
 
@@ -506,6 +518,7 @@ pub fn pane() -> Pane {
         Some(Section::new().header(ShaderRow {
             shader: gallery.selection.shader.clone(),
             snow: gallery.selection.snow.clone(),
+            black_hole: gallery.selection.black_hole.clone(),
             files: gallery.shaders.clone(),
             ground: gallery.chosen().cloned(),
             dark,
@@ -557,6 +570,7 @@ pub fn pane() -> Pane {
         tr!("wallpaper-animated"),
         tr!("wallpaper-shaders"),
         tr!("shader-snow"),
+        tr!("shader-black-hole"),
         tr!("wallpaper-your-photos"),
         tr!("wallpaper-pictures"),
         tr!("wallpaper-videos"),
@@ -955,6 +969,7 @@ impl Component for ColorRow {
         let mut expanded = use_state(|| false);
         let initial = self.initial_color;
         let add = swatch(
+            SWATCH,
             ShapeStyle::Role(Role::SystemFill),
             Some(Symbol::Plus),
             false,
@@ -983,11 +998,13 @@ impl Component for ColorRow {
             let picked = tile.clone();
             let circle = match tile.source {
                 Source::Color([red, green, blue]) => swatch(
+                    SWATCH,
                     ShapeStyle::Color(Rgba::rgba8(red, green, blue, 1.0)),
                     None,
                     chosen,
                 ),
                 _ => swatch(
+                    SWATCH,
                     ShapeStyle::Role(Role::SystemFill),
                     Some(Symbol::Shuffle),
                     chosen,
@@ -1046,11 +1063,11 @@ impl Component for ColorRow {
     }
 }
 
-fn swatch(fill: ShapeStyle, symbol: Option<Symbol>, chosen: bool) -> Rect {
+pub fn swatch(size: f32, fill: ShapeStyle, symbol: Option<Symbol>, chosen: bool) -> Rect {
     let circle = rect()
-        .width(Size::px(SWATCH))
-        .height(Size::px(SWATCH))
-        .corner_radius(SWATCH / 2.0)
+        .width(Size::px(size))
+        .height(Size::px(size))
+        .corner_radius(size / 2.0)
         .background_style(fill)
         .center()
         .maybe_child(symbol.map(|symbol| Image::system(symbol).size(BADGE * 1.5)));

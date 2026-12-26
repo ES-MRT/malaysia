@@ -7,8 +7,8 @@ use ctdesign::{HAIRLINE, SETTINGS};
 use cursetools::bus::run_while_shown;
 use cursetools::camera::{self, Frame};
 use freya_engine::prelude::{
-    AlphaType, ColorType, EncodedImageFormat, ImageInfo, SkData, SkImage, raster_from_data,
-    raster_n32_premul,
+    AlphaType, ColorType, EncodedImageFormat, ImageInfo, SkData, SkImage, Surface,
+    raster_from_data, raster_n32_premul,
 };
 use futures_channel::mpsc::channel;
 use futures_util::StreamExt;
@@ -23,10 +23,10 @@ const SIDE: f32 = PICTURE_SHEET[0] - PICTURE_SECTIONS - HAIRLINE - 2.0 * SPACE_4
 const RETRY: Duration = Duration::from_secs(1);
 
 #[derive(Clone, PartialEq)]
-struct Still {
-    width: u32,
-    height: u32,
-    pixels: Bytes,
+pub struct Still {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Bytes,
 }
 
 #[derive(PartialEq)]
@@ -137,6 +137,11 @@ fn mirrored(frame: Frame) -> Option<Still> {
         .translate((width as f32, 0.0))
         .scale((-1.0, 1.0))
         .draw_image(&picture, (0.0, 0.0), None);
+    pixels(&mut surface)
+}
+
+pub fn pixels(surface: &mut Surface) -> Option<Still> {
+    let (width, height) = (surface.width() as u32, surface.height() as u32);
     let row = width as usize * 4;
     let mut pixels = vec![0; row * height as usize];
     surface

@@ -4,6 +4,7 @@ mod appearance;
 mod apps;
 mod arrange;
 mod assistant;
+mod black_hole;
 mod bluetooth;
 mod camera;
 mod characters;

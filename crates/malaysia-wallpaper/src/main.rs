@@ -20,8 +20,8 @@ use limitless::client::backdrop::limitless_backdrop_v1::limitless_backdrop_v1::{
 };
 use limitless::client::style::limitless_window_style_v1::limitless_window_style_v1::LimitlessWindowStyleV1;
 use malaysia_config::{
-    CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow, WallpaperScale,
-    WallpaperShader, pick,
+    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShuffleEvery, Snow,
+    WallpaperScale, WallpaperShader, pick,
 };
 use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use sctk::dispatch2::Dispatch2;
@@ -442,12 +442,17 @@ impl App {
         self.paused = chosen.paused;
         self.hold_still();
         let with_windows = self.gpu.snow_with_windows();
-        if self.gpu.set_overlay(&chosen.shader, &chosen.snow) {
-            let followed = self.gpu.overlaid();
+        if self
+            .gpu
+            .set_overlay(&chosen.shader, &chosen.snow, &chosen.black_hole)
+        {
+            let followed = self.gpu.follows_windows();
             for wallpaper in &mut self.wallpapers {
                 wallpaper.above.clear();
                 wallpaper.follow_backdrop(self.backdrops.as_ref(), followed, qh);
             }
+            self.redraw(qh);
+        } else if self.gpu.still {
             self.redraw(qh);
         } else if with_windows != self.gpu.snow_with_windows() {
             self.draw_ready(qh);
@@ -582,6 +587,7 @@ struct Chosen {
     paused: bool,
     shader: WallpaperShader,
     snow: Snow,
+    black_hole: BlackHole,
 }
 
 fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
@@ -592,12 +598,17 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         .filter(|picture| picture.is_file())
         .or_else(|| fallback.map(Path::to_owned));
     let dark = selection.dark(malaysia_config::appearance().scheme.is_dark());
+    let hidden = selection.shader == WallpaperShader::BlackHole
+        && selection.black_hole.behind != Behind::Wallpaper;
     Chosen {
-        color: selection.color.or(path.is_none().then_some([0, 0, 0])),
+        color: selection
+            .color
+            .filter(|_| !hidden)
+            .or((hidden || path.is_none()).then_some([0, 0, 0])),
         path,
         ink: selection
             .ink()
-            .filter(|ink| ink.shown || fallback.is_none())
+            .filter(|ink| !hidden && (ink.shown || fallback.is_none()))
             .cloned(),
         dark,
         scale: selection.scale,
@@ -606,6 +617,7 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         shuffle: selection.shuffle,
         shader: selection.shader,
         snow: selection.snow,
+        black_hole: selection.black_hole,
     }
 }
 
@@ -1174,7 +1186,7 @@ impl OutputHandler for App {
             above: Above::default(),
             backdrop: None,
         };
-        wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.overlaid(), qh);
+        wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.follows_windows(), qh);
         self.wallpapers.push(wallpaper);
     }
 

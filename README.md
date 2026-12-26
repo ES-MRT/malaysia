@@ -53,7 +53,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `haibara-extract` | The sandboxed content extractor that `haibarad` starts. |
 | `malaysia-config` | The crate that holds the desktop's settings, their defaults and how they are read. |
 | `malaysia-design` | The desktop's own design tokens (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. |
-| `shaders` | The crate of every [shader](#shaders): Fluid Ink, the snow, the `.frag` files and what they read of the windows, the Dock and the pointer. `malaysia-wallpaper` draws them with its `gpu` feature; the preview in Settings uses only the simulated snow. |
+| `shaders` | The crate of every [shader](#shaders): Fluid Ink, the snow, the black hole, the `.frag` files and what they read of the windows, the Dock and the pointer. `malaysia-wallpaper` draws them with its `gpu` feature; Settings draws the preview of the black hole with it too, and that of the snow from the simulation alone. |
 | `cursetools` | Hand-written `zbus` proxies to NetworkManager, BlueZ, UPower, power-profiles-daemon and GeoClue, each following its service's signals on a thread of its own, and the equalizer's gain slider and fader; Settings and the menu bar use it. |
 | [BarrierKit](https://github.com/ES-MRT/barrierkit) | `ctdesign` (design tokens), `ctappearance` (appearance store), `bk` (client toolkit) and `limitless` (the private protocols between apps and the compositor). |
 | Fushi | The file manager, Malaysia's Finder. Its desktop is the only surface allowed on the Bottom layer. |
@@ -1149,10 +1149,14 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   GLSL `.frag` files, which the daemon draws every frame with `iResolution`
   and `iTime`, as malaysia-main's Tide), [Shaders](#shaders), drawn over any
   wallpaper (led by Add Shader…, which copies `.frag` files into the shaders
-  folder; then None, Snow and each file, whose right-click offers Move to
+  folder; then None, Snow, Black Hole and each file, whose right-click offers Move to
   Trash; while Snow is chosen, Options… opens a sheet with a live preview
   that the pointer stirs, Weather, Amount, Wind, Settle on windows and the
-  Dock, Draw the snow with each window, and React to the pointer), Your
+  Dock, Draw the snow with each window, and React to the pointer; while Black
+  Hole is chosen, it opens one with a live preview where the hole is placed by
+  dragging it or with the arrow keys, Behind the hole, Color of the light, five
+  swatches and a color well, Size, Bend, Tilt, Size of the disc, Brightness,
+  and One side brighter, as in reality), Your
   Photos (led by Add Photo…, which opens the FileChooser portal and whose
   right-click offers Add Folder… and Empty Collection…),
   a row for each added folder with its Remove button, Pictures,
@@ -2109,7 +2113,7 @@ compositor writes the number of the Desktop shown to
 `$XDG_RUNTIME_DIR/malaysia/desktop`.
 
 `shader` is what it draws over the wallpaper, whichever that is: `none`,
-`snow` or the path of a shader of yours (see [Shaders](#shaders)). The snow is
+`snow`, `black-hole` or the path of a shader of yours (see [Shaders](#shaders)). The snow is
 simulated on the CPU by `shaders`, up to 5000 flakes stepped once a
 frame, and drawn in one pass on Vulkan. Its table `snow` holds the `weather`
 (`changing`, `flurries`, `snowfall` or `storm`), `amount` and `wind` (0 to 1),
@@ -2129,6 +2133,16 @@ slide and in Expansion. Without it that snow is part of the wallpaper, under
 all of them. The flakes that fall are always behind the windows. With
 `follows-pointer` the pointer pushes flakes away and sweeps the snow it
 touches. `paused` or Reduce Motion holds it still.
+
+The black hole follows light rays around a mass that does not spin, so the
+wallpaper behind it bends into rings and its disc of gas is seen above and
+below it at once. Its table `black-hole` holds what is `behind` it
+(`wallpaper`, `stars`, `vortex` or `black`; with the last three the wallpaper
+is not drawn), the `light` of the gas (red, green and blue, 0 to 255), `size`,
+`bend`, `tilt`, `disc` and `brightness` (0 to 1), `beamed`, which makes the
+side of the disc that comes closer the brighter one, and `place`, its middle
+from the top left corner (0 to 1 across and down). `bend` changes only
+`wallpaper` and `stars`. It does not follow the windows or the pointer.
 
 `data/portal` holds `malaysia.portal`, `malaysia-compositor.portal`,
 `malaysia-prefsd.portal`, `malaysia-print.portal` and `malaysia-portals.conf`, which keeps gtk for every other portal. With

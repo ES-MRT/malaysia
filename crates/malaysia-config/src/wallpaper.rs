@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 9] = [
+const OWN: [&str; 10] = [
     "picture",
     "color",
     "fluid-ink",
@@ -19,9 +19,11 @@ const OWN: [&str; 9] = [
     "paused",
     "shader",
     SNOW,
+    BLACK_HOLE,
 ];
 const FLUID_INK: &str = "fluid-ink";
-const SNOW: &str = "snow";
+pub const SNOW: &str = "snow";
+pub const BLACK_HOLE: &str = "black-hole";
 pub const MOST_INKS: usize = 6;
 pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
@@ -77,6 +79,7 @@ pub struct Wallpaper {
     pub paused: bool,
     pub shader: WallpaperShader,
     pub snow: Snow,
+    pub black_hole: BlackHole,
     pub photos: Vec<PathBuf>,
     pub folders: Vec<PathBuf>,
     pub shuffle: Option<String>,
@@ -150,7 +153,7 @@ impl Wallpaper {
         Setting::new(
             "shader",
             ValueKind::Text,
-            "The effect drawn over the wallpaper, whichever it is: none, snow or the path of a .frag file of ~/.local/share/malaysia/shaders.",
+            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
         ),
         Setting::new(
             "snow.weather",
@@ -181,6 +184,51 @@ impl Wallpaper {
             "snow.follows-pointer",
             ValueKind::Switch,
             "The pointer pushes the flakes away and sweeps the snow it touches.",
+        ),
+        Setting::new(
+            "black-hole.behind",
+            ValueKind::Choice(&["wallpaper", "stars", "vortex", "black"]),
+            "What shows behind the black hole; all but wallpaper hide the chosen one.",
+        ),
+        Setting::new(
+            "black-hole.light",
+            ValueKind::List,
+            "The color of the light of the disc and the ring as [red, green, blue] from 0 to 255.",
+        ),
+        Setting::new(
+            "black-hole.size",
+            ValueKind::Number(0.0, 1.0),
+            "How large the black hole is on the screen.",
+        ),
+        Setting::new(
+            "black-hole.bend",
+            ValueKind::Number(0.0, 1.0),
+            "How much the wallpaper or the stars behind bend around it, from 0 (not at all) to 1 (as gravity does).",
+        ),
+        Setting::new(
+            "black-hole.tilt",
+            ValueKind::Number(0.0, 1.0),
+            "From where the disc is seen: 0 from below, 0.5 edge-on, 1 from above.",
+        ),
+        Setting::new(
+            "black-hole.disc",
+            ValueKind::Number(0.0, 1.0),
+            "How far out the disc reaches.",
+        ),
+        Setting::new(
+            "black-hole.brightness",
+            ValueKind::Number(0.0, 1.0),
+            "How bright its light is.",
+        ),
+        Setting::new(
+            "black-hole.beamed",
+            ValueKind::Switch,
+            "The side of the disc that turns towards you shines more, as in reality.",
+        ),
+        Setting::new(
+            "black-hole.place",
+            ValueKind::List,
+            "Where its middle is as [across, down], each from 0 to 1 of the screen.",
         ),
         Setting::new(
             "photos",
@@ -257,6 +305,7 @@ pub enum WallpaperShader {
     #[default]
     None,
     Snow,
+    BlackHole,
     File(PathBuf),
 }
 
@@ -264,7 +313,8 @@ impl From<String> for WallpaperShader {
     fn from(name: String) -> WallpaperShader {
         match name.as_str() {
             "none" => WallpaperShader::None,
-            "snow" => WallpaperShader::Snow,
+            SNOW => WallpaperShader::Snow,
+            BLACK_HOLE => WallpaperShader::BlackHole,
             _ => WallpaperShader::File(name.into()),
         }
     }
@@ -274,7 +324,8 @@ impl From<WallpaperShader> for String {
     fn from(shader: WallpaperShader) -> String {
         match shader {
             WallpaperShader::None => "none".into(),
-            WallpaperShader::Snow => "snow".into(),
+            WallpaperShader::Snow => SNOW.into(),
+            WallpaperShader::BlackHole => BLACK_HOLE.into(),
             WallpaperShader::File(file) => file.to_string_lossy().into_owned(),
         }
     }
@@ -313,6 +364,60 @@ impl Default for Snow {
             with_windows: true,
             follows_pointer: true,
         }
+    }
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Behind {
+    #[default]
+    Wallpaper,
+    Stars,
+    Vortex,
+    Black,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct BlackHole {
+    pub behind: Behind,
+    pub light: [u8; 3],
+    #[serde(deserialize_with = "part")]
+    pub size: f32,
+    #[serde(deserialize_with = "part")]
+    pub bend: f32,
+    #[serde(deserialize_with = "part")]
+    pub tilt: f32,
+    #[serde(deserialize_with = "part")]
+    pub disc: f32,
+    #[serde(deserialize_with = "part")]
+    pub brightness: f32,
+    pub beamed: bool,
+    #[serde(deserialize_with = "place")]
+    pub place: [f32; 2],
+}
+
+impl Default for BlackHole {
+    fn default() -> BlackHole {
+        BlackHole {
+            behind: Behind::default(),
+            light: [255, 204, 153],
+            size: 0.5,
+            bend: 0.6,
+            tilt: 0.525,
+            disc: 0.64,
+            brightness: 0.5,
+            beamed: false,
+            place: [0.5, 0.47],
+        }
+    }
+}
+
+fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 2], D::Error> {
+    let place = <[f32; 2]>::deserialize(deserializer)?;
+    match place.iter().any(|side| side.is_nan()) {
+        true => Err(serde::de::Error::custom("not a place")),
+        false => Ok(place.map(|side| side.clamp(0.0, 1.0))),
     }
 }
 
@@ -531,13 +636,14 @@ impl Wallpaper {
         }
     }
 
-    pub fn store_snow(
+    pub fn store_shader_option(
         desktop: Option<u32>,
+        shader: &str,
         key: &str,
         value: impl Into<toml::Value>,
     ) -> io::Result<()> {
         edit_on(desktop, |table| {
-            crate::set(table, &[SNOW, key], value.into());
+            crate::set(table, &[shader, key], value.into());
         })
     }
 
@@ -1237,6 +1343,19 @@ mod tests {
         ] {
             assert_eq!(read(refused), None);
         }
+    }
+
+    #[test]
+    fn a_black_hole_stays_on_the_screen_and_one_nowhere_keeps_the_default_place() {
+        let place = |place: &str| {
+            let table = format!("shader = 'black-hole'\nblack-hole.place = {place}");
+            let read = crate::tolerant::<Wallpaper>(table.parse().unwrap());
+            assert_eq!(read.shader, WallpaperShader::BlackHole);
+            read.black_hole.place
+        };
+        assert_eq!(place("[0.25, 1]"), [0.25, 1.0]);
+        assert_eq!(place("[-2, 7.5]"), [0.0, 1.0]);
+        assert_eq!(place("[nan, 0.5]"), BlackHole::default().place);
     }
 
     #[test]
