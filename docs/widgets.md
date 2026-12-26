@@ -109,6 +109,11 @@ Widgets show full color on the bare desktop, and one color on Liquid Glass while
 a window is focused. Settings › Desktop & Dock's Dim widgets on desktop makes
 that always or never.
 
+In full color, Batteries, Clock, Contacts and Shortcuts are Liquid Glass too:
+the wallpaper shows through their card, smoked in the dark appearance and almost
+clear in the light one. The other cards are solid. With Reduce Transparency they
+are all solid.
+
 The Clear and Tinted icon styles always show one color; Dark draws them dark.
 Notification Center shows the same cards, always in full color but for those two
 styles.

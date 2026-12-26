@@ -25,6 +25,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use torin::prelude::{Alignment, Area, Direction, Gaps, Point2D, Position, Size, Size2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -37,7 +38,7 @@ use crate::localize::tr;
 use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
 use crate::tools::call as call_shell;
 use crate::widgets::menu::{Choice, widget_menu};
-use crate::widgets::{self, Editing, WidgetView, flowed, on_glass, points};
+use crate::widgets::{self, Editing, WidgetView, flowed, glass_under, points};
 use config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
@@ -101,7 +102,7 @@ struct Session {
     glasses: Glasses,
     screen: State<(f32, f32)>,
     widgets: State<Vec<Widget>>,
-    widgets_on_glass: State<bool>,
+    widgets_on_glass: State<Vec<Option<Style>>>,
 }
 
 impl Session {
@@ -321,6 +322,7 @@ impl Session {
         let (width, height) = *self.screen.peek();
         let surface = Area::new(Point2D::zero(), Size2D::new(width, height));
         let glasses = self.glasses.borrow();
+        let on_glass = self.widgets_on_glass.peek();
         let edges = |area: Area| {
             [
                 area.min_x().round() as i32,
@@ -329,23 +331,27 @@ impl Session {
                 area.height().round() as i32,
             ]
         };
-        let plates: Vec<([i32; 4], u32)> = glasses
+        let (plates, styles): (Vec<([i32; 4], u32)>, Vec<Style>) = glasses
             .iter()
             .filter(|(key, _)| !key.starts_with(StackHeader::HEADER))
             .filter_map(|(key, area)| {
-                let (area, radius) = match key.starts_with(WIDGET) {
-                    true if *self.widgets_on_glass.peek() => (*area, WIDGET_RADIUS),
-                    true => {
+                let widget = key.strip_prefix(WIDGET).map(|index| index.parse::<usize>());
+                let style = widget.map(|index| *on_glass.get(index.ok()?)?);
+                let (area, radius) = match style {
+                    Some(Some(_)) => (*area, WIDGET_RADIUS),
+                    Some(None) => {
                         let hidden = -GLASS_OUTLINE_ROOM as f32;
                         (area.inflate(hidden, hidden), WIDGET_RADIUS)
                     }
-                    false => (*area, NOTIFICATION_RADIUS),
+                    None => (*area, NOTIFICATION_RADIUS),
                 };
-                Some((edges(area.intersection(&surface)?), radius as u32))
+                let plate = (edges(area.intersection(&surface)?), radius as u32);
+                Some((plate, style.flatten().unwrap_or(Style::Regular)))
             })
             .take(MAX_PLATES)
-            .collect();
+            .unzip();
         self.strip.tinted_glass(-1.0, &plates);
+        self.strip.glass_styles(styles.into_iter());
         if *self.phase.peek() == Phase::Closed {
             let reach = (NOTIFICATION_CLOSE / 2.0).round() as i32;
             let touchable: Vec<[i32; 4]> = glasses
@@ -388,12 +394,19 @@ impl App for Center {
             glasses: use_hook(Glasses::default),
             screen: use_state(|| (0.0f32, 0.0f32)),
             widgets: use_state(|| Widgets::load().notification_center),
-            widgets_on_glass: use_state(|| false),
+            widgets_on_glass: use_state(Vec::new),
         };
-        use_side_effect_with_deps(&on_glass(&resolved()), {
+        let current = resolved();
+        let widgets_on_glass: Vec<Option<Style>> = session
+            .widgets
+            .read()
+            .iter()
+            .map(|widget| glass_under(widget.kind, 0.0, &current))
+            .collect();
+        use_side_effect_with_deps(&widgets_on_glass, {
             let mut session = session.clone();
-            move |&on_glass| {
-                session.widgets_on_glass.set(on_glass);
+            move |on_glass: &Vec<Option<Style>>| {
+                session.widgets_on_glass.set(on_glass.clone());
                 session.publish();
             }
         });
@@ -701,6 +714,7 @@ fn widget_column(session: &Session, widgets: &[Widget], notified: Vec<u32>) -> E
                 .child(WidgetView {
                     widget,
                     dimmed: 0.0,
+                    previewed: false,
                 })
                 .into_element()
         });

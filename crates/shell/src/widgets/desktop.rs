@@ -22,6 +22,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use torin::prelude::{Alignment, Area, Point2D, Position, Size, Size2D, Vector2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer as Shelf;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -31,9 +32,9 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 use super::gallery::{Gallery, gallery_area};
 use super::menu::{Choice, widget_menu};
 use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
-use super::{WidgetView, fits_notification_center, keeps_one_color, points, size_title, title};
+use super::{WidgetView, fits_notification_center, glass_under, points, size_title, title};
 use crate::haibara::place::dock_edges;
-use crate::layer::{self, Strip, StripHandle};
+use crate::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
 use crate::menubar::control_center::badge;
@@ -448,6 +449,21 @@ fn context_menu(edit: Edit, spot: Spot, widget: Widget, at: Point) {
     widget_menu(widget, in_column, edited, at, chosen);
 }
 
+fn beside_gallery(card: Area, gallery: Area) -> Option<Area> {
+    if !card.intersects(&gallery) {
+        return Some(card);
+    }
+    let above = Size2D::new(card.width(), gallery.min_y() - card.min_y());
+    let left = Size2D::new(gallery.min_x() - card.min_x(), card.height());
+    let right = Size2D::new(card.max_x() - gallery.max_x(), card.height());
+    let beyond = Point2D::new(gallery.max_x(), card.min_y());
+    [(card.origin, above), (card.origin, left), (beyond, right)]
+        .into_iter()
+        .map(|(at, size)| Area::new(at, size))
+        .filter(|part| !part.is_empty())
+        .max_by(|one, other| one.size.area().total_cmp(&other.size.area()))
+}
+
 fn edges(area: Area) -> [i32; 4] {
     [area.min_x(), area.min_y(), area.width(), area.height()].map(|edge| edge.round() as i32)
 }
@@ -551,8 +567,6 @@ impl App for Desktop {
             },
         );
         let current = resolved();
-        let glass =
-            !current.reduce_transparency && (dimmed > 0.0 || keeps_one_color(current.icon_style));
         let full = editing || !shown.is_empty();
         let edited = use_hook(|| Rc::new(Cell::new(false)));
         let covers_dock = editing || gallery > 0.0;
@@ -605,23 +619,42 @@ impl App for Desktop {
             _ => screen.width,
         };
         let gallery_open = ready && covers_dock;
-        let gallery_edges =
-            gallery_open.then(|| edges(gallery_area(surface, gallery_right, gallery)));
+        let gallery_over = gallery_open.then(|| gallery_area(surface, gallery_right, gallery));
+        let gallery_edges = gallery_over.map(edges);
         let rects: Vec<[i32; 4]> = placed
             .iter()
             .map(|(_, widget)| edges(area_of(widget)))
             .collect();
         let veiled = !current.reduce_transparency;
+        let resting = placed.len() - usize::from(drag.is_some() && ready);
+        let glass: Vec<Option<(Style, [i32; 4])>> = placed
+            .iter()
+            .enumerate()
+            .map(|(index, (_, widget))| {
+                let room = GLASS_OUTLINE_ROOM as f32;
+                let card = area_of(widget).inflate(room, room);
+                let clip = match gallery_over.filter(|_| index < resting) {
+                    Some(gallery) => beside_gallery(card, gallery)?,
+                    None => card,
+                };
+                Some((glass_under(widget.kind, dimmed, &current)?, edges(clip)))
+            })
+            .collect();
         let whole = edges(Area::from(surface));
         use_side_effect_with_deps(&(rects, glass, veiled, editing, whole, gallery_edges), {
             let strip = self.strip.clone();
             move |(rects, glass, veiled, editing, whole, gallery)| {
                 let shapes: Vec<([i32; 4], u32)> = rects
                     .iter()
-                    .filter(|_| *glass)
-                    .map(|&rect| (rect, WIDGET_RADIUS as u32))
+                    .zip(glass)
+                    .filter(|(_, glass)| glass.is_some())
+                    .map(|(&rect, _)| (rect, WIDGET_RADIUS as u32))
                     .collect();
                 strip.tinted_glass(-1.0, &shapes);
+                let (styles, clips): (Vec<Style>, Vec<[i32; 4]>) =
+                    glass.iter().flatten().copied().unzip();
+                strip.glass_clips(&clips);
+                strip.glass_styles(styles.into_iter());
                 let (behind, opacity) = gallery
                     .filter(|_| *veiled)
                     .map_or(([0; 4], 0.0), |rect| (rect, 1.0));
@@ -774,6 +807,7 @@ impl Component for Slot {
         let view = WidgetView {
             widget,
             dimmed: self.dimmed,
+            previewed: false,
         };
         let Some(spot) = self.spot else {
             return slot.child(view);
@@ -826,5 +860,28 @@ impl Component for Slot {
                     .on_press(move |_| edit.remove(spot))
             }));
         interaction.focus_ring(slot, WIDGET_RADIUS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_under_the_gallery_keeps_the_glass_of_the_largest_part_that_shows() {
+        let area = |x, y, width, height| Area::new(Point2D::new(x, y), Size2D::new(width, height));
+        let gallery = area(100.0, 100.0, 200.0, 200.0);
+        let seen = |card| beside_gallery(card, gallery);
+        let apart = area(0.0, 0.0, 50.0, 50.0);
+        assert_eq!(seen(apart), Some(apart));
+        assert_eq!(
+            seen(area(150.0, 60.0, 80.0, 80.0)),
+            Some(area(150.0, 60.0, 80.0, 40.0))
+        );
+        assert_eq!(
+            seen(area(260.0, 90.0, 80.0, 80.0)),
+            Some(area(300.0, 90.0, 40.0, 80.0))
+        );
+        assert_eq!(seen(area(150.0, 150.0, 80.0, 80.0)), None);
     }
 }

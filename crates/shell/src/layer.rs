@@ -286,6 +286,23 @@ impl StripHandle {
         }
     }
 
+    pub fn glass_clips(&self, clips: &[[i32; 4]]) {
+        if let Some(glass) = &self.glass {
+            let edges = clips.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
+            glass.set_clips(edges.collect());
+        }
+    }
+
+    pub fn glass_styles(&self, styles: impl Iterator<Item = Style>) {
+        if let Some(glass) = self.glass.as_ref().filter(|glass| glass.version() >= 9) {
+            glass.set_styles(
+                styles
+                    .flat_map(|style| u32::from(style).to_ne_bytes())
+                    .collect(),
+            );
+        }
+    }
+
     fn main_glass(&self, masked: bool, tint: f32, radius: u32, rects: &[[i32; 4]]) {
         if let Some(glass) = &self.glass {
             glass.set_style(match masked {
@@ -547,7 +564,7 @@ impl Opener {
             ))
         });
         let glass = strip.glass.then(|| {
-            let effects: LimitlessEffectsV1 = globals.bind(qh, 7..=8, ()).ok()?;
+            let effects: LimitlessEffectsV1 = globals.bind(qh, 7..=9, ()).ok()?;
             let glass = effects.create_glass_effect(&surface, qh, ());
             glass.set_style(Style::Regular);
             glass.set_mask(1);

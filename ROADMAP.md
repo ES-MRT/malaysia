@@ -1073,8 +1073,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   their full color in Notification Center are measured on public captures of
   macOS 27; the light of their edges and their backgrounds, on a Mac at 1x in
   the dark appearance. The light is white, where macOS tones it a little with
-  the card's color. In the light appearance the cards stay plain, not seen on a
-  Mac, and News, Now Playing, Top Albums and Top Movies take Calendar's
+  the card's color. The glass of Batteries, Clock, Contacts and Shortcuts is
+  measured on Batteries, on a Mac at 1x over one wallpaper in light and dark;
+  with a real battery's rings it was not seen. In the light appearance the solid
+  cards stay plain, as Calendar and Photos are there and the others were not
+  seen, and News, Now Playing, Top Albums and Top Movies take Calendar's
   background, for want of a capture. Of the skies only the cloudy day is
   macOS's. Top Albums and Top Movies take the layout of Podcasts, not seen on a
   Mac. Stocks has a headline under its chart on a Mac, and Malaysia the day's
@@ -1098,8 +1101,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. Its place over the Dock and its
   veil are measured on macOS 27 in light and dark; how much it blurs is not,
-  and in the clear and tinted styles the glass of the widgets under it stays
-  sharp; its app icons are Malaysia's drawings, it has no Widgets on the
+  and a glass widget that shows past its top and one side keeps only the glass of
+  the larger part; its app icons are Malaysia's drawings, it has no Widgets on the
   Desktop card with its picture atop All Widgets, and opens on every display
   at once; the keys reach only one of them. Fushi's icons do not make room for
   a widget. The distance at which a widget snaps is not measured. A display

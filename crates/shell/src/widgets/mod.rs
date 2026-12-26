@@ -37,11 +37,13 @@ use ctdesign::Rgba;
 use design::{
     NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
     WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
-    WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT, WIDGET_DIMMED_INK,
-    WIDGET_DIMMED_LABEL, WIDGET_DIMMED_VEIL, WIDGET_GAP, WIDGET_INSET, WIDGET_LINE_OPACITY,
-    WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS, WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
+    WIDGET_CARD_VEIL, WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT,
+    WIDGET_DIMMED_INK, WIDGET_DIMMED_LABEL, WIDGET_DIMMED_VEIL, WIDGET_GAP, WIDGET_INSET,
+    WIDGET_LINE_OPACITY, WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS,
+    WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use freya_core::prelude::*;
+use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
 use torin::prelude::{Size, Size2D};
 
 use self::light::edge_light;
@@ -154,8 +156,26 @@ fn keeps_one_color(style: IconStyle) -> bool {
     matches!(style, IconStyle::Clear | IconStyle::Tinted)
 }
 
-pub(crate) fn on_glass(current: &Resolved) -> bool {
-    !current.reduce_transparency && keeps_one_color(current.icon_style)
+fn is_see_through(kind: WidgetKind) -> bool {
+    matches!(
+        kind,
+        WidgetKind::Battery | WidgetKind::Clock | WidgetKind::Contact | WidgetKind::Shortcuts
+    )
+}
+
+pub(crate) fn glass_under(kind: WidgetKind, dimmed: f32, current: &Resolved) -> Option<Style> {
+    let one_color = keeps_one_color(current.icon_style);
+    match dimmed < 0.5 && !one_color && is_see_through(kind) {
+        _ if current.reduce_transparency => None,
+        true => Some(Style::Clear),
+        false => (one_color || dimmed > 0.0).then_some(Style::Regular),
+    }
+}
+
+fn glass_matches(current: &Resolved) -> bool {
+    let glass = consume_root_context::<State<Resolved>>();
+    let glass_is_dark = glass.read().scheme.is_dark();
+    !current.reduce_transparency && current.scheme.is_dark() == glass_is_dark
 }
 
 fn follow_icon_style(config: &mut AppearanceConfig) {
@@ -221,15 +241,13 @@ fn card(kind: WidgetKind, palette: &Palette) -> [Rgba; 2] {
     match kind {
         WidgetKind::Tips => WIDGET_CARD_TIPS,
         WidgetKind::CityDigital => [WIDGET_CLOCK_DAY; 2],
+        WidgetKind::City => WIDGET_CARD_GRAY,
         _ if !resolved().scheme.is_dark() => match dial {
             true => [plain.mix(palette.label, palette.system_fill.a); 2],
             false => [plain; 2],
         },
-        WidgetKind::Battery | WidgetKind::Clock | WidgetKind::Contact | WidgetKind::Shortcuts => {
-            WIDGET_CARD_FLAT
-        }
-        WidgetKind::City
-        | WidgetKind::WorldClock
+        see_through if is_see_through(see_through) => WIDGET_CARD_FLAT,
+        WidgetKind::WorldClock
         | WidgetKind::Note
         | WidgetKind::Notes
         | WidgetKind::QuickNote
@@ -266,19 +284,29 @@ fn has_band(kind: WidgetKind) -> bool {
 }
 
 impl Tones {
-    fn full(kind: WidgetKind) -> Tones {
+    fn full(kind: WidgetKind, previewed: bool) -> Tones {
         let palette = Palette::system();
-        let background = card(kind, &palette);
+        let current = resolved();
+        let dark = current.scheme.is_dark();
+        let glass = is_see_through(kind) && glass_matches(&current);
         let bright = matches!(kind, WidgetKind::Tips | WidgetKind::CityDigital);
-        let ink = bright.then(|| ink_on(background[0]));
+        let background = match glass {
+            false => card(kind, &palette),
+            true if previewed && !dark => [palette.system_fill; 2],
+            true => [WIDGET_CARD_VEIL[usize::from(dark)]; 2],
+        };
+        let ink = match glass {
+            true => (dark || !previewed).then_some(palette.on_accent),
+            false => bright.then(|| ink_on(background[0])),
+        };
         let label = ink.unwrap_or(palette.label);
-        let night = match resolved().scheme.is_dark() {
+        let night = match dark {
             true => WIDGET_CLOCK_DARK_DIAL,
             false => WIDGET_CLOCK_NIGHT,
         };
         Tones {
             background,
-            edge_light: 1.0,
+            edge_light: f32::from(u8::from(previewed || !glass)),
             label,
             text: label,
             secondary: ink.map_or(palette.secondary_label, |ink| Rgba {
@@ -287,7 +315,7 @@ impl Tones {
             }),
             fill: palette.system_fill,
             good: tint(GREEN),
-            accent: ink.unwrap_or(palette.destructive),
+            accent: ink.filter(|_| bright).unwrap_or(palette.destructive),
             on_accent: palette.on_accent,
             faces: [
                 (WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT),
@@ -299,16 +327,12 @@ impl Tones {
 
     fn one_color(kind: WidgetKind) -> Tones {
         let current = resolved();
-        let glass_is_dark = consume_root_context::<State<Resolved>>()
-            .read()
-            .scheme
-            .is_dark();
-        let opaque = current.reduce_transparency || current.scheme.is_dark() != glass_is_dark;
+        let opaque = !glass_matches(&current);
         let ink = match current.icon_style {
             IconStyle::Tinted => current.icon_tint,
             _ => current.menu.glass_fg,
         };
-        let veiled = !opaque && glass_is_dark && !keeps_one_color(current.icon_style);
+        let veiled = !opaque && current.scheme.is_dark() && !keeps_one_color(current.icon_style);
         let background = match (opaque, veiled) {
             (true, _) => [current.surfaces.content; 2],
             (_, true) => [WIDGET_DIMMED_VEIL; 2],
@@ -383,6 +407,7 @@ impl Tones {
 pub struct WidgetView {
     pub widget: Widget,
     pub dimmed: f32,
+    pub previewed: bool,
 }
 
 impl Component for WidgetView {
@@ -399,7 +424,7 @@ impl Component for WidgetView {
             source,
             ..
         } = self.widget;
-        let tones = Tones::full(kind).toward(Tones::one_color(kind), dimmed);
+        let tones = Tones::full(kind, self.previewed).toward(Tones::one_color(kind), dimmed);
         let [city, ..] = cities.0;
         let seconds = dimmed < 1.0;
         let points = points(size);

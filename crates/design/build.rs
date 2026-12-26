@@ -507,6 +507,7 @@ WIDGET_LIGHT_GLOW [f32;2] shell.widget.light-glow
 WIDGET_LIGHT_POWER f32 shell.widget.light-power
 WIDGET_CARD_BLACK [Rgba;2] shell.widget.card-black
 WIDGET_CARD_FLAT [Rgba;2] shell.widget.card-flat
+WIDGET_CARD_VEIL [Rgba;2] shell.widget.card-veil
 WIDGET_CARD_GRAY [Rgba;2] shell.widget.card-gray
 WIDGET_CARD_PODCASTS [Rgba;2] shell.widget.card-podcasts
 WIDGET_CARD_JOURNAL [Rgba;2] shell.widget.card-journal
