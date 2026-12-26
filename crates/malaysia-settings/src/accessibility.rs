@@ -14,6 +14,10 @@ use crate::controls::{BLUE, keep, saved, use_synced};
 use crate::freedesktop;
 use crate::localize::{LOADER, tr};
 
+const COLOR_PENCILS: &[u8] = include_bytes!("symbols/color-pencils.svg");
+const COLOR_PENCILS_WIDTH: f32 = 349.0;
+const COLOR_PENCILS_HEIGHT: f32 = 130.0;
+
 const ZOOM_PAGE: &str = "accessibility-zoom";
 const DISPLAY_PAGE: &str = "accessibility-display";
 const KEYBOARD_PAGE: &str = "accessibility-keyboard";
@@ -221,6 +225,13 @@ fn display_page(
         tr!("color-tint-filter"),
     ];
     let mut filters = Section::titled(tr!("color-filters-section"))
+        .illustration(
+            VStack::new()
+                .width(Size::fill())
+                .padding((SPACE_4, 0.0, 0.0, 0.0))
+                .cross_align(Alignment::Center)
+                .child(Image::data(COLOR_PENCILS).frame(COLOR_PENCILS_WIDTH, COLOR_PENCILS_HEIGHT)),
+        )
         .row(toggle(tr!("color-filters"), filtered))
         .row(
             Row::new(tr!("filter-type")).control(filter_types.into_iter().fold(

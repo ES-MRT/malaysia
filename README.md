@@ -1143,10 +1143,11 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   accessibility shortcut turns on and off. Vision › Display holds Invert
   colors, Increase contrast, Reduce transparency, Differentiate without color,
   Show toolbar button shapes and Display contrast; Text size; Pointer (Shake
-  mouse pointer to locate, Pointer size); and Color Filters (the switch, Filter
-  type, a Tint for Color Tint, and Intensity). Vision › Motion holds Reduce
-  motion and Prefer non-blinking cursor. Every control applies at once, and the
-  pane follows the files when they change.
+  mouse pointer to locate, Pointer size); and Color Filters (a row of colored
+  pencils that shows what each filter does, the switch, Filter type, a Tint
+  for Color Tint, and Intensity). Vision › Motion holds Reduce motion and
+  Prefer non-blinking cursor. Every control applies at once, and the pane
+  follows the files when they change.
 - **Appearance,** in macOS 27's order: Light, Dark and Auto, each pictured by a
   menu and a window over the wallpaper in use (its light or dark picture when
   it has both), and Auto by the light one beside the dark one, and the Liquid
