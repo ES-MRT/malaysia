@@ -1392,6 +1392,9 @@ running Malaysia session keeps its own. When it ends it stops every process
 on its bus. The log is
 `$XDG_RUNTIME_DIR/malaysia/demo.log`.
 
+On NixOS it draws with the system's graphics drivers, from
+`/run/opengl-driver`; elsewhere with the development shell's Mesa.
+
 `MALAYSIA_NESTED_SECOND_OUTPUT=1600x900` adds a second display of that size
 to the right of the window. It is not shown, but clients see it, the pointer
 and windows cross onto it, and `grim -o unseen` captures it. Each `SIGUSR1`
