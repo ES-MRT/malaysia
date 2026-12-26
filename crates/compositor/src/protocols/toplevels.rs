@@ -153,6 +153,7 @@ pub fn listed_windows<'a>(
         .chain(
             hidden
                 .iter()
+                .filter(|hidden| !attached(&hidden.window))
                 .map(|hidden| (hidden.entry, &hidden.window, false)),
         )
         .filter(|(_, window, _)| window.alive() && !system_window(window))

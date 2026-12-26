@@ -231,6 +231,11 @@ because no client can see the other apps' windows.
 - A modal child window (`xdg_wm_dialog_v1`) is a sheet: it animates in and out
   and stays centered on its window when its size changes. Opened from a menu, it
   takes the keyboard when the menu closes. See `windows/sheet.rs`.
+- A sheet and its window move together, whichever is dragged.
+- Under a sheet of another process, such as the portal's Open and Save panels,
+  the compositor dims the window and keeps clicks from it; a sheet of the app
+  itself leaves both to the app. The menu bar stays the app's, and hiding the app
+  hides the sheet.
 - A BarrierKit panel behaves as `NSPanel`, macOS's floating window.
 - An alert's panel is the regular Liquid Glass without the app asking for it,
   live while the alert grows in and fades out, and an opaque fill while its app

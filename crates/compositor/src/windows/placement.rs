@@ -6,7 +6,7 @@ use crate::protocols::window_style::Panel;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
-use crate::windows::sheet::sheet_parent;
+use crate::windows::sheet::{center_sheets, sheet_parent};
 use crate::windows::tiling::fits;
 use crate::windows::window_grab::resizing;
 use crate::workspaces::full_screen::is_full_screen;
@@ -62,7 +62,39 @@ pub fn location(
     Point::from((x, y)).constrain(Rectangle::new(free.loc, free.size - size))
 }
 
+// Where a window that made itself larger goes: back inside `free` if it was there, else where it is.
+fn grown_at(
+    free: Rectangle<i32, Logical>,
+    before: Rectangle<i32, Logical>,
+    size: Size<i32, Logical>,
+) -> Point<i32, Logical> {
+    if !free.contains_rect(before) {
+        return before.loc;
+    }
+    let inside = |at: i32, start: i32, room: i32| at.min(start + room.max(0));
+    Point::from((
+        inside(before.loc.x, free.loc.x, free.size.w - size.w),
+        inside(before.loc.y, free.loc.y, free.size.h - size.h),
+    ))
+}
+
 impl State {
+    fn keep_grown_on_display(&mut self, window: &Window, before: Size<i32, Logical>) {
+        let Some(index) = self.entry_holding(window) else {
+            return;
+        };
+        let display = self.window_output(window);
+        let Some((free, at)) =
+            (self.work_area_of(&display)).zip(self.desktops[index].element_location(window))
+        else {
+            return;
+        };
+        let kept = grown_at(free, Rectangle::new(at, before), window.geometry().size);
+        if kept != at {
+            self.desktops[index].relocate_element(window, kept);
+        }
+    }
+
     pub fn place_new_window(&mut self, window: &Window) {
         let size = window.geometry().size;
         if size.is_empty() || is_full_screen(window) {
@@ -74,8 +106,16 @@ impl State {
             .0
             .replace(size);
         let new = placed_size.is_empty();
-        if !new && (placed_size == size || sheet_parent(window).is_none() || resizing(window)) {
+        if !new && placed_size != size {
+            for desktop in &mut self.desktops {
+                center_sheets(desktop, window);
+            }
+        }
+        if !new && (placed_size == size || resizing(window)) {
             return;
+        }
+        if !new && sheet_parent(window).is_none() {
+            return self.keep_grown_on_display(window, placed_size);
         }
         self.keep_out_of_full_screen(window);
         let Some(index) = self.entry_holding(window) else {
@@ -138,6 +178,19 @@ mod tests {
         assert_eq!(cut_to((1200, 900).into(), free), (1200, 743).into());
         assert_eq!(cut_to((1400, 600).into(), free), (1280, 600).into());
         assert_eq!(cut_to(window(), free), window());
+    }
+
+    #[test]
+    fn a_window_that_makes_itself_larger_stays_on_the_display_unless_it_was_already_past_its_edge()
+    {
+        let compact = |x, y| Rectangle::new((x, y).into(), (410, 182).into());
+        let at = |x, y| grown_at(display(), compact(x, y), (880, 448).into());
+        assert_eq!(at(435, 172), (400, 172).into());
+        assert_eq!(at(100, 600), (100, 352).into());
+        assert_eq!(at(50, 60), (50, 60).into());
+        assert_eq!(at(900, 172), (900, 172).into());
+        let taller = grown_at(display(), compact(0, 100), (880, 900).into());
+        assert_eq!(taller, (0, 0).into());
     }
 
     #[test]

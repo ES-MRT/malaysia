@@ -15,6 +15,7 @@ use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::sheet::relocate_with_sheets;
 use crate::windows::tiling::{Tile, forget_size, forget_tile, leave_tile, size_limits};
 
 #[derive(Clone, Copy)]
@@ -313,7 +314,8 @@ impl PointerGrab<State> for WindowGrab {
                 {
                     location.y = location.y.max(area.loc.y);
                 }
-                data.desktops[data.current_desktop].relocate_element(&self.window, location);
+                let desktop = &mut data.desktops[data.current_desktop];
+                relocate_with_sheets(desktop, &self.window, location);
                 data.needs_redraw = true;
                 if moved != Point::default() {
                     *aimed = data.aim_tile(&self.window, event.location);

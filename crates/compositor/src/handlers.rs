@@ -64,7 +64,10 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::hide::name_unnamed;
-use crate::windows::sheet::{attached, main_window, mark_shell_owned, modal_child, system_window};
+use crate::windows::sheet::{
+    attached, main_window, mark_shell_owned, modal_child, sheet_root, system_window,
+    under_foreign_sheet,
+};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
@@ -347,7 +350,16 @@ impl XdgShellHandler for State {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, serial: Serial) {
-        if let Some((start_data, window, initial_location)) = self.grab_start(&surface, serial) {
+        if let Some((start_data, window, _)) = self.grab_start(&surface, serial) {
+            // As in macOS, a sheet takes its window along.
+            let desktop = &self.desktops[self.current_desktop];
+            let window = sheet_root(desktop, &window).clone();
+            let Some(initial_location) = desktop
+                .element_location(&window)
+                .filter(|_| !is_full_screen(&window))
+            else {
+                return;
+            };
             let grab = WindowGrab {
                 start_data,
                 drag: Drag::moving(&window, initial_location),
@@ -574,9 +586,14 @@ impl State {
             Some(surface)
                 if self.window_for_surface(surface).is_some() || self.is_desktop_layer(surface) =>
             {
-                let shown = main_window(&self.desktops[self.current_desktop])
-                    .filter(|_| window_style::panel(surface).is_some())
-                    .map_or(surface, |main| main.toplevel().unwrap().wl_surface());
+                let desktop = &self.desktops[self.current_desktop];
+                let shown = match window_style::panel(surface) {
+                    Some(_) => main_window(desktop),
+                    None => (self.window_for_surface(surface))
+                        .map(|window| sheet_root(desktop, window))
+                        .filter(|root| under_foreign_sheet(desktop, root)),
+                };
+                let shown = shown.map_or(surface, |main| main.toplevel().unwrap().wl_surface());
                 self.global_menu.toplevel = Some(shown.clone())
             }
             Some(_) => return,

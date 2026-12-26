@@ -61,6 +61,10 @@ The window that asks for a file is Fushi's, with the look of macOS's panels.
   the panel stays that way the next time. It asks before it replaces a file.
 - An app that saves several files at once asks for a folder; a taken name gets a
   number.
+- **Attached to the app:** it opens over the window that asked, moves with it, and
+  that window stays dim and takes no clicks until you answer. To have it on its
+  own, turn on «Open and Save panels in a separate window» in Fushi's Settings ▸
+  View ▸ Linux Extras; the next one opens that way.
 
 Apps ask through the portal by themselves: Firefox, GTK and Qt apps, Electron
 and Flatpak. An app that draws its own window for files keeps it. Without Fushi
@@ -281,8 +285,10 @@ See [Printing](system-windows.md#printing).
 
 ## Limits
 
-- The window for files does not attach to the window of the app that asked: it
-  opens as a window of its own. It has no columns view.
+- The window for files has no columns view. For an app on X11, or one that does
+  not say which window asks, it opens as a window of its own.
+- A window that draws its own title bar cannot be dragged by it while the window
+  for files is over it; drag the window for files and both move.
 - The tags chosen in Save are set when the app writes the file; one that takes
   longer than nine seconds stays without them.
 - Flatpak itself has not been run on Malaysia; only a small client behind its

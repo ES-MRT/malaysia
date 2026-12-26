@@ -44,7 +44,9 @@ use crate::shell_call::{
 use crate::state::{Backend, State};
 use crate::windows::app_switcher::switcher_call;
 use crate::windows::frame::Window;
-use crate::windows::sheet::{self, child_below, floating_below, main_window, modal_child};
+use crate::windows::sheet::{
+    self, child_below, floating_below, main_window, modal_child, under_foreign_sheet,
+};
 use crate::workspaces::desktops::{Direction, send_changed_state};
 use crate::workspaces::full_screen::nth_desktop;
 use crate::workspaces::swipe::{self, Swipe};
@@ -984,6 +986,9 @@ impl State {
             .part_at(location - window_location.to_f64(), &self.button_layout)
             .is_some()
         {
+            return None;
+        }
+        if under_foreign_sheet(&self.desktops[self.current_desktop], window) {
             return None;
         }
         window

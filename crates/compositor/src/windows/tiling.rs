@@ -9,6 +9,7 @@ use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface};
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::location;
+use crate::windows::sheet::center_sheets;
 use crate::windows::window_grab::{WindowGrab, acked};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::{Pace, double_click, is_full_screen, zoom_length};
@@ -508,6 +509,7 @@ impl State {
         }
         for desktop in &mut self.desktops {
             desktop.relocate_element(window, target.loc);
+            center_sheets(desktop, window);
         }
         self.needs_redraw = true;
     }
@@ -525,6 +527,7 @@ impl State {
         }
         for desktop in &mut self.desktops {
             desktop.relocate_element(window, location);
+            center_sheets(desktop, window);
         }
         pending.set(None);
         forget_size(toplevel);

@@ -1,15 +1,16 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use limitless::server::effects::limitless_effects_v1::limitless_visual_effect_v1::Material;
 use smithay::desktop::Space;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::IsAlive;
+use smithay::utils::{IsAlive, Logical, Point};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
 
+use crate::effects::focus_fade::FocusFade;
 use crate::effects::{app_id, with_text};
 use crate::protocols::effects::{self, EffectState, Kind};
 use crate::protocols::window_style::Panel;
@@ -179,10 +180,15 @@ pub fn asks_the_person(window: &Window) -> bool {
 }
 
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {
-    let mut main = desktop
+    let main = desktop
         .elements()
         .rev()
         .find(|window| window.panel().is_none())?;
+    Some(sheet_root(desktop, main))
+}
+
+pub fn sheet_root<'a>(desktop: &'a Space<Window>, sheet: &'a Window) -> &'a Window {
+    let mut main = sheet;
     while let Some(parent) = sheet_parent(main).and_then(|parent| {
         desktop
             .elements()
@@ -190,7 +196,7 @@ pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {
     }) {
         main = parent;
     }
-    Some(main)
+    main
 }
 
 pub fn child_below(desktop: &Space<Window>, parent: &Window) -> Option<Window> {
@@ -222,6 +228,45 @@ pub fn modal_child(desktop: &Space<Window>, parent: &Window) -> Option<Window> {
         .elements()
         .find(|window| window.alive() && sheet_parent(window).as_ref() == Some(surface))
         .cloned()
+}
+
+// A dialog of another process, such as the portal's Save panel: the app under it neither dims itself nor ignores
+// its clicks, so the compositor does both.
+pub fn under_foreign_sheet(desktop: &Space<Window>, parent: &Window) -> bool {
+    modal_child(desktop, parent).is_some_and(|sheet| {
+        let sheet = sheet.toplevel().unwrap();
+        shown(sheet.wl_surface()) && sheet.client() != parent.toplevel().unwrap().client()
+    })
+}
+
+struct Veil {
+    fade: RefCell<FocusFade>,
+    drawn: Cell<f32>,
+}
+
+pub fn veiled(window: &Window) -> f32 {
+    window
+        .user_data()
+        .get::<Veil>()
+        .map_or(0.0, |veil| veil.drawn.get())
+}
+
+pub fn relocate_with_sheets(
+    desktop: &mut Space<Window>,
+    window: &Window,
+    location: Point<i32, Logical>,
+) {
+    let Some(from) = desktop.element_location(window) else {
+        return;
+    };
+    desktop.relocate_element(window, location);
+    let mut parent = window.clone();
+    while let Some(sheet) = modal_child(desktop, &parent) {
+        if let Some(at) = desktop.element_location(&sheet) {
+            desktop.relocate_element(&sheet, at + location - from);
+        }
+        parent = sheet;
+    }
 }
 
 pub fn center_sheets(desktop: &mut Space<Window>, window: &Window) {
@@ -272,6 +317,22 @@ impl State {
                 .filter(|_| !held);
             presenting.drawn.set(drawn);
             moving |= drawn.is_some();
+        }
+        let now = Instant::now();
+        for desktop in &self.desktops {
+            for window in desktop.elements() {
+                let under = under_foreign_sheet(desktop, window);
+                if !under && veiled(window) == 0.0 {
+                    continue;
+                }
+                let veil = window.user_data().get_or_insert(|| Veil {
+                    fade: RefCell::new(FocusFade::resting(false, now)),
+                    drawn: Cell::new(0.0),
+                });
+                let drawn = veil.fade.borrow_mut().toward(under, now);
+                veil.drawn.set(drawn);
+                moving |= drawn != f32::from(u8::from(under));
+            }
         }
         self.needs_redraw |= moving;
     }

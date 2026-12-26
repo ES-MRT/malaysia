@@ -5,9 +5,11 @@ use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
+use crate::effects::{app_id, with_text};
 use crate::protocols::toplevels::listed_windows;
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::sheet::sheet_parent;
 use crate::workspaces::desktops::{send_changed_state, suspend};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -37,6 +39,14 @@ pub fn app_id_of(window: &Window) -> Option<String> {
             .app_id
             .clone()
     })
+}
+
+// A sheet goes with the app it is on, also when another process draws it.
+fn hides_with(window: &Window, app: &str) -> bool {
+    match sheet_parent(window) {
+        Some(parent) => with_text(&parent, app_id, |id| id == app) == Some(true),
+        None => app_id_of(window).as_deref() == Some(app),
+    }
 }
 
 pub fn name_unnamed(surface: &ToplevelSurface, display: &DisplayHandle) {
@@ -118,7 +128,7 @@ impl State {
             .iter()
             .enumerate()
             .flat_map(|(entry, desktop)| desktop.elements().map(move |window| (entry, window)))
-            .filter(|(_, window)| window.alive() && app_id_of(window).as_deref() == Some(app_id))
+            .filter(|(_, window)| window.alive() && hides_with(window, app_id))
             .map(|(entry, window)| (entry, window.clone()))
             .collect()
     }
@@ -155,9 +165,7 @@ impl State {
         };
         let shown: Vec<Hidden> = self
             .hidden
-            .extract_if(.., |hidden| {
-                app_id_of(&hidden.window).as_deref() == Some(&app_id)
-            })
+            .extract_if(.., |hidden| hides_with(&hidden.window, &app_id))
             .collect();
         for hidden in shown {
             let entry = self.restored_entry(hidden.entry);

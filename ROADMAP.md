@@ -528,8 +528,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 ### Sheets and panels
 
-- A sheet that changes its size is centered on its parent again, but it does
-  not move with its parent. A click on the parent raises the
+- A window that draws its own title bar, as GTK's, cannot be dragged by it under
+  the portal's Open or Save panel: it takes no clicks. Dragging the panel moves
+  both. A click on the parent raises the
   sheet and gives it the keyboard. Tiling and full-screen keys act on the
   sheet. Expansion shows it on its window, at the window's scale, but still
   as a window of its own: it has its own ring and title, and a drag of the
@@ -546,7 +547,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - An alert's edge was measured against macOS's Setup Assistant in light; in
   dark it keeps a window's lines, not measured beside macOS.
 - The alert's settle curve is not measured. Fushi dims a sheet's parent
-  itself; the compositor adds none.
+  itself; the compositor dims only under a sheet of another process.
 
 ### Effects
 

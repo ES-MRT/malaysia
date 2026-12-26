@@ -4,7 +4,7 @@ mod bar;
 mod blur;
 mod clip;
 mod corner;
-mod focus_fade;
+pub mod focus_fade;
 mod genie;
 mod label;
 mod lines;
@@ -69,7 +69,9 @@ use crate::state::{Element, State};
 use crate::windows::closing;
 use crate::windows::frame::{self, Window, shown};
 use crate::windows::popover::appearing;
-use crate::windows::sheet::{Presented, asks_the_person, panel_effect, presenting, sheet_parent};
+use crate::windows::sheet::{
+    Presented, asks_the_person, panel_effect, presenting, sheet_parent, veiled,
+};
 use bar::Bar;
 use corner::Curve;
 use focus_fade::FocusFade;
@@ -131,6 +133,7 @@ pub struct Effects {
     labels: RefCell<Labels>,
     lines_scheme: ctdesign::FrameLines,
     shadow_scheme: ctdesign::WindowShadow,
+    scrim: ctdesign::Rgba,
     style: CommitCounter,
 }
 
@@ -238,6 +241,7 @@ struct Look {
 struct Drawn {
     lines: Id,
     shadow: Id,
+    veil: Id,
     commit: CommitCounter,
     look: Option<Look>,
 }
@@ -418,6 +422,7 @@ fn drawn(data: &UserDataMap, look: Look) -> RefMut<'_, Drawn> {
             RefCell::new(Drawn {
                 lines: Id::new(),
                 shadow: Id::new(),
+                veil: Id::new(),
                 commit: CommitCounter::default(),
                 look: None,
             })
@@ -564,6 +569,7 @@ impl Effects {
             labels: RefCell::new(Labels::new(loop_handle)),
             lines_scheme: ctdesign::FRAME_LINES_LIGHT,
             shadow_scheme: ctdesign::WINDOW_SHADOW_LIGHT,
+            scrim: ctdesign::Rgba::TRANSPARENT,
             style: CommitCounter::default(),
         })
     }
@@ -582,6 +588,7 @@ impl Effects {
             false => appearance.ring_accent,
         };
         self.bar.look = bar::Look::new(appearance);
+        self.scrim = appearance.palette().scrim;
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;
         self.wallpaper_tinted = appearance.wallpaper_tinting.is_some();
@@ -851,6 +858,21 @@ impl Effects {
             );
             lines.opacity = opacity * roundness;
             frame.push(Element::Lines(lines));
+        }
+        let veil = veiled(window);
+        if veil > 0.0 {
+            let mut scrim = Badge::new(
+                drawn.veil.clone(),
+                shape,
+                self.scrim.premultiplied(),
+                [0.0; 4],
+                0.0,
+                0.0,
+                self.badge.clone(),
+            );
+            scrim.commit = drawn.commit;
+            scrim.opacity = opacity * veil;
+            frame.push(Element::Badge(scrim));
         }
         let cut = Cut {
             window: Some(shape),
