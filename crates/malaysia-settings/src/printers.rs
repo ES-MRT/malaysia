@@ -1,12 +1,14 @@
 use std::io;
+use std::process::Command;
 use std::time::Duration;
 
+use bk::indicator::CapacityIndicator;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
 use cursetools::bus::{Feed, run_in_background};
-use cursetools::cups::{self, Nearby, Printer, PrinterState, Printers};
+use cursetools::cups::{self, Jobs, Nearby, Printer, PrinterState, Printers};
 use cursetools::poll::use_polled;
 
 use crate::controls::{
@@ -15,8 +17,16 @@ use crate::controls::{
 use crate::localize::tr;
 
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
-const KILOBYTE: u64 = 1024;
-const PAPERS: [&str; 8] = ["Letter", "Legal", "Tabloid", "A3", "A4", "A5", "A6", "B5"];
+const PAPERS: [&str; 8] = [
+    "na_letter_8.5x11in",
+    "na_legal_8.5x14in",
+    "na_ledger_11x17in",
+    "iso_a3_297x420mm",
+    "iso_a4_210x297mm",
+    "iso_a5_148x210mm",
+    "iso_a6_105x148mm",
+    "jis_b5_182x257mm",
+];
 
 pub fn pane() -> Pane {
     Pane::new(
@@ -33,10 +43,10 @@ pub fn pane() -> Pane {
 
 fn paper_name(paper: &str) -> String {
     match paper {
-        "Letter" => tr!("paper-letter").to_owned(),
-        "Legal" => tr!("paper-legal").to_owned(),
-        "Tabloid" => tr!("paper-tabloid").to_owned(),
-        paper => paper.to_owned(),
+        "na_letter_8.5x11in" => tr!("paper-letter").to_owned(),
+        "na_legal_8.5x14in" => tr!("paper-legal").to_owned(),
+        "na_ledger_11x17in" => tr!("paper-tabloid").to_owned(),
+        paper => cups::paper(paper).map_or_else(|| paper.to_owned(), |paper| paper.name),
     }
 }
 
@@ -54,6 +64,16 @@ fn in_background(action: &'static str, job: impl FnOnce() -> io::Result<()> + Se
             eprintln!("{action}: {error}");
         }
     });
+}
+
+fn open_queue(queue: &str) {
+    let opened = Command::new("malaysia-shell")
+        .args(["print-center", queue])
+        .spawn();
+    match opened {
+        Ok(mut opened) => _ = std::thread::spawn(move || opened.wait()),
+        Err(error) => eprintln!("the print queue did not open: {error}"),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -278,11 +298,17 @@ impl Component for PrinterSheet {
             queue,
             name,
             location,
+            model,
             state,
+            supplies,
+            ..
         } = self.printer.clone();
         let (mut showing, mut confirming, failure) = (self.showing, self.confirming, self.failure);
         let asked = queue.clone();
-        let jobs = use_polled(LOOK_AGAIN, Vec::new, move || cups::jobs(&asked));
+        let opened = queue.clone();
+        let jobs = use_polled(LOOK_AGAIN, Vec::new, move || {
+            cups::jobs(Some(&asked), Jobs::Waiting).unwrap_or_default()
+        });
         let paused = state == PrinterState::Paused;
         let pausing = Button::new(match paused {
             true => tr!("printer-resume"),
@@ -296,36 +322,54 @@ impl Component for PrinterSheet {
         if !location.is_empty() {
             about = about.row(Row::value(tr!("printer-location"), location));
         }
+        if !model.is_empty() {
+            about = about.row(Row::value(tr!("printer-model"), model));
+        }
         let about = about.row(
             Row::new(tr!("printer-status"))
                 .detail(state_name(state))
                 .control(pausing),
         );
+        let supplies = supplies.iter().fold(
+            Section::titled(tr!("printer-supplies")),
+            |section, supply| {
+                section.row(match supply.level {
+                    Some(level) => Row::new(supply.name.clone()).control(CapacityIndicator::new(
+                        supply.name.clone(),
+                        f32::from(level) / 100.0,
+                    )),
+                    None => Row::value(supply.name.clone(), tr!("printer-supply-unknown")),
+                })
+            },
+        );
+        let has_supplies = !self.printer.supplies.is_empty();
         let jobs = jobs.read();
         let waiting = Section::titled(tr!("printer-queue"));
         let waiting = match jobs.is_empty() {
             true => waiting.row(Row::new(tr!("no-print-jobs"))),
             false => jobs.iter().fold(waiting, |section, job| {
-                let id = job.id.clone();
+                let id = job.id;
                 section.row(
-                    Row::new(job.id.clone())
+                    Row::new(job.name.clone())
                         .icon(symbol(Symbol::Document))
                         .detail(tr!(
                             "print-job-detail",
                             user = job.user.clone(),
-                            size = job.bytes.div_ceil(KILOBYTE)
+                            size = job.kilobytes
                         ))
                         .control(
                             IconButton::new(Symbol::XMark, tr!("cancel-print-job")).on_press(
-                                move |_| {
-                                    let id = id.clone();
-                                    in_background("print job", move || cups::cancel(&id));
-                                },
+                                move |_| in_background("print job", move || cups::cancel(id)),
                             ),
                         ),
                 )
             }),
         };
+        let waiting =
+            waiting.header(HStack::new().child(Spacer::new()).child(
+                Button::new(tr!("printer-queue-open")).on_press(move |_| open_queue(&opened)),
+            ));
+        let form = Form::new().section(about).section(waiting);
         VStack::new()
             .spacing(SPACE_3)
             .child(
@@ -335,7 +379,10 @@ impl Component for PrinterSheet {
                     .child(symbol(Symbol::Printer))
                     .child(Text::new(name).font(HEADLINE)),
             )
-            .child(embedded(Form::new().section(about).section(waiting)))
+            .child(embedded(match has_supplies {
+                true => form.section(supplies),
+                false => form,
+            }))
             .child(SheetButtons::new(
                 tr!("remove-printer"),
                 move |_| {

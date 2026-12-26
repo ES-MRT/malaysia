@@ -13,7 +13,7 @@ use malaysia_design::{
     ACTIVITY_BUTTON, ACTIVITY_BUTTON_FILL, ACTIVITY_GAP, ACTIVITY_GLYPH, ACTIVITY_ICON,
     ACTIVITY_INSET_X, ACTIVITY_PADDING_Y, ACTIVITY_ROW, ACTIVITY_SEPARATOR_INSET, ACTIVITY_WIDTH,
 };
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use zbus::fdo::DBusProxy;
 
 use super::agent;
@@ -198,65 +198,67 @@ impl App for Activity {
                 PopupHandle::get().close();
             }
         });
-        let menu = palette();
         let rows = uses.into_iter().enumerate().map(|(index, each)| {
-            let separator = (index > 0).then(|| {
-                rect()
-                    .width(Size::fill())
-                    .padding(Gaps::new_symmetric(0.0, ACTIVITY_SEPARATOR_INSET))
-                    .child(
-                        rect()
-                            .width(Size::fill())
-                            .height(Size::px(menu.separator_height))
-                            .background(color(menu.separator_color)),
-                    )
-            });
             let pane = each.pane;
-            rect()
-                .width(Size::fill())
-                .height(Size::px(ACTIVITY_ROW))
-                .maybe_child(separator)
-                .child(
-                    rect()
-                        .width(Size::fill())
-                        .height(Size::fill())
-                        .padding(Gaps::new_symmetric(0.0, ACTIVITY_INSET_X))
-                        .direction(Direction::Horizontal)
-                        .content(Content::flex())
-                        .cross_align(Alignment::Center)
-                        .spacing(ACTIVITY_GAP)
-                        .maybe_child(each.icon.map(|icon| {
-                            Image::contents_of_file(icon).size(ACTIVITY_ICON).app_icon()
-                        }))
-                        .child(
-                            rect()
-                                .width(Size::flex(1.0))
-                                .child(
-                                    text(each.name, BODY, menu.fg)
-                                        .text_overflow(TextOverflow::Ellipsis),
-                                )
-                                .child(
-                                    text(each.line, SUBHEADLINE, menu.shortcut_color)
-                                        .text_overflow(TextOverflow::Ellipsis),
-                                ),
-                        )
-                        .maybe_child(each.stops_agent.then(|| {
-                            button(Symbol::StopFill, tr!("activity-stop"), agent::release)
-                        }))
-                        .child(button(Symbol::Gear, tr!("settings-word"), move || {
-                            PopupHandle::get().close();
-                            settings_pane(pane)
-                        })),
-                )
-                .into_element()
+            let icon = each.icon.map(|icon| {
+                Image::contents_of_file(icon)
+                    .size(ACTIVITY_ICON)
+                    .app_icon()
+                    .into_element()
+            });
+            let stop = each
+                .stops_agent
+                .then(|| button(Symbol::StopFill, tr!("activity-stop"), agent::release));
+            let settings = button(Symbol::Gear, tr!("settings-word"), move || {
+                PopupHandle::get().close();
+                settings_pane(pane)
+            });
+            row(index, icon, each.name, each.line)
+                .maybe_child(stop)
+                .child(settings)
         });
         panel
             .padding(Gaps::new_symmetric(ACTIVITY_PADDING_Y, 0.0))
-            .children(rows)
+            .children(rows.map(Element::from))
     }
 }
 
-fn button(symbol: Symbol, label: &'static str, pressed: impl Fn() + 'static) -> Element {
+pub(super) fn row(index: usize, icon: Option<Element>, name: String, line: String) -> Rect {
+    let menu = palette();
+    let separator = (index > 0).then(|| {
+        rect()
+            .position(Position::new_absolute().top(0.0).left(0.0))
+            .width(Size::fill())
+            .padding(Gaps::new_symmetric(0.0, ACTIVITY_SEPARATOR_INSET))
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(menu.separator_height))
+                    .background(color(menu.separator_color)),
+            )
+    });
+    rect()
+        .width(Size::fill())
+        .height(Size::px(ACTIVITY_ROW))
+        .padding(Gaps::new_symmetric(0.0, ACTIVITY_INSET_X))
+        .direction(Direction::Horizontal)
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .spacing(ACTIVITY_GAP)
+        .maybe_child(separator)
+        .maybe_child(icon)
+        .child(
+            rect()
+                .width(Size::flex(1.0))
+                .child(text(name, BODY, menu.fg).text_overflow(TextOverflow::Ellipsis))
+                .child(
+                    text(line, SUBHEADLINE, menu.shortcut_color)
+                        .text_overflow(TextOverflow::Ellipsis),
+                ),
+        )
+}
+
+pub(super) fn button(symbol: Symbol, label: &'static str, pressed: impl Fn() + 'static) -> Rect {
     rect()
         .a11y_role(AccessibilityRole::Button)
         .a11y_alt(label)
@@ -265,13 +267,15 @@ fn button(symbol: Symbol, label: &'static str, pressed: impl Fn() + 'static) -> 
         .corner_radius(ACTIVITY_BUTTON / 2.0)
         .background(color(ACTIVITY_BUTTON_FILL))
         .center()
-        .on_press(move |_| pressed())
+        .on_press(move |event: Event<PressEventData>| {
+            event.stop_propagation();
+            pressed()
+        })
         .child(
             Image::system(symbol)
                 .size(ACTIVITY_GLYPH)
                 .color(palette().fg),
         )
-        .into_element()
 }
 
 #[cfg(test)]

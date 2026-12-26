@@ -13,6 +13,7 @@ mod menubar;
 mod mouse;
 mod notifications;
 mod other_desktops;
+mod printing;
 mod privacy;
 mod screen_time;
 mod screenshot;
@@ -55,6 +56,7 @@ pub use notifications::{
     AlertStyle, AppNotifications, Grouping, Notifications, Previews, store_app, store_previews,
 };
 pub use other_desktops::OtherDesktops;
+pub use printing::{PrintSettings, Printing};
 pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use screen_time::{
     Day, Notice, ScreenTime, delete_usage, record_usage, today, usage_path, week_of_usage,

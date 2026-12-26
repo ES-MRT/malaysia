@@ -20,6 +20,7 @@ mod ink;
 mod items;
 pub(crate) mod mpris;
 pub(crate) mod now_playing;
+pub(crate) mod printing;
 mod recents;
 mod registrar;
 pub(crate) mod sound;
@@ -118,6 +119,7 @@ impl<T> Requests<T> {
 }
 
 pub fn run() -> Result<(), RunError> {
+    crate::print::portal::start();
     let strip = Strip {
         namespace: "menubar",
         layer: Layer::Top,

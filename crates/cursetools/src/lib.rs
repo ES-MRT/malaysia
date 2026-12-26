@@ -13,6 +13,7 @@ pub mod geoclue;
 pub mod goa;
 pub mod groups;
 pub mod hostname;
+pub mod ipp;
 pub mod locale;
 pub mod login_items;
 pub mod nm;

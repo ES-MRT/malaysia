@@ -26,6 +26,9 @@ mod notifications;
 mod pam;
 mod power;
 mod power_alert;
+mod print;
+mod print_center;
+mod printers;
 mod screenshot;
 mod switcher;
 mod thumbnails;
@@ -100,6 +103,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(RENDER_PDF) => {
             std::process::exit(render_pdf(&std::env::args().skip(2).collect::<Vec<_>>()))
         }
+        Some(print::PAGE_SIZES) => {
+            std::process::exit(print::page_sizes(&std::env::args().skip(2).collect::<Vec<_>>()))
+        }
+        Some("print") => match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
+            [file, title] => Ok(print::run(file, title)?),
+            _ => Err("usage: malaysia-shell print <file> <title>".into()),
+        },
+        Some("print-center") => Ok(print_center::run(std::env::args().nth(2))?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
             .nth(2)
@@ -119,7 +130,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|agent-alert|media-keys|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|force-quit|greetings [--preview]|power|print|print-center|agent-alert|media-keys|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

@@ -37,6 +37,7 @@ use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
+use super::printing::{self, Printing, Printouts};
 use super::sound::{speaker_glyph, volume_keys};
 use super::status::{
     Dismissed, Glyph, Opened, Opener, StatusItem, capsule_item_width, item_width, label_width,
@@ -102,6 +103,7 @@ impl Component for Extras {
         let capturing = use_live::<Capturing>();
         let game_mode = use_live::<GameState>();
         let enhancements = use_live::<Enhancements>();
+        let printing = use_live::<Printing>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -163,6 +165,7 @@ impl Component for Extras {
             capturing.start(capture::watch);
             game_mode.start(game_mode::watch);
             enhancements.start(sound_enhancements::watch);
+            printing.start(printing::watch);
         });
         let feeds = Feeds {
             nm,
@@ -262,6 +265,28 @@ impl Component for Extras {
                     let size = activity::panel_size(uses.peek().len());
                     let area = capsule::under(item, size.0);
                     let content = AppComponent::new(Activity { area, uses });
+                    Some(panel(area, size, dismissed, content, false))
+                }),
+            ));
+        }
+        if let Feed::Ready(shown) = &*printing.feed.read()
+            && let Some((alt, content)) = printing::compact(shown)
+        {
+            let width = printing::COMPACT_WIDTH;
+            capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
+            capsules.push(capsule_item(
+                "printing",
+                alt,
+                content,
+                width,
+                Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    let rows = ready(&printing.feed.peek()).jobs.len();
+                    let size = activity::panel_size(rows);
+                    let area = capsule::under(item, size.0);
+                    let content = AppComponent::new(Printouts {
+                        area,
+                        live: printing,
+                    });
                     Some(panel(area, size, dismissed, content, false))
                 }),
             ));

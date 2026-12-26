@@ -311,7 +311,14 @@ impl XdgShellHandler for State {
             return;
         }
         keyboard.unset_grab(self);
-        self.focus_top_window(SERIAL_COUNTER.next_serial());
+        let serial = SERIAL_COUNTER.next_serial();
+        let parent = surface
+            .parent()
+            .and_then(|parent| self.window_for_surface(&parent).cloned());
+        match parent {
+            Some(parent) => self.focus_window(&parent, serial),
+            None => self.focus_top_window(serial),
+        }
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {

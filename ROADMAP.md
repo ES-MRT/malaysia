@@ -1184,6 +1184,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Keyboard, Mouse, Trackpad and Printers: no
   input-source item in the menu bar, no double-click speed and no scanners;
   layout names are not translated.
+- Printing: a change of paper or orientation in the dialog scales the pages
+  the app already made; the app does not lay them out again, as in macOS. Save
+  as PDF keeps the document as the app gave it, without the chosen pages or
+  layout. No watermark, no scale in percent, no booklet, no paper order by
+  hand, no help button and no Selection in the app, which the portal does not
+  tell. The dialog has no parent window until xdg-foreign. While nothing
+  prints, the menu bar asks CUPS for its jobs every 10 s, which keeps a
+  socket-activated `cupsd` awake. Malaysia's IPP client has no TLS, so a remote
+  server that requires it is refused. It was seen in the box against the
+  simulated printers, never with a real `cupsd` or printer. The capsule follows
+  the views and symbols of macOS 27.3's Print Center; which state takes which
+  color is Malaysia's reading, not seen on macOS. A failed job leaves the menu
+  bar after five seconds. Settings shows a jammed printer as paused.
 - Shortcuts and function keys: seen nested in the box (the sheet, a recorded
   shortcut followed at once by the compositor, the menus and Modifier Keys in
   both label styles, the volume indicator, the Print keys), not on hardware.

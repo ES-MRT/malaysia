@@ -36,6 +36,7 @@ that D-Bus or systemd starts ends in `d`, as `cfprefsd` and `mds` do
 | `malaysia-shell widgets` | The [desktop widgets](#widgets). `malaysia-shell widgets --edit` opens their gallery. |
 | `malaysia-shell lock` | The [lock screen](#lock-screen). |
 | `malaysia-shell about`, `about-app <app-id>`, `force-quit`, `power` | [About, Force Quit and the power alerts](#about-force-quit-and-power). |
+| `malaysia-shell print <file> <title>`, `print-center [queue]` | [Printing](#printing): the print dialog and the window with the print jobs. |
 | `malaysia-shell auth` | The [authentication agent](#authentication): polkit's agent for the session, which asks for an administrator's password. |
 | `malaysia-shell greetings [--preview [--simulate]]` | [Greetings](#greetings), the setup assistant of a user's first login. |
 | `malaysia-shell tray-item <case>` | A StatusNotifierItem that tests the menu bar's tray; it runs only when called. |
@@ -328,7 +329,7 @@ size closes the open menu. Each item's panel has the 16-point corner macOS
   switches, `switch.2`). A BarrierKit symbol in the bar is 14 pt, the size
   macOS 27.3 draws its own at, measured at 1x; Bluetooth's mark is 13.4.
 
-Two items are macOS 27's capsules: 23 points tall on a black veil, left of
+Three items are macOS 27's capsules: 23 points tall on a black veil, left of
 the other status items and never hidden when the bar is full. While its
 panel is open a capsule shows an up chevron; the panel is dark glass in Light
 and Dark, centred under the capsule.
@@ -345,6 +346,7 @@ and Dark, centred under the capsule.
   microphone, which has no page. Malaysia cannot tell who uses the camera or
   the location, who reads the keyboard or the pointer on its own, or which app
   automates another, so the panel lists none of them.
+- **Print jobs,** while a job waits or prints: see [Printing](#printing).
 - **Now Playing,** while an MPRIS player plays or is paused: its artwork and
   a waveform of six bars in the artwork's most vivid color, white without an
   artwork. The bars move with the sound the default output plays, the low
@@ -886,6 +888,47 @@ the bus. The gtk Inhibit portal uses it.
   agents while it shows. Each shows its symbol in white on a grey disc, the
   same in light and dark: a triangle, the power symbol and a person.
 
+### Printing
+
+An app that prints through the desktop portal gets Malaysia's own dialog. The
+menu bar's process serves it as `org.freedesktop.impl.portal.desktop.malaysia.print`,
+only to the owner of `org.freedesktop.portal.Desktop`. `PreparePrint` answers
+at once with the default paper; the dialog opens at `Print`, when the app has
+handed over the document, so its preview is the real one for every app.
+`malaysia-shell print <file> <title>` opens the same dialog for a file.
+
+The left side shows the pages, drawn as they will come out: the paper, its
+orientation, the pages per sheet and their border, the flip, and gray without
+color. With Selection each page has a check mark. The right side has the
+printer, the presets and the options. A row exists only when the printer
+offers it, asked with IPP `Get-Printer-Attributes`: copies, pages, color,
+two sides, paper size and orientation; then Media & Quality (tray, paper
+type, quality), Layout (pages per sheet, direction, border, reversed
+orientation, flip), Paper Handling (collate, odd or even sheets, order, fit to
+the paper), the cover page, Finishing Options (staples, punch, output bin) and
+Printer Info with the supply levels. The PDF button opens, saves or mails the
+document instead of printing it. The last settings and the saved presets are
+in the `printing` domain.
+
+While a job waits or prints, the menu bar shows a capsule, as macOS 27.3 does
+with Print Center's Live Activity: a printer, and beside it a ring that fills
+with the printed pages. A yellow exclamation mark takes the ring's place when
+the printer needs attention or the job fails, a pause sign when the job or the
+printer is paused, and a green check mark for five seconds when it ends. Its
+panel lists each job with its printer and page and a button that cancels it;
+a click on the job opens Print Center, `malaysia-shell print-center [queue]`:
+the waiting and the completed jobs, with buttons to pause the printer, pause or
+resume a job and remove it.
+
+Malaysia speaks IPP to CUPS itself (`cursetools::ipp`), over the socket or
+the host and port of `CUPS_SERVER`, and otherwise CUPS's own socket. To try it
+without a printer, `cargo run -p cursetools --example printers -- <socket>
+<folder>` serves two simulated printers whose jobs advance by themselves;
+start the shell with `CUPS_SERVER=<socket>`. While they are in the
+folder, the file `jam-Studio_Color` jams that printer, `fail` makes the jobs
+fail and `refuse` rejects new ones; each document stays there as `job-N` beside
+its options.
+
 ### Authentication
 
 `malaysia-shell auth` is the session's polkit authentication agent, started by
@@ -1232,7 +1275,8 @@ blurred band that ends sharp at its bottom, as macOS 27's.
   controller's name, its battery level when it reports one, and a drawing
   whose buttons, sticks, triggers and D-pad follow what you press. If the
   session has no permission to read the controller, the pane says so.
-- **Printers & Scanners** on CUPS: printers, their queues and the ones nearby.
+- **Printers & Scanners** on CUPS: printers with their model, supply levels and
+  queue, and the ones nearby. Printer Queue… opens [Print Center](#printing).
 
 Its search field lists pane, row and section titles; focused and empty it
 shows Suggestions (the panes visited most) and Recents (the last ten). The
@@ -1696,6 +1740,7 @@ default. Every key is read live unless the table says otherwise.
 | | `floating-thumbnail`, `remember-selection` | `true`, `false` | `true` |
 | | `show-pointer`, `microphone` | `true`, `false` | `false` |
 | | `mode`, `selection` | what the toolbar did last and the portion selected, `[x, y, width, height]`; the toolbar keeps them | `screen`, none |
+| `printing` | `last-printer`, `last-used`, `presets` | the print dialog writes them: the queue used last, its settings and the saved presets by name | empty |
 | `privacy` | `location-services` | `true`, `false` | `false` |
 | | `agent-control` | `true`, `false`: AI apps may use the apps' tools | `false` |
 | | `agent-changes-without-asking` | `true`, `false`: tools that may destroy run without the alert | `false` |
@@ -2024,7 +2069,7 @@ all of them. The flakes that fall are always behind the windows. With
 touches. `paused` or Reduce Motion holds it still.
 
 `data/portal` holds `malaysia.portal`, `malaysia-compositor.portal`,
-`malaysia-prefsd.portal` and `malaysia-portals.conf`, which keeps gtk for every other portal. With
+`malaysia-prefsd.portal`, `malaysia-print.portal` and `malaysia-portals.conf`, which keeps gtk for every other portal. With
 `XDG_DESKTOP_PORTAL_DIR` set, xdg-desktop-portal reads
 `malaysia-portals.conf` from that folder.
 
@@ -2136,6 +2181,8 @@ touches. `paused` or Reduce Motion holds it still.
   shows its access dialog the first time an app asks for a picture without
   the toolbar and keeps the answer. A request the portal closes ends: the
   loupe goes away, and the toolbar's next picture is no longer its answer.
+- **Print** (`org.freedesktop.impl.portal.desktop.malaysia.print`, served by
+  `malaysia-shell menubar`): see [Printing](#printing).
 
 ### Shaders
 
