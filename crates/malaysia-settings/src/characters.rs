@@ -6,15 +6,16 @@ use ctdesign::{LABEL_GAP, LABEL_ICON_WIDTH, Rgba};
 use cursetools::apps::data_dirs;
 use cursetools::bus::run_while_shown;
 use freya_engine::prelude::{EncodedImageFormat, SkData, SkImage, raster_n32_premul};
-use malaysia_design::{PICTURE_GRID, PICTURE_TAB, PICTURE_TABS};
+use malaysia_design::{
+    PICTURE_CELLS, PICTURE_FRAME, PICTURE_GRIDS, PICTURE_STYLES, PICTURE_TAB, PICTURE_TABS,
+};
 use torin::prelude::Content;
 
 use crate::localize::tr;
-use crate::picture::{Choices, Editor, SAVED_SIDE, gradients, plate, thumbnail_on};
+use crate::picture::{Choices, Editor, Grid, SAVED_SIDE, gradient_names, plate, thumbnail_on};
 
 const POSE: &[u8] = include_bytes!("symbols/pose.svg");
 const STYLE: &[u8] = include_bytes!("symbols/style.svg");
-const LIGHT_BLUE: usize = 2;
 
 pub fn installed() -> Option<PathBuf> {
     data_dirs()
@@ -34,7 +35,7 @@ impl Component for Characters {
         let mut tab = use_state(|| 0);
         let character = use_state(Vec::<usize>::new);
         let pose = use_state(|| vec![0]);
-        let style = use_state(|| vec![LIGHT_BLUE]);
+        let style = use_state(|| vec![0]);
         let folder = self.folder.clone();
         let file = move |character: usize, pose: usize| {
             let (character, pose) = (characters()[character].0, poses()[pose].0);
@@ -45,8 +46,8 @@ impl Component for Characters {
             first(character).map(|character| {
                 (
                     character,
-                    first(pose).unwrap_or(0),
-                    first(style).unwrap_or(LIGHT_BLUE),
+                    first(pose).unwrap_or_default(),
+                    first(style).unwrap_or_default(),
                 )
             })
         };
@@ -56,7 +57,7 @@ impl Component for Characters {
                 return;
             };
             let file = picture(shown.0, shown.1);
-            let background = gradients()[shown.2].1;
+            let background = PICTURE_STYLES[shown.2];
             run_while_shown(
                 move || placed(&std::fs::read(file).ok()?, background),
                 move |picture| {
@@ -79,23 +80,36 @@ impl Component for Characters {
                 poses().map(|(_, name)| name).to_vec(),
                 pose,
             ),
-            _ => (
-                tr!("picture-style"),
-                gradients().map(|(name, _)| name).to_vec(),
-                style,
-            ),
+            _ => (tr!("picture-style"), gradient_names().to_vec(), style),
         };
         let draw = Callback::new(move |index| {
-            let (character, pose, _) = picked.unwrap_or_default();
+            let (character, pose, style) = picked.unwrap_or_default();
             let clear = [Rgba::TRANSPARENT; 2];
-            match tab_shown {
-                0 => thumbnail_on(clear, file(index, 0), index),
-                1 => thumbnail_on(clear, file(character, index), index),
-                _ => thumbnail_on(gradients()[index].1, file(character, pose), index),
-            }
+            let (background, file, chosen) = match tab_shown {
+                0 => (clear, file(index, 0), character),
+                1 => (clear, file(character, index), pose),
+                _ => (PICTURE_STYLES[index], file(character, pose), style),
+            };
+            let [side, width, height] = PICTURE_CELLS[tab_shown];
+            rect()
+                .width(Size::px(width))
+                .height(Size::px(height))
+                .center()
+                .maybe(picked.is_some() && index == chosen, |cell| {
+                    let [line, radius] = PICTURE_FRAME;
+                    let (ink, radius) = match tab_shown {
+                        2 => (Palette::current().label, height / 2.0),
+                        _ => (Palette::current().tertiary_label, radius),
+                    };
+                    cell.corner_radius(radius)
+                        .border(Border::new().width(line).fill(color(ink)))
+                })
+                .child(thumbnail_on(background, side, file, index))
+                .into_element()
         });
         let [above, gap] = PICTURE_TABS;
-        let [top, side, row] = PICTURE_GRID;
+        let [left, top, width, height] = PICTURE_GRIDS[tab_shown];
+        let margin = left.min(top);
         let tabs = [
             (
                 tr!("picture-characters"),
@@ -109,7 +123,7 @@ impl Component for Characters {
             let ink = match (active, disabled) {
                 (true, _) => Role::OnAccent,
                 (_, true) => Role::TertiaryLabel,
-                _ => Role::Label,
+                _ => Role::SecondaryLabel,
             };
             Button::new(name)
                 .label(move || {
@@ -127,11 +141,12 @@ impl Component for Characters {
                         )
                         .child(Text::new(name))
                 })
-                .style(|style| {
+                .style(move |style| {
                     let [height, padding_x] = PICTURE_TAB;
                     ButtonStyle {
                         height,
                         padding_x,
+                        label: StateValue::new(ShapeStyle::Role(ink)),
                         ..style.borderless()
                     }
                 })
@@ -159,13 +174,16 @@ impl Component for Characters {
                     .width(Size::fill())
                     .height(Size::flex(1.0))
                     .content(Content::flex())
-                    .padding((top, side, 0.0, side))
+                    .padding((top - margin, 0.0, 0.0, left - margin))
                     .child(Choices {
                         title,
                         names: names.into_iter().map(str::to_owned).collect(),
                         draw,
                         selection,
-                        row,
+                        grid: Some(Grid {
+                            tile: [width, height],
+                            margin,
+                        }),
                     }),
             )
     }
@@ -252,7 +270,7 @@ mod tests {
             }
         }
         let fox = std::fs::read(format!("{folder}/fox-calm.webp")).unwrap();
-        let placed = placed(&fox, gradients()[LIGHT_BLUE].1).unwrap();
+        let placed = placed(&fox, PICTURE_STYLES[0]).unwrap();
         assert_eq!(pixel_size(&placed), Some((SAVED_SIDE, SAVED_SIDE)));
     }
 }

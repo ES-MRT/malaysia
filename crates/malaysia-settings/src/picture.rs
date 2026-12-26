@@ -398,7 +398,7 @@ impl Component for EmojiChoices {
                 title: tr!("picture-emoji"),
                 names: self.emoji.clone(),
                 draw: Callback::new(move |index: usize| {
-                    circle()
+                    circle(PICTURE_CHOICE)
                         .child(
                             Text::new(drawn[index].clone())
                                 .font(LARGE_TITLE.scaled(PICTURE_EMOJI / LARGE_TITLE.size as f32)),
@@ -406,7 +406,7 @@ impl Component for EmojiChoices {
                         .into_element()
                 }),
                 selection,
-                row: PICTURE_TILE,
+                grid: None,
             })
     }
 }
@@ -465,7 +465,7 @@ impl Component for Monogram {
                     .collect(),
                 draw: Callback::new(move |index: usize| {
                     let font = font.read();
-                    disc(backgrounds()[index].1)
+                    disc(backgrounds()[index].1, PICTURE_CHOICE)
                         .child(
                             label()
                                 .text(letters.read().clone())
@@ -487,27 +487,27 @@ impl Component for Monogram {
                         .into_element()
                 }),
                 selection,
-                row: PICTURE_TILE,
+                grid: None,
             })
     }
 }
 
-fn circle() -> Rect {
+fn circle(side: f32) -> Rect {
     rect()
-        .width(Size::px(PICTURE_CHOICE))
-        .height(Size::px(PICTURE_CHOICE))
-        .corner_radius(PICTURE_CHOICE / 2.0)
+        .width(Size::px(side))
+        .height(Size::px(side))
+        .corner_radius(side / 2.0)
         .overflow(Overflow::Clip)
         .center()
 }
 
-fn disc(background: [Rgba; 2]) -> Rect {
+fn disc(background: [Rgba; 2], side: f32) -> Rect {
     let [top, bottom] = background.map(color);
-    circle().background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
+    circle(side).background(LinearGradient::new().stop((top, 0.0)).stop((bottom, 100.0)))
 }
 
-pub fn gradients() -> [(&'static str, [Rgba; 2]); 18] {
-    let names = [
+pub fn gradient_names() -> [&'static str; 18] {
+    [
         tr!("picture-color-light-gray"),
         tr!("picture-color-light-purple"),
         tr!("picture-color-light-blue"),
@@ -526,15 +526,14 @@ pub fn gradients() -> [(&'static str, [Rgba; 2]); 18] {
         tr!("picture-color-sand"),
         tr!("picture-color-sage"),
         tr!("picture-color-dark-gray"),
-    ];
-    std::array::from_fn(|index| (names[index], PICTURE_MONOGRAMS[index]))
+    ]
 }
 
 fn backgrounds() -> Vec<(&'static str, [Rgba; 2])> {
     ACCENT_SWATCHES
         .map(|(name, background)| (swatch_name(name), [background; 2]))
         .into_iter()
-        .chain(gradients())
+        .chain(gradient_names().into_iter().zip(PICTURE_MONOGRAMS))
         .collect()
 }
 
@@ -609,14 +608,21 @@ impl Component for Files {
             draw: Callback::new(move |index: usize| {
                 thumbnail_on(
                     [Rgba::rgb8(255, 255, 255); 2],
+                    PICTURE_CHOICE,
                     files.read()[index].clone(),
                     index,
                 )
             }),
             selection,
-            row: PICTURE_TILE,
+            grid: None,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Grid {
+    pub tile: [f32; 2],
+    pub margin: f32,
 }
 
 #[derive(PartialEq)]
@@ -625,35 +631,50 @@ pub struct Choices {
     pub names: Vec<String>,
     pub draw: Callback<usize, Element>,
     pub selection: State<Vec<usize>>,
-    pub row: f32,
+    pub grid: Option<Grid>,
 }
 
 impl Component for Choices {
     fn render(&self) -> impl IntoElement {
-        let (draw, row) = (self.draw.clone(), self.row);
+        let (draw, grid) = (self.draw.clone(), self.grid);
         CollectionView::new(self.title)
             .items(self.names.clone())
             .icons(move |index| draw.call(index))
             .selection(self.selection)
-            .style(move |style| CollectionViewStyle {
-                tile_width: PICTURE_TILE,
-                tile_height: row,
-                icon_size: PICTURE_CHOICE,
-                padding: 0.0,
-                background: StateValue::new(ShapeStyle::Clear),
-                label: StateValue::new(ShapeStyle::Clear),
-                selected_label: StateValue::new(ShapeStyle::Clear),
-                selected_label_background: StateValue::new(ShapeStyle::Clear),
-                ..style
+            .style(move |style| {
+                let style = CollectionViewStyle {
+                    tile_width: PICTURE_TILE,
+                    tile_height: PICTURE_TILE,
+                    icon_size: PICTURE_CHOICE,
+                    padding: 0.0,
+                    background: StateValue::new(ShapeStyle::Clear),
+                    label: StateValue::new(ShapeStyle::Clear),
+                    selected_label: StateValue::new(ShapeStyle::Clear),
+                    selected_label_background: StateValue::new(ShapeStyle::Clear),
+                    ..style
+                };
+                match grid {
+                    Some(Grid { tile, margin }) => CollectionViewStyle {
+                        tile_width: tile[0],
+                        tile_height: tile[1],
+                        icon_size: tile[1],
+                        icon_padding: 0.0,
+                        padding: margin,
+                        selected_icon_background: StateValue::new(ShapeStyle::Clear),
+                        ..style
+                    },
+                    None => style,
+                }
             })
             .width(Size::fill())
             .height(Size::flex(1.0))
     }
 }
 
-pub fn thumbnail_on(background: [Rgba; 2], file: PathBuf, index: usize) -> Element {
+pub fn thumbnail_on(background: [Rgba; 2], side: f32, file: PathBuf, index: usize) -> Element {
     Thumbnail {
         background,
+        side,
         file,
         turn: index % DECODING.len(),
     }
@@ -663,6 +684,7 @@ pub fn thumbnail_on(background: [Rgba; 2], file: PathBuf, index: usize) -> Eleme
 #[derive(PartialEq)]
 struct Thumbnail {
     background: [Rgba; 2],
+    side: f32,
     file: PathBuf,
     turn: usize,
 }
@@ -683,9 +705,9 @@ impl Component for Thumbnail {
         });
         match picture.read().clone() {
             Some(picture) => {
-                disc(self.background).child(covering(picture, PICTURE_CHOICE, PICTURE_CHOICE))
+                disc(self.background, self.side).child(covering(picture, self.side, self.side))
             }
-            None => circle(),
+            None => circle(self.side),
         }
     }
 }

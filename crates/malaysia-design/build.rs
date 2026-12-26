@@ -150,7 +150,10 @@ PICTURE_TILE f32 settings-general.picture-tile
 PICTURE_CHOICE f32 settings-general.picture-choice
 PICTURE_TABS [f32;2] settings-general.picture-tabs
 PICTURE_TAB [f32;2] settings-general.picture-tab
-PICTURE_GRID [f32;3] settings-general.picture-grid
+PICTURE_GRIDS [[f32;4];3] settings-general.picture-grids
+PICTURE_CELLS [[f32;3];3] settings-general.picture-cells
+PICTURE_FRAME [f32;2] settings-general.picture-frame
+PICTURE_STYLES [[Rgba;2];18] settings-general.picture-styles
 PICTURE_EMOJI f32 settings-general.picture-emoji
 PICTURE_LETTERS f32 settings-general.picture-letters
 PICTURE_MONOGRAMS [[Rgba;2];18] settings-general.picture-monograms
