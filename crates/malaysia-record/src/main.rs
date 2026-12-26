@@ -35,7 +35,7 @@ use wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_captu
 };
 use film::{FRAMES_PER_SECOND, Film, Picture, SOUND_BLOCK, SOUND_BLOCK_BYTES, SOUND_RATE};
 
-const USAGE: &str = "usage: malaysia-record [--display <name>] [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] <output.mp4>";
+const USAGE: &str = "usage: malaysia-record --display <name> [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] <output.mp4>";
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / FRAMES_PER_SECOND as u64);
 const SMALLEST_SIDE: u32 = 16;
 const PIXEL_BYTES: usize = 4;
@@ -44,7 +44,7 @@ type Failure = Box<dyn Error + Send + Sync>;
 
 #[derive(Debug, PartialEq)]
 struct Order {
-    display: Option<String>,
+    display: String,
     area: [f64; 4],
     microphone: bool,
     pointer: bool,
@@ -55,7 +55,7 @@ impl Order {
     fn parse(arguments: &[String]) -> Option<Order> {
         let (output, flags) = arguments.split_last()?;
         let mut order = Order {
-            display: None,
+            display: String::new(),
             area: [0.0, 0.0, 1.0, 1.0],
             microphone: false,
             pointer: false,
@@ -64,7 +64,7 @@ impl Order {
         let mut flags = flags.iter();
         while let Some(flag) = flags.next() {
             match flag.as_str() {
-                "--display" => order.display = Some(flags.next()?.clone()),
+                "--display" => order.display = flags.next()?.clone(),
                 "--area" => {
                     let edges: Result<Vec<f64>, _> =
                         flags.next()?.split(',').map(str::parse).collect();
@@ -75,7 +75,7 @@ impl Order {
                 _ => return None,
             }
         }
-        Some(order)
+        (!order.display.is_empty()).then_some(order)
     }
 }
 
@@ -241,7 +241,7 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     let (display, _) = recorder
         .displays
         .iter()
-        .find(|(_, name)| order.display.as_ref().is_none_or(|wanted| wanted == name))
+        .find(|(_, name)| *name == order.display)
         .ok_or("there is no such display")?;
     let source = sources.create_source(display, &queue, ());
     let options = match order.pointer {
@@ -455,14 +455,19 @@ mod tests {
                 "--display DP-1 --area 0.25,0,0.5,1 --microphone --pointer a.mp4"
             )),
             Some(Order {
-                display: Some("DP-1".into()),
+                display: "DP-1".into(),
                 area: [0.25, 0.0, 0.5, 1.0],
                 microphone: true,
                 pointer: true,
                 output: "a.mp4".into(),
             })
         );
-        for wrong in ["--pointer", "--area 0,0,1 a.mp4", "--loud a.mp4"] {
+        for wrong in [
+            "--display DP-1 --pointer",
+            "--display DP-1 --area 0,0,1 a.mp4",
+            "--display DP-1 --loud a.mp4",
+            "--pointer a.mp4",
+        ] {
             assert_eq!(Order::parse(&arguments(wrong)), None, "{wrong}");
         }
     }

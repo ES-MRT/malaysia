@@ -197,7 +197,8 @@ impl State {
         let Some(geometry) = self.desktops[entry].element_geometry(window) else {
             return;
         };
-        let Some((picture, area, _)) = self.picture(window, geometry, false, true) else {
+        let scale = self.output.current_scale().fractional_scale();
+        let Some((picture, area, _)) = self.picture(window, geometry, false, true, scale) else {
             return;
         };
         self.desktops[entry].unmap_elem(window);

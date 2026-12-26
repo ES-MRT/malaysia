@@ -160,10 +160,11 @@ impl State {
             None => return,
         };
         settle_presenting(&window);
-        let Some((texture, area, glass)) = self.picture(&window, geometry, false, true) else {
+        let scale = self.output.current_scale().fractional_scale();
+        let Some((texture, area, glass)) = self.picture(&window, geometry, false, true, scale)
+        else {
             return;
         };
-        let scale = self.output.current_scale().fractional_scale();
         let bounds = geometry.to_physical_precise_round(scale);
         let renderer = self.backend.renderer();
         self.closing.push(Closing {
@@ -182,8 +183,8 @@ impl State {
         geometry: Rectangle<i32, Logical>,
         main: bool,
         shadowed: bool,
+        scale: f64,
     ) -> Option<(GlesTexture, Rectangle<i32, Logical>, Option<Glass>)> {
-        let scale = self.output.current_scale().fractional_scale();
         let kept = |element: &Element| {
             shadowed || !matches!(element, Element::Shadow(_) | Element::Pile(_))
         };

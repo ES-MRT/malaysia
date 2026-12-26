@@ -2,13 +2,15 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use futures_channel::oneshot;
+use smithay::output::Output;
 use smithay::reexports::calloop::channel::Sender;
-use smithay::utils::{Logical, Point, Rectangle};
+use smithay::utils::{Logical, Rectangle};
 use zbus::fdo;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 
 use crate::agent::caller;
+use crate::displays::output_geometry;
 use crate::screenshot::{Destination, destination, new_recording};
 use crate::state::State;
 
@@ -17,11 +19,13 @@ const PATH: &str = "/org/malaysia/Capture";
 const INTERFACE: &str = "org.malaysia.Capture1";
 
 type Frame = (u32, i32, i32, i32, i32);
+type Listing = (String, (i32, i32), Vec<Frame>);
 
 static CAPTURING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub enum Request {
     Screen {
+        display: String,
         copy: bool,
     },
     Area {
@@ -34,7 +38,7 @@ pub enum Request {
         shadowed: bool,
         copy: bool,
     },
-    Windows(String, oneshot::Sender<Vec<Frame>>),
+    Windows(String, oneshot::Sender<Listing>),
     Cancel,
     Stop,
 }
@@ -67,11 +71,13 @@ async fn ours(bus: &zbus::Connection, header: &Header<'_>) -> fdo::Result<()> {
 impl Service {
     async fn take_screen(
         &self,
+        display: String,
         copy: bool,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> fdo::Result<()> {
-        self.ask(Request::Screen { copy }, header, bus).await
+        self.ask(Request::Screen { display, copy }, header, bus)
+            .await
     }
 
     async fn take_area(
@@ -112,11 +118,13 @@ impl Service {
         display: String,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
-    ) -> fdo::Result<Vec<Frame>> {
+    ) -> fdo::Result<Listing> {
         let (reply, listed) = oneshot::channel();
         self.ask(Request::Windows(display, reply), header, bus)
             .await?;
-        Ok(listed.await.unwrap_or_default())
+        listed.await.map_err(|_| {
+            fdo::Error::Failed("there is no such display or the screen is locked".to_owned())
+        })
     }
 
     async fn new_recording(
@@ -180,22 +188,23 @@ impl State {
             return;
         }
         match request {
-            Request::Screen { copy } => {
+            Request::Screen { display, copy } => {
                 let destination = self.asked_destination(copy);
-                self.take_screenshot(destination, None)
+                if let Some(output) = self.asked_output(&display) {
+                    self.take_screenshot(destination, Some((output, None)));
+                }
             }
             Request::Area {
                 display,
                 area,
                 copy,
             } => {
-                let origin = self.display_origin(&display).to_f64();
                 let destination = self.asked_destination(copy);
-                if area.size.w >= 1.0 && area.size.h >= 1.0 {
-                    self.take_screenshot(
-                        destination,
-                        Some(Rectangle::new(area.loc + origin, area.size)),
-                    );
+                if area.size.w >= 1.0
+                    && area.size.h >= 1.0
+                    && let Some(output) = self.asked_output(&display)
+                {
+                    self.take_screenshot(destination, Some((output, Some(area))));
                 }
             }
             Request::Window {
@@ -213,23 +222,32 @@ impl State {
                 }
             }
             Request::Windows(display, reply) => {
-                let origin = self.display_origin(&display);
+                let output = match display.is_empty() {
+                    true => Some(self.pointed_output().clone()),
+                    false => self.asked_output(&display),
+                };
+                let Some(output) = output else {
+                    return;
+                };
+                let screen = output_geometry(&output);
                 let desktop = &self.desktops[self.current_desktop];
                 let frames = desktop.elements().rev().filter_map(|window| {
                     let frame = desktop.element_geometry(window)?;
-                    let at = frame.loc - origin;
+                    let at = frame.loc - screen.loc;
                     Some((window.id() as u32, at.x, at.y, frame.size.w, frame.size.h))
                 });
-                let _ = reply.send(frames.collect());
+                let _ = reply.send((output.name(), screen.size.into(), frames.collect()));
             }
             Request::Cancel => self.portal_shot = None,
             Request::Stop => self.stop_captures(),
         }
     }
 
-    fn display_origin(&self, display: &str) -> Point<i32, Logical> {
-        let named = self.output_named(display).unwrap_or(&self.output);
-        named.current_location()
+    fn asked_output(&self, display: &str) -> Option<Output> {
+        self.output_named(display)
+            .inspect_err(|error| tracing::warn!(error, "a capture was refused"))
+            .ok()
+            .cloned()
     }
 
     fn asked_destination(&mut self, copy: bool) -> Destination {

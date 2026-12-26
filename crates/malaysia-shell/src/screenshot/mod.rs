@@ -1,10 +1,12 @@
 mod selection;
 
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
+use std::sync::{Mutex, Once};
 use std::time::Duration;
 
 use bk::canvas::{Canvas, CanvasContext};
@@ -24,7 +26,7 @@ use freya_engine::prelude::{
     Color4f, EncodedImageFormat, FilterMode, MipmapMode, Paint, PaintStyle, PathEffect, RRect,
     SamplingOptions, SkData, SkImage, SkRect, raster_n32_premul,
 };
-use futures_channel::mpsc::{UnboundedSender, unbounded};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use malaysia_config::Screenshot;
 use malaysia_design::{
@@ -90,6 +92,7 @@ const SWITCHES: [(&str, Title); 3] = [
 ];
 
 type Frame = (u32, i32, i32, i32, i32);
+type Listing = (String, (i32, i32), Vec<Frame>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
@@ -139,6 +142,9 @@ impl Mode {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Open {
+    toolbar: String,
+    display: String,
+    screen: Point,
     mode: Mode,
     area: Area,
     drag: Option<Drag>,
@@ -151,23 +157,45 @@ struct Open {
 enum Call {
     Open,
     Saved(PathBuf),
+    Unplugged,
 }
 
-struct Calls(UnboundedSender<Call>);
+static CALLS: Mutex<Vec<UnboundedSender<Call>>> = Mutex::new(Vec::new());
+
+fn call(call: Call) {
+    let mut calls = CALLS.lock().unwrap();
+    calls.retain(|calls| !calls.is_closed());
+    if let Some(calls) = calls.first() {
+        let _ = calls.unbounded_send(call);
+    }
+}
+
+fn calls() -> (UnboundedSender<Call>, UnboundedReceiver<Call>) {
+    static SERVED: Once = Once::new();
+    let (calls, called) = unbounded();
+    CALLS.lock().unwrap().push(calls.clone());
+    SERVED.call_once(|| {
+        std::thread::spawn(|| {
+            if let Err(error) = async_io::block_on(serve()) {
+                eprintln!("the Screenshot toolbar cannot be opened: {error}");
+            }
+        });
+    });
+    (calls, called)
+}
+
+struct Calls;
 
 #[zbus::interface(name = "org.malaysia.Screenshot", spawn = false)]
 impl Calls {
     fn open(&self) {
-        let _ = self.0.unbounded_send(Call::Open);
+        call(Call::Open);
     }
 }
 
-async fn serve(calls: UnboundedSender<Call>) -> zbus::Result<()> {
+async fn serve() -> zbus::Result<()> {
     let connection = connection().await?;
-    connection
-        .object_server()
-        .at(PATH, Calls(calls.clone()))
-        .await?;
+    connection.object_server().at(PATH, Calls).await?;
     connection.request_name(NAME).await?;
     let saved = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -178,7 +206,7 @@ async fn serve(calls: UnboundedSender<Call>) -> zbus::Result<()> {
     let mut saved = MessageStream::for_match_rule(saved, &connection, None).await?;
     while let Some(message) = saved.next().await {
         if let Ok(path) = message?.body().deserialize::<String>() {
-            let _ = calls.unbounded_send(Call::Saved(path.into()));
+            call(Call::Saved(path.into()));
         }
     }
     Ok(())
@@ -208,6 +236,10 @@ where
             body,
         )
         .await
+}
+
+async fn listing(display: String) -> zbus::Result<Listing> {
+    capture("Windows", &(display,)).await?.body().deserialize()
 }
 
 fn ask<B>(member: &'static str, body: B)
@@ -271,9 +303,19 @@ pub fn run() -> Result<(), RunError> {
         plate: Some((SCREENSHOT_BAR_RADIUS as u32, 0)),
         glass: false,
     };
-    layer::run(strip, |_, strip| {
+    let shared = OnceCell::new();
+    layer::run_on_every_output(strip, move |_, strip| {
         strip.input(&[]);
-        AppComponent::new(Toolbar { strip })
+        let shared = *shared.get_or_init(|| Shared {
+            open: State::create_global(None),
+            options: State::create_global(Screenshot::load()),
+            menu: State::create_global(None),
+            thumbnail: State::create_global(None),
+            leaving: State::create_global(false),
+            counted: State::create_global(0),
+            floated: State::create_global(0),
+        });
+        AppComponent::new(Toolbar { shared, strip })
     })
 }
 
@@ -286,18 +328,40 @@ fn first_area(options: &Screenshot, (width, height): Point) -> [f32; 4] {
         .unwrap_or([width / 4.0, height / 4.0, width / 2.0, height / 2.0])
 }
 
-#[derive(Clone)]
-struct Session {
+#[derive(Clone, Copy, PartialEq)]
+struct Shared {
     open: State<Option<Open>>,
     options: State<Screenshot>,
-    screen: State<Point>,
     menu: State<Option<PopupId>>,
-    thumbnail: State<Option<PathBuf>>,
+    thumbnail: State<Option<(String, PathBuf)>>,
     leaving: State<bool>,
     counted: State<u32>,
     floated: State<u32>,
+}
+
+#[derive(Clone)]
+struct Session {
+    shared: Shared,
+    screen: State<Point>,
     display: String,
-    calls: UnboundedSender<Call>,
+}
+
+impl Deref for Session {
+    type Target = Shared;
+
+    fn deref(&self) -> &Shared {
+        &self.shared
+    }
+}
+
+impl Open {
+    fn move_to(&mut self, display: &str, screen: Point, options: &Screenshot) {
+        self.display = display.to_owned();
+        self.screen = screen;
+        self.area = first_area(options, screen);
+        self.windows.clear();
+        self.hovered = None;
+    }
 }
 
 impl Session {
@@ -306,29 +370,39 @@ impl Session {
         if open.peek().is_some() {
             return;
         }
-        let loaded = Screenshot::load();
-        open.set(Some(Open {
-            mode: Mode::named(&loaded.mode),
-            area: first_area(&loaded, *self.screen.peek()),
-            drag: None,
-            keys: Keys::default(),
-            windows: Vec::new(),
-            hovered: None,
-            seconds_left: None,
-        }));
-        options.set(loaded);
-        self.list_windows();
+        spawn_in_window(async move {
+            let (display, (width, height), windows) = match listing(String::new()).await {
+                Ok(listed) => listed,
+                Err(error) => return eprintln!("the display to capture is not known: {error}"),
+            };
+            if open.peek().is_some() {
+                return;
+            }
+            let loaded = Screenshot::load();
+            let screen = (width as f32, height as f32);
+            open.set(Some(Open {
+                toolbar: display.clone(),
+                display,
+                screen,
+                mode: Mode::named(&loaded.mode),
+                area: first_area(&loaded, screen),
+                drag: None,
+                keys: Keys::default(),
+                windows,
+                hovered: None,
+                seconds_left: None,
+            }));
+            options.set(loaded);
+        });
     }
 
     fn list_windows(&self) {
         let (mut open, display) = (self.open, self.display.clone());
         spawn_in_window(async move {
-            let listed = capture("Windows", &(display,))
-                .await
-                .and_then(|reply| reply.body().deserialize::<Vec<Frame>>());
-            match listed {
-                Ok(windows) => {
-                    if let Some(open) = open.write().as_mut() {
+            match listing(display).await {
+                Ok((display, _, windows)) => {
+                    if let Some(open) = open.write().as_mut().filter(|open| open.display == display)
+                    {
                         open.windows = windows;
                     }
                 }
@@ -366,6 +440,9 @@ impl Session {
             open.mode = mode;
             open.hovered = None;
             open.drag = None;
+            if !mode.selects() && open.display != self.display {
+                open.move_to(&self.display, *self.screen.peek(), &self.options.peek());
+            }
         }
         if mode == Mode::Window {
             self.list_windows();
@@ -397,15 +474,25 @@ impl Session {
             return self.begin();
         }
         if let Some(open) = open.write().as_mut() {
-            open.drag = Some(grabbed(Some(open.area), at, SCREENSHOT_HANDLE_REACH));
+            let area = (open.display == self.display).then_some(open.area);
+            if area.is_none() {
+                open.move_to(&self.display, *self.screen.peek(), &self.options.peek());
+            }
+            open.drag = Some(grabbed(area, at, SCREENSHOT_HANDLE_REACH));
         }
     }
 
     fn point(&self, at: Point) {
         let mut open = self.open;
         let screen = *self.screen.peek();
+        let entered = open.peek().as_ref().is_some_and(|open| {
+            !open.mode.selects() && open.seconds_left.is_none() && open.display != self.display
+        });
         let moved = open.peek().as_ref().and_then(|open| {
             let mut moved = open.clone();
+            if entered {
+                moved.move_to(&self.display, screen, &self.options.peek());
+            }
             if let Some(drag) = open.drag {
                 moved.area = dragged(drag, at, open.keys, screen);
             }
@@ -413,12 +500,15 @@ impl Session {
                 let under = |(_, x, y, wide, tall): &&Frame| {
                     contains([*x as f32, *y as f32, *wide as f32, *tall as f32], at)
                 };
-                moved.hovered = open.windows.iter().find(under).copied();
+                moved.hovered = moved.windows.iter().find(under).copied();
             }
             (moved != *open).then_some(moved)
         });
         if moved.is_some() {
             open.set(moved);
+        }
+        if entered {
+            self.list_windows();
         }
     }
 
@@ -509,27 +599,22 @@ impl Session {
         }
         let [x, y, wide, tall] = area.map(f64::from);
         match (shot.mode, shot.hovered) {
-            (Mode::Screen, _) => ask("TakeScreen", (false,)),
+            (Mode::Screen, _) => ask("TakeScreen", (shot.display, false)),
             (Mode::Window, Some((window, ..))) => {
                 ask("TakeWindow", (window, !shot.keys.option, false))
             }
             (Mode::Window, None) => ask("Cancel", ()),
-            (Mode::Portion, _) => ask(
-                "TakeArea",
-                (self.display.clone(), (x, y, wide, tall), false),
-            ),
-            (Mode::RecordScreen, _) => self.record(None, &options),
-            (Mode::RecordPortion, _) => self.record(Some(area), &options),
+            (Mode::Portion, _) => ask("TakeArea", (shot.display, (x, y, wide, tall), false)),
+            (Mode::RecordScreen, _) => self.record(&shot, None, &options),
+            (Mode::RecordPortion, _) => self.record(&shot, Some(area), &options),
         }
     }
 
-    fn record(&self, area: Option<Area>, options: &Screenshot) {
-        let (width, height) = *self.screen.peek();
+    fn record(&self, shot: &Open, area: Option<Area>, options: &Screenshot) {
+        let (width, height) = shot.screen;
         let beside = std::env::current_exe().map(|shell| shell.with_file_name(RECORDER));
         let mut recorder = Command::new(beside.unwrap_or_else(|_| RECORDER.into()));
-        if !self.display.is_empty() {
-            recorder.args(["--display", self.display.as_str()]);
-        }
+        recorder.args(["--display", shot.display.as_str()]);
         if let Some([x, y, wide, tall]) = area {
             let part = [x / width, y / height, wide / width, tall / height];
             recorder.args(["--area", &part.map(|edge| edge.to_string()).join(",")]);
@@ -540,7 +625,6 @@ impl Session {
         if options.show_pointer {
             recorder.arg("--pointer");
         }
-        let calls = self.calls.clone();
         ask("Cancel", ());
         spawn_in_window(async move {
             let named = capture("NewRecording", &())
@@ -552,7 +636,7 @@ impl Session {
             };
             std::thread::spawn(move || match recorder.arg(&path).status() {
                 Ok(ended) if ended.success() => {
-                    let _ = calls.unbounded_send(Call::Saved(path.into()));
+                    call(Call::Saved(path.into()));
                 }
                 ended => {
                     eprintln!("the screen was not recorded: {ended:?}");
@@ -607,12 +691,16 @@ impl Session {
         if !Screenshot::load().floating_thumbnail {
             return;
         }
-        *floated.write() += 1;
-        let floating = *floated.peek();
-        leaving.set(false);
-        thumbnail.set(Some(path));
         let session = self.clone();
         spawn_in_window(async move {
+            let display = match listing(String::new()).await {
+                Ok((display, ..)) => display,
+                Err(error) => return eprintln!("the thumbnail has no display: {error}"),
+            };
+            *floated.write() += 1;
+            let floating = *floated.peek();
+            leaving.set(false);
+            thumbnail.set(Some((display, path)));
             async_io::Timer::after(Duration::from_millis(SCREENSHOT_THUMBNAIL_MS)).await;
             if *floated.peek() == floating {
                 session.leave();
@@ -782,7 +870,11 @@ fn placed([x, y, wide, tall]: Area) -> Rect {
         .interactive(false)
 }
 
-fn marks(shown: &Open, (width, height): Point) -> Vec<Rect> {
+fn marks(shown: &Open, chosen: bool, (width, height): Point) -> Vec<Rect> {
+    if !chosen {
+        let dim = placed([0.0, 0.0, width, height]).background(color(SCREENSHOT_DIM));
+        return Vec::from_iter((shown.mode != Mode::Window).then_some(dim));
+    }
     if shown.mode == Mode::Window {
         let tint = Rgba {
             a: SCREENSHOT_WINDOW_TINT,
@@ -981,60 +1073,62 @@ fn thumbnail_area(path: &Path, (width, height): Point) -> Area {
 }
 
 struct Toolbar {
+    shared: Shared,
     strip: StripHandle,
 }
 
 impl App for Toolbar {
     fn render(&self) -> impl IntoElement {
-        let open = use_state(|| None::<Open>);
-        let options = use_state(Screenshot::load);
+        let Shared {
+            open,
+            options,
+            mut menu,
+            mut thumbnail,
+            leaving,
+            ..
+        } = self.shared;
         let mut screen = use_state(|| (0.0f32, 0.0f32));
-        let mut menu = use_state(|| None::<PopupId>);
-        let thumbnail = use_state(|| None::<PathBuf>);
-        let leaving = use_state(|| false);
-        let counted = use_state(|| 0u32);
-        let floated = use_state(|| 0u32);
         let mut bar_size = use_state(|| (0.0f32, 0.0f32));
         let bar_left = use_hook(|| Rc::new(Cell::new(None::<f32>)));
         let width_before = use_hook(|| Rc::new(Cell::new(0.0f32)));
         let mut options_at = use_state(Bounds::default);
-        let session = use_hook(|| {
-            let (calls, mut called) = unbounded();
+        let (session, calls) = use_hook(|| {
+            let (calls, mut called) = calls();
             let session = Session {
-                open,
-                options,
+                shared: self.shared,
                 screen,
-                menu,
-                thumbnail,
-                leaving,
-                counted,
-                floated,
                 display: self.strip.display.clone(),
-                calls: calls.clone(),
             };
-            std::thread::spawn(move || {
-                if let Err(error) = async_io::block_on(serve(calls)) {
-                    eprintln!("the Screenshot toolbar cannot be opened: {error}");
-                }
-            });
             let serving = session.clone();
             spawn_in_window(async move {
                 while let Some(call) = called.next().await {
                     match call {
                         Call::Open => serving.show(),
                         Call::Saved(path) => serving.float(path),
+                        Call::Unplugged => {
+                            serving.close();
+                            thumbnail.set(None);
+                        }
                     }
                 }
             });
-            session
+            (session, calls)
+        });
+        use_drop(move || {
+            calls.close_channel();
+            call(Call::Unplugged);
         });
         let palette = Palette::current();
         let (width, height) = *screen.read();
-        let shown = open.read().clone();
+        let selecting = open.read().clone();
+        let shown = selecting
+            .clone()
+            .filter(|open| open.toolbar == self.strip.display);
         let floating = thumbnail
             .read()
             .clone()
-            .map(|path| (thumbnail_area(&path, (width, height)), path));
+            .filter(|(display, _)| *display == self.strip.display)
+            .map(|(_, path)| (thumbnail_area(&path, (width, height)), path));
         let natural = shown.as_ref().map_or(0.0, |_| bar_size.read().0);
         let centered = ((width - natural) / 2.0).round();
         match &shown {
@@ -1059,7 +1153,7 @@ impl App for Toolbar {
             .as_ref()
             .filter(|_| natural > 0.0 && width > 0.0)
             .map(|_| bar_at.map(|edge| edge as i32));
-        let input = match (&shown, &floating) {
+        let input = match (&selecting, &floating) {
             (Some(_), _) => Some([0, 0, width as i32, height as i32]),
             (None, Some((area, _))) => Some(area.map(|edge| edge as i32)),
             (None, None) => None,
@@ -1077,7 +1171,7 @@ impl App for Toolbar {
             let strip = self.strip.clone();
             move |_| strip.plate(SCREENSHOT_BAR_RADIUS as u32, plate.as_slice(), 1.0)
         });
-        let surface = shown.as_ref().map(|shown| {
+        let surface = selecting.as_ref().map(|open| {
             let session = session.clone();
             rect()
                 .position(Position::new_absolute().left(0.0).top(0.0))
@@ -1088,7 +1182,7 @@ impl App for Toolbar {
                     session.press((at.x as f32, at.y as f32));
                 })
                 .children(
-                    marks(shown, (width, height))
+                    marks(open, open.display == self.strip.display, (width, height))
                         .into_iter()
                         .map(IntoElement::into_element),
                 )
@@ -1251,18 +1345,12 @@ impl App for Toolbar {
         });
         let (pointing, releasing) = (session.clone(), session.clone());
         let (pressing, lifting) = (session.clone(), session);
-        let mut opened = open;
         rect()
             .width(Size::fill())
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| {
-                let Some(size) = covered_screen(event.area) else {
-                    return;
-                };
-                let unmeasured = *screen.peek() == (0.0, 0.0);
-                screen.set_if_modified(size);
-                if unmeasured && let Some(open) = opened.write().as_mut() {
-                    open.area = first_area(&options.peek(), size);
+                if let Some(size) = covered_screen(event.area) {
+                    screen.set_if_modified(size);
                 }
             })
             .on_global_pointer_move(move |event: Event<PointerEventData>| {
@@ -1293,5 +1381,35 @@ mod tests {
         assert!(disk_filled(Some(28)));
         assert!(!disk_filled(Some(1)));
         assert!(!disk_filled(None));
+    }
+
+    #[test]
+    fn a_selection_that_moves_to_a_smaller_display_fits_it_and_forgets_the_other_ones_windows() {
+        let options = Screenshot {
+            selection: Some([1000, 700, 300, 150]),
+            ..Screenshot::default()
+        };
+        let window = (7, 10, 20, 300, 200);
+        let screen = (1600.0, 900.0);
+        let mut open = Open {
+            toolbar: "large".to_owned(),
+            display: "large".to_owned(),
+            screen,
+            mode: Mode::Portion,
+            area: first_area(&options, screen),
+            drag: None,
+            keys: Keys::default(),
+            windows: vec![window],
+            hovered: Some(window),
+            seconds_left: None,
+        };
+        assert_eq!(open.area, [1000.0, 700.0, 300.0, 150.0]);
+        open.move_to("small", (800.0, 600.0), &options);
+        assert_eq!(
+            (open.toolbar.as_str(), open.display.as_str()),
+            ("large", "small")
+        );
+        assert_eq!(open.area, [200.0, 150.0, 400.0, 300.0]);
+        assert_eq!((open.windows, open.hovered), (Vec::new(), None));
     }
 }

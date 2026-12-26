@@ -194,8 +194,8 @@ impl State {
         let result = match call.tool {
             _ if self.lock.locked() => Err("the screen is locked".into()),
             "take_screenshot" => match self.screenshot_area(&call.arguments) {
-                Ok(area) => {
-                    return self.take_screenshot(Destination::Tool(call.answer), Some(area));
+                Ok(shown) => {
+                    return self.take_screenshot(Destination::Tool(call.answer), Some(shown));
                 }
                 Err(error) => Err(error),
             },
@@ -407,19 +407,24 @@ impl State {
         Ok(json!({"spaces": self.listed_spaces()}))
     }
 
-    fn screenshot_area(&self, arguments: &Value) -> Result<Rectangle<f64, Logical>, String> {
+    fn screenshot_area(
+        &self,
+        arguments: &Value,
+    ) -> Result<(Output, Option<Rectangle<f64, Logical>>), String> {
         if arguments.get("window").is_some() {
             let window = self.window_argument(arguments)?;
+            let output = self.window_output(&window);
             return self.desktops[self.current_desktop]
                 .element_geometry(&window)
-                .map(|frame| frame.to_f64())
+                .map(|frame| Rectangle::new(frame.loc - output.current_location(), frame.size))
+                .map(|frame| (output, Some(frame.to_f64())))
                 .ok_or_else(|| "the window is not on the current Space or is minimized".into());
         }
         let output = match arguments.get("display") {
             Some(_) => self.output_named(text(arguments, "display")?)?,
             None => &self.output,
         };
-        Ok(output_geometry(output).to_f64())
+        Ok((output.clone(), None))
     }
 
     pub fn output_named(&self, name: &str) -> Result<&Output, String> {

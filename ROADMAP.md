@@ -114,8 +114,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   display to another in Expansion is not tried. The Dock and the menu bar
   slide in with the full-screen menu bar's spring, not the Dock's own hiding
   time. Split
-  View uses the main display only. An area screenshot that spans two
-  displays keeps only the part on the display under its centre. The Dock moves after the
+  View uses the main display only. The Dock moves after the
   full-screen menu bar's reveal delay, not a pace measured on macOS; a
   window minimized from another display flies only
   on the Dock's display. A shell surface that asked for no display moves to
@@ -753,9 +752,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Color picking: the loupe samples one display.
 - Screenshots: Shift+Super+4 keeps the compositor's own selection, with no
   camera pointer, no size readout and no constrained drag (Shift, Option); the
-  toolbar's selection has them.
-- Screenshot toolbar: it shows on the main display only, so a portion or a
-  window of another display cannot be picked. No Markup: a click on the
+  toolbar's selection has them. A selection ends at the edge of the display it
+  started on, in both.
+- Screenshot toolbar: with several displays, what macOS takes with the Capture
+  button in the entire screen mode, where its thumbnail floats and what it
+  does when a display is unplugged were not seen, and Apple does not document
+  them: here the display that holds the pointer is taken, as KDE's Current
+  Screen, and unplugging one closes the toolbar, as in GNOME. A window across
+  two displays is tinted only on the one that holds the pointer. No Markup: a click on the
   thumbnail opens the file with its app. A recording that fills the disk
   is kept without its index, which is written last, so it does not play
   until a repair tool rebuilds it; no space is set aside for the index. The
@@ -1688,6 +1692,12 @@ scale, on a rotated output, or in the NixOS machine check.
   box), the portal's `interactive` end to end and a request closed beside
   it, a lock or an unplugged display
   during a recording (they end it; read in the code only), and QuickTime Player's own reading of Opus in MP4.
+  With the second nested display, of another size and scale, to the left of
+  the main one and above it: the display, a window, a window across both and a
+  portion of each saved as they are on the screen, pixel for pixel, a recording
+  of each, the timer, Options, Escape, and the display unplugged with the
+  toolbar closed and open. Not checked there: two real monitors, more than two
+  displays, a mirrored one, and the display that was plugged in first unplugged.
 - Screenshot toolbar's look: measured on macOS 27 in a virtual machine, in
   the light appearance only, to a point either way: the bar's height,
   corners, gaps, highlight and button, its three widths and fixed left edge,

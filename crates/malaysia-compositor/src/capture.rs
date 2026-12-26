@@ -275,7 +275,9 @@ impl State {
         let Some(geometry) = desktop.element_geometry(window) else {
             return;
         };
-        let Some((mut texture, ..)) = self.picture(window, geometry, main, shadowed) else {
+        let output = self.window_output(window);
+        let scale = output.current_scale().fractional_scale();
+        let Some((mut texture, ..)) = self.picture(window, geometry, main, shadowed, scale) else {
             return;
         };
         match read_texture(self.backend.renderer(), &mut texture) {

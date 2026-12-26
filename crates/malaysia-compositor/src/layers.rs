@@ -767,8 +767,7 @@ impl State {
     }
 
     pub fn desktop_layer(&self) -> Option<WlSurface> {
-        let pointer = self.seat.get_pointer().unwrap().current_location();
-        layer_map_for_output(self.output_at(pointer).unwrap_or(&self.output))
+        layer_map_for_output(self.pointed_output())
             .layers_on(Layer::Bottom)
             .filter(|_| self.is_desktop(self.current_desktop))
             .find(|layer| layer.can_receive_keyboard_focus())

@@ -34,7 +34,7 @@ pub struct Shot {
 
 pub struct Selection {
     destination: Destination,
-    start: Option<Point<f64, Logical>>,
+    start: Option<(Output, Point<f64, Logical>)>,
     windows: bool,
     ids: [Id; 9],
 }
@@ -298,42 +298,29 @@ impl State {
     pub fn take_screenshot(
         &mut self,
         destination: Destination,
-        area: Option<Rectangle<f64, Logical>>,
+        shown: Option<(Output, Option<Rectangle<f64, Logical>>)>,
     ) {
         let kept = matches!(destination, Destination::Folder | Destination::Clipboard);
         if kept {
             let _ = self.shell_calls.send(&PLAY_SHUTTER);
         }
-        let pointer_shown = kept && Screenshot::load().show_pointer;
-        let pointer = self.seat.get_pointer().unwrap().current_location();
-        let at = area.map_or(pointer, |area| {
-            area.loc + area.size.downscale(2.0).to_point()
-        });
-        let held = self.output_at(at).unwrap_or(&self.output).clone();
-        if area.is_none() && matches!(destination, Destination::Folder) {
-            let every: Vec<Output> = self
+        let pointer = kept && Screenshot::load().show_pointer;
+        let shot = |destination, output: &Output, area| Shot {
+            destination,
+            area,
+            output: output.clone(),
+            pointer,
+        };
+        let shots: Vec<Shot> = match (shown, destination) {
+            (Some((output, area)), destination) => vec![shot(destination, &output, area)],
+            (None, Destination::Folder) => self
                 .outputs()
                 .filter(|output| self.mirror_source(output).is_none())
-                .cloned()
-                .collect();
-            for output in every {
-                self.shots.push(Shot {
-                    destination: Destination::Folder,
-                    area: None,
-                    output,
-                    pointer: pointer_shown,
-                });
-            }
-        } else {
-            let origin = held.current_location().to_f64();
-            let area = area.map(|area| Rectangle::new(area.loc - origin, area.size));
-            self.shots.push(Shot {
-                destination,
-                area,
-                output: held,
-                pointer: pointer_shown,
-            });
-        }
+                .map(|output| shot(Destination::Folder, output, None))
+                .collect(),
+            (None, destination) => vec![shot(destination, self.pointed_output(), None)],
+        };
+        self.shots.extend(shots);
         self.needs_redraw = true;
     }
 
@@ -360,17 +347,20 @@ impl State {
 
     pub fn chosen_area(&self, pointer: Point<f64, Logical>) -> Option<Rectangle<f64, Logical>> {
         let selection = self.selection.as_ref()?;
-        if !selection.windows {
-            return selection.start.map(|start| selected_area(start, pointer));
-        }
         let desktop = &self.desktops[self.current_desktop];
+        if !selection.windows {
+            let (output, start) = selection.start.as_ref()?;
+            let screen = desktop.output_geometry(output)?.to_f64();
+            return Some(selected_area(*start, pointer.constrain(screen)));
+        }
         let (window, _) = desktop.element_under(pointer)?;
         desktop.element_geometry(window).map(|area| area.to_f64())
     }
 
     pub fn press_selection(&mut self, at: Point<f64, Logical>) {
+        let output = self.pointed_output().clone();
         match &mut self.selection {
-            Some(selection) if !selection.windows => selection.start = Some(at),
+            Some(selection) if !selection.windows => selection.start = Some((output, at)),
             Some(_) => {
                 let pointed = self.desktops[self.current_desktop].element_under(at);
                 let window = pointed.map(|(window, _)| window.clone());
@@ -386,16 +376,16 @@ impl State {
     }
 
     pub fn finish_selection(&mut self, end: Option<Point<f64, Logical>>) {
-        self.end_selection(end.and_then(|end| self.chosen_area(end)));
-    }
-
-    fn end_selection(&mut self, area: Option<Rectangle<f64, Logical>>) {
+        let area = end.and_then(|end| self.chosen_area(end));
         let Some(selection) = self.selection.take() else {
             return;
         };
         self.needs_redraw = true;
-        if let Some(area) = area.filter(|area| area.size.w >= 1.0 && area.size.h >= 1.0) {
-            self.take_screenshot(selection.destination, Some(area));
+        let area = area.filter(|area| area.size.w >= 1.0 && area.size.h >= 1.0);
+        if let Some((area, (output, _))) = area.zip(selection.start) {
+            let origin = output.current_location().to_f64();
+            let area = Rectangle::new(area.loc - origin, area.size);
+            self.take_screenshot(selection.destination, Some((output, Some(area))));
         }
     }
 }

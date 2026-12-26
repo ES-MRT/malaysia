@@ -592,10 +592,10 @@ panel or alert holds the keyboard.
 ### Screenshot toolbar
 
 `malaysia-shell screenshot` is macOS's Screenshot toolbar: a glass bar near
-the bottom of the main display. Shift+Super+5 and Print, `malaysia-shell
-screenshot --open`, the Screenshot app, Control Center's Screenshot and Screen
-Recording controls and a portal screenshot that asks open it, through `Open` on
-`org.malaysia.Screenshot`. From the left
+the bottom of the display that holds the pointer. Shift+Super+5 and Print,
+`malaysia-shell screenshot --open`, the Screenshot app, Control Center's
+Screenshot and Screen Recording controls and a portal screenshot that asks open
+it, through `Open` on `org.malaysia.Screenshot`. From the left
 it holds close; Capture Entire Screen, Capture Selected Window and Capture
 Selected Portion; Record Entire Screen and Record Selected Portion; Options;
 and Capture or Record. It starts in the mode used last. Its sizes are the
@@ -604,8 +604,9 @@ ones measured on macOS 27: a bar 50 high with corners of 16, tools of 44 by
 window mode leaves out, the bar keeping its left edge while its right edge
 follows.
 
-- **Entire screen:** a click anywhere, the button or Return takes every
-  display, one file each.
+- **Entire screen:** a click anywhere, the button or Return takes the display
+  that holds the pointer; the other displays are dimmed by half.
+  Shift+Super+3 takes every display, one file each.
 - **Window:** the window under the pointer is tinted with the accent color
   and a click takes it alone, with its shadow on a transparent background,
   whatever covers it; with Option held, without the shadow.
@@ -614,7 +615,8 @@ follows.
   and a drag shows its size. A drag outside it draws a new one, a
   drag inside moves it and a handle resizes it. Shift on a corner keeps the
   shape, Option resizes around the middle and Space moves the selection
-  while it is resized.
+  while it is resized. A selection stays on one display: the others are
+  dimmed whole, and a drag on one of them starts a new selection there.
 - **Options:** Save to Desktop, Documents, Clipboard or a folder chosen in
   the file dialog; a timer of 5 or 10 seconds, counted on the button, which a
   click or Escape cancels; Show Floating Thumbnail; Remember Last Selection;
@@ -623,21 +625,24 @@ follows.
   keys follow them too. AI apps' tools cannot turn the microphone on, and they
   can set Save to only to Desktop, Documents or Clipboard, never to a folder
   by its path.
-- Escape closes the toolbar.
+- Escape closes the toolbar, and so does unplugging a display.
 
 When a screenshot or a recording is saved, by the toolbar or by the keys, its
-thumbnail, 192 wide in a white frame, fades in at the bottom right above the
-Dock's line, stays five seconds and slides out to the right. A click opens
-the file, a sideways scroll over it sends it away at once, and a drag takes
-it into an app: a smaller picture of it follows the pointer and the thumbnail
-leaves its corner.
+thumbnail, 192 wide in a white frame, fades in at the bottom right of the
+display that holds the pointer, above the Dock's line, stays five seconds and
+slides out to the right. A click opens the file, a sideways scroll over it
+sends it away at once, and a drag takes it into an app: a smaller picture of it
+follows the pointer and the thumbnail leaves its corner.
 
 The compositor takes the pictures. The toolbar calls `org.malaysia.Capture1`
 on the session bus (`TakeScreen`, `TakeArea`, `TakeWindow`, `Windows`,
 `NewRecording`, `Cancel`, `Stop`, the `Capturing` property, which names the
 programs that capture, and the `Saved` signal), which answers only Malaysia's own programs and does nothing while
-the screen is locked. The toolbar and the thumbnail are left out of every
-picture.
+the screen is locked. `TakeScreen`, `TakeArea` and `Windows` name their
+display and refuse one that is not plugged in; `Windows` with an empty name
+answers for the display that holds the pointer. A window is taken at the
+scale of the display that holds its centre. The toolbar and the thumbnail are
+left out of every picture.
 
 Record starts `malaysia-record`, a client of `ext-image-copy-capture` that
 writes H.264 in an MP4 file named as macOS names it, «Screen Recording

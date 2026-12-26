@@ -256,10 +256,12 @@ impl State {
             Some(window) => Some(self.window_output(window)),
             None => self.layer_output(&surface),
         });
-        focused.unwrap_or_else(|| {
-            let pointer = self.seat.get_pointer().unwrap().current_location();
-            self.output_at(pointer).unwrap_or(&self.output).clone()
-        })
+        focused.unwrap_or_else(|| self.pointed_output().clone())
+    }
+
+    pub fn pointed_output(&self) -> &Output {
+        let pointer = self.seat.get_pointer().unwrap().current_location();
+        self.output_at(pointer).unwrap_or(&self.output)
     }
 
     pub fn window_output(&self, window: &Window) -> Output {
