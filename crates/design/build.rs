@@ -189,6 +189,10 @@ SETTINGS_STORAGE_BAR_HEIGHT f32 settings-general.storage-bar-height
 SETTINGS_STORAGE_BAR_RADIUS f32 settings-general.storage-bar-radius
 SETTINGS_STORAGE_DOT f32 settings-general.storage-dot
 SETTINGS_USAGE_CHART_HEIGHT f32 settings-general.usage-chart-height
+SETTINGS_GRAPHICS_DRAWING [f32;2] settings-general.graphics-drawing
+SETTINGS_GRAPHICS_LIST_DRAWING [f32;2] settings-general.graphics-list-drawing
+SETTINGS_GRAPHICS_BAR f32 settings-general.graphics-bar
+SETTINGS_GRAPHICS_VALUE f32 settings-general.graphics-value
 SETTINGS_EQUALIZER_FADER f32 settings-general.equalizer-fader
 SETTINGS_EQUALIZER_BAND f32 settings-general.equalizer-band
 SETTINGS_EQUALIZER_VALUE f32 settings-general.equalizer-value

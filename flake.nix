@@ -180,6 +180,7 @@
             passthru.providedSessions = [ "malaysia" ];
             postFixup = ''
               patchelf --add-rpath ${pkgs.vulkan-loader}/lib $out/bin/malaysia-wallpaper $out/bin/malaysia-shell $out/bin/malaysia-settings
+              patchelf --add-rpath ${pkgs.libglvnd}/lib $out/bin/malaysia-settings
             '';
           });
         }

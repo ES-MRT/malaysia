@@ -21,6 +21,10 @@ mod freedesktop;
 mod game_controllers;
 mod game_mode;
 mod general;
+mod graphics;
+mod graphics_driver;
+mod graphics_live;
+mod graphics_logs;
 mod groups;
 mod haibara;
 mod help;
@@ -64,6 +68,7 @@ use ctdesign::SETTINGS;
 use services::accounts;
 use services::bus::use_live;
 use services::gamepads::use_gamepads;
+use services::gpu::{opengl, power_limit};
 use services::pointers::use_pointers;
 use services::power;
 use simple::thumbnailing::sandbox::{RENDER, render};
@@ -74,8 +79,14 @@ const APP_ID: &str = "org.malaysia.Settings";
 
 fn main() -> Result<(), RunError> {
     let mut arguments = std::env::args().skip(1);
-    if arguments.next().as_deref() == Some(RENDER) {
-        std::process::exit(render(&arguments.collect::<Vec<_>>()));
+    let job = match arguments.next().as_deref() {
+        Some(RENDER) => Some(render as fn(&[String]) -> i32),
+        Some(opengl::ARGUMENT) => Some(opengl::print as fn(&[String]) -> i32),
+        Some(power_limit::ARGUMENT) => Some(power_limit::apply as fn(&[String]) -> i32),
+        _ => None,
+    };
+    if let Some(job) = job {
+        std::process::exit(job(&arguments.collect::<Vec<_>>()));
     }
     let instance = match bk::app::launch(APP_ID) {
         Ok(Launch::Forwarded) => return Ok(()),
@@ -135,6 +146,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(assistant::pane())
         .pane(haibara::pane());
     let screen = PaneGroup::new(None)
+        .pane(graphics::pane())
         .pane(displays::pane())
         .pane(game_mode::pane(power.profiles));
     let attention = PaneGroup::new(None)

@@ -25,6 +25,7 @@ is built**, what is behind it, where the code is and why it is so.
 | [Widgets](widgets.md) | The desktop's widgets and their gallery |
 | [Screenshots](screenshots.md) | Pictures and recordings of the screen |
 | [Network](network.md) | Wi‑Fi, VPN, the firewall and Bluetooth |
+| [Graphics](graphics.md) | The graphics card: its use, its driver and its logs |
 | [Displays](displays.md) | Several displays, rotation, mirroring and Night Shift |
 | [Lock screen and Greetings](lock-and-login.md) | The first login and locking |
 | [System windows](system-windows.md) | About, Force Quit, power, passwords and printing |

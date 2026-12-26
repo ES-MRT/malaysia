@@ -5,7 +5,7 @@ use bk::interaction::use_interaction;
 use bk::platform::PopupHandle;
 use bk::prelude::{ControlSize, ScrollView};
 use bk::style::text;
-use bk::symbol::Symbol;
+use bk::symbol::{Image, Symbol};
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use design::{
@@ -42,6 +42,12 @@ pub(super) enum Row {
     },
     Heading(String, String),
     Header(String),
+    Fact(String, String),
+    App {
+        name: String,
+        icon: Option<Image>,
+        detail: String,
+    },
     Separator,
     Rule,
     Person {
@@ -74,12 +80,14 @@ impl Row {
             Row::Title { .. }
             | Row::Heading(..)
             | Row::Person { .. }
+            | Row::App { .. }
             | Row::Item {
                 leading: Some(_), ..
             } => MENUBAR_STATUS_MENU_ROW,
             Row::Separator => 2.0 * MENU_POPOVER.separator_margin + 1.0,
             Row::Rule => MENU_POPOVER.separator_margin + 1.0 + MENUBAR_STATUS_MENU_RULE_GAP,
             Row::Header(_) => MENUBAR_STATUS_MENU_HEADER,
+            Row::Fact(..) => MENU_POPOVER.item_height,
             Row::Item { .. } => MENU_POPOVER.item_height,
         }
     }
@@ -161,6 +169,24 @@ impl Component for MenuRow {
             Row::Header(label) => row
                 .child(text(label.clone(), CAPTION, menu.shortcut_color))
                 .into_element(),
+            Row::Fact(label, value) => row
+                .child(text(label.clone(), BODY, menu.fg))
+                .child(rect().width(Size::flex(1.0)))
+                .child(text(value.clone(), BODY, menu.shortcut_color))
+                .into_element(),
+            Row::App { name, icon, detail } => {
+                row.spacing(ICON_GAP)
+                    .maybe_child(
+                        icon.clone().map(|icon| {
+                            icon.frame(MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON)
+                        }),
+                    )
+                    .child(rect().width(Size::flex(1.0)).child(
+                        text(name.clone(), BODY, menu.fg).text_overflow(TextOverflow::Ellipsis),
+                    ))
+                    .child(text(detail.clone(), BODY, menu.shortcut_color))
+                    .into_element()
+            }
             Row::Person {
                 name,
                 picture,

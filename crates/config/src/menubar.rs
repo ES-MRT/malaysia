@@ -17,6 +17,7 @@ pub struct MenuBar {
     pub fast_user_switching: bool,
     pub fast_user_switching_shows: UserShown,
     pub vpn: bool,
+    pub graphics: bool,
     pub haibara: bool,
     pub clock_day_of_week: bool,
     pub clock_date: bool,
@@ -93,6 +94,11 @@ impl MenuBar {
             "The menu bar shows Haibara, the desktop's search.",
         ),
         Setting::new(
+            "graphics",
+            ValueKind::Switch,
+            "The menu bar shows how much the graphics card is used.",
+        ),
+        Setting::new(
             "clock-day-of-week",
             ValueKind::Switch,
             "The menu bar clock shows the day of the week.",
@@ -159,6 +165,7 @@ impl Default for MenuBar {
             fast_user_switching: false,
             fast_user_switching_shows: UserShown::FullName,
             vpn: false,
+            graphics: false,
             haibara: true,
             clock_day_of_week: true,
             clock_date: true,

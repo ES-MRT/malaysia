@@ -7,7 +7,7 @@ use design::{SETTINGS_STORAGE_BAR_HEIGHT, SETTINGS_STORAGE_BAR_RADIUS, SETTINGS_
 use services::bus::run_while_shown;
 use services::volumes::{Volume, volumes};
 
-use crate::controls::{embedded, spinner};
+use crate::controls::{embedded, secondary, spinner};
 use crate::localize::tr;
 
 const SMALLEST_LISTED: u64 = 1_000_000;
@@ -171,11 +171,7 @@ impl Component for Storage {
     }
 }
 
-fn secondary(text: String) -> Text {
-    Text::new(text).foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-}
-
-fn dot(tint: SystemColor) -> impl IntoElement {
+pub fn dot(tint: SystemColor) -> impl IntoElement {
     HStack::new()
         .width(Size::px(SETTINGS_STORAGE_DOT))
         .height(Size::px(SETTINGS_STORAGE_DOT))

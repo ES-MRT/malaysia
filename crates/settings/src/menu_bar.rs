@@ -6,7 +6,8 @@ use config::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 use ctdesign::Rgba;
 
 use crate::controls::{
-    BLUE, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, WHITE, embedded, keep, use_synced,
+    BLUE, CYAN, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, WHITE, embedded, keep,
+    use_synced,
 };
 use crate::localize::tr;
 
@@ -26,9 +27,10 @@ enum Item {
     NowPlaying,
     FastUserSwitching,
     Timer,
+    Graphics,
 }
 
-const ITEMS: [Item; 12] = [
+const ITEMS: [Item; 13] = [
     Item::Haibara,
     Item::Wifi,
     Item::Bluetooth,
@@ -41,6 +43,7 @@ const ITEMS: [Item; 12] = [
     Item::NowPlaying,
     Item::FastUserSwitching,
     Item::Timer,
+    Item::Graphics,
 ];
 
 enum Setting<'a> {
@@ -63,6 +66,7 @@ impl Item {
             Item::NowPlaying => "now-playing",
             Item::FastUserSwitching => "fast-user-switching",
             Item::Timer => "timer",
+            Item::Graphics => "graphics",
         }
     }
 
@@ -80,6 +84,7 @@ impl Item {
             Item::NowPlaying => tr!("now-playing"),
             Item::FastUserSwitching => tr!("fast-user-switching"),
             Item::Timer => tr!("timer"),
+            Item::Graphics => tr!("graphics"),
         }
     }
 
@@ -97,6 +102,7 @@ impl Item {
             Item::NowPlaying => (Symbol::Waveform, WHITE),
             Item::FastUserSwitching => (Symbol::PersonCropCircle, GRAY),
             Item::Timer => (Symbol::Timer, ORANGE),
+            Item::Graphics => (Symbol::SquareStack3dUpFill, CYAN),
         }
     }
 
@@ -114,6 +120,7 @@ impl Item {
             Item::NowPlaying => Setting::When(&mut bar.now_playing),
             Item::FastUserSwitching => Setting::Switch(&mut bar.fast_user_switching),
             Item::Timer => Setting::When(&mut bar.timer),
+            Item::Graphics => Setting::Switch(&mut bar.graphics),
         }
     }
 

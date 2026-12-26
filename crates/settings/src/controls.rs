@@ -7,6 +7,7 @@ use bk::buttons::MenuButton;
 use bk::date::{CivilDate, CivilDateTime};
 use bk::date_picker::{DateElements, DatePicker};
 use bk::menu::MenuItem;
+use bk::pasteboard::Pasteboard;
 use bk::prelude::*;
 use bk::progress::Spinner;
 use bk::sidebar::SymbolTile;
@@ -140,6 +141,17 @@ pub fn done_row(mut open: State<bool>) -> HStack {
             .keyboard_shortcut(Shortcut::CANCEL_ACTION)
             .on_press(move |_| open.set(false)),
     )
+}
+
+pub fn secondary(text: impl Into<Cow<'static, str>>) -> Text {
+    Text::new(text).foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+}
+
+pub fn copied_row(line: impl Into<String>) -> Row {
+    let line = line.into();
+    Row::new(line.clone()).control(Button::new(tr!("copy")).on_press(move |_| {
+        Pasteboard::general().copy(&line);
+    }))
 }
 
 pub fn embedded(form: Form) -> Form {

@@ -13,6 +13,7 @@ pub(crate) mod fast_user;
 mod focus;
 pub(crate) mod focuses;
 mod game_mode;
+mod graphics;
 mod greeting;
 mod gtk;
 mod help;

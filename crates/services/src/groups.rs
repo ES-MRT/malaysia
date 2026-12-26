@@ -52,9 +52,12 @@ fn parse(file: &str) -> Vec<Group> {
 }
 
 pub fn supported() -> bool {
+    can_ask_an_administrator() && TOOLS.iter().all(|tool| installed(tool).is_some())
+}
+
+pub(crate) fn can_ask_an_administrator() -> bool {
     let folders = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&folders).any(|folder| folder.join("pkexec").is_file())
-        && TOOLS.iter().all(|tool| installed(tool).is_some())
 }
 
 pub fn create(name: &str) -> io::Result<()> {
@@ -81,7 +84,7 @@ fn administer(tool: &str, arguments: &[&str]) -> io::Result<()> {
     output("pkexec", &[&[&*tool.to_string_lossy()], arguments].concat()).map(drop)
 }
 
-fn installed(tool: &str) -> Option<PathBuf> {
+pub(crate) fn installed(tool: &str) -> Option<PathBuf> {
     SYSTEM
         .iter()
         .map(|folder| Path::new(folder).join(tool))

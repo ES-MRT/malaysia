@@ -1347,6 +1347,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the browser, Microsoft and GNOME Online Accounts, not with a real account.
   Google needs GNOME Online Accounts' own sign-in window (`libgoa-backend`),
   which Malaysia does not open.
+- Graphics: the figures, the drivers' names, the power limit (AMD through hwmon,
+  NVIDIA through `nvidia-smi`, until a restart) and the crash dump are not
+  verified on AMD, Intel or NVIDIA hardware, nor with a hybrid laptop's card
+  asleep. BarrierKit lacks a graphics card symbol, so the pane uses a stand-in.
 - Game Mode: no content-type hint, no skipping of color filters for direct
   scanout, and no tearing until Smithay supports it, so Vertical sync off gives
   whole frames without waiting (`mailbox`), not torn ones. The frame limit,

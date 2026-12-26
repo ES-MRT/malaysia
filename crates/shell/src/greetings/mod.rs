@@ -116,7 +116,7 @@ const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
 const LOCATION: &[u8] = include_bytes!("location.svg");
 const GLASS_SCENE: &[u8] = include_bytes!("glass-scene.svg");
-const MALAYSIA: &[u8] = include_bytes!("malaysia.svg");
+pub(crate) const MALAYSIA: &[u8] = include_bytes!("malaysia.svg");
 
 const CATEGORY_SYMBOLS: [Option<&[u8]>; 4] = [
     None,

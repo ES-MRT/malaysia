@@ -209,7 +209,7 @@ The compositor publishes what each display offers in
 | Key | Values | Default |
 |---|---|---|
 | `wifi`; `battery`, `haibara` | `true`, `false` | `false`; `true` |
-| `bluetooth`, `vpn`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
+| `bluetooth`, `vpn`, `graphics`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
 | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
 | `fast-user-switching-shows` | `full-name`, `account-name`, `icon` | `full-name` |
 | `clock-day-of-week`, `clock-date`, `clock-am-pm`, `clock-24-hour` | `true`, `false` | `true`, `true`, `true`, `false` |

@@ -1,11 +1,13 @@
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::cmp::Ordering;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use config::{Change, Focuses, GameMode, GameModeChoice, store, store_game};
+use config::{Change, Focuses, GameMode, GameModeChoice, GameOverlay, store, store_game};
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedSender;
 use services::bus::{Feed, Presence, presence, system};
+use services::gpu;
 use services::power::{PERFORMANCE, POWER_SAVER, hold_performance, read_profiles, release_profile};
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
@@ -16,6 +18,7 @@ use super::settings_pane;
 use super::status_menu::Row;
 use crate::apps::{App as DesktopApp, themed_icon};
 use crate::localize::tr;
+use crate::screenshot::{CAPTURE, CAPTURE_INTERFACE, CAPTURE_PATH};
 use crate::toplevels::Toplevel;
 
 const DOMAIN: &str = "game-mode";
@@ -30,6 +33,7 @@ const CPU_WEIGHT: &str = "CPUWeight";
 const GAME_WEIGHT: u64 = 1000;
 const DEFAULT_WEIGHT: u64 = u64::MAX;
 const SETTLE: Duration = Duration::from_millis(500);
+const FIGURES_EVERY: Duration = Duration::from_secs(1);
 const X11_BRIDGE: &str = "xwayland-satell";
 const STEAM_GAME: &str = "steam_app_";
 const GAMESCOPE: &str = "gamescope";
@@ -39,6 +43,7 @@ pub(super) struct GameState {
     game: Option<(String, String)>,
     on: bool,
     replays: bool,
+    tells_card: bool,
 }
 
 impl GameState {
@@ -143,15 +148,58 @@ pub(super) fn watch(sender: UnboundedSender<Feed<GameState>>) {
             }
         }
         let state = settle(&bus, front.as_ref(), &mut applied);
+        let tells_card = state.tells_card;
         if sender.unbounded_send(Feed::Ready(state)).is_err() {
             return;
         }
-        match wakes.recv() {
-            Ok(Wake::Front(next)) => front = next,
-            Ok(Wake::Changed) => {}
-            Err(_) => return,
+        let wake = match tells_card {
+            true => tell_card(&bus, &wakes),
+            false => wakes.recv().ok(),
+        };
+        match wake {
+            Some(Wake::Front(next)) => front = next,
+            Some(Wake::Changed) => {}
+            None => return,
         }
     }
+}
+
+fn tell_card(bus: &Connection, wakes: &Receiver<Wake>) -> Option<Wake> {
+    let cards = gpu::cards().into_iter();
+    let mut readers: Vec<_> = cards.map(|card| gpu::Reader::new(card, false)).collect();
+    loop {
+        let busiest = readers
+            .iter_mut()
+            .map(|reader| reader.read().figures)
+            .max_by(|one, other| {
+                one.usage
+                    .partial_cmp(&other.usage)
+                    .unwrap_or(Ordering::Equal)
+            })
+            .unwrap_or_default();
+        let usage = busiest.usage.map(|usage| format!("{usage:.0} %"));
+        let heat = busiest.temperature.map(|heat| format!("{heat:.0} °C"));
+        let figures: Vec<String> = usage.into_iter().chain(heat).collect();
+        if let Err(error) = show_game_figures(bus, &figures.join(" · ")) {
+            eprintln!("the figures of the card were not shown: {error}");
+        }
+        match wakes.recv_timeout(FIGURES_EVERY) {
+            Ok(wake) => return Some(wake),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
+
+fn show_game_figures(bus: &Connection, figures: &str) -> zbus::Result<()> {
+    bus.call_method(
+        Some(CAPTURE),
+        CAPTURE_PATH,
+        Some(CAPTURE_INTERFACE),
+        "ShowGameFigures",
+        &(figures,),
+    )
+    .map(drop)
 }
 
 fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> GameState {
@@ -193,6 +241,7 @@ fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> Gam
         keep("active", on);
     }
     GameState {
+        tells_card: on && settings.overlay == GameOverlay::Card && game.is_some(),
         game: game.map(|game| (game.id, game.name)),
         on,
         replays,
@@ -228,7 +277,7 @@ fn silence(silenced: bool, wanted: bool, begins: bool) {
     }
 }
 
-fn keep(key: &str, value: impl Into<config::StoredValue>) {
+pub(super) fn keep(key: &str, value: impl Into<config::StoredValue>) {
     if let Err(error) = store(DOMAIN, key, value) {
         eprintln!("{key} was not saved: {error}");
     }

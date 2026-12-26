@@ -15,6 +15,7 @@ pub mod fprint;
 pub mod gamepads;
 pub mod geoclue;
 pub mod goa;
+pub mod gpu;
 pub mod groups;
 pub mod hostname;
 pub mod ipp;

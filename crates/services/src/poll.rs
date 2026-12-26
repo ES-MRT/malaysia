@@ -44,6 +44,37 @@ pub fn use_awaited<T: Send + PartialEq + 'static, W: FnMut() + Send + 'static>(
     latest
 }
 
+pub fn use_polled_while_drawn<T: Send + 'static>(
+    every: Duration,
+    mut read: impl FnMut() -> T + Send + 'static,
+) -> State<Option<T>> {
+    let mut latest = use_state(|| None);
+    use_hook(move || {
+        let (ask, asked) = std::sync::mpsc::channel();
+        let (sender, mut readings) = unbounded();
+        std::thread::spawn(move || {
+            while asked.recv().is_ok() && sender.unbounded_send(read()).is_ok() {
+                std::thread::sleep(every);
+            }
+        });
+        let (ticker, window) = (RenderingTicker::get(), Platform::get().current_window());
+        spawn(async move {
+            loop {
+                window.send(UserEvent::RequestRedraw);
+                ticker.tick().await;
+                if ask.send(()).is_err() {
+                    return;
+                }
+                let Some(reading) = readings.next().await else {
+                    return;
+                };
+                latest.set(Some(reading));
+            }
+        });
+    });
+    latest
+}
+
 pub(crate) fn readiness(path: &str) -> impl FnMut() + Send + 'static {
     let file = File::open(path).ok();
     move || match &file {

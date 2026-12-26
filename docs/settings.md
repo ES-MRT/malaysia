@@ -35,6 +35,7 @@ works at once, with no button to save.
 | Wallpaper | Pictures, videos, Fluid Ink and shaders. | [Wallpaper](wallpaper.md) |
 | Assistant | What AI apps may do. | [below](#assistant) |
 | Haibara | What search shows and which folders it leaves out. | [Haibara](haibara.md) |
+| Graphics | The card's use, its driver and libraries, and its logs. | [Graphics](graphics.md) |
 | Displays | Resolution, arrangement and Night Shift. | [Displays](displays.md) |
 | Game Mode | What happens while a game fills the screen. | [below](#game-mode) |
 | Notifications | How each app may call you. | [Notifications](notifications.md) |

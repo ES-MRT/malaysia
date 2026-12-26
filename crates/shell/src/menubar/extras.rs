@@ -38,6 +38,7 @@ use super::control_center::{
 };
 use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
+use super::graphics::{self, Graphics};
 use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
 use super::power_source;
@@ -77,7 +78,7 @@ pub(super) struct Extras {
     pub(super) room: f32,
 }
 
-fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
+pub(super) fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
     let live_rows = Rc::new(live_rows);
     Callback::new(move |(area, dismissed): (Area, Dismissed)| {
         let rows = live_rows.clone();
@@ -564,6 +565,10 @@ impl Component for Extras {
                     None
                 }),
             ));
+        }
+        if shows.graphics {
+            widened += item_width(Some(graphics::WIDEST), true) - MENUBAR_STATUS_ITEM_WIDTH;
+            items.push(Graphics { opened, ink, pill }.into_element());
         }
         if shows.fast_user_switching {
             let (label, glyph) = user_shown.read().clone();
