@@ -516,7 +516,7 @@ impl Drm {
         if self.libinput.resume().is_err() {
             tracing::error!("libinput resume failed");
         }
-        self.device.activate(false)?;
+        self.device.activate(true)?;
         for monitor in &mut self.monitors {
             monitor.compositor.reset_state()?;
             if let Err(error) = monitor.compositor.frame_submitted() {
