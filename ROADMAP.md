@@ -173,8 +173,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the display. Its digits are Malaysia's own drawings in six typefaces, which cover
   on average 81 to 96 % of macOS 27's depending on the typeface and the weight.
   Serif keeps the date in the desktop's font, where macOS changes it too. Over a
-  light wallpaper the clock stays white and is hard to read; macOS was not
-  compared there. All of it was seen only in the box at scale 1, not on a real
+  light wallpaper the clock stays white and is hard to read, as on macOS 27,
+  which was seen there in its screen saver and not on its locked screen.
+  All of it was seen only in the box at scale 1, not on a real
   GPU. The Now Playing panel is
   the menu bar's light one, not macOS's darker lock panel; a banner's bell
   (an app with no icon) sits low in its slot, as on the desktop banners.
