@@ -35,7 +35,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use async_io::Async;
-use bk::app::use_animation_timeline;
+use bk::app::{use_animation_timeline, use_watched};
 use bk::menu::measure_text_weight;
 use bk::platform::{
     PopoverShape, PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
@@ -47,7 +47,7 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::{color, over_glass, popover_palette, resolved};
 use bk::trash::{has_items, trash_directory};
 use config::{Dock as Settings, Notifications, Orientation, StackDisplay, StackSort, StackView};
-use ctappearance::xdg;
+use ctappearance::{appearance_path, load_appearance, xdg};
 use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use design::{
     DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
@@ -65,7 +65,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI, generic_icon, themed_icon};
+use crate::apps::{App as DesktopApp, FUSHI, colored_folder, generic_icon, themed_icon};
 use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
 use crate::thumbnails::use_made;
@@ -240,13 +240,13 @@ fn user_dir(kind: &str) -> Option<PathBuf> {
     })
 }
 
-fn folder_icon(folder: &Path) -> Option<PathBuf> {
+fn folder_figure(folder: &Path) -> &'static str {
     let kind = USER_DIRS.with(|dirs| {
         dirs.iter()
             .find(|(_, path)| path == folder)
             .map(|(name, _)| name.clone())
     });
-    let name = match kind.as_deref() {
+    match kind.as_deref() {
         _ if xdg::home().as_deref() == Some(folder) => "user-home",
         Some("DOWNLOAD") => "folder-download",
         Some("DOCUMENTS") => "folder-documents",
@@ -257,8 +257,7 @@ fn folder_icon(folder: &Path) -> Option<PathBuf> {
         Some("PUBLICSHARE") => "folder-publicshare",
         Some("TEMPLATES") => "folder-templates",
         _ => "folder",
-    };
-    themed_icon(name).or_else(|| themed_icon("folder"))
+    }
 }
 
 fn shown_apps<'a>(
@@ -1212,9 +1211,11 @@ impl Component for Picture {
             _ => Default::default(),
         };
         let made = *use_made(|| {}).read();
-        use_side_effect_with_deps(&(item.clone(), sort, made), {
+        let folder_color =
+            *use_watched(|| vec![appearance_path()], || load_appearance().icon_color).read();
+        use_side_effect_with_deps(&(item.clone(), sort, made, folder_color), {
             let size = self.size;
-            move |(item, sort, _)| {
+            move |(item, sort, ..)| {
                 if let Item::Folder(folder) = item {
                     let mut pile = pile;
                     pile.set(stack::pile_icons(folder, *sort, size));
@@ -1251,7 +1252,11 @@ impl Component for Picture {
                 });
             }
         });
-        let picture: Element = match (&item, icon.as_ref()) {
+        let colored = match &item {
+            Item::Folder(folder) => colored_folder(folder_figure(folder)).map(Image::data),
+            _ => None,
+        };
+        let picture: Element = match (&item, colored.as_ref().or(icon.as_ref().as_ref())) {
             (Item::Folder(folder), _)
                 if self
                     .stack
@@ -1284,7 +1289,7 @@ impl Component for Picture {
             (Item::Minimized(_), icon) => rect()
                 .width(Size::px(self.size))
                 .height(Size::px(self.size))
-                .children(icon.clone().map(|icon| {
+                .children(icon.map(|icon| {
                     let badge = self.size * MINIMIZED_BADGE_SHARE;
                     rect()
                         .position(
@@ -1292,7 +1297,7 @@ impl Component for Picture {
                                 .left(self.size - badge)
                                 .top(self.size - badge),
                         )
-                        .child(icon.size(badge).app_icon())
+                        .child(icon.clone().size(badge).app_icon())
                 }))
                 .into(),
             (_, Some(icon)) => icon.clone().size(self.size).app_icon().into(),
@@ -1476,7 +1481,9 @@ fn icon_of(item: &Item) -> Option<PathBuf> {
         Item::Minimized(toplevel) => DesktopApp::find(&toplevel.app_id)
             .and_then(|app| app.picture())
             .or_else(generic_icon),
-        Item::Folder(folder) => folder_icon(folder),
+        Item::Folder(folder) => {
+            themed_icon(folder_figure(folder)).or_else(|| themed_icon("folder"))
+        }
         _ => None,
     }
 }

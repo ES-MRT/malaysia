@@ -126,7 +126,11 @@ shows only the rows your computer can carry out.
 - **Liquid Glass:** from clear to tinted.
 - **Theme:** Color, where Multicolor lets each app choose, Text highlight color,
   Icon & widget style (Default, Dark, Clear or Tinted; Dark always draws dark
-  icons) and Folder color.
+  icons) and Folder color. Each color has eight choices; + in Color, and Choose
+  Color… in the other two, opens the color panel for any other.
+- **Folder color** colors the folders in Fushi, the Dock and Haibara; in Fushi a
+  folder with a color tag keeps the tag's. With Tinted it is the icons' and
+  widgets' color too.
 - **Windows:** Sidebar icon size, Tint window background with wallpaper color,
   and Window controls (Standard, Accent or Wallpaper).
 - **Scroll bars:** when they show, and where a click in one goes.

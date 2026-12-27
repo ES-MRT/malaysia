@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 use config::GameMode;
 use ctappearance::desktop_entry::{DesktopAction, DesktopEntry};
 use services::apps::data_dirs;
-pub use services::apps::{generic_icon, themed_icon};
+pub use services::apps::{colored_folder, generic_icon, themed_icon};
 use services::gpu::{self, games};
 use simple::launch::launch;
 

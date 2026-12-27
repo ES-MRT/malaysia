@@ -160,6 +160,7 @@ SPACES_THUMBNAIL_TOP i32 spaces-strip.thumbnail-top
 SPACES_THUMBNAIL_GAP i32 spaces-strip.thumbnail-gap
 SPACES_LABEL_CELL i32 spaces-strip.label-cell
 SPACES_LABEL_PILL_HEIGHT i32 spaces-strip.label-pill-height
+TEXT_HIGHLIGHT_AUTOMATIC [Rgba;2] settings-general.text-highlight-automatic
 SETTINGS_HERO_TILE f32 settings-general.hero-tile
 SETTINGS_HERO_TILE_RADIUS f32 settings-general.hero-tile-radius
 SETTINGS_HERO_GLYPH f32 settings-general.hero-glyph

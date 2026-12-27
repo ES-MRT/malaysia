@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use bk::styles::{FolderPalette, Rgba};
 use ctappearance::desktop_entry::{self, DesktopEntry};
 use ctappearance::icon_theme::{self, Icons};
-use ctappearance::{language, xdg};
+use ctappearance::{language, load_appearance, xdg};
+use freya_core::prelude::Bytes;
 
 const ICON_PIXELS: u32 = 256;
 const MOST_FOUND_ICONS: usize = 1024;
@@ -79,6 +81,37 @@ pub fn themed_icon(name: &str) -> Option<PathBuf> {
     found
         .entry((icon_theme::user_theme(), name.to_owned()))
         .or_insert_with_key(|(theme, name)| icons.find(&[name], ICON_PIXELS, 1, theme.as_deref()))
+        .clone()
+}
+
+type ColoredFolders = (Option<[f32; 3]>, HashMap<String, Option<Bytes>>);
+
+pub fn colored_folder(name: &str) -> Option<Bytes> {
+    static MALAYSIA: LazyLock<Option<(PathBuf, FolderPalette)>> = LazyLock::new(|| {
+        icon_theme::base_dirs().into_iter().find_map(|base| {
+            let theme = base.join("Malaysia");
+            let palette = std::fs::read(theme.join("folder-palette.json")).ok()?;
+            Some((
+                theme.join("scalable/places"),
+                serde_json::from_slice(&palette).ok()?,
+            ))
+        })
+    });
+    static COLORED: LazyLock<Mutex<ColoredFolders>> = LazyLock::new(Mutex::default);
+    let [r, g, b] = load_appearance().icon_color?;
+    let (places, palette) = MALAYSIA.as_ref()?;
+    let mut colored = COLORED.lock().unwrap_or_else(PoisonError::into_inner);
+    if colored.0 != Some([r, g, b]) {
+        *colored = (Some([r, g, b]), HashMap::new());
+    }
+    colored
+        .1
+        .entry(name.to_owned())
+        .or_insert_with(|| {
+            let light = std::fs::read_to_string(places.join(format!("{name}.svg"))).ok()?;
+            let tint = Rgba { r, g, b, a: 1.0 };
+            Some(palette.tint(&light, tint).into_bytes().into())
+        })
         .clone()
 }
 

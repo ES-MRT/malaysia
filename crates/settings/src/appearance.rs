@@ -1,9 +1,10 @@
 use bk::app::use_watched;
 use bk::choices::{ChoiceCards, ColorWell, RadioGroup};
+use bk::color_picker::{ColorPanel, hex};
 use bk::menu::MenuIcon;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
-use bk::styles::{ChoiceCardsStyle, ShadowStyle};
+use bk::styles::{ChoiceCardsStyle, ColorWellStyle, ShadowStyle, SliderStyle};
 use bk::theme::{resolved, resolved_with, use_appearance};
 use config::{StoredValue, Wallpaper, WallpaperSpot, thumbnail_path};
 use ctappearance::icon_style::{IconStyle, IconTone};
@@ -11,13 +12,19 @@ use ctappearance::{
     AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, SidebarIconSize, TintParts,
     TintStrength, TrafficLightStyle, WindowColorMode, appearance_path, load_appearance,
 };
-use ctdesign::{ACCENT_SWATCHES, HAIRLINE, ICON_PLATE, KNOB_SHADOW, MENU_POPOVER, Rgba, SETTINGS};
+use ctdesign::{
+    ACCENT_SWATCHES, ACCENTS, HAIRLINE, ICON_PLATE, KNOB_SHADOW, MENU_POPOVER, Rgba, SETTINGS,
+    SWITCH,
+};
+use design::TEXT_HIGHLIGHT_AUTOMATIC;
 use services::portrait::covering;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use torin::prelude::Position;
 
 use crate::controls::{BLACK, WHITE, saved, use_synced, use_wallpaper_miniature};
 use crate::localize::tr;
+use crate::wallpaper::swatch;
 
 const DOMAIN: &str = "appearance";
 const AUTO: usize = 2;
@@ -43,7 +50,10 @@ const LIGHT: f32 = 6.0;
 const LIGHT_GAP: f32 = 4.0;
 const LIGHT_INSET: f32 = 6.5;
 const MUTING: f32 = 0.35;
+const ACCENT_GAP: f32 = 10.0;
+const ABOVE_THE_CIRCLES: i16 = 100;
 const WEATHER_ICON: &[u8] = include_bytes!("symbols/weather.svg");
+const WEATHER_ICON_DARK: &[u8] = include_bytes!("symbols/weather-dark.svg");
 const ICON_TILE: f32 = SETTINGS.card_height as f32 * ICON_PLATE.body;
 const ICON_STYLES: [(IconStyle, &str); 4] = [
     (IconStyle::Default, "default"),
@@ -76,6 +86,9 @@ const STRENGTHS: [(TintStrength, &str); 4] = [
     (TintStrength::Strong, "strong"),
     (TintStrength::Intense, "intense"),
 ];
+const MENU_ORDER: [&str; 8] = [
+    "red", "orange", "yellow", "green", "blue", "purple", "pink", "graphite",
+];
 const PARTS: [&str; 5] = ["sidebars", "window", "groups", "controls", "menus"];
 
 fn save(key: &'static str, value: impl Into<StoredValue>) -> std::io::Result<()> {
@@ -101,15 +114,120 @@ fn swatch_index(color: Option<[f32; 3]>) -> Option<usize> {
     ACCENT_SWATCHES
         .iter()
         .position(|(_, swatch)| swatch.to_rgba8() == chosen)
+        .or(Some(ACCENT_SWATCHES.len()))
         .map(|index| index + 1)
 }
 
 fn save_swatch(key: &'static str, index: Option<usize>) -> std::io::Result<()> {
     match index {
         Some(0) => saved(key, config::unset(DOMAIN, key)),
-        Some(index) => save(key, channels(ACCENT_SWATCHES[index - 1].1)),
+        Some(index) => ACCENT_SWATCHES
+            .get(index - 1)
+            .map_or(Ok(()), |(_, color)| save(key, channels(*color))),
         None => Ok(()),
     }
+}
+
+fn choose_color(key: &'static str, shown: Rgba) {
+    ColorPanel::show(shown, move |color: Rgba| {
+        let _ = save(key, channels(color));
+    });
+}
+
+fn accent_row(stored: Option<[f32; 3]>, chosen: State<Option<usize>>, disabled: bool) -> Rect {
+    let resolved = resolved();
+    let mut swatches: Vec<_> = ACCENTS
+        .iter()
+        .map(|accent| {
+            let colors = accent.colors(resolved.scheme.is_dark(), resolved.contrast);
+            (accent.name, colors.control)
+        })
+        .collect();
+    let custom = stored.filter(|_| swatch_index(stored) > Some(ACCENT_SWATCHES.len()));
+    if let Some([r, g, b]) = custom {
+        swatches.push((tr!("custom-accent"), Rgba { r, g, b, a: 1.0 }));
+    }
+    let size = SETTINGS.swatch_size as f32;
+    let last = swatches.len() as f32 * (size + ACCENT_GAP);
+    let shown = custom.map_or(resolved.control_accent, |[r, g, b]| Rgba {
+        r,
+        g,
+        b,
+        a: 1.0,
+    });
+    let choose = match custom {
+        Some(_) => rect()
+            .layer(ABOVE_THE_CIRCLES)
+            .position(Position::new_absolute().left(last).top(0.0))
+            .width(Size::px(size))
+            .height(Size::px(size)),
+        None => swatch(size, ShapeStyle::Role(Role::SystemFill), None, false).child(
+            Image::system(Symbol::Plus)
+                .size(size / 2.0)
+                .color(Palette::current().secondary_label),
+        ),
+    };
+    let choose = choose
+        .a11y_role(AccessibilityRole::Button)
+        .a11y_alt(tr!("choose-color"))
+        .map(disabled.then_some(SWITCH.disabled_opacity), Rect::opacity)
+        .maybe(!disabled, |circle| {
+            circle.on_press(move |_| choose_color("accent_color", shown))
+        });
+    rect()
+        .direction(Direction::Horizontal)
+        .spacing(ACCENT_GAP)
+        .child(
+            ColorWell::new(tr!("color"), &swatches, chosen)
+                .multicolor(tr!("multicolor"))
+                .style(|style| ColorWellStyle {
+                    spacing: ACCENT_GAP,
+                    ..style
+                })
+                .disabled(disabled),
+        )
+        .child(choose)
+}
+
+fn named_color(name: &str) -> Option<Rgba> {
+    ACCENT_SWATCHES
+        .iter()
+        .find(|(swatch, _)| *swatch == name)
+        .map(|(_, color)| *color)
+}
+
+fn menu_colors(stored: Option<[f32; 3]>) -> (Vec<(Option<&'static str>, Rgba)>, usize) {
+    let mut colors: Vec<_> = MENU_ORDER
+        .iter()
+        .filter_map(|name| Some((Some(*name), named_color(name)?)))
+        .collect();
+    let Some([r, g, b]) = stored else {
+        return (colors, 0);
+    };
+    let chosen = Rgba { r, g, b, a: 1.0 };
+    let at = colors
+        .iter()
+        .position(|(_, color)| color.to_rgba8() == chosen.to_rgba8())
+        .unwrap_or_else(|| {
+            colors.push((None, chosen));
+            colors.len() - 1
+        });
+    (colors, at + 1)
+}
+
+fn use_menu_color(key: &'static str, stored: Option<[f32; 3]>, automatic: Rgba) -> State<usize> {
+    let (colors, chosen) = menu_colors(stored);
+    use_synced(chosen, move |index: usize| {
+        let Some(at) = index.checked_sub(1) else {
+            return saved(key, config::unset(DOMAIN, key));
+        };
+        if let Some((_, color)) = colors.get(at) {
+            return save(key, channels(*color));
+        }
+        let shown = stored.map_or(automatic, |[r, g, b]| Rgba { r, g, b, a: 1.0 });
+        choose_color(key, shown);
+        Err(ErrorKind::Interrupted.into())
+    })
 }
 
 fn scheme_index(config: &AppearanceConfig) -> usize {
@@ -223,9 +341,10 @@ pub fn pane() -> Pane {
     let wallpaper_accent = use_synced(config.wallpaper_accent, |on: bool| {
         save("wallpaper_accent", on)
     });
-    let highlight = use_synced(
-        swatch_index(config.highlight_color).unwrap_or_default(),
-        |index: usize| save_swatch("highlight_color", Some(index)),
+    let highlight = use_menu_color(
+        "highlight_color",
+        config.highlight_color,
+        resolved().accent_colors.selected_text,
     );
     let icon_style = use_synced(position(&ICON_STYLES, style), |index: usize| {
         let (style, key) = ICON_STYLES[index];
@@ -243,10 +362,14 @@ pub fn pane() -> Pane {
                 .map_or(Ok(()), |(_, key)| save("icon_tone", *key))
         },
     );
-    let icon_color = use_synced(
-        swatch_index(config.icon_color).unwrap_or_default(),
-        |index: usize| save_swatch("icon_color", Some(index)),
-    );
+    let (folder_title, automatic_folder) = match style {
+        IconStyle::Tinted => (tr!("icon-widget-folder-color"), resolved().accent),
+        _ => (
+            tr!("folder-color"),
+            named_color("blue").unwrap_or(resolved().accent),
+        ),
+    };
+    let icon_color = use_menu_color("icon_color", config.icon_color, automatic_folder);
     let tint = use_synced(tinted(&config), |on: bool| {
         save("wallpaper_tinting", on)?;
         match on {
@@ -342,27 +465,25 @@ pub fn pane() -> Pane {
         )
         .section(
             Section::titled(tr!("theme"))
-                .row(
-                    Row::new(tr!("color")).control(
-                        ColorWell::accents(tr!("color"), accent)
-                            .multicolor(tr!("multicolor"))
-                            .disabled(*wallpaper_accent.read()),
-                    ),
-                )
-                .row(Row::new(tr!("text-highlight-color")).control(swatch_popup(
+                .row(Row::new(tr!("color")).control(accent_row(
+                    config.accent_color,
+                    accent,
+                    *wallpaper_accent.read(),
+                )))
+                .row(Row::new(tr!("text-highlight-color")).control(color_popup(
                     tr!("text-highlight-color"),
-                    tr!("accent-color"),
-                    resolved().accent_colors.selected_text,
+                    automatic_highlight(),
+                    config.highlight_color,
                     highlight,
                 ))),
         )
         .section(
             Section::new()
                 .row(Row::new(tr!("icon-widget-style")).control(icon_cards(icon_style)))
-                .row(Row::new(tr!("folder-color")).control(swatch_popup(
-                    tr!("folder-color"),
-                    tr!("automatic"),
-                    resolved().accent,
+                .row(Row::new(folder_title).control(color_popup(
+                    folder_title,
+                    MenuIcon::Swatch(automatic_folder),
+                    config.icon_color,
                     icon_color,
                 ))),
         )
@@ -616,7 +737,11 @@ fn liquid_glass(amount: State<f32>) -> HStack {
         .child(
             Slider::new(tr!("liquid-glass"), amount)
                 .range(0.0..=1.0)
-                .continuous(false),
+                .continuous(false)
+                .style(|style| SliderStyle {
+                    width: style.width - SPACE_4,
+                    ..style
+                }),
         )
         .child(glass_end(
             Symbol::CapsuleOnRectangleFill,
@@ -631,20 +756,37 @@ fn glass_end(glyph: Symbol, name: &'static str) -> Rect {
         .child(Image::system(glyph).font(BODY))
 }
 
-fn swatch_popup(
+fn color_popup(
     title: &'static str,
-    first: &'static str,
-    first_swatch: Rgba,
+    automatic: MenuIcon,
+    stored: Option<[f32; 3]>,
     selection: State<usize>,
 ) -> PopUpButton {
-    ACCENT_SWATCHES.iter().fold(
-        PopUpButton::new(title, selection)
-            .icon_item(first, MenuIcon::Swatch(first_swatch))
-            .separator(),
-        |popup, (name, swatch)| {
-            popup.icon_item(bk::choices::swatch_name(name), MenuIcon::Swatch(*swatch))
-        },
-    )
+    menu_colors(stored)
+        .0
+        .into_iter()
+        .fold(
+            PopUpButton::new(title, selection)
+                .icon_item(tr!("automatic"), automatic)
+                .separator(),
+            |popup, (name, color)| {
+                let name = name.map_or(tr!("custom-color"), bk::choices::swatch_name);
+                popup.icon_item(name, MenuIcon::Swatch(color))
+            },
+        )
+        .separator()
+        .item(tr!("choose-color"))
+}
+
+fn automatic_highlight() -> MenuIcon {
+    let resolved = resolved();
+    if !resolved.automatic_accent {
+        return MenuIcon::Swatch(resolved.accent_colors.selected_text);
+    }
+    let [left, right] = TEXT_HIGHLIGHT_AUTOMATIC.map(hex);
+    MenuIcon::svg(format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><linearGradient id="g"><stop stop-color="{left}"/><stop offset="1" stop-color="{right}"/></linearGradient><circle cx="8" cy="8" r="8" fill="url(#g)"/></svg>"#
+    ))
 }
 
 fn sidebar_icon_popup(selection: State<usize>) -> PopUpButton {
@@ -772,9 +914,45 @@ impl Component for IconCard {
             .height(Size::fill())
             .center()
             .child(
-                Image::data(WEATHER_ICON)
-                    .app_icon()
-                    .size(ICON_TILE / ICON_PLATE.body),
+                match style {
+                    IconStyle::Dark => Image::data(WEATHER_ICON_DARK),
+                    _ => Image::data(WEATHER_ICON).app_icon(),
+                }
+                .size(ICON_TILE / ICON_PLATE.body),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_lists_macos_colors_and_a_custom_one_only_while_it_is_chosen() {
+        let (colors, chosen) = menu_colors(None);
+        let names: Vec<_> = colors.iter().filter_map(|(name, _)| *name).collect();
+        assert_eq!((names.as_slice(), chosen), (MENU_ORDER.as_slice(), 0));
+
+        let green = named_color("green").unwrap();
+        let (colors, chosen) = menu_colors(Some([green.r, green.g, green.b]));
+        assert_eq!((colors.len(), chosen), (8, 4));
+
+        let (colors, chosen) = menu_colors(Some([0.1, 0.2, 0.3]));
+        assert_eq!((colors.len(), chosen), (9, 9));
+        assert_eq!(colors[8].0, None);
+    }
+
+    #[test]
+    fn an_accent_outside_the_eight_is_the_ninth_circle() {
+        assert_eq!(swatch_index(None), Some(0));
+        let red = ACCENT_SWATCHES[3].1;
+        assert_eq!(swatch_index(Some([red.r, red.g, red.b])), Some(4));
+        assert_eq!(swatch_index(Some([0.1, 0.2, 0.3])), Some(9));
+        assert!(
+            ACCENTS
+                .iter()
+                .map(|accent| accent.name)
+                .eq(ACCENT_SWATCHES.iter().map(|(name, _)| *name))
+        );
     }
 }

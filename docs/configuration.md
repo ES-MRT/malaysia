@@ -88,7 +88,7 @@ in `appearance`.
 | `button_layout` | GNOME's `button-layout`: which window buttons show and on which side, for the compositor's title bar and for GTK, libadwaita and Qt | `close,minimize,maximize:` |
 | `icon_style` | `default`, `dark`, `clear`, `tinted` | `default` |
 | `icon_tone` | `light`, `dark`, `automatic`: for every style but `default` | `automatic` |
-| `icon_color` | `[r, g, b]`: Settings' Folder color, also for `tinted` icons | unset: the accent |
+| `icon_color` | `[r, g, b]`: Settings' Folder color, for folders and `tinted` icons | unset: the icon theme's folders, and the accent for icons |
 | `mac_key_labels` | `true`, `false`: menus show ⌃ ⌥ ⇧ ⌘; the desktop writes it from the keyboard in use | `false` |
 | `NSGlassTintAmount` | `0` clear to `1` tinted: app glass, alerts, the Dock, menus and popovers; `liquid_glass_tint` is read while it is missing | `0.5` |
 

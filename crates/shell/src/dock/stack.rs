@@ -21,7 +21,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
-use crate::apps::App as DesktopApp;
+use crate::apps::{App as DesktopApp, colored_folder};
 use crate::haibara::hits::file_icon;
 use crate::localize::tr;
 use crate::thumbnails::{fitted, thumbnail, use_made};
@@ -225,7 +225,14 @@ pub fn icon_bytes(path: &Path, pixels: u32) -> Option<Vec<u8>> {
     path.is_file()
         .then(|| thumbnail(path, pixels))
         .flatten()
-        .or_else(|| std::fs::read(file_icon(path, path.is_dir())?).ok())
+        .or_else(|| {
+            let folder = path.is_dir();
+            folder
+                .then(|| colored_folder("folder"))
+                .flatten()
+                .map(|svg| svg.to_vec())
+                .or_else(|| std::fs::read(file_icon(path, folder)?).ok())
+        })
 }
 
 #[derive(Clone)]

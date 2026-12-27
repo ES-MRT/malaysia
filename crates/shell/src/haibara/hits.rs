@@ -23,7 +23,7 @@ use super::actions::{self, Action};
 use super::calc;
 use super::rank::{self, Fit, History};
 use super::scope::FileKind;
-use crate::apps::{App as DesktopApp, FUSHI, themed_icon};
+use crate::apps::{App as DesktopApp, FUSHI, colored_folder, themed_icon};
 use crate::localize::tr;
 
 const SHOWN: usize = 40;
@@ -247,6 +247,11 @@ pub fn icon_path(target: &Target) -> Option<PathBuf> {
 }
 
 pub fn icon(target: &Target, path: Option<&PathBuf>, size: f32) -> Element {
+    if matches!(target, Target::File { folder: true, .. })
+        && let Some(svg) = colored_folder("folder")
+    {
+        return Image::data(svg).size(size).into();
+    }
     match (target, path) {
         (Target::App(_), Some(path)) => Image::contents_of_file(path).size(size).app_icon().into(),
         (_, Some(path)) => Image::contents_of_file(path).size(size).into(),
