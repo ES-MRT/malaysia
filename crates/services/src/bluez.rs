@@ -1,7 +1,9 @@
+use freya_core::prelude::Bytes;
 use futures_channel::mpsc::UnboundedSender;
 use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
+use crate::apps::themed_icon;
 use crate::bus::{Feed, follow, get, managed_objects, set};
 
 const BLUEZ: &str = "org.bluez";
@@ -19,6 +21,17 @@ pub struct Device {
     pub paired: bool,
     pub connected: bool,
     pub battery: Option<u8>,
+}
+
+impl Device {
+    pub fn symbolic_icon(&self) -> Option<Bytes> {
+        let kind = match self.icon.as_str() {
+            "audio-card" => "audio-speakers",
+            kind => kind,
+        };
+        let icon = themed_icon(&format!("{kind}-symbolic"))?;
+        std::fs::read(icon).ok().map(Bytes::from)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

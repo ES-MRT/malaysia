@@ -217,7 +217,8 @@ as `opencode.malaysia-backup`. An app shows as connected when its own file names
   hand, a network globe, that globe on a line for VPN, a lock over four dots, and
   a half-filled circle for Appearance. Language & Region keeps the plain globe.
 - **Title bar:** at rest it has the pane's color. Once the form scrolls under
-  it, or the window is inactive, it is an even blurred band with a sharp end. The
+  it, or the window is inactive, it is an even blurred band with a sharp end; the
+  pointer over the bar of an active window fades the same band in. The
   rows that pass the search field end in a straight line at its foot.
 - **Help button:** 24 points, 10 under the last card and level with its right edge.
   `crates/settings/src/help.rs` pairs each pane with a page of this guide.

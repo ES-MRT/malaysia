@@ -25,19 +25,13 @@ pub fn pane(bluetooth: Live<Bluetooth>) -> Pane {
     .topic(tr!("nearby-devices"))
 }
 
-const ICONS: [(&str, Symbol); 5] = [
-    ("input-keyboard", Symbol::Keyboard),
-    ("audio", Symbol::SpeakerWave),
-    ("phone", Symbol::Phone),
-    ("computer", Symbol::DesktopComputer),
-    ("input-gaming", Symbol::Keyboard),
-];
-
-fn device_symbol(icon: &str) -> Symbol {
-    ICONS
-        .iter()
-        .find(|(prefix, _)| icon.starts_with(prefix))
-        .map_or(Symbol::Bluetooth, |(_, glyph)| *glyph)
+fn device_symbol(device: &Device) -> Image {
+    match device.symbolic_icon() {
+        Some(icon) => Image::data(icon)
+            .rendering_mode(TemplateRenderingMode::Template)
+            .font(BODY),
+        None => symbol(Symbol::Bluetooth),
+    }
 }
 
 #[derive(PartialEq)]
@@ -120,7 +114,7 @@ impl Component for Devices {
                         let picked = device.clone();
                         section.row(
                             Row::new(device.name.clone())
-                                .icon(symbol(device_symbol(&device.icon)))
+                                .icon(device_symbol(device))
                                 .detail(status)
                                 .control(
                                     IconButton::new(Symbol::InfoCircle, tr!("device-details"))
@@ -148,8 +142,7 @@ impl Component for Devices {
                     let path = device.path.clone();
                     let name = device.name.clone();
                     let pairing = busy.read().contains(&path);
-                    let row =
-                        Row::new(device.name.clone()).icon(symbol(device_symbol(&device.icon)));
+                    let row = Row::new(device.name.clone()).icon(device_symbol(device));
                     section.row(if pairing {
                         row.control(
                             HStack::new()
@@ -289,7 +282,7 @@ impl Component for DeviceSheet {
                 HStack::new()
                     .spacing(SPACE_2)
                     .cross_align(Alignment::Center)
-                    .child(symbol(device_symbol(&self.device.icon)))
+                    .child(device_symbol(&self.device))
                     .child(Text::new(self.device.name.clone()).font(HEADLINE))
                     .child(Spacer::new())
                     .child(toggle),

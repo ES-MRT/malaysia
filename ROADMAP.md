@@ -1598,6 +1598,11 @@ scale, on a rotated output, or in the NixOS machine check.
   BlueZ and firewalld, a real VPN plugin, importing a file (`nmcli` is not in
   the box), an enterprise network joined to the end, a password kept in the
   keyring and the Connect button of the offer.
+- Settings' title bar under the pointer was driven nested on 2026-12-27, in
+  light and dark, at rest, over a button, over the sidebar and in Displays: its
+  colors are those of the scrolled form. Not verified: the pace of its fade on
+  screen beside the Mac's, with Increase Contrast, and the icons of a real mouse,
+  game controller or tablet.
 
 ### Hardware and session
 

@@ -84,7 +84,8 @@ their app.
 Settings › Bluetooth lists what is near; press Connect. If the device uses a code,
 a window shows it, asks for it, or asks whether both show the same one. The
 details of a paired device rename it, stop it from connecting by itself or
-forget it.
+forget it. Each device has the icon of its kind (headphones, phone, mouse,
+keyboard, game controller…) from your icon theme, here and in the menu bar.
 
 ### If something does not work
 
@@ -117,6 +118,10 @@ flowchart LR
 NetworkManager owns the profiles, so other tools see the same ones and Malaysia
 keeps no copy.
 
+- **Device icons** (`bluez.rs`): BlueZ names a device's kind with an icon name of
+  the freedesktop specification; its `-symbolic` drawing comes from the icon
+  theme in the text's color. A speaker, which BlueZ calls a sound card, has the
+  speaker's, and a device of no known kind has Bluetooth's mark.
 - **Services** (`nm.rs`): one per card plus one per extra profile, in the order
   of `route-metric`.
 - **Profiles** (`nm_profile.rs`): a change reads the whole profile, edits

@@ -1,4 +1,4 @@
-use bk::symbol::Symbol;
+use bk::symbol::{Symbol, TemplateRenderingMode};
 use freya_core::prelude::Callback;
 use services::bluez::{self, Bluetooth, Device};
 use services::bus::{report, run};
@@ -8,30 +8,12 @@ use super::status::Glyph;
 use super::status_menu::{Row, Trailing};
 use crate::localize::tr;
 
-const ICONS: [(&str, Glyph); 7] = [
-    (
-        "input-mouse",
-        Glyph::Svg(include_bytes!("symbols/mouse.svg")),
-    ),
-    ("input-keyboard", Glyph::Symbol(Symbol::Keyboard)),
-    ("input-tablet", Glyph::Symbol(Symbol::Pencil)),
-    (
-        "audio-headphones",
-        Glyph::Svg(include_bytes!("symbols/headphones.svg")),
-    ),
-    (
-        "audio-headset",
-        Glyph::Svg(include_bytes!("symbols/headphones.svg")),
-    ),
-    ("audio", Glyph::Symbol(Symbol::SpeakerWave)),
-    ("phone", Glyph::Symbol(Symbol::Phone)),
-];
-
-fn device_glyph(icon: &str) -> Glyph {
-    ICONS
-        .iter()
-        .find(|(prefix, _)| icon.starts_with(prefix))
-        .map_or(Glyph::Symbol(Symbol::Bluetooth), |(_, glyph)| glyph.clone())
+fn device_glyph(device: &Device) -> Glyph {
+    device
+        .symbolic_icon()
+        .map_or(Glyph::Symbol(Symbol::Bluetooth), |icon| {
+            Glyph::Owned(icon, TemplateRenderingMode::Template)
+        })
 }
 
 pub(super) fn rows(bluetooth: &Bluetooth) -> Vec<Row> {
@@ -70,7 +52,7 @@ pub(super) fn rows(bluetooth: &Bluetooth) -> Vec<Row> {
 fn device_row(device: &Device) -> Row {
     let (path, connected) = (device.path.to_string(), device.connected);
     Row::Item {
-        leading: Some((device_glyph(&device.icon), connected)),
+        leading: Some((device_glyph(device), connected)),
         label: device.name.clone(),
         trailing: match (connected, device.battery) {
             (true, Some(level)) => Trailing::Battery(level),
