@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 
 pub use build::cancel;
 pub use changes::{Change, GLIBC, KERNEL, MESA, NVIDIA, SYSTEMD};
+pub use flatpak::keep_updated;
 pub use packages::Family;
 pub use restart::{Finished, finished};
 
@@ -63,6 +64,9 @@ pub enum Order {
     Install,
     GoBack(u32),
     UpdateApps(Store),
+    Tonight,
+    NotTonight,
+    SnapsUpdateThemselves(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,6 +158,7 @@ pub struct Status {
     pub needs_restart: bool,
     pub generations: Vec<Generation>,
     pub installs_itself: bool,
+    pub tonight: bool,
     pub flatpaks: Updates,
     pub snaps: Updates,
     pub snaps_update_themselves: Option<bool>,
@@ -324,10 +329,13 @@ impl Worker {
             Order::Install => self.install(),
             Order::GoBack(number) => self.go_back(number),
             Order::UpdateApps(store) => self.update_apps(store),
+            Order::Tonight => self.tonight(),
+            Order::NotTonight => install::not_tonight().inspect(|()| restart::forget()),
+            Order::SnapsUpdateThemselves(wanted) => self.snaps_update_themselves(wanted),
         };
         let failure = done.err().filter(|failure| *failure != Failure::Cancelled);
         self.status.failure = match order {
-            Order::UpdateApps(_) => failure,
+            Order::UpdateApps(_) | Order::SnapsUpdateThemselves(_) => failure,
             _ => failure.map(recognized),
         };
         self.refresh();
@@ -396,6 +404,7 @@ impl Worker {
             .map(|generation| generation.installed);
         status.installs_itself =
             crate::bus::system().is_ok_and(|bus| firewall::unit(&bus, TIMER) == Some(true));
+        status.tonight = install::waits_for_night();
         status.branch = match &status.source {
             Source::Channel => channel_of_root(),
             Source::Flake { folder, .. } => std::fs::read_to_string(folder.join("flake.lock"))
@@ -568,7 +577,7 @@ impl Worker {
                 .all(|(name, rev)| prepared.rev(name) == Some(rev))
         });
         let profile = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
-        if !still_newest && built().is_some_and(|built| built != profile) {
+        if !still_newest && !self.status.tonight && built().is_some_and(|built| built != profile) {
             forget_build();
         }
         let kept = Kept {
@@ -723,8 +732,7 @@ impl Worker {
             return Ok(());
         };
         self.at(Step::Installing);
-        let writable = std::fs::OpenOptions::new().write(true).open(&own).is_ok();
-        if writable {
+        if writable(&own) {
             let before = std::fs::read(&own).map_err(told)?;
             let after = std::fs::read(&kept).map_err(told)?;
             let commands = install::prepared(&system, None);
@@ -737,9 +745,43 @@ impl Worker {
         if !belongs_to_root {
             return install::run(install::prepared(&system, None), || {});
         }
-        let stored = output("nix-store", &["--add", &kept.to_string_lossy()]).map_err(told)?;
-        let lock = (Path::new(stored.trim()), own.as_path());
-        install::run(install::prepared(&system, Some(lock)), || {})
+        let stored = stored_lock()?;
+        install::run(install::prepared(&system, Some((&stored, &own))), || {})
+    }
+
+    fn tonight(&mut self) -> Result<(), Failure> {
+        self.refresh();
+        let Source::Flake {
+            folder,
+            belongs_to_root,
+            ..
+        } = &self.status.source
+        else {
+            return Ok(());
+        };
+        let Some(system) = built().filter(|_| self.status.prepared.is_some()) else {
+            return Ok(());
+        };
+        let own = folder.join("flake.lock");
+        let mine = writable(&own);
+        let mut commands = install::prepared(&system, None);
+        if mine || *belongs_to_root {
+            let stored = stored_lock()?;
+            commands = install::prepared(&system, Some((&stored, &own)));
+        }
+        if mine {
+            let keeps_lock = commands.pop().map(install::as_me);
+            commands.extend(keeps_lock);
+        }
+        install::tonight(commands)?;
+        restart::expect(&system, self.status.date.as_deref());
+        Ok(())
+    }
+
+    fn snaps_update_themselves(&mut self, wanted: bool) -> Result<(), Failure> {
+        let changed = snap::update_themselves(wanted);
+        self.status.snaps_update_themselves = snap::updates_itself();
+        changed
     }
 
     fn go_back(&mut self, number: u32) -> Result<(), Failure> {
@@ -779,6 +821,16 @@ fn keep_lock(file: &Path, contents: &[u8]) {
     if let Err(error) = std::fs::write(file, contents) {
         eprintln!("{} was not written: {error}", file.display());
     }
+}
+
+fn writable(file: &Path) -> bool {
+    std::fs::OpenOptions::new().write(true).open(file).is_ok()
+}
+
+fn stored_lock() -> Result<PathBuf, Failure> {
+    let kept = cache("flake.lock").ok_or(Failure::Unanswered)?;
+    let stored = output("nix-store", &["--add", &kept.to_string_lossy()]).map_err(told)?;
+    Ok(stored.trim().into())
 }
 
 fn built() -> Option<PathBuf> {

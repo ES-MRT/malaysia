@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub struct SoftwareUpdate {
     pub check: bool,
     pub download: bool,
+    pub flatpaks: bool,
     pub flake: String,
 }
 
@@ -14,6 +15,7 @@ impl Default for SoftwareUpdate {
         SoftwareUpdate {
             check: true,
             download: false,
+            flatpaks: false,
             flake: String::new(),
         }
     }
@@ -32,6 +34,11 @@ impl SoftwareUpdate {
             "download",
             ValueKind::Switch,
             "Software Update downloads and builds an update it finds, without installing it.",
+        ),
+        Setting::new(
+            "flatpaks",
+            ValueKind::Switch,
+            "The Flatpak apps are updated by themselves once a day, unless the network is metered.",
         ),
         Setting::new(
             "flake",

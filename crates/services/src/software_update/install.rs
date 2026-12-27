@@ -10,6 +10,10 @@ use crate::bus::call_authorized;
 use crate::firewall::{MANAGER, SYSTEMD, SYSTEMD_PATH};
 
 const UNIT: &str = "malaysia-software-update.service";
+const TONIGHT: &str = "malaysia-software-update-tonight.service";
+const TIMER: &str = "malaysia-software-update-tonight.timer";
+const NIGHT: &str = "*-*-* 02,03:00/30";
+const WAIT_FOR_NIGHT: &str = include_str!("wait-for-night.sh");
 const LOG: &str = "/run/malaysia-software-update.log";
 const TOOLS: &str = "/run/current-system/sw/bin";
 const CHANNELS: &str = "/nix/var/nix/profiles/per-user/root/channels";
@@ -20,6 +24,7 @@ const NOT_ALLOWED: [&str; 2] = [
 
 pub(super) type Commands = Vec<Vec<String>>;
 type Exec = Vec<(String, Vec<String>, Vec<String>)>;
+type Unit = Vec<(&'static str, Value<'static>)>;
 
 fn tool(name: &str) -> String {
     format!("{TOOLS}/{name}")
@@ -64,34 +69,125 @@ pub(super) fn generation(number: u32) -> Commands {
     ]
 }
 
-pub(super) fn running() -> bool {
+pub(super) fn as_me(command: Vec<String>) -> Vec<String> {
+    let (user, group) = unsafe { (libc::getuid(), libc::getgid()) };
+    let (user, group) = (format!("--reuid={user}"), format!("--regid={group}"));
+    let mut words = self::command(&[&tool("setpriv"), &user, &group, "--clear-groups"]);
+    words.extend(command);
+    words
+}
+
+fn loaded(unit: &str) -> bool {
     crate::bus::system().is_ok_and(|bus| {
         bus.call_method(
             Some(SYSTEMD),
             SYSTEMD_PATH,
             Some(MANAGER),
             "GetUnit",
-            &(UNIT,),
+            &(unit,),
         )
         .is_ok()
     })
 }
 
+pub(super) fn running() -> bool {
+    loaded(UNIT)
+}
+
+pub(super) fn waits_for_night() -> bool {
+    loaded(TIMER)
+}
+
+pub(super) fn tonight(mut commands: Commands) -> Result<(), Failure> {
+    commands.insert(0, command(&[&tool("systemctl"), "stop", TIMER]));
+    commands.push(command(&[
+        &tool("systemctl"),
+        "--check-inhibitors=yes",
+        "reboot",
+    ]));
+    let mut service = unit(commands);
+    let wait = vec![command(&["/bin/sh", "-c", WAIT_FOR_NIGHT])];
+    service.push(("ExecConditionEx", exec(wait).into()));
+    service.push((
+        "Conditions",
+        vec![("ConditionACPower", false, false, "true")].into(),
+    ));
+    let timer: Unit = vec![
+        ("Description", "Software Update tonight".into()),
+        ("TimersCalendar", vec![("OnCalendar", NIGHT)].into()),
+        ("WakeSystem", true.into()),
+    ];
+    let bus = crate::bus::system().map_err(refused)?;
+    call_authorized::<_, OwnedObjectPath>(
+        &bus,
+        SYSTEMD,
+        SYSTEMD_PATH,
+        MANAGER,
+        "StartTransientUnit",
+        &(TIMER, "fail", timer, vec![(TONIGHT, service)]),
+    )
+    .map(drop)
+    .map_err(refused)
+}
+
+pub(super) fn not_tonight() -> Result<(), Failure> {
+    let bus = crate::bus::system().map_err(refused)?;
+    call_authorized::<_, OwnedObjectPath>(
+        &bus,
+        SYSTEMD,
+        SYSTEMD_PATH,
+        MANAGER,
+        "StopUnit",
+        &(TIMER, "replace"),
+    )
+    .map(drop)
+    .map_err(refused)
+}
+
+fn refused(error: zbus::Error) -> Failure {
+    match &error {
+        zbus::Error::MethodError(name, ..) if NOT_ALLOWED.contains(&name.as_str()) => {
+            Failure::NotAuthorized
+        }
+        _ => Failure::Told(error.to_string()),
+    }
+}
+
 pub(super) fn run(commands: Commands, started: impl FnOnce()) -> Result<(), Failure> {
     let finished = Connection::system()
         .and_then(|bus| watch(&bus, commands, started))
-        .map_err(|error| match &error {
-            zbus::Error::MethodError(name, ..) if NOT_ALLOWED.contains(&name.as_str()) => {
-                Failure::NotAuthorized
-            }
-            _ => Failure::Told(error.to_string()),
-        })?;
+        .map_err(refused)?;
     match finished {
         true => Ok(()),
         false => Err(Failure::Told(
             std::fs::read_to_string(LOG).unwrap_or_default(),
         )),
     }
+}
+
+fn exec(commands: Commands) -> Exec {
+    commands
+        .into_iter()
+        .map(|words| (words[0].clone(), words, vec!["no-env-expand".to_owned()]))
+        .collect()
+}
+
+fn unit(commands: Commands) -> Unit {
+    let environment = vec![
+        "HOME=/root".to_owned(),
+        format!("PATH=/run/wrappers/bin:{TOOLS}:/usr/sbin:/usr/bin:/sbin:/bin"),
+        format!(
+            "NIX_PATH=nixpkgs={CHANNELS}/nixos:nixos-config=/etc/nixos/configuration.nix:{CHANNELS}"
+        ),
+    ];
+    vec![
+        ("Description", "Software Update".into()),
+        ("Type", "oneshot".into()),
+        ("CollectMode", "inactive-or-failed".into()),
+        ("Environment", environment.into()),
+        ("StandardOutputFileToTruncate", LOG.into()),
+        ("ExecStartEx", exec(commands).into()),
+    ]
 }
 
 fn watch(bus: &Connection, commands: Commands, started: impl FnOnce()) -> zbus::Result<bool> {
@@ -103,33 +199,14 @@ fn watch(bus: &Connection, commands: Commands, started: impl FnOnce()) -> zbus::
         .build();
     let ended = MessageIterator::for_match_rule(rule, bus, None)?;
     bus.call_method(Some(SYSTEMD), SYSTEMD_PATH, Some(MANAGER), "Subscribe", &())?;
-    let exec: Exec = commands
-        .into_iter()
-        .map(|words| (words[0].clone(), words, vec!["no-env-expand".to_owned()]))
-        .collect();
-    let environment = vec![
-        "HOME=/root".to_owned(),
-        format!("PATH=/run/wrappers/bin:{TOOLS}:/usr/sbin:/usr/bin:/sbin:/bin"),
-        format!(
-            "NIX_PATH=nixpkgs={CHANNELS}/nixos:nixos-config=/etc/nixos/configuration.nix:{CHANNELS}"
-        ),
-    ];
-    let properties: Vec<(&str, Value)> = vec![
-        ("Description", "Software Update".into()),
-        ("Type", "oneshot".into()),
-        ("CollectMode", "inactive-or-failed".into()),
-        ("Environment", environment.into()),
-        ("StandardOutputFileToTruncate", LOG.into()),
-        ("ExecStartEx", exec.into()),
-    ];
-    let auxiliary: Vec<(&str, Vec<(&str, Value)>)> = Vec::new();
+    let auxiliary: Vec<(&str, Unit)> = Vec::new();
     let job: OwnedObjectPath = call_authorized(
         bus,
         SYSTEMD,
         SYSTEMD_PATH,
         MANAGER,
         "StartTransientUnit",
-        &(UNIT, "fail", properties, auxiliary),
+        &(UNIT, "fail", unit(commands), auxiliary),
     )?;
     started();
     let result = |message: Message| {
@@ -145,7 +222,45 @@ fn watch(bus: &Connection, commands: Commands, started: impl FnOnce()) -> zbus::
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
     use super::*;
+
+    #[test]
+    fn the_night_comes_from_two_to_four_with_every_session_of_a_person_locked() {
+        let tools = std::env::temp_dir().join(format!("malaysia-night-{}", std::process::id()));
+        std::fs::create_dir_all(&tools).unwrap();
+        for (name, answer) in [
+            ("date", "echo $HOUR"),
+            (
+                "loginctl",
+                "case $1 in list-sessions) printf ' c1 120 gdm\\n 2 1000 ana\\n' ;; \
+                 *) [ $2 = 2 ] && printf 'Class=user\\nLockedHint=%s\\n' $LOCKED || \
+                 printf 'Class=greeter\\nLockedHint=no\\n' ;; esac",
+            ),
+        ] {
+            let file = tools.join(name);
+            std::fs::write(&file, format!("#!/bin/sh\n{answer}\n")).unwrap();
+            std::fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        let comes = |hour: &str, locked: &str| {
+            Command::new("/bin/sh")
+                .args(["-c", WAIT_FOR_NIGHT])
+                .env("PATH", &tools)
+                .env("HOUR", hour)
+                .env("LOCKED", locked)
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(comes("02", "yes"));
+        assert!(comes("03", "yes"));
+        assert!(!comes("02", "no"));
+        assert!(!comes("08", "yes"));
+        assert!(!comes("01", "yes"));
+        std::fs::remove_dir_all(&tools).unwrap();
+    }
 
     #[test]
     fn root_runs_only_what_was_shown_and_then_keeps_its_lock() {

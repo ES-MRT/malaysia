@@ -9,22 +9,24 @@ use super::{Blocked, Failure, Update};
 
 const SOCKET: &str = "/run/snapd.socket";
 const REFRESH: &str = r#"{"action": "refresh"}"#;
+const HOLD: &str = r#"{"action": "hold", "hold-level": "auto-refresh", "time": "forever"}"#;
+const UNHOLD: &str = r#"{"action": "unhold"}"#;
 const DAEMON_AWAY: i32 = 7;
 const POLL: Duration = Duration::from_millis(500);
 const MOST_SILENT_POLLS: u32 = 120;
 
-fn ask(path: &str, refresh: bool) -> Result<Value, Failure> {
+fn ask(path: &str, change: Option<&str>) -> Result<Value, Failure> {
     let mut curl = Command::new("curl");
     curl.args(["--silent", "--show-error", "--unix-socket", SOCKET])
         .args(["--max-filesize", "32M", "--connect-timeout", "5"]);
-    match refresh {
-        true => curl.args(["--header", "X-Allow-Interaction: true"]).args([
+    match change {
+        Some(change) => curl.args(["--header", "X-Allow-Interaction: true"]).args([
             "--header",
             "Content-Type: application/json",
             "--data",
-            REFRESH,
+            change,
         ]),
-        false => curl.args(["--max-time", "60"]),
+        None => curl.args(["--max-time", "60"]),
     };
     let output = curl
         .arg("--url")
@@ -57,14 +59,14 @@ pub(super) fn updates_itself() -> Option<bool> {
     if !Path::new(SOCKET).exists() {
         return None;
     }
-    let answer = ask("/v2/system-info", false).ok()?;
+    let answer = ask("/v2/system-info", None).ok()?;
     let system = result(&answer).ok()?;
     Some(!lasts(&system["refresh"]["hold"], &today()))
 }
 
 pub(super) fn updates() -> Result<Vec<Update>, Failure> {
-    let pending = ask("/v2/find?select=refresh", false)?;
-    let installed = ask("/v2/snaps", false)?;
+    let pending = ask("/v2/find?select=refresh", None)?;
+    let installed = ask("/v2/snaps", None)?;
     Ok(listed(result(&pending)?, result(&installed)?, &today()))
 }
 
@@ -123,7 +125,18 @@ fn listed(pending: &Value, installed: &Value, today: &str) -> Vec<Update> {
 }
 
 pub(super) fn update_all() -> Result<(), Failure> {
-    let started = ask("/v2/snaps", true)?;
+    ask_and_wait(REFRESH)
+}
+
+pub(super) fn update_themselves(wanted: bool) -> Result<(), Failure> {
+    ask_and_wait(match wanted {
+        true => UNHOLD,
+        false => HOLD,
+    })
+}
+
+fn ask_and_wait(change: &str) -> Result<(), Failure> {
+    let started = ask("/v2/snaps", Some(change))?;
     result(&started)?;
     let Some(change) = started["change"]
         .as_str()
@@ -134,7 +147,7 @@ pub(super) fn update_all() -> Result<(), Failure> {
     let mut silent = 0;
     loop {
         std::thread::sleep(POLL);
-        match ask(&format!("/v2/changes/{change}"), false) {
+        match ask(&format!("/v2/changes/{change}"), None) {
             Ok(answer) => {
                 silent = 0;
                 if let Some(ended) = ended(result(&answer)?) {

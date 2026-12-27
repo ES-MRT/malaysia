@@ -1,8 +1,15 @@
-use super::{Failure, Update, told};
+use std::time::Duration;
+
+use config::SoftwareUpdate;
+
+use super::{Failure, Update, cache, told};
 use crate::cups::output;
 use crate::groups::on_path;
 
 const FLATPAK: &str = "flatpak";
+const LAST: &str = "flatpaks-updated";
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const LOOK_AGAIN: Duration = Duration::from_secs(30 * 60);
 const UNITS: [(&str, f64); 4] = [("kB", 1e3), ("MB", 1e6), ("GB", 1e9), ("TB", 1e12)];
 
 pub(super) fn is_installed() -> bool {
@@ -20,6 +27,34 @@ pub(super) fn update_all() -> Result<(), Failure> {
     output(FLATPAK, &["update", "--noninteractive"])
         .map(drop)
         .map_err(told)
+}
+
+pub fn keep_updated() {
+    let Some(last) = cache(LAST) else {
+        return;
+    };
+    loop {
+        std::thread::sleep(LOOK_AGAIN);
+        let updated_today = std::fs::metadata(&last)
+            .and_then(|last| last.modified())
+            .is_ok_and(|last| last.elapsed().is_ok_and(|elapsed| elapsed < DAY));
+        if updated_today
+            || !SoftwareUpdate::load().flatpaks
+            || !is_installed()
+            || crate::nm::costs_money()
+        {
+            continue;
+        }
+        let updated = update_all().and_then(|()| {
+            let folder = last.parent().unwrap_or(&last);
+            std::fs::create_dir_all(folder)
+                .and_then(|()| std::fs::write(&last, ""))
+                .map_err(told)
+        });
+        if let Err(failure) = updated {
+            eprintln!("the Flatpak apps were not updated: {failure:?}");
+        }
+    }
 }
 
 fn parse(listed: &str) -> Vec<Update> {

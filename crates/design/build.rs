@@ -164,6 +164,8 @@ SETTINGS_PICKER_WIDTH f32 settings-general.picker-width
 SETTINGS_PICKER_HEIGHT f32 settings-general.picker-height
 SETTINGS_UPDATE_ICON f32 settings-general.update-icon
 SETTINGS_UPDATE_ICON_LARGE f32 settings-general.update-icon-large
+SETTINGS_UPDATE_SIZE_WIDTH f32 settings-general.update-size-width
+SETTINGS_UPDATE_VERSION_WIDTH f32 settings-general.update-version-width
 ACCOUNT_PICTURE f32 settings-general.account-picture
 ACCOUNT_PICTURE_LARGE f32 settings-general.account-picture-large
 ACCOUNT_PICTURE_PAGE f32 settings-general.account-picture-page

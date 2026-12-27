@@ -71,6 +71,7 @@ pub const OTHER_APPS: [(&str, &str, Option<&str>); 4] = [
     ("nordtun", "NordVPN", Some("nordvpn-gui")),
     ("tailscale0", "Tailscale", None),
 ];
+const METERED: [u32; 2] = [1, 3];
 const STRENGTH_PER_BAR: u8 = 34;
 const AGENT_KNOWS_HINTS: u32 = 0x1;
 
@@ -770,6 +771,14 @@ fn call(
     body: &(impl zbus::export::serde::Serialize + zbus::zvariant::DynamicType),
 ) -> zbus::Result<Message> {
     bus.call_method(Some(NM), path, Some(interface), method, body)
+}
+
+pub(crate) fn costs_money() -> bool {
+    crate::bus::system()
+        .and_then(|bus| properties(&bus, NM, NM_PATH, NM))
+        .is_ok_and(|network| {
+            get(&network, "Metered").is_some_and(|metered| METERED.contains(&metered))
+        })
 }
 
 pub fn set_wifi_enabled(bus: &Connection, enabled: bool) -> zbus::Result<()> {

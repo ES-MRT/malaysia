@@ -107,6 +107,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .name(tools::NAME)?
         .serve_at(::tools::PATH, tools::provider())?
         .build()?;
+    std::thread::spawn(services::software_update::keep_updated);
     let location = LocationAgent::start(&connection)
         .inspect_err(|error| tracing::warn!(%error, "location services have no agent"))
         .ok();

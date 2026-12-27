@@ -6,12 +6,16 @@ use bk::date::CivilDate;
 use bk::patterns::settings::PageLink;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
-use bk::styles::SymbolTileStyle;
+use bk::styles::{StateValue, SymbolTileStyle, TableStyle};
 use bk::views::feedback::{Alert, SheetButtons};
+use bk::views::table::Table;
 use config::{SoftwareUpdate, domain_path, local_time};
 use ctappearance::byte_count;
-use ctdesign::{LIST_GROUP, MONO, SETTINGS};
-use design::{SETTINGS_UPDATE_ICON, SETTINGS_UPDATE_ICON_LARGE};
+use ctdesign::{LIST_GROUP, SETTINGS};
+use design::{
+    SETTINGS_UPDATE_ICON, SETTINGS_UPDATE_ICON_LARGE, SETTINGS_UPDATE_SIZE_WIDTH,
+    SETTINGS_UPDATE_VERSION_WIDTH,
+};
 use services::apps::themed_icon;
 use services::bus::{Feed, use_live};
 use services::software_update::{
@@ -22,7 +26,7 @@ use torin::prelude::Position;
 
 use crate::apps::{app_row, named};
 use crate::controls::{
-    GREEN, StoredSwitch, copied_row, done_row, done_sheet, embedded, spinner, trailing,
+    GREEN, StoredSwitch, copied_row, done_row, done_sheet, embedded, spinner, trailing, use_synced,
 };
 use crate::general::STORAGE;
 use crate::localize::tr;
@@ -210,6 +214,7 @@ impl Component for SoftwareUpdates {
         let automatic = use_state(|| false);
         let mut previous = use_state(|| false);
         let confirming = use_state(|| false);
+        let choosing_tonight = use_state(|| false);
         let chosen = use_state(|| None::<Generation>);
         let (flatpaks_shown, snaps_shown) = (use_state(|| false), use_state(|| false));
         let settings = use_watched(
@@ -222,7 +227,8 @@ impl Component for SoftwareUpdates {
         };
         let idle = status.step == Step::Idle;
         let nixos = status.source != Source::Elsewhere;
-        let mut form = embedded(Form::new()).section(main_section(&status, details));
+        let mut form =
+            embedded(Form::new()).section(main_section(&status, details, choosing_tonight));
         let mut also = Section::titled(tr!("update-also"));
         let mut any = false;
         for (store, updates, shown) in [
@@ -288,7 +294,7 @@ impl Component for SoftwareUpdates {
                         .child(
                             Button::new(tr!("update-go-back"))
                                 .on_press(move |_| previous.set(true))
-                                .disabled(!idle),
+                                .disabled(!idle || status.tonight),
                         ),
                 ),
             );
@@ -302,6 +308,7 @@ impl Component for SoftwareUpdates {
                 Details {
                     status: shown.clone(),
                     open: details,
+                    choosing_tonight,
                 }
                 .into_element()
             })
@@ -317,6 +324,13 @@ impl Component for SoftwareUpdates {
             })
             .sheet(flatpaks_shown, move || app_list(&flatpaks, flatpaks_shown))
             .sheet(snaps_shown, move || app_list(&snaps, snaps_shown))
+            .alert(choosing_tonight, || {
+                Alert::new(
+                    tr!("update-tonight-question"),
+                    tr!("update-tonight-message"),
+                )
+                .confirm(tr!("update-tonight-confirm"), |_| order(Order::Tonight))
+            })
             .alert(confirming, move || {
                 let chosen = chosen.read().clone();
                 let (number, installed) = chosen.map_or((0, 0), |generation| {
@@ -362,7 +376,7 @@ fn unchecked_detail(status: &Status) -> String {
     }
 }
 
-fn main_section(status: &Status, details: State<bool>) -> Section {
+fn main_section(status: &Status, details: State<bool>, tonight: State<bool>) -> Section {
     let current = system(&status.name, &status.version);
     let icon = || logo(status, SETTINGS_UPDATE_ICON);
     let check = || ask(tr!("update-check"), Order::Check).disabled(status.step != Step::Idle);
@@ -439,7 +453,7 @@ fn main_section(status: &Status, details: State<bool>) -> Section {
                 .detail(unchecked_detail(status))
                 .control(ask(tr!("update-retry"), Order::Check)),
         ),
-        _ if waiting(status) => available(section, status, details),
+        _ if waiting(status) => available(section, status, details, tonight),
         _ if status.needs_restart => {
             let mut controls = vec![
                 Button::new(tr!("update-restart"))
@@ -538,7 +552,12 @@ fn brings(status: &Status) -> String {
     told.join(" ")
 }
 
-fn available(section: Section, status: &Status, details: State<bool>) -> Section {
+fn available(
+    section: Section,
+    status: &Status,
+    details: State<bool>,
+    mut choosing_tonight: State<bool>,
+) -> Section {
     let packages = matches!(status.source, Source::Packages(_));
     let known = packages || status.prepared.is_some();
     let idle = status.step == Step::Idle;
@@ -555,18 +574,21 @@ fn available(section: Section, status: &Status, details: State<bool>) -> Section
         .chain(size(bytes).filter(|_| known))
         .collect();
     let mut controls = Vec::new();
-    if !known && matches!(status.source, Source::Flake { .. }) {
+    let flake = matches!(status.source, Source::Flake { .. });
+    if !known && flake {
         controls.push(
             ask(tr!("update-download"), Order::Prepare)
                 .disabled(!idle)
                 .into_element(),
         );
     }
-    controls.push(
-        ask(tr!("update-now"), Order::Install)
-            .disabled(!idle)
-            .into_element(),
-    );
+    if !status.tonight {
+        controls.push(
+            ask(tr!("update-now"), Order::Install)
+                .disabled(!idle)
+                .into_element(),
+        );
+    }
     if known {
         controls.push(info(tr!("update-more"), details));
     }
@@ -577,9 +599,25 @@ fn available(section: Section, status: &Status, details: State<bool>) -> Section
             .control(trailing(controls)),
     );
     let brings = brings(status);
-    match known && !brings.is_empty() {
+    let section = match known && !brings.is_empty() {
         true => section.child(small(brings)),
         false => section,
+    };
+    let tonight = Row::new(tr!("update-tonight"));
+    match (flake && known, status.tonight) {
+        (false, false) => section,
+        (_, true) => section.row(
+            tonight
+                .detail(tr!("update-tonight-set"))
+                .control(ask(tr!("update-cancel"), Order::NotTonight).disabled(!idle)),
+        ),
+        (true, false) => section.row(
+            tonight.detail(tr!("update-tonight-detail")).control(
+                Button::new(tr!("update-tonight-choose"))
+                    .on_press(move |_| choosing_tonight.set(true))
+                    .disabled(!idle),
+            ),
+        ),
     }
 }
 
@@ -703,13 +741,13 @@ fn previous_versions(
 struct Details {
     status: Status,
     open: State<bool>,
+    choosing_tonight: State<bool>,
 }
 
 impl Component for Details {
     fn render(&self) -> impl IntoElement {
-        let (status, mut open) = (&self.status, self.open);
-        let mut all = use_state(|| false);
-        let shown = *all.read();
+        let (status, open) = (&self.status, self.open);
+        let mut listing = use_state(|| false);
         let drivers = drivers(status);
         let parts = [KERNEL, SYSTEMD, GLIBC, DESKTOP];
         let others: Vec<&Change> = status
@@ -739,29 +777,19 @@ impl Component for Details {
                 Row::new(tr!("update-others", count = others.len()))
                     .detail(tr!("update-others-detail"))
                     .icon(drawing(PACKAGES, SETTINGS_UPDATE_ICON))
-                    .control(
-                        Button::new(match shown {
-                            true => tr!("update-list-back"),
-                            false => tr!("update-list"),
-                        })
-                        .on_press(move |_| all.set(!shown)),
-                    ),
+                    .control(Button::new(tr!("update-list")).on_press(move |_| listing.set(true))),
             ),
         };
-        let list: Vec<String> = others
-            .iter()
-            .map(|change| {
-                [
-                    Some(change.name.clone()),
-                    versions(change),
-                    size(change.bytes),
-                ]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join("  ")
-            })
-            .collect();
+        if *listing.read() {
+            return Packages {
+                status: status.clone(),
+                packages: others.into_iter().cloned().collect(),
+                listing,
+                open,
+                choosing_tonight: self.choosing_tonight,
+            }
+            .into_element();
+        }
         let version = status.prepared.as_deref().unwrap_or(&status.version);
         let system = system(&status.name, version);
         let summary = match restart_asked(status) {
@@ -779,7 +807,6 @@ impl Component for Details {
                     .child(Text::new(tr!("update-details")).font(HEADLINE))
                     .child(small(summary)),
             );
-        let installable = waiting(status) && status.step == Step::Idle;
         let news = status.home.clone().map(|home| {
             let title = match status.source {
                 Source::Packages(Family::Arch) => tr!("update-news-arch").to_owned(),
@@ -797,31 +824,114 @@ impl Component for Details {
             .cross_align(Alignment::Start)
             .child(header)
             .child(scrolling(count + 2, embedded(Form::new()).section(rows)))
-            .maybe_child(shown.then(|| {
-                ScrollView::new()
-                    .width(Size::fill())
-                    .height(Size::px(LIST_GROUP.row_min_height * SHOWN_ROWS))
-                    .child(
-                        Text::new(list.join("\n"))
-                            .font(MONO)
-                            .text_selection(true)
-                            .width(Size::fill()),
-                    )
-            }))
             .child(small(whole(&status.source)))
             .maybe_child(news)
-            .child(match installable {
-                true => SheetButtons::new(
-                    tr!("cancel"),
-                    move |_| open.set(false),
-                    tr!("update-now"),
-                    move |_| {
-                        open.set(false);
-                        order(Order::Install);
-                    },
-                )
-                .into_element(),
+            .child(match installable(status) {
+                true => install_buttons(open, open).into_element(),
                 false => done_row(open).into_element(),
+            })
+            .into_element()
+    }
+}
+
+fn installable(status: &Status) -> bool {
+    waiting(status) && !status.tonight && status.step == Step::Idle
+}
+
+fn install_buttons(mut shown: State<bool>, mut open: State<bool>) -> SheetButtons {
+    SheetButtons::new(
+        tr!("cancel"),
+        move |_| shown.set(false),
+        tr!("update-now"),
+        move |_| {
+            open.set(false);
+            order(Order::Install);
+        },
+    )
+}
+
+#[derive(PartialEq)]
+struct Packages {
+    status: Status,
+    packages: Vec<Change>,
+    listing: State<bool>,
+    open: State<bool>,
+    choosing_tonight: State<bool>,
+}
+
+impl Component for Packages {
+    fn render(&self) -> impl IntoElement {
+        let (listing, mut open, mut choosing_tonight) =
+            (self.listing, self.open, self.choosing_tonight);
+        let selection = use_state(|| vec![0]);
+        let chosen = selection.read().first().copied().unwrap_or_default();
+        let rows = self
+            .packages
+            .iter()
+            .map(|package| {
+                let sign = if package.bytes < 0 { "−" } else { "+" };
+                let size = byte_count(package.bytes.unsigned_abs());
+                vec![
+                    package.name.clone(),
+                    package
+                        .after
+                        .as_deref()
+                        .map_or(tr!("update-removed"), first)
+                        .to_owned(),
+                    match package.bytes {
+                        0 => String::new(),
+                        _ => format!("{sign}{size}"),
+                    },
+                ]
+            })
+            .collect();
+        let table = Table::new(tr!("update-list"), ["", "", ""])
+            .rows(rows)
+            .column_width(1, SETTINGS_UPDATE_VERSION_WIDTH)
+            .column_width(2, SETTINGS_UPDATE_SIZE_WIDTH)
+            .selection(selection)
+            .prefers_default_focus(true)
+            .style(|style| TableStyle {
+                header_height: 0.0,
+                row_inset: 0.0,
+                background: StateValue::new(ShapeStyle::Clear),
+                ..style
+            });
+        let detail = self.packages.get(chosen).map(|package| {
+            let detail: Vec<String> = versions(package)
+                .into_iter()
+                .chain(size(package.bytes))
+                .collect();
+            embedded(Form::new()).section(
+                Section::new().row(Row::new(package.name.clone()).detail(detail.join(" — "))),
+            )
+        });
+        VStack::new()
+            .spacing(SPACE_3)
+            .cross_align(Alignment::Start)
+            .child(Text::new(tr!("update-others", count = self.packages.len())).font(HEADLINE))
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(LIST_GROUP.row_min_height * SHOWN_ROWS))
+                    .child(table),
+            )
+            .maybe_child(detail)
+            .child(Divider::new())
+            .child(match installable(&self.status) {
+                true => {
+                    let buttons = install_buttons(listing, open);
+                    match self.status.source {
+                        Source::Flake { .. } => buttons
+                            .leading(Button::new(tr!("update-tonight")).on_press(move |_| {
+                                open.set(false);
+                                choosing_tonight.set(true);
+                            }))
+                            .into_element(),
+                        _ => buttons.into_element(),
+                    }
+                }
+                false => done_row(listing).into_element(),
             })
     }
 }
@@ -891,6 +1001,11 @@ impl Component for Automatic {
         let wanted = settings.read().clone();
         let mut revealing = use_state(|| false);
         let status = &self.status;
+        let by_themselves = status.snaps_update_themselves;
+        let snaps = use_synced(by_themselves == Some(true), |wanted| {
+            order(Order::SnapsUpdateThemselves(wanted));
+            Ok(())
+        });
         let switch = |key: &'static str, label: &'static str, on: bool| StoredSwitch {
             domain: SoftwareUpdate::DOMAIN,
             key,
@@ -898,6 +1013,29 @@ impl Component for Automatic {
             on,
         };
         let mut form = Form::new();
+        let mut apps = Vec::new();
+        if status.flatpaks.is_some() {
+            apps.push(
+                Row::new(tr!("update-auto-flatpak"))
+                    .detail(tr!("update-auto-flatpak-detail"))
+                    .control(switch(
+                        "flatpaks",
+                        tr!("update-auto-flatpak"),
+                        wanted.flatpaks,
+                    )),
+            );
+        }
+        if let Some(by_themselves) = by_themselves {
+            let detail = match by_themselves {
+                true => tr!("update-auto-snap-on"),
+                false => tr!("update-auto-snap-held"),
+            };
+            apps.push(
+                Row::new(tr!("update-auto-snap"))
+                    .detail(detail)
+                    .control(Switch::new(tr!("update-auto-snap"), snaps).size(ControlSize::Mini)),
+            );
+        }
         if status.source != Source::Unknown {
             let mut own = Section::titled(tr!("update-automatically")).row(
                 Row::new(tr!("update-auto-check")).control(switch(
@@ -914,6 +1052,10 @@ impl Component for Automatic {
                 )));
             }
             form = form.section(own);
+        }
+        if !apps.is_empty() {
+            let titled = Section::titled(tr!("update-auto-apps"));
+            form = form.section(apps.into_iter().fold(titled, Section::row));
         }
         let state = |on: bool| match on {
             true => tr!("on"),
@@ -941,13 +1083,6 @@ impl Component for Automatic {
                     .control(trailing(controls)),
             );
             outside.extend(line.filter(|_| revealed).map(copied_row));
-        }
-        if let Some(by_itself) = status.snaps_update_themselves {
-            let detail = match by_itself {
-                true => tr!("update-auto-snap-on"),
-                false => tr!("update-auto-snap-held"),
-            };
-            outside.push(Row::value(tr!("update-auto-snap"), state(by_itself)).detail(detail));
         }
         if !outside.is_empty() {
             let titled = Section::titled(tr!("update-outside"));

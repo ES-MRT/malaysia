@@ -18,7 +18,7 @@ next restart.
 Press Download instead to prepare it and decide later. Once it is prepared, the
 ⓘ button lists what changes: the kernel, the drivers, the system services, the
 base library, Malaysia and every other package, with their versions and the disk
-space each one adds or frees.
+space each one adds or frees. Show List… opens the other packages as a table.
 
 While an update waits, Settings shows Update Available under your name in the
 sidebar. A press opens this page.
@@ -27,6 +27,17 @@ sidebar. A press opens this page.
 |---|---|
 | Could not check for updates | Check your connection and press Try Again. It also says when it last checked. |
 | Not enough disk space | Your system did not change. Show Storage… opens what fills the disk; then press Try Again. |
+
+### Update tonight
+
+On NixOS with a flake, once the update is downloaded, press Schedule… beside
+Update Tonight and type your password.
+
+Between 2 and 4 AM the computer installs it and restarts, if it is plugged in and
+the screen is locked. It wakes from sleep for that. Open apps close, so save your
+work first. If another program asks not to restart, the update is installed and
+waits for you to restart. Turning the computer off before then cancels it, and so
+does Cancel.
 
 ### Update apps
 
@@ -55,10 +66,8 @@ The ⓘ button beside Automatic Updates has these:
 | Check for updates when this page opens | Asks at most once an hour. Turned off, it asks only with Check for Updates. |
 | Download new updates when available | Prepares an update as soon as this page finds it. It does not install it. |
 | Install NixOS updates | Says whether NixOS updates itself. If not, How to Turn It On… gives you the line to add to the configuration of NixOS: Malaysia does not edit that file. |
-| Install Snap updates | Shown if you have Snap. Snap updates its apps by itself, and this says so, or that you put it on hold. |
-
-Flatpak has nothing that updates its apps by itself, so there is no option for
-it.
+| Update Flatpak apps | Shown if you have Flatpak. Updates them once a day, except on a metered network. It starts turned off. |
+| Update Snap apps | Shown if you have Snap, which updates its apps by itself. Turning it off puts them all on hold, with your password. |
 
 ### Which systems it updates
 
@@ -146,6 +155,14 @@ It is always `boot`, never `switch`: `switch` would restart services under your
 open apps, and a new kernel needs a restart anyway. What it prints is in
 `/run/malaysia-software-update.log`.
 
+Update Tonight gives systemd the same commands in
+`malaysia-software-update-tonight.service`, started by a timer of that name every
+half hour from 2 to 4. `ConditionACPower` and `wait-for-night.sh`, which reads
+the locked state of each session from logind, decide whether to go on. The unit
+stops its timer, installs, and asks for a restart that respects inhibitors. A lock
+file that is yours is written as you, not as root. Both units live in `/run`, so
+they end with the computer.
+
 It then writes `restart.json` in the cache folder with the boot in which it was
 installed. At the next login `malaysia-shell notifications` reads it, checks that
 the computer runs that system and posts the notification.
@@ -172,11 +189,14 @@ leaves alone a `/usr` mounted read-only. Checking runs as you:
 ### Flatpak and Snap
 
 - Flatpak: `flatpak remote-ls --updates` and `flatpak update --noninteractive`.
+  `malaysia-prefsd` runs the second one for the daily update, and keeps when in
+  `~/.cache/malaysia/software-update/flatpaks-updated`.
 - Snap: snapd's own [REST interface](https://snapcraft.io/docs/snapd-rest-api) on
   `/run/snapd.socket`. `find?select=refresh` lists the updates, a `refresh`
   without names starts them, which respects holds, and `changes` follows them.
   snapd asks for the password through its polkit action
-  `io.snapcraft.snapd.manage`.
+  `io.snapcraft.snapd.manage`. Its switch is a `hold` of `auto-refresh` for ever,
+  or an `unhold`.
 
 `malaysia-session` adds `/var/lib/snapd/desktop` to `XDG_DATA_DIRS` when snapd
 has apps there and the login did not, so their names and icons show. The first
@@ -187,8 +207,9 @@ Snap app ever installed shows after logging in again.
 - Nothing here has run against a real update yet: NixOS, Flatpak and Snap were
   tested with recorded answers and stand-in commands. On Debian, Fedora and Arch
   only the reading of what their tools print was tested.
-- There is no option to update at night: a timer is lost when the computer turns
-  off, does not wake it, and restarting would close your work.
+- Update Tonight needs a flake: with channels, or on another distribution, what
+  would be installed is not known beforehand. Its units were not run by a real
+  systemd yet.
 - A `-small` channel is taken for the full one of the same version.
 - Sizes are what the disk gains or loses. Nix does not say how much an update
   downloads before preparing it.

@@ -1363,7 +1363,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,
   Flatpak or snapd. On Debian, Fedora and Arch, in files of their own, it checks
   and installs with their package manager; only the reading of its answers was
-  tested, and Malaysia has no package there. Not verified: a Snap app's window
+  tested, and Malaysia has no package there. Update Tonight, the daily update of
+  Flatpak apps and Snap's hold ran only in tests. Not verified: a Snap app's window
   joining its pinned Dock icon. Missing: flake inputs that are not on GitHub are
   not checked; `-small` channels are taken for the full ones; after going back, a
   newer Malaysia is not offered until its branch changes.

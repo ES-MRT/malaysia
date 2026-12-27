@@ -305,6 +305,7 @@ Both:
 |---|---|---|
 | `check` | `true`, `false`: look for updates when Software Update opens | `true` |
 | `download` | `true`, `false`: prepare an update as soon as it is found, without installing it | `false` |
+| `flatpaks` | `true`, `false`: update the Flatpak apps once a day, except on a metered network | `false` |
 | `flake` | the folder of the NixOS configuration, with an optional `#name`: `/home/ana/nixos#laptop`. Only by hand | empty: `/etc/nixos` |
 
 ### `sound`
