@@ -137,7 +137,7 @@ impl App {
             self.tell_displays();
             let same_kind =
                 before.is_some_and(|(before, _)| discriminant(&before) == discriminant(&drawn));
-            match same_kind {
+            match same_kind && !self.gpu.still {
                 true => self.draw_ready(qh),
                 false => self.redraw(qh),
             }
