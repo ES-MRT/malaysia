@@ -15,7 +15,8 @@ use serde::Serialize;
 use shaders::{InkStage, SolarDisplay};
 
 use crate::animated::{
-    DESK, Desk, animated_sheet, desk_displays, display_row, page, pixel_areas, section,
+    DESK, Desk, animated_sheet, desk_displays, display_row, menu_bar_row, page, pixel_areas,
+    section,
 };
 use crate::controls::{choice_popup, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
@@ -340,6 +341,7 @@ impl InkSheet {
                 Row::new(tr!("snow-detail")).control(detail),
                 Row::new(tr!("ink-now")).control(now),
             ]))
+            .section(section(vec![menu_bar_row()]))
     }
 
     fn displays(&self) -> Form {

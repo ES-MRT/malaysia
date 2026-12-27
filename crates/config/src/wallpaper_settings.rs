@@ -155,8 +155,8 @@ impl Wallpaper {
         ),
         Setting::new(
             "solar-system.camera",
-            ValueKind::Choice(&["still", "drift", "orbit"]),
-            "Whether the camera stays, sways a little or goes around.",
+            ValueKind::Choice(&["still", "drift", "orbit", "free"]),
+            "Whether the camera stays, sways a little, goes around, or stays where it was flown to.",
         ),
         Setting::new(
             "solar-system.turn",
@@ -165,13 +165,18 @@ impl Wallpaper {
         ),
         Setting::new(
             "solar-system.tilt",
-            ValueKind::Number(-1.0, 1.0),
+            ValueKind::Number(-1.5, 1.5),
             "How far the camera is raised or lowered, in radians.",
         ),
         Setting::new(
             "solar-system.zoom",
             ValueKind::Number(-2.0, 3.0),
             "How close the camera is, each step twice as close.",
+        ),
+        Setting::new(
+            "solar-system.flown",
+            ValueKind::List,
+            "How far the free camera is from its place, as [right, up, ahead].",
         ),
         Setting::new(
             "solar-system.orbits",
@@ -237,6 +242,11 @@ impl Wallpaper {
             "solar-system.scenes",
             ValueKind::Choice(&["everywhere", "from-each-place", "main-display"]),
             "With several displays, how Made in Heaven and an Incursion show: spread over all, seen from the place of each, or only on the main one.",
+        ),
+        Setting::new(
+            "solar-system.explore",
+            ValueKind::Switch,
+            "Covers the desktop to move the camera with the pointer. The wallpaper removes it.",
         ),
         Setting::new(
             "solar-system.now",

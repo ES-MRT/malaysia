@@ -15,6 +15,7 @@ pub struct Scene {
     pub solar: Solar,
     labels: Labels,
     named: Vec<SolarLabel>,
+    pub hint: Option<&'static str>,
 }
 
 impl Scene {
@@ -23,6 +24,7 @@ impl Scene {
             solar: Solar::new(device, queue, false)?,
             labels: Labels::new(device, queue, own_earth()),
             named: Vec::new(),
+            hint: None,
         })
     }
 
@@ -56,13 +58,17 @@ impl Scene {
         self.solar.advance();
         let universe = &self.solar.universe;
         universe.labels(monitor, &mut self.named);
-        let rushing = universe.rushing().filter(|_| universe.is_main(monitor));
+        let main = universe.is_main(monitor);
+        let written = (
+            universe.rushing().filter(|_| main),
+            self.hint.filter(|_| main),
+        );
         let mut pass = self.solar.draw(encoder, view, monitor, size)?;
         let scale = size.0 as f32 / above.size[0].max(1.0);
         self.labels.draw(
             &mut pass,
             &self.named,
-            rushing,
+            written,
             monitor,
             (above.size, scale),
         );

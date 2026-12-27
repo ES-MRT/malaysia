@@ -211,7 +211,7 @@ The compositor publishes what each display offers in
 
 | Key | Values | Default |
 |---|---|---|
-| `wifi`; `battery`, `haibara` | `true`, `false` | `false`; `true` |
+| `wifi`; `battery`, `haibara`, `wallpaper` | `true`, `false` | `false`; `true` |
 | `bluetooth`, `vpn`, `graphics`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
 | `graphics-card` | `busiest`, or the PCI address of the card that Graphics shows | `busiest` |
 | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
@@ -352,12 +352,13 @@ Both:
 | `fluid-ink.now` | `drop`, `clear`; the wallpaper removes it | unset |
 | `solar-system.shown` | `true`, `false`: the Solar System shows instead of all of them | `false` |
 | `solar-system.place` | `whole-system`, `sun`, `mercury`, `venus`, `earth`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`, `moon`, `from-the-moon`, `asteroid-belt` | `whole-system` |
-| `solar-system.displays."ID"` | what one display has of its own, by its identity: `place`, `camera`, `turn`, `tilt` and `zoom`, or `palette`, `sky`, `dots`, `orbits`, `orbit-color`, `orbit-colors`, `names` and `craft` | none |
+| `solar-system.displays."ID"` | what one display has of its own, by its identity: `place`, `camera`, `turn`, `tilt`, `zoom` and `flown`, or `palette`, `sky`, `dots`, `orbits`, `orbit-color`, `orbit-colors`, `names` and `craft` | none |
 | `solar-system.palette` | `space`, `bone`, `ember`, `harbor`, `phosphor`, `custom` | `space` |
 | `solar-system.sky`, `solar-system.dots` | the two inks of the `custom` palette, each `[red, green, blue]` | those of `bone` |
-| `solar-system.camera` | `still`, `drift`, `orbit` | `drift` |
-| `solar-system.turn`, `solar-system.tilt` | −3.2 to 3.2 and −1 to 1, in radians | `0` |
+| `solar-system.camera` | `still`, `drift`, `orbit`, `free` | `drift` |
+| `solar-system.turn`, `solar-system.tilt` | −3.2 to 3.2 and −1.5 to 1.5, in radians | `0` |
 | `solar-system.zoom` | −2 to 3; each step is twice as close | `0` |
+| `solar-system.flown` | how far the `free` camera is from its place, `[right, up, ahead]`, in times the usual distance; a new place puts it back | `[0, 0, 0]` |
 | `solar-system.orbits` | `multicolor`, `white`, `single`, `custom`, `hidden` | `hidden` |
 | `solar-system.orbit-color` | the color of the `single` orbits, `[red, green, blue]` | white |
 | `solar-system.orbit-colors` | the `custom` orbits from Mercury to Neptune, each `[red, green, blue]` | `[]` |
@@ -369,6 +370,7 @@ Both:
 | `solar-system.lasting` | `half`, `normal`, `double`, `quadruple` | `normal` |
 | `solar-system.event-options.EVENT` | what one event has of its own, such as `comet`: `on` (`true`, `false`), `often` and `lasting` | none |
 | `solar-system.scenes` | `everywhere`, `from-each-place`, `main-display` | `everywhere` |
+| `solar-system.explore` | `true` covers the desktop to move the camera; the wallpaper removes it | unset |
 | `solar-system.now` | an event to play, such as `comet` or `solar-eclipse`; the wallpaper removes it | unset |
 | `appearance` | `automatic`, `light`, `dark`: which picture of a light and dark wallpaper shows | `automatic` |
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |

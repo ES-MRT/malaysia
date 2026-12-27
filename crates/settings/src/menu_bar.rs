@@ -28,9 +28,10 @@ enum Item {
     FastUserSwitching,
     Timer,
     Graphics,
+    Wallpaper,
 }
 
-const ITEMS: [Item; 13] = [
+const ITEMS: [Item; 14] = [
     Item::Haibara,
     Item::Wifi,
     Item::Bluetooth,
@@ -44,6 +45,7 @@ const ITEMS: [Item; 13] = [
     Item::FastUserSwitching,
     Item::Timer,
     Item::Graphics,
+    Item::Wallpaper,
 ];
 
 enum Setting<'a> {
@@ -67,6 +69,7 @@ impl Item {
             Item::FastUserSwitching => "fast-user-switching",
             Item::Timer => "timer",
             Item::Graphics => "graphics",
+            Item::Wallpaper => "wallpaper",
         }
     }
 
@@ -85,6 +88,7 @@ impl Item {
             Item::FastUserSwitching => tr!("fast-user-switching"),
             Item::Timer => tr!("timer"),
             Item::Graphics => tr!("graphics"),
+            Item::Wallpaper => tr!("animated-wallpaper"),
         }
     }
 
@@ -103,6 +107,7 @@ impl Item {
             Item::FastUserSwitching => (Symbol::PersonCropCircle, GRAY),
             Item::Timer => (Symbol::Timer, ORANGE),
             Item::Graphics => (Symbol::GraphicsCard, TEAL),
+            Item::Wallpaper => (Symbol::Photo, TEAL),
         }
     }
 
@@ -121,6 +126,7 @@ impl Item {
             Item::FastUserSwitching => Setting::Switch(&mut bar.fast_user_switching),
             Item::Timer => Setting::When(&mut bar.timer),
             Item::Graphics => Setting::Switch(&mut bar.graphics),
+            Item::Wallpaper => Setting::Switch(&mut bar.wallpaper),
         }
     }
 

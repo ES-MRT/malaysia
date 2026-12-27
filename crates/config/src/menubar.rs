@@ -19,6 +19,7 @@ pub struct MenuBar {
     pub vpn: bool,
     pub graphics: bool,
     pub graphics_card: String,
+    pub wallpaper: bool,
     pub haibara: bool,
     pub clock_day_of_week: bool,
     pub clock_date: bool,
@@ -106,6 +107,11 @@ impl MenuBar {
             "The graphics card that the menu bar shows: busiest, or a card's PCI address, such as 0000:03:00.0. A card that is not connected counts as busiest.",
         ),
         Setting::new(
+            "wallpaper",
+            ValueKind::Switch,
+            "The menu bar shows a menu for the animated wallpaper in use.",
+        ),
+        Setting::new(
             "clock-day-of-week",
             ValueKind::Switch,
             "The menu bar clock shows the day of the week.",
@@ -174,6 +180,7 @@ impl Default for MenuBar {
             vpn: false,
             graphics: false,
             graphics_card: MenuBar::BUSIEST_CARD.to_owned(),
+            wallpaper: true,
             haibara: true,
             clock_day_of_week: true,
             clock_date: true,

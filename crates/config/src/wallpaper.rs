@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::displays::{display_identity, offers};
 use crate::fluid_ink::{FLUID_INK, FluidInk, INK_LOOK, fluid_ink_thumbnail};
 use crate::solar_system::{
-    SOLAR_LOOK, SOLAR_SYSTEM, SOLAR_VIEW, SolarSystem, solar_system_thumbnail,
+    SOLAR_LOOK, SOLAR_SYSTEM, SOLAR_VIEW, SolarAim, SolarSystem, solar_system_thumbnail,
 };
 
 const DOMAIN: &str = "wallpaper";
@@ -565,10 +565,24 @@ impl Wallpaper {
         edit_on(spot, |table| make_solar_own(table, display, options, own))
     }
 
-    pub fn forget_solar_event(spot: &WallpaperSpot) -> io::Result<()> {
+    pub fn store_solar_aim(
+        spot: &WallpaperSpot,
+        display: Option<&str>,
+        aim: &SolarAim,
+    ) -> io::Result<()> {
+        let aim = toml::Table::try_from(aim).map_err(io::Error::other)?;
+        edit_on(spot, |table| {
+            for (key, value) in aim {
+                set_solar_option(table, display, &key, value);
+            }
+        })
+    }
+
+    pub fn forget_solar_request(spot: &WallpaperSpot) -> io::Result<()> {
         edit_on(spot, |table| {
             if let Some(solar) = table_of(table, SOLAR_SYSTEM) {
                 solar.remove("now");
+                solar.remove("explore");
             }
         })
     }
@@ -1112,11 +1126,16 @@ fn set_solar_option(table: &mut toml::Table, display: Option<&str>, key: &str, v
             .iter()
             .any(|options| options.contains(&key) && solar.owns(display, options))
     };
-    match display.filter(owns) {
+    let own = display.filter(owns);
+    let mut set = |key: &str, value| match own {
         Some(display) => {
             crate::set(table, &[SOLAR_SYSTEM, OWN_ON_DISPLAYS, display, key], value);
         }
         None => crate::set(table, &[SOLAR_SYSTEM, key], value),
+    };
+    set(key, value);
+    if key == "place" {
+        set("flown", vec![0.0; 3].into());
     }
 }
 

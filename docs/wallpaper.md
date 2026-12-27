@@ -107,6 +107,10 @@ that display in the drawing, and choose. A blue ring marks the one you are
 changing. It starts with the colors all of them had. Turn the switch on again to
 share one palette; each display remembers its own.
 
+Show in the menu bar, in Motion, puts one icon there for whichever animated
+wallpaper is in use, with [its menu](menu-bar.md#read-the-status-items). It is on
+at first. A photo or a color shows none.
+
 Restore Defaults puts every option back, in all the tabs. Fluid Ink and the
 Solar System have these tabs; the [others still have a list](../ROADMAP.md). A
 wallpaper with something of its own adds one more tab at the end, as Events in
@@ -134,6 +138,8 @@ draw by themselves on each display.
 
 ### Solar System
 
+![The options of the Solar System](images/settings-solar-system.webp)
+
 The planets and their sky, drawn in dots. The Earth is the real one, with its
 clouds and the lights of its cities at night, and things happen in the sky.
 
@@ -148,10 +154,30 @@ clouds and the lights of its cities at night, and things happen in the sky.
 | Colors | Names | The names of spacecraft and landing places: always, under the pointer, or hidden. |
 | Colors | Telescopes and probes | Real ones, around the planet they went to. |
 | Motion | Speed | How fast everything turns, from stopped to twenty times. |
-| Motion | Camera | Still, a gentle sway, or around the place. |
+| Motion | Camera | Still, a gentle sway, around the place, or Free, which stays where you leave it when you explore. |
+| Motion | Explore on the desktop | Moves the camera [with the pointer](#explore-space), over the whole desktop. |
 | Displays | Place | The whole system, the Sun, a planet, the Moon, the view from the Moon or the Asteroid Belt. |
 | Displays | Zoom | How close the camera is. Center puts it back where it started. |
 | Displays | Big events | With several displays: whether an Incursion and MiH cross all of them, are seen from each place, or only on the main one. |
+
+#### Explore space
+
+1. Press Explore in Motion, or Explore Space in the menu of the wallpaper, in the
+   [menu bar](menu-bar.md#read-the-status-items). The wallpaper covers the
+   windows, the menu bar and the Dock.
+2. Move with the pointer and the keys of the table.
+3. Press Esc. Everything comes back, and the camera stays where you left it.
+
+| To | Do this |
+|---|---|
+| Look around, or turn around the place | Drag, or the arrow keys. |
+| Zoom | Scroll, or + and −. |
+| Fly | W, A, S and D; E goes up and Q down. Shift goes four times faster. |
+
+Flying turns the Camera to Free. It goes slower near a world, and never through
+one. From the Moon you stand on the ground, so you look around but do not fly. On
+a display with a place of its own, you move only that one. An Incursion or MiH
+takes the camera back to its place first.
 
 #### Events
 
@@ -415,6 +441,12 @@ MiH and the noise are the only pictures it reads.
   unseen viewer would when nobody looks.
 - With Play off or Reduce motion there are no events, and the camera jumps in
   place of flying.
+- To explore, the wallpaper raises its own layer surfaces from `Background` to
+  `Overlay`, with the keyboard for itself, and puts them back on Esc or when it
+  loses the keyboard (`explore.rs` in `crates/wallpaper/src`). The compositor
+  lets only `malaysia-wallpaper` do it. The keys are read by their position, so
+  they are the same ones in any layout. `flown` is kept in times the distance of
+  the place, and is written once, on leaving.
 - The names are written by the wallpaper itself (`labels.rs` in
   `crates/wallpaper/src`), and the notifications go through D-Bus like those of
   any app (`notices.rs`). Your Earth has a number of its own, made from a hash

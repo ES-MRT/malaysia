@@ -87,9 +87,9 @@ pub use settings::{DOMAINS, Domain, value_at};
 pub use shortcuts::{Action, Chord, Held, SHORTCUTS, Shortcut, ShortcutGroup, pressed_keys};
 pub use software_update::SoftwareUpdate;
 pub use solar_system::{
-    SOLAR_LOOK, SOLAR_SPEEDS, SOLAR_SYSTEM, SOLAR_VIEW, SOLAR_ZOOM, SolarCamera, SolarEvent,
-    SolarEventOptions, SolarLasting, SolarNames, SolarOften, SolarOrbits, SolarPalette, SolarPlace,
-    SolarScenes, SolarSystem, solar_system_thumbnail,
+    SOLAR_FARTHEST_TILT, SOLAR_LOOK, SOLAR_SPEEDS, SOLAR_SYSTEM, SOLAR_VIEW, SOLAR_ZOOM, SolarAim,
+    SolarCamera, SolarEvent, SolarEventOptions, SolarLasting, SolarNames, SolarOften, SolarOrbits,
+    SolarPalette, SolarPlace, SolarScenes, SolarSystem, solar_system_thumbnail,
 };
 pub use sound::{
     BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,

@@ -1,6 +1,7 @@
 mod detail;
 mod drawn;
 mod dynamic;
+mod explore;
 mod gpu;
 mod labels;
 mod localize {
@@ -61,12 +62,14 @@ use tracing_subscriber::prelude::*;
 
 use crate::detail::Judge;
 use crate::drawn::Drawn;
+use crate::explore::{Explorer, Explores, Seat};
 use crate::gpu::{Gpu, Picture, video_rgba};
 use crate::notices::Notices;
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const CALM_FRAMES_PER_SECOND: f32 = 30.0;
 const LOW_FRAMES_PER_SECOND: f32 = 20.0;
+const EXPLORED_FRAMES_PER_SECOND: f32 = 60.0;
 const UNKNOWN_REFRESH: f32 = 60.0;
 const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
@@ -143,6 +146,7 @@ struct Wallpaper {
     stirred: bool,
     above: Above,
     backdrop: Option<LimitlessBackdropV1>,
+    explored: bool,
 }
 
 impl Wallpaper {
@@ -164,6 +168,7 @@ impl Wallpaper {
     fn pace(&self) -> Pace {
         let frames = match self.above.detail {
             SnowDetail::Low => LOW_FRAMES_PER_SECOND,
+            _ if self.explored => EXPLORED_FRAMES_PER_SECOND,
             _ => CALM_FRAMES_PER_SECOND,
         };
         pace(self.refresh, frames)
@@ -310,6 +315,8 @@ struct App {
     window_style: Option<LimitlessWindowStyleV1>,
     backdrops: Option<LimitlessBackdropManagerV1>,
     own_spots: Vec<OwnWallpaper>,
+    seat: Option<Seat>,
+    explorer: Option<Explorer>,
     parent: Option<UnixStream>,
 }
 
@@ -324,7 +331,8 @@ struct Remembered {
 impl App {
     fn next_draw(&self) -> Option<Duration> {
         let moving = self.video.is_some() || self.gpu.animated();
-        if self.motion_reduced || self.paused || !moving {
+        let still = (self.motion_reduced || self.paused) && self.explorer.is_none();
+        if still || !moving {
             return None;
         }
         self.wallpapers
@@ -663,6 +671,7 @@ impl App {
             stirred: false,
             above: Above::default(),
             backdrop: None,
+            explored: false,
         };
         wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.follows_windows(), qh);
         self.wallpapers.push(wallpaper);
@@ -670,6 +679,9 @@ impl App {
 
     fn select(&mut self, qh: &QueueHandle<App>) {
         self.show_chosen(qh);
+        if self.gpu.solar.is_none() {
+            self.stop_exploring();
+        }
         self.remember_shader(false);
     }
 
@@ -1283,6 +1295,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init(&connection)?;
     let qh = queue.handle();
+    let shapes = globals.bind(&qh, 1..=1, NoEvents).ok();
+    let seat = globals.bind(&qh, 5..=7, Explores).ok();
+    let seat = seat.map(|seat| Seat::new(seat, shapes));
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -1315,6 +1330,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
         backdrops: globals.bind(&qh, 3..=3, NoEvents).ok(),
         own_spots: Vec::new(),
+        seat,
+        explorer: None,
         parent: None,
     };
     follow_preferences(&event_loop.handle(), qh.clone())?;

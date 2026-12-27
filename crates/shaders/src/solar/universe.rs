@@ -1,6 +1,6 @@
 use std::hash::{BuildHasher, Hasher, RandomState};
 
-use config::{SolarEvent, SolarNames, SolarPlace, SolarSystem};
+use config::{SolarCamera, SolarEvent, SolarNames, SolarPlace, SolarSystem};
 
 use super::camera::{
     EARTH_PLACE, FOCAL, MOON_PLACE, ON_THE_MOON, Owner, PLACE_COUNT, SUN_PLACE, Shot, Trip, Viewer,
@@ -8,6 +8,7 @@ use super::camera::{
 };
 use super::creatures::Decks;
 use super::events::{Act, Happening};
+use super::explore::Flight;
 use super::fleet;
 use super::incursion::Countdown;
 use super::math::{Chance, Vector, around, eased, toward};
@@ -59,6 +60,8 @@ pub struct Universe {
     pub(super) monitors: Vec<Monitor>,
     pub(super) main_place: usize,
     pub(super) steering: Option<(f64, f64)>,
+    pub(super) flight: Option<Flight>,
+    pub(super) explored: Vec<usize>,
     pub(super) glow_width: f64,
     pub(super) pointer: Option<(usize, [f64; 2])>,
     pub(super) goal_zoom: f64,
@@ -102,6 +105,8 @@ impl Universe {
             monitors: Vec::new(),
             main_place: WHOLE_SYSTEM,
             steering: None,
+            flight: None,
+            explored: Vec::new(),
             glow_width: 1.0,
             pointer: None,
             goal_zoom: 0.0,
@@ -118,7 +123,8 @@ impl Universe {
     }
 
     pub fn show(&mut self, options: &SolarSystem) {
-        let viewed = |options: &SolarSystem| (options.turn, options.tilt, options.zoom);
+        let viewed =
+            |options: &SolarSystem| (options.turn, options.tilt, options.zoom, options.flown);
         let arrived = self.viewer.place != options.place as usize;
         if !self.taken_over() && !arrived && viewed(&self.options) != viewed(options) {
             self.aim(options);
@@ -141,6 +147,7 @@ impl Universe {
         self.viewer.yaw = f64::from(options.turn);
         self.viewer.pitch = f64::from(options.tilt);
         self.goal_zoom = f64::from(options.zoom);
+        self.viewer.flown = options.flown.map(f64::from);
     }
 
     fn aim_as_chosen(&mut self) {
@@ -222,6 +229,7 @@ impl Universe {
         self.viewer.place = place;
         self.viewer.yaw = 0.0;
         self.viewer.pitch = 0.0;
+        self.viewer.flown = [0.0; 3];
         self.goal_zoom = 0.0;
         if place == self.options.place as usize {
             self.aim_as_chosen();
@@ -246,15 +254,13 @@ impl Universe {
         self.takeover().is_some()
     }
 
-    fn goal_focal(&self) -> f64 {
-        match self.viewer.place {
-            ON_THE_MOON => (FOCAL * self.viewer.zoom.exp2()).max(1.0),
-            _ => FOCAL * self.telephoto,
-        }
+    pub(super) fn goal_focal(&self) -> f64 {
+        self.viewer.lens().unwrap_or(FOCAL * self.telephoto)
     }
 
     pub fn advance(&mut self, elapsed: f64) {
         let delta = elapsed.min(LONGEST_STEP);
+        self.keep_flying(delta);
         if self.still || delta <= 0.0 {
             self.move_monitors(0.0);
             return;
@@ -364,6 +370,7 @@ impl Universe {
             if happening.ended() {
                 self.clear(happening.channel());
                 if happening.channel().takes_over() {
+                    self.viewer.camera = self.options.camera;
                     self.aim_as_chosen();
                     self.travel(false);
                 }
@@ -453,13 +460,18 @@ impl Universe {
             return;
         }
         self.awaiting = None;
-        let fits = happens_at(event, self.viewer.place);
+        let here = happens_at(event, self.viewer.place);
+        let fits = here && !self.viewer.flies();
+        if self.viewer.camera == SolarCamera::Free {
+            self.viewer.camera = SolarCamera::Still;
+        }
         if fits && self.trip.is_none() {
             self.start(event, self.viewer.place, false);
             return;
         }
         if !fits {
             self.go(match self.viewer.place {
+                place if here => place,
                 MOON_PLACE => ON_THE_MOON,
                 _ => EARTH_PLACE,
             });

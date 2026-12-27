@@ -29,6 +29,7 @@ pub(super) enum Trailing {
     None,
     Battery(u8),
     Lock,
+    Check,
     Disclosure(bool),
     Page { state: String, returned: bool },
 }
@@ -296,6 +297,7 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
     match trailing {
         Trailing::None => None,
         Trailing::Lock => Some(symbol(Symbol::Lock)),
+        Trailing::Check => Some(symbol(Symbol::Checkmark)),
         Trailing::Disclosure(false) => Some(symbol(Symbol::ChevronRight)),
         Trailing::Disclosure(true) => Some(symbol(Symbol::ChevronDown)),
         Trailing::Page { state, .. } => Some(

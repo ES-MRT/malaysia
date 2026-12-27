@@ -14,7 +14,8 @@ use serde::Serialize;
 use shaders::{SolarDisplay, SolarStage};
 
 use crate::animated::{
-    DESK, Desk, animated_sheet, desk_displays, display_row, page, pixel_areas, section,
+    DESK, Desk, animated_sheet, desk_displays, display_row, menu_bar_row, page, pixel_areas,
+    section,
 };
 use crate::controls::{choice_popup, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
@@ -212,6 +213,8 @@ impl Component for SolarDesk {
             store("turn", turn).and_then(|()| store("tilt", tilt))
         });
         let mut dragged_from = use_state(|| None::<[f32; 2]>);
+        let looks_out = shown.camera == SolarCamera::Free || shown.place == SolarPlace::FromTheMoon;
+        let grabbed = if looks_out { -1.0 } else { 1.0 };
         let mut move_by = move |[turn, tilt]: [f32; 2], (across, down): (f32, f32)| {
             aim.set([
                 (turn + across * TURN_PER_POINT).clamp(-FARTHEST_TURN, FARTHEST_TURN),
@@ -227,7 +230,8 @@ impl Component for SolarDesk {
                         let started = *dragged_from.peek();
                         let from = started.unwrap_or(*aim.peek());
                         dragged_from.set_if_modified(Some(from));
-                        move_by(from, value.translation);
+                        let (across, down) = value.translation;
+                        move_by(from, (across * grabbed, down * grabbed));
                     })
                     .on_ended(move |_| dragged_from.set(None)),
             )
@@ -599,6 +603,7 @@ impl SolarSheet {
                 (SolarCamera::Still, tr!("solar-camera-still")),
                 (SolarCamera::Drift, tr!("solar-camera-drift")),
                 (SolarCamera::Orbit, tr!("solar-camera-orbit")),
+                (SolarCamera::Free, tr!("solar-camera-free")),
             ],
             options.camera,
         );
@@ -610,20 +615,34 @@ impl SolarSheet {
         let camera = Row::new(tr!("solar-camera")).control(camera);
         let camera = match own {
             Some((_, name)) => camera.detail(tr!("solar-camera-own", display = name.clone())),
+            None if options.camera == SolarCamera::Free => {
+                camera.detail(tr!("solar-camera-free-detail"))
+            }
             None => camera,
         };
         let rows = section(vec![Row::new(tr!("solar-speed")).control(speed), camera]);
-        Form::new().section(match displays.len() > 1 {
-            true => rows.footer(tr!("solar-displays-footer")),
-            false => rows,
-        })
+        let explore = Button::new(tr!("solar-explore-button")).on_press(|_| {
+            let _ = store("explore", true);
+        });
+        Form::new()
+            .section(match displays.len() > 1 {
+                true => rows.footer(tr!("solar-displays-footer")),
+                false => rows,
+            })
+            .section(section(vec![
+                Row::new(tr!("solar-explore"))
+                    .detail(tr!("solar-explore-detail"))
+                    .control(explore),
+                menu_bar_row(),
+            ]))
     }
 
     fn displays(&self, following: &Option<String>) -> Form {
         let options = shown_on(&self.options, following.clone());
         let place = popup(tr!("solar-place"), "place", places(), options.place);
         let zoom = use_synced(options.zoom, |zoom: f32| store("zoom", zoom));
-        let centered = [options.turn, options.tilt, options.zoom] == [0.0; 3];
+        let turned = [options.turn, options.tilt, options.zoom] != [0.0; 3];
+        let centered = !turned && options.flown == [0.0; 3];
         let center = Button::new(tr!("solar-center"))
             .style(ButtonStyle::borderless)
             .disabled(centered)
@@ -631,6 +650,7 @@ impl SolarSheet {
                 for key in ["turn", "tilt", "zoom"] {
                     let _ = store(key, 0.0);
                 }
+                let _ = store("flown", [0.0; 3]);
             });
         let scenes = popup(
             tr!("solar-scenes"),

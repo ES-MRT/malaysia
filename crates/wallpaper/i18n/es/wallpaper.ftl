@@ -100,3 +100,5 @@ saiyan-enters = una cápsula redonda entra en el sistema solar
 saiyan-baby = dentro de la cápsula duerme un bebé con cola
 saiyan-heads = la cápsula va hacia la Tierra
 saiyan-landed = la cápsula ha caído en unas montañas, lejos de todo
+explore-fly = Arrastra para mirar  ·  Rueda para acercar  ·  W A S D para volar, Q y E para bajar y subir  ·  Esc para salir
+explore-ground = Arrastra para mirar  ·  Rueda para acercar  ·  Esc para salir

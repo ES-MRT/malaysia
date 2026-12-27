@@ -131,8 +131,9 @@ System.
 6. **Build the sheet.** One function for each tab returns a `Form`, and a `TabView`
    with `tab_bar_only()` holds them. `choice_popup` in `controls.rs` makes a menu
    that saves itself. `Desk` paints the displays and lets one be chosen,
-   `pixel_areas` says where the picture goes in each, and `animated_sheet` puts
-   it all together.
+   `pixel_areas` says where the picture goes in each, `menu_bar_row` is the switch
+   of its icon, and `animated_sheet` puts it all together. The menu of that icon
+   is one more function in `crates/shell/src/menubar/animated.rs`.
 7. **Say what each option of Displays does** with `Row::detail`, in one sentence.
    Its text changes with the choice.
 8. **Name them** in `crates/settings/i18n/en/settings.ftl` and `es/`, and document

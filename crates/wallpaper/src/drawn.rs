@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::mem::discriminant;
+use std::mem::{discriminant, take};
 use std::path::PathBuf;
 
 use config::{
@@ -117,9 +117,9 @@ impl Drawn {
 
 impl App {
     pub fn show_drawn(&mut self, mut drawn: Drawn, dark: bool, qh: &QueueHandle<App>) {
-        let (event, ink_event) = match &mut drawn {
-            Drawn::Solar(solar) => (solar.now.take(), None),
-            Drawn::Ink(ink) => (None, ink.now.take()),
+        let (event, explores, ink_event) = match &mut drawn {
+            Drawn::Solar(solar) => (solar.now.take(), take(&mut solar.explore), None),
+            Drawn::Ink(ink) => (None, false, ink.now.take()),
         };
         if self.shown_drawn.as_ref() != Some(&(drawn.clone(), dark)) {
             let set = match &drawn {
@@ -154,9 +154,14 @@ impl App {
         }
         if let (Some(event), Some(scene)) = (event, &mut self.gpu.solar) {
             scene.solar.universe.launch(event);
-            if let Err(error) = config::Wallpaper::forget_solar_event(&self.spot) {
-                tracing::warn!(%error, "the event chosen in Settings happens again");
-            }
+        }
+        if explores {
+            self.explore(qh);
+        }
+        if (event.is_some() || explores)
+            && let Err(error) = config::Wallpaper::forget_solar_request(&self.spot)
+        {
+            tracing::warn!(%error, "what the Solar System was asked in Settings happens again");
         }
         if let (Some(event), Some(ink)) = (ink_event, &mut self.gpu.ink) {
             ink.launch(event);

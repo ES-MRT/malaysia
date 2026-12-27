@@ -8,7 +8,7 @@ pub const SOLAR_SYSTEM: &str = "solar-system";
 
 pub const SOLAR_SPEEDS: [f32; 8] = [0.0, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0];
 pub const SOLAR_ZOOM: [f32; 2] = [-2.0, 3.0];
-pub const SOLAR_VIEW: [&str; 5] = ["place", "camera", "turn", "tilt", "zoom"];
+pub const SOLAR_VIEW: [&str; 6] = ["place", "camera", "turn", "tilt", "zoom", "flown"];
 pub const SOLAR_LOOK: [&str; 8] = [
     "palette",
     "sky",
@@ -20,6 +20,8 @@ pub const SOLAR_LOOK: [&str; 8] = [
     "craft",
 ];
 const FARTHEST_TURN: f32 = 3.2;
+pub const SOLAR_FARTHEST_TILT: f32 = 1.5;
+const FARTHEST_FLOWN: f32 = 10_000.0;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -77,6 +79,7 @@ pub enum SolarCamera {
     #[default]
     Drift,
     Orbit,
+    Free,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -288,6 +291,8 @@ pub struct SolarSystem {
     pub tilt: f32,
     #[serde(deserialize_with = "zoom")]
     pub zoom: f32,
+    #[serde(deserialize_with = "flown")]
+    pub flown: [f32; 3],
     pub orbits: SolarOrbits,
     pub orbit_color: Option<[u8; 3]>,
     pub orbit_colors: Vec<[u8; 3]>,
@@ -303,6 +308,16 @@ pub struct SolarSystem {
     pub notices: bool,
     pub scenes: SolarScenes,
     pub now: Option<SolarEvent>,
+    pub explore: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub struct SolarAim {
+    pub camera: SolarCamera,
+    pub turn: f32,
+    pub tilt: f32,
+    pub zoom: f32,
+    pub flown: [f32; 3],
 }
 
 impl Default for SolarSystem {
@@ -318,6 +333,7 @@ impl Default for SolarSystem {
             turn: 0.0,
             tilt: 0.0,
             zoom: 0.0,
+            flown: [0.0; 3],
             orbits: SolarOrbits::default(),
             orbit_color: None,
             orbit_colors: Vec::new(),
@@ -332,6 +348,7 @@ impl Default for SolarSystem {
             notices: true,
             scenes: SolarScenes::default(),
             now: None,
+            explore: false,
         }
     }
 }
@@ -400,11 +417,19 @@ fn turn<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
 }
 
 fn tilt<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    crate::clamped(deserializer, -1.0..=1.0)
+    crate::clamped(deserializer, -SOLAR_FARTHEST_TILT..=SOLAR_FARTHEST_TILT)
 }
 
 fn zoom<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, SOLAR_ZOOM[0]..=SOLAR_ZOOM[1])
+}
+
+fn flown<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Error> {
+    let flown = <[f32; 3]>::deserialize(deserializer)?;
+    match flown.iter().any(|part| part.is_nan()) {
+        true => Err(serde::de::Error::custom("not a number")),
+        false => Ok(flown.map(|part| part.clamp(-FARTHEST_FLOWN, FARTHEST_FLOWN))),
+    }
 }
 
 fn speed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
@@ -420,6 +445,7 @@ pub fn solar_system_thumbnail(options: &SolarSystem, dark: bool) -> Option<PathB
         (options.sky, options.dots, options.orbit_color),
         &options.orbit_colors,
         [options.turn, options.tilt, options.zoom].map(f32::to_bits),
+        (options.camera == SolarCamera::Free).then(|| options.flown.map(f32::to_bits)),
         options.craft,
         dark,
     )

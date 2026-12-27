@@ -96,6 +96,7 @@ pub struct Viewer {
     pub yaw: f64,
     pub pitch: f64,
     pub zoom: f64,
+    pub flown: Vector,
     pub since: f64,
 }
 
@@ -222,6 +223,19 @@ fn looking(heading: f64, lift: f64) -> Vector {
     ]
 }
 
+fn aim(framing: &Framing, [yaw, pitch]: [f64; 2]) -> Vector {
+    looking(
+        framing.heading + yaw,
+        (framing.lift + pitch).clamp(-1.45, 1.2),
+    )
+}
+
+fn flight_axes(framing: &Framing) -> ([Vector; 3], f64) {
+    let ahead = looking(framing.heading, 0.0);
+    let [right, upward] = axes(ahead, UP);
+    ([right, upward, ahead], framing.distance)
+}
+
 impl Viewer {
     pub fn new() -> Viewer {
         Viewer {
@@ -242,6 +256,7 @@ impl Viewer {
             yaw: 0.0,
             pitch: 0.0,
             zoom: 0.0,
+            flown: [0.0; 3],
             since: 0.0,
         }
     }
@@ -277,12 +292,58 @@ impl Viewer {
             };
         }
         let framing = framing(system, self.place);
-        let forward = looking(
-            framing.heading + yaw,
-            (framing.lift + pitch).clamp(-1.45, 1.2),
-        );
+        let (at, forward) = match self.flies() {
+            true => {
+                let (axes, reach) = flight_axes(&framing);
+                let start = self.framed(system, &framing, [0.0; 2], 0.0).0;
+                let flown = |at, (axis, by)| plus(at, times(axis, by * reach));
+                let at = axes.into_iter().zip(self.flown).fold(start, flown);
+                (at, aim(&framing, [yaw, pitch]))
+            }
+            false => self.framed(system, &framing, [yaw, pitch], self.zoom),
+        };
+        Shot {
+            at,
+            forward,
+            ..shot
+        }
+    }
+
+    pub fn flies(&self) -> bool {
+        self.camera == SolarCamera::Free && self.place != ON_THE_MOON
+    }
+
+    pub fn lens(&self) -> Option<f64> {
+        let zooms = self.flies() || self.place == ON_THE_MOON;
+        zooms.then(|| (FOCAL * self.zoom.exp2()).max(1.0))
+    }
+
+    pub fn aimed(&self, system: &System, forward: Vector) -> [f64; 2] {
+        let framing = framing(system, self.place);
+        let turn = forward[2].atan2(forward[0]) - framing.heading;
+        [
+            (turn + PI).rem_euclid(TAU) - PI,
+            forward[1].clamp(-1.0, 1.0).asin() - framing.lift,
+        ]
+    }
+
+    pub fn flown_to(&self, system: &System, at: Vector) -> Vector {
+        let framing = framing(system, self.place);
+        let (axes, reach) = flight_axes(&framing);
+        let offset = minus(at, self.framed(system, &framing, [0.0; 2], 0.0).0);
+        axes.map(|axis| dot(offset, axis) / reach)
+    }
+
+    fn framed(
+        &self,
+        system: &System,
+        framing: &Framing,
+        turned: [f64; 2],
+        zoom: f64,
+    ) -> (Vector, Vector) {
+        let forward = aim(framing, turned);
         let [right, upward] = axes(forward, UP);
-        let magnified = self.zoom.exp2();
+        let magnified = zoom.exp2();
         let centred = FOCAL * magnified.max(1.0);
         let fitted = if self.place == WHOLE_SYSTEM {
             self.fit.whole_distance
@@ -297,11 +358,8 @@ impl Viewer {
                 times(upward, framing.height / centred),
             ),
         );
-        Shot {
-            at: minus(point_of(system, self.place), times(away, distance)),
-            forward,
-            ..shot
-        }
+        let at = minus(point_of(system, self.place), times(away, distance));
+        (at, forward)
     }
 
     pub fn axes(&self) -> [Vector; 2] {

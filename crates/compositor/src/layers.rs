@@ -31,6 +31,7 @@ use crate::workspaces::full_screen::{
 };
 
 const WIDGETS: &str = "widgets";
+const WALLPAPER: &str = "malaysia-wallpaper";
 pub const SCREENSHOT: &str = "screenshot";
 
 struct Shell(&'static str);
@@ -67,7 +68,8 @@ fn placement(state: &LayerSurfaceCachedState) -> Option<Placement> {
 fn trusted_binary(layer: Layer, namespace: &str) -> &'static str {
     match layer {
         Layer::Bottom if namespace == WIDGETS => "malaysia-shell",
-        Layer::Background => "malaysia-wallpaper",
+        Layer::Overlay if namespace == WALLPAPER => WALLPAPER,
+        Layer::Background => WALLPAPER,
         Layer::Bottom => "fushi",
         Layer::Top | Layer::Overlay => "malaysia-shell",
     }

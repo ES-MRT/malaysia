@@ -1,11 +1,12 @@
+use bk::app::use_watched;
 use bk::prelude::*;
-use config::{Displays, Wallpaper, offers};
+use config::{Displays, MenuBar, Wallpaper, domain_path, offers};
 use ctdesign::{LIST_GROUP, SPACE_2};
 use shaders::SolarDisplay;
 use torin::prelude::{Content, Position};
 
 use crate::black_hole::ABOVE_THE_PICTURE;
-use crate::controls::{embedded, saved};
+use crate::controls::{StoredSwitch, embedded, saved};
 use crate::displays::screens;
 use crate::localize::tr;
 use crate::monitor::{BareScreens, bare_screen};
@@ -30,6 +31,18 @@ pub fn display_row(display: State<Option<String>>, shown: Option<String>) -> Row
         displays,
         display,
     })
+}
+
+pub fn menu_bar_row() -> Row {
+    let bar = use_watched(|| vec![domain_path("menubar")], MenuBar::load);
+    Row::new(tr!("animated-menu-bar"))
+        .detail(tr!("animated-menu-bar-detail"))
+        .control(StoredSwitch {
+            domain: "menubar",
+            key: "wallpaper",
+            label: tr!("animated-menu-bar"),
+            on: bar.read().wallpaper,
+        })
 }
 
 pub fn desk_displays() -> Vec<SolarDisplay> {

@@ -29,6 +29,7 @@ use torin::prelude::{Alignment, Area, Direction, Size};
 
 use super::activity::{self, Activity, Agent};
 use super::agent::{self, AgentControl};
+use super::animated;
 use super::battery;
 use super::capsule;
 use super::capture::{self, Capturing};
@@ -212,6 +213,12 @@ impl Component for Extras {
             },
         );
         let backlit = *backlit.read();
+        let animated = use_awaited(
+            || changes_in(animated::folders()),
+            animated::in_use,
+            animated::in_use,
+        );
+        let animated_part = use_state(|| None);
         let user_shown =
             use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
         let uses = use_memo(move || {
@@ -485,6 +492,23 @@ impl Component for Extras {
                 menu(move || match &*game_mode.feed.read() {
                     Feed::Ready(state) => game_mode::rows(state),
                     _ => Vec::new(),
+                }),
+            ));
+        }
+        if shows.wallpaper && animated.read().is_some() {
+            let live_menu = menu(move || match &*animated.read() {
+                Some(shown) => animated::rows(shown, animated_part),
+                None => Vec::new(),
+            });
+            items.push(item(
+                "wallpaper",
+                Some(animated::glyph()),
+                None,
+                tr!("animated-wallpaper"),
+                Callback::new(move |at| {
+                    let mut unfolded = animated_part;
+                    unfolded.set(None);
+                    live_menu.call(at)
                 }),
             ));
         }

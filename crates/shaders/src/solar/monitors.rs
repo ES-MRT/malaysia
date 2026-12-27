@@ -1,8 +1,6 @@
 use config::{SOLAR_VIEW, SolarCamera, SolarScenes, SolarSystem};
 
-use super::camera::{
-    EARTH_PLACE, FOCAL, Fit, ON_THE_MOON, Shot, Strip, Trip, Viewer, owner_of, straight_up,
-};
+use super::camera::{EARTH_PLACE, FOCAL, Fit, Shot, Strip, Trip, Viewer, owner_of, straight_up};
 use super::events::Act;
 use super::math::{Vector, blended, length, minus, mixed, smoothest, toward, way};
 use super::signals::{Channel, Living, Signals};
@@ -34,12 +32,13 @@ impl SolarDisplay {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-struct OwnView {
-    place: usize,
-    camera: SolarCamera,
-    turn: f64,
-    tilt: f64,
-    zoom: f64,
+pub(super) struct OwnView {
+    pub place: usize,
+    pub camera: SolarCamera,
+    pub turn: f64,
+    pub tilt: f64,
+    pub zoom: f64,
+    pub flown: Vector,
 }
 
 impl OwnView {
@@ -50,6 +49,7 @@ impl OwnView {
             turn: options.turn.into(),
             tilt: options.tilt.into(),
             zoom: options.zoom.into(),
+            flown: options.flown.map(f64::from),
         }
     }
 
@@ -68,7 +68,7 @@ pub enum Watcher {
 pub struct Monitor {
     pub display: SolarDisplay,
     pub options: SolarSystem,
-    own: Option<OwnView>,
+    pub(super) own: Option<OwnView>,
     zoom: f64,
     since: f64,
     goal: Option<Option<(usize, SolarCamera)>>,
@@ -113,6 +113,14 @@ impl Monitor {
         own.map(|own| own.place)
     }
 
+    pub(super) fn see(&mut self, view: OwnView, jumps: bool) {
+        self.own = Some(view);
+        self.goal = Some(Some(view.seen_from()));
+        if jumps {
+            self.zoom = view.zoom;
+        }
+    }
+
     fn center(&self) -> [f64; 2] {
         std::array::from_fn(|side| self.display.at[side] + self.display.size[side] / 2.0)
     }
@@ -134,6 +142,8 @@ impl Universe {
             return;
         }
         self.pointer = None;
+        self.flight = None;
+        self.explored.clear();
         self.monitors = displays
             .into_iter()
             .map(|display| Monitor::new(display, self.viewer.shot))
@@ -174,11 +184,30 @@ impl Universe {
         }
     }
 
-    fn main_height(&self) -> f64 {
+    pub fn main_monitor(&self) -> Option<usize> {
         self.monitors
             .iter()
-            .find(|monitor| monitor.display.main)
-            .map_or(1.0, |monitor| monitor.display.size[1])
+            .position(|monitor| monitor.display.main)
+    }
+
+    fn main_height(&self) -> f64 {
+        self.main_monitor()
+            .map_or(1.0, |main| self.monitors[main].display.size[1])
+    }
+
+    pub(super) fn view_of(&self, index: usize) -> OwnView {
+        self.monitors[index].own.unwrap_or(OwnView {
+            place: self.viewer.place,
+            camera: self.viewer.camera,
+            turn: self.viewer.yaw,
+            tilt: self.viewer.pitch,
+            zoom: self.goal_zoom,
+            flown: self.viewer.flown,
+        })
+    }
+
+    pub(super) fn viewer_of(&self, index: usize) -> Viewer {
+        self.own_viewer(index).unwrap_or(self.viewer)
     }
 
     pub(super) fn pixels_in_a_dot(&self, index: usize, width: u32) -> u32 {
@@ -208,11 +237,7 @@ impl Universe {
     }
 
     fn lay_out_strip(&mut self) {
-        let Some(main) = self
-            .monitors
-            .iter()
-            .position(|monitor| monitor.display.main)
-        else {
+        let Some(main) = self.main_monitor() else {
             return;
         };
         let [middle_x, middle_y] = self.monitors[main].center();
@@ -252,15 +277,12 @@ impl Universe {
             camera,
             turn,
             tilt,
+            flown,
             ..
         } = monitor.own?;
         let [width, height] = monitor.display.size;
         let mut viewer = Viewer {
             shot: Shot {
-                focal: match place {
-                    ON_THE_MOON => (FOCAL * monitor.zoom.exp2()).max(1.0),
-                    _ => FOCAL,
-                },
                 arc: 0.0,
                 shift: [0.0; 2],
                 owner: owner_of(place),
@@ -274,17 +296,23 @@ impl Universe {
             yaw: turn,
             pitch: tilt,
             zoom: monitor.zoom,
+            flown,
             since: monitor.since,
         };
+        viewer.shot.focal = viewer.lens().unwrap_or(FOCAL);
         viewer.shot = self.posed(&viewer);
         Some(viewer)
     }
 
-    fn posed(&self, viewer: &Viewer) -> Shot {
+    pub(super) fn seen_by(&self, viewer: &Viewer) -> System {
         let mut system = self.system;
         system.grown = viewer.shot.grown;
         system.settle();
-        viewer.pose(&system, self.still)
+        system
+    }
+
+    fn posed(&self, viewer: &Viewer) -> Shot {
+        viewer.pose(&self.seen_by(viewer), self.still)
     }
 
     fn viewer_at(&self, place: usize) -> Viewer {
@@ -301,6 +329,7 @@ impl Universe {
         };
         if place != self.viewer.place {
             (viewer.yaw, viewer.pitch, viewer.zoom) = (0.0, 0.0, 0.0);
+            viewer.flown = [0.0; 3];
         }
         viewer.shot = self.posed(&viewer);
         viewer

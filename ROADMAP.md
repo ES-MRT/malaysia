@@ -755,9 +755,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   device of its own and shows only the wallpaper where there is none. Behind
   it the preview shows the 320 px miniature, or a plain color while there is
   none.
-- The Solar System: the camera is moved from Settings, not on the desktop, since
-  a wallpaper takes no clicks. The countdown of an Incursion is not kept when the
-  session ends. Below twenty frames a second it goes slower than real time.
+- The Solar System: the desktop has to be covered to move the camera on it, since
+  a wallpaper takes no clicks. There are no buttons on the screen meanwhile: the
+  place and the rest are changed in the menu bar or in Settings. The camera stops
+  about a third of a radius above a world, does not walk on the Moon, and is not
+  moved with a touchpad's pinch or a gamepad. The countdown of an Incursion is not
+  kept when the session ends. Below twenty frames a second it goes slower than
+  real time.
+- The menu of the animated wallpaper is that of one of them: the main display's,
+  or the first that has one. The names in it are written again in the shell, as
+  those of Focus.
 - The rain was seen only nested, with software rendering: neither its cost on a
   Linux GPU nor how smooth it looks there was measured, nor two displays or
   scale 2, nor the cost of the drops over the windows. What gathers on a window
@@ -2138,8 +2145,18 @@ scale, on a rotated output, or in the NixOS machine check.
   tests run every event to its end. Its four tabs were used over three virtual
   displays: the natural events and all of them, an event with its own options,
   a display with its own place, colors of one's own and Restore Defaults. The
-  eclipses, and an Incursion and MiH from the Moon, were seen only as pictures
-  of the engine on Metal, and how often each event comes was not measured.
+  lunar eclipse was seen on the desktop, from the Moon. The solar one started,
+  but its shadow, and an Incursion and MiH from the Moon, were seen only as
+  pictures of the engine on Metal. How often each event comes was not measured.
+- Exploring the Solar System and the menu of the animated wallpaper: used nested
+  in Malaysia's compositor with one display, and exploring on three of sway,
+  with a pointer and keys sent over VNC. Tried: Explore from the menu and from
+  the sheet, dragging, flying, scrolling, Esc, the windows and the keyboard back,
+  Center, a place and an event from the menu, the ink's menu, the switch of the
+  icon and no icon with a color. Not checked: a real mouse, touchpad or display,
+  several displays on Malaysia's compositor, a display or a Desktop with its own
+  wallpaper, + and −, Shift, the arrow keys, and the menu over Snow, Rain, the
+  Black hole or an added shader.
 - Fluid Ink: seen only in the box, nested at 1280x800 on llvmpipe (software
   Vulkan), in light and dark, beside captures of the BarrierKit demo: chosen
   in Settings, moving, the four palettes, Swirl at 0 and 1, Play off and

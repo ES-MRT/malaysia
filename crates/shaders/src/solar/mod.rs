@@ -3,6 +3,7 @@ mod capsule;
 mod creatures;
 mod dots;
 mod events;
+mod explore;
 mod fleet;
 mod gaze;
 mod heaven;

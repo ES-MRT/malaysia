@@ -100,3 +100,5 @@ saiyan-enters = a round pod enters the solar system
 saiyan-baby = a baby with a tail sleeps inside the pod
 saiyan-heads = the pod heads for Earth
 saiyan-landed = the pod has fallen in some mountains, far from everything
+explore-fly = Drag to look around  ·  Scroll to zoom  ·  W A S D to fly, Q and E to go down and up  ·  Esc to leave
+explore-ground = Drag to look around  ·  Scroll to zoom  ·  Esc to leave

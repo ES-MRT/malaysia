@@ -1,5 +1,6 @@
 mod activity;
 mod agent;
+mod animated;
 mod app_menu;
 pub(crate) mod battery;
 mod bluetooth;

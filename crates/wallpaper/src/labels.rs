@@ -21,6 +21,7 @@ const HALO: f32 = 5.0;
 const HALO_SPREAD: f32 = 1.5;
 const COUNTER_RIGHT: f32 = 14.0;
 const COUNTER_BOTTOM: f32 = 96.0;
+const HINT_HALOS: usize = 4;
 const DIGITS: &str = "0123456789";
 
 type Quad = [[u8; 4]; 8];
@@ -99,11 +100,11 @@ impl Labels {
         &mut self,
         pass: &mut wgpu::RenderPass,
         labels: &[SolarLabel],
-        rushing: Option<f64>,
+        (rushing, hint): (Option<f64>, Option<&str>),
         monitor: usize,
         (shape, scale): ([f32; 2], f32),
     ) {
-        if labels.is_empty() && rushing.is_none() {
+        if labels.is_empty() && rushing.is_none() && hint.is_none() {
             return;
         }
         if self.loading.as_ref().is_some_and(JoinHandle::is_finished) {
@@ -138,6 +139,9 @@ impl Labels {
         if let Some(rushing) = rushing {
             self.count(monitor, rushing, shape);
         }
+        if let Some(hint) = hint {
+            self.put_hint(monitor, hint, shape);
+        }
         let Some(pipeline) = self.pipeline.as_ref().filter(|_| !self.quads.is_empty()) else {
             return;
         };
@@ -171,6 +175,20 @@ impl Labels {
         };
         self.quads.push(quad(corner, size, shape, ink));
         self.order.push(index);
+    }
+
+    fn put_hint(&mut self, monitor: usize, hint: &str, shape: [f32; 2]) {
+        let Some(index) = self.word(monitor, hint) else {
+            return;
+        };
+        let size = self.sheets[monitor].words[index].size;
+        let corner = [
+            (shape[0] - size[0]) / 2.0,
+            shape[1] - COUNTER_BOTTOM - size[1],
+        ];
+        let drawn = quad(corner, size, shape, SOLAR_SYSTEM_NAME_INK);
+        self.quads.extend([drawn; HINT_HALOS]);
+        self.order.extend([index; HINT_HALOS]);
     }
 
     fn count(&mut self, monitor: usize, rushing: f64, shape: [f32; 2]) {
