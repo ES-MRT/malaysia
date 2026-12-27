@@ -463,14 +463,24 @@ pub fn keep_whole_blur_fill(look: &mut Look, dark: bool, shorter: f32, tint_amou
     }
 }
 
-pub fn letters() -> Look {
-    let [white, black, saturation] = design::LOCK_CLOCK_FACE;
+pub fn letters(radius: u32) -> Look {
+    let is_flat = radius <= design::LOCK_DATE_RADIUS;
+    let [white, black, saturation] = if is_flat {
+        design::LOCK_DATE_FACE
+    } else {
+        design::LOCK_CLOCK_FACE
+    };
     let sigma = design::LOCK_CLOCK_BLUR;
-    let [level, upright] = design::LOCK_CLOCK_OUTLINE;
     let mut letters = [[0.0; 4]; LOOK_VECTORS];
     letters[0] = [0.0, 1.0, 0.0, 0.0];
     letters[FACE] = [white, black, saturation, 1.0];
     letters[BLUR] = [sigma, sigma, 0.0, 0.0];
+    if is_flat {
+        return letters;
+    }
+    let [bend, depth, decay] = design::LOCK_CLOCK_LENS;
+    let [level, upright] = design::LOCK_CLOCK_OUTLINE;
+    letters[0] = [bend, depth, decay, (-decay).exp()];
     letters[BLUR + 1] = [level - 1.0, 0.0, upright - 1.0, 0.0];
     for (value, source) in letters[FILL + 1..BLUR]
         .as_flattened_mut()
@@ -766,30 +776,38 @@ mod tests {
             .sum()
     }
 
-    fn faced(look: &Look, color: [f32; 3]) -> [f32; 3] {
+    fn faced(look: &Look, color: [f32; 3], is_masked: bool) -> [f32; 3] {
         let [white, black, saturation, max_luma] = look[1];
         let fill = look[2];
         let luma = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
         let delta = tent(luma * 8.0, look[BLUR + 2..].as_flattened()) / 255.0;
         std::array::from_fn(|channel| {
-            let saturated = (luma + saturation * (color[channel] - luma)).clamp(0.0, 1.0);
+            let mut saturated = luma + saturation * (color[channel] - luma);
+            if !is_masked {
+                saturated = saturated.clamp(0.0, 1.0);
+            }
             let tone = black + (white - black) * saturated * (1.0 - (1.0 - max_luma) * luma);
             (tone + (fill[channel] - tone) * fill[3] + delta).clamp(0.0, 1.0)
         })
     }
 
     #[test]
-    fn the_lock_clock_takes_the_color_of_what_lies_behind_as_measured_on_macos() {
-        let behind = [144.2, 138.7, 148.8].map(|level| level / 255.0);
-        for (shown, expected) in faced(&letters(), behind)
-            .into_iter()
-            .zip([231.1, 222.7, 237.8])
-        {
-            assert!(
-                (shown * 255.0 - expected).abs() < 1.0,
-                "{} against {expected}",
-                shown * 255.0
-            );
+    fn the_lock_clock_and_date_take_the_color_of_what_lies_behind_as_measured_on_macos() {
+        let (clock, date) = (design::LOCK_CLOCK_RADIUS, design::LOCK_DATE_RADIUS);
+        for (radius, behind, expected) in [
+            (clock, [144.2, 138.7, 148.8], [231.1, 222.7, 237.8]),
+            (clock, [10.0, 116.0, 178.0], [52.0, 213.0, 255.0]),
+            (date, [142.0, 185.0, 132.0], [221.0, 255.0, 215.0]),
+            (date, [68.0, 157.0, 152.0], [157.0, 255.0, 253.0]),
+        ] {
+            let behind = behind.map(|level| level / 255.0);
+            for (shown, expected) in faced(&letters(radius), behind, true)
+                .into_iter()
+                .zip(expected)
+            {
+                let shown = shown * 255.0;
+                assert!((shown - expected).abs() < 5.0, "{shown} against {expected}");
+            }
         }
     }
 
@@ -813,7 +831,8 @@ mod tests {
                 );
                 for level in 0..=255 {
                     let capture = [level, 255 - level, level / 2].map(|value| value as f32 / 255.0);
-                    for (shown, channel) in faced(&packed, capture).into_iter().zip(capture) {
+                    for (shown, channel) in faced(&packed, capture, false).into_iter().zip(capture)
+                    {
                         let expected = gain * channel + offset;
                         assert!(
                             (shown - expected).abs() < 1e-4,

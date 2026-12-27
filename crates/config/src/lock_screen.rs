@@ -1,9 +1,11 @@
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use ctappearance::preferences::{Setting, ValueKind};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub const NEVER_ASK: i64 = -1;
+pub const CLOCK_WEIGHTS: RangeInclusive<f32> = 1.0..=1000.0;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -18,6 +20,48 @@ pub struct LockScreen {
     pub show_message: bool,
     pub message: String,
     pub show_power_buttons: bool,
+    pub show_large_clock: bool,
+    pub clock_typeface: ClockTypeface,
+    #[serde(deserialize_with = "clock_weight")]
+    pub clock_weight: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Hash)]
+#[serde(rename_all = "kebab-case")]
+pub enum ClockTypeface {
+    #[default]
+    Soft,
+    Rounded,
+    Stencil,
+    Serif,
+    Slab,
+    Rail,
+}
+
+impl ClockTypeface {
+    pub const ALL: [ClockTypeface; 6] = [
+        ClockTypeface::Soft,
+        ClockTypeface::Rounded,
+        ClockTypeface::Stencil,
+        ClockTypeface::Serif,
+        ClockTypeface::Slab,
+        ClockTypeface::Rail,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ClockTypeface::Soft => "soft",
+            ClockTypeface::Rounded => "rounded",
+            ClockTypeface::Stencil => "stencil",
+            ClockTypeface::Serif => "serif",
+            ClockTypeface::Slab => "slab",
+            ClockTypeface::Rail => "rail",
+        }
+    }
+}
+
+fn clock_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, CLOCK_WEIGHTS)
 }
 
 impl LockScreen {
@@ -67,6 +111,21 @@ impl LockScreen {
             "Whether the lock screen shows Sleep, Restart and Shut Down. Only the person at the computer changes it.",
         )
         .read_only(),
+        Setting::new(
+            "show-large-clock",
+            ValueKind::Switch,
+            "Whether the lock screen shows the date and the large clock.",
+        ),
+        Setting::new(
+            "clock-typeface",
+            ValueKind::Choice(&["soft", "rounded", "stencil", "serif", "slab", "rail"]),
+            "Typeface of the lock screen's large clock.",
+        ),
+        Setting::new(
+            "clock-weight",
+            ValueKind::Number(*CLOCK_WEIGHTS.start() as f64, *CLOCK_WEIGHTS.end() as f64),
+            "How thick the digits of the lock screen's large clock are.",
+        ),
     ];
 }
 
@@ -81,6 +140,9 @@ impl Default for LockScreen {
             show_message: false,
             message: String::new(),
             show_power_buttons: false,
+            show_large_clock: true,
+            clock_typeface: ClockTypeface::Soft,
+            clock_weight: 700.0,
         }
     }
 }

@@ -7,6 +7,7 @@ mod arrange;
 mod assistant;
 mod black_hole;
 mod bluetooth;
+mod clock_appearance;
 mod collection;
 mod controls;
 mod crop;

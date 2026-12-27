@@ -5,6 +5,7 @@ use bk::platform::Timers;
 use freya_core::prelude::*;
 
 use config::MenuBar;
+pub(crate) use services::lock_clock::time;
 
 use crate::localize::tr;
 
@@ -79,11 +80,6 @@ pub(super) fn label(clock: Option<(u32, u32)>, shows: &MenuBar) -> String {
         time(hour, minute, shows.clock_24_hour),
         evening,
     )
-}
-
-pub(crate) fn time(hour: u32, minute: u32, full_day: bool) -> String {
-    let hour = if full_day { hour } else { (hour + 11) % 12 + 1 };
-    format!("{hour}:{minute:02}")
 }
 
 fn compose(

@@ -101,7 +101,8 @@ float angled(float at, vec4 low, vec4 middle, vec4 high) {
 
 vec3 faced(vec3 color) {
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    vec3 saturated = clamp(luma + face.z * (color - luma), 0.0, 1.0);
+    vec3 saturated = luma + face.z * (color - luma);
+    saturated = field_sigma > 0.0 ? saturated : clamp(saturated, 0.0, 1.0);
     vec3 tone = face.y + (face.x - face.y) * saturated * (1.0 - (1.0 - face.w) * luma);
     float delta = angled(luma * 8.0, tone_0, tone_1, tone_2) / 255.0;
     return clamp(mix(tone, fill.rgb, fill.a) + delta, 0.0, 1.0);

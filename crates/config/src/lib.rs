@@ -70,7 +70,7 @@ pub use keyboard::{
     INPUT_SOURCES, KeyLabels, Keyboard, ModifierKey, SwitchInputSource, apple_keyboard,
     input_devices, input_source_parts, kernel_sends_function_keys_first,
 };
-pub use lock_screen::{LockScreen, NEVER_ASK};
+pub use lock_screen::{CLOCK_WEIGHTS, ClockTypeface, LockScreen, NEVER_ASK};
 pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 pub use mouse::{Mouse, SCROLL_SPEEDS, SecondaryButton, TRACKING_SPEEDS};
 pub use notifications::{

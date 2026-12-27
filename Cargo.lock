@@ -3846,6 +3846,7 @@ dependencies = [
  "config",
  "ctappearance",
  "freya-core",
+ "freya-engine",
  "futures-channel",
  "futures-util",
  "libc",

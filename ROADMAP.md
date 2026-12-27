@@ -167,9 +167,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The lock screen was matched against a default macOS 26 VM (light mode
   only) in the box at 1920×1200: date, time, field, name, banners, the stack
   and the Now Playing pill measure within 2 pixels. It has no help
-  button, Wi‑Fi or input source items and no timer pills. The clock is glass in the shape of its digits, its
-  color, edges and spacing measured over one smooth sky at scale 1; how much macOS blurs a
-  busier wallpaper under it was not measured. The Now Playing panel is
+  button, Wi‑Fi or input source items and no timer pills. The clock is glass in the shape of its digits: its
+  lens, blur, color and edges, and the tint of the date, were measured on a
+  macOS 27 virtual machine over two wallpapers, and it grows with the height of
+  the display. Its digits are Malaysia's own drawings in six typefaces, which cover
+  on average 81 to 96 % of macOS 27's depending on the typeface and the weight.
+  Serif keeps the date in the desktop's font, where macOS changes it too. Over a
+  light wallpaper the clock stays white and is hard to read; macOS was not
+  compared there. All of it was seen only in the box at scale 1, not on a real
+  GPU. The Now Playing panel is
   the menu bar's light one, not macOS's darker lock panel; a banner's bell
   (an app with no icon) sits low in its slot, as on the desktop banners.
   Dark mode and the expanded stack were not compared. Every PAM prompt is answered with the password, so a
@@ -713,7 +719,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Fushi's.
 - Settings' Edit menu ends at Select All: macOS adds Writing Tools, AutoFill,
   Start Dictation… and Emoji & Symbols, which Malaysia does not have.
-- Settings › Wallpaper: a display with a wallpaper of its own keeps it when Show on
+- Settings › Wallpaper's Screen Saver… opens Energy, since Malaysia has no
+  screen saver, and Clock Appearance… shows no picture of the lock screen, where
+  macOS does; its glass is darker than macOS's in dark mode, as in every popover.
+  A display with a wallpaper of its own keeps it when Show on
   all Spaces is turned on again; only the ones of the Desktops are forgotten. A
   tile cannot be dragged onto a display with the keyboard, and Tab shows no ring on
   a display there or in Displays. Add Photo… was not tried

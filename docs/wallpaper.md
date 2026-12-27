@@ -557,7 +557,6 @@ wallpaper.
 
 ## Limits
 
-Screen Saver… opens Energy and Clock Appearance… opens Menu Bar's clock, since
-neither exists yet. The cost of the effects on a real GPU under Linux is not
-measured. The rest is in the
+Screen Saver… opens Energy, since Malaysia has no screen saver. The cost of the
+effects on a real GPU under Linux is not measured. The rest is in the
 [roadmap](../ROADMAP.md#layer-shell-wallpaper-and-private-globals).

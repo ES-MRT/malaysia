@@ -60,6 +60,15 @@ the button does not show, and the step says why.
 Settings › Lock Screen chooses when the display turns off, when the password is
 asked for, and whether your name and photo or a message show.
 
+### Change the large clock
+
+1. Open Settings › Wallpaper and press Clock Appearance….
+2. Choose a typeface by its «12», and drag Weight to make the digits thinner or
+   thicker. The six «12» change with it.
+3. Show large clock › Never hides the date and the clock.
+
+The lock screen has it the next time it locks.
+
 ### Unlock it
 
 1. Type your password. The field shows a dot for each character.
@@ -119,6 +128,7 @@ password is right.
 | `crates/compositor/src/lock.rs` | The state of the lock, the watch and the fades. |
 | `crates/compositor/src/logind.rs`, `idle.rs` | Sleep, idle and logind. |
 | `crates/shell/src/lock/` | The screen: field, banners, Now Playing and the buttons. |
+| `crates/services/src/lock_clock.rs`, `numerals.rs` | The large clock, which Settings draws small too, and the shapes of its digits. |
 | `crates/shell/src/pam.rs` | The password check. |
 
 #### Why it stays locked if its process dies

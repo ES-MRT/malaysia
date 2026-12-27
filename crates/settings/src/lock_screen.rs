@@ -7,7 +7,7 @@ use config::{LockScreen, NEVER_ASK};
 use crate::controls::{BLACK, StoredSwitch, keep, trailing, use_synced};
 use crate::localize::tr;
 
-const DOMAIN: &str = "lock-screen";
+pub const DOMAIN: &str = "lock-screen";
 const NEVER_SLEEP: i64 = 0;
 const MINUTE: i64 = 60;
 const HOUR: i64 = 3600;

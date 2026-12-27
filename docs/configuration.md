@@ -205,6 +205,7 @@ The compositor publishes what each display offers in
 | `password-delay-seconds` | seconds from the display turning off to the lock, `-1` never | unset |
 | `display-sleep-battery-seconds` | `display-sleep-seconds` on battery | the same |
 | `show-user`, `show-message`, `message`, `show-power-buttons` | what the lock screen shows | `true`, `false`, empty, `false` |
+| `show-large-clock`, `clock-typeface`, `clock-weight` | the date and the [large clock](lock-and-login.md#change-the-large-clock): `true`, `false`; `soft`, `rounded`, `stencil`, `serif`, `slab`, `rail`; `1` to `1000` | `true`, `soft`, `700` |
 | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
 
 ### `menubar`

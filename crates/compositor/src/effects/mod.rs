@@ -395,10 +395,17 @@ fn kept_while_fading(
     for (_, _, dismissed, _) in shown.iter_mut() {
         dismissed.get_or_insert(now);
     }
+    let mut below = 0;
     for (popup, offset) in live {
-        match shown.iter_mut().find(|(kept, ..)| *kept == popup) {
-            Some(kept) => *kept = (popup, offset, None, None),
-            None => shown.push((popup, offset, None, None)),
+        match shown.iter().position(|(kept, ..)| *kept == popup) {
+            Some(place) => {
+                shown[place] = (popup, offset, None, None);
+                below = place + 1;
+            }
+            None => {
+                shown.insert(below, (popup, offset, None, None));
+                below += 1;
+            }
         }
     }
     let replaced = shown
@@ -2143,7 +2150,7 @@ impl Effects {
                 }
                 if masking.is_some() && !self.transparency_reduced {
                     if style != Style::Clear {
-                        return blur::glass::letters();
+                        return blur::glass::letters(radius);
                     }
                     let sigma = design::GREETINGS_TUBE_BLUR;
                     look[blur::glass::BLUR] = [sigma, sigma, 0.0, 0.0];

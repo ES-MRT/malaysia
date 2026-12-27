@@ -10,6 +10,7 @@ base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 bk.workspace = true
 ctappearance.workspace = true
 freya-core = "=0.5.4"
+freya-engine = "=0.5.4"
 futures-channel = "0.3"
 futures-util = "0.3"
 libc = "0.2"

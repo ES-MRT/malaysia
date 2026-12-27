@@ -18,12 +18,12 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use config::{MenuBar, WallpaperSpot};
+use config::WallpaperSpot;
 use design::{
-    LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_COLON_LIFT,
-    LOCK_CLOCK_COLON_MARGIN, LOCK_CLOCK_RADIUS, LOCK_CLOCK_TRACKING, LOCK_DATE_FONT, LOCK_DATE_INK,
-    LOCK_DATE_TOP, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE, LOCK_PICTURE_GAP,
-    LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_FONT, LOCK_TIME_INK,
+    LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_HEIGHT, LOCK_CLOCK_MARGIN,
+    LOCK_CLOCK_RADIUS, LOCK_DATE_FONT, LOCK_DATE_INK, LOCK_DATE_RADIUS, LOCK_DATE_TOP,
+    LOCK_DATE_TRACKING, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE, LOCK_PICTURE_GAP,
+    LOCK_REFERENCE_HEIGHT, LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_INK,
 };
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
@@ -34,8 +34,9 @@ use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1:
     LimitlessGlassEffectV1, Style,
 };
 use services::bus::use_live;
+use services::lock_clock::large_clock;
 use services::portrait::portrait;
-use torin::prelude::{Area, Content, Direction, Gaps, Position};
+use torin::prelude::{Area, Content, Gaps, Position};
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_compositor::WlCompositor;
@@ -197,11 +198,13 @@ impl App for LockScreen {
             placed: Rc::new(RefCell::new(BTreeMap::new())),
         });
         let glassed = self.glass.as_ref().map(|glass| glass.clock.clone());
-        let time_ink = if glassed.is_some() {
-            MASK
+        let [date_ink, time_ink] = if glassed.is_some() {
+            [MASK; 2]
         } else {
-            LOCK_TIME_INK
+            [LOCK_DATE_INK, LOCK_TIME_INK]
         };
+        let screen = *Platform::get().current_window().root_size.read();
+        let growth = screen.height / LOCK_REFERENCE_HEIGHT;
         let settings = use_hook(|| Rc::new(config::LockScreen::load()));
         let extras = foot::use_extras(&settings);
         let clock = clock::use_clock();
@@ -239,20 +242,48 @@ impl App for LockScreen {
                 rect()
                     .expanded()
                     .content(Content::flex())
-                    .padding(Gaps::new(LOCK_DATE_TOP, 0.0, 0.0, 0.0))
+                    .padding(Gaps::new(LOCK_DATE_TOP * growth, 0.0, 0.0, 0.0))
                     .cross_align(Alignment::Center)
-                    .child(text(date(), LOCK_DATE_FONT, LOCK_DATE_INK))
-                    .child(
-                        rect()
+                    .maybe(settings.show_large_clock, |screen| {
+                        let [above, below] = LOCK_CLOCK_MARGIN.map(|margin| margin * growth);
+                        let font = LOCK_DATE_FONT.scaled(growth);
+                        let written = rect()
+                            .cross_align(Alignment::Center)
                             .on_sized(move |event: Event<SizedEventData>| {
                                 if let Some(glass) = &glassed {
-                                    let edges = outline(event.area).map(i32::to_ne_bytes);
-                                    glass.set_shape(LOCK_CLOCK_RADIUS, edges.concat());
+                                    let [left, top, width, height] = outline(event.area);
+                                    let line = font.line_height as i32;
+                                    let date = [left, top, width, line];
+                                    let clock = [left, top + line, width, height - line];
+                                    let edges = [date, clock].concat();
+                                    let bytes = |edge: i32| edge.to_ne_bytes();
+                                    glass.set_shape(
+                                        LOCK_CLOCK_RADIUS,
+                                        edges.into_iter().flat_map(bytes).collect(),
+                                    );
+                                    let radii = [LOCK_DATE_RADIUS, LOCK_CLOCK_RADIUS];
+                                    glass.set_radii(radii.map(u32::to_ne_bytes).concat());
                                 }
                             })
-                            .direction(Direction::Horizontal)
-                            .children(digits(&time_of(*clock.read()), time_ink)),
-                    )
+                            .child(
+                                text(date(), font, date_ink)
+                                    .letter_spacing(LOCK_DATE_TRACKING * growth),
+                            )
+                            .child(
+                                rect()
+                                    .padding(Gaps::new(above, above, below, above))
+                                    .maybe_child((*clock.read()).map(|clock| {
+                                        large_clock(
+                                            clock,
+                                            settings.clock_typeface,
+                                            settings.clock_weight,
+                                            LOCK_CLOCK_HEIGHT * growth,
+                                            time_ink,
+                                        )
+                                    })),
+                            );
+                        screen.child(written)
+                    })
                     .child(rect().height(Size::flex(1.0)))
                     .maybe_child(settings.show_user.then(|| {
                         rect()
@@ -359,25 +390,6 @@ pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
     let bytes = Bytes::from(std::fs::read(path).ok()?);
     let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
     Some(ImageHandle::new(decoded, bytes))
-}
-
-fn time_of(clock: Option<(u32, u32)>) -> String {
-    clock.map_or_else(String::new, |(hour, minute)| {
-        clock::time(hour, minute, MenuBar::load().clock_24_hour)
-    })
-}
-
-fn digits(time: &str, ink: Rgba) -> Vec<Element> {
-    let part =
-        |part: &str| text(part.to_owned(), LOCK_TIME_FONT, ink).letter_spacing(LOCK_CLOCK_TRACKING);
-    match time.split_once(':') {
-        Some((hour, minute)) => {
-            let (lift, side) = (LOCK_CLOCK_COLON_LIFT, LOCK_CLOCK_COLON_MARGIN);
-            let colon = part(":").margin(Gaps::new(-lift, side, lift, side));
-            vec![part(hour).into(), colon.into(), part(minute).into()]
-        }
-        None => vec![part(time).into()],
-    }
 }
 
 fn date() -> String {

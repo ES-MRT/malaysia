@@ -22,6 +22,7 @@ use services::poll::{changes_in, use_awaited};
 use torin::prelude::{Content, Gaps, Position};
 
 use crate::arrange::{Arrangement, Screen, hint};
+use crate::clock_appearance::ClockButton;
 use crate::collection::{CollectionEditor, Draft};
 use crate::controls::{CYAN, saved, use_synced};
 use crate::crop::CropSheet;
@@ -884,20 +885,19 @@ struct HeaderButtons(Effects);
 impl Component for HeaderButtons {
     fn render(&self) -> impl IntoElement {
         let link = PageLink::current();
-        let opening = move |pane: &'static str| {
-            move |_| {
-                if let Some(link) = link {
-                    link.open(pane);
-                }
-            }
-        };
         HStack::new()
             .width(Size::fill())
             .main_align(Alignment::End)
             .spacing(HEADER_BUTTONS_GAP)
             .child(self.0.clone())
-            .child(Button::new(tr!("wallpaper-screen-saver")).on_press(opening("energy")))
-            .child(Button::new(tr!("wallpaper-clock-appearance")).on_press(opening("menubar")))
+            .child(
+                Button::new(tr!("wallpaper-screen-saver")).on_press(move |_| {
+                    if let Some(link) = link {
+                        link.open("energy");
+                    }
+                }),
+            )
+            .child(ClockButton)
     }
 }
 
