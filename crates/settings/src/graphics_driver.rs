@@ -1,8 +1,9 @@
 use bk::prelude::*;
+use people::spinner;
 use services::gpu::Card;
 use services::gpu::libraries::{Libraries, Support};
 
-use crate::controls::{copied_row, embedded, secondary, spinner, unavailable};
+use crate::controls::{copied_row, embedded, secondary, unavailable};
 use crate::graphics::{Shared, heading, name};
 use crate::graphics_logs::ExportLogs;
 use crate::localize::tr;

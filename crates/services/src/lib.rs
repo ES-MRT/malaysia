@@ -24,6 +24,7 @@ pub mod locale;
 pub mod login_items;
 mod microsoft;
 pub mod network_wake;
+pub mod nixos;
 pub mod nm;
 pub mod nm_profile;
 pub mod permissions;

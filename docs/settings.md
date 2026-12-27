@@ -57,9 +57,9 @@ works at once, with no button to save.
 Press your name at the top of the sidebar.
 
 - **Personal Information:** your picture, name, email, location and the language
-  of your session. Your card has your phone, birthday, gender and address. All
-  of it is optional. Only you can read the card, and Settings shares it with
-  nobody.
+  of your session, with the form of address Malaysia uses with you and your age
+  range. Your card has your phone, birthday, gender and address. All of it is
+  optional. Only you can read the card, and Settings shares it with nobody.
 - **Sign-In & Security:** your password and fingerprints, when the lock screen
   asks for the password, and logging in by itself. They are the settings of
   [Password](#password), Lock Screen and [Users & Groups](#users--groups).

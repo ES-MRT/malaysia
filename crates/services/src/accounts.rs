@@ -1,6 +1,6 @@
 use std::fs::OpenOptions;
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use ctappearance::replace_file;
@@ -9,7 +9,7 @@ use futures_channel::mpsc::UnboundedSender;
 use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
-use crate::bus::{Feed, Properties, call_authorized, follow, get, properties};
+use crate::bus::{Feed, Live, Properties, call_authorized, follow, get, properties};
 
 const ACCOUNTS: &str = "org.freedesktop.Accounts";
 const ACCOUNTS_PATH: &str = "/org/freedesktop/Accounts";
@@ -39,6 +39,18 @@ pub struct User {
 
 pub fn watch(sender: UnboundedSender<Feed<Vec<User>>>) {
     follow(ACCOUNTS, |bus, _| read_users(bus), sender);
+}
+
+pub fn own(users: Live<Vec<User>>) -> Option<User> {
+    let id = own_id().map(u64::from);
+    match &*users.feed.read() {
+        Feed::Ready(users) => users.iter().find(|user| Some(user.id) == id).cloned(),
+        _ => None,
+    }
+}
+
+pub fn own_id() -> Option<u32> {
+    std::fs::metadata("/proc/self").map(|own| own.uid()).ok()
 }
 
 fn read_users(bus: &Connection) -> zbus::Result<Vec<User>> {
@@ -116,7 +128,8 @@ pub fn create(
     name: &str,
     administrator: bool,
     password_hash: &str,
-) -> zbus::Result<()> {
+    hint: &str,
+) -> zbus::Result<OwnedObjectPath> {
     let user: OwnedObjectPath = call_authorized(
         bus,
         ACCOUNTS,
@@ -125,11 +138,17 @@ pub fn create(
         "CreateUser",
         &(login, name, i32::from(administrator)),
     )?;
-    set_password(bus, &user, password_hash)
+    set_password(bus, &user, password_hash, hint)?;
+    Ok(user)
 }
 
-pub fn set_password(bus: &Connection, user: &OwnedObjectPath, hash: &str) -> zbus::Result<()> {
-    change(bus, user, "SetPassword", &(hash, ""))
+pub fn set_password(
+    bus: &Connection,
+    user: &OwnedObjectPath,
+    hash: &str,
+    hint: &str,
+) -> zbus::Result<()> {
+    change(bus, user, "SetPassword", &(hash, hint))
 }
 
 pub fn set_shell(bus: &Connection, user: &OwnedObjectPath, shell: &str) -> zbus::Result<()> {
@@ -195,16 +214,21 @@ pub fn set_picture(bus: &Connection, user: &OwnedObjectPath, picture: &[u8]) -> 
 }
 
 pub fn copy_to_home(home: &Path, before: Option<&[u8]>, picture: &[u8]) -> io::Result<()> {
+    let declared =
+        |face: &Path| std::fs::read_link(face).is_ok_and(|target| target.starts_with("/nix/store"));
     let differs = |face: &Path, from: Option<&[u8]>| {
         face.symlink_metadata().is_ok()
             && !std::fs::read(face).is_ok_and(|now| Some(&now[..]) == from)
     };
     let (face, sddm_face) = (home.join(".face"), home.join(".face.icon"));
+    if declared(&face) {
+        return Ok(());
+    }
     if differs(&face, before) {
         set_aside(&face)?;
     }
     replace_file(&face, picture, 0o644)?;
-    match differs(&sddm_face, Some(picture)) {
+    match differs(&sddm_face, Some(picture)) && !declared(&sddm_face) {
         true => set_aside(&sddm_face),
         false => Ok(()),
     }
@@ -262,7 +286,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_picture_copied_to_the_home_sets_aside_the_files_of_the_person_and_keeps_what_a_link_names()
+    fn a_picture_copied_to_the_home_sets_aside_the_files_of_the_person_and_keeps_what_nix_declares()
     {
         let home = std::env::temp_dir().join(format!("malaysia-face-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
@@ -289,6 +313,14 @@ mod tests {
         assert_eq!(
             [read(".face.bak"), read(".face.bak2")],
             ["photo", "another program"]
+        );
+
+        std::fs::remove_file(home.join(".face")).unwrap();
+        std::os::unix::fs::symlink("/nix/store/declared-face", home.join(".face")).unwrap();
+        copy_to_home(&home, Some(b"fourth"), b"fifth").unwrap();
+        assert_eq!(
+            std::fs::read_link(home.join(".face")).unwrap(),
+            Path::new("/nix/store/declared-face")
         );
         std::fs::remove_dir_all(home).unwrap();
     }

@@ -1,69 +1,7 @@
-use std::ffi::{CStr, c_char, c_int, c_ulong, c_void};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use std::ptr;
 
 use zeroize::Zeroizing;
-
-const SETTING_SIZE: usize = 192;
-const SCRATCH_SIZE: usize = 32768;
-
-#[link(name = "crypt")]
-unsafe extern "C" {
-    fn crypt_gensalt_rn(
-        prefix: *const c_char,
-        count: c_ulong,
-        random: *const c_char,
-        random_size: c_int,
-        setting: *mut c_char,
-        setting_size: c_int,
-    ) -> *mut c_char;
-    fn crypt_rn(
-        phrase: *const c_char,
-        setting: *const c_char,
-        scratch: *mut c_void,
-        scratch_size: c_int,
-    ) -> *mut c_char;
-}
-
-pub fn hash(password: &str) -> Option<String> {
-    if password.contains('\0') {
-        return None;
-    }
-    let mut phrase = Zeroizing::new(Vec::with_capacity(password.len() + 1));
-    phrase.extend_from_slice(password.as_bytes());
-    phrase.push(0);
-    let mut setting = [0 as c_char; SETTING_SIZE];
-    let salted = unsafe {
-        crypt_gensalt_rn(
-            ptr::null(),
-            0,
-            ptr::null(),
-            0,
-            setting.as_mut_ptr(),
-            SETTING_SIZE as c_int,
-        )
-    };
-    if salted.is_null() {
-        return None;
-    }
-    let mut scratch = Zeroizing::new(vec![0u8; SCRATCH_SIZE]);
-    let hashed = unsafe {
-        crypt_rn(
-            phrase.as_ptr().cast(),
-            setting.as_ptr(),
-            scratch.as_mut_ptr().cast(),
-            SCRATCH_SIZE as c_int,
-        )
-    };
-    if hashed.is_null() {
-        return None;
-    }
-    unsafe { CStr::from_ptr(hashed) }
-        .to_str()
-        .ok()
-        .map(str::to_owned)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Refusal {
@@ -183,13 +121,5 @@ mod tests {
             "BAD PASSWORD: it is too short\nNew password: ",
         ];
         assert_eq!(answered(&weak), (true, "before\nafter\nafter\n".into()));
-    }
-
-    #[test]
-    fn a_password_is_stored_as_a_salted_hash() {
-        let (one, other) = (hash("secret").unwrap(), hash("secret").unwrap());
-        assert!(one.starts_with('$') && !one.contains("secret"));
-        assert_ne!(one, other);
-        assert_eq!(hash("a\0b"), None);
     }
 }

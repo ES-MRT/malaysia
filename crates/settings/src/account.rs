@@ -1,8 +1,5 @@
-use std::os::unix::fs::MetadataExt;
-
 use bk::adornments::initials;
-use services::accounts::User;
-use services::bus::{Feed, Live};
+use services::accounts::{User, own_id};
 
 #[derive(Clone, PartialEq)]
 pub struct Account {
@@ -29,18 +26,6 @@ impl Account {
             name,
         }
     }
-}
-
-pub fn own(users: Live<Vec<User>>) -> Option<User> {
-    let id = own_id().map(u64::from);
-    match &*users.feed.read() {
-        Feed::Ready(users) => users.iter().find(|user| Some(user.id) == id).cloned(),
-        _ => None,
-    }
-}
-
-pub fn own_id() -> Option<u32> {
-    std::fs::metadata("/proc/self").map(|own| own.uid()).ok()
 }
 
 fn full_name(passwd: &str, uid: u32) -> Option<String> {

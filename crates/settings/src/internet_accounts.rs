@@ -7,6 +7,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctappearance::icon_theme::{self, Icons};
+use people::spinner;
 use services::bus::{Feed, Live, report, run_on, session};
 use services::goa::{
     self, Account, Accounts, Checked, IMAP_SMTP, MICROSOFT, MailServers, NEXTCLOUD, NewAccount,
@@ -14,9 +15,7 @@ use services::goa::{
 };
 use zeroize::Zeroizing;
 
-use crate::controls::{
-    BLUE, LiveSwitch, app_icon, embedded, pane_form, put_back, spinner, unavailable,
-};
+use crate::controls::{BLUE, LiveSwitch, app_icon, embedded, pane_form, put_back, unavailable};
 use crate::localize::tr;
 
 pub const ID: &str = "internet-accounts";

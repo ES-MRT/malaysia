@@ -6,17 +6,15 @@ use bk::password::PasswordField;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
-use services::accounts::{self, User};
+use people::{agreed, hash, sheet_footer, typed};
+use services::accounts::{self, User, own};
 use services::bus::{Live, report, run, run_authorized, run_while_shown};
 use services::fprint::{self, Enrollment, FINGERS, Reader, Scan};
 use zbus::zvariant::OwnedObjectPath;
-use zeroize::Zeroizing;
 
-use crate::account::own;
-use crate::controls::{GRAY, embedded, pane_form, spinner};
+use crate::controls::{GRAY, embedded, pane_form};
 use crate::localize::tr;
 use crate::passwd::{self, Refusal};
-use crate::users;
 
 const FIELD_WIDTH: f32 = 200.0;
 const FINGERPRINT: &[u8] = include_bytes!("symbols/fingerprint.svg");
@@ -101,32 +99,6 @@ pub fn secret_row(title: &'static str, field: State<PasswordField>, auto_focus: 
     )
 }
 
-pub fn typed(field: State<PasswordField>) -> bool {
-    !field.read().masked().is_empty()
-}
-
-pub fn agreed(
-    mut new: State<PasswordField>,
-    mut verify: State<PasswordField>,
-) -> Option<Zeroizing<String>> {
-    let secret = new.write().take();
-    let again = verify.write().take();
-    new.write().reset();
-    verify.write().reset();
-    secret.filter(|secret| !secret.is_empty() && again.as_ref() == Some(secret))
-}
-
-pub fn sheet_footer(busy: bool, told: Option<impl Into<Cow<'static, str>>>) -> Option<Element> {
-    match busy {
-        true => Some(spinner(tr!("password-working")).into_element()),
-        false => told.map(|told| {
-            Text::new(told)
-                .foreground_style(ShapeStyle::System(SystemColor::Red))
-                .into_element()
-        }),
-    }
-}
-
 #[derive(PartialEq)]
 pub struct ChangePassword {
     pub has_password: bool,
@@ -165,11 +137,11 @@ impl Component for ChangePassword {
             match other.clone() {
                 Some(other) => run_authorized(
                     move |bus| {
-                        let hash = passwd::hash(&secret)
+                        let hash = hash(&secret)
                             .ok_or_else(|| zbus::Error::Failure("libcrypt gave no hash".into()))?;
-                        accounts::set_password(bus, &other.path, &hash)
+                        accounts::set_password(bus, &other.path, &hash, "")
                     },
-                    move |changed| done(changed.map_err(|error| users::told(&error))),
+                    move |changed| done(changed.map_err(|error| people::told(&error))),
                 ),
                 None => run_while_shown(
                     move || passwd::change_own(&current, &secret),

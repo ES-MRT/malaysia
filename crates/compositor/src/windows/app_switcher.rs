@@ -45,12 +45,12 @@ fn wrapped_step(from: usize, count: usize, backwards: bool) -> usize {
 
 impl State {
     pub fn may_switch_apps(&self) -> bool {
-        self.exclusive_layer()
+        self.exclusive_surface()
             .is_none_or(|surface| self.is_search(&surface))
     }
 
     pub fn call_switcher(&mut self, call: &'static ShellCall) {
-        if !self.app_switcher.held && self.exclusive_layer().is_some() {
+        if !self.app_switcher.held && self.exclusive_surface().is_some() {
             let _ = self.shell_calls.send(&TOGGLE_SEARCH);
         }
         if !self.app_switcher.held {

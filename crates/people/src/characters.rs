@@ -189,7 +189,14 @@ impl Component for Characters {
     }
 }
 
-fn placed(character: &[u8], background: [Rgba; 2]) -> Option<Vec<u8>> {
+pub fn character_name(wanted: &str) -> &'static str {
+    characters()
+        .into_iter()
+        .find(|(id, _)| *id == wanted)
+        .map_or("", |(_, name)| name)
+}
+
+pub fn placed(character: &[u8], background: [Rgba; 2]) -> Option<Vec<u8>> {
     let plate = fit_png(plate(background).as_bytes(), SAVED_SIDE)?;
     let mut surface = raster_n32_premul((SAVED_SIDE as i32, SAVED_SIDE as i32))?;
     for layer in [&plate, character] {

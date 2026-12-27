@@ -72,7 +72,7 @@ use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
-use crate::windows::sheet::main_window;
+use crate::windows::sheet::{asks_the_person, main_window};
 use crate::windows::tile_drag::TileDrag;
 use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, stride};
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
@@ -229,6 +229,31 @@ pub fn elements(
     }
     let greetings = shell_layer(row.layers, Layer::Overlay, "greetings");
     if greetings.is_some() || row.greetings_held {
+        let desktop = &row.desktops[row.current];
+        let questions = desktop
+            .elements()
+            .rev()
+            .filter(|window| greetings.is_some() && asks_the_person(window));
+        for window in questions {
+            let Some(geometry) = desktop.element_geometry(window) else {
+                continue;
+            };
+            effects.push_window(
+                renderer,
+                window,
+                Placement {
+                    geometry,
+                    desktop_offset: (0, 0).into(),
+                    expansion: 1.0,
+                    ringed: false,
+                    title: None,
+                    roundness: roundness(false, None),
+                },
+                scale,
+                true,
+                frame,
+            );
+        }
         let shown = [shell_layer(row.layers, Layer::Top, "menubar"), greetings];
         for surface in shown.into_iter().flatten() {
             let location = row

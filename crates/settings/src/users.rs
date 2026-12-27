@@ -6,22 +6,20 @@ use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use config::TimeLimits;
 use design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
-use services::accounts::{self, Refusal, User};
+use people::{PicturePicker, agreed, hash, login_for, login_is_valid, sheet_footer, told, typed};
+use services::accounts::{self, User, own_id};
 use services::bus::{Feed, Live, run_authorized};
 use services::portrait::portrait;
 use services::{shells, time_limits};
 
-use crate::account::{Account, own_id};
+use crate::account::Account;
 use crate::controls::{BLUE, LiveSwitch, embedded, minutes, pane_form, time, time_field};
 use crate::groups::use_groups;
 use crate::internet_accounts;
 use crate::localize::tr;
-use crate::passwd;
-use crate::password::{ChangePassword, agreed, secret_row, sheet_footer, typed};
-use crate::picture::PicturePicker;
+use crate::password::{ChangePassword, secret_row};
 use crate::screen_time::{MINUTE, duration, offered_limits};
 
-const LOGIN_LIMIT: usize = 32;
 const FIRST_LIMIT: u16 = 60;
 
 pub fn pane(users: Live<Vec<User>>) -> Pane {
@@ -51,17 +49,6 @@ pub fn kind(administrator: bool) -> &'static str {
     match administrator {
         true => tr!("users-administrator"),
         false => tr!("users-standard"),
-    }
-}
-
-pub fn told(error: &zbus::Error) -> &'static str {
-    match accounts::refusal(error) {
-        Refusal::NotAllowed => tr!("users-change-refused"),
-        Refusal::LoginTaken => tr!("users-login-taken"),
-        Refusal::Other => {
-            eprintln!("AccountsService refused the change: {error}");
-            tr!("users-change-failed")
-        }
     }
 }
 
@@ -186,10 +173,7 @@ impl Component for Users {
             .width(Size::fill())
             .child(form)
             .maybe_child(picturing.map(|chosen| {
-                let picker = PicturePicker {
-                    user: chosen.user,
-                    open: sheets.picture,
-                };
+                let picker = PicturePicker::of(chosen.user, sheets.picture);
                 rect().child(picker.sheet())
             }))
             .sheet(
@@ -654,9 +638,9 @@ impl Component for AddUser {
             busy.set(true);
             run_authorized(
                 move |bus| {
-                    let hash = passwd::hash(&secret)
+                    let hash = hash(&secret)
                         .ok_or_else(|| zbus::Error::Failure("libcrypt gave no hash".into()))?;
-                    accounts::create(bus, &login, &name, administrator, &hash)
+                    accounts::create(bus, &login, &name, administrator, &hash, "").map(drop)
                 },
                 move |created| {
                     busy.set(false);
@@ -700,47 +684,5 @@ impl Component for AddUser {
                 .confirm_disabled(!ready)
                 .disabled(working),
             )
-    }
-}
-
-fn login_for(name: &str) -> String {
-    name.to_lowercase()
-        .chars()
-        .map(|letter| match letter {
-            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ñ' => 'n',
-            'ç' => 'c',
-            _ => letter,
-        })
-        .filter(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit())
-        .skip_while(char::is_ascii_digit)
-        .take(LOGIN_LIMIT)
-        .collect()
-}
-
-pub fn login_is_valid(login: &str) -> bool {
-    login.len() <= LOGIN_LIMIT
-        && login.starts_with(|first: char| first.is_ascii_lowercase() || first == '_')
-        && login.chars().all(|letter| {
-            letter.is_ascii_lowercase() || letter.is_ascii_digit() || "_-".contains(letter)
-        })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_account_name_is_suggested_from_the_full_name_and_never_reads_as_an_option() {
-        assert_eq!(login_for("José Núñez 2"), "josenunez2");
-        assert_eq!(login_for("3 Ana"), "ana");
-        assert!(login_is_valid("ana_ruiz-2"));
-        for refused in ["", "-rf", "2ana", "Ana", "ana ruiz", "ana:x"] {
-            assert!(!login_is_valid(refused), "{refused}");
-        }
     }
 }

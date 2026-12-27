@@ -6,13 +6,13 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
+use people::spinner;
 use services::bus::{Feed, run_in_background};
 use services::cups::{self, Jobs, Nearby, Printer, PrinterState, Printers};
 use services::poll::use_polled;
 
 use crate::controls::{
-    GRAY, ask_shell, busy_header, done_sheet, embedded, pane_form, spinner, symbol, unavailable,
-    use_synced,
+    GRAY, ask_shell, busy_header, done_sheet, embedded, pane_form, symbol, unavailable, use_synced,
 };
 use crate::localize::tr;
 

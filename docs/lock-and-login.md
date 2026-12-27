@@ -16,17 +16,35 @@ and the round button at the top left goes back.
 |---|---|
 | 1. Hello | Nothing yet: the word is written in several languages over the wallpaper. |
 | 2. Language | Choose Español or English. Greetings starts again in that language. |
-| 3. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
-| 4. Wi‑Fi Network | Click a network and type its password. The step shows only with a Wi‑Fi device and no connection. |
-| 5. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
-| 6. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. |
-| 7. Location Services | Turn it on or not. Continue without it asks again in an alert. |
-| 8. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
-| 9. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
-| 10. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility goes back to step 3. |
-| 11. Welcome | Press Get Started. The desktop fades in. |
+| 3. Term of Address | Choose whether Malaysia speaks to you in the feminine, the masculine or the neutral. The Welcome screen uses it, in Spanish. Set Up Later is the neutral. |
+| 4. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
+| 5. Wi‑Fi Network | Click a network and type its password. The step shows only with a Wi‑Fi device and no connection. |
+| 6. Age Range | Press Child, Teenager or Adult. It is only kept for now, with your user details. |
+| 7. Your Account | See the account you are in and choose its picture: a character, or the plus for your own. On NixOS it also says what your configuration declares. From here you can [create another account](#create-another-account). |
+| 8. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
+| 9. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. |
+| 10. Location Services | Turn it on or not. Continue without it asks again in an alert. |
+| 11. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
+| 12. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
+| 13. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility goes back to its step. |
+| 14. Welcome | Press Get Started. The desktop fades in. |
 
 Everything here can be changed later in [Settings](settings.md).
+
+### Create another account
+
+1. In Your Account, press Create Another Account. On NixOS it is Create
+   Temporary Account, and it asks if you are sure: the new account stays out of
+   your NixOS configuration.
+2. Choose a picture, then type the full name, the account name, the password
+   twice and, if you want, a hint.
+3. Press Create Account. An administrator's password is asked for, over
+   Greetings.
+4. Log out to use the new account, or keep using yours. On NixOS the screen
+   shows the lines that declare the account in your configuration.
+
+When the NixOS configuration fixes the accounts (`users.mutableUsers = false`)
+the button does not show, and the step says why.
 
 ### Lock the computer
 
@@ -189,6 +207,7 @@ flowchart LR
   greetings -->|"each step"| prefsd["malaysia-prefsd<br/>.domain files"]
   greetings -->|"networks"| nm["NetworkManager"]
   greetings -->|"SetTimezone"| timedate["systemd-timedated"]
+  greetings -->|"picture, new account"| accounts["AccountsService"]
   greetings -->|"Get Started"| done["greetings-done"]
   done -->|"malaysia-desktop.path"| desktop["Dock, notifications,<br/>widgets and the rest"]
 ```
@@ -207,6 +226,8 @@ flowchart LR
 | Step | Where it is kept |
 |---|---|
 | Language | `language` in `language.domain` |
+| Term of Address, Age Range | `address` and `age-range` in `person.domain` |
+| Your Account | the picture in AccountsService and `~/.face`, as Settings saves it |
 | Accessibility | `appearance.domain`, and the pointer size in `accessibility.domain` |
 | Look | `appearance.domain` |
 | Location | `location-services` in `privacy.domain` |
@@ -215,11 +236,17 @@ flowchart LR
 | Terms, automatic time zone | `license_accepted` and `automatic_time_zone` in `greetings.domain`; nothing reads them yet |
 
 - **Hello** is one joined stroke per word, as macOS writes it.
-- **From step 3 on** the step is a left-aligned column on a white card over the
+- **After Language** the step is a left-aligned column on a white card over the
   blurred wallpaper, with Liquid Glass capsules at its bottom. Terms has no
   round back button. The three looks are small desktops with a window and a
   Dock; Auto is both halves.
-- **Missing services.** A note says when GeoClue, the location service, is not
+- **On NixOS** the declared users are read from `/var/lib/nixos/declarative-users`
+  or userborn's list, and Home Manager from its profile or its system service.
+  Nothing there is written, and a `~/.face` that links to the Nix store is left
+  as it is.
+- **A new account** is made by AccountsService, with the password already hashed
+  by libcrypt. The compositor shows the administrator's panel over Greetings.
+- **Missing services.** Without AccountsService there is no account step. A note says when GeoClue, the location service, is not
   running. The time zones are systemd-timedated's, and setting one asks polkit.
 - **Changing the language** restarts Greetings. The compositor keeps its last
   picture, blur and card included, and fades to the next step once that is
@@ -236,7 +263,9 @@ be run again and again. It joins no network, leaves no mark and writes no
 setting but the look, which it puts back when it ends. Choosing an open network,
 or a locked one and its password, goes on to the next step.
 
-With `--simulate` too, it lists made-up networks, finds Location Services
+The account step saves no picture, and Create Account goes on without creating
+one. With `--simulate` too, it shows a made-up account on NixOS, lists made-up
+networks, finds Location Services
 available and offers a short list of time zones, so those steps can be seen
 where NetworkManager, GeoClue or timedated are missing. In tests, the wallpaper
 behind it is passed with `MALAYSIA_WALLPAPER`.
@@ -244,8 +273,10 @@ behind it is passed with `MALAYSIA_WALLPAPER`.
 ## Limits
 
 - Greetings runs after login, when the account exists. So Apple Account, iCloud,
-  Siri, Analytics, Updates, Screen Time, Age Range, FileVault and the account
-  creation have no step.
+  Siri, Analytics, Updates, Screen Time and FileVault have no step, and the first
+  account of a computer is not created here.
+- Nothing in Malaysia reads the age range yet, and the password hint is kept but
+  the lock screen does not show it.
 - A fingerprint does not unlock, and a second factor is not asked.
 
 The rest is in [ROADMAP.md](../ROADMAP.md#session-hardware-and-output).

@@ -16,6 +16,7 @@ use design::{
     SETTINGS_UPDATE_ICON, SETTINGS_UPDATE_ICON_LARGE, SETTINGS_UPDATE_SIZE_WIDTH,
     SETTINGS_UPDATE_VERSION_WIDTH,
 };
+use people::spinner;
 use services::apps::themed_icon;
 use services::bus::{Feed, use_live};
 use services::software_update::{
@@ -26,7 +27,7 @@ use torin::prelude::Position;
 
 use crate::apps::{app_row, named};
 use crate::controls::{
-    GREEN, StoredSwitch, copied_row, done_row, done_sheet, embedded, spinner, trailing, use_synced,
+    GREEN, StoredSwitch, copied_row, done_row, done_sheet, embedded, trailing, use_synced,
 };
 use crate::general::STORAGE;
 use crate::localize::tr;

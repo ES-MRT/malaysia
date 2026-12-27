@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/compositor", "crates/config", "crates/darling", "crates/design", "crates/haibara", "crates/record", "crates/services", "crates/settings", "crates/shaders", "crates/shell", "crates/tools", "crates/wallpaper"]
+members = ["crates/compositor", "crates/config", "crates/darling", "crates/design", "crates/haibara", "crates/people", "crates/record", "crates/services", "crates/settings", "crates/shaders", "crates/shell", "crates/tools", "crates/wallpaper"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +20,7 @@ calloop = { version = "0.14.5", default-features = false, features = ["signals"]
 services = { path = "crates/services" }
 config = { path = "crates/config" }
 design = { path = "crates/design" }
+people = { path = "crates/people" }
 shaders = { path = "crates/shaders" }
 tools = { path = "crates/tools" }
 tracing = "0.1"

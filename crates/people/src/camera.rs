@@ -14,10 +14,9 @@ use futures_util::StreamExt;
 use services::bus::run_while_shown;
 use services::camera::{self, Frame};
 
-use crate::controls::spinner;
-use crate::crop::over;
+use crate::feedback::spinner;
 use crate::localize::tr;
-use crate::picture::Editor;
+use crate::picture::{Editor, over};
 
 const SIDE: f32 = PICTURE_SHEET[0] - PICTURE_SECTIONS - HAIRLINE - 2.0 * SPACE_4;
 const RETRY: Duration = Duration::from_secs(1);

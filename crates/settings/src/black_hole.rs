@@ -6,10 +6,10 @@ use bk::prelude::*;
 use config::{BLACK_HOLE, Behind, BlackHole, StoredValue, Wallpaper};
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use freya_engine::prelude::{SkData, SkImage, raster_n32_premul};
+use people::{Still, pixels};
 use shaders::BlackHoleStage;
 use torin::prelude::Gaps;
 
-use crate::camera::{Still, pixels};
 use crate::controls::{BLACK, WHITE, done_sheet, saved, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;

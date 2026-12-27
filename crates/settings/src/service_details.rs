@@ -4,6 +4,7 @@ use std::rc::Rc;
 use bk::pasteboard::Pasteboard;
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
+use people::{sheet_footer, spinner};
 use services::bus::{get, report, run, run_authorized, run_while_shown, system};
 use services::nm::{Details, Link, SECURITY};
 use services::nm_profile::{
@@ -11,10 +12,9 @@ use services::nm_profile::{
 };
 use zbus::zvariant::OwnedObjectPath;
 
-use crate::controls::{done_row, embedded, reason, spinner, use_saving};
+use crate::controls::{done_row, embedded, reason, use_saving};
 use crate::enterprise::{EapDraft, use_eap_draft};
 use crate::localize::tr;
-use crate::password::sheet_footer;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {

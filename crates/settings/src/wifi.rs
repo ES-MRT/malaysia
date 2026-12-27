@@ -5,6 +5,7 @@ use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use config::{AskToJoinNetworks, Wifi};
 use ctdesign::SETTINGS;
+use people::spinner;
 use services::bus::{Feed, Live, report, run, run_while_shown, system};
 use services::nm::{self, Asks, Hotspot, Join, Joined, Link, Network, Nm, Security};
 use services::nm_profile::{Eap, Settings};
@@ -13,7 +14,7 @@ use zeroize::Zeroizing;
 
 use crate::controls::{
     BLUE, LiveSwitch, StoredChoice, busy_header, done_row, embedded, more, pane_form, put_back,
-    signal, spinner, symbol, trailing, unavailable, use_saving,
+    signal, symbol, trailing, unavailable, use_saving,
 };
 use crate::enterprise::use_eap_draft;
 use crate::localize::tr;

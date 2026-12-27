@@ -2,13 +2,14 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
+use people::spinner;
 use services::bluez::{self, Bluetooth, Device};
 use services::bus::{Feed, Live, detach, report, run, run_authorized};
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
-    BLUE, LiveSwitch, busy_header, embedded, pane_form, put_back, reason, spinner, symbol,
-    unavailable, use_saving,
+    BLUE, LiveSwitch, busy_header, embedded, pane_form, put_back, reason, symbol, unavailable,
+    use_saving,
 };
 use crate::localize::tr;
 

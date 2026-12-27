@@ -5,12 +5,13 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use ctappearance::byte_count;
 use design::{SETTINGS_STORAGE_BAR_HEIGHT, SETTINGS_STORAGE_BAR_RADIUS, SETTINGS_STORAGE_DOT};
+use people::spinner;
 use services::bus::run_while_shown;
 use services::groups::refused;
 use services::system_versions::{self, Versions, ranges};
 use services::volumes::{Volume, volumes};
 
-use crate::controls::{embedded, secondary, spinner, trailing};
+use crate::controls::{embedded, secondary, trailing};
 use crate::localize::tr;
 
 const SMALLEST_LISTED: u64 = 1_000_000;

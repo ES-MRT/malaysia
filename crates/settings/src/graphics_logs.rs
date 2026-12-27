@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use ctappearance::xdg;
+use people::sheet_footer;
 use services::bus::run_while_shown;
 use services::gpu::Card;
 use services::gpu::logs::{self, Period, Request};
@@ -10,7 +11,6 @@ use services::groups::refused;
 
 use crate::controls::{embedded, secondary, use_synced};
 use crate::localize::tr;
-use crate::password::sheet_footer;
 
 #[derive(PartialEq)]
 pub struct ExportLogs {

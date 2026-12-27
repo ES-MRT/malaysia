@@ -25,6 +25,7 @@ use crate::protocols::{effects, focus, sibling};
 use crate::spring::Spring;
 use crate::state::{Element, State};
 use crate::windows::frame::{self, BAR, Window};
+use crate::windows::sheet::asks_the_person;
 use crate::workspaces::expansion::Expansion;
 use crate::workspaces::full_screen::{
     borrows_bar, full_screen_window, is_browser, show_own_bar, split_windows,
@@ -372,6 +373,13 @@ impl State {
         location: Point<f64, Logical>,
     ) -> Option<(LayerSurface, WlSurface, Point<f64, Logical>)> {
         let screen = self.output_at(location)?;
+        if self
+            .question_over_greetings()
+            .and_then(|question| self.desktops[self.current_desktop].element_geometry(question))
+            .is_some_and(|question| question.to_f64().contains(location))
+        {
+            return None;
+        }
         let output = screen.current_location().to_f64();
         let layers = layer_map_for_output(screen);
         let shell = self.shell_shown();
@@ -720,7 +728,24 @@ impl State {
             .cloned()
     }
 
-    pub fn exclusive_layer(&self) -> Option<WlSurface> {
+    fn question_over_greetings(&self) -> Option<&Window> {
+        self.outputs()
+            .any(|output| {
+                shell_layer(&layer_map_for_output(output), Layer::Overlay, "greetings").is_some()
+            })
+            .then(|| {
+                self.desktops[self.current_desktop]
+                    .elements()
+                    .rev()
+                    .find(|window| window.alive() && asks_the_person(window))
+            })
+            .flatten()
+    }
+
+    pub fn exclusive_surface(&self) -> Option<WlSurface> {
+        if let Some(question) = self.question_over_greetings() {
+            return Some(question.toplevel().unwrap().wl_surface().clone());
+        }
         self.outputs().find_map(|output| {
             let layers = layer_map_for_output(output);
             [Layer::Overlay, Layer::Top]
@@ -821,7 +846,7 @@ impl State {
             return;
         }
         let keyboard = self.seat.get_keyboard().unwrap();
-        if let Some(exclusive) = self.exclusive_layer()
+        if let Some(exclusive) = self.exclusive_surface()
             && !keyboard.is_grabbed()
             && keyboard.current_focus() != Some(exclusive.clone())
         {

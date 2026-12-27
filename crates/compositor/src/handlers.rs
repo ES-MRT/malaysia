@@ -827,7 +827,7 @@ impl XdgActivationHandler for State {
         self.xdg_activation_state.remove_token(&token);
         if data.timestamp.elapsed() >= ACTIVATION_TOKEN_LIFETIME
             || self.pressed_since(&data)
-            || self.exclusive_layer().is_some()
+            || self.exclusive_surface().is_some()
         {
             return;
         }

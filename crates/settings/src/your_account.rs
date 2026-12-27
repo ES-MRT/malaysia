@@ -1,7 +1,8 @@
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use design::{ACCOUNT_DEVICE, ACCOUNT_PICTURE_PAGE};
-use services::accounts::{self, User};
+use people::PicturePicker;
+use services::accounts::{self, User, own};
 use services::bus::{Feed, Live, run_while_shown, system, use_live};
 use services::computer;
 use services::fprint::Reader;
@@ -11,7 +12,7 @@ use services::portrait::portrait;
 use services::power::{self, CabledDevice};
 use services::software_update::update_waiting;
 
-use crate::account::{Account, own};
+use crate::account::Account;
 use crate::controls::{
     BLACK, BLUE, CONTACT_CARD, GRAY, SHIELD, TERMINAL, ask_shell, drawn_tile, embedded, pane_form,
 };
@@ -20,7 +21,6 @@ use crate::localize::tr;
 use crate::login_shell::LoginShell;
 use crate::password::Password;
 use crate::personal::Personal;
-use crate::picture::PicturePicker;
 use crate::users::{OwnAutomaticLogin, picture_button};
 use crate::{internet_accounts, lock_screen};
 
@@ -177,10 +177,7 @@ impl Component for YourAccount {
             .width(Size::fill())
             .child(form)
             .maybe_child(own.filter(|_| *picturing.read()).map(|user| {
-                let picker = PicturePicker {
-                    user,
-                    open: picturing,
-                };
+                let picker = PicturePicker::of(user, picturing);
                 rect().child(picker.sheet())
             }))
     }

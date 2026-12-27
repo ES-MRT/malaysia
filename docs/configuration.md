@@ -261,6 +261,15 @@ Both:
 | `icon-pack` | an icon theme GTK and Qt share; empty gives GTK Adwaita and Qt Breeze | empty |
 | `gtk3-theme`, `qt-style`, `qt-palette`, `qt-icons` | with `own-themes`: the GTK 3 theme, the Qt style, a Qt color scheme file (`[ColorScheme]` with `active_colors`, `inactive_colors` and `disabled_colors`) and Qt's icon theme; empty is Adwaita, Fusion, the style's palette and Breeze | empty |
 
+### `person`
+
+| Key | Values | Default |
+|---|---|---|
+| `address` | `feminine`, `masculine`, `neutral`: how Malaysia speaks to you, in Spanish | `neutral` |
+| `age-range` | `child`, `teen`, `adult`, `not-set`; nothing reads it yet | `not-set` |
+
+The tools AI apps use leave this domain out.
+
 ### `printing`
 
 | Key | Values | Default |

@@ -5,7 +5,6 @@ use ctdesign::LIST_GROUP;
 use shaders::RainStage;
 
 use crate::black_hole::{ABOVE_THE_PICTURE, ground_key, ground_still};
-use crate::camera::Still;
 use crate::controls::{previewed_sheet, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
@@ -13,6 +12,7 @@ use crate::shaders::{
     DETAILS, DOCK, Place, SHEET_HEIGHT, WINDOW, ground, over, store_option, use_choice,
 };
 use crate::wallpaper::{INK_SHEET_PREVIEW, Tile};
+use people::Still;
 
 const WEATHERS: [(RainWeather, &str); 4] = [
     (RainWeather::Changing, "changing"),

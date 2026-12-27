@@ -1,0 +1,73 @@
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::accounts::User;
+use crate::computer::runs_nixos;
+
+const DECLARED: &str = "var/lib/nixos/declarative-users";
+const USERBORN: &str = "var/lib/userborn/previous-userborn.json";
+const ACCOUNTS_DAEMON: &str = "etc/systemd/system/accounts-daemon.service.d/overrides.conf";
+const FIXED_USERS: &str = "NIXOS_USERS_PURE";
+const HOME_MANAGER: &str = ".local/state/nix/profiles/home-manager";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nixos {
+    pub declares_user: bool,
+    pub home_manager: bool,
+    pub fixes_users: bool,
+}
+
+pub fn read(user: &User) -> Option<Nixos> {
+    runs_nixos().then(|| read_in(Path::new("/"), &user.login, Path::new(&user.home)))
+}
+
+fn read_in(root: &Path, login: &str, home: &Path) -> Nixos {
+    let text = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let exists = |file: &Path| file.symlink_metadata().is_ok();
+    let unit = format!("etc/systemd/system/home-manager-{login}.service");
+    Nixos {
+        declares_user: text(DECLARED).split_whitespace().any(|name| name == login)
+            || serde_json::from_str::<Value>(&text(USERBORN)).is_ok_and(|declared| {
+                let users = declared["users"].as_array();
+                users.is_some_and(|users| users.iter().any(|user| user["name"] == login))
+            }),
+        home_manager: exists(&root.join(unit)) || exists(&home.join(HOME_MANAGER)),
+        fixes_users: text(ACCOUNTS_DAEMON).contains(FIXED_USERS),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_configuration_tells_its_users_its_homes_and_whether_accounts_may_be_added() {
+        let root = std::env::temp_dir().join(format!("malaysia-nixos-{}", std::process::id()));
+        let write = |file: &str, text: &str| {
+            std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+            std::fs::write(root.join(file), text).unwrap();
+        };
+        let home = root.join("home/ana");
+        let bare = Nixos {
+            declares_user: false,
+            home_manager: false,
+            fixes_users: false,
+        };
+        assert_eq!(read_in(&root, "ana", &home), bare);
+
+        write(DECLARED, "root anabel nixbld1");
+        assert_eq!(read_in(&root, "ana", &home), bare);
+        write(DECLARED, "root ana nixbld1");
+        assert!(read_in(&root, "ana", &home).declares_user);
+        write(USERBORN, r#"{"users":[{"name":"luis","uid":1001}]}"#);
+        assert!(read_in(&root, "luis", &home).declares_user);
+
+        write("etc/systemd/system/home-manager-luis.service", "");
+        assert!(!read_in(&root, "ana", &home).home_manager);
+        assert!(read_in(&root, "luis", &home).home_manager);
+        write(ACCOUNTS_DAEMON, "Environment=\"NIXOS_USERS_PURE=true\"");
+        assert!(read_in(&root, "ana", &home).fixes_users);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

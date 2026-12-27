@@ -25,21 +25,20 @@ use freya_engine::prelude::{
     SkImage, raster_n32_premul,
 };
 use futures_util::lock::Mutex as Turn;
-use services::accounts::{self, User};
+use services::accounts::{self, User, own_id};
 use services::apps::data_dirs;
 use services::bus::{on_a_thread, run_authorized, run_while_shown};
 use services::portrait::{covering, portrait};
 use simple::thumbnailing::queue::Generator;
 use simple::thumbnailing::sandbox;
-use torin::prelude::Content;
+use torin::prelude::{Content, Position};
+use zbus::blocking::Connection;
 
-use crate::account::own_id;
 use crate::camera::Camera;
 use crate::characters::{self, Characters};
-use crate::crop::over;
+use crate::faces::Face;
+use crate::feedback::{sheet_footer, told};
 use crate::localize::tr;
-use crate::password::sheet_footer;
-use crate::users::told;
 
 pub const SAVED_SIDE: u32 = 512;
 const EDITED_SIDE: u32 = 1024;
@@ -91,7 +90,7 @@ pub struct Editor {
 impl Editor {
     pub fn show(mut self, picture: Option<Vec<u8>>) {
         let Some(picture) = picture else {
-            return self.failed.set(Some(tr!("users-picture-failed")));
+            return self.failed.set(Some(tr!("picture-failed")));
         };
         self.failed.set(None);
         self.picture.set(Some(picture.into()));
@@ -106,11 +105,28 @@ impl Editor {
 
 #[derive(PartialEq)]
 pub struct PicturePicker {
-    pub user: User,
+    pub before: Option<Bytes>,
+    pub name: String,
     pub open: State<bool>,
+    pub saving: Saving,
+}
+
+#[derive(Clone, PartialEq)]
+pub enum Saving {
+    Account(User),
+    Later(State<Face>),
 }
 
 impl PicturePicker {
+    pub fn of(user: User, open: State<bool>) -> Self {
+        Self {
+            before: user.picture.clone(),
+            name: user.name.clone(),
+            open,
+            saving: Saving::Account(user),
+        }
+    }
+
     pub fn sheet(self) -> Sheet {
         Sheet::new(self).style(|style| SheetStyle {
             padding: 0.0,
@@ -122,8 +138,9 @@ impl PicturePicker {
 impl Component for PicturePicker {
     fn render(&self) -> impl IntoElement {
         let mut open = self.open;
-        let user = self.user.clone();
-        let before = user.picture.clone();
+        let saving = self.saving.clone();
+        let chooses_files = matches!(saving, Saving::Account(_));
+        let before = self.before.clone();
         let editor = Editor {
             picture: use_state(|| before.clone()),
             zoom: use_state(|| *ZOOM.start()),
@@ -175,32 +192,36 @@ impl Component for PicturePicker {
                 return;
             };
             let window = editor.window(pixel_size(&picture).unwrap_or((1, 1)));
-            let path = user.path.clone();
-            let before = user.picture.clone();
-            let home = xdg::home().filter(|_| own_id().map(u64::from) == Some(user.id));
+            let drawn = move || cropped(&picture, window);
             failed.set(None);
             busy.set(true);
-            run_authorized(
-                move |bus| {
-                    let picture = cropped(&picture, window)
-                        .ok_or_else(|| zbus::Error::Failure("the picture was not drawn".into()))?;
-                    accounts::set_picture(bus, &path, &picture)?;
-                    if let Some(home) = home
-                        && let Err(error) =
-                            accounts::copy_to_home(&home, before.as_deref(), &picture)
-                    {
-                        eprintln!("the picture was not copied to ~/.face: {error}");
-                    }
-                    Ok(())
-                },
-                move |saved| {
+            match saving.clone() {
+                Saving::Account(user) => run_authorized(
+                    move |bus| {
+                        let picture = drawn().ok_or_else(|| {
+                            zbus::Error::Failure("the picture was not drawn".into())
+                        })?;
+                        save_picture(bus, &user, &picture)
+                    },
+                    move |saved| {
+                        busy.set(false);
+                        match saved {
+                            Ok(()) => open.set(false),
+                            Err(error) => failed.set(Some(told(&error))),
+                        }
+                    },
+                ),
+                Saving::Later(mut chosen) => run_while_shown(drawn, move |picture| {
                     busy.set(false);
-                    match saved {
-                        Ok(()) => open.set(false),
-                        Err(error) => failed.set(Some(told(&error))),
+                    match picture {
+                        Some(picture) => {
+                            chosen.set(Face::Own(picture.into()));
+                            open.set(false)
+                        }
+                        None => failed.set(Some(tr!("picture-failed"))),
                     }
-                },
-            );
+                }),
+            }
         };
         let choices = match (*kind.read(), drawn) {
             (Some(Kind::Characters), Some(folder)) => Characters { folder, editor }.into_element(),
@@ -213,9 +234,13 @@ impl Component for PicturePicker {
             }
             .into_element(),
             (Some(Kind::Camera), _) => Camera { editor }.into_element(),
-            (Some(Kind::Photos), _) => Photos { editor }.into_element(),
+            (Some(Kind::Photos), _) => Photos {
+                editor,
+                chooses_files,
+            }
+            .into_element(),
             _ => Monogram {
-                name: self.user.name.clone(),
+                name: self.name.clone(),
                 editor,
             }
             .into_element(),
@@ -235,7 +260,7 @@ impl Component for PicturePicker {
             .children(sections)
             .child(rect().height(Size::flex(1.0)))
             .child(Preview {
-                name: self.user.name.clone(),
+                name: self.name.clone(),
                 editor,
             })
             .child(
@@ -294,6 +319,24 @@ impl Component for PicturePicker {
                     ),
             )
     }
+}
+
+pub fn over(left: f32, top: f32, width: f32, height: f32) -> Rect {
+    rect()
+        .position(Position::new_absolute().left(left).top(top))
+        .width(Size::px(width.max(0.0)))
+        .height(Size::px(height.max(0.0)))
+}
+
+pub fn save_picture(bus: &Connection, user: &User, picture: &[u8]) -> zbus::Result<()> {
+    accounts::set_picture(bus, &user.path, picture)?;
+    let home = xdg::home().filter(|_| own_id().map(u64::from) == Some(user.id));
+    if let Some(home) = home
+        && let Err(error) = accounts::copy_to_home(&home, user.picture.as_deref(), picture)
+    {
+        eprintln!("the picture was not copied to ~/.face: {error}");
+    }
+    Ok(())
 }
 
 fn section_style(style: SidebarItemStyle) -> SidebarItemStyle {
@@ -540,6 +583,7 @@ fn backgrounds() -> Vec<(&'static str, [Rgba; 2])> {
 #[derive(PartialEq)]
 struct Photos {
     editor: Editor,
+    chooses_files: bool,
 }
 
 impl Component for Photos {
@@ -553,7 +597,9 @@ impl Component for Photos {
             .content(Content::flex())
             .cross_align(Alignment::Start)
             .spacing(SPACE_3)
-            .child(Button::new(tr!("picture-choose-file")).on_press(move |_| choosing.set(true)))
+            .maybe_child(self.chooses_files.then(|| {
+                Button::new(tr!("picture-choose-file")).on_press(move |_| choosing.set(true))
+            }))
             .child(Files {
                 title: tr!("picture-photos"),
                 files: photos,

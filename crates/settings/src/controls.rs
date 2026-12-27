@@ -10,19 +10,18 @@ use bk::date_picker::{DateElements, DatePicker};
 use bk::menu::MenuItem;
 use bk::pasteboard::Pasteboard;
 use bk::prelude::*;
-use bk::progress::Spinner;
 use bk::sidebar::SymbolTile;
 use bk::styles::{MenuButtonStyle, SliderStyle, SymbolTileStyle};
 use bk::views::table::Visibility;
 use config::{MenuBar, wallpaper_miniature_path};
-use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS, SPACE_2};
+use ctdesign::{ICON_PLATE, Rgba, SETTINGS, SPACE_2};
 use design::{SETTINGS_EQUALIZER_VALUE, SETTINGS_GRAPHICS_TILE};
+use people::{sheet_footer, spinner};
 use services::bus::{report, run_authorized};
 use torin::prelude::{Content, Position};
 use zbus::blocking::Connection;
 
 use crate::localize::tr;
-use crate::password::sheet_footer;
 
 const HOUR: u16 = 60;
 pub const ORANGE: Rgba = SETTINGS.tile_orange;
@@ -232,13 +231,6 @@ pub fn with_percent(slider: Slider, fraction: f32) -> impl IntoElement {
 
 pub fn unavailable(message: &'static str) -> Form {
     embedded(Form::new().section(Section::new().row(Row::new(message))))
-}
-
-pub fn spinner(label: &'static str) -> Spinner {
-    Spinner::new(label).style(|style| SpinnerStyle {
-        size: PROGRESS.spinner_sizes[ControlSize::Small as usize],
-        ..style
-    })
 }
 
 pub fn busy_header(title: &'static str, busy: bool, label: &'static str) -> impl IntoElement {

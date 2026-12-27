@@ -4,6 +4,7 @@ use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::LIST_GROUP;
 use design::ACCOUNT_PICTURE;
+use people::{login_is_valid, sheet_footer};
 use services::accounts::User;
 use services::bus::run_while_shown;
 use services::groups::{self, Group};
@@ -11,8 +12,6 @@ use services::groups::{self, Group};
 use crate::controls::{GRAY, WHITE, embedded};
 use crate::localize::tr;
 use crate::notifications::Toggle;
-use crate::password::sheet_footer;
-use crate::users::login_is_valid;
 
 const SHOWN_ROWS: f32 = 7.0;
 

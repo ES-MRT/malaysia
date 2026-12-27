@@ -3106,6 +3106,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fa0339ec7da1cff07a80109738535e8a0e8bd3563a81b90e6fbe7343e89885bb"
 
 [[package]]
+name = "people"
+version = "0.1.0"
+dependencies = [
+ "bk",
+ "config",
+ "ctappearance",
+ "ctdesign",
+ "design",
+ "freya-core",
+ "freya-engine",
+ "futures-channel",
+ "futures-util",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "rust-embed",
+ "services",
+ "simple",
+ "torin",
+ "zbus",
+ "zeroize",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3849,6 +3872,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "libc",
+ "people",
  "rust-embed",
  "serde",
  "serde_json",
@@ -3913,6 +3937,7 @@ dependencies = [
  "i18n-embed-fl",
  "limitless",
  "nix",
+ "people",
  "quick-xml",
  "rust-embed",
  "serde",

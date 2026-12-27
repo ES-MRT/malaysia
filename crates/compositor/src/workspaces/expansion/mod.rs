@@ -798,7 +798,7 @@ impl State {
         pointer.unset_grab(self, serial, time);
         self.growth.clear();
         self.dismiss_popups();
-        if self.exclusive_layer().is_none() {
+        if self.exclusive_surface().is_none() {
             let keyboard = self.seat.get_keyboard().unwrap();
             keyboard.set_focus(self, None, serial);
         }

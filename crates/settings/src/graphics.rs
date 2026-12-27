@@ -4,13 +4,14 @@ use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use config::GameMode;
 use design::SETTINGS_GRAPHICS_DRAWING;
+use people::spinner;
 use services::bus::run_while_shown;
 use services::gpu::games::for_games;
 use services::gpu::libraries::{self, Libraries, Support};
 use services::gpu::{self, Brand, Card, Kind};
 use services::poll::use_polled_while_drawn;
 
-use crate::controls::{TEAL, embedded, pane_form, secondary, spinner, trailing, unavailable};
+use crate::controls::{TEAL, embedded, pane_form, secondary, trailing, unavailable};
 use crate::graphics_cards::{ManyCards, WhichCard, card_list, use_game_card};
 use crate::graphics_driver::Driver;
 use crate::graphics_live::Live;

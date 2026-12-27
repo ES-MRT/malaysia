@@ -6,7 +6,8 @@ use bk::symbol::pixel_size;
 use bk::views::feedback::SheetButtons;
 use config::{Wallpaper, crop_window};
 use ctdesign::{HAIRLINE, Rgba, SETTINGS};
-use torin::prelude::{Content, Gaps, Position};
+use people::over;
+use torin::prelude::{Content, Gaps};
 
 use crate::controls::saved;
 use crate::localize::tr;
@@ -51,13 +52,6 @@ fn framing_of(crop: Option<[f32; 4]>, image: (u32, u32)) -> (f32, (f32, f32)) {
     let filled = crop_window(image, FRAME, 1.0, (0.5, 0.5));
     let zoom = (filled[2] / width).clamp(*ZOOM.start(), *ZOOM.end());
     (zoom, (x + width / 2.0, y + height / 2.0))
-}
-
-pub fn over(left: f32, top: f32, width: f32, height: f32) -> Rect {
-    rect()
-        .position(Position::new_absolute().left(left).top(top))
-        .width(Size::px(width.max(0.0)))
-        .height(Size::px(height.max(0.0)))
 }
 
 fn tinted(alpha: f32) -> Color {

@@ -235,9 +235,9 @@ impl State {
         let KeyAction::Shortcut(shortcut, _) = *action else {
             return always
                 || !(self.lock.locked() || self.edit_space.editing)
-                    && (!self.expansion.open || self.exclusive_layer().is_none());
+                    && (!self.expansion.open || self.exclusive_surface().is_none());
         };
-        let over_search = self.expansion.open && self.exclusive_layer().is_some();
+        let over_search = self.expansion.open && self.exclusive_surface().is_some();
         let switches = matches!(shortcut, Action::SwitchApps | Action::NextWindow);
         (!self.shortcuts_inhibited() || survives_inhibit(shortcut))
             && (!over_search
@@ -246,7 +246,7 @@ impl State {
                 || changes_hardware(shortcut))
             && (!self.lock.locked() || shortcut.works_while_locked())
             && (!switches || self.may_switch_apps())
-            && (!is_in_app_menu(shortcut) || self.exclusive_layer().is_none())
+            && (!is_in_app_menu(shortcut) || self.exclusive_surface().is_none())
             && (!self.edit_space.editing
                 || is_in_system_menu(shortcut)
                 || captures(shortcut)
@@ -882,7 +882,7 @@ impl State {
             send_changed_state(window);
         }
         let surface = focused.toplevel().unwrap().wl_surface().clone();
-        let exclusive = self.exclusive_layer();
+        let exclusive = self.exclusive_surface();
         if exclusive.is_some() {
             self.show_menu_of(Some(&surface));
         }
@@ -903,7 +903,7 @@ impl State {
                 send_changed_state(window);
             }
         }
-        let layer = self.exclusive_layer().or_else(|| self.desktop_layer());
+        let layer = self.exclusive_surface().or_else(|| self.desktop_layer());
         self.sync_hidden_panels(layer.as_ref().and_then(Resource::client));
         let unfocused = layer.is_none();
         self.seat

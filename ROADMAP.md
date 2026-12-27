@@ -884,7 +884,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Shell
 
 - The authentication alert: the password field has no placeholder, as
-  BarrierKit's `SecureField` draws none; there is no Touch ID (fprintd) and no password hint; two requests
+  BarrierKit's `SecureField` draws none; there is no Touch ID (fprintd); two requests
   at once show two alerts.
 - Greetings: the Hello and Welcome are written in Malaysia's own letters, as a
   tube of frosted glass that the compositor lights from below, with the
@@ -899,15 +899,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   killed on the look step leaves the chosen look. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
   Settings › Assistant.
+- The password hint typed in Greetings is kept by AccountsService, but neither
+  the lock screen nor the authentication alert shows it, and Settings › Users &
+  Groups has no field for it. The age range of `person.domain` is kept and
+  nothing reads it.
 - The first desktop after Greetings differs from a new macOS 27 account in
   what Malaysia does not have: Click wallpaper to
   reveal desktop, Spaces options (rearrange by use, switch on activate,
   group by app, separate Spaces per display), close windows when quitting an
   app, and tabs when opening documents.
-- A first-boot mode, as a project of its own: create the account
-  (AccountsService `CreateUser`, or systemd-homed with LUKS for FileVault's
-  part), Age Range and Screen Time on malcontent, and the «Creating account»
-  wait. Greetings runs after login, so it has none of them.
+- A first-boot mode, as a project of its own: create the first account of a
+  computer that has none (AccountsService `CreateUser`, or systemd-homed with
+  LUKS for FileVault's part), and Screen Time on malcontent. Greetings runs
+  after login, so it only adds a second account.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; the clock has no

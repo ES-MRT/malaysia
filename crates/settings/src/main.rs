@@ -7,8 +7,6 @@ mod arrange;
 mod assistant;
 mod black_hole;
 mod bluetooth;
-mod camera;
-mod characters;
 mod collection;
 mod controls;
 mod crop;
@@ -46,7 +44,6 @@ mod passwd;
 mod password;
 mod personal;
 mod picker;
-mod picture;
 mod pointers;
 mod printers;
 mod privacy;
@@ -169,7 +166,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     use_hook(move || password::find_reader(reader));
     let users = use_live();
     use_hook(move || users.start(accounts::watch));
-    let own = account::own(users);
+    let own = accounts::own(users);
     let account = own.as_ref().map_or(account, account::Account::of);
     let picture = own.and_then(|user| user.picture);
     let security = PaneGroup::new(None)

@@ -1,14 +1,13 @@
 use bk::prelude::*;
 use bk::views::feedback::Alert;
 use ctappearance::xdg::home;
-use services::accounts::{self, User};
+use people::told;
+use services::accounts::{self, User, own};
 use services::bus::{Feed, Live, run_authorized, run_while_shown};
 use services::{computer, shells};
 
-use crate::account::own;
 use crate::controls::{BLACK, TERMINAL, drawn_tile, embedded, secondary, trailing, unavailable};
 use crate::localize::tr;
-use crate::users::told;
 
 #[derive(PartialEq)]
 pub struct LoginShell {

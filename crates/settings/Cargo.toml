@@ -25,6 +25,7 @@ futures-util = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
 libc = "0.2"
+people.workspace = true
 rust-embed = "8"
 serde = "1"
 serde_json = "1"

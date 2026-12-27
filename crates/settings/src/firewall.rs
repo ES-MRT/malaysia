@@ -1,13 +1,13 @@
 use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::prelude::*;
+use people::sheet_footer;
 use services::bus::{run_authorized, run_while_shown};
 use services::firewall::{self, BLOCKS_ALL, Firewall, Rules};
 use zbus::blocking::Connection;
 
 use crate::controls::{LiveSwitch, done_row, embedded, reason, use_synced};
 use crate::localize::tr;
-use crate::password::sheet_footer;
 
 #[derive(PartialEq)]
 pub struct FirewallSheet {

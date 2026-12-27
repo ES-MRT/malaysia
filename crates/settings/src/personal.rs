@@ -1,25 +1,26 @@
 use std::io;
 
+use bk::app::use_watched;
 use bk::date::{CivilDate, CivilDateTime};
 use bk::date_picker::DatePicker;
 use bk::patterns::settings::PageLink;
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
+use config::{Address, AgeRange, Person, domain_path};
 use design::ACCOUNT_PICTURE_LARGE;
-use services::accounts::{self, User};
+use people::{PicturePicker, sheet_footer, told};
+use services::accounts::{self, User, own};
 use services::bus::{Feed, Live, run_authorized, run_while_shown};
 use services::contact_card::{self, Card, Gender};
 use services::locale::{self, Region};
 use services::portrait::portrait;
 use zbus::zvariant::OwnedObjectPath;
 
-use crate::account::{Account, own};
-use crate::controls::{date_label, embedded, secondary, trailing, use_saving};
+use crate::account::Account;
+use crate::controls::{StoredChoice, date_label, embedded, secondary, trailing, use_saving};
 use crate::localize::tr;
-use crate::password::sheet_footer;
 use crate::picker::Picker;
-use crate::picture::PicturePicker;
-use crate::users::{kind, told};
+use crate::users::kind;
 
 const USERS: &str = "users";
 
@@ -51,6 +52,7 @@ impl Component for Personal {
         let card = use_state(|| contact_card::read().map_err(|error| error.kind()));
         use_hook(move || run_while_shown(locale::regions, move |read| regions.set(read)));
         let user = own(self.users);
+        let person = *use_watched(|| vec![domain_path(Person::DOMAIN)], Person::load).read();
         use_side_effect(move || {
             let Some((path, wanted)) = language.read().clone() else {
                 return;
@@ -109,6 +111,39 @@ impl Component for Personal {
                             kind(user.administrator),
                         ))
                         .row(Row::value(tr!("personal-home"), user.home.clone()))
+                        .row(
+                            Row::new(tr!("personal-term-of-address")).control(StoredChoice {
+                                domain: Person::DOMAIN,
+                                key: Person::ADDRESS,
+                                label: tr!("personal-term-of-address"),
+                                choices: Address::NAMES
+                                    .into_iter()
+                                    .zip([
+                                        tr!("personal-address-feminine"),
+                                        tr!("personal-address-masculine"),
+                                        tr!("personal-address-neutral"),
+                                    ])
+                                    .collect(),
+                                chosen: person.address as usize,
+                            }),
+                        )
+                        .row(
+                            Row::new(tr!("personal-age-range")).control(StoredChoice {
+                                domain: Person::DOMAIN,
+                                key: Person::AGE_RANGE,
+                                label: tr!("personal-age-range"),
+                                choices: AgeRange::NAMES
+                                    .into_iter()
+                                    .zip([
+                                        tr!("personal-age-child"),
+                                        tr!("personal-age-teen"),
+                                        tr!("personal-age-adult"),
+                                        tr!("personal-not-set"),
+                                    ])
+                                    .collect(),
+                                chosen: person.age_range as usize,
+                            }),
+                        )
                         .footer(failure.read().unwrap_or(tr!("personal-language-footer"))),
                 )
             }
@@ -158,10 +193,7 @@ impl Component for Personal {
             .width(Size::fill())
             .child(form)
             .maybe_child(user.filter(|_| *picturing.read()).map(|user| {
-                let picker = PicturePicker {
-                    user,
-                    open: picturing,
-                };
+                let picker = PicturePicker::of(user, picturing);
                 rect().child(picker.sheet())
             }))
             .sheet(choosing, move || {
