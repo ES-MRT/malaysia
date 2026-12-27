@@ -3,7 +3,8 @@ use std::mem::discriminant;
 use std::path::PathBuf;
 
 use config::{
-    CUSTOM_INK_THUMBNAILS, FluidInk, InkPalette, SOLAR_SYSTEM, SolarSystem, solar_system_thumbnail,
+    CUSTOM_INK_THUMBNAILS, FluidInk, InkPalette, SOLAR_SYSTEM, SolarSystem, WallpaperSpot,
+    solar_system_thumbnail,
 };
 use image::RgbaImage;
 use sctk::reexports::client::{Proxy, QueueHandle};
@@ -85,10 +86,10 @@ impl Drawn {
             Drawn::Ink(_) => CUSTOM_INK_THUMBNAILS,
             Drawn::Solar(_) => SOLAR_SYSTEM,
         };
-        let desktops = config::Wallpaper::own_desktops().into_iter().map(Some);
         let mut kept = vec![self.thumbnail(false)?, self.thumbnail(true)?];
-        for desktop in desktops.chain([None]) {
-            let selection = config::Wallpaper::load_on(desktop);
+        let own = config::Wallpaper::own_spots().into_iter();
+        for spot in own.chain([WallpaperSpot::default()]) {
+            let selection = config::Wallpaper::load_on(&spot);
             let drawn = match self {
                 Drawn::Ink(_) => Drawn::Ink(selection.fluid_ink),
                 Drawn::Solar(_) => Drawn::Solar(Box::new(selection.solar_system)),
@@ -144,7 +145,7 @@ impl App {
         }
         if let (Some(event), Some(scene)) = (event, &mut self.gpu.solar) {
             scene.solar.universe.launch(event);
-            if let Err(error) = config::Wallpaper::forget_solar_event(self.own_desktop) {
+            if let Err(error) = config::Wallpaper::forget_solar_event(&self.spot) {
                 tracing::warn!(%error, "the event chosen in Settings happens again");
             }
         }

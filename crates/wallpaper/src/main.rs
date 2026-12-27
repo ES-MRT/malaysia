@@ -13,7 +13,9 @@ mod solar;
 
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
-use std::os::fd::AsFd;
+use std::io::{Read, Write};
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -21,7 +23,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use config::{
     Behind, BlackHole, Change, ShaderOptions, ShuffleEvery, Snow, SnowDetail, WallpaperScale,
-    WallpaperShader, pick,
+    WallpaperShader, WallpaperSpot, display_identity, pick,
 };
 use design::SHADER_THUMBNAIL;
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
@@ -75,6 +77,52 @@ const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
 const STILL_QUIET: Duration = Duration::from_millis(400);
 const LOOK_LASTS: u16 = 15;
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
+const OWN_DISPLAY: &str = "MALAYSIA_WALLPAPER_DISPLAY";
+const LEAVES_AFTER: Duration = Duration::from_secs(3);
+
+struct OwnWallpaper {
+    spot: WallpaperSpot,
+    child: Child,
+    stream: UnixStream,
+    drawn: bool,
+}
+
+impl OwnWallpaper {
+    fn start(spot: WallpaperSpot) -> std::io::Result<OwnWallpaper> {
+        let (stream, given) = UnixStream::pair()?;
+        stream.set_nonblocking(true)?;
+        let desktop = spot.desktop.map(|desktop| desktop.to_string());
+        let own = [(OWN_DESKTOP, desktop), (OWN_DISPLAY, spot.display.clone())];
+        let own = own.into_iter();
+        let child = Command::new(std::env::current_exe()?)
+            .args(std::env::args_os().skip(1))
+            .envs(own.filter_map(|(key, value)| Some((key, value?))))
+            .stdin(Stdio::from(OwnedFd::from(given)))
+            .spawn()?;
+        Ok(OwnWallpaper {
+            spot,
+            child,
+            stream,
+            drawn: false,
+        })
+    }
+
+    fn runs(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    fn has_drawn(&mut self) -> bool {
+        self.drawn = self.drawn || matches!(self.stream.read(&mut [0]), Ok(1));
+        self.drawn
+    }
+}
+
+impl Drop for OwnWallpaper {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
 
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::new(());
 
@@ -242,10 +290,14 @@ struct App {
     dynamic: bool,
     shuffle: Option<String>,
     wallpapers: Vec<Wallpaper>,
-    own_desktop: Option<u32>,
+    spot: WallpaperSpot,
+    remembering: bool,
+    connection: Connection,
+    timers: LoopHandle<'static, App>,
     window_style: Option<LimitlessWindowStyleV1>,
     backdrops: Option<LimitlessBackdropManagerV1>,
-    own_desktops: Vec<(u32, Child)>,
+    own_spots: Vec<OwnWallpaper>,
+    parent: Option<UnixStream>,
 }
 
 #[derive(Default, PartialEq)]
@@ -364,8 +416,7 @@ impl App {
     }
 
     fn remember_shader(&mut self, settled: bool) {
-        let Some(miniature) =
-            config::wallpaper_miniature_path().filter(|_| self.own_desktop.is_none())
+        let Some(miniature) = config::wallpaper_miniature_path().filter(|_| self.remembering)
         else {
             return;
         };
@@ -431,12 +482,16 @@ impl App {
     }
 
     fn shuffle_now(&mut self) {
-        let selection = config::Wallpaper::load();
+        if self.spot.chosen() != self.spot {
+            return;
+        }
+        let selection = config::Wallpaper::load_on(&self.spot);
         let previous = selection.choice();
         let seed = RandomState::new().hash_one(SystemTime::now());
         if let Some(pool) = selection.shuffle.as_deref()
             && let Some(choice) = pick(&selection.shuffle_pool(), previous.as_ref(), seed)
-            && let Err(error) = config::Wallpaper::store_shuffled(pool, previous.as_ref(), &choice)
+            && let Err(error) =
+                config::Wallpaper::store_shuffled(&self.spot, pool, previous.as_ref(), &choice)
         {
             tracing::warn!(%error, "the shuffled wallpaper is not kept");
         }
@@ -446,7 +501,7 @@ impl App {
         if self.shuffle.is_none() {
             return;
         }
-        let selection = config::Wallpaper::load();
+        let selection = config::Wallpaper::load_on(&self.spot);
         let periodic = selection.shuffle_every != ShuffleEvery::Login;
         if periodic && selection.shuffle_due(SystemTime::now()) {
             self.shuffle_now();
@@ -454,38 +509,150 @@ impl App {
         }
     }
 
-    fn follow_own_desktops(&mut self) {
-        let own = config::Wallpaper::own_desktops();
-        self.own_desktops.retain_mut(|(desktop, child)| {
-            let kept = own.contains(desktop) && matches!(child.try_wait(), Ok(None));
-            if !kept {
-                let _ = child.kill();
-                let _ = child.wait();
+    fn is_shared(&self) -> bool {
+        self.spot == WallpaperSpot::default()
+    }
+
+    fn draws(&self, spot: &WallpaperSpot, output: &WlOutput) -> bool {
+        let Some(info) = self.outputs.info(output) else {
+            return false;
+        };
+        let here = WallpaperSpot {
+            desktop: spot.desktop,
+            display: info.name.map(|connector| display_identity(&connector)),
+        };
+        here.chosen() == *spot
+    }
+
+    fn wants(&self, spot: &WallpaperSpot) -> bool {
+        self.outputs
+            .outputs()
+            .any(|output| self.draws(spot, &output))
+    }
+
+    fn follow_outputs(&mut self, qh: &QueueHandle<App>) {
+        match remembers(&self.spot) == self.remembering {
+            true => self.follow_spots(qh),
+            false => self.select(qh),
+        }
+    }
+
+    fn follow_spots(&mut self, qh: &QueueHandle<App>) {
+        let outputs: Vec<WlOutput> = self.outputs.outputs().collect();
+        for output in &outputs {
+            let covered = self.wallpapers.iter().any(|shown| shown.output == *output);
+            if !covered && self.draws(&self.spot, output) {
+                self.cover(output, qh);
             }
-            kept
-        });
-        for desktop in own {
-            if self
-                .own_desktops
-                .iter()
-                .any(|(running, _)| *running == desktop)
-            {
+        }
+        if self.is_shared() {
+            self.start_spots();
+        }
+        let left = self
+            .wallpapers
+            .iter()
+            .any(|shown| !self.draws(&self.spot, &shown.output));
+        if left || self.own_spots.iter().any(|own| !self.wants(&own.spot)) {
+            let leaving = Timer::from_duration(LEAVES_AFTER);
+            let waiting = self.timers.insert_source(leaving, |_, _, app: &mut App| {
+                app.own_spots.retain_mut(OwnWallpaper::runs);
+                let all_drawn = app.own_spots.iter_mut().all(OwnWallpaper::has_drawn);
+                if !all_drawn {
+                    return TimeoutAction::ToDuration(LEAVES_AFTER);
+                }
+                app.leave_spots();
+                TimeoutAction::Drop
+            });
+            if let Err(error) = waiting {
+                tracing::warn!(error = %error.error, "a wallpaper stays under the one that took its place");
+            }
+        }
+    }
+
+    fn start_spots(&mut self) {
+        self.own_spots.retain_mut(OwnWallpaper::runs);
+        for spot in config::Wallpaper::own_spots() {
+            let running = self.own_spots.iter().any(|own| own.spot == spot);
+            if running || !self.wants(&spot) {
                 continue;
             }
-            let spawned = std::env::current_exe().and_then(|exe| {
-                Command::new(exe)
-                    .args(std::env::args_os().skip(1))
-                    .env(OWN_DESKTOP, desktop.to_string())
-                    .stdin(Stdio::piped())
-                    .spawn()
-            });
-            match spawned {
-                Ok(child) => self.own_desktops.push((desktop, child)),
+            match OwnWallpaper::start(spot) {
+                Ok(own) => self.own_spots.push(own),
                 Err(error) => {
-                    tracing::warn!(desktop, %error, "the Desktop shows the shared wallpaper")
+                    tracing::warn!(%error, "a wallpaper of its own is not shown")
                 }
             }
         }
+    }
+
+    fn tell_parent(&mut self) {
+        let mut shown = self.wallpapers.iter();
+        if self.wallpapers.is_empty() || shown.any(|shown| shown.buffer == (0, 0)) {
+            return;
+        }
+        if let Some(mut parent) = self.parent.take()
+            && let Err(error) = parent.write_all(&[1])
+        {
+            tracing::warn!(%error, "the shared wallpaper stays under this one");
+        }
+    }
+
+    fn leave_spots(&mut self) {
+        let mut wallpapers = std::mem::take(&mut self.wallpapers);
+        wallpapers.retain(|shown| self.draws(&self.spot, &shown.output));
+        self.wallpapers = wallpapers;
+        self.tell_displays();
+        let mut own_spots = std::mem::take(&mut self.own_spots);
+        own_spots.retain(|own| self.wants(&own.spot));
+        self.own_spots = own_spots;
+    }
+
+    fn cover(&mut self, output: &WlOutput, qh: &QueueHandle<App>) {
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            self.compositor.create_surface(qh),
+            Layer::Background,
+            Some("malaysia-wallpaper"),
+            Some(output),
+        );
+        layer.set_anchor(Anchor::all());
+        layer.set_exclusive_zone(-1);
+        if let (Some(style), Some(desktop)) = (&self.window_style, self.spot.desktop) {
+            style.set_desktop(layer.wl_surface(), desktop);
+        }
+        layer.commit();
+        let target = match self.gpu.surface(&self.connection, layer.wl_surface()) {
+            Ok(target) => target,
+            Err(error) => {
+                tracing::error!(%error, "no Vulkan surface");
+                return;
+            }
+        };
+        let viewport = self
+            .viewporter
+            .get_viewport(layer.wl_surface(), qh, NoEvents);
+        let info = self.outputs.info(output);
+        let pixels = info.as_ref().and_then(mode_pixels);
+        let mut wallpaper = Wallpaper {
+            target,
+            layer,
+            viewport,
+            output: output.clone(),
+            size: (0, 0),
+            pixels,
+            destination: (0, 0),
+            buffer: (0, 0),
+            awaiting_frame: false,
+            refresh: output_refresh(info.as_ref()),
+            drawn_at: Instant::now(),
+            judge: Judge::new(Instant::now()),
+            rested_at: Instant::now(),
+            stirred: false,
+            above: Above::default(),
+            backdrop: None,
+        };
+        wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.follows_windows(), qh);
+        self.wallpapers.push(wallpaper);
     }
 
     fn select(&mut self, qh: &QueueHandle<App>) {
@@ -494,15 +661,19 @@ impl App {
     }
 
     fn show_chosen(&mut self, qh: &QueueHandle<App>) {
-        if self.own_desktop.is_none() {
-            self.follow_own_desktops();
+        self.follow_spots(qh);
+        let remembers = remembers(&self.spot);
+        if remembers && !self.remembering {
+            (self.shown, self.shown_color, self.shown_drawn) = (None, None, None);
         }
-        let mut chosen = chosen(self.fallback.as_deref(), self.own_desktop);
+        self.remembering = remembers;
+        let mut chosen = chosen(self.fallback.as_deref(), &self.spot);
         if chosen.shuffle != self.shuffle {
             self.shuffle = chosen.shuffle.clone();
-            if self.shuffle.is_some() && config::Wallpaper::load().shuffle_due(SystemTime::now()) {
+            let selection = config::Wallpaper::load_on(&self.spot);
+            if self.shuffle.is_some() && selection.shuffle_due(SystemTime::now()) {
                 self.shuffle_now();
-                chosen = crate::chosen(self.fallback.as_deref(), self.own_desktop);
+                chosen = crate::chosen(self.fallback.as_deref(), &self.spot);
             }
         }
         let scale = match chosen.color {
@@ -667,14 +838,18 @@ struct Chosen {
     options: ShaderOptions,
 }
 
-fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
-    let selection = config::Wallpaper::load_on(desktop);
+fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
+    let selection = config::Wallpaper::load_on(spot);
     let path = selection
         .picture
         .clone()
         .filter(|picture| picture.is_file())
         .or_else(|| fallback.map(Path::to_owned));
-    let dark = selection.dark(config::appearance().scheme.is_dark());
+    let scheme_dark = config::appearance().scheme.is_dark();
+    let dark = match selection.solar() {
+        Some(_) => scheme_dark,
+        None => selection.dark(scheme_dark),
+    };
     let hidden = selection.shader == WallpaperShader::BlackHole
         && selection.black_hole.behind != Behind::Wallpaper;
     let options = match &selection.shader {
@@ -834,12 +1009,21 @@ fn store_pictures(
     store_png(frame_path, frame)
 }
 
-fn own_desktop() -> Option<u32> {
-    std::env::var(OWN_DESKTOP).ok()?.parse().ok()
+fn own_spot() -> WallpaperSpot {
+    WallpaperSpot {
+        desktop: std::env::var(OWN_DESKTOP)
+            .ok()
+            .and_then(|desktop| desktop.parse().ok()),
+        display: std::env::var(OWN_DISPLAY).ok(),
+    }
+}
+
+fn remembers(spot: &WallpaperSpot) -> bool {
+    WallpaperSpot::main_display().chosen() == *spot
 }
 
 fn remember_wallpaper(plane: &Plane<&[u8]>) {
-    if own_desktop().is_some() {
+    if !remembers(&own_spot()) {
         return;
     }
     if let Err(error) = store_miniature(plane) {
@@ -1080,8 +1264,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
         .map(PathBuf::from);
     let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)))?;
-    let own_desktop = own_desktop();
-    if own_desktop.is_none() {
+    let spot = own_spot();
+    let shared = spot == WallpaperSpot::default();
+    if shared {
         make_all_thumbnails(&gpu);
         drawn::make_thumbnails(&gpu);
     }
@@ -1115,11 +1300,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         dynamic: false,
         shuffle: None,
         wallpapers: Vec::new(),
-        own_desktop,
+        spot,
+        remembering: false,
+        connection: connection.clone(),
+        timers: event_loop.handle(),
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
         backdrops: globals.bind(&qh, 2..=2, NoEvents).ok(),
-        own_desktops: Vec::new(),
+        own_spots: Vec::new(),
+        parent: None,
     };
+    follow_preferences(&event_loop.handle(), qh.clone())?;
     queue.roundtrip(&mut app)?;
     app.select(&qh);
     WaylandSource::new(connection, queue)
@@ -1133,8 +1323,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         })
         .map_err(|error| error.error)?;
-    if own_desktop.is_some() {
+    if !shared {
         let parent = std::io::stdin().as_fd().try_clone_to_owned()?;
+        app.parent = Some(UnixStream::from(parent.try_clone()?));
         event_loop
             .handle()
             .insert_source(
@@ -1144,8 +1335,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map_err(|error| error.error)?;
     }
     let (requests, received) = channel::channel();
-    let _portal = own_desktop
-        .is_none()
+    let _portal = shared
         .then(|| portal::serve(requests))
         .transpose()
         .inspect_err(|error| tracing::warn!(%error, "no wallpaper portal"));
@@ -1154,9 +1344,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .handle()
         .insert_source(received, move |event, _, app: &mut App| {
             if let Event::Msg((path, shown)) = event {
-                let dark = chosen(None, None).dark;
+                let dark = chosen(None, &WallpaperSpot::default()).dark;
                 let stored = app.show(&path, dark, &portal_qh)
-                    && config::Wallpaper::store_picture(None, &path)
+                    && config::Wallpaper::store_picture(&WallpaperSpot::default(), &path)
                         .inspect_err(
                             |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
                         )
@@ -1165,7 +1355,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         })
         .map_err(|error| error.error)?;
-    follow_preferences(&event_loop.handle(), qh.clone())?;
     let (changes, received) = channel::channel();
     event_loop
         .handle()
@@ -1190,6 +1379,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         )
         .map_err(|error| error.error)?;
     loop {
+        app.tell_parent();
         event_loop.dispatch(app.next_draw(), &mut app)?;
         if app.next_draw() == Some(Duration::ZERO) {
             app.next_frame();
@@ -1213,7 +1403,7 @@ fn follow_preferences(
         move |event, _, app: &mut App| match event {
             Event::Msg(Change::Keys { domain, .. }) if domain == SELECTION_DOMAIN => {
                 app.select(&qh);
-                if app.own_desktop.is_none() {
+                if app.is_shared() {
                     make_all_thumbnails(&app.gpu);
                     app.still_due = Instant::now() + STILL_QUIET;
                     let quiet = Timer::from_duration(STILL_QUIET);
@@ -1237,6 +1427,7 @@ fn follow_preferences(
             }
             Event::Msg(Change::Keys { domain, .. }) if domain == DISPLAYS_DOMAIN => {
                 app.tell_displays();
+                app.select(&qh);
             }
             Event::Msg(Change::Appearance(appearance)) => {
                 let now_dark = appearance.config.color_scheme.is_dark();
@@ -1254,55 +1445,12 @@ impl OutputHandler for App {
         &mut self.outputs
     }
 
-    fn new_output(&mut self, connection: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
-        let layer = self.layer_shell.create_layer_surface(
-            qh,
-            self.compositor.create_surface(qh),
-            Layer::Background,
-            Some("malaysia-wallpaper"),
-            Some(&output),
-        );
-        layer.set_anchor(Anchor::all());
-        layer.set_exclusive_zone(-1);
-        if let (Some(style), Some(desktop)) = (&self.window_style, self.own_desktop) {
-            style.set_desktop(layer.wl_surface(), desktop);
-        }
-        layer.commit();
-        let target = match self.gpu.surface(connection, layer.wl_surface()) {
-            Ok(target) => target,
-            Err(error) => {
-                tracing::error!(%error, "no Vulkan surface");
-                return;
-            }
-        };
-        let viewport = self
-            .viewporter
-            .get_viewport(layer.wl_surface(), qh, NoEvents);
-        let info = self.outputs.info(&output);
-        let pixels = info.as_ref().and_then(mode_pixels);
-        let mut wallpaper = Wallpaper {
-            target,
-            layer,
-            viewport,
-            output,
-            size: (0, 0),
-            pixels,
-            destination: (0, 0),
-            buffer: (0, 0),
-            awaiting_frame: false,
-            refresh: output_refresh(info.as_ref()),
-            drawn_at: Instant::now(),
-            judge: Judge::new(Instant::now()),
-            rested_at: Instant::now(),
-            stirred: false,
-            above: Above::default(),
-            backdrop: None,
-        };
-        wallpaper.follow_backdrop(self.backdrops.as_ref(), self.gpu.follows_windows(), qh);
-        self.wallpapers.push(wallpaper);
+    fn new_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: WlOutput) {
+        self.follow_outputs(qh);
     }
 
     fn update_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
+        self.follow_outputs(qh);
         let info = self.outputs.info(&output);
         let Some(wallpaper) = self
             .wallpapers
@@ -1320,10 +1468,13 @@ impl OutputHandler for App {
         self.sharpen(qh);
     }
 
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+    fn output_destroyed(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
         self.wallpapers
             .retain(|wallpaper| wallpaper.output != output);
         self.tell_displays();
+        let qh = qh.clone();
+        self.timers
+            .insert_idle(move |app: &mut App| app.follow_outputs(&qh));
     }
 }
 

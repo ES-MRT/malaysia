@@ -18,7 +18,7 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use config::MenuBar;
+use config::{MenuBar, WallpaperSpot};
 use design::{
     LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_COLON_LIFT,
     LOCK_CLOCK_COLON_MARGIN, LOCK_CLOCK_RADIUS, LOCK_CLOCK_TRACKING, LOCK_DATE_FONT, LOCK_DATE_INK,
@@ -345,7 +345,7 @@ fn outline(area: Area) -> [i32; 4] {
 }
 
 pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
-    let wallpaper = config::Wallpaper::load();
+    let wallpaper = config::Wallpaper::load_on(&WallpaperSpot::main_display());
     let fallback = std::env::var_os("MALAYSIA_WALLPAPER").map(PathBuf::from);
     let dark = config::appearance().scheme.is_dark();
     let animated = wallpaper.solar().is_some()

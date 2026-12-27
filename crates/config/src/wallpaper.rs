@@ -7,11 +7,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ctappearance::xdg;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::solar_system::{SOLAR_SYSTEM, SolarSystem, solar_system_thumbnail};
+use crate::displays::{display_identity, offers};
+use crate::solar_system::{
+    SOLAR_LOOK, SOLAR_SYSTEM, SOLAR_VIEW, SolarSystem, solar_system_thumbnail,
+};
 
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 12] = [
+const DISPLAYS: &str = "display";
+const DESKTOP_DISPLAYS: &str = "desktop-display";
+const OWN: [&str; 15] = [
     "picture",
     "color",
     FLUID_INK,
@@ -24,7 +29,12 @@ const OWN: [&str; 12] = [
     SNOW,
     BLACK_HOLE,
     SHADER_OPTIONS,
+    SHUFFLE,
+    "shuffle-every",
+    "shuffled-at",
 ];
+const SHUFFLE: &str = "shuffle";
+const SOLAR_DISPLAYS: &str = "displays";
 const FLUID_INK: &str = "fluid-ink";
 pub const SNOW: &str = "snow";
 pub const BLACK_HOLE: &str = "black-hole";
@@ -71,6 +81,77 @@ pub const WALLPAPER_COLORS: [[u8; 3]; 31] = [
 ];
 
 pub type ShaderOptions = BTreeMap<String, toml::Value>;
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct WallpaperSpot {
+    pub desktop: Option<u32>,
+    pub display: Option<String>,
+}
+
+impl WallpaperSpot {
+    pub fn main_display() -> WallpaperSpot {
+        let main = offers().into_iter().find(|(_, offer)| offer.main);
+        WallpaperSpot {
+            desktop: None,
+            display: main.map(|(connector, _)| display_identity(&connector)),
+        }
+    }
+
+    pub fn chosen(&self) -> WallpaperSpot {
+        self.chosen_in(&crate::table(DOMAIN))
+    }
+
+    fn chosen_in(&self, table: &toml::Table) -> WallpaperSpot {
+        let displays = self.display.iter().flat_map(|display| {
+            let twins = display.rsplit_once(" @").map(|(shared, _)| shared);
+            [Some(display.as_str()), twins].into_iter().flatten()
+        });
+        displays
+            .map(Some)
+            .chain([None])
+            .flat_map(|display| {
+                [self.desktop, None].map(|desktop| WallpaperSpot {
+                    desktop,
+                    display: display.map(str::to_owned),
+                })
+            })
+            .find(|spot| spot.table_in(table).is_some())
+            .unwrap_or_default()
+    }
+
+    fn path(&self) -> Vec<String> {
+        let desktop = self.desktop.map(|desktop| desktop.to_string());
+        match (desktop, self.display.clone()) {
+            (Some(desktop), Some(display)) => vec![DESKTOP_DISPLAYS.into(), desktop, display],
+            (Some(desktop), None) => vec![DESKTOPS.into(), desktop],
+            (None, Some(display)) => vec![DISPLAYS.into(), display],
+            (None, None) => Vec::new(),
+        }
+    }
+
+    fn table_in<'a>(&self, table: &'a toml::Table) -> Option<&'a toml::Table> {
+        self.path()
+            .iter()
+            .try_fold(table, |table, key| table.get(key)?.as_table())
+    }
+
+    fn table_in_mut<'a>(&self, table: &'a mut toml::Table) -> Option<&'a mut toml::Table> {
+        self.path()
+            .iter()
+            .try_fold(table, |table, key| table_of(table, key))
+    }
+
+    fn forget_in(&self, table: &mut toml::Table) {
+        let path = self.path();
+        if let Some((key, parents)) = path.split_last()
+            && let Some(parent) = parents
+                .iter()
+                .try_fold(table, |table, key| table_of(table, key))
+        {
+            parent.remove(key);
+        }
+    }
+}
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -403,115 +484,118 @@ impl Wallpaper {
         crate::load(DOMAIN)
     }
 
-    pub fn load_on(desktop: Option<u32>) -> Wallpaper {
-        crate::tolerant(seen_on(crate::table(DOMAIN), desktop))
+    pub fn load_on(spot: &WallpaperSpot) -> Wallpaper {
+        crate::tolerant(seen_on(crate::table(DOMAIN), spot))
     }
 
-    pub fn own_desktops() -> Vec<u32> {
-        crate::table(DOMAIN)
-            .get(DESKTOPS)
-            .and_then(toml::Value::as_table)
-            .map(|desktops| desktops.keys().filter_map(|key| key.parse().ok()).collect())
-            .unwrap_or_default()
+    pub fn own_spots() -> Vec<WallpaperSpot> {
+        own_spots_in(&crate::table(DOMAIN))
     }
 
-    pub fn make_own(desktop: u32) -> io::Result<()> {
+    pub fn make_own(spot: &WallpaperSpot) -> io::Result<()> {
+        crate::edit(DOMAIN, |table| make_own_in(table, spot))
+    }
+
+    pub fn show_on_all_desktops(spot: &WallpaperSpot) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
-            let own: toml::Table = OWN
-                .iter()
-                .filter_map(|key| Some((key.to_string(), table.get(*key)?.clone())))
-                .collect();
-            crate::set(table, &[DESKTOPS, &desktop.to_string()], own.into());
+            forget_while(table, spot, |chosen| chosen.desktop.is_some());
         })
     }
 
-    pub fn show_on_all_desktops(desktop: u32) -> io::Result<()> {
+    pub fn show_on_all_displays(spot: &WallpaperSpot) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
-            let desktops = table.get_mut(DESKTOPS).and_then(toml::Value::as_table_mut);
-            if let Some(desktops) = desktops {
-                desktops.remove(&desktop.to_string());
-            }
+            forget_while(table, spot, |chosen| chosen.display.is_some());
         })
     }
 
-    pub fn store_picture(desktop: Option<u32>, picture: &Path) -> io::Result<()> {
-        edit_on(desktop, |table| {
-            table.remove("shuffle");
+    pub fn store_picture(spot: &WallpaperSpot, picture: &Path) -> io::Result<()> {
+        edit_on(spot, |table| {
+            table.remove(SHUFFLE);
             choose(table, &WallpaperChoice::Picture(picture.to_owned()));
         })
     }
 
-    pub fn store_color(desktop: Option<u32>, color: [u8; 3], custom: bool) -> io::Result<()> {
+    pub fn store_color(spot: &WallpaperSpot, color: [u8; 3], custom: bool) -> io::Result<()> {
         if custom {
             let mut colors = Wallpaper::load().custom_colors;
             colors.retain(|kept| *kept != color);
             colors.insert(0, color);
             store_custom_colors(&colors)?;
         }
-        edit_on(desktop, |table| {
-            table.remove("shuffle");
+        edit_on(spot, |table| {
+            table.remove(SHUFFLE);
             choose(table, &WallpaperChoice::Color(color));
         })
     }
 
-    pub fn store_fluid_ink(desktop: Option<u32>) -> io::Result<()> {
-        edit_on(desktop, |table| {
-            table.remove("shuffle");
+    pub fn store_fluid_ink(spot: &WallpaperSpot) -> io::Result<()> {
+        edit_on(spot, |table| {
+            table.remove(SHUFFLE);
             choose(table, &WallpaperChoice::FluidInk);
         })
     }
 
-    pub fn store_solar_system(desktop: Option<u32>) -> io::Result<()> {
-        edit_on(desktop, |table| {
-            table.remove("shuffle");
+    pub fn store_solar_system(spot: &WallpaperSpot) -> io::Result<()> {
+        edit_on(spot, |table| {
+            table.remove(SHUFFLE);
             choose(table, &WallpaperChoice::SolarSystem);
         })
     }
 
     pub fn store_solar_option(
-        desktop: Option<u32>,
+        spot: &WallpaperSpot,
+        display: Option<&str>,
         key: &str,
         value: impl Serialize,
     ) -> io::Result<()> {
         let value = toml::Value::try_from(value).map_err(io::Error::other)?;
-        Wallpaper::store_shader_option(desktop, SOLAR_SYSTEM, key, value)
+        edit_on(spot, |table| set_solar_option(table, display, key, value))
     }
 
-    pub fn forget_solar_event(desktop: Option<u32>) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_solar_own(
+        spot: &WallpaperSpot,
+        display: &str,
+        options: &[&str],
+        own: bool,
+    ) -> io::Result<()> {
+        edit_on(spot, |table| make_solar_own(table, display, options, own))
+    }
+
+    pub fn forget_solar_event(spot: &WallpaperSpot) -> io::Result<()> {
+        edit_on(spot, |table| {
             if let Some(solar) = table_of(table, SOLAR_SYSTEM) {
                 solar.remove("now");
             }
         })
     }
 
-    pub fn store_ink_palette(desktop: Option<u32>, palette: &str) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_ink_palette(spot: &WallpaperSpot, palette: &str) -> io::Result<()> {
+        edit_on(spot, |table| {
             crate::set(table, &[FLUID_INK, "palette"], palette.into());
         })
     }
 
     pub fn store_custom_inks(
-        desktop: Option<u32>,
+        spot: &WallpaperSpot,
         inks: &[[u8; 3]],
         background: [u8; 3],
     ) -> io::Result<()> {
         let inks: Vec<toml::Value> = inks.iter().copied().map(channels).collect();
-        edit_on(desktop, |table| {
+        edit_on(spot, |table| {
             crate::set(table, &[FLUID_INK, "palette"], "custom".into());
             crate::set(table, &[FLUID_INK, "inks"], inks.into());
             crate::set(table, &[FLUID_INK, "background"], channels(background));
         })
     }
 
-    pub fn store_ink_swirl(desktop: Option<u32>, swirl: f32) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_ink_swirl(spot: &WallpaperSpot, swirl: f32) -> io::Result<()> {
+        edit_on(spot, |table| {
             crate::set(table, &[FLUID_INK, "swirl"], f64::from(swirl).into());
         })
     }
 
-    pub fn store_shader(desktop: Option<u32>, shader: &WallpaperShader) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_shader(spot: &WallpaperSpot, shader: &WallpaperShader) -> io::Result<()> {
+        edit_on(spot, |table| {
             table.insert("shader".into(), String::from(shader.clone()).into());
         })
     }
@@ -543,23 +627,23 @@ impl Wallpaper {
     }
 
     pub fn store_shader_option(
-        desktop: Option<u32>,
+        spot: &WallpaperSpot,
         shader: &str,
         key: &str,
         value: impl Into<toml::Value>,
     ) -> io::Result<()> {
-        edit_on(desktop, |table| {
+        edit_on(spot, |table| {
             crate::set(table, &[shader, key], value.into());
         })
     }
 
     pub fn store_file_option(
-        desktop: Option<u32>,
+        spot: &WallpaperSpot,
         file: &Path,
         name: &str,
         value: impl Into<toml::Value>,
     ) -> io::Result<()> {
-        edit_on(desktop, |table| {
+        edit_on(spot, |table| {
             let path = [SHADER_OPTIONS, &file_name(file), name];
             crate::set(table, &path, value.into());
         })
@@ -576,23 +660,26 @@ impl Wallpaper {
         store_custom_colors(&colors)
     }
 
-    pub fn store_shuffle(pool: &str) -> io::Result<()> {
-        crate::edit(DOMAIN, |table| {
-            table.insert("shuffle".into(), pool.into());
+    pub fn store_shuffle(spot: &WallpaperSpot, pool: &str) -> io::Result<()> {
+        edit_on(spot, |table| {
+            table.insert(SHUFFLE.into(), pool.into());
             table.remove("shuffled-at");
         })
     }
 
-    pub fn store_shuffle_every(every: &str) -> io::Result<()> {
-        crate::store(DOMAIN, "shuffle-every", every)
+    pub fn store_shuffle_every(spot: &WallpaperSpot, every: &str) -> io::Result<()> {
+        edit_on(spot, |table| {
+            table.insert("shuffle-every".into(), every.into());
+        })
     }
 
     pub fn store_shuffled(
+        spot: &WallpaperSpot,
         pool: &str,
         previous: Option<&WallpaperChoice>,
         choice: &WallpaperChoice,
     ) -> io::Result<()> {
-        crate::edit(DOMAIN, |table| {
+        edit_on(spot, |table| {
             if keep_shuffle(table, pool, previous) {
                 choose(table, choice);
                 let now = unix_seconds(SystemTime::now());
@@ -668,26 +755,26 @@ impl Wallpaper {
             .or(picture)
     }
 
-    pub fn store_appearance(desktop: Option<u32>, appearance: &str) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_appearance(spot: &WallpaperSpot, appearance: &str) -> io::Result<()> {
+        edit_on(spot, |table| {
             table.insert("appearance".into(), appearance.into());
         })
     }
 
-    pub fn store_scale(desktop: Option<u32>, scale: &str) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_scale(spot: &WallpaperSpot, scale: &str) -> io::Result<()> {
+        edit_on(spot, |table| {
             table.insert("scale".into(), scale.into());
         })
     }
 
-    pub fn store_paused(desktop: Option<u32>, paused: bool) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_paused(spot: &WallpaperSpot, paused: bool) -> io::Result<()> {
+        edit_on(spot, |table| {
             table.insert("paused".into(), paused.into());
         })
     }
 
-    pub fn store_crop(desktop: Option<u32>, crop: [f32; 4]) -> io::Result<()> {
-        edit_on(desktop, |table| {
+    pub fn store_crop(spot: &WallpaperSpot, crop: [f32; 4]) -> io::Result<()> {
+        edit_on(spot, |table| {
             table.insert("crop".into(), crop.map(f64::from).to_vec().into());
         })
     }
@@ -727,10 +814,8 @@ impl Wallpaper {
         let collections = toml::Value::try_from(&collections).map_err(io::Error::other)?;
         crate::edit(DOMAIN, |table| {
             table.insert("collections".into(), collections);
-            if renamed.is_some()
-                && table.get("shuffle").and_then(toml::Value::as_str) == renamed.as_deref()
-            {
-                table.insert("shuffle".into(), new_pool.into());
+            if let Some(renamed) = renamed {
+                replace_pool(table, &renamed, Some(&new_pool));
             }
         })
     }
@@ -744,9 +829,7 @@ impl Wallpaper {
         let collections = toml::Value::try_from(&collections).map_err(io::Error::other)?;
         crate::edit(DOMAIN, |table| {
             table.insert("collections".into(), collections);
-            if table.get("shuffle").and_then(toml::Value::as_str) == Some(&pool) {
-                table.remove("shuffle");
-            }
+            replace_pool(table, &pool, None);
         })
     }
 
@@ -756,9 +839,7 @@ impl Wallpaper {
         store_paths("folders", stored)?;
         let pool = format!("{FOLDER_POOL}{}", folder.display());
         crate::edit(DOMAIN, |table| {
-            if table.get("shuffle").and_then(toml::Value::as_str) == Some(&pool) {
-                table.remove("shuffle");
-            }
+            replace_pool(table, &pool, None);
         })
     }
 
@@ -864,39 +945,93 @@ fn store_paths(key: &str, mut paths: Vec<PathBuf>) -> io::Result<()> {
     crate::store(DOMAIN, key, paths)
 }
 
-fn seen_on(mut table: toml::Table, desktop: Option<u32>) -> toml::Table {
-    if let Some(own) = desktop
-        .and_then(|desktop| own_table(&table, desktop))
-        .cloned()
+fn seen_on(mut table: toml::Table, spot: &WallpaperSpot) -> toml::Table {
+    let chosen = spot.chosen_in(&table);
+    if chosen != WallpaperSpot::default()
+        && let Some(own) = chosen.table_in(&table).cloned()
     {
-        for key in OWN.iter().chain(&["shuffle"]) {
-            table.remove(*key);
+        for key in OWN {
+            table.remove(key);
         }
         table.extend(own);
     }
     table
 }
 
-fn own_table(table: &toml::Table, desktop: u32) -> Option<&toml::Table> {
-    table.get(DESKTOPS)?.get(desktop.to_string())?.as_table()
+fn own_spots_in(table: &toml::Table) -> Vec<WallpaperSpot> {
+    fn tables<'a>(table: &'a toml::Table, key: &str) -> Vec<(&'a String, &'a toml::Table)> {
+        let tables = table.get(key).and_then(toml::Value::as_table);
+        tables
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, own)| Some((key, own.as_table()?)))
+            .collect()
+    }
+    let spot = |desktop: Option<&String>, display: Option<&String>| {
+        Some(WallpaperSpot {
+            desktop: desktop.map(|desktop| desktop.parse()).transpose().ok()?,
+            display: display.cloned(),
+        })
+    };
+    let desktops = tables(table, DESKTOPS).into_iter();
+    let displays = tables(table, DISPLAYS).into_iter();
+    let both = tables(table, DESKTOP_DISPLAYS)
+        .into_iter()
+        .flat_map(|(desktop, own)| own.keys().map(move |display| (desktop, display)));
+    desktops
+        .filter_map(|(desktop, _)| spot(Some(desktop), None))
+        .chain(displays.filter_map(|(display, _)| spot(None, Some(display))))
+        .chain(both.filter_map(|(desktop, display)| spot(Some(desktop), Some(display))))
+        .collect()
 }
 
-fn edit_on(desktop: Option<u32>, change: impl FnOnce(&mut toml::Table)) -> io::Result<()> {
+fn make_own_in(table: &mut toml::Table, spot: &WallpaperSpot) {
+    let mut own = seen_on(table.clone(), spot);
+    own.retain(|key, _| OWN.contains(&key));
+    if let Some(display) = &spot.display
+        && let Some(solar) = table_of(&mut own, SOLAR_SYSTEM)
+        && let Some(toml::Value::Table(mut displays)) = solar.remove(SOLAR_DISPLAYS)
+        && let Some(toml::Value::Table(options)) = displays.remove(display)
+    {
+        solar.extend(options);
+    }
+    let path = spot.path();
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    crate::set(table, &path, own.into());
+}
+
+fn forget_while(
+    table: &mut toml::Table,
+    spot: &WallpaperSpot,
+    own: impl Fn(&WallpaperSpot) -> bool,
+) {
+    let mut chosen = spot.chosen_in(table);
+    while own(&chosen) {
+        chosen.forget_in(table);
+        chosen = spot.chosen_in(table);
+    }
+}
+
+fn edit_on(spot: &WallpaperSpot, change: impl FnOnce(&mut toml::Table)) -> io::Result<()> {
     crate::edit(DOMAIN, |table| {
-        let own = desktop.filter(|&desktop| own_table(table, desktop).is_some());
-        match own {
-            Some(desktop) => {
-                if let Some(own) = table
-                    .get_mut(DESKTOPS)
-                    .and_then(|desktops| desktops.get_mut(desktop.to_string()))
-                    .and_then(toml::Value::as_table_mut)
-                {
-                    change(own);
-                }
-            }
-            None => change(table),
+        let chosen = spot.chosen_in(table);
+        if let Some(own) = chosen.table_in_mut(table) {
+            change(own);
         }
     })
+}
+
+fn replace_pool(table: &mut toml::Table, pool: &str, new: Option<&str>) {
+    for spot in own_spots_in(table).into_iter().chain([Default::default()]) {
+        if let Some(own) = spot.table_in_mut(table)
+            && own.get(SHUFFLE).and_then(toml::Value::as_str) == Some(pool)
+        {
+            match new {
+                Some(new) => own.insert(SHUFFLE.into(), new.into()),
+                None => own.remove(SHUFFLE),
+            };
+        }
+    }
 }
 
 fn store_custom_colors(colors: &[[u8; 3]]) -> io::Result<()> {
@@ -913,8 +1048,46 @@ fn table_choice(table: &toml::Table) -> Option<WallpaperChoice> {
 }
 
 fn keep_shuffle(table: &toml::Table, pool: &str, previous: Option<&WallpaperChoice>) -> bool {
-    table.get("shuffle").and_then(toml::Value::as_str) == Some(pool)
+    table.get(SHUFFLE).and_then(toml::Value::as_str) == Some(pool)
         && table_choice(table).as_ref() == previous
+}
+
+fn solar_in(table: &toml::Table) -> SolarSystem {
+    let solar = table.get(SOLAR_SYSTEM).and_then(toml::Value::as_table);
+    crate::tolerant(solar.cloned().unwrap_or_default())
+}
+
+fn set_solar_option(table: &mut toml::Table, display: Option<&str>, key: &str, value: toml::Value) {
+    let solar = solar_in(table);
+    let owns = |display: &&str| {
+        [SOLAR_VIEW, SOLAR_LOOK]
+            .iter()
+            .any(|options| options.contains(&key) && solar.owns(display, options))
+    };
+    match display.filter(owns) {
+        Some(display) => {
+            crate::set(table, &[SOLAR_SYSTEM, SOLAR_DISPLAYS, display, key], value);
+        }
+        None => crate::set(table, &[SOLAR_SYSTEM, key], value),
+    }
+}
+
+fn make_solar_own(table: &mut toml::Table, display: &str, options: &[&str], own: bool) {
+    let shown = toml::Table::try_from(solar_in(table).on(display)).unwrap_or_default();
+    for key in options {
+        let path = [SOLAR_SYSTEM, SOLAR_DISPLAYS, display, key];
+        match shown.get(*key).filter(|_| own) {
+            Some(value) => crate::set(table, &path, value.clone()),
+            None => {
+                let stored = path[..3]
+                    .iter()
+                    .try_fold(&mut *table, |table, key| table_of(table, key));
+                if let Some(stored) = stored {
+                    stored.remove(*key);
+                }
+            }
+        }
+    }
 }
 
 fn table_of<'a>(table: &'a mut toml::Table, key: &str) -> Option<&'a mut toml::Table> {
@@ -1193,7 +1366,7 @@ mod tests {
     }
 
     #[test]
-    fn a_desktop_with_its_own_wallpaper_sees_only_its_own_choice_and_the_others_the_shared() {
+    fn a_spot_with_its_own_wallpaper_sees_only_its_own_choice_and_the_others_the_shared() {
         let table: toml::Table = r#"
             picture = "/shared.heic"
             scale = "fit"
@@ -1204,7 +1377,7 @@ mod tests {
         "#
         .parse()
         .unwrap();
-        let own = seen_on(table.clone(), Some(2));
+        let own = seen_on(table.clone(), &spot(2, None));
         assert_eq!(own.get("color"), Some(&channels([1, 2, 3])));
         assert!(
             ["picture", "scale", "shuffle"]
@@ -1212,8 +1385,118 @@ mod tests {
                 .all(|key| !own.contains_key(*key))
         );
         assert!(own.contains_key("photos"));
-        assert_eq!(seen_on(table.clone(), Some(3)), table);
-        assert_eq!(seen_on(table.clone(), None), table);
+        assert_eq!(seen_on(table.clone(), &spot(3, None)), table);
+        assert_eq!(seen_on(table.clone(), &spot(None, None)), table);
+    }
+
+    fn spot(desktop: impl Into<Option<u32>>, display: Option<&str>) -> WallpaperSpot {
+        WallpaperSpot {
+            desktop: desktop.into(),
+            display: display.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_wallpaper_of_a_display_wins_over_that_of_a_desktop_and_both_together_over_all() {
+        let table: toml::Table = r#"
+            color = [0, 0, 0]
+            [desktop.2]
+            [display."Dell 7"]
+            [desktop-display.2."Dell 7"]
+            [desktop-display.3."LG"]
+        "#
+        .parse()
+        .unwrap();
+        let chosen = |desktop, display| spot(desktop, Some(display)).chosen_in(&table);
+        assert_eq!(chosen(2, "Dell 7"), spot(2, Some("Dell 7")));
+        assert_eq!(chosen(1, "Dell 7"), spot(None, Some("Dell 7")));
+        assert_eq!(chosen(1, "Dell 7 @DP-2"), spot(None, Some("Dell 7")));
+        assert_eq!(chosen(2, "LG"), spot(2, None));
+        assert_eq!(chosen(3, "LG"), spot(3, Some("LG")));
+        assert_eq!(chosen(1, "LG"), spot(None, None));
+        assert_eq!(own_spots_in(&table).len(), 4);
+    }
+
+    #[test]
+    fn a_spot_made_its_own_keeps_what_it_showed_and_a_switch_turned_on_shares_it_again() {
+        let mut table: toml::Table = r#"
+            photos = ["/a.png"]
+            shuffle = "photos"
+            [solar-system]
+            shown = true
+            zoom = 1.0
+            displays = { LG = { place = "saturn" } }
+        "#
+        .parse()
+        .unwrap();
+        let shared = table.clone();
+        let here = spot(2, Some("LG"));
+        make_own_in(&mut table, &spot(None, Some("LG")));
+        let own = seen_on(table.clone(), &here);
+        assert_eq!(own["solar-system"]["place"].as_str(), Some("saturn"));
+        assert_eq!(own["solar-system"]["zoom"].as_float(), Some(1.0));
+        assert_eq!(own["solar-system"].get("displays"), None);
+        assert_eq!(
+            seen_on(table.clone(), &spot(2, Some("Dell")))["solar-system"],
+            shared["solar-system"]
+        );
+
+        make_own_in(&mut table, &here);
+        assert_eq!(here.chosen_in(&table), here);
+        let mut every_desktop = table.clone();
+        forget_while(&mut every_desktop, &here, |spot| spot.desktop.is_some());
+        assert_eq!(here.chosen_in(&every_desktop), spot(None, Some("LG")));
+        forget_while(&mut table, &here, |spot| spot.display.is_some());
+        assert_eq!(here.chosen_in(&table), WallpaperSpot::default());
+    }
+
+    #[test]
+    fn a_display_follows_the_solar_system_until_its_view_or_its_look_are_its_own() {
+        let mut table: toml::Table = r#"
+            [solar-system]
+            zoom = 1.0
+            palette = "ember"
+        "#
+        .parse()
+        .unwrap();
+        let dell = Some("Dell 2.7");
+        let on = |table: &toml::Table| solar_in(table).on("Dell 2.7");
+        set_solar_option(&mut table, dell, "zoom", 2.0.into());
+        assert_eq!((solar_in(&table).zoom, on(&table).zoom), (2.0, 2.0));
+
+        make_solar_own(&mut table, "Dell 2.7", &SOLAR_VIEW, true);
+        set_solar_option(&mut table, dell, "zoom", 3.0.into());
+        set_solar_option(&mut table, dell, "palette", "bone".into());
+        set_solar_option(&mut table, dell, "speed", 5.0.into());
+        assert_eq!((solar_in(&table).zoom, on(&table).zoom), (2.0, 3.0));
+        assert_eq!(solar_in(&table).palette, crate::SolarPalette::Bone);
+        assert_eq!(solar_in(&table).speed, 5.0);
+        assert!(!solar_in(&table).owns("Dell 2.7", &SOLAR_LOOK));
+
+        make_solar_own(&mut table, "Dell 2.7", &SOLAR_VIEW, false);
+        assert!(!solar_in(&table).owns("Dell 2.7", &SOLAR_VIEW));
+        assert_eq!(on(&table).zoom, 2.0);
+    }
+
+    #[test]
+    fn a_pool_that_goes_is_forgotten_wherever_it_was_shuffled() {
+        let mut table: toml::Table = r#"
+            shuffle = "colors"
+            [display.LG]
+            shuffle = "collection:Trips"
+            [desktop.2]
+            shuffle = "collection:Trips"
+        "#
+        .parse()
+        .unwrap();
+        replace_pool(&mut table, "collection:Trips", Some("collection:Travel"));
+        assert_eq!(
+            table["display"]["LG"]["shuffle"].as_str(),
+            Some("collection:Travel")
+        );
+        replace_pool(&mut table, "collection:Travel", None);
+        assert_eq!(table["desktop"]["2"].get("shuffle"), None);
+        assert_eq!(table["shuffle"].as_str(), Some("colors"));
     }
 
     #[test]

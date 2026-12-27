@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 use bk::app::use_watched;
@@ -10,9 +10,9 @@ use bk::prelude::*;
 use config::{
     COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShaderOptions, ShuffleEvery,
     SolarSystem, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader,
-    current_desktop, current_desktop_path, domain_path, fluid_ink_thumbnail, frame_path, is_shader,
-    is_video, shaders, shaders_folder, solar_system_thumbnail, system_wallpapers, thumbnail_path,
-    thumbnails_made_path, wallpapers_in,
+    WallpaperSpot, current_desktop, current_desktop_path, display_identity, domain_path,
+    fluid_ink_thumbnail, frame_path, is_shader, is_video, offers, shaders, shaders_folder,
+    solar_system_thumbnail, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
 };
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use design::{
@@ -26,6 +26,7 @@ use torin::prelude::{Content, Gaps, Position};
 use crate::collection::{CollectionEditor, Draft};
 use crate::controls::{CYAN, done_sheet, saved, symbol, trailing, use_synced};
 use crate::crop::CropSheet;
+use crate::displays::display_name;
 use crate::localize::tr;
 use crate::shaders::ShaderRow;
 use crate::solar_system::{CustomizeButton, PlacePopup};
@@ -200,13 +201,11 @@ impl Tile {
     }
 
     fn store(&self) -> std::io::Result<()> {
-        let edited = edited_desktop();
+        let edited = &edited_spot();
         let stored = match &self.source {
             Source::File(file) => Wallpaper::store_picture(edited, file),
             Source::Color(color) => Wallpaper::store_color(edited, *color, false),
-            Source::Shuffle(pool) => edited
-                .map_or(Ok(()), Wallpaper::show_on_all_desktops)
-                .and_then(|()| Wallpaper::store_shuffle(pool)),
+            Source::Shuffle(pool) => Wallpaper::store_shuffle(edited, pool),
             Source::FluidInk => Wallpaper::store_fluid_ink(edited),
             Source::SolarSystem => Wallpaper::store_solar_system(edited),
         };
@@ -297,14 +296,15 @@ fn custom_palette(ink: &FluidInk, dark: bool) -> (Vec<[u8; 3]>, [u8; 3]) {
 fn store_custom(what: &str, inks: &[[u8; 3]], background: [u8; 3]) -> std::io::Result<()> {
     saved(
         what,
-        Wallpaper::store_custom_inks(edited_desktop(), inks, background),
+        Wallpaper::store_custom_inks(&edited_spot(), inks, background),
     )
 }
 
 #[derive(Clone, PartialEq)]
 struct Gallery {
-    desktop: Option<u32>,
-    shared: bool,
+    spot: WallpaperSpot,
+    chosen_spot: WallpaperSpot,
+    displays: Vec<(String, String)>,
     selection: Wallpaper,
     dynamic: Vec<Tile>,
     animated: Vec<Tile>,
@@ -319,8 +319,8 @@ struct Gallery {
 
 impl Gallery {
     fn load() -> Gallery {
-        let edited = edited_desktop();
-        let selection = Wallpaper::load_on(edited);
+        let spot = seen_spot();
+        let selection = Wallpaper::load_on(&spot);
         let dark = config::appearance().scheme.is_dark();
         let system: Vec<Tile> = system_wallpapers()
             .iter()
@@ -396,8 +396,9 @@ impl Gallery {
                 .into_iter()
                 .map(|file| (file.clone(), Tile::of(&file)))
                 .collect(),
-            desktop: current_desktop(),
-            shared: edited.is_none(),
+            chosen_spot: spot.chosen(),
+            spot,
+            displays: displays(),
             selection,
         }
     }
@@ -444,6 +445,7 @@ pub fn pane() -> Pane {
             modified(thumbnails_made_path()),
             modified(shaders_folder()),
             current_desktop(),
+            displays(),
         )
     };
     let changes = || {
@@ -456,6 +458,7 @@ pub fn pane() -> Pane {
         changes_in(folders.into_iter().flatten().collect())
     };
     let seen = use_awaited(changes, seen, seen);
+    let display = use_state(|| DISPLAY.with_borrow(Clone::clone));
     let gallery = use_watched(
         || {
             std::iter::once(domain_path("wallpaper"))
@@ -464,6 +467,7 @@ pub fn pane() -> Pane {
         },
         move || {
             seen.read();
+            display.read();
             Gallery::load()
         },
     );
@@ -472,8 +476,10 @@ pub fn pane() -> Pane {
         .selection
         .dark(config::appearance().scheme.is_dark());
     let header = Header {
-        desktop: gallery.desktop,
-        shared: gallery.shared,
+        spot: gallery.spot.clone(),
+        chosen_spot: gallery.chosen_spot.clone(),
+        displays: gallery.displays.clone(),
+        display,
         chosen: gallery.chosen().cloned(),
         shuffle: gallery.selection.shuffle.clone(),
         ink: gallery.selection.fluid_ink.clone(),
@@ -619,8 +625,10 @@ pub fn pane() -> Pane {
 
 #[derive(PartialEq)]
 struct Header {
-    desktop: Option<u32>,
-    shared: bool,
+    spot: WallpaperSpot,
+    chosen_spot: WallpaperSpot,
+    displays: Vec<(String, String)>,
+    display: State<Option<String>>,
     chosen: Option<Tile>,
     shuffle: Option<String>,
     ink: FluidInk,
@@ -644,7 +652,7 @@ impl Component for Header {
             |index: usize| {
                 saved(
                     "the wallpaper appearance",
-                    Wallpaper::store_appearance(edited_desktop(), APPEARANCES[index].1),
+                    Wallpaper::store_appearance(&edited_spot(), APPEARANCES[index].1),
                 )
             },
         );
@@ -661,14 +669,14 @@ impl Component for Header {
                 }
                 saved(
                     "the wallpaper scale",
-                    Wallpaper::store_scale(edited_desktop(), SCALES[index].1),
+                    Wallpaper::store_scale(&edited_spot(), SCALES[index].1),
                 )
             },
         );
         let playing = use_synced(!self.paused, |playing: bool| {
             saved(
                 "whether the wallpaper plays",
-                Wallpaper::store_paused(edited_desktop(), !playing),
+                Wallpaper::store_paused(&edited_spot(), !playing),
             )
         });
         let every = use_synced(
@@ -679,7 +687,7 @@ impl Component for Header {
             |index: usize| {
                 saved(
                     "how often the wallpaper changes",
-                    Wallpaper::store_shuffle_every(SHUFFLE_EVERY[index].1),
+                    Wallpaper::store_shuffle_every(&edited_spot(), SHUFFLE_EVERY[index].1),
                 )
             },
         );
@@ -698,29 +706,44 @@ impl Component for Header {
                 }
                 (_, palette) => saved(
                     "the ink palette",
-                    Wallpaper::store_ink_palette(edited_desktop(), palette),
+                    Wallpaper::store_ink_palette(&edited_spot(), palette),
                 ),
             },
         );
         let swirl = use_synced(self.ink.swirl, |swirl: f32| {
             saved(
                 "the ink swirl",
-                Wallpaper::store_ink_swirl(edited_desktop(), swirl),
+                Wallpaper::store_ink_swirl(&edited_spot(), swirl),
             )
         });
         let name = match &self.shuffle {
             Some(pool) => shuffle_name(pool),
             None => self.chosen.as_ref().map(Tile::name).unwrap_or_default(),
         };
-        let name_row = match self.shared {
-            true => Row::new(name),
-            false => Row::new(name).detail(
-                tr!(
-                    "wallpaper-only-on",
-                    desktop = self.desktop.unwrap_or_default()
-                )
-                .to_owned(),
-            ),
+        let only_on = |identity: &String| {
+            let named = |(shown, _): &&(String, String)| shown == identity;
+            let several = self.displays.len() > 1;
+            let shown = self.displays.iter().find(named).filter(|_| several)?;
+            Some(shown.1.clone())
+        };
+        let detail = match (
+            self.chosen_spot.desktop,
+            self.spot.display.as_ref().and_then(only_on),
+        ) {
+            (desktop, Some(display)) if self.chosen_spot.display.is_some() => match desktop {
+                Some(desktop) => Some(tr!(
+                    "wallpaper-only-on-both",
+                    display = display,
+                    desktop = desktop
+                )),
+                None => Some(tr!("wallpaper-only-on-display", display = display)),
+            },
+            (Some(desktop), _) => Some(tr!("wallpaper-only-on", desktop = desktop)),
+            _ => None,
+        };
+        let name_row = match detail {
+            Some(detail) => Row::new(name).detail(detail.to_owned()),
+            None => Row::new(name),
         };
         let file = match &self.chosen {
             Some(
@@ -781,10 +804,15 @@ impl Component for Header {
         let solar = shown(Source::SolarSystem);
         let mut rows = rows;
         if solar {
+            let place = match following_display() {
+                Some(display) => self.solar.on(&display).place,
+                None => self.solar.place,
+            };
             rows.extend([
-                Row::new(tr!("solar-place")).control(PlacePopup(self.solar.place)),
+                Row::new(tr!("solar-place")).control(PlacePopup(place)),
                 Row::new(tr!("solar-options")).control(CustomizeButton {
                     options: self.solar.clone(),
+                    display: self.display,
                     dark: self.dark,
                 }),
             ]);
@@ -877,14 +905,7 @@ impl Component for Header {
                                     })
                                     .section(
                                         rows.into_iter()
-                                            .chain(self.desktop.map(|desktop| {
-                                                Row::new(tr!("wallpaper-all-spaces")).control(
-                                                    AllSpaces {
-                                                        desktop,
-                                                        shared: self.shared,
-                                                    },
-                                                )
-                                            }))
+                                            .chain(self.sharing())
                                             .fold(Section::new(), Section::row),
                                     ),
                             )
@@ -1034,7 +1055,7 @@ impl Component for ColorRow {
                 }
                 let _ = saved(
                     "the wallpaper color",
-                    Wallpaper::store_color(edited_desktop(), color, true),
+                    Wallpaper::store_color(&edited_spot(), color, true),
                 );
             });
         });
@@ -1147,27 +1168,158 @@ fn shuffle_name(pool: &str) -> String {
     tr!("wallpaper-random", collection = collection).to_owned()
 }
 
-pub fn edited_desktop() -> Option<u32> {
-    current_desktop().filter(|desktop| Wallpaper::own_desktops().contains(desktop))
+thread_local! {
+    static DISPLAY: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+fn displays() -> Vec<(String, String)> {
+    let offered = offers();
+    let mut named: Vec<(bool, String, String)> = offered
+        .iter()
+        .map(|(connector, offer)| {
+            let name = display_name(&offered, connector);
+            (!offer.main, display_identity(connector), name)
+        })
+        .collect();
+    named.sort();
+    let named = named.into_iter();
+    named.map(|(_, identity, name)| (identity, name)).collect()
+}
+
+fn seen_spot() -> WallpaperSpot {
+    let displays = displays();
+    let wanted = DISPLAY.with_borrow(Clone::clone);
+    let shown = displays
+        .iter()
+        .find(|(identity, _)| Some(identity) == wanted.as_ref())
+        .or(displays.first());
+    WallpaperSpot {
+        desktop: current_desktop(),
+        display: shown.map(|(identity, _)| identity.clone()),
+    }
+}
+
+pub fn edited_spot() -> WallpaperSpot {
+    seen_spot().chosen()
+}
+
+pub fn sharing_displays() -> Vec<(String, String)> {
+    let seen = seen_spot();
+    let edited = seen.chosen();
+    let mut displays = displays();
+    displays.retain(|(identity, _)| {
+        let shown = WallpaperSpot {
+            desktop: seen.desktop,
+            display: Some(identity.clone()),
+        };
+        shown.chosen() == edited
+    });
+    displays
+}
+
+pub fn following_display() -> Option<String> {
+    let first = sharing_displays().into_iter().next();
+    let shown = seen_spot().display;
+    shown.filter(|shown| first.is_some_and(|(first, _)| first != *shown))
+}
+
+impl Header {
+    fn sharing(&self) -> Vec<Row> {
+        let shared = |by, on| Shared {
+            spot: self.spot.clone(),
+            by,
+            on,
+        };
+        let mut rows = Vec::new();
+        if self.displays.len() > 1 {
+            rows.push(Row::new(tr!("wallpaper-display")).control(DisplayPopup {
+                displays: self.displays.clone(),
+                shown: self.spot.display.clone(),
+                display: self.display,
+            }));
+            let on = self.chosen_spot.display.is_none();
+            rows.push(
+                Row::new(tr!("wallpaper-all-displays")).control(shared(SharedBy::Displays, on)),
+            );
+        }
+        if self.spot.desktop.is_some() {
+            let on = self.chosen_spot.desktop.is_none();
+            rows.push(
+                Row::new(tr!("wallpaper-all-spaces")).control(shared(SharedBy::Desktops, on)),
+            );
+        }
+        rows
+    }
 }
 
 #[derive(PartialEq)]
-struct AllSpaces {
-    desktop: u32,
-    shared: bool,
+pub struct DisplayPopup {
+    pub displays: Vec<(String, String)>,
+    pub shown: Option<String>,
+    pub display: State<Option<String>>,
 }
 
-impl Component for AllSpaces {
+impl Component for DisplayPopup {
     fn render(&self) -> impl IntoElement {
-        let desktop = self.desktop;
-        let on = use_synced(self.shared, move |shared: bool| {
-            let stored = match shared {
-                true => Wallpaper::show_on_all_desktops(desktop),
-                false => Wallpaper::make_own(desktop),
-            };
-            saved("the wallpaper's Spaces", stored)
+        let shown = self
+            .displays
+            .iter()
+            .position(|(identity, _)| Some(identity) == self.shown.as_ref())
+            .unwrap_or_default();
+        let (displays, display) = (self.displays.clone(), self.display);
+        let shown = use_synced(shown, move |index: usize| {
+            let wanted = displays.get(index).map(|(identity, _)| identity.clone());
+            DISPLAY.replace(wanted.clone());
+            let mut display = display;
+            display.set(wanted);
+            Ok(())
         });
-        Switch::new(tr!("wallpaper-all-spaces"), on).size(ControlSize::Mini)
+        let popup = PopUpButton::new(tr!("wallpaper-display"), shown);
+        let names = self.displays.iter().map(|(_, name)| name.clone());
+        names.fold(popup, PopUpButton::item)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum SharedBy {
+    Desktops,
+    Displays,
+}
+
+#[derive(PartialEq)]
+struct Shared {
+    spot: WallpaperSpot,
+    by: SharedBy,
+    on: bool,
+}
+
+impl Component for Shared {
+    fn render(&self) -> impl IntoElement {
+        let (spot, by) = (self.spot.clone(), self.by);
+        let on = use_synced(self.on, move |shared: bool| {
+            let chosen = spot.chosen();
+            let own = match by {
+                SharedBy::Desktops => WallpaperSpot {
+                    desktop: spot.desktop,
+                    ..chosen
+                },
+                SharedBy::Displays => WallpaperSpot {
+                    display: spot.display.clone(),
+                    ..chosen
+                },
+            };
+            let stored = match (shared, by) {
+                (true, SharedBy::Desktops) => Wallpaper::show_on_all_desktops(&spot),
+                (true, SharedBy::Displays) => Wallpaper::show_on_all_displays(&spot),
+                (false, _) => Wallpaper::make_own(&own),
+            };
+            saved("where the wallpaper shows", stored)
+        });
+        let name = match self.by {
+            SharedBy::Desktops => tr!("wallpaper-all-spaces"),
+            SharedBy::Displays => tr!("wallpaper-all-displays"),
+        };
+        Switch::new(name, on).size(ControlSize::Mini)
     }
 }
 

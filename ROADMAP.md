@@ -682,11 +682,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   same-user code that forks first, and a reused pid passes. Layer shell is
   hidden from sandboxed clients; the private globals are still listed to
   every client.
-- A Desktop with its own wallpaper runs one more `malaysia-wallpaper`
-  process, its own GPU context included. It cannot shuffle: choosing Shuffle
-  there returns it to every Space. The miniature in Displays and the
-  Appearance cards, the menu bar ink and `wallpaper.state` follow the shared
-  wallpaper. Desktop numbers follow the order of the Spaces, so moving a
+- A display or Desktop with its own wallpaper runs one more
+  `malaysia-wallpaper` process, its own GPU context included. The miniature in
+  Displays and the Appearance cards, the menu bar ink, `wallpaper.state` and the
+  lock screen follow the wallpaper of the main display, on every display and
+  Desktop. Desktop numbers follow the order of the Spaces, so moving a
   Space carries its number's wallpaper to another. There is no wallpaper
   store; the picture is not kept after the session. A layer surface is not told the output's integer scale on
   its own. With the strip grown, the wallpaper in the row and in a thumbnail

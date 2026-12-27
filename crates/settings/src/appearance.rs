@@ -5,7 +5,7 @@ use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::styles::{ChoiceCardsStyle, ShadowStyle};
 use bk::theme::{resolved, resolved_with, use_appearance};
-use config::{StoredValue, Wallpaper, thumbnail_path};
+use config::{StoredValue, Wallpaper, WallpaperSpot, thumbnail_path};
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{
     AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, SidebarIconSize, TintParts,
@@ -488,7 +488,7 @@ impl Component for SchemePreview {
 fn backdrop(miniature: Option<Vec<u8>>, dark: bool) -> Option<Vec<u8>> {
     let has_variants =
         |file: &PathBuf| thumbnail_path(file, true).is_some_and(|path| path.exists());
-    let wallpaper = Wallpaper::load();
+    let wallpaper = Wallpaper::load_on(&WallpaperSpot::main_display());
     let variant = wallpaper.animated_still(dark).or_else(|| {
         let file = wallpaper.picture.filter(has_variants)?;
         thumbnail_path(&file, dark)

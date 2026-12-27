@@ -46,7 +46,7 @@ impl SolarStage {
             notices: false,
             ..options.clone()
         };
-        self.solar.show(&quiet, options.dark(dark));
+        self.solar.show(&quiet, dark);
     }
 
     pub fn picture(&mut self, delta: f64) -> Result<Vec<u8>, Box<dyn Error>> {

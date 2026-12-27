@@ -22,7 +22,7 @@ use crate::live::Live;
 use crate::localize::tr;
 use crate::shader_options::FileSheet;
 use crate::wallpaper::{
-    GAP, INK_SHEET_PREVIEW, NOT_IN_ROW, ROW_BOTTOM, TILE, Tile, add_tile, edited_desktop,
+    GAP, INK_SHEET_PREVIEW, NOT_IN_ROW, ROW_BOTTOM, TILE, Tile, add_tile, edited_spot,
 };
 
 const WEATHERS: [(SnowWeather, &str); 4] = [
@@ -231,7 +231,7 @@ pub fn over(drawn: impl IntoElement) -> Rect {
 fn choose(shader: &WallpaperShader) -> std::io::Result<()> {
     saved(
         "the wallpaper shader",
-        Wallpaper::store_shader(edited_desktop(), shader),
+        Wallpaper::store_shader(&edited_spot(), shader),
     )
 }
 
@@ -415,7 +415,7 @@ struct SnowSheet {
 fn store(key: &str, value: impl Into<config::StoredValue>) -> std::io::Result<()> {
     saved(
         "the snow",
-        Wallpaper::store_shader_option(edited_desktop(), SNOW, key, value),
+        Wallpaper::store_shader_option(&edited_spot(), SNOW, key, value),
     )
 }
 

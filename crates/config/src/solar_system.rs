@@ -8,6 +8,8 @@ pub const SOLAR_SYSTEM: &str = "solar-system";
 
 pub const SOLAR_SPEEDS: [f32; 8] = [0.0, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0];
 pub const SOLAR_ZOOM: [f32; 2] = [-2.0, 3.0];
+pub const SOLAR_VIEW: [&str; 5] = ["place", "camera", "turn", "tilt", "zoom"];
+pub const SOLAR_LOOK: [&str; 5] = ["palette", "orbits", "orbit-colors", "names", "craft"];
 const FARTHEST_TURN: f32 = 3.2;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -146,7 +148,7 @@ impl SolarEvent {
 pub struct SolarSystem {
     pub shown: bool,
     pub place: SolarPlace,
-    pub places: BTreeMap<String, SolarPlace>,
+    pub displays: BTreeMap<String, toml::Table>,
     pub palette: SolarPalette,
     pub camera: SolarCamera,
     #[serde(deserialize_with = "turn")]
@@ -172,7 +174,7 @@ impl Default for SolarSystem {
         SolarSystem {
             shown: false,
             place: SolarPlace::default(),
-            places: BTreeMap::new(),
+            displays: BTreeMap::new(),
             palette: SolarPalette::default(),
             camera: SolarCamera::default(),
             turn: 0.0,
@@ -194,6 +196,24 @@ impl Default for SolarSystem {
 impl SolarSystem {
     pub fn dark(&self, scheme_dark: bool) -> bool {
         self.palette == SolarPalette::Space || scheme_dark
+    }
+
+    pub fn owns(&self, display: &str, options: &[&str]) -> bool {
+        let own = self.displays.get(display);
+        own.is_some_and(|own| options.iter().any(|option| own.contains_key(*option)))
+    }
+
+    pub fn on(&self, display: &str) -> SolarSystem {
+        let shared = toml::Table::try_from(self).ok();
+        let Some((own, mut shown)) = self.displays.get(display).zip(shared) else {
+            return self.clone();
+        };
+        let own = own.iter().filter(|(key, _)| {
+            let key = key.as_str();
+            SOLAR_VIEW.contains(&key) || SOLAR_LOOK.contains(&key)
+        });
+        shown.extend(own.map(|(key, value)| (key.clone(), value.clone())));
+        crate::tolerant(shown)
     }
 
     pub fn orbit_color(&self, world: usize) -> Option<[u8; 3]> {

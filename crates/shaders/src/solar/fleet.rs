@@ -146,7 +146,7 @@ impl Universe {
         &'a self,
         view: &'a View,
     ) -> impl Iterator<Item = (usize, &'static Craft, Vector)> + 'a {
-        let hidden = self.hides_craft();
+        let hidden = self.hides_craft(view);
         CRAFT
             .iter()
             .enumerate()
@@ -180,7 +180,8 @@ impl Universe {
 
     pub fn labels(&self, index: usize, labels: &mut Vec<SolarLabel>) {
         labels.clear();
-        if self.options.names == SolarNames::Hidden {
+        let names = self.monitors[index].options.names;
+        if names == SolarNames::Hidden {
             return;
         }
         let view = self.view(index);
@@ -213,7 +214,7 @@ impl Universe {
                 name: mark.name,
                 at: at.map(|part| part as f32),
                 ringed: mark.ringed,
-                named: self.options.names == SolarNames::Always || pointed,
+                named: names == SolarNames::Always || pointed,
             });
         });
     }

@@ -340,7 +340,7 @@ Both:
 | `fluid-ink.swirl` | 0 to 1 | `0.5` |
 | `solar-system.shown` | `true`, `false`: the Solar System shows instead of all of them | `false` |
 | `solar-system.place` | `whole-system`, `sun`, `mercury`, `venus`, `earth`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`, `moon`, `from-the-moon`, `asteroid-belt` | `whole-system` |
-| `solar-system.places` | a table with a place for each display that has its own, by the identity of the display | none |
+| `solar-system.displays."ID"` | what one display has of its own, by its identity: `place`, `camera`, `turn`, `tilt` and `zoom`, or `palette`, `orbits`, `orbit-colors`, `names` and `craft` | none |
 | `solar-system.palette` | `space`, `bone`, `ember`, `harbor`, `phosphor` | `space` |
 | `solar-system.camera` | `still`, `drift`, `orbit` | `drift` |
 | `solar-system.turn`, `solar-system.tilt` | −3.2 to 3.2 and −1 to 1, in radians | `0` |
@@ -379,7 +379,7 @@ Both:
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
-| `desktop.N` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole` and `shader-options` of Desktop N alone | none |
+| `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-or-a-desktop-its-own) | none |
 
 The Solar System wins over everything. Without it, Fluid Ink shows when
 `fluid-ink.shown` is on or when there is neither a `color` nor a `picture`. Then
@@ -425,7 +425,7 @@ The Solar System wins over everything. Without it, Fluid Ink shows when
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The picture or video that `malaysia-wallpaper` and the lock screen show while no wallpaper is chosen in Settings. |
-| `MALAYSIA_WALLPAPER_DESKTOP` | Set by `malaysia-wallpaper` for the process that draws [one Desktop's own wallpaper](wallpaper.md#one-desktop-alone). |
+| `MALAYSIA_WALLPAPER_DESKTOP`, `MALAYSIA_WALLPAPER_DISPLAY` | Set by `malaysia-wallpaper` for the process that draws [the wallpaper of one Desktop or display](wallpaper.md#one-display-or-desktop-alone). |
 | `MALAYSIA_NESTED_SECOND_OUTPUT` | Adds a second display of that size, such as `1600x900`, when [nested](development.md#a-second-display). |
 | `CUPS_SERVER` | The CUPS socket, or its host and port, to [print](system-windows.md#how-it-prints) to. |
 

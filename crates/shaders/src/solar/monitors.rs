@@ -1,7 +1,8 @@
-use config::{SolarCamera, SolarScenes};
+use config::{SOLAR_VIEW, SolarCamera, SolarScenes, SolarSystem};
 
 use super::camera::{
-    Column, EARTH_PLACE, FOCAL, Fit, MOST_COLUMNS, Shot, Strip, Trip, Viewer, owner_of, straight_up,
+    Column, EARTH_PLACE, FOCAL, Fit, MOST_COLUMNS, ON_THE_MOON, Shot, Strip, Trip, Viewer,
+    owner_of, straight_up,
 };
 use super::events::Act;
 use super::math::{
@@ -23,11 +24,38 @@ pub struct SolarDisplay {
     pub size: [f64; 2],
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct OwnView {
+    place: usize,
+    camera: SolarCamera,
+    turn: f64,
+    tilt: f64,
+    zoom: f64,
+}
+
+impl OwnView {
+    fn of(options: &SolarSystem) -> OwnView {
+        OwnView {
+            place: options.place as usize,
+            camera: options.camera,
+            turn: options.turn.into(),
+            tilt: options.tilt.into(),
+            zoom: options.zoom.into(),
+        }
+    }
+
+    fn seen_from(self) -> (usize, SolarCamera) {
+        (self.place, self.camera)
+    }
+}
+
 pub struct Monitor {
     pub display: SolarDisplay,
-    own: Option<usize>,
+    pub options: SolarSystem,
+    own: Option<OwnView>,
+    zoom: f64,
     since: f64,
-    goal: Option<Option<usize>>,
+    goal: Option<Option<(usize, SolarCamera)>>,
     from: Shot,
     moved: f64,
     dimmed: f64,
@@ -45,6 +73,7 @@ pub struct View {
     pub focus_up: Vector,
     pub glow_width: f64,
     pub dimmed: f64,
+    pub craft: bool,
 }
 
 struct Pillar {
@@ -58,7 +87,9 @@ impl Monitor {
     fn new(display: SolarDisplay, shot: Shot) -> Monitor {
         Monitor {
             display,
+            options: SolarSystem::default(),
             own: None,
+            zoom: 0.0,
             since: 0.0,
             goal: None,
             from: shot,
@@ -86,7 +117,10 @@ impl Monitor {
 impl Universe {
     pub fn set_displays(&mut self, mut displays: Vec<SolarDisplay>) {
         let has_main = displays.iter().any(|display| display.main);
-        if let Some(first) = displays.first_mut() {
+        let first = displays
+            .iter_mut()
+            .min_by(|one, other| one.identity.cmp(&other.identity));
+        if let Some(first) = first {
             first.main |= !has_main;
         }
         if displays
@@ -122,16 +156,19 @@ impl Universe {
 
     pub(super) fn place_monitors(&mut self) {
         for monitor in &mut self.monitors {
-            let own = self
-                .options
-                .places
-                .get(&monitor.display.identity)
-                .filter(|_| !monitor.display.main)
-                .map(|place| *place as usize);
-            if monitor.own != own {
-                monitor.own = own;
+            let display = &monitor.display;
+            if display.main {
+                monitor.options = self.options.clone();
+                continue;
+            }
+            monitor.options = self.options.on(&display.identity);
+            let owns = self.options.owns(&display.identity, &SOLAR_VIEW);
+            let own = owns.then(|| OwnView::of(&monitor.options));
+            if monitor.own.map(OwnView::seen_from) != own.map(OwnView::seen_from) {
+                monitor.zoom = own.map_or(0.0, |own| own.zoom);
                 monitor.since = self.system.seconds;
             }
+            monitor.own = own;
         }
     }
 
@@ -276,11 +313,20 @@ impl Universe {
 
     fn own_viewer(&self, index: usize) -> Option<Viewer> {
         let monitor = &self.monitors[index];
-        let place = monitor.own?;
+        let OwnView {
+            place,
+            camera,
+            turn,
+            tilt,
+            ..
+        } = monitor.own?;
         let [width, height] = monitor.display.size;
         let mut viewer = Viewer {
             shot: Shot {
-                focal: FOCAL,
+                focal: match place {
+                    ON_THE_MOON => (FOCAL * monitor.zoom.exp2()).max(1.0),
+                    _ => FOCAL,
+                },
                 shift: [0.0; 2],
                 owner: owner_of(place),
                 grown: whole(place),
@@ -289,10 +335,10 @@ impl Universe {
             place,
             fit: Fit::of(width, height),
             strip: Strip::single(width / height),
-            camera: self.viewer.camera,
-            yaw: 0.0,
-            pitch: 0.0,
-            zoom: 0.0,
+            camera,
+            yaw: turn,
+            pitch: tilt,
+            zoom: monitor.zoom,
             since: monitor.since,
         };
         let mut system = self.system;
@@ -345,11 +391,17 @@ impl Universe {
         let hides = self.taken_over() && self.options.scenes == SolarScenes::MainDisplay;
         let returns = self.taken_over() && self.options.scenes == SolarScenes::FromEachPlace;
         for index in 0..self.monitors.len() {
+            let monitor = &mut self.monitors[index];
+            if let Some(own) = monitor.own {
+                let part = if self.still { 1.0 } else { toward(8.0, delta) };
+                monitor.zoom += (own.zoom - monitor.zoom) * part;
+            }
             let goal = self.goal_shot(index);
             let strip = self.in_strip(&self.monitors[index]);
             let jumps = self.still || self.whitens();
             let monitor = &mut self.monitors[index];
-            let wanted = if strip { None } else { monitor.own };
+            let own = monitor.own.map(OwnView::seen_from);
+            let wanted = own.filter(|_| !strip);
             if monitor.display.main || monitor.goal.is_none() {
                 monitor.moved = 1.0;
                 monitor.goal = Some(wanted);
@@ -413,12 +465,13 @@ impl Universe {
             place: if strip {
                 self.viewer.place
             } else {
-                monitor.own.unwrap_or(EARTH_PLACE)
+                monitor.own.map_or(EARTH_PLACE, |own| own.place)
             },
             focus,
             focus_up,
             glow_width,
             dimmed: monitor.dimmed,
+            craft: monitor.options.craft,
         }
     }
 

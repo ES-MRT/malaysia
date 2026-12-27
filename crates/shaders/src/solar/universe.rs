@@ -11,7 +11,7 @@ use super::events::{Act, Happening};
 use super::fleet;
 use super::incursion::Countdown;
 use super::math::{Chance, Vector, around, eased, toward};
-use super::monitors::Monitor;
+use super::monitors::{Monitor, View};
 use super::signals::{Channel, Living, Signals};
 use super::system::{MOON_MONTH, System};
 
@@ -154,8 +154,13 @@ impl Universe {
         self.still = still;
     }
 
-    pub fn names(&self) -> SolarNames {
-        self.options.names
+    pub fn follows_pointer(&self) -> bool {
+        let hovered = |options: &SolarSystem| options.names == SolarNames::Hover;
+        let displays = self.options.displays.keys();
+        hovered(&self.options)
+            || displays
+                .into_iter()
+                .any(|display| hovered(&self.options.on(display)))
     }
 
     pub fn point_at(&mut self, monitor: usize, at: Option<[f64; 2]>) {
@@ -507,8 +512,8 @@ impl Universe {
         }
     }
 
-    pub(super) fn hides_craft(&self) -> bool {
-        !self.options.craft
+    pub(super) fn hides_craft(&self, view: &View) -> bool {
+        !view.craft
             || self.rush > 20.0
             || self.system.closeness < 1.0
             || self.signals.reset[1] > 1.0
@@ -706,6 +711,36 @@ mod tests {
         assert!(universe.take_notices().eq([SolarNotice::OtherEarth]));
         universe.accept_incursion();
         assert!(universe.incursion_in() < Some(Duration::from_secs(7)));
+    }
+
+    #[test]
+    fn a_display_with_its_own_view_leaves_the_shared_space_and_one_with_its_own_colors_stays() {
+        let displays = [[0.0, 0.0, 1600.0, 1000.0], [1600.0, 0.0, 1600.0, 1000.0]];
+        let shown = |own: &str| {
+            let mut universe = universe(SolarPlace::Saturn, &displays);
+            let own = own.parse().unwrap();
+            universe.set_still(true);
+            universe.show(&SolarSystem {
+                place: SolarPlace::Saturn,
+                displays: [("1".to_owned(), own)].into(),
+                ..SolarSystem::default()
+            });
+            universe.advance(STEP);
+            let [main, other] = &universe.monitors[..] else {
+                panic!("two displays");
+            };
+            (main.shot, other.shot, other.options.palette)
+        };
+        let saturn = |zoom: f64| shown(&format!("place = \"saturn\"\nzoom = {zoom:.1}"));
+        let away = |(main, other, _): (Shot, Shot, _)| length(minus(main.at, other.at));
+        assert!(away(saturn(0.0)) < 1e-6);
+        assert!(away(saturn(2.0)) > 1.0);
+        let (main, colored, palette) = shown("palette = \"ember\"");
+        assert_eq!(palette, config::SolarPalette::Ember);
+        let (_, shared, _) = shown("");
+        assert!(length(minus(main.at, colored.at)) < 1e-6);
+        assert!(length(minus(shared.forward, colored.forward)) < 1e-6);
+        assert!(length(minus(main.forward, colored.forward)) > 0.1);
     }
 
     #[test]

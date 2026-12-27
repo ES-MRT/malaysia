@@ -64,9 +64,9 @@ impl Wallpaper {
             "Where the Solar System is seen from; the camera flies there.",
         ),
         Setting::new(
-            "solar-system.places",
+            "solar-system.displays",
             ValueKind::Table,
-            "The displays that look from a place of their own, by display; the others continue the space of the main one.",
+            "The displays with a view or colors of their own, by display; the others continue the space of the main one.",
         ),
         Setting::new(
             "solar-system.palette",

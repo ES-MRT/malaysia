@@ -64,15 +64,28 @@ Apply keeps it, and Edit… opens it again.
 Click Shuffle in Your Photos, a folder, a collection or Colors. Then choose When
 Logging In, Every Hour or Every Day. It never picks the one already shown.
 
-### Give one Desktop its own
+### Give a display or a Desktop its own
 
-1. Go to that Desktop and open Settings › Wallpaper there.
-2. Turn off Show on all Spaces.
-3. Choose a wallpaper. Only on Desktop N shows under its name.
+1. Go to the Desktop and open Settings › Wallpaper there. With more than one
+   display, choose one in Display.
+2. Turn off a switch:
 
-Every choice made there now belongs to that Desktop. Turn the switch on again to
-share the wallpaper. Shuffle works only for the shared one, so choosing it turns
-the switch on.
+| Show on all displays | Show on all Spaces | Whose wallpaper you choose |
+|---|---|---|
+| on | on | the one all of them share |
+| off | on | that display's, on every Desktop |
+| on | off | that Desktop's, on every display |
+| off | off | that display's, on that Desktop alone |
+
+3. Choose a wallpaper. The text under its name says where it shows.
+
+It starts as a copy of what was there. Every choice after that belongs to it
+alone: the picture, its framing, the colors, the shader and its options, and
+Shuffle. Where several fit, the one of that display on that Desktop wins, then
+the display's, then the Desktop's. Turn a switch on again to share the
+wallpaper; its own is forgotten.
+
+A display keeps its wallpaper when you unplug it and plug it in again.
 
 ### Fluid Ink
 
@@ -115,9 +128,19 @@ before, and Accept brings it at once; with them off, it starts by itself.
 **MiH** speeds time up until the universe begins again.
 
 With more than one display, all of them show one space that goes on from one to
-the next. Customize… then also has a place for each of the others, and where the
-two big events show: across all of them, from each place, or only on the main
-one.
+the next. Customize… then has Display, to choose which one you set up. The main
+display holds the options of the table, and Big events: across all the
+displays, from each place, or only on the main one. Each of the others has two
+switches:
+
+- **Continue the same space:** off, it has its own place, zoom, camera and
+  angle.
+- **Use the same colors and names:** off, it has its own colors, orbits, names
+  and telescopes and probes, in the same space or in its own.
+
+The speed and the events are the same on all of them, since they show one
+universe. A display with [a wallpaper of its own](#give-a-display-or-a-desktop-its-own)
+has another universe.
 
 ### Snow
 
@@ -217,10 +240,18 @@ them, since any other program could watch what you do.
   each pile, two bytes for every three points. The compositor draws it with the
   window, because only it knows what is in front.
 
-### One Desktop alone
+### One display or Desktop alone
 
-For each table `desktop.N` in the settings, the program runs itself again with
-`MALAYSIA_WALLPAPER_DESKTOP=N`. That process ties its surfaces to the Desktop
+A wallpaper of its own is a table in the settings: `display."ID"`, `desktop.N`
+or `desktop-display.N."ID"`, with the identity of the display. For each one that
+a connected display shows, the program runs itself again with
+`MALAYSIA_WALLPAPER_DISPLAY=ID` and `MALAYSIA_WALLPAPER_DESKTOP=N`. Each process
+covers only the displays where its table wins. One that stops winning keeps its
+surface for at least three seconds, and until the new one has drawn, so the
+display is never black. The process that draws the main display also gives the
+menu bar its ink, and Displays its miniature.
+
+The process of a Desktop ties its surfaces to it
 with `limitless_window_style_v1.set_desktop`. The compositor draws them there in
 place of the shared ones, also in its thumbnail and while Desktops slide. It
 writes the number of the Desktop shown to `$XDG_RUNTIME_DIR/malaysia/desktop`,

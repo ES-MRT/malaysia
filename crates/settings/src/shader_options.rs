@@ -8,7 +8,7 @@ use shaders::{Control, ShaderOption, shown_options};
 use torin::prelude::Content;
 
 use crate::controls::{done, embedded, saved, use_synced};
-use crate::wallpaper::edited_desktop;
+use crate::wallpaper::edited_spot;
 
 const SHEET_HEIGHT: f32 = 481.0;
 
@@ -69,7 +69,7 @@ impl OptionControl {
         move |chosen| {
             saved(
                 "the shader's option",
-                Wallpaper::store_file_option(edited_desktop(), &file, &name, value(chosen)),
+                Wallpaper::store_file_option(&edited_spot(), &file, &name, value(chosen)),
             )
         }
     }

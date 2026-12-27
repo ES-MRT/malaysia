@@ -65,7 +65,7 @@ struct Canvas {
 
 pub struct Solar {
     pub universe: Universe,
-    look: Look,
+    dark: bool,
     pub(super) device: wgpu::Device,
     pub(super) queue: wgpu::Queue,
     dotted: wgpu::RenderPipeline,
@@ -108,7 +108,7 @@ fn look(options: &SolarSystem, dark: bool) -> Look {
             SolarPalette::Harbor => Some(pair(SOLAR_SYSTEM_HARBOR)),
             SolarPalette::Phosphor => Some(pair(SOLAR_SYSTEM_PHOSPHOR)),
         },
-        paper_sky: !dark,
+        paper_sky: !options.dark(dark),
         orbits: std::array::from_fn(|world| match options.orbits {
             SolarOrbits::White => [1.0; 3],
             SolarOrbits::Custom => options.orbit_color(world).map_or_else(
@@ -177,7 +177,7 @@ impl Solar {
         );
         Ok(Solar {
             universe: Universe::new(repeated),
-            look: look(&SolarSystem::default(), true),
+            dark: true,
             device: device.clone(),
             queue: queue.clone(),
             dotted,
@@ -191,7 +191,7 @@ impl Solar {
     }
 
     pub fn show(&mut self, options: &SolarSystem, dark: bool) {
-        self.look = look(options, dark);
+        self.dark = dark;
         self.universe.show(options);
     }
 
@@ -236,7 +236,8 @@ impl Solar {
         }
         let canvas = &self.canvases[monitor];
         let shown = self.universe.view(monitor);
-        let values = frame_values(&self.universe, &self.look, &shown, monitor, small);
+        let look = look(&self.universe.monitors[monitor].options, self.dark);
+        let values = frame_values(&self.universe, &look, &shown, monitor, small);
         self.queue
             .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
         let finish = [dot as f32, (shown.dimmed * DIMMED) as f32, 0.0, 0.0];

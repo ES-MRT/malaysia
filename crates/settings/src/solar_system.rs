@@ -6,8 +6,8 @@ use bk::interaction::use_interaction;
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use config::{
-    SOLAR_SPEEDS, SOLAR_ZOOM, SolarCamera, SolarEvent, SolarNames, SolarOrbits, SolarPalette,
-    SolarPlace, SolarScenes, SolarSystem, Wallpaper, offers,
+    SOLAR_LOOK, SOLAR_SPEEDS, SOLAR_VIEW, SOLAR_ZOOM, SolarCamera, SolarEvent, SolarNames,
+    SolarOrbits, SolarPalette, SolarPlace, SolarScenes, SolarSystem, Wallpaper,
 };
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS, SPACE_2};
 use design::SOLAR_SYSTEM_ORBITS;
@@ -16,10 +16,11 @@ use shaders::SolarStage;
 use torin::prelude::Content;
 
 use crate::controls::{done, embedded, saved, trailing, use_synced};
-use crate::displays::display_name;
 use crate::live::{Live, Stage};
 use crate::localize::tr;
-use crate::wallpaper::{INK_SHEET_PREVIEW, edited_desktop, rgba};
+use crate::wallpaper::{
+    DisplayPopup, INK_SHEET_PREVIEW, edited_spot, following_display, rgba, sharing_displays,
+};
 
 const SHEET_HEIGHT: f32 = 600.0;
 const ZOOM_WIDTH: f32 = 130.0;
@@ -76,7 +77,7 @@ impl Stage for SolarView {
 fn store(key: &str, value: impl Serialize) -> std::io::Result<()> {
     saved(
         "the Solar System",
-        Wallpaper::store_solar_option(edited_desktop(), key, value),
+        Wallpaper::store_solar_option(&edited_spot(), following_display().as_deref(), key, value),
     )
 }
 
@@ -156,18 +157,20 @@ impl Component for PlacePopup {
 #[derive(PartialEq)]
 pub struct CustomizeButton {
     pub options: SolarSystem,
+    pub display: State<Option<String>>,
     pub dark: bool,
 }
 
 impl Component for CustomizeButton {
     fn render(&self) -> impl IntoElement {
         let mut presented = use_state(|| false);
-        let (options, dark) = (self.options.clone(), self.dark);
+        let (options, display, dark) = (self.options.clone(), self.display, self.dark);
         HStack::new()
             .child(Button::new(tr!("solar-customize")).on_press(move |_| presented.set(true)))
             .sheet(presented, move || {
                 SolarSheet {
                     options: options.clone(),
+                    display,
                     dark,
                     presented,
                 }
@@ -247,29 +250,23 @@ impl Component for SolarPreview {
 }
 
 #[derive(PartialEq)]
-struct OwnPlace {
-    identity: String,
-    name: String,
-    options: SolarSystem,
+struct SharedOptions {
+    title: &'static str,
+    options: &'static [&'static str],
+    shared: bool,
 }
 
-impl Component for OwnPlace {
+impl Component for SharedOptions {
     fn render(&self) -> impl IntoElement {
-        let own = self.options.places.get(&self.identity);
-        let chosen = own.and_then(|own| places().iter().position(|(place, _)| place == own));
-        let (identity, own_places) = (self.identity.clone(), self.options.places.clone());
-        let chosen = use_synced(chosen.map_or(0, |at| at + 1), move |index: usize| {
-            let mut own_places = own_places.clone();
-            match index.checked_sub(1) {
-                Some(index) => own_places.insert(identity.clone(), places()[index].0),
-                None => own_places.remove(&identity),
-            };
-            store("places", own_places)
+        let options = self.options;
+        let shared = use_synced(self.shared, move |shared: bool| match following_display() {
+            Some(display) => saved(
+                "the Solar System of a display",
+                Wallpaper::store_solar_own(&edited_spot(), &display, options, !shared),
+            ),
+            None => Ok(()),
         });
-        let popup = PopUpButton::new(self.name.clone(), chosen).item(tr!("solar-same-space"));
-        places()
-            .into_iter()
-            .fold(popup, |popup, (_, name)| popup.item(name))
+        Switch::new(self.title, shared).size(ControlSize::Mini)
     }
 }
 
@@ -307,13 +304,26 @@ fn orbit_wells(options: &SolarSystem) -> [Element; 2] {
 #[derive(PartialEq)]
 struct SolarSheet {
     options: SolarSystem,
+    display: State<Option<String>>,
     dark: bool,
     presented: State<bool>,
 }
 
 impl Component for SolarSheet {
     fn render(&self) -> impl IntoElement {
-        let options = &self.options;
+        self.display.read();
+        let displays = sharing_displays();
+        let following = following_display();
+        let options = &match &following {
+            Some(display) => self.options.on(display),
+            None => self.options.clone(),
+        };
+        let owns = |keys: &[&str]| {
+            let owned = |display: &String| self.options.owns(display, keys);
+            following.as_ref().is_some_and(owned)
+        };
+        let (own_view, own_look) = (owns(&SOLAR_VIEW), owns(&SOLAR_LOOK));
+        let follows = following.is_some();
         let mut launched = use_state(|| (0, None::<SolarEvent>));
         let zoom = use_synced(options.zoom, |zoom: f32| store("zoom", zoom));
         let palette = popup(
@@ -411,9 +421,32 @@ impl Component for SolarSheet {
                 }
             });
         let row = |title: &'static str, control: PopUpButton| Row::new(title).control(control);
-        let view = Section::new()
-            .row(Row::new(tr!("solar-place")).control(PlacePopup(options.place)))
-            .row(Row::new(tr!("solar-zoom")).control(trailing(vec![
+        let shared = |title, options, shared| {
+            Row::new(title).control(SharedOptions {
+                title,
+                options,
+                shared,
+            })
+        };
+        let mut view = Vec::new();
+        if displays.len() > 1 {
+            view.push(
+                Row::new(tr!("wallpaper-display")).control(DisplayPopup {
+                    shown: following
+                        .clone()
+                        .or(displays.first().map(|(it, _)| it.clone())),
+                    displays: displays.clone(),
+                    display: self.display,
+                }),
+            );
+        }
+        if follows {
+            view.push(shared(tr!("solar-same-space"), &SOLAR_VIEW, !own_view));
+        }
+        if !follows || own_view {
+            view.extend([
+                Row::new(tr!("solar-place")).control(PlacePopup(options.place)),
+                Row::new(tr!("solar-zoom")).control(trailing(vec![
                     center.into_element(),
                     Slider::new(tr!("solar-zoom"), zoom)
                         .range(SOLAR_ZOOM[0]..=SOLAR_ZOOM[1])
@@ -422,50 +455,41 @@ impl Component for SolarSheet {
                             ..style
                         })
                         .into_element(),
-                ])))
-            .row(row(tr!("solar-camera"), camera))
-            .row(row(tr!("solar-speed"), speed))
-            .row(row(tr!("solar-colors"), palette));
-        let custom = options.orbits == SolarOrbits::Custom;
-        let drawn = Section::new().row(row(tr!("solar-orbits"), orbits));
-        let drawn = match custom {
-            true => drawn
-                .row(Row::new(tr!("solar-inner-orbits")).control(inner))
-                .row(Row::new(tr!("solar-outer-orbits")).control(outer)),
-            false => drawn,
+                ])),
+                row(tr!("solar-camera"), camera),
+            ]);
         }
-        .row(row(tr!("solar-names"), names))
-        .row(craft);
-        let events = Section::new()
-            .row(random)
-            .row(notices)
-            .row(Row::new(tr!("solar-play")).control(play));
-        let form = Form::new().section(view).section(drawn).section(events);
-        let offered = offers();
-        let others: Vec<Row> = offered
-            .iter()
-            .filter(|(_, offer)| !offer.main)
-            .map(|(connector, offer)| {
-                let name = display_name(&offered, connector);
-                let identity = match offer.identity.is_empty() {
-                    true => connector.clone(),
-                    false => offer.identity.clone(),
-                };
-                Row::new(name.clone()).control(OwnPlace {
-                    identity,
-                    name,
-                    options: options.clone(),
-                })
-            })
-            .collect();
-        let form = match others.is_empty() {
-            true => form,
-            false => form.section(
-                others
-                    .into_iter()
-                    .fold(Section::new(), Section::row)
-                    .row(row(tr!("solar-scenes"), scenes)),
-            ),
+        let mut drawn = Vec::new();
+        if follows {
+            drawn.push(shared(tr!("solar-same-look"), &SOLAR_LOOK, !own_look));
+        }
+        if !follows || own_look {
+            drawn.extend([
+                row(tr!("solar-colors"), palette),
+                row(tr!("solar-orbits"), orbits),
+            ]);
+            if options.orbits == SolarOrbits::Custom {
+                drawn.extend([
+                    Row::new(tr!("solar-inner-orbits")).control(inner),
+                    Row::new(tr!("solar-outer-orbits")).control(outer),
+                ]);
+            }
+            drawn.extend([row(tr!("solar-names"), names), craft]);
+        }
+        let mut happens = vec![
+            row(tr!("solar-speed"), speed),
+            random,
+            notices,
+            Row::new(tr!("solar-play")).control(play),
+        ];
+        if displays.len() > 1 {
+            happens.push(row(tr!("solar-scenes"), scenes));
+        }
+        let section = |rows: Vec<Row>| rows.into_iter().fold(Section::new(), Section::row);
+        let form = Form::new().section(section(view));
+        let form = match follows {
+            true => form.section(section(drawn).footer(tr!("solar-displays-footer"))),
+            false => form.section(section(drawn)).section(section(happens)),
         };
         VStack::new()
             .height(Size::px(SHEET_HEIGHT))

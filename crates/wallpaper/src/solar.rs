@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use config::{Offer, SolarNames, SolarSystem};
+use config::{Offer, SolarSystem};
 use sctk::output::OutputInfo;
 use shaders::{Above, Solar, SolarDisplay, SolarLabel, SolarStage, clearing};
 
@@ -36,7 +36,7 @@ impl Scene {
     }
 
     pub fn follows_pointer(&self) -> bool {
-        self.solar.universe.names() == SolarNames::Hover
+        self.solar.universe.follows_pointer()
     }
 
     pub fn draw<'e>(
