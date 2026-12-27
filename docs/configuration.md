@@ -335,6 +335,20 @@ Both:
 | `fluid-ink.palette` | `lagoon`, `ember`, `orchard`, `dusk`, `custom` | `lagoon` |
 | `fluid-ink.inks`, `fluid-ink.background` | the `custom` palette: one to six `[red, green, blue]` colors (more are dropped, none shows Lagoon), and one color that takes the place of the paper when it is light and of the night when it is dark | none |
 | `fluid-ink.swirl` | 0 to 1 | `0.5` |
+| `solar-system.shown` | `true`, `false`: the Solar System shows instead of all of them | `false` |
+| `solar-system.place` | `whole-system`, `sun`, `mercury`, `venus`, `earth`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`, `moon`, `from-the-moon`, `asteroid-belt` | `whole-system` |
+| `solar-system.places` | a table with a place for each display that has its own, by the identity of the display | none |
+| `solar-system.palette` | `space`, `bone`, `ember`, `harbor`, `phosphor` | `space` |
+| `solar-system.camera` | `still`, `drift`, `orbit` | `drift` |
+| `solar-system.turn`, `solar-system.tilt` | −3.2 to 3.2 and −1 to 1, in radians | `0` |
+| `solar-system.zoom` | −2 to 3; each step is twice as close | `0` |
+| `solar-system.orbits` | `multicolor`, `white`, `custom`, `hidden` | `multicolor` |
+| `solar-system.orbit-colors` | the `custom` orbits from Mercury to Neptune, each `[red, green, blue]` | `[]` |
+| `solar-system.names` | `always`, `hover`, `hidden` | `hover` |
+| `solar-system.speed` | `0`, `0.25`, `0.5`, `1`, `2`, `5`, `10`, `20` | `1` |
+| `solar-system.craft`, `solar-system.events`, `solar-system.notices` | `true`, `false` | `true` |
+| `solar-system.scenes` | `everywhere`, `from-each-place`, `main-display` | `everywhere` |
+| `solar-system.now` | an event to play, such as `comet` or `made-in-heaven`; the wallpaper removes it | unset |
 | `appearance` | `automatic`, `light`, `dark`: which picture of a light and dark wallpaper shows | `automatic` |
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
@@ -362,10 +376,11 @@ Both:
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
-| `desktop.N` | `picture`, `color`, `fluid-ink`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole` and `shader-options` of Desktop N alone | none |
+| `desktop.N` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole` and `shader-options` of Desktop N alone | none |
 
-Fluid Ink shows when `fluid-ink.shown` is on or when there is neither a `color`
-nor a `picture`. Then `color` wins over `picture`.
+The Solar System wins over everything. Without it, Fluid Ink shows when
+`fluid-ink.shown` is on or when there is neither a `color` nor a `picture`. Then
+`color` wins over `picture`.
 
 ### `widgets`
 

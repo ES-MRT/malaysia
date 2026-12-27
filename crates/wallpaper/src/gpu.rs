@@ -10,13 +10,15 @@ use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use config::{
-    BlackHole, FluidInk, ShaderOptions, Snow, SnowDetail, WallpaperScale, WallpaperShader,
-    uv_window,
+    BlackHole, FluidInk, ShaderOptions, Snow, SnowDetail, SolarSystem, WallpaperScale,
+    WallpaperShader, uv_window,
 };
 use shaders::{
     Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
     render_pipeline, snapshot,
 };
+
+use crate::solar::{self, Scene};
 
 type YuvToRgb = [[f32; 4]; 3];
 
@@ -60,6 +62,7 @@ pub struct Gpu {
     bind_group: Option<wgpu::BindGroup>,
     shader: Option<Glsl>,
     ink: Option<Ink>,
+    pub solar: Option<Box<Scene>>,
     overlay: Option<Overlay>,
     pub overlay_shown: WallpaperShader,
     pub still: bool,
@@ -97,6 +100,7 @@ impl Gpu {
             bind_group: None,
             shader: None,
             ink: None,
+            solar: None,
             overlay: None,
             overlay_shown: WallpaperShader::None,
             still: false,
@@ -116,6 +120,7 @@ impl Gpu {
         self.bind_group = None;
         self.shader = None;
         self.ink = None;
+        self.solar = None;
         if let Picture::Video { frame, .. } = picture {
             self.show(frame);
         }
@@ -127,6 +132,7 @@ impl Gpu {
         self.color = Some(wgpu::Color { r, g, b, a: 1.0 });
         self.shader = None;
         self.ink = None;
+        self.solar = None;
         self.drop_picture();
     }
 
@@ -138,6 +144,7 @@ impl Gpu {
     pub fn set_shader(&mut self, source: &str) -> Result<(), Box<dyn Error>> {
         self.shader = Some(Glsl::new(&self.device, &self.queue, source)?);
         self.ink = None;
+        self.solar = None;
         Ok(())
     }
 
@@ -146,32 +153,56 @@ impl Gpu {
             .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, false))
             .show(ink, dark);
         self.shader = None;
+        self.solar = None;
         self.drop_picture();
     }
 
+    pub fn set_solar(&mut self, options: &SolarSystem, dark: bool) -> Result<(), String> {
+        if self.solar.is_none() {
+            let mut scene = Scene::new(&self.device, &self.queue)?;
+            scene.solar.show(options, dark);
+            scene.solar.universe.jump();
+            self.solar = Some(Box::new(scene));
+            self.shader = None;
+            self.ink = None;
+            self.drop_picture();
+        } else if let Some(scene) = &mut self.solar {
+            scene.solar.show(options, dark);
+        }
+        Ok(())
+    }
+
     pub fn animated(&self) -> bool {
-        self.shader.is_some() || self.ink.is_some() || self.overlay.is_some()
+        self.shader.is_some()
+            || self.ink.is_some()
+            || self.solar.is_some()
+            || self.overlay.is_some()
     }
 
     pub fn follows_windows(&self) -> bool {
         matches!(self.overlay, Some(Overlay::Snow(_) | Overlay::Custom(_)))
+            || self
+                .solar
+                .as_ref()
+                .is_some_and(|scene| scene.follows_pointer())
     }
 
     pub fn snow_with_windows(&self) -> bool {
         matches!(&self.overlay, Some(Overlay::Snow(snow)) if snow.options.with_windows)
     }
 
-    pub fn snow_detail(&self) -> Option<SnowDetail> {
+    pub fn detail(&self) -> Option<SnowDetail> {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => Some(snow.options.detail),
-            _ => None,
+            _ => self.solar.as_ref().map(|_| SnowDetail::Automatic),
         }
     }
 
     pub fn follows_pointer(&self) -> bool {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => snow.options.follows_pointer,
-            _ => self.follows_windows(),
+            Some(Overlay::Custom(_)) => true,
+            _ => false,
         }
     }
 
@@ -283,6 +314,14 @@ impl Gpu {
         Ok([shot(false)?, shot(true)?])
     }
 
+    pub fn solar_snapshots(
+        &self,
+        shown: &SolarSystem,
+        size: (u32, u32),
+    ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
+        solar::snapshots(&self.device, &self.queue, shown, size)
+    }
+
     pub fn show(&mut self, frame: &RawFrame) {
         if let Source::Video { luma, .. } = &self.source
             && (luma.width(), luma.height()) != (frame.width, frame.height)
@@ -352,6 +391,9 @@ impl Gpu {
         if let Some(ink) = &mut self.ink {
             ink.set_format(format);
         }
+        if let Some(scene) = &mut self.solar {
+            scene.set_format(format);
+        }
         if let Some(overlay) = &mut self.overlay {
             overlay.set_format(format);
         }
@@ -359,7 +401,7 @@ impl Gpu {
 
     pub fn draw(
         &mut self,
-        target: &wgpu::Surface,
+        (target, output): (&wgpu::Surface, u32),
         size: (u32, u32),
         above: &mut Above,
         committing: impl FnOnce(),
@@ -372,6 +414,7 @@ impl Gpu {
             .as_ref()
             .is_some_and(|shader| !shader.formatted())
             || self.ink.as_ref().is_some_and(|ink| !ink.formatted())
+            || self.solar.as_ref().is_some_and(|scene| !scene.formatted())
             || self
                 .overlay
                 .as_ref()
@@ -406,13 +449,16 @@ impl Gpu {
             _ => shown.clone(),
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let pass = match (&mut self.ink, &self.shader, self.color) {
+        let pass = match (&mut self.ink, &mut self.solar, &self.shader, self.color) {
             (Some(ink), ..) => ink.draw(&mut encoder, &view, size, self.still),
-            (None, Some(shader), _) => {
+            (None, Some(scene), ..) => {
+                scene.draw(&mut encoder, &view, size, above, (output, self.still))
+            }
+            (None, None, Some(shader), _) => {
                 let seconds = shader.started.elapsed().as_secs_f32();
                 shader.draw(&mut encoder, &view, size, seconds)
             }
-            (None, None, Some(color)) => Some(clearing(&mut encoder, &view, color)),
+            (None, None, None, Some(color)) => Some(clearing(&mut encoder, &view, color)),
             _ => {
                 let picture = match &self.source {
                     Source::Still(picture) | Source::Video { luma: picture, .. } => picture,

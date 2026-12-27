@@ -48,6 +48,56 @@ their modified versions are under the SIL Open Font License, Version 1.1, in
 `data/characters/OFL.txt`.
 
 
+The Earth of the Solar System wallpaper
+
+`earth-day.jpg` and `earth-night.jpg` of `crates/shaders/src/solar` are made from
+two images of NASA Earth Observatory: Blue Marble Next Generation
+(`world.200401.3x5400x2700.jpg`), by Reto Stöckli, NASA's Goddard Space Flight
+Center, and Black Marble 2016 (`BlackMarble_2016_01deg.jpg`), by Joshua Stevens
+with Suomi NPP VIIRS data from Miguel Román. They are modified: made smaller. NASA
+material is not subject to copyright in the United States, and NASA does not
+endorse this project.
+
+
+The animals and plants of the Solar System wallpaper
+
+`crates/shaders/src/solar/species.png` holds silhouettes of PhyloPic
+(https://www.phylopic.org), modified: made smaller and put on one sheet.
+
+CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): Balaenoptera
+novaeangliae, Orcinus orca, Tursiops truncatus, Carcharodon carcharias, Sphyrna,
+Mobula, Hippocampus hippocampus, Mola mola, Amphiprion, Loligo vulgaris,
+Chrysaora quinquecirrha, Carcinus maenas, Homarus gammarus, Tethyaster
+subinermis, Chelonia mydas, Monodon monoceros, Phocidae, Odobenus rosmarus,
+Rhinoptera, Aptenodytes patagonicus, Trochilidae, Phoenicopterus chilensis,
+Nestor notabilis, Gallus gallus domesticus, Anas platyrhynchos, Pteroglossus
+torquatus, Cygnus olor, Rissa tridactyla, Panthera leo, Panthera tigris altaica,
+Canis lupus, Felis lybica, Vulpes vulpes, Loxodonta africana, Giraffa
+tippelskirchi, Diceros bicornis, Equus ferus caballus, Equus quagga, Cervus
+elaphus, Bos primigenius indicus, Camelus dromedarius, Thylogale billardierii,
+Phascolarctos cinereus, Myrmecophaga tridactyla, Dasypus novemcinctus,
+Oryctolagus cuniculus, Mus musculus, Sciurus vulgaris, Asellia tridens, Gorilla
+gorilla, Cercopithecinae, Erinaceus europaeus, Ailuropoda melanoleuca, Suricata
+suricatta, Ornithorhynchus anatinus, Sus scrofa, Ovis aries, Capra aegagrus
+hircus, Canis familiaris familiaris, Crocodylus moreletii, Zamenis situla,
+Kinyongia vosseleri, Iguana iguana, Rana sierrae, Ambystoma mexicanum, Lycaena
+phlaeas, Apis mellifera, Megaloprepus caerulatus, Popillia japonica, Mantis
+religiosa, Brachypelma smithi, Scorpio indicus, Placostylus ambagiosus, Blechum,
+Sabal palmetto, Pinus palustris, Echinocactus grusonii, Quercus robur,
+Psathyrellaceae, Dryas integrifolia, Acer rubrum.
+
+Public Domain Mark 1.0, with the identifier of each: Octopus bimaculatus
+(d115b40d-efe3-487e-bed1-4f6aace5c814), Haliaeetus leucocephalus
+(6b71a848-7665-458d-b423-4543c7d91e37), Phodilus badius
+(b4f3d9fb-4b03-4cba-89ee-039256936b6a), Struthio camelus
+(31789d9c-30e0-4f40-8c21-6f76cd5d339b), Ursus arctos horribilis
+(0cd82109-bb1c-4e08-ab11-c845d8a82eba), Hippopotamus amphibius
+(3769e205-b10c-4aab-affc-b4f0302f4eaa), Arcyptera fusca
+(99c96e5c-37d6-4215-9b26-c0ef7a81d2dd), Helianthus annuus
+(61e2ec5c-a57b-453e-8c48-47de4a4164ca), Tulipa
+(cc9f5826-afd9-480e-ad22-c9311de167c5).
+
+
 Logos in Software Update
 
 Logos of other projects in `crates/settings/src/symbols`, each placed on a

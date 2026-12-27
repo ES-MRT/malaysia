@@ -1,0 +1,189 @@
+use std::error::Error;
+use std::mem::discriminant;
+use std::path::PathBuf;
+
+use config::{
+    CUSTOM_INK_THUMBNAILS, FluidInk, InkPalette, SOLAR_SYSTEM, SolarSystem, solar_system_thumbnail,
+};
+use image::RgbaImage;
+use sctk::reexports::client::{Proxy, QueueHandle};
+
+use crate::gpu::Gpu;
+use crate::solar;
+use crate::{App, THUMBNAIL, remember_wallpaper, rgba_plane, store_png};
+
+#[derive(Clone, PartialEq)]
+pub enum Drawn {
+    Ink(FluidInk),
+    Solar(Box<SolarSystem>),
+}
+
+impl Drawn {
+    fn thumbnail(&self, dark: bool) -> Result<PathBuf, &'static str> {
+        match self {
+            Drawn::Ink(ink) => config::fluid_ink_thumbnail(ink, dark),
+            Drawn::Solar(solar) => solar_system_thumbnail(solar, dark),
+        }
+        .ok_or("no cache folder")
+    }
+
+    pub fn keeps_still(&self, other: &Drawn) -> bool {
+        match (self, other) {
+            (Drawn::Ink(ink), Drawn::Ink(other)) => {
+                (ink.palette, ink.background) == (other.palette, other.background)
+            }
+            (Drawn::Solar(_), Drawn::Solar(_)) => true,
+            _ => false,
+        }
+    }
+
+    pub fn remember(&self, gpu: &Gpu, dark: bool) {
+        if let Drawn::Ink(ink) = self
+            && ink.palette == InkPalette::Custom
+        {
+            if let Some([red, green, blue]) = ink.background {
+                remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1));
+            }
+            return;
+        }
+        match self.still(gpu, dark) {
+            Ok(still) => {
+                remember_wallpaper(&rgba_plane(still.as_raw(), still.width(), still.height()))
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the menu bar ink and the window tint keep their last values")
+            }
+        }
+    }
+
+    pub fn still(&self, gpu: &Gpu, dark: bool) -> Result<RgbaImage, Box<dyn Error>> {
+        if let Ok(still) = image::open(self.thumbnail(dark)?) {
+            return Ok(still.into_rgba8());
+        }
+        let (width, height) = THUMBNAIL;
+        let shots = match self {
+            Drawn::Ink(ink) => gpu.ink_snapshots(ink, THUMBNAIL)?,
+            Drawn::Solar(solar) => gpu.solar_snapshots(solar, THUMBNAIL)?,
+        };
+        let mut stills = Vec::new();
+        for (dark, pixels) in shots.into_iter().enumerate() {
+            let still =
+                RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
+            store_png(&self.thumbnail(dark == 1)?, &still)?;
+            stills.push(still);
+        }
+        self.forget_older()?;
+        if let Some(made) = config::thumbnails_made_path() {
+            ctappearance::replace_file(&made, b"", 0o644)?;
+        }
+        Ok(stills.swap_remove(usize::from(dark)))
+    }
+
+    fn forget_older(&self) -> Result<(), Box<dyn Error>> {
+        let made = match self {
+            Drawn::Ink(ink) if ink.palette != InkPalette::Custom => return Ok(()),
+            Drawn::Ink(_) => CUSTOM_INK_THUMBNAILS,
+            Drawn::Solar(_) => SOLAR_SYSTEM,
+        };
+        let desktops = config::Wallpaper::own_desktops().into_iter().map(Some);
+        let mut kept = vec![self.thumbnail(false)?, self.thumbnail(true)?];
+        for desktop in desktops.chain([None]) {
+            let selection = config::Wallpaper::load_on(desktop);
+            let drawn = match self {
+                Drawn::Ink(_) => Drawn::Ink(selection.fluid_ink),
+                Drawn::Solar(_) => Drawn::Solar(Box::new(selection.solar_system)),
+            };
+            kept.extend([drawn.thumbnail(false)?, drawn.thumbnail(true)?]);
+        }
+        for file in std::fs::read_dir(kept[0].parent().ok_or("no cache folder")?)?.flatten() {
+            let ours = file.file_name().to_string_lossy().starts_with(made);
+            if ours && !kept.contains(&file.path()) {
+                std::fs::remove_file(file.path())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl App {
+    pub fn show_drawn(&mut self, mut drawn: Drawn, dark: bool, qh: &QueueHandle<App>) {
+        let event = match &mut drawn {
+            Drawn::Solar(solar) => solar.now.take(),
+            Drawn::Ink(_) => None,
+        };
+        if self.shown_drawn.as_ref() != Some(&(drawn.clone(), dark)) {
+            let set = match &drawn {
+                Drawn::Ink(ink) => {
+                    self.gpu.set_ink(ink, dark);
+                    Ok(())
+                }
+                Drawn::Solar(solar) => self.gpu.set_solar(solar, dark),
+            };
+            if let Err(error) = set {
+                tracing::warn!(%error, "the Solar System is not shown");
+                self.show_color([0, 0, 0], qh);
+                return;
+            }
+            let before = self.shown_drawn.replace((drawn.clone(), dark));
+            let same_still = before
+                .as_ref()
+                .is_some_and(|(before, was_dark)| *was_dark == dark && drawn.keeps_still(before));
+            if !same_still {
+                drawn.remember(&self.gpu, dark);
+            }
+            (self.video, self.shown, self.shown_color) = (None, None, None);
+            self.dynamic = false;
+            self.follow_backdrops(qh);
+            self.tell_displays();
+            let same_kind =
+                before.is_some_and(|(before, _)| discriminant(&before) == discriminant(&drawn));
+            match same_kind {
+                true => self.draw_ready(qh),
+                false => self.redraw(qh),
+            }
+        }
+        if let (Some(event), Some(scene)) = (event, &mut self.gpu.solar) {
+            scene.solar.universe.launch(event);
+            if let Err(error) = config::Wallpaper::forget_solar_event(self.own_desktop) {
+                tracing::warn!(%error, "the event chosen in Settings happens again");
+            }
+        }
+    }
+
+    pub fn follow_backdrops(&mut self, qh: &QueueHandle<App>) {
+        let followed = self.gpu.follows_windows();
+        for wallpaper in &mut self.wallpapers {
+            wallpaper.follow_backdrop(self.backdrops.as_ref(), followed, qh);
+        }
+    }
+
+    pub fn tell_displays(&mut self) {
+        let Some(scene) = &mut self.gpu.solar else {
+            return;
+        };
+        let mut offers = config::offers();
+        let displays = self
+            .wallpapers
+            .iter()
+            .filter(|wallpaper| wallpaper.configured())
+            .map(|wallpaper| {
+                let info = self.outputs.info(&wallpaper.output);
+                let id = wallpaper.output.id().protocol_id();
+                solar::display(id, info.as_ref(), wallpaper.size, &mut offers)
+            })
+            .collect();
+        scene.solar.universe.set_displays(displays);
+    }
+}
+
+pub fn make_thumbnails(gpu: &Gpu) {
+    let selection = config::Wallpaper::load();
+    for drawn in [
+        Drawn::Ink(selection.fluid_ink),
+        Drawn::Solar(Box::new(selection.solar_system)),
+    ] {
+        if let Err(error) = drawn.still(gpu, false) {
+            tracing::warn!(%error, "an animated wallpaper has no thumbnail");
+        }
+    }
+}

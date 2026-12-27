@@ -740,6 +740,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   device of its own and shows only the wallpaper where there is none. Behind
   it the preview shows the 320 px miniature, or a plain color while there is
   none.
+- The Solar System: the camera is moved from Settings, not on the desktop, since
+  a wallpaper takes no clicks. The countdown of an Incursion is not kept when the
+  session ends. Below twenty frames a second it goes slower than real time.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`
@@ -2095,6 +2098,17 @@ scale, on a rotated output, or in the NixOS machine check.
 - Key repeat (step 71) on a real keyboard.
 - Wallpaper (steps 45, 46, 85): a decode error mid-video, a wallpaper client
   that resizes, more than one display.
+- Solar System: seen only in the box, on llvmpipe (software Vulkan) and slower
+  than real time: chosen in Settings, its sheet with the preview dragged, a
+  place and a palette of two inks in light, custom orbits, an Incursion with its
+  notifications from Accept to the collision, the first half of MiH with its
+  names, counter and three notifications, and three displays, one with a place
+  of its own (on sway, not on Malaysia's compositor). Its drawing takes 4 to 6 ms
+  a frame at 1920x1080 on an Apple M4 with Metal, 9 in an Incursion; not measured
+  on a Linux GPU, at 4K or in watts. Not checked: real displays, a Desktop with
+  its own, the names under the pointer, the arrow keys and VoiceOver in the
+  preview, and the end of MiH and of the countdown of eight hours on screen; the
+  tests run every event to its end.
 - Fluid Ink: seen only in the box, nested at 1280x800 on llvmpipe (software
   Vulkan), in light and dark, beside captures of the BarrierKit demo: chosen
   in Settings, moving, the four palettes, Swirl at 0 and 1, Play off and

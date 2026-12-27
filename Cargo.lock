@@ -3881,6 +3881,7 @@ version = "0.1.0"
 dependencies = [
  "config",
  "design",
+ "image",
  "tracing",
  "wgpu",
 ]
@@ -4924,13 +4925,18 @@ name = "wallpaper"
 version = "0.1.0"
 dependencies = [
  "config",
+ "cosmic-text",
  "ctappearance",
+ "ctdesign",
  "design",
  "ferricast-core",
  "ferricast-player",
+ "i18n-embed",
+ "i18n-embed-fl",
  "image",
  "libheif-rs",
  "limitless",
+ "rust-embed",
  "shaders",
  "smithay-client-toolkit 0.21.1",
  "tracing",

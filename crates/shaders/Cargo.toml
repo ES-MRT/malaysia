@@ -5,10 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-gpu = ["dep:design", "dep:tracing", "dep:wgpu"]
+gpu = ["dep:design", "dep:image", "dep:tracing", "dep:wgpu"]
 
 [dependencies]
 config.workspace = true
 design = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }

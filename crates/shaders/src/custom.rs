@@ -4,7 +4,8 @@ use std::path::Path;
 use config::ShaderOptions;
 
 use crate::draw::{
-    SNAPSHOT, VERTEX, bind_sources, checked, encode, field, glsl_module, sources_layout,
+    SNAPSHOT, VERTEX, bind_sources, checked, encode, field, glsl_module, glsl_pipeline,
+    sources_layout,
 };
 use crate::options::{MOST_OPTIONS, ShaderOption, declared};
 use crate::overlay::{Above, Frame};
@@ -147,28 +148,13 @@ impl Custom {
         fragment: &wgpu::ShaderModule,
         format: wgpu::TextureFormat,
     ) -> wgpu::RenderPipeline {
-        self.device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: None,
-                layout: Some(&self.layout),
-                vertex: wgpu::VertexState {
-                    module: &self.vertex,
-                    entry_point: None,
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: fragment,
-                    entry_point: None,
-                    compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
-                }),
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            })
+        glsl_pipeline(
+            &self.device,
+            Some(&self.layout),
+            &self.vertex,
+            fragment,
+            format,
+        )
     }
 
     pub fn formatted(&self) -> bool {

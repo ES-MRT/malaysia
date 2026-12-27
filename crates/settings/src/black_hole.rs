@@ -1,6 +1,3 @@
-use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::{Duration, Instant};
-
 use bk::animation::use_reduced_motion;
 use bk::color_picker::ColorPicker;
 use bk::gesture::{DragGesture, DragValue};
@@ -9,13 +6,12 @@ use bk::prelude::*;
 use config::{BLACK_HOLE, Behind, BlackHole, StoredValue, Wallpaper};
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use freya_engine::prelude::{SkData, SkImage, raster_n32_premul};
-use futures_channel::mpsc::unbounded;
-use futures_util::StreamExt;
 use shaders::BlackHoleStage;
 use torin::prelude::Gaps;
 
 use crate::camera::{Still, pixels};
 use crate::controls::{BLACK, WHITE, done_sheet, saved, use_synced};
+use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::shaders::{DOCK, ground, over};
 use crate::wallpaper::{INK_SHEET_PREVIEW, Tile, edited_desktop, rgba, swatch};
@@ -35,9 +31,6 @@ const LIGHTS: [[u8; 3]; 5] = [
 ];
 const LIGHT_SWATCH: f32 = 18.0;
 const SHEET_HEIGHT: f32 = 555.0;
-const PIXELS_PER_POINT: f32 = 2.0;
-const FRAME: Duration = Duration::from_millis(33);
-const LONGEST_STEP: Duration = Duration::from_millis(50);
 const KEY_STEP: f32 = 0.02;
 const HINT_SHADE: f32 = 0.55;
 const ABOVE_THE_PICTURE: i16 = 8;
@@ -52,14 +45,6 @@ pub struct BlackHoleView {
 }
 
 impl BlackHoleView {
-    fn pixels(&self) -> (u32, u32) {
-        let (width, height) = self.size;
-        (
-            (width * PIXELS_PER_POINT) as u32,
-            (height * PIXELS_PER_POINT) as u32,
-        )
-    }
-
     fn wallpaper(&self) -> Still {
         let tile = self.ground.as_ref();
         tile.and_then(|tile| decoded(&std::fs::read(tile.still(self.dark)?).ok()?))
@@ -81,73 +66,40 @@ fn decoded(picture: &[u8]) -> Option<Still> {
     pixels(&mut surface)
 }
 
-impl Component for BlackHoleView {
-    fn render_key(&self) -> DiffKey {
+impl Stage for BlackHoleView {
+    type Drawing = BlackHoleStage;
+
+    fn open(&self) -> Option<BlackHoleStage> {
+        let Still {
+            width,
+            height,
+            pixels,
+        } = self.wallpaper();
+        BlackHoleStage::new(&self.options, self.pixels(), &pixels, (width, height))
+    }
+
+    fn follow(&self, stage: &mut BlackHoleStage) {
+        stage.hole.options.clone_from(&self.options);
+    }
+
+    fn picture(stage: &mut BlackHoleStage, delta: f32) -> Option<Vec<u8>> {
+        stage.picture(delta).ok()
+    }
+
+    fn moving(&self) -> bool {
+        self.moving
+    }
+
+    fn size(&self) -> (f32, f32) {
+        self.size
+    }
+
+    fn key(&self) -> DiffKey {
         let tile = self.ground.as_ref();
         DiffKey::from(&(
             tile.and_then(|tile| tile.still(self.dark)),
             tile.map(Tile::flat),
         ))
-    }
-
-    fn render(&self) -> impl IntoElement {
-        let mut shown = use_state(|| None::<Bytes>);
-        let mut asked = use_state(|| self.clone());
-        let asking = use_hook(|| {
-            let mut view = self.clone();
-            let (asking, asks) = channel::<BlackHoleView>();
-            let (sender, mut pictures) = unbounded();
-            std::thread::spawn(move || {
-                let Still {
-                    width,
-                    height,
-                    pixels,
-                } = view.wallpaper();
-                let made =
-                    BlackHoleStage::new(&view.options, view.pixels(), &pixels, (width, height));
-                let Some(mut stage) = made else {
-                    return;
-                };
-                let mut drawn = Instant::now();
-                let mut delta = Duration::ZERO;
-                while let Ok(picture) = stage.picture(delta.as_secs_f32()) {
-                    if sender.unbounded_send(Bytes::from(picture)).is_err() {
-                        return;
-                    }
-                    let asked = match view.moving {
-                        true => asks.recv_timeout(FRAME.saturating_sub(drawn.elapsed())),
-                        false => asks.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                    };
-                    if asked == Err(RecvTimeoutError::Disconnected) {
-                        return;
-                    }
-                    if let Some(newest) = asks.try_iter().last().or(asked.ok()) {
-                        stage.hole.options.clone_from(&newest.options);
-                        view = newest;
-                    }
-                    delta = match view.moving {
-                        true => drawn.elapsed().min(LONGEST_STEP),
-                        false => Duration::ZERO,
-                    };
-                    drawn = Instant::now();
-                }
-            });
-            spawn(async move {
-                while let Some(picture) = pictures.next().await {
-                    shown.set(Some(picture));
-                }
-            });
-            asking
-        });
-        if *asked.peek() != *self {
-            asked.set(self.clone());
-            let _ = asking.send(self.clone());
-        }
-        let ((width, height), (across, down)) = (self.size, self.pixels());
-        let picture = shown.read().clone();
-        rect().maybe_child(
-            picture.map(|picture| Image::rgba(across, down, picture).frame(width, height)),
-        )
     }
 }
 
@@ -208,7 +160,7 @@ impl Component for BlackHolePreview {
                     })
                     .on_ended(move |_| dragged_from.set(None)),
             )
-            .child(over(BlackHoleView {
+            .child(over(Live(BlackHoleView {
                 options: BlackHole {
                     place: *place.read(),
                     ..self.options.clone()
@@ -217,7 +169,7 @@ impl Component for BlackHolePreview {
                 size: INK_SHEET_PREVIEW,
                 ground: self.ground.clone(),
                 dark: self.dark,
-            }))
+            })))
             .child(DOCK.shape().layer(ABOVE_THE_PICTURE))
             .maybe_child(hint);
         let focusable = interaction

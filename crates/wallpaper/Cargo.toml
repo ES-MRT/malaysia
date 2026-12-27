@@ -10,13 +10,18 @@ path = "src/main.rs"
 
 [dependencies]
 config.workspace = true
+cosmic-text.workspace = true
 ctappearance.workspace = true
+ctdesign.workspace = true
 design.workspace = true
 ferricast-core.workspace = true
 ferricast-player.workspace = true
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+i18n-embed = { version = "0.16", features = ["fluent-system"] }
+i18n-embed-fl = "0.10"
+image.workspace = true
 libheif-rs.workspace = true
 limitless.workspace = true
+rust-embed = "8"
 sctk.workspace = true
 shaders = { workspace = true, features = ["gpu"] }
 tracing.workspace = true

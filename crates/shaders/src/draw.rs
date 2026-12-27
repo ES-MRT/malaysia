@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::pin::pin;
+use std::sync::LazyLock;
 use std::task::{Context, Poll, Waker};
 
 pub(crate) const VERTEX: &str = "#version 450
@@ -59,6 +60,36 @@ pub(crate) fn glsl_module(
     })
 }
 
+pub(crate) fn glsl_pipeline(
+    device: &wgpu::Device,
+    layout: Option<&wgpu::PipelineLayout>,
+    vertex: &wgpu::ShaderModule,
+    fragment: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: None,
+        layout,
+        vertex: wgpu::VertexState {
+            module: vertex,
+            entry_point: None,
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: fragment,
+            entry_point: None,
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 pub(crate) fn checked<T>(device: &wgpu::Device, create: impl FnOnce() -> T) -> Result<T, String> {
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let created = create();
@@ -107,6 +138,16 @@ pub fn render_pipeline(
         multiview_mask: None,
         cache: None,
     })
+}
+
+pub fn preview_gpu() -> Option<&'static (wgpu::Device, wgpu::Queue)> {
+    static GPU: LazyLock<Option<(wgpu::Device, wgpu::Queue)>> = LazyLock::new(|| {
+        connect()
+            .inspect_err(|error| tracing::warn!(%error, "the wallpapers have no preview"))
+            .ok()
+            .map(|(.., device, queue)| (device, queue))
+    });
+    GPU.as_ref()
 }
 
 pub fn connect()

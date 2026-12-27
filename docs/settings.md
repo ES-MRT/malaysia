@@ -34,7 +34,7 @@ works at once, with no button to save.
 | Appearance | Light and dark, glass, colors, icons and windows. | [below](#appearance) |
 | Menu Bar | The clock, Recent Items and which status items show. | [Menu bar](menu-bar.md) |
 | Desktop & Dock | The Dock, widgets, tiling and Mission Control. | [below](#desktop--dock) |
-| Wallpaper | Pictures, videos, Fluid Ink and shaders. | [Wallpaper](wallpaper.md) |
+| Wallpaper | Pictures, videos, Fluid Ink, the Solar System and shaders. | [Wallpaper](wallpaper.md) |
 | Assistant | What AI apps may do. | [below](#assistant) |
 | Haibara | What search shows and which folders it leaves out. | [Haibara](haibara.md) |
 | Graphics | The card's use, its driver and libraries, and its logs. | [Graphics](graphics.md) |

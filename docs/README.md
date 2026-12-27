@@ -36,7 +36,8 @@ is built**, what is behind it, where the code is and why it is so.
 - [Software Update](software-update.md): the system, Flatpak and Snap apps, and
   going back
 - [Accessibility](accessibility.md): zoom, assisted keys, colors and motion
-- [Wallpaper](wallpaper.md): pictures, videos, Fluid Ink, snow and the black hole
+- [Wallpaper](wallpaper.md): pictures, videos, Fluid Ink, the Solar System, snow and
+  the black hole
 - [Write a shader](shaders.md)
 - [Configuration files](configuration.md): every key and variable
 - [Tools for AI apps](ai-tools.md)

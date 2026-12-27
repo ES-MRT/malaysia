@@ -978,6 +978,15 @@ FLUID_INK_DUSK [f32;9] fluid-ink.dusk
 FLUID_INK_PAPER [f32;3] fluid-ink.paper
 FLUID_INK_NIGHT [f32;3] fluid-ink.night
 FLUID_INK_NIGHT_EDGE [f32;3] fluid-ink.night-edge
+SOLAR_SYSTEM_ORBITS [f32;27] solar-system.orbits
+SOLAR_SYSTEM_BONE [f32;6] solar-system.bone
+SOLAR_SYSTEM_EMBER [f32;6] solar-system.ember
+SOLAR_SYSTEM_HARBOR [f32;6] solar-system.harbor
+SOLAR_SYSTEM_PHOSPHOR [f32;6] solar-system.phosphor
+SOLAR_SYSTEM_NAME_FONT Font solar-system.name-font
+SOLAR_SYSTEM_COUNTER_FONT Font solar-system.counter-font
+SOLAR_SYSTEM_NAME_INK Rgba solar-system.name-ink
+SOLAR_SYSTEM_MARK_INK Rgba solar-system.mark-ink
 SHADER_THUMBNAIL [f32;3] shader-thumbnail
 SNOW_WHITE [f32;3] snow.white
 SNOW_SHADE [f32;3] snow.shade

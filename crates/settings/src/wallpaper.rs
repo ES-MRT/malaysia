@@ -9,10 +9,10 @@ use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use config::{
     COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, MOST_INKS, ShaderOptions, ShuffleEvery,
-    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader,
+    SolarSystem, WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader,
     current_desktop, current_desktop_path, domain_path, fluid_ink_thumbnail, frame_path, is_shader,
-    is_video, shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
-    wallpapers_in,
+    is_video, shaders, shaders_folder, solar_system_thumbnail, system_wallpapers, thumbnail_path,
+    thumbnails_made_path, wallpapers_in,
 };
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use design::{
@@ -28,6 +28,7 @@ use crate::controls::{CYAN, done_sheet, saved, symbol, trailing, use_synced};
 use crate::crop::CropSheet;
 use crate::localize::tr;
 use crate::shaders::ShaderRow;
+use crate::solar_system::{CustomizeButton, PlacePopup};
 
 const ROW_TILES: usize = 5;
 pub const GAP: f32 = 10.0;
@@ -93,6 +94,7 @@ enum Source {
     Color([u8; 3]),
     Shuffle(String),
     FluidInk,
+    SolarSystem,
 }
 
 #[derive(Clone, PartialEq)]
@@ -138,6 +140,19 @@ impl Tile {
         }
     }
 
+    fn solar_system(solar: &SolarSystem) -> Tile {
+        let existing =
+            |dark| solar_system_thumbnail(solar, solar.dark(dark)).filter(|path| path.exists());
+        Tile {
+            source: Source::SolarSystem,
+            look: Look::Animated,
+            thumbnail: existing(false),
+            dark_thumbnail: existing(true),
+            removable: false,
+            swatches: None,
+        }
+    }
+
     fn shuffle(pool: impl Into<String>) -> Tile {
         Tile {
             source: Source::Shuffle(pool.into()),
@@ -164,7 +179,7 @@ impl Tile {
         let removed = match &self.source {
             Source::Color(color) => Wallpaper::remove_custom_color(*color),
             Source::File(photo) => Wallpaper::remove_photo(photo),
-            Source::Shuffle(_) | Source::FluidInk => Ok(()),
+            Source::Shuffle(_) | Source::FluidInk | Source::SolarSystem => Ok(()),
         };
         if let Err(error) = removed {
             eprintln!("the wallpaper was not removed: {error}");
@@ -180,6 +195,7 @@ impl Tile {
             Source::Color([red, green, blue]) => format!("#{red:02X}{green:02X}{blue:02X}"),
             Source::Shuffle(_) => tr!("wallpaper-shuffle").to_owned(),
             Source::FluidInk => tr!("wallpaper-fluid-ink").to_owned(),
+            Source::SolarSystem => tr!("wallpaper-solar-system").to_owned(),
         }
     }
 
@@ -192,6 +208,7 @@ impl Tile {
                 .map_or(Ok(()), Wallpaper::show_on_all_desktops)
                 .and_then(|()| Wallpaper::store_shuffle(pool)),
             Source::FluidInk => Wallpaper::store_fluid_ink(edited),
+            Source::SolarSystem => Wallpaper::store_solar_system(edited),
         };
         saved("the wallpaper", stored)
     }
@@ -222,7 +239,7 @@ impl Tile {
                 .background_style(ShapeStyle::Role(Role::SystemFill))
                 .center()
                 .child(Image::system(Symbol::Shuffle).size(ADD_SYMBOL)),
-            Source::File(_) | Source::FluidInk => match &self.swatches {
+            Source::File(_) | Source::FluidInk | Source::SolarSystem => match &self.swatches {
                 Some((inks, background)) => {
                     let dot = height / INK_DOTS_PER_HEIGHT;
                     let dots = inks.iter().map(|ink| {
@@ -318,9 +335,13 @@ impl Gallery {
         };
         Gallery {
             dynamic: of_look(Look::Dynamic),
-            animated: std::iter::once(Tile::fluid_ink(&selection.fluid_ink, dark))
-                .chain(of_look(Look::Animated))
-                .collect(),
+            animated: [
+                Tile::fluid_ink(&selection.fluid_ink, dark),
+                Tile::solar_system(&selection.solar_system),
+            ]
+            .into_iter()
+            .chain(of_look(Look::Animated))
+            .collect(),
             pictures: of_look(Look::Still),
             videos: of_look(Look::Video),
             photos: (!selection.photos.is_empty())
@@ -389,7 +410,11 @@ impl Gallery {
     fn shown(&self) -> Option<Source> {
         let picture = self.selection.picture.clone().map(Source::File);
         let ink = self.selection.ink().map(|_| Source::FluidInk);
-        ink.or(self.selection.color.map(Source::Color)).or(picture)
+        let solar = self.selection.solar().map(|_| Source::SolarSystem);
+        solar
+            .or(ink)
+            .or(self.selection.color.map(Source::Color))
+            .or(picture)
     }
 
     fn chosen(&self) -> Option<&Tile> {
@@ -452,6 +477,7 @@ pub fn pane() -> Pane {
         chosen: gallery.chosen().cloned(),
         shuffle: gallery.selection.shuffle.clone(),
         ink: gallery.selection.fluid_ink.clone(),
+        solar: gallery.selection.solar_system.clone(),
         paused: gallery.selection.paused,
         overlaid: gallery.selection.shader != WallpaperShader::None,
         shuffle_every: gallery.selection.shuffle_every,
@@ -571,6 +597,7 @@ pub fn pane() -> Pane {
     [
         tr!("wallpaper-dynamic"),
         tr!("wallpaper-fluid-ink"),
+        tr!("wallpaper-solar-system"),
         tr!("wallpaper-animated"),
         tr!("wallpaper-shaders"),
         tr!("shader-snow"),
@@ -597,6 +624,7 @@ struct Header {
     chosen: Option<Tile>,
     shuffle: Option<String>,
     ink: FluidInk,
+    solar: SolarSystem,
     paused: bool,
     overlaid: bool,
     shuffle_every: ShuffleEvery,
@@ -742,12 +770,25 @@ impl Component for Header {
             Some(_) => vec![name_row.control(scale_popup())],
             None => vec![name_row],
         };
-        let inked = self.shuffle.is_none()
-            && self
-                .chosen
-                .as_ref()
-                .is_some_and(|tile| tile.source == Source::FluidInk);
+        let shown = |source| {
+            self.shuffle.is_none()
+                && self
+                    .chosen
+                    .as_ref()
+                    .is_some_and(|tile| tile.source == source)
+        };
+        let inked = shown(Source::FluidInk);
+        let solar = shown(Source::SolarSystem);
         let mut rows = rows;
+        if solar {
+            rows.extend([
+                Row::new(tr!("solar-place")).control(PlacePopup(self.solar.place)),
+                Row::new(tr!("solar-options")).control(CustomizeButton {
+                    options: self.solar.clone(),
+                    dark: self.dark,
+                }),
+            ]);
+        }
         if inked {
             rows.push(
                 Row::new(tr!("wallpaper-ink-palette")).control(
@@ -775,7 +816,7 @@ impl Component for Header {
             );
         }
         let moves = matches!(file, Some((Look::Video | Look::Animated, _)));
-        if inked || moves || self.overlaid {
+        if inked || solar || moves || self.overlaid {
             rows.push(
                 Row::new(tr!("wallpaper-play"))
                     .control(Switch::new(tr!("wallpaper-play"), playing).size(ControlSize::Mini)),

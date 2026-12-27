@@ -1,8 +1,8 @@
 # Wallpaper
 
-A picture, a video, a color or ink that flows, on every Desktop and display,
-with snow, a black hole or your own [shader](shaders.md) over it. A new account
-starts with Fluid Ink.
+A picture, a video, a color, ink that flows or the Solar System, on every
+Desktop and display, with snow, a black hole or your own [shader](shaders.md)
+over it. A new account starts with Fluid Ink.
 
 ![Settings, Wallpaper](images/settings-wallpaper.webp)
 
@@ -20,7 +20,7 @@ video, and a code badge an animated one.
 | Row | What it holds |
 |---|---|
 | Dynamic Wallpapers | Pictures with a light and a dark version. |
-| Animated | [Fluid Ink](#fluid-ink) first, then installed `.frag` files. |
+| Animated | [Fluid Ink](#fluid-ink) and the [Solar System](#solar-system) first, then installed `.frag` files. |
 | Shaders | What is drawn over the wallpaper: None, [Snow](#snow), [Black Hole](#black-hole), and your own [shaders](shaders.md). |
 | Your Photos | The pictures and videos you added. |
 | Each added folder | Its pictures, with a Remove button. |
@@ -85,6 +85,39 @@ draw by themselves.
 Custom… starts from the palette shown before. Its sheet has a Background color
 and one to six Colors, with + to add one and − to take the last away. The
 desktop changes as you choose.
+
+### Solar System
+
+The planets and their sky, drawn in dots. The Earth is the real one, with its
+clouds and the lights of its cities at night, and things happen in the sky.
+
+1. In the Animated row, choose Solar System, and its Place below the picture.
+   The camera flies there.
+2. Press Customize… and drag the preview to look around, or use the arrow keys.
+
+| Option | What it does |
+|---|---|
+| Place | The whole system, the Sun, a planet, the Moon, the view from the Moon or the Asteroid Belt. |
+| Zoom | How close the camera is. Center puts it back where it started. |
+| Camera | Still, a gentle sway, or around the place. |
+| Speed | How fast everything turns, from stopped to twenty times. |
+| Colors | Space, or two inks: Bone, Ember, Harbor or Phosphor, which follow light and dark. |
+| Orbits | One color for each planet, white, a color you choose for each, or hidden. |
+| Names | The names of spacecraft and landing places: always, under the pointer, or hidden. |
+| Telescopes and probes | Real ones, around the planet they went to. |
+| Random events | Comets, eyes that are galaxies, faint horrors, constellations, capsules and more. Each has a low chance of its own, so several can happen at once. |
+| Joke notifications | What an Incursion and MiH say while they happen. |
+| Play an event now | Starts the one you choose. |
+
+Two events take over the camera and stop the others. In an **Incursion**, a
+second Earth comes. With Joke notifications on, one warns you eight hours
+before, and Accept brings it at once; with them off, it starts by itself.
+**MiH** speeds time up until the universe begins again.
+
+With more than one display, all of them show one space that goes on from one to
+the next. Customize… then also has a place for each of the others, and where the
+two big events show: across all of them, from each place, or only on the main
+one.
 
 ### Snow
 
@@ -205,6 +238,26 @@ Its paper or glow follows the desktop's light or dark, or the brightness of a
 custom background. Its stills always start from the same flow, so they differ in
 color alone. The still of a custom palette is made after 0.4 seconds without a
 change, and the tile shows dots of the inks until then.
+
+### Solar System inside
+
+One universe runs on the CPU for all the displays
+(`crates/shaders/src/solar`), and a GLSL shader draws what each one sees at one
+dot for each point, then enlarges it. That dot is on or off by blue noise, which
+is what gives the grain. The two maps of the Earth, the outlines of animals of
+MiH and the noise are the only pictures it reads.
+
+- A frame follows the real time that passed, up to a twentieth of a second. Below
+  twenty frames a second, the sky goes slower in place of jumping.
+- An event is drawn by a lot each second, from one in five minutes for an eye
+  to one in six hours for MiH. The countdown of an Incursion lives in memory and
+  ends with the session.
+- With Play off or Reduce motion there are no events, and the camera jumps in
+  place of flying.
+- The names are written by the wallpaper itself (`labels.rs` in
+  `crates/wallpaper/src`), and the notifications go through D-Bus like those of
+  any app (`notices.rs`). Your Earth has a number of its own, made from a hash
+  of `/etc/machine-id`. The identifier itself is never shown.
 
 ### Snow inside
 

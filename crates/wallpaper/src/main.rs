@@ -1,8 +1,15 @@
 mod detail;
+mod drawn;
 mod dynamic;
 mod gpu;
+mod labels;
+mod localize {
+    ctappearance::localize!();
+}
+mod notices;
 mod portal;
 mod power;
+mod solar;
 
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
@@ -13,8 +20,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Behind, BlackHole, CUSTOM_INK_THUMBNAILS, Change, FluidInk, InkPalette, ShaderOptions,
-    ShuffleEvery, Snow, SnowDetail, WallpaperScale, WallpaperShader, pick,
+    Behind, BlackHole, Change, ShaderOptions, ShuffleEvery, Snow, SnowDetail, WallpaperScale,
+    WallpaperShader, pick,
 };
 use design::SHADER_THUMBNAIL;
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
@@ -51,7 +58,9 @@ use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
 use crate::detail::Judge;
+use crate::drawn::Drawn;
 use crate::gpu::{Gpu, Picture, video_rgba};
+use crate::notices::Notices;
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const CALM_FRAMES_PER_SECOND: f32 = 30.0;
@@ -61,8 +70,9 @@ const MINIATURE_WIDTH: u32 = 320;
 const THUMBNAIL: (u32, u32) = (320, 200);
 const SELECTION_DOMAIN: &str = "wallpaper";
 const ENERGY_DOMAIN: &str = "energy";
+const DISPLAYS_DOMAIN: &str = "displays";
 const SHUFFLE_CHECK: Duration = Duration::from_secs(60);
-const INK_STILL_QUIET: Duration = Duration::from_millis(400);
+const STILL_QUIET: Duration = Duration::from_millis(400);
 const LOOK_LASTS: u16 = 15;
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 
@@ -121,7 +131,7 @@ impl Wallpaper {
             wanted => wanted.unwrap_or_default(),
         };
         if detail != std::mem::replace(&mut self.above.detail, detail) {
-            tracing::info!(?detail, "the snow's detail changed");
+            tracing::info!(?detail, "the detail changed");
         }
     }
 
@@ -152,9 +162,10 @@ impl Wallpaper {
         self.drawn_at = Instant::now();
         self.rested_at = self.drawn_at + self.pace().after_draw;
         let above = &mut self.above;
-        self.awaiting_frame = gpu.draw(&self.target, buffer, above, request_frame) || {
+        let target = (&self.target, self.output.id().protocol_id());
+        self.awaiting_frame = gpu.draw(target, buffer, above, request_frame) || {
             gpu.configure(&self.target, buffer);
-            gpu.draw(&self.target, buffer, above, request_frame)
+            gpu.draw(target, buffer, above, request_frame)
         };
         if !self.awaiting_frame {
             self.size = (0, 0);
@@ -221,10 +232,11 @@ struct App {
     shown_reduced: Option<((u32, u32), u32)>,
     shown_dark: bool,
     shown_color: Option<[u8; 3]>,
-    shown_ink: Option<(FluidInk, bool)>,
+    shown_drawn: Option<(Drawn, bool)>,
+    notices: Notices,
     options: ShaderOptions,
     remembered: Remembered,
-    ink_still_due: Instant,
+    still_due: Instant,
     on_battery: bool,
     most_detail: SnowDetail,
     dynamic: bool,
@@ -320,7 +332,7 @@ impl App {
                 self.hold_still();
                 self.shown = Some(path.to_owned());
                 self.shown_color = None;
-                self.shown_ink = None;
+                self.shown_drawn = None;
                 self.shown_dark = dark;
                 self.dynamic = dynamic;
                 self.redraw(qh);
@@ -413,28 +425,9 @@ impl App {
         self.video = None;
         self.shown = None;
         self.shown_color = Some(color);
-        self.shown_ink = None;
+        self.shown_drawn = None;
         self.dynamic = false;
         self.redraw(qh);
-    }
-
-    fn show_ink(&mut self, ink: FluidInk, dark: bool, qh: &QueueHandle<App>) {
-        let ground = |(ink, dark): &(FluidInk, bool)| (ink.palette, ink.background, *dark);
-        let now = (ink, dark);
-        if self.shown_ink.as_ref() == Some(&now) {
-            return;
-        }
-        self.gpu.set_ink(&now.0, dark);
-        if self.shown_ink.as_ref().map(ground) != Some(ground(&now)) {
-            remember_ink(&self.gpu, &now.0, dark);
-        }
-        let fresh = self.shown_ink.replace(now).is_none();
-        (self.video, self.shown, self.shown_color) = (None, None, None);
-        self.dynamic = false;
-        match fresh {
-            true => self.redraw(qh),
-            false => self.draw_ready(qh),
-        }
     }
 
     fn shuffle_now(&mut self) {
@@ -526,19 +519,18 @@ impl App {
             &chosen.black_hole,
             &chosen.options,
         ) {
-            let followed = self.gpu.follows_windows();
             for wallpaper in &mut self.wallpapers {
                 wallpaper.above.clear();
-                wallpaper.follow_backdrop(self.backdrops.as_ref(), followed, qh);
             }
+            self.follow_backdrops(qh);
             self.redraw(qh);
         } else if self.gpu.still {
             self.redraw(qh);
         } else if with_windows != self.gpu.snow_with_windows() {
             self.draw_ready(qh);
         }
-        if let Some(ink) = chosen.ink {
-            self.show_ink(ink, chosen.dark, qh);
+        if let Some(drawn) = chosen.drawn {
+            self.show_drawn(drawn, chosen.dark, qh);
             return;
         }
         let reframed = (scale, chosen.crop) != (self.gpu.scale, self.gpu.crop);
@@ -557,8 +549,9 @@ impl App {
                 if self.shown.as_ref() != Some(&path)
                     || (self.dynamic && self.shown_dark != chosen.dark) =>
             {
-                let nothing_shown =
-                    self.shown.is_none() && self.shown_color.is_none() && self.shown_ink.is_none();
+                let nothing_shown = self.shown.is_none()
+                    && self.shown_color.is_none()
+                    && self.shown_drawn.is_none();
                 if !self.show(&path, chosen.dark, qh) && nothing_shown {
                     self.show_color([0, 0, 0], qh);
                 }
@@ -663,7 +656,7 @@ struct Chosen {
     shuffle: Option<String>,
     path: Option<PathBuf>,
     color: Option<[u8; 3]>,
-    ink: Option<FluidInk>,
+    drawn: Option<Drawn>,
     dark: bool,
     scale: WallpaperScale,
     crop: Option<[f32; 4]>,
@@ -695,10 +688,15 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
             .filter(|_| !hidden)
             .or((hidden || path.is_none()).then_some([0, 0, 0])),
         path,
-        ink: selection
-            .ink()
-            .filter(|ink| !hidden && (ink.shown || fallback.is_none()))
-            .cloned(),
+        drawn: selection
+            .solar()
+            .map(|solar| Drawn::Solar(Box::new(solar.clone())))
+            .or_else(|| {
+                let ink = selection.ink();
+                ink.filter(|ink| ink.shown || fallback.is_none())
+                    .map(|ink| Drawn::Ink(ink.clone()))
+            })
+            .filter(|_| !hidden),
         dark,
         scale: selection.scale,
         crop: selection.crop,
@@ -707,13 +705,6 @@ fn chosen(fallback: Option<&Path>, desktop: Option<u32>) -> Chosen {
         shader: selection.shader,
         snow: selection.snow,
         black_hole: selection.black_hole,
-    }
-}
-
-fn make_ink_thumbnail(gpu: &Gpu) {
-    let ink = config::Wallpaper::load().fluid_ink;
-    if let Err(error) = ink_still(gpu, &ink, false) {
-        tracing::warn!(%error, "Fluid Ink has no thumbnail");
     }
 }
 
@@ -757,51 +748,6 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, 
     let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
     store_pictures(&paths, &(still.clone(), still))?;
     Ok(true)
-}
-
-fn remember_ink(gpu: &Gpu, ink: &FluidInk, dark: bool) {
-    match (ink.palette, ink.background) {
-        (InkPalette::Custom, Some([red, green, blue])) => {
-            remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1))
-        }
-        (InkPalette::Custom, None) => {}
-        _ => match ink_still(gpu, ink, dark) {
-            Ok(still) => {
-                remember_wallpaper(&rgba_plane(still.as_raw(), still.width(), still.height()))
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the menu bar ink and the window tint keep their last values")
-            }
-        },
-    }
-}
-
-fn ink_still(gpu: &Gpu, ink: &FluidInk, dark: bool) -> Result<RgbaImage, Box<dyn Error>> {
-    let path = |dark| config::fluid_ink_thumbnail(ink, dark).ok_or("no cache folder");
-    if let Ok(still) = image::open(path(dark)?) {
-        return Ok(still.into_rgba8());
-    }
-    let (width, height) = THUMBNAIL;
-    let mut stills = Vec::new();
-    for (dark, pixels) in gpu.ink_snapshots(ink, THUMBNAIL)?.into_iter().enumerate() {
-        let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
-        store_png(&path(dark == 1)?, &still)?;
-        stills.push(still);
-    }
-    let kept = [path(false)?, path(true)?];
-    for file in std::fs::read_dir(kept[0].parent().ok_or("no cache folder")?)?.flatten() {
-        let custom = file
-            .file_name()
-            .to_string_lossy()
-            .starts_with(CUSTOM_INK_THUMBNAILS);
-        if custom && ink.palette == InkPalette::Custom && !kept.contains(&file.path()) {
-            std::fs::remove_file(file.path())?;
-        }
-    }
-    if let Some(made) = config::thumbnails_made_path() {
-        ctappearance::replace_file(&made, b"", 0o644)?;
-    }
-    Ok(stills.swap_remove(usize::from(dark)))
 }
 
 fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
@@ -1137,8 +1083,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let own_desktop = own_desktop();
     if own_desktop.is_none() {
         make_all_thumbnails(&gpu);
-        make_ink_thumbnail(&gpu);
+        drawn::make_thumbnails(&gpu);
     }
+    let (heard, received) = channel::channel();
     let mut event_loop = EventLoop::try_new()?;
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init(&connection)?;
@@ -1158,10 +1105,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         shown_reduced: None,
         shown_dark: false,
         shown_color: None,
-        shown_ink: None,
+        shown_drawn: None,
+        notices: Notices::new(heard, solar::own_earth()),
         options: ShaderOptions::new(),
         remembered: Remembered::default(),
-        ink_still_due: Instant::now(),
+        still_due: Instant::now(),
         on_battery: false,
         most_detail: power::most_detail(false),
         dynamic: false,
@@ -1176,6 +1124,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     app.select(&qh);
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
+        .map_err(|error| error.error)?;
+    event_loop
+        .handle()
+        .insert_source(received, |event, _, app: &mut App| {
+            if let (Event::Msg(heard), Some(scene)) = (event, &mut app.gpu.solar) {
+                app.notices.hear(heard, &mut scene.solar.universe);
+            }
+        })
         .map_err(|error| error.error)?;
     if own_desktop.is_some() {
         let parent = std::io::stdin().as_fd().try_clone_to_owned()?;
@@ -1239,6 +1195,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             app.next_frame();
             event_loop.dispatch(Duration::ZERO, &mut app)?;
             app.draw_due(&qh);
+            if let Some(scene) = &mut app.gpu.solar {
+                app.notices.follow(&mut scene.solar.universe);
+            }
         }
     }
 }
@@ -1256,22 +1215,28 @@ fn follow_preferences(
                 app.select(&qh);
                 if app.own_desktop.is_none() {
                     make_all_thumbnails(&app.gpu);
-                    app.ink_still_due = Instant::now() + INK_STILL_QUIET;
-                    let quiet = Timer::from_duration(INK_STILL_QUIET);
+                    app.still_due = Instant::now() + STILL_QUIET;
+                    let quiet = Timer::from_duration(STILL_QUIET);
                     let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
-                        if app.ink_still_due <= Instant::now() {
-                            make_ink_thumbnail(&app.gpu);
+                        if app.still_due <= Instant::now() {
+                            drawn::make_thumbnails(&app.gpu);
+                            if let Some((drawn, dark)) = &app.shown_drawn {
+                                drawn.remember(&app.gpu, *dark);
+                            }
                             app.remember_shader(true);
                         }
                         TimeoutAction::Drop
                     });
                     if let Err(error) = waiting {
-                        tracing::warn!(error = %error.error, "Fluid Ink keeps its last thumbnail");
+                        tracing::warn!(error = %error.error, "the animated wallpapers keep their last thumbnails");
                     }
                 }
             }
             Event::Msg(Change::Keys { domain, .. }) if domain == ENERGY_DOMAIN => {
                 app.most_detail = power::most_detail(app.on_battery);
+            }
+            Event::Msg(Change::Keys { domain, .. }) if domain == DISPLAYS_DOMAIN => {
+                app.tell_displays();
             }
             Event::Msg(Change::Appearance(appearance)) => {
                 let now_dark = appearance.config.color_scheme.is_dark();
@@ -1351,12 +1316,14 @@ impl OutputHandler for App {
         if wallpaper.stale() {
             wallpaper.draw(&mut self.gpu, qh);
         }
+        self.tell_displays();
         self.sharpen(qh);
     }
 
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
         self.wallpapers
             .retain(|wallpaper| wallpaper.output != output);
+        self.tell_displays();
     }
 }
 
@@ -1378,7 +1345,10 @@ impl LayerShellHandler for App {
             return;
         };
         wallpaper.size = configure.new_size;
-        wallpaper.draw(&mut self.gpu, qh);
+        self.tell_displays();
+        if let Some(wallpaper) = wallpaper_of(&mut self.wallpapers, layer.wl_surface()) {
+            wallpaper.draw(&mut self.gpu, qh);
+        }
         self.sharpen(qh);
     }
 }
@@ -1407,7 +1377,7 @@ impl CompositorHandler for App {
             return;
         };
         wallpaper.awaiting_frame = false;
-        wallpaper.choose_detail(self.gpu.snow_detail(), self.most_detail);
+        wallpaper.choose_detail(self.gpu.detail(), self.most_detail);
         let calm = self.video.is_none() && !self.gpu.blustery(&wallpaper.above);
         wallpaper.rested_at = match calm {
             true => wallpaper

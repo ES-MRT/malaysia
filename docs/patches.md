@@ -149,6 +149,8 @@ license.
 | The corner's curve | figma-squircle | MIT |
 | The method of the shadow | Evan Wallace | CC0 |
 | The method of Fluid Ink | WebGL-Fluid-Simulation | MIT |
+| The Earth of the Solar System, by day and by night | NASA Earth Observatory, made smaller | Public domain |
+| The animals of the Solar System | PhyloPic, made smaller | CC0 1.0, public domain |
 | The sound of a room, in `data/surround` | MIT Media Lab's KEMAR recordings | Free, with credit |
 | The pictures in `data/characters` | Noto Emoji, modified | OFL-1.1 |
 

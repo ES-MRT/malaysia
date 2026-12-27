@@ -5,7 +5,7 @@ use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use bk::styles::{ChoiceCardsStyle, ShadowStyle};
 use bk::theme::{resolved, resolved_with, use_appearance};
-use config::{StoredValue, Wallpaper, fluid_ink_thumbnail, thumbnail_path};
+use config::{StoredValue, Wallpaper, thumbnail_path};
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{
     AppearanceConfig, ColorScheme, ScrollBarClick, ScrollBars, SidebarIconSize, TintParts,
@@ -489,13 +489,10 @@ fn backdrop(miniature: Option<Vec<u8>>, dark: bool) -> Option<Vec<u8>> {
     let has_variants =
         |file: &PathBuf| thumbnail_path(file, true).is_some_and(|path| path.exists());
     let wallpaper = Wallpaper::load();
-    let variant = match wallpaper.ink().is_some() {
-        true => fluid_ink_thumbnail(&wallpaper.fluid_ink, wallpaper.fluid_ink.dark(dark)),
-        false => wallpaper
-            .picture
-            .filter(has_variants)
-            .and_then(|file| thumbnail_path(&file, dark)),
-    };
+    let variant = wallpaper.animated_still(dark).or_else(|| {
+        let file = wallpaper.picture.filter(has_variants)?;
+        thumbnail_path(&file, dark)
+    });
     variant
         .and_then(|path| std::fs::read(path).ok())
         .or(miniature)

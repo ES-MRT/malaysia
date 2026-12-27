@@ -1,10 +1,9 @@
 use std::error::Error;
-use std::sync::LazyLock;
 
 use config::{Behind, BlackHole as Options};
 
 use crate::draw::{
-    Pass, SNAPSHOT, bind_sources, connect, encode, field, refill, render_pipeline, snapshot,
+    Pass, SNAPSHOT, bind_sources, encode, field, preview_gpu, refill, render_pipeline, snapshot,
     sources_layout,
 };
 use crate::ink::linear;
@@ -228,13 +227,7 @@ impl BlackHoleStage {
         wallpaper: &[u8],
         shown: (u32, u32),
     ) -> Option<BlackHoleStage> {
-        static GPU: LazyLock<Option<(wgpu::Device, wgpu::Queue)>> = LazyLock::new(|| {
-            connect()
-                .inspect_err(|error| tracing::warn!(%error, "the black hole has no preview"))
-                .ok()
-                .map(|(.., device, queue)| (device, queue))
-        });
-        let (device, queue) = GPU.as_ref()?;
+        let (device, queue) = preview_gpu()?;
         let mut hole = BlackHole::new(device, queue, options);
         hole.set_format(SNAPSHOT);
         let mut above = Above::default();

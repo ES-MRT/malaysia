@@ -18,6 +18,7 @@ use torin::prelude::{Content, Gaps, Position};
 
 use crate::black_hole::{BlackHoleSheet, BlackHoleView};
 use crate::controls::{done, embedded, saved, use_synced};
+use crate::live::Live;
 use crate::localize::tr;
 use crate::shader_options::FileSheet;
 use crate::wallpaper::{
@@ -318,7 +319,7 @@ impl Component for ShaderRow {
             .width(Size::flex(1.0))
             .option(tr!("none"), plain())
             .option(tr!("shader-snow"), plain().child(over(snowing)))
-            .option(tr!("shader-black-hole"), plain().child(over(bending)));
+            .option(tr!("shader-black-hole"), plain().child(over(Live(bending))));
         let cards = self.files.iter().fold(cards, |cards, (file, tile)| {
             let chosen = self.shader == WallpaperShader::File(file.clone());
             let file = file.clone();

@@ -4,16 +4,18 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ctappearance::preferences::{Setting, ValueKind};
 use ctappearance::xdg;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::solar_system::{SOLAR_SYSTEM, SolarSystem, solar_system_thumbnail};
+
 const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
-const OWN: [&str; 11] = [
+const OWN: [&str; 12] = [
     "picture",
     "color",
-    "fluid-ink",
+    FLUID_INK,
+    SOLAR_SYSTEM,
     "appearance",
     "scale",
     "crop",
@@ -76,6 +78,7 @@ pub struct Wallpaper {
     pub picture: Option<PathBuf>,
     pub color: Option<[u8; 3]>,
     pub fluid_ink: FluidInk,
+    pub solar_system: SolarSystem,
     pub custom_colors: Vec<[u8; 3]>,
     pub appearance: WallpaperAppearance,
     pub scale: WallpaperScale,
@@ -92,212 +95,6 @@ pub struct Wallpaper {
     pub shuffle_every: ShuffleEvery,
     pub shuffled_at: Option<u64>,
     pub collections: Vec<WallpaperCollection>,
-}
-
-impl Wallpaper {
-    pub const SETTINGS: &[Setting] = &[
-        Setting::new(
-            "picture",
-            ValueKind::Text,
-            "Path of the wallpaper (a picture, video or shader: .heic, .png, .jpg, .mp4, .mov, .frag…) on every Desktop without its own.",
-        ),
-        Setting::new(
-            "color",
-            ValueKind::List,
-            "A plain color wallpaper as [red, green, blue] from 0 to 255, shown instead of picture when both are set.",
-        ),
-        Setting::new(
-            "fluid-ink.shown",
-            ValueKind::Switch,
-            "The Fluid Ink wallpaper, ink that flows in water, shows instead of picture and color.",
-        ),
-        Setting::new(
-            "fluid-ink.palette",
-            ValueKind::Choice(&["lagoon", "ember", "orchard", "dusk", "custom"]),
-            "The inks of Fluid Ink: a palette of three, or custom for inks and background.",
-        ),
-        Setting::new(
-            "fluid-ink.inks",
-            ValueKind::List,
-            "The inks of the custom palette, one to six, each as [red, green, blue].",
-        ),
-        Setting::new(
-            "fluid-ink.background",
-            ValueKind::List,
-            "The background of the custom palette as [red, green, blue]: ink on paper over a light one, glowing ink over a dark one.",
-        ),
-        Setting::new(
-            "fluid-ink.swirl",
-            ValueKind::Number(0.0, 1.0),
-            "How much Fluid Ink spins its small whirls up, from 0 (calm) to 1.",
-        ),
-        Setting::new(
-            "custom-colors",
-            ValueKind::List,
-            "Plain colors added in Settings, each [red, green, blue] from 0 to 255.",
-        ),
-        Setting::new(
-            "appearance",
-            ValueKind::Choice(&["automatic", "light", "dark"]),
-            "Which variant of a light and dark wallpaper shows.",
-        ),
-        Setting::new(
-            "scale",
-            ValueKind::Choice(&["fill", "fit", "stretch", "center", "custom"]),
-            "How the picture fits the screen; custom shows crop.",
-        ),
-        Setting::new(
-            "crop",
-            ValueKind::List,
-            "With scale custom, the part of the picture shown, as [x, y, width, height] from 0 to 1.",
-        ),
-        Setting::new(
-            "paused",
-            ValueKind::Switch,
-            "A video or animated wallpaper is paused, and so is the shader over it.",
-        ),
-        Setting::new(
-            "shader",
-            ValueKind::Text,
-            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
-        ),
-        Setting::new(
-            "snow.detail",
-            ValueKind::Choice(&["automatic", "low", "medium", "high"]),
-            "How many flakes and frames the snow may use: automatic starts high and goes down when the computer falls behind, on battery and in Low Power Mode.",
-        ),
-        Setting::new(
-            "snow.weather",
-            ValueKind::Choice(&["changing", "flurries", "snowfall", "storm"]),
-            "How it snows: changing goes at random from clear spells to storms; the others stay.",
-        ),
-        Setting::new(
-            "snow.changes",
-            ValueKind::Choice(&["calm", "normal", "quick"]),
-            "How often a changing weather goes to the next one.",
-        ),
-        Setting::new(
-            "snow.least-amount",
-            ValueKind::Number(0.0, 1.0),
-            "How many flakes fall at the least, in a clear spell, from 0 (none) to amount.",
-        ),
-        Setting::new(
-            "snow.amount",
-            ValueKind::Number(0.0, 1.0),
-            "How many flakes fall at the most, in the strongest storm, from 0 (none) to 1.",
-        ),
-        Setting::new(
-            "snow.wind",
-            ValueKind::Number(0.0, 1.0),
-            "How strongly the wind and its gusts carry the snow, from 0 (still air) to 1.",
-        ),
-        Setting::new(
-            "snow.kind",
-            ValueKind::Choice(&["dry", "normal", "wet"]),
-            "Dry snow has small flakes that fly in the wind and piles up little; wet snow has large ones that the wind hardly moves and piles up higher.",
-        ),
-        Setting::new(
-            "snow.melting",
-            ValueKind::Choice(&["fast", "slow", "never"]),
-            "How the snow that settled melts.",
-        ),
-        Setting::new(
-            "snow.settles",
-            ValueKind::Switch,
-            "Snow piles up on the windows and the Dock, not only at the bottom of the screen.",
-        ),
-        Setting::new(
-            "snow.with-windows",
-            ValueKind::Switch,
-            "The snow on a window or the Dock is drawn with it, in front of the widgets, the desktop's icons and the windows behind; off, it is part of the wallpaper.",
-        ),
-        Setting::new(
-            "snow.follows-pointer",
-            ValueKind::Switch,
-            "The pointer pushes the flakes away and sweeps the snow it touches.",
-        ),
-        Setting::new(
-            "black-hole.behind",
-            ValueKind::Choice(&["wallpaper", "stars", "vortex", "black"]),
-            "What shows behind the black hole; all but wallpaper hide the chosen one.",
-        ),
-        Setting::new(
-            "black-hole.light",
-            ValueKind::List,
-            "The color of the light of the disc and the ring as [red, green, blue] from 0 to 255.",
-        ),
-        Setting::new(
-            "black-hole.size",
-            ValueKind::Number(0.0, 1.0),
-            "How large the black hole is on the screen.",
-        ),
-        Setting::new(
-            "black-hole.bend",
-            ValueKind::Number(0.0, 1.0),
-            "How much the wallpaper or the stars behind bend around it, from 0 (not at all) to 1 (as gravity does).",
-        ),
-        Setting::new(
-            "black-hole.tilt",
-            ValueKind::Number(0.0, 1.0),
-            "From where the disc is seen: 0 from below, 0.5 edge-on, 1 from above.",
-        ),
-        Setting::new(
-            "black-hole.disc",
-            ValueKind::Number(0.0, 1.0),
-            "How far out the disc reaches.",
-        ),
-        Setting::new(
-            "black-hole.brightness",
-            ValueKind::Number(0.0, 1.0),
-            "How bright its light is.",
-        ),
-        Setting::new(
-            "black-hole.beamed",
-            ValueKind::Switch,
-            "The side of the disc that turns towards you shines more, as in reality.",
-        ),
-        Setting::new(
-            "black-hole.place",
-            ValueKind::List,
-            "Where its middle is as [across, down], each from 0 to 1 of the screen.",
-        ),
-        Setting::new(
-            "shader-options",
-            ValueKind::Table,
-            "What was chosen in Options… for each added shader, by its file name.",
-        ),
-        Setting::new(
-            "photos",
-            ValueKind::List,
-            "Pictures added in Settings › Wallpaper, as paths.",
-        ),
-        Setting::new(
-            "folders",
-            ValueKind::List,
-            "Folders whose pictures Settings › Wallpaper offers, as paths.",
-        ),
-        Setting::new(
-            "shuffle",
-            ValueKind::Text,
-            "Shuffles the wallpaper among a pool: colors, photos, folder:<path> or collection:<name>; unset keeps one wallpaper.",
-        ),
-        Setting::new(
-            "shuffle-every",
-            ValueKind::Choice(&["login", "hourly", "daily"]),
-            "How often a shuffled wallpaper changes.",
-        ),
-        Setting::new(
-            "shuffled-at",
-            ValueKind::Integer(0, i64::MAX),
-            "Unix time of the last shuffle; the wallpaper keeps it.",
-        )
-        .read_only(),
-        Setting::new(
-            "collections",
-            ValueKind::List,
-            "Named collections for shuffle, each {name, folders, images}.",
-        ),
-    ];
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -578,6 +375,7 @@ pub enum WallpaperChoice {
     Picture(PathBuf),
     Color([u8; 3]),
     FluidInk,
+    SolarSystem,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
@@ -660,6 +458,30 @@ impl Wallpaper {
         edit_on(desktop, |table| {
             table.remove("shuffle");
             choose(table, &WallpaperChoice::FluidInk);
+        })
+    }
+
+    pub fn store_solar_system(desktop: Option<u32>) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            table.remove("shuffle");
+            choose(table, &WallpaperChoice::SolarSystem);
+        })
+    }
+
+    pub fn store_solar_option(
+        desktop: Option<u32>,
+        key: &str,
+        value: impl Serialize,
+    ) -> io::Result<()> {
+        let value = toml::Value::try_from(value).map_err(io::Error::other)?;
+        Wallpaper::store_shader_option(desktop, SOLAR_SYSTEM, key, value)
+    }
+
+    pub fn forget_solar_event(desktop: Option<u32>) -> io::Result<()> {
+        edit_on(desktop, |table| {
+            if let Some(solar) = table_of(table, SOLAR_SYSTEM) {
+                solar.remove("now");
+            }
         })
     }
 
@@ -818,14 +640,32 @@ impl Wallpaper {
     }
 
     pub fn ink(&self) -> Option<&FluidInk> {
-        let unchosen = self.picture.is_none() && self.color.is_none();
+        let unchosen = self.picture.is_none() && self.color.is_none() && !self.solar_system.shown;
         (self.fluid_ink.shown || unchosen).then_some(&self.fluid_ink)
+    }
+
+    pub fn solar(&self) -> Option<&SolarSystem> {
+        self.solar_system.shown.then_some(&self.solar_system)
+    }
+
+    pub fn animated_still(&self, scheme_dark: bool) -> Option<PathBuf> {
+        match self.solar() {
+            Some(solar) => solar_system_thumbnail(solar, solar.dark(scheme_dark)),
+            None => {
+                let ink = self.ink()?;
+                fluid_ink_thumbnail(ink, ink.dark(scheme_dark))
+            }
+        }
     }
 
     pub fn choice(&self) -> Option<WallpaperChoice> {
         let picture = self.picture.clone().map(WallpaperChoice::Picture);
+        let solar = self.solar().map(|_| WallpaperChoice::SolarSystem);
         let ink = self.ink().map(|_| WallpaperChoice::FluidInk);
-        ink.or(self.color.map(WallpaperChoice::Color)).or(picture)
+        solar
+            .or(ink)
+            .or(self.color.map(WallpaperChoice::Color))
+            .or(picture)
     }
 
     pub fn store_appearance(desktop: Option<u32>, appearance: &str) -> io::Result<()> {
@@ -924,6 +764,7 @@ impl Wallpaper {
 
     pub fn dark(&self, scheme_dark: bool) -> bool {
         match self.appearance {
+            _ if self.solar().is_some() => self.solar_system.dark(scheme_dark),
             _ if self.ink().is_some() => self.fluid_ink.dark(scheme_dark),
             WallpaperAppearance::Automatic => scheme_dark,
             WallpaperAppearance::Light => false,
@@ -1076,9 +917,15 @@ fn keep_shuffle(table: &toml::Table, pool: &str, previous: Option<&WallpaperChoi
         && table_choice(table).as_ref() == previous
 }
 
+fn table_of<'a>(table: &'a mut toml::Table, key: &str) -> Option<&'a mut toml::Table> {
+    table.get_mut(key).and_then(toml::Value::as_table_mut)
+}
+
 fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
-    if let Some(ink) = table.get_mut(FLUID_INK).and_then(toml::Value::as_table_mut) {
-        ink.remove("shown");
+    for animated in [FLUID_INK, SOLAR_SYSTEM] {
+        if let Some(options) = table_of(table, animated) {
+            options.remove("shown");
+        }
     }
     match choice {
         WallpaperChoice::Picture(picture) => {
@@ -1090,6 +937,9 @@ fn choose(table: &mut toml::Table, choice: &WallpaperChoice) {
             table.insert("color".into(), channels(*color));
         }
         WallpaperChoice::FluidInk => crate::set(table, &[FLUID_INK, "shown"], true.into()),
+        WallpaperChoice::SolarSystem => {
+            crate::set(table, &[SOLAR_SYSTEM, "shown"], true.into());
+        }
     }
 }
 
@@ -1211,7 +1061,7 @@ pub fn fluid_ink_thumbnail(ink: &FluidInk, dark: bool) -> Option<PathBuf> {
     Some(thumbnails_dir()?.join(format!("{name}{look}.png")))
 }
 
-fn thumbnails_dir() -> Option<PathBuf> {
+pub(crate) fn thumbnails_dir() -> Option<PathBuf> {
     Some(xdg::cache_home()?.join("malaysia/wallpaper-thumbnails"))
 }
 
@@ -1284,6 +1134,22 @@ mod tests {
                 ..FluidInk::default()
             }
         );
+    }
+
+    #[test]
+    fn the_solar_system_shows_over_fluid_ink_and_keeps_its_view_when_another_wallpaper_is_chosen() {
+        let mut table: toml::Table = "[solar-system]\nplace = \"saturn\"\nzoom = 9.0"
+            .parse()
+            .unwrap();
+        choose(&mut table, &WallpaperChoice::SolarSystem);
+        let shown: Wallpaper = crate::tolerant(table.clone());
+        assert_eq!(shown.choice(), Some(WallpaperChoice::SolarSystem));
+        assert!(shown.ink().is_none() && shown.dark(false));
+        choose(&mut table, &WallpaperChoice::FluidInk);
+        let inked: Wallpaper = crate::tolerant(table);
+        assert_eq!(inked.choice(), Some(WallpaperChoice::FluidInk));
+        assert_eq!(inked.solar_system.place, crate::SolarPlace::Saturn);
+        assert_eq!(inked.solar_system.zoom, crate::SOLAR_ZOOM[1]);
     }
 
     #[test]

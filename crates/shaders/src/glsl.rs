@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::time::Instant;
 
-use crate::draw::{SNAPSHOT, VERTEX, checked, encode, glsl_module};
+use crate::draw::{SNAPSHOT, VERTEX, checked, encode, glsl_module, glsl_pipeline};
 
 const PRELUDE: &str = "#version 450
 layout(set = 0, binding = 0) uniform Frame { vec3 iResolution; float iTime; };
@@ -59,29 +59,7 @@ impl Glsl {
     }
 
     pub fn set_format(&mut self, format: wgpu::TextureFormat) {
-        let pipeline = self
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: None,
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &self.vertex,
-                    entry_point: None,
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &self.fragment,
-                    entry_point: None,
-                    compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
-                }),
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            });
+        let pipeline = glsl_pipeline(&self.device, None, &self.vertex, &self.fragment, format);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),

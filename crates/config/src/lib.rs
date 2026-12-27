@@ -22,9 +22,11 @@ mod screenshot;
 mod settings;
 mod shortcuts;
 mod software_update;
+mod solar_system;
 mod sound;
 mod trackpad;
 mod wallpaper;
+mod wallpaper_settings;
 mod widgets;
 mod wifi;
 
@@ -77,6 +79,10 @@ pub use screenshot::Screenshot;
 pub use settings::{DOMAINS, Domain, value_at};
 pub use shortcuts::{Action, Chord, Held, SHORTCUTS, Shortcut, ShortcutGroup, pressed_keys};
 pub use software_update::SoftwareUpdate;
+pub use solar_system::{
+    SOLAR_SPEEDS, SOLAR_SYSTEM, SOLAR_ZOOM, SolarCamera, SolarEvent, SolarNames, SolarOrbits,
+    SolarPalette, SolarPlace, SolarScenes, SolarSystem, solar_system_thumbnail,
+};
 pub use sound::{
     BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,
     FilterKind, Sound,

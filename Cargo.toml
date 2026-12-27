@@ -31,6 +31,7 @@ ferricast-encoder = { git = "https://github.com/HBlanqueto/ferricast", rev = "8d
 libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
 sctk = { package = "smithay-client-toolkit", version = "0.21.1", default-features = false, features = ["calloop", "system"] }
 zbus = "5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "vulkan", "wgsl", "glsl"] }
 
 [profile.dev.package."*"]

@@ -18,6 +18,8 @@ mod overlay;
 mod painter;
 #[cfg(feature = "gpu")]
 mod piles;
+#[cfg(feature = "gpu")]
+mod solar;
 
 #[cfg(feature = "gpu")]
 pub use black_hole::{BlackHole, BlackHoleStage};
@@ -33,3 +35,5 @@ pub use options::{Control, ShaderOption, read_options, shown_options};
 #[cfg(feature = "gpu")]
 pub use overlay::{Above, Frame, Overlay};
 pub use snow::{BURIED, CELL, Ledge, Snow};
+#[cfg(feature = "gpu")]
+pub use solar::{Solar, SolarDisplay, SolarLabel, SolarName, SolarNotice, SolarStage, Universe};

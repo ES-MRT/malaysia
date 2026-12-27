@@ -259,12 +259,13 @@ them anywhere. How often it is drawn is in
 | `options.rs` | The options a shader declares, and the values chosen for them. |
 | `glsl.rs` | A `.frag` file as the wallpaper. |
 | `ink.rs`, `ink.wgsl` | Fluid Ink. |
+| `solar/` | The Solar System: its planets, camera, events and displays, and the shader that draws them. |
 | `snow.rs`, `weather.rs`, `piles.rs`, `painter.rs`, `snow.wgsl` | Snow: the flakes, the spells, the piles and how they are drawn. |
 | `black_hole.rs`, `black_hole.wgsl` | The black hole. |
 | `draw.rs` | What they share to talk to the graphics card. |
 
 It is a crate of its own because Settings uses it too, for the live previews of
-the snow and the black hole.
+the snow, the black hole and the Solar System.
 
 ## Limits
 

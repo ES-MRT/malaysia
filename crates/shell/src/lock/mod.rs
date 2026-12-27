@@ -339,12 +339,13 @@ pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
     let wallpaper = config::Wallpaper::load();
     let fallback = std::env::var_os("MALAYSIA_WALLPAPER").map(PathBuf::from);
     let dark = config::appearance().scheme.is_dark();
-    let path = match wallpaper
-        .ink()
-        .filter(|ink| ink.shown || fallback.is_none())
-    {
-        Some(ink) => config::fluid_ink_thumbnail(ink, ink.dark(dark))?,
-        None => wallpaper.picture.clone().or(fallback)?,
+    let animated = wallpaper.solar().is_some()
+        || wallpaper
+            .ink()
+            .is_some_and(|ink| ink.shown || fallback.is_none());
+    let path = match animated {
+        true => wallpaper.animated_still(dark)?,
+        false => wallpaper.picture.clone().or(fallback)?,
     };
     let bytes = Bytes::from(std::fs::read(path).ok()?);
     let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
