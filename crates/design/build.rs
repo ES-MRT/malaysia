@@ -977,6 +977,12 @@ GREETINGS_ACCOUNT_FIELD_GAP f32 shell.greetings.account-field-gap
 GREETINGS_ACCOUNT_FIELD_NOTE_GAP f32 shell.greetings.account-field-note-gap
 GREETINGS_ACCOUNT_PASSWORDS_TOP f32 shell.greetings.account-passwords-top
 GREETINGS_ACCOUNT_PASSWORDS_GAP f32 shell.greetings.account-passwords-gap
+GREETINGS_WIFI_LIST_HEIGHT f32 shell.greetings.wifi-list-height
+GREETINGS_WIFI_ROW_HEIGHT f32 shell.greetings.wifi-row-height
+GREETINGS_WIFI_SYMBOL f32 shell.greetings.wifi-symbol
+GREETINGS_WIFI_SHEET_GAP f32 shell.greetings.wifi-sheet-gap
+GREETINGS_WIFI_LABEL_WIDTH f32 shell.greetings.wifi-label-width
+GREETINGS_WIFI_FIELD_WIDTH f32 shell.greetings.wifi-field-width
 GREETINGS_ARROW f32 shell.greetings.arrow
 GREETINGS_ARROW_INSET f32 shell.greetings.arrow-inset
 GREETINGS_ARROW_BOTTOM f32 shell.greetings.arrow-bottom

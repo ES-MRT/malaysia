@@ -18,7 +18,7 @@ and the round button at the top left goes back.
 | 2. Language | Choose Español or English. Greetings starts again in that language. |
 | 3. Term of Address | Choose whether Malaysia speaks to you in the feminine, the masculine or the neutral. The Welcome screen uses it, in Spanish. Set Up Later is the neutral. |
 | 4. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
-| 5. Wi‑Fi Network | Click a network and type its password. The step shows only with a Wi‑Fi device and no connection. |
+| 5. Wi‑Fi Network | Click a network. A locked one asks for its password in a sheet; an open one joins with Continue. Other Network Options joins a network that is not in the list. Continue with none chosen goes on without internet. The step shows only with a Wi‑Fi device and no connection. |
 | 6. Age Range | Press Child, Teenager or Adult. It is only kept for now, with your user details. |
 | 7. Your Account | See the account you are in and choose its picture: a character, or the plus for your own. On NixOS it also says what your configuration declares. From here you can [create another account](#create-another-account). |
 | 8. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
@@ -260,8 +260,8 @@ flowchart LR
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and can
 be run again and again. It joins no network, leaves no mark and writes no
-setting but the look, which it puts back when it ends. Choosing an open network,
-or a locked one and its password, goes on to the next step.
+setting but the look, which it puts back when it ends. Join and Continue go
+on to the next step.
 
 The account step saves no picture, and Create Account goes on without creating
 one. With `--simulate` too, it shows a made-up account on NixOS, lists made-up
