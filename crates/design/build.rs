@@ -535,7 +535,6 @@ WIDGET_BAND_NOTES [Rgba;2] shell.widget.band-notes
 WIDGET_BAND f32 shell.widget.band
 WIDGET_PADDING f32 shell.widget.padding
 WIDGET_GAP f32 shell.widget.gap
-WIDGET_SNAP f32 shell.widget.snap
 WIDGET_OUTLINE f32 shell.widget.outline
 WIDGET_INSET f32 shell.widget.inset
 WIDGET_RING f32 shell.widget.ring

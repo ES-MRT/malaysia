@@ -1127,7 +1127,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the larger part; its app icons are Malaysia's drawings, it has no Widgets on the
   Desktop card with its picture atop All Widgets, and opens on every display
   at once; the keys reach only one of them. Fushi's icons do not make room for
-  a widget. The distance at which a widget snaps is not measured. A display
+  a widget. The grid is the owner's choice from macOS's widget size and gap; how
+  macOS shares out what is left over is not known. A widget keeps its position in
+  points, so a larger resolution does not keep it at the right edge. A display
   without a serial number is known by its connector. Outside the gallery the
   widgets take no keys, so Escape does not close a widget's menu there: a
   click does. A long menu of cities opened low on the desktop runs under the

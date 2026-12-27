@@ -29,15 +29,35 @@ An extra large widget is wider than the column, so it only goes on the desktop.
 
 ### Move or remove one
 
-- **Move:** drag it at any time. It lines up with its neighbors and the screen's
-  edges within 12 points and never lies on another. An outline shows where it
-  lands.
+- **Move:** drag it at any time. It lands on the nearest free cell of the
+  [display's grid](#how-many-fit), which an outline shows. Moved a little, it
+  goes back to its cell.
 - **Remove:** right-click it and choose Remove Widget. In the gallery's edit
   mode, its minus button does the same.
 - **Hide them all:** turn off Show widgets on desktop in Settings › Desktop &
   Dock.
-- **With the keyboard,** in edit mode: the arrow keys move the focused widget,
-  Delete removes it and Space opens its menu.
+- **With the keyboard,** in edit mode: the arrow keys move the focused widget one
+  cell, Delete removes it and Space opens its menu.
+
+### How many fit
+
+Widgets measure the same on every display. Each display counts how many cells of
+164 points, 16 apart, fit in it, without the menu bar and the Dock: a small
+widget takes one, a medium one two across, a large one two by two and an extra
+large one four by two.
+
+| Display, in points | Small widgets across |
+| --- | --- |
+| 1280 | 7 |
+| 1470 | 8 |
+| 1920 | 10 |
+| 2560 | 14 |
+
+The left half of the columns starts at the left edge and the right half ends at
+the right one, both with a margin of 16. What is left over stays between the
+halves, and under the last row. On a smaller display, or with a larger Dock, a
+widget whose cell is gone shows in the nearest free one, and returns to its own
+afterwards.
 
 ### Change what it shows
 

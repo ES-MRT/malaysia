@@ -1,5 +1,5 @@
-use design::{WIDGET_GAP, WIDGET_SNAP};
-use torin::prelude::{Area, Point2D, Size2D, Vector2D};
+use design::{WIDGET_GAP, WIDGET_SMALL};
+use torin::prelude::{Area, Point2D, Size2D};
 
 fn at(origin: (f32, f32), size: Size2D) -> Area {
     Area::new(Point2D::new(origin.0, origin.1), size)
@@ -16,87 +16,51 @@ fn inside(area: Area, screen: Size2D) -> Area {
     )
 }
 
-fn stops((start, end): (f32, f32), length: f32) -> [f32; 4] {
-    [
-        start,
-        end - length,
-        end + WIDGET_GAP,
-        start - WIDGET_GAP - length,
-    ]
+const CELL: f32 = WIDGET_SMALL + WIDGET_GAP;
+
+fn fitting(room: f32) -> usize {
+    ((room - WIDGET_GAP) / CELL).max(0.0) as usize
 }
 
-fn across(area: &Area) -> (f32, f32) {
-    (area.min_x(), area.max_x())
+fn spanned(length: f32) -> usize {
+    ((length + WIDGET_GAP) / CELL).round() as usize
 }
 
-fn down(area: &Area) -> (f32, f32) {
-    (area.min_y(), area.max_y())
+fn starts(length: f32, room: f32) -> impl Iterator<Item = (usize, f32)> {
+    (0..(fitting(room) + 1).saturating_sub(spanned(length)))
+        .map(|cell| (cell, WIDGET_GAP + cell as f32 * CELL))
 }
 
-fn edges(length: f32, room: f32) -> [f32; 2] {
-    [WIDGET_GAP, room - WIDGET_GAP - length]
+fn columns(width: f32, room: f32) -> impl Iterator<Item = f32> {
+    let across = fitting(room);
+    let left_over = room - WIDGET_GAP - across as f32 * CELL;
+    starts(width, room).map(move |(column, start)| {
+        match column + spanned(width) / 2 < across.div_ceil(2) {
+            true => start,
+            false => start + left_over,
+        }
+    })
 }
 
-fn snapped(area: Area, others: &[Area], screen: Size2D) -> Area {
-    let reach = WIDGET_GAP + WIDGET_SNAP;
-    let near: Vec<&Area> = others
-        .iter()
-        .filter(|other| area.inflate(reach, reach).intersects(other))
-        .collect();
-    let nearest = |start: f32, stops: &mut dyn Iterator<Item = f32>| {
-        stops
-            .filter(|stop| (stop - start).abs() <= WIDGET_SNAP)
-            .min_by(|a, b| (a - start).abs().total_cmp(&(b - start).abs()))
-            .unwrap_or(start)
-    };
-    let x = nearest(
-        area.min_x(),
-        &mut near
-            .iter()
-            .flat_map(|other| stops(across(other), area.width()))
-            .chain(edges(area.width(), screen.width)),
-    );
-    let y = nearest(
-        area.min_y(),
-        &mut near
-            .iter()
-            .flat_map(|other| stops(down(other), area.height()))
-            .chain(edges(area.height(), screen.height)),
-    );
-    at((x, y), area.size)
+fn cells(size: Size2D, screen: Size2D) -> Vec<Area> {
+    columns(size.width, screen.width)
+        .flat_map(|x| starts(size.height, screen.height).map(move |(_, y)| at((x, y), size)))
+        .collect()
+}
+
+fn free_cells(size: Size2D, others: &[Area], screen: Size2D) -> impl Iterator<Item = Area> {
+    cells(size, screen)
+        .into_iter()
+        .filter(|cell| !others.iter().any(|other| other.intersects(cell)))
+}
+
+fn nearest(area: Area, cells: impl Iterator<Item = Area>) -> Option<Area> {
+    let distance = |cell: &Area| (cell.origin - area.origin).square_length();
+    cells.min_by(|a, b| distance(a).total_cmp(&distance(b)))
 }
 
 pub fn settled(area: Area, others: &[Area], screen: Size2D) -> Option<Area> {
-    let wanted = inside(snapped(inside(area, screen), others, screen), screen);
-    let free = |area: &Area| !others.iter().any(|other| other.intersects(area));
-    if free(&wanted) {
-        return Some(wanted);
-    }
-    let crowded = |area: &Area| {
-        let reach = WIDGET_GAP - 1.0;
-        let around = area.inflate(reach, reach);
-        others.iter().any(|other| other.intersects(&around))
-    };
-    let rows: Vec<f32> = others
-        .iter()
-        .flat_map(|other| stops(down(other), area.height()))
-        .chain(edges(area.height(), screen.height))
-        .chain([wanted.min_y()])
-        .collect();
-    others
-        .iter()
-        .flat_map(|other| stops(across(other), area.width()))
-        .chain(edges(area.width(), screen.width))
-        .chain([wanted.min_x()])
-        .flat_map(|x| rows.iter().map(move |y| at((x, *y), area.size)))
-        .filter(|place| inside(*place, screen) == *place && free(place))
-        .min_by(|a, b| {
-            let distance = |place: &Area| (place.origin - wanted.origin).square_length();
-            crowded(a)
-                .cmp(&crowded(b))
-                .then(distance(a).total_cmp(&distance(b)))
-                .then(a.min_x().total_cmp(&b.min_x()))
-        })
+    nearest(area, free_cells(area.size, others, screen))
 }
 
 pub fn nudged(
@@ -105,31 +69,21 @@ pub fn nudged(
     (right, down): (f32, f32),
     screen: Size2D,
 ) -> Option<Area> {
-    let mut moved = area.translate(Vector2D::new(right, down) * WIDGET_GAP);
-    while let Some(other) = others
-        .iter()
-        .map(|other| other.inflate(WIDGET_GAP, WIDGET_GAP))
-        .find(|other| other.intersects(&moved))
-    {
-        moved.origin = match (right, down) {
-            (1.0, _) => Point2D::new(other.max_x(), moved.min_y()),
-            (-1.0, _) => Point2D::new(other.min_x() - area.width(), moved.min_y()),
-            (_, 1.0) => Point2D::new(moved.min_x(), other.max_y()),
-            _ => Point2D::new(moved.min_x(), other.min_y() - area.height()),
+    let beyond = free_cells(area.size, others, screen).filter(|cell| {
+        let step = cell.origin - area.origin;
+        let (along, across) = match right != 0.0 {
+            true => (step.x * right, step.y),
+            false => (step.y * down, step.x),
         };
-    }
-    (inside(moved, screen) == moved).then_some(moved)
+        along > 0.0 && across == 0.0
+    });
+    nearest(area, beyond)
 }
 
 pub fn laid_out(wanted: impl Iterator<Item = Area>, screen: Size2D) -> Vec<Area> {
     let mut placed: Vec<Area> = Vec::new();
     for area in wanted {
-        let kept = inside(area, screen);
-        let free = !placed.iter().any(|other| other.intersects(&kept));
-        let place = match free {
-            true => kept,
-            false => settled(kept, &placed, screen).unwrap_or(kept),
-        };
+        let place = settled(area, &placed, screen).unwrap_or(inside(area, screen));
         placed.push(place);
     }
     placed
@@ -177,18 +131,40 @@ mod tests {
     }
 
     #[test]
-    fn a_widget_dropped_near_another_lines_up_with_it_one_gap_away() {
-        let calendar = small(16.0, 16.0);
-        let dropped = settled(small(190.0, 25.0), &[calendar], SCREEN);
-        assert_eq!(origin(dropped), Some((196.0, 16.0)));
-        let below = settled(small(9.0, 203.0), &[calendar], SCREEN);
-        assert_eq!(origin(below), Some((16.0, 196.0)));
+    fn a_widget_moved_a_little_returns_to_its_cell_and_past_half_a_cell_takes_the_next() {
+        let dropped = |x, y| origin(settled(small(x, y), &[], SCREEN));
+        assert_eq!(dropped(22.0, 9.0), Some((16.0, 16.0)));
+        assert_eq!(dropped(100.0, 16.0), Some((16.0, 16.0)));
+        assert_eq!(dropped(110.0, 16.0), Some((196.0, 16.0)));
+        assert_eq!(dropped(603.0, 311.0), Some((556.0, 376.0)));
+        assert_eq!(dropped(2000.0, -50.0), Some((1100.0, 16.0)));
     }
 
     #[test]
-    fn a_widget_dropped_far_from_the_others_stays_where_it_was_dropped() {
-        let dropped = settled(small(603.0, 311.0), &[small(16.0, 16.0)], SCREEN);
-        assert_eq!(origin(dropped), Some((603.0, 311.0)));
+    fn a_display_holds_the_cells_that_fit_and_both_edges_keep_the_same_margin() {
+        for (width, height, across, down) in [
+            (1280.0, 700.0, 7, 3),
+            (1470.0, 830.0, 8, 4),
+            (1920.0, 960.0, 10, 5),
+            (2560.0, 1320.0, 14, 7),
+            (1080.0, 1800.0, 5, 9),
+        ] {
+            let columns: Vec<f32> = columns(WIDGET_SMALL, width).collect();
+            assert_eq!((columns.len(), fitting(height)), (across, down));
+            assert_eq!(columns[0], WIDGET_GAP);
+            assert_eq!(columns[across - 1], width - CELL);
+            assert!(columns.windows(2).all(|pair| pair[1] - pair[0] >= CELL));
+        }
+    }
+
+    #[test]
+    fn a_larger_widget_takes_whole_cells_and_stays_inside() {
+        let medium = Size2D::new(344.0, 164.0);
+        let extra_large = Size2D::new(704.0, 344.0);
+        let last = |size| origin(settled(at((5000.0, 5000.0), size), &[], SCREEN));
+        assert_eq!(last(medium), Some((920.0, 376.0)));
+        assert_eq!(last(extra_large), Some((560.0, 196.0)));
+        assert_eq!(cells(extra_large, Size2D::new(700.0, 700.0)), []);
     }
 
     #[test]
@@ -200,10 +176,10 @@ mod tests {
 
     #[test]
     fn a_free_place_leaves_the_gap_to_every_neighbor() {
-        let others = [small(16.0, 16.0), small(196.0, 16.0), small(210.0, 366.0)];
+        let others = [small(16.0, 16.0), small(196.0, 16.0)];
         let medium = at((196.0, 16.0), Size2D::new(344.0, 164.0));
         let added = settled(medium, &others, SCREEN);
-        assert_eq!(origin(added), Some((376.0, 16.0)));
+        assert_eq!(origin(added), Some((196.0, 196.0)));
     }
 
     #[test]
@@ -216,14 +192,16 @@ mod tests {
     }
 
     #[test]
-    fn an_arrow_key_moves_a_widget_one_gap_and_past_a_neighbor() {
+    fn an_arrow_key_moves_a_widget_one_cell_and_past_a_neighbor() {
         let moved =
             |x, others: &[Area], toward| origin(nudged(small(x, 16.0), others, toward, SCREEN));
         let calendar = [small(196.0, 16.0)];
-        assert_eq!(moved(400.0, &calendar, (-1.0, 0.0)), Some((384.0, 16.0)));
+        assert_eq!(moved(16.0, &[], (1.0, 0.0)), Some((196.0, 16.0)));
+        assert_eq!(moved(16.0, &[], (0.0, 1.0)), Some((16.0, 196.0)));
         assert_eq!(moved(376.0, &calendar, (-1.0, 0.0)), Some((16.0, 16.0)));
         assert_eq!(moved(16.0, &calendar, (1.0, 0.0)), Some((376.0, 16.0)));
         assert_eq!(moved(196.0, &[small(16.0, 16.0)], (-1.0, 0.0)), None);
+        assert_eq!(moved(1100.0, &[], (1.0, 0.0)), None);
     }
 
     #[test]
@@ -240,8 +218,8 @@ mod tests {
             screen,
         );
         assert_eq!(placed[0], small(16.0, 16.0));
-        assert_eq!(placed[1], small(636.0, 16.0));
-        assert_eq!(placed[2], small(456.0, 16.0));
+        assert_eq!(placed[1], small(620.0, 16.0));
+        assert_eq!(placed[2], small(620.0, 196.0));
     }
 
     #[test]
