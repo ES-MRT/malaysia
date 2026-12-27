@@ -14,6 +14,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
 use config::{Displays, joined, offers, publish_offers};
 
+use crate::capture::transformed_size;
 use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
 use crate::layers::{Placed, push_desktop};
@@ -234,6 +235,13 @@ pub fn secondary_elements(
         expansion,
         shell_shown,
         (scale, None),
+        frame,
+    );
+    effects.push_reveal_frame(
+        Rectangle::from_size(transformed_size(output).unwrap_or_default()),
+        layers.non_exclusive_zone().loc.y,
+        expansion.desktop_revealed(),
+        scale,
         frame,
     );
     for (surface, geometry) in wallpapers(layers, shown_desktop) {

@@ -37,6 +37,7 @@ pub struct Chrome {
     close: Id,
     backdrops: [Id; MAX_DESKTOPS + 1],
     shades: [Id; MAX_DESKTOPS],
+    reveal_frame: Id,
     placeholders: [Id; 2],
     placeholder_plus: [[Id; 2]; 2],
 }
@@ -55,6 +56,7 @@ impl Chrome {
             close: Id::new(),
             backdrops: std::array::from_fn(|_| Id::new()),
             shades: std::array::from_fn(|_| Id::new()),
+            reveal_frame: Id::new(),
             placeholders: [Id::new(), Id::new()],
             placeholder_plus: std::array::from_fn(|_| [Id::new(), Id::new()]),
         }
@@ -233,6 +235,34 @@ impl Effects {
             color.premultiplied(),
             Kind::Unspecified,
         )));
+    }
+
+    pub fn push_reveal_frame(
+        &self,
+        screen: Rectangle<i32, Physical>,
+        bar: i32,
+        shown: f32,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        if shown <= 0.0 {
+            return;
+        }
+        let margin = pixels(f64::from(design::EXPANSION_REVEAL_FRAME), scale);
+        let top = pixels(f64::from(bar), scale).max(margin);
+        let desktop = screen - FrameExtents::new(margin, margin, top, margin);
+        let radius = design::EXPANSION_REVEAL_FRAME_CORNER * scale as f32;
+        let past_the_corners = 2 * top + radius.ceil() as i32;
+        let mut lines = Lines::new(
+            self.strip.reveal_frame.clone(),
+            ((shown * f32::from(u8::MAX)) as usize).into(),
+            self.shape(desktop, radius),
+            past_the_corners,
+            Lining::plain(design::EXPANSION_REVEAL_FRAME_COLOR, Rgba::TRANSPARENT),
+            self.lines.clone(),
+        );
+        lines.opacity = shown;
+        frame.push(Element::Lines(lines));
     }
 
     pub fn push_backdrop(

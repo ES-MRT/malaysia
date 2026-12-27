@@ -17,7 +17,7 @@ Expansion.
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While you hold a window by its bar, it comes along. |
 | Ctrl+Up, Mission Control key | Open or close Mission Control. |
 | Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Mission Control, close it. |
-| Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: every window moves off the display, or comes back. |
+| Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: every window moves off the display, or comes back. Meanwhile a dim, rounded frame goes around the wallpaper. |
 | Escape | Close Mission Control or App Exposé, or cancel a drag. |
 | Ctrl+digit, Alt+click a thumbnail | In Mission Control, go to that Desktop and stay. |
 | Space | In Mission Control, enlarge the window under the pointer, or return it. |

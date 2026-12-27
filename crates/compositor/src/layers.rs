@@ -629,6 +629,7 @@ impl State {
     fn advance_shade(&mut self, now: Duration) {
         let desktop = &self.desktops[self.current_desktop];
         let shaded = !self.expansion.open
+            && !self.expansion.revealed
             && windows_span_the_bar(desktop, &self.output, &layer_map_for_output(&self.output));
         let reveal = &mut self.bar_reveal;
         let target = f64::from(u8::from(shaded));

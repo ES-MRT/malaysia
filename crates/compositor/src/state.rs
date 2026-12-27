@@ -471,6 +471,10 @@ pub fn elements(
             false => f32::from(u8::from(windows_span_the_bar(desktop, output, layers))),
         };
         let area = Rectangle::new((x, 0).into(), (width, height).into());
+        if index == current {
+            let bar = layers.non_exclusive_zone().loc.y;
+            effects.push_reveal_frame(area, bar, expansion.desktop_revealed(), scale, frame);
+        }
         effects.push_shade(index, area, shade, frame);
         let number = desktop_of(desktops, index);
         match backdrop_pictures

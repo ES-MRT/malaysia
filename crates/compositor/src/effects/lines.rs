@@ -70,7 +70,10 @@ impl Lines {
                 let corner = 2 * width
                     + (shape.curve.reach() * (shape.radius + width as f32).max(0.0)).ceil() as i32
                     + 1;
-                let rim = 6 * width;
+                let rim = match lining.rim == [0.0; 5] {
+                    true => 2 * width + 1,
+                    false => 6 * width,
+                };
                 cross(area.size, (corner, corner.max(rim)), (2 * width + 1, rim))
             }
             false => Default::default(),

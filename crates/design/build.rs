@@ -108,6 +108,9 @@ EXPANSION_WINDOW_GAP_MIN f32 expansion.window-gap-min
 EXPANSION_LONE_INSET f32 expansion.lone-inset
 EXPANSION_LONE_HEIGHT_INSET f32 expansion.lone-height-inset
 EXPANSION_REVEAL_EDGE i32 expansion.reveal-edge
+EXPANSION_REVEAL_FRAME i32 expansion.reveal-frame
+EXPANSION_REVEAL_FRAME_CORNER f32 expansion.reveal-frame-corner
+EXPANSION_REVEAL_FRAME_COLOR Rgba expansion.reveal-frame-color
 EXPANSION_TITLE_FONT Font expansion.title-font
 EXPANSION_TITLE_HEIGHT i32 expansion.title-height
 EXPANSION_TITLE_PADDING i32 expansion.title-padding

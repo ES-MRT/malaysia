@@ -266,6 +266,10 @@ fn home(
 }
 
 impl Expansion {
+    pub fn desktop_revealed(&self) -> f32 {
+        self.reveal.value.clamp(0.0, 1.0) as f32
+    }
+
     pub fn drawn(
         &self,
         window: &Window,
