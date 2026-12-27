@@ -21,8 +21,17 @@ impl Wallpaper {
         ),
         Setting::new(
             "fluid-ink.palette",
-            ValueKind::Choice(&["lagoon", "ember", "orchard", "dusk", "custom"]),
-            "The inks of Fluid Ink: a palette of three, or custom for inks and background.",
+            ValueKind::Choice(&[
+                "seven-to-three",
+                "nanami",
+                "black-flash",
+                "lagoon",
+                "ember",
+                "orchard",
+                "dusk",
+                "custom",
+            ]),
+            "The colors of Fluid Ink: a palette, or custom for inks and background.",
         ),
         Setting::new(
             "fluid-ink.inks",

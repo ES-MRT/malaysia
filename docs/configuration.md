@@ -345,7 +345,7 @@ The tools AI apps use leave this domain out.
 | `picture` | the path of a picture, a video or a `.frag` file | unset |
 | `color` | `[red, green, blue]`, 0 to 255; shown instead of `picture` | unset |
 | `fluid-ink.shown` | `true`, `false`: Fluid Ink shows instead of both | `false` |
-| `fluid-ink.palette` | `lagoon`, `ember`, `orchard`, `dusk`, `custom` | `lagoon` |
+| `fluid-ink.palette` | `seven-to-three`, `nanami`, `black-flash`, `lagoon`, `ember`, `orchard`, `dusk`, `custom` | `seven-to-three` |
 | `fluid-ink.inks`, `fluid-ink.background` | the `custom` palette: one to six `[red, green, blue]` colors (more are dropped, none shows Lagoon), and one color that takes the place of the paper when it is light and of the night when it is dark | none |
 | `fluid-ink.appearance` | `automatic`, `light`, `dark`: paper or glow; a custom background decides on its own | `automatic` |
 | `fluid-ink.same-colors` | `true`, `false`: every display has the same palette | `true` |

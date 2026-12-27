@@ -14,11 +14,14 @@ pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum InkPalette {
-    #[default]
     Lagoon,
     Ember,
     Orchard,
     Dusk,
+    #[default]
+    SevenToThree,
+    Nanami,
+    BlackFlash,
     Custom,
 }
 

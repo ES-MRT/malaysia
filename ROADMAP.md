@@ -2204,7 +2204,9 @@ scale, on a rotated output, or in the NixOS machine check.
   each, and takes the same GPU time as 60 frames did, half
   their processor time and 116 MB of video memory where they took 206 (measured nested); every still looks the same
   as at 60. The glass of the menu bar and the Dock, blurred again
-  on each of its frames, took a tenth of a percent more at 60. Not checked: its
+  on each of its frames, took a tenth of a percent more at 60. Seven to
+  Three, the first palette, Nanami and Black Flash were seen there too, moving, on
+  their warm paper and in their nights, with their stills in Settings. Not checked: its
   30 frames a second directly on DRM, at 120 Hz or with variable refresh, its power use in
   watts, how long a still takes on a real GPU, more than one display, a
   Desktop with its own wallpaper, its pause under a full-screen window, its

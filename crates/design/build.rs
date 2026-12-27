@@ -1009,6 +1009,16 @@ FLUID_INK_LAGOON [f32;9] fluid-ink.lagoon
 FLUID_INK_EMBER [f32;9] fluid-ink.ember
 FLUID_INK_ORCHARD [f32;9] fluid-ink.orchard
 FLUID_INK_DUSK [f32;9] fluid-ink.dusk
+FLUID_INK_SEVEN_TO_THREE [f32;18] fluid-ink.seven-to-three
+FLUID_INK_SEVEN_TO_THREE_PAPER [f32;18] fluid-ink.seven-to-three-paper
+FLUID_INK_SEVEN_TO_THREE_NIGHT [f32;3] fluid-ink.seven-to-three-night
+FLUID_INK_NANAMI [f32;18] fluid-ink.nanami
+FLUID_INK_NANAMI_PAPER [f32;18] fluid-ink.nanami-paper
+FLUID_INK_NANAMI_NIGHT [f32;3] fluid-ink.nanami-night
+FLUID_INK_BLACK_FLASH [f32;18] fluid-ink.black-flash
+FLUID_INK_BLACK_FLASH_PAPER [f32;18] fluid-ink.black-flash-paper
+FLUID_INK_BLACK_FLASH_NIGHT [f32;3] fluid-ink.black-flash-night
+FLUID_INK_WARM_PAPER [f32;3] fluid-ink.warm-paper
 FLUID_INK_PAPER [f32;3] fluid-ink.paper
 FLUID_INK_NIGHT [f32;3] fluid-ink.night
 FLUID_INK_NIGHT_EDGE [f32;3] fluid-ink.night-edge

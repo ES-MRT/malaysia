@@ -4,8 +4,11 @@ use std::time::Instant;
 
 use config::{FluidInk, InkCrossing, InkEvent, InkFlow, InkPalette, MOST_INKS, SnowDetail};
 use design::{
-    FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_NIGHT_EDGE,
-    FLUID_INK_ORCHARD, FLUID_INK_PAPER,
+    FLUID_INK_BLACK_FLASH, FLUID_INK_BLACK_FLASH_NIGHT, FLUID_INK_BLACK_FLASH_PAPER,
+    FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NANAMI, FLUID_INK_NANAMI_NIGHT,
+    FLUID_INK_NANAMI_PAPER, FLUID_INK_NIGHT, FLUID_INK_NIGHT_EDGE, FLUID_INK_ORCHARD,
+    FLUID_INK_PAPER, FLUID_INK_SEVEN_TO_THREE, FLUID_INK_SEVEN_TO_THREE_NIGHT,
+    FLUID_INK_SEVEN_TO_THREE_PAPER, FLUID_INK_WARM_PAPER,
 };
 
 use super::layout::{Plan, Slice, arranged};
@@ -77,27 +80,55 @@ pub(crate) fn linear(part: u8) -> f32 {
     (f32::from(part) / 255.0).powf(2.2)
 }
 
+pub fn ink_colors(
+    palette: InkPalette,
+    dark: bool,
+) -> (&'static [[f32; 3]], Option<&'static [f32; 3]>) {
+    let (inks, background): (&[f32], _) = match (palette, dark) {
+        (InkPalette::Lagoon | InkPalette::Custom, _) => (&FLUID_INK_LAGOON, None),
+        (InkPalette::Ember, _) => (&FLUID_INK_EMBER, None),
+        (InkPalette::Orchard, _) => (&FLUID_INK_ORCHARD, None),
+        (InkPalette::Dusk, _) => (&FLUID_INK_DUSK, None),
+        (InkPalette::SevenToThree, false) => {
+            (&FLUID_INK_SEVEN_TO_THREE_PAPER, Some(&FLUID_INK_WARM_PAPER))
+        }
+        (InkPalette::SevenToThree, true) => (
+            &FLUID_INK_SEVEN_TO_THREE,
+            Some(&FLUID_INK_SEVEN_TO_THREE_NIGHT),
+        ),
+        (InkPalette::Nanami, false) => (&FLUID_INK_NANAMI_PAPER, Some(&FLUID_INK_WARM_PAPER)),
+        (InkPalette::Nanami, true) => (&FLUID_INK_NANAMI, Some(&FLUID_INK_NANAMI_NIGHT)),
+        (InkPalette::BlackFlash, false) => {
+            (&FLUID_INK_BLACK_FLASH_PAPER, Some(&FLUID_INK_WARM_PAPER))
+        }
+        (InkPalette::BlackFlash, true) => {
+            (&FLUID_INK_BLACK_FLASH, Some(&FLUID_INK_BLACK_FLASH_NIGHT))
+        }
+    };
+    (inks.as_chunks().0, background)
+}
+
 fn look(ink: &FluidInk, dark: bool) -> Look {
     let custom = ink.palette == InkPalette::Custom;
-    let palette = match ink.palette {
-        InkPalette::Lagoon | InkPalette::Custom => FLUID_INK_LAGOON,
-        InkPalette::Ember => FLUID_INK_EMBER,
-        InkPalette::Orchard => FLUID_INK_ORCHARD,
-        InkPalette::Dusk => FLUID_INK_DUSK,
-    };
+    let (palette, background) = ink_colors(ink.palette, dark);
     let own = ink.inks.iter().take(if custom { MOST_INKS } else { 0 });
-    let count = own.len();
+    let mut count = own.len();
     let mut inks = [[0.0; 3]; MOST_INKS];
     for (slot, own) in inks.iter_mut().zip(own) {
         *slot = own.map(linear);
     }
     if count == 0 {
-        inks[..3].copy_from_slice(palette.as_chunks().0);
+        count = palette.len();
+        inks[..count].copy_from_slice(palette);
     }
-    let (ground, edge) = match (ink.background.filter(|_| custom), dark) {
-        (Some(color), false) => (color.map(|part| f32::from(part) / 255.0), [0.0; 3]),
+    let background = match ink.background.filter(|_| custom) {
+        Some(color) => Some(color.map(|part| f32::from(part) / 255.0)),
+        None => background.copied(),
+    };
+    let (ground, edge) = match (background, dark) {
+        (Some(color), false) => (color, [0.0; 3]),
         (Some(color), true) => {
-            let ground = color.map(|part| -(1.0 - linear(part).min(0.999)).ln() / EXPOSURE);
+            let ground = color.map(|part| -(1.0 - part.powf(2.2).min(0.999)).ln() / EXPOSURE);
             let edge =
                 |part: usize| ground[part] * FLUID_INK_NIGHT_EDGE[part] / FLUID_INK_NIGHT[part];
             (ground, std::array::from_fn(edge))
@@ -107,7 +138,7 @@ fn look(ink: &FluidInk, dark: bool) -> Look {
     };
     Look {
         inks,
-        count: if count == 0 { INKS_IN_A_FIELD } else { count },
+        count,
         ground,
         ground_edge: edge,
     }
@@ -406,7 +437,10 @@ impl Ink {
             .iter()
             .map(|display| ink.on(&display.identity))
             .collect();
-        let looks: Vec<Look> = own.iter().map(|own| look(own, false)).collect();
+        let looks: Vec<Look> = own
+            .iter()
+            .map(|own| look(own, own.dark(self.scheme_dark)))
+            .collect();
         let count = looks.iter().map(|look| look.count).max();
         let count = count.unwrap_or(INKS_IN_A_FIELD);
         let several = self.displays.len() > 1;
@@ -1068,8 +1102,31 @@ mod tests {
         assert_eq!(lagoon.ground, FLUID_INK_PAPER);
     }
 
+    #[test]
+    fn a_palette_with_its_own_background_has_other_inks_on_paper_than_in_its_night() {
+        for palette in [
+            InkPalette::SevenToThree,
+            InkPalette::Nanami,
+            InkPalette::BlackFlash,
+        ] {
+            let ink = FluidInk {
+                palette,
+                ..FluidInk::default()
+            };
+            let [paper, night] = [false, true].map(|dark| look(&ink, dark));
+            assert_eq!((paper.count, night.count), (MOST_INKS, MOST_INKS));
+            assert_ne!(paper.inks, night.inks);
+            assert_eq!(paper.ground, FLUID_INK_WARM_PAPER);
+            assert!((0..3).all(|part| night.ground[part] > night.ground_edge[part]));
+        }
+    }
+
     fn palette(carried: bool, count: usize) -> Palette {
-        let mut own = look(&FluidInk::default(), false);
+        let lagoon = FluidInk {
+            palette: InkPalette::Lagoon,
+            ..FluidInk::default()
+        };
+        let mut own = look(&lagoon, false);
         own.count = count;
         Palette {
             looks: vec![own],

@@ -145,14 +145,16 @@ the Solar System.
 
 ### Fluid Ink
 
-Colored ink flows in water, on paper in light and glowing in dark. Four brushes
-draw by themselves on each display.
+Colored ink flows in water, on paper in light and glowing in dark. Seven to
+Three, the first palette, is mostly blues with some gold, Nanami adds red to
+them, and Black Flash is black and red. These three have six inks, a warm white
+paper and a night of their own. Four brushes draw by themselves on each display.
 
 | Tab | Option | What it does |
 |---|---|---|
 | Colors | Appearance | Paper, glow, or whichever the desktop has. |
 | Colors | Same colors on every display | Off, each display has its own palette. |
-| Colors | Palette | Lagoon, Ember, Orchard, Dusk or Custom…, which starts from the one shown before. |
+| Colors | Palette | Seven to Three, Nanami, Black Flash, Lagoon, Ember, Orchard, Dusk or Custom…, which starts from the one shown before. |
 | Colors | Background, Colors | Of a custom palette: one background and one to six inks, with + to add one and − to take the last away. |
 | Motion | Speed, Swirl | How fast it moves and how much its small whirls spin. |
 | Motion | Amount of ink, How long the ink lasts | How much the brushes leave and how long it takes to fade. |

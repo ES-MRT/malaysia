@@ -151,6 +151,12 @@ fn ink_rows(spot: &WallpaperSpot, ink: &FluidInk, open: Open) -> Vec<Row> {
         Row::Separator,
     ];
     let palettes = [
+        (
+            InkPalette::SevenToThree,
+            tr!("wallpaper-ink-seven-to-three"),
+        ),
+        (InkPalette::Nanami, tr!("wallpaper-ink-nanami")),
+        (InkPalette::BlackFlash, tr!("wallpaper-ink-black-flash")),
         (InkPalette::Lagoon, tr!("wallpaper-ink-lagoon")),
         (InkPalette::Ember, tr!("wallpaper-ink-ember")),
         (InkPalette::Orchard, tr!("wallpaper-ink-orchard")),

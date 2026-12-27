@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::black_hole::{BLACK_HOLE, BlackHole};
 use crate::displays::{display_identity, offers};
-use crate::fluid_ink::{FLUID_INK, FluidInk, INK_LOOK, fluid_ink_thumbnail};
+use crate::fluid_ink::{FLUID_INK, FluidInk, INK_LOOK, InkPalette, fluid_ink_thumbnail};
 use crate::solar_system::{
     SOLAR_LOOK, SOLAR_SYSTEM, SOLAR_VIEW, SolarAim, SolarSystem, solar_system_thumbnail,
 };
@@ -570,8 +570,9 @@ impl Wallpaper {
                 |display: &&String| !owned.is_some_and(|owned| owned.contains_key(*display));
             for display in displays.iter().filter(without).filter(|_| !same) {
                 for key in INK_LOOK {
+                    let first = (key == "palette").then(InkPalette::default);
                     let value = ink.get(key).cloned();
-                    let value = value.or_else(|| (key == "palette").then(|| "lagoon".into()));
+                    let value = value.or_else(|| toml::Value::try_from(first?).ok());
                     if let Some(value) = value {
                         set_ink_option(table, Some(display), key, value);
                     }
@@ -1278,7 +1279,7 @@ pub(crate) fn thumbnails_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fluid_ink::{InkPalette, MOST_INKS};
+    use crate::fluid_ink::MOST_INKS;
 
     #[test]
     fn a_shuffle_pick_is_kept_only_while_the_users_choice_is_the_one_loaded() {

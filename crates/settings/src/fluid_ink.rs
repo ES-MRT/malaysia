@@ -7,12 +7,9 @@ use config::{
     SnowDetail, Wallpaper, WallpaperAppearance,
 };
 use ctdesign::{Rgba, SETTINGS};
-use design::{
-    FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_ORCHARD,
-    FLUID_INK_PAPER,
-};
+use design::{FLUID_INK_NIGHT, FLUID_INK_PAPER};
 use serde::Serialize;
-use shaders::{InkStage, SolarDisplay};
+use shaders::{InkStage, SolarDisplay, ink_colors};
 
 use crate::animated::{
     DESK, Desk, animated_sheet, desk_displays, display_row, menu_bar_row, page, pixel_areas,
@@ -93,24 +90,16 @@ fn own_display() -> Option<String> {
 
 pub fn custom_palette(ink: &FluidInk, dark: bool) -> (Vec<[u8; 3]>, [u8; 3]) {
     let shown = |light: f32| (light.powf(1.0 / 2.2) * 255.0).round() as u8;
-    let seed = match ink.palette {
-        InkPalette::Lagoon | InkPalette::Custom => FLUID_INK_LAGOON,
-        InkPalette::Ember => FLUID_INK_EMBER,
-        InkPalette::Orchard => FLUID_INK_ORCHARD,
-        InkPalette::Dusk => FLUID_INK_DUSK,
-    };
+    let byte = |part: &f32| (part * 255.0).round() as u8;
+    let (seed, sheet) = ink_colors(ink.palette, dark);
     let inks = match ink.inks.is_empty() {
-        true => seed
-            .as_chunks()
-            .0
-            .iter()
-            .map(|ink| ink.map(shown))
-            .collect(),
+        true => seed.iter().map(|ink| ink.map(shown)).collect(),
         false => ink.inks.clone(),
     };
-    let background = ink.background.unwrap_or_else(|| match dark {
-        true => FLUID_INK_NIGHT.map(shown),
-        false => FLUID_INK_PAPER.map(|part| (part * 255.0).round() as u8),
+    let background = ink.background.unwrap_or_else(|| match (sheet, dark) {
+        (Some(sheet), _) => sheet.each_ref().map(byte),
+        (None, true) => FLUID_INK_NIGHT.map(shown),
+        (None, false) => FLUID_INK_PAPER.each_ref().map(byte),
     });
     (inks, background)
 }
@@ -250,6 +239,12 @@ impl InkSheet {
         let palette = choice_popup(
             tr!("wallpaper-ink-palette"),
             [
+                (
+                    InkPalette::SevenToThree,
+                    tr!("wallpaper-ink-seven-to-three"),
+                ),
+                (InkPalette::Nanami, tr!("wallpaper-ink-nanami")),
+                (InkPalette::BlackFlash, tr!("wallpaper-ink-black-flash")),
                 (InkPalette::Lagoon, tr!("wallpaper-ink-lagoon")),
                 (InkPalette::Ember, tr!("wallpaper-ink-ember")),
                 (InkPalette::Orchard, tr!("wallpaper-ink-orchard")),
