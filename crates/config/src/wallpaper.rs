@@ -363,6 +363,8 @@ pub struct Rain {
     #[serde(deserialize_with = "part")]
     pub drying: f32,
     pub settles: bool,
+    pub runs_down_sides: bool,
+    pub over_windows: bool,
     pub follows_pointer: bool,
 }
 
@@ -378,6 +380,8 @@ impl Default for Rain {
             wind: 0.5,
             drying: 0.5,
             settles: true,
+            runs_down_sides: true,
+            over_windows: false,
             follows_pointer: true,
         }
     }

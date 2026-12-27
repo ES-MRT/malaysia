@@ -186,7 +186,8 @@ impl State {
         scale: f64,
     ) -> Option<(GlesTexture, Rectangle<i32, Logical>, Option<Glass>)> {
         let kept = |element: &Element| {
-            shadowed || !matches!(element, Element::Shadow(_) | Element::Pile(_))
+            !matches!(element, Element::Water(_))
+                && (shadowed || !matches!(element, Element::Shadow(_) | Element::Pile(_)))
         };
         let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();

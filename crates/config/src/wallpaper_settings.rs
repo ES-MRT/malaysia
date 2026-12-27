@@ -288,6 +288,16 @@ impl Wallpaper {
             "Water gathers on the windows and the Dock and runs off their sides, not only at the bottom of the screen.",
         ),
         Setting::new(
+            "rain.runs-down-sides",
+            ValueKind::Switch,
+            "The water that runs off a window or the Dock clings to its sides on the way down; needs rain.settles.",
+        ),
+        Setting::new(
+            "rain.over-windows",
+            ValueKind::Switch,
+            "Drops also hit the front of the windows and slide down it.",
+        ),
+        Setting::new(
             "rain.follows-pointer",
             ValueKind::Switch,
             "The pointer wipes the mist and the drops it touches.",

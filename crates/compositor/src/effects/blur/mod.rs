@@ -18,6 +18,7 @@ use super::Shape;
 pub mod glass;
 mod material;
 mod probe;
+pub mod water;
 
 pub use material::{
     DOCK, DOCK_TRIM, HAIBARA, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, STRIP,

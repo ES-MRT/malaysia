@@ -112,6 +112,7 @@ pub struct Above {
     pub detail: SnowDetail,
     pub snow: Option<Snow>,
     pub piles: Piles,
+    pub drops: Piles,
     pub layers: Option<Layers>,
     pub hole: Option<Hole>,
     pub rain: Option<Rain>,

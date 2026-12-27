@@ -51,7 +51,7 @@ use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
-    Placement, Played, Shadow, Title, round_edges,
+    Placement, Played, Shadow, Title, Water, round_edges, wet,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
@@ -105,6 +105,7 @@ render_elements! {
     Faded=TextureRenderElement<GlesTexture>,
     Genie=Genie,
     Pile=Pile,
+    Water=Water,
     Loupe=Magnified,
     Filtered=Filtered,
     Played=Played,
@@ -1084,7 +1085,8 @@ impl State {
             );
         }
         self.send_backdrop(&output);
-        send_wallpaper_frames(drawn, &self.pacing, time);
+        let rained_on = self.by_surface.keys().any(wet);
+        send_wallpaper_frames(drawn, &self.pacing, rained_on, time);
         if let Some(surface) = self.lock.surface_on(&output) {
             let drawn_here = |_: &WlSurface, data: &SurfaceData| {
                 self.pacing

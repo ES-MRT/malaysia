@@ -16,7 +16,7 @@ use limitless::server::backdrop::limitless_backdrop_v1::limitless_backdrop_v1::{
     self, LimitlessBackdropV1,
 };
 
-use crate::effects::{drop_pile, keep_pile};
+use crate::effects::{drop_drops, drop_pile, keep_drops, keep_pile};
 use crate::layers::{dock_plate, is_dock};
 use crate::protocols::sibling;
 use crate::protocols::window_style::wallpaper_desktop;
@@ -24,7 +24,7 @@ use crate::state::{State, push_wallpapers};
 use crate::wallpaper::wallpapers;
 use crate::workspaces::full_screen::desktop_of;
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 const MOST_FRAMES: usize = 32;
 
 const DOCK: i32 = 0;
@@ -123,19 +123,30 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        if let limitless_backdrop_v1::Request::Pile {
-            frame,
-            cell,
-            depth,
-            cells,
-        } = request
-            && let Some(surface) = state.piled_surface(resource, frame)
-        {
-            let renderer = state.backend.renderer();
-            _ = keep_pile(renderer, &surface, resource.id(), (cell, depth), &cells)
-                .inspect_err(|error| tracing::warn!(%error, "a pile is not drawn"));
-            state.needs_redraw = true;
+        let (limitless_backdrop_v1::Request::Pile { frame, .. }
+        | limitless_backdrop_v1::Request::Drops { frame, .. }) = request
+        else {
+            return;
+        };
+        let Some(surface) = state.covered_surface(resource, frame) else {
+            return;
+        };
+        match request {
+            limitless_backdrop_v1::Request::Pile {
+                cell, depth, cells, ..
+            } => {
+                let renderer = state.backend.renderer();
+                _ = keep_pile(renderer, &surface, resource.id(), (cell, depth), &cells)
+                    .inspect_err(|error| tracing::warn!(%error, "a pile is not drawn"));
+            }
+            limitless_backdrop_v1::Request::Drops {
+                rained_on, drops, ..
+            } => {
+                keep_drops(&surface, resource.id(), rained_on != 0, &drops);
+            }
+            _ => {}
         }
+        state.needs_redraw = true;
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &LimitlessBackdropV1) {
@@ -144,6 +155,7 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
             .retain(|follower| follower.resource != *resource);
         for surface in state.by_surface.keys() {
             drop_pile(surface, &resource.id());
+            drop_drops(surface, &resource.id());
         }
         for output in state.outputs() {
             for dock in layer_map_for_output(output).layers().filter(|l| is_dock(l)) {
@@ -155,7 +167,7 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
 }
 
 impl State {
-    fn piled_surface(&self, teller: &LimitlessBackdropV1, frame: i32) -> Option<WlSurface> {
+    fn covered_surface(&self, teller: &LimitlessBackdropV1, frame: i32) -> Option<WlSurface> {
         let follower = self
             .backdrop_followers
             .iter()

@@ -192,6 +192,10 @@ impl Gpu {
         matches!(&self.overlay, Some(Overlay::Snow(snow)) if snow.options.with_windows)
     }
 
+    pub fn rain_over_windows(&self) -> bool {
+        matches!(&self.overlay, Some(Overlay::Rain(glass)) if glass.options.over_windows)
+    }
+
     pub fn detail(&self) -> Option<SnowDetail> {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => Some(snow.options.detail),

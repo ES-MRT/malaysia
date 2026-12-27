@@ -29,6 +29,14 @@ const FINGER_FULL: f32 = 260.0;
 const FINGER_DROP: f32 = 6.2;
 const FLOWING: f32 = 0.02;
 const MOST_AWAY: usize = 64;
+const DOCK: u32 = 0;
+const CLINGS: f32 = 0.3;
+const SIDE_PACE: f32 = 0.7;
+const HANGS: f32 = 4.6;
+const OVER_CHANCE: f32 = 0.3;
+const SMALLEST_OVER: f32 = 1.6;
+const LARGER_OVER: f32 = 1.5;
+const MOST_OVER: usize = 96;
 
 pub type Mark = [f32; 12];
 
@@ -73,7 +81,35 @@ fn grip(x: f32, y: f32) -> f32 {
     0.72 + 0.6 * noise(x / 24.0, y / 24.0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum On {
+    Glass,
+    Side(u32, f32),
+    Window(u32),
+}
+
+impl On {
+    fn window(self) -> Option<u32> {
+        match self {
+            On::Glass => None,
+            On::Side(id, _) | On::Window(id) => Some(id),
+        }
+    }
+
+    fn front(self) -> Option<u32> {
+        match self {
+            On::Window(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+fn found(ledges: &[Ledge], id: u32) -> Option<&Ledge> {
+    ledges.iter().find(|ledge| ledge.id == id)
+}
+
 struct Drop {
+    on: On,
     at: [f32; 2],
     from: [f32; 2],
     speed: [f32; 2],
@@ -94,6 +130,7 @@ struct Drop {
 impl Drop {
     fn new(at: [f32; 2], radius: f32, chance: &mut u64) -> Drop {
         Drop {
+            on: On::Glass,
             at,
             from: at,
             speed: [0.0; 2],
@@ -176,10 +213,54 @@ impl Drop {
         let aside = (random(chance) - 0.5) * self.radius * 0.7;
         let above = self.radius * (1.35 + 0.5 * self.stretch);
         Some(Drop {
+            on: self.on,
             fresh: false,
             age: SPLASH_SECONDS,
             ..Drop::new([self.at[0] + aside, self.at[1] - above], radius, chance)
         })
+    }
+
+    fn let_go(&mut self) {
+        (self.on, self.moving) = (On::Glass, true);
+    }
+
+    fn cling(&mut self, ledges: &[Ledge]) {
+        let [x, y] = self.at;
+        let touched = ledges.iter().find_map(|ledge| {
+            let beside = y > ledge.top + CORNER && y < ledge.top + ledge.height - CORNER;
+            let side = [(-1.0, ledge.left), (1.0, ledge.left + ledge.width)]
+                .into_iter()
+                .find(|(side, edge)| ((x - edge) * side).abs() < self.radius * 0.8);
+            side.filter(|_| beside)
+                .map(|(side, _)| On::Side(ledge.id, side))
+        });
+        self.on = touched.unwrap_or(self.on);
+    }
+
+    fn stay_on(&mut self, ledges: &[Ledge], before: [f32; 2], size: f32) {
+        let Some(ledge) = self.on.window().and_then(|id| found(ledges, id)) else {
+            return;
+        };
+        let bottom = ledge.top + ledge.height;
+        let On::Side(_, side) = self.on else {
+            let beside = self.at[0] < ledge.left || self.at[0] > ledge.left + ledge.width;
+            if beside || self.at[1] > bottom {
+                self.let_go();
+            }
+            return;
+        };
+        let mut y = before[1] + (self.at[1] - before[1]) * SIDE_PACE;
+        if y > bottom {
+            if self.radius > HANGS * size {
+                self.let_go();
+            }
+            (y, self.speed) = (bottom, [0.0; 2]);
+        }
+        let short = (CORNER - (bottom - y)).clamp(0.0, CORNER);
+        let inset = CORNER - (CORNER * CORNER - short * short).sqrt();
+        let edge = ledge.left + if side > 0.0 { ledge.width } else { 0.0 };
+        self.at = [edge + side * (self.radius * CLINGS - inset), y];
+        self.speed[0] = 0.0;
     }
 
     fn wobble(&mut self, delta: f32) {
@@ -190,6 +271,9 @@ impl Drop {
     }
 
     fn touches(&self, other: &Drop) -> bool {
+        if self.on.front() != other.on.front() {
+            return false;
+        }
         let tall = ((self.stretch + other.stretch) * 0.45).max(1.0);
         let away = [other.at[0] - self.at[0], (other.at[1] - self.at[1]) / tall];
         away[0].hypot(away[1]) < (self.radius + other.radius) * 0.86
@@ -202,6 +286,9 @@ impl Drop {
         }
         self.speed[1] += (other.speed[1] - self.speed[1]) * part;
         self.moving |= other.moving && other.radius > self.radius * 0.7;
+        if self.on == On::Glass {
+            self.on = other.on;
+        }
         let side = if random(chance) < 0.5 { -1.0 } else { 1.0 };
         self.spring += 7.0 * part * side;
         self.drink(other.water);
@@ -332,7 +419,13 @@ impl Pool {
         }
     }
 
-    fn spill(&mut self, size: f32, delta: f32, drops: &mut Vec<Drop>, chance: &mut u64) {
+    fn spill(
+        &mut self,
+        (size, clings): (f32, bool),
+        delta: f32,
+        drops: &mut Vec<Drop>,
+        chance: &mut u64,
+    ) {
         let last = self.heights.len() - 1;
         let radius = SPILLED * size;
         for side in 0..2 {
@@ -349,7 +442,11 @@ impl Pool {
                     ledge.left - radius * 0.6,
                     ledge.left + ledge.width + radius * 0.6,
                 ];
-                drops.push(Drop::sliding([x[side], ledge.top + CORNER], radius, chance));
+                let mut drop = Drop::sliding([x[side], ledge.top + CORNER], radius, chance);
+                if clings {
+                    drop.on = On::Side(ledge.id, [-1.0, 1.0][side]);
+                }
+                drops.push(drop);
             }
         }
     }
@@ -407,6 +504,7 @@ pub struct Rain {
     away: Vec<Pool>,
     space: u32,
     ledges: Vec<Ledge>,
+    ledges_before: Vec<Ledge>,
     squares: Vec<usize>,
     owed: f32,
     pub amount: f32,
@@ -430,6 +528,7 @@ impl Rain {
             away: Vec::new(),
             space: 0,
             ledges: Vec::new(),
+            ledges_before: Vec::new(),
             squares: Vec::new(),
             owed: 0.0,
             amount: 0.0,
@@ -476,8 +575,10 @@ impl Rain {
         delta: f32,
     ) {
         let left_space = std::mem::replace(&mut self.space, space) != space;
+        std::mem::swap(&mut self.ledges, &mut self.ledges_before);
         self.ledges.clear();
         self.ledges.extend(ledges);
+        self.carry(options, left_space, delta);
         let (drops, chance) = (&mut self.drops, &mut self.chance);
         let mut index = 1;
         while let Some(pool) = self.pools.get_mut(index) {
@@ -522,12 +623,61 @@ impl Rain {
         }
     }
 
+    fn carry(&mut self, options: &Options, left_space: bool, delta: f32) {
+        let sides = options.settles && options.runs_down_sides;
+        for drop in &mut self.drops {
+            let Some(id) = drop.on.window() else {
+                continue;
+            };
+            let over = drop.on.front().is_some();
+            if over && !options.over_windows {
+                drop.vanish();
+                continue;
+            }
+            let before = found(&self.ledges_before, id);
+            let Some((before, now)) = before.zip(found(&self.ledges, id)) else {
+                match left_space {
+                    true => drop.vanish(),
+                    false => drop.let_go(),
+                }
+                continue;
+            };
+            let moved = [now.left - before.left, now.top - before.top];
+            let hasty = moved[0].hypot(moved[1]) > HASTY * delta.max(STEP);
+            if !over && (hasty || !sides) {
+                drop.let_go();
+                continue;
+            }
+            drop.moving |= hasty;
+            drop.at = [drop.at[0] + moved[0], drop.at[1] + moved[1]];
+        }
+        self.drops.retain(|drop| !drop.gone());
+    }
+
+    fn reaches(&self, ledge: &Ledge) -> bool {
+        let whole = ledge.width >= self.size[0] && ledge.height >= self.size[1];
+        ledge.id != DOCK && !whole
+    }
+
+    pub fn windows(&self) -> impl Iterator<Item = &Ledge> {
+        self.ledges.iter().filter(|ledge| self.reaches(ledge))
+    }
+
+    pub fn over(&self, window: &Ledge) -> impl Iterator<Item = [f32; 6]> {
+        let (on, corner) = (On::Window(window.id), [window.left, window.top]);
+        let over = self.drops.iter().filter(move |drop| drop.on == on);
+        over.take(MOST_OVER).map(move |drop| {
+            let [x, y, radius, stretch, _, seed, _, lean, ..] = drop.mark();
+            [x - corner[0], y - corner[1], radius, stretch, seed, lean]
+        })
+    }
+
     pub fn flowing(&self) -> bool {
         self.detail >= SnowDetail::High && self.amount > FLOWING
     }
 
-    fn covered(&self, [x, y]: [f32; 2]) -> bool {
-        self.ledges.iter().any(|ledge| {
+    fn lying_over(&self, [x, y]: [f32; 2]) -> Option<&Ledge> {
+        self.ledges.iter().find(|ledge| {
             x > ledge.left
                 && x < ledge.left + ledge.width
                 && y > ledge.top
@@ -540,11 +690,17 @@ impl Rain {
         let (Some(before), Some(at)) = (before, at) else {
             return;
         };
-        if !options.follows_pointer || before == at || self.covered(at) {
+        if !options.follows_pointer || before == at {
             return;
         }
-        self.wiped = Some([at[0], at[1], before[0], before[1]]);
+        let front = self.lying_over(at).map(|ledge| ledge.id);
+        if front.is_none() {
+            self.wiped = Some([at[0], at[1], before[0], before[1]]);
+        }
         for drop in &mut self.drops {
+            if drop.on.front() != front {
+                continue;
+            }
             let away = [drop.at[0] - at[0], drop.at[1] - at[1]];
             if away[0].hypot(away[1]) < FINGER + drop.radius {
                 self.finger += drop.water;
@@ -555,7 +711,10 @@ impl Rain {
             self.finger = 0.0;
             let below = [at[0], at[1] + FINGER];
             let drop = Drop::sliding(below, FINGER_DROP, &mut self.chance);
-            self.drops.push(drop);
+            self.drops.push(Drop {
+                on: front.map_or(On::Glass, On::Window),
+                ..drop
+            });
         }
     }
 
@@ -586,7 +745,7 @@ impl Rain {
         self.amount += (amount - self.amount) * eased;
         let blowing = self.weather.wind(self.size[0] / 2.0, 0.0) * options.wind * 2.0;
         self.wind += ((blowing / EVEN_WIND).clamp(-1.0, 1.0) - self.wind) * eased;
-        self.fall(size, delta);
+        self.fall(options, size, delta);
         self.slide(options, size, delta);
         self.drops.retain(|drop| !drop.gone());
         self.join();
@@ -594,12 +753,41 @@ impl Rain {
         for pool in &mut self.pools {
             pool.sway(options.drying, delta);
             if !pool.floor() {
-                pool.spill(size, delta, &mut self.drops, &mut self.chance);
+                let runs = (size, options.runs_down_sides);
+                pool.spill(runs, delta, &mut self.drops, &mut self.chance);
             }
         }
     }
 
-    fn fall(&mut self, size: f32, delta: f32) {
+    fn wet(&self, on: On) -> usize {
+        self.drops.iter().filter(|drop| drop.on == on).count()
+    }
+
+    fn has_room(&self, on: On) -> bool {
+        on.front().is_none() || self.wet(on) < MOST_OVER
+    }
+
+    fn fall_over(&mut self, id: u32, at: [f32; 2], radius: f32) {
+        let on = On::Window(id);
+        let radius = radius * LARGER_OVER;
+        let wet = self.wet(on);
+        if random(&mut self.chance) > OVER_CHANCE {
+            return;
+        }
+        if wet < MOST_OVER {
+            let drop = Drop::new(at, radius, &mut self.chance);
+            self.drops.push(Drop { on, ..drop });
+            return;
+        }
+        let fed = (random(&mut self.chance) * wet as f32) as usize;
+        let mut over = self.drops.iter_mut().filter(|drop| drop.on == on);
+        if let Some(drop) = over.nth(fed) {
+            drop.drink(radius.powi(3));
+            drop.fresh = true;
+        }
+    }
+
+    fn fall(&mut self, options: &Options, size: f32, delta: f32) {
         if self.amount < 0.005 {
             return;
         }
@@ -614,7 +802,11 @@ impl Rain {
                 true => 4.5 + 2.0 * random(chance),
                 false => 0.9 + 2.9 * random(chance).powf(2.6),
             } * size;
-            if self.covered(at) {
+            if let Some(ledge) = self.lying_over(at) {
+                let id = ledge.id;
+                if options.over_windows && radius > SMALLEST_OVER * size && self.reaches(ledge) {
+                    self.fall_over(id, at, radius);
+                }
                 continue;
             }
             if self.drops.len() < most_drops(self.detail) {
@@ -632,6 +824,7 @@ impl Rain {
         let most = most_drops(self.detail);
         let crowded = 1.0 + 5.0 * (self.drops.len() as f32 / most as f32).powi(3);
         let dried = delta * (0.02 + 0.22 * options.drying) * crowded;
+        let clings = options.settles && options.runs_down_sides;
         for index in 0..self.drops.len() {
             let drop = &mut self.drops[index];
             let before = drop.at;
@@ -639,11 +832,16 @@ impl Rain {
             drop.slide(options, size, self.wind, delta, &mut self.chance);
             let bead = drop.bead(before, &mut self.chance);
             drop.drink(-drop.radius * dried);
+            if clings && drop.moving && drop.on == On::Glass {
+                drop.cling(&self.ledges);
+            }
+            drop.stay_on(&self.ledges, before, size);
             drop.wobble(delta);
             let [x, y] = drop.at;
             let caught = self
                 .pools
                 .iter_mut()
+                .filter(|_| drop.on.front().is_none())
                 .find_map(|pool| pool.catches(drop, before[1]).map(|cell| (pool, cell)));
             if let Some((pool, cell)) = caught {
                 pool.pour(cell, drop);
@@ -651,7 +849,8 @@ impl Rain {
             } else if x < -MARGIN || x > self.size[0] + MARGIN || y > self.size[1] + MARGIN {
                 drop.vanish();
             }
-            if let Some(bead) = bead.filter(|_| self.drops.len() < most) {
+            let room = |bead: &Drop| self.drops.len() < most && self.has_room(bead.on);
+            if let Some(bead) = bead.filter(room) {
                 self.drops[index].drink(-bead.water);
                 self.drops.push(bead);
             }
@@ -710,7 +909,8 @@ impl Rain {
                 x, y, FINGER, 1.0, 2.0, 0.0, 0.0, 0.0, from_x, from_y, 0.5, 0.0,
             ]
         });
-        let drops = self.drops.iter().map(Drop::mark);
+        let behind = |drop: &&Drop| drop.on.front().is_none();
+        let drops = self.drops.iter().filter(behind).map(Drop::mark);
         drops
             .chain(self.pools.iter().flat_map(Pool::marks))
             .chain(finger)
@@ -814,9 +1014,93 @@ mod tests {
         assert!(rain.pools.len() == 1 && rain.drops.is_empty());
         rain.follow(&options, 1, [WINDOW].into_iter(), 0.0);
         assert_eq!(rain.pools[1].heights[5], 3.0);
-        assert!(rain.covered([500.0, 400.0]) && !rain.covered([500.0, 200.0]));
+        assert!(rain.lying_over([500.0, 400.0]).is_some());
+        assert!(rain.lying_over([500.0, 200.0]).is_none());
         rain.follow(&options, 1, std::iter::empty(), 0.0);
         assert_eq!(rain.pools.len(), 1);
         assert!(!rain.drops.is_empty());
+    }
+
+    #[test]
+    fn a_drop_clings_to_the_side_of_a_window_moves_with_it_and_falls_from_its_corner() {
+        let options = dry();
+        let mut rain = Rain::new(SIZE, &options, 9);
+        rain.follow(&options, 1, [WINDOW].into_iter(), 0.0);
+        let drop = Drop::sliding([296.0, 300.0], 9.0, &mut rain.chance);
+        rain.drops.push(drop);
+        rain.step(&options, STEP);
+        assert_eq!(rain.drops[0].on, On::Side(7, -1.0));
+        let near = Ledge {
+            left: 303.0,
+            ..WINDOW
+        };
+        rain.follow(&options, 1, [near].into_iter(), STEP);
+        for _ in 0..20 {
+            rain.step(&options, STEP);
+            let drop = &rain.drops[0];
+            assert!((drop.at[0] - 303.0).abs() < drop.radius, "{:?}", drop.at);
+        }
+        let mut lowest = 0.0f32;
+        for _ in 0..1200 {
+            rain.step(&options, STEP);
+            let loose = rain.drops.iter().filter(|drop| drop.on == On::Glass);
+            lowest = loose.fold(lowest, |lowest, drop| lowest.max(drop.at[1]));
+        }
+        assert!(lowest > 560.0, "{lowest}");
+    }
+
+    #[test]
+    fn drops_over_a_window_stay_out_of_the_glass_until_they_leave_it() {
+        let options = Options {
+            weather: RainWeather::Downpour,
+            amount: 1.0,
+            over_windows: true,
+            ..Options::default()
+        };
+        let mut rain = Rain::new(SIZE, &options, 4);
+        rain.follow(&options, 1, [WINDOW].into_iter(), 0.0);
+        run(&mut rain, &options, 20.0);
+        let over = |rain: &Rain| rain.over(&WINDOW).collect::<Vec<_>>();
+        let drops = over(&rain);
+        assert!(!drops.is_empty() && drops.len() <= MOST_OVER);
+        let inside = |[x, y, ..]: &[f32; 6]| {
+            (0.0..=WINDOW.width).contains(x) && (-1.0..=WINDOW.height).contains(y)
+        };
+        assert!(drops.iter().all(inside));
+        rain.follow(&options, 1, std::iter::empty(), 0.0);
+        assert!(rain.drops.iter().all(|drop| drop.on.front().is_none()));
+        run(&mut rain, &options, 1.0);
+        rain.follow(&options, 1, [WINDOW].into_iter(), 0.0);
+        run(&mut rain, &options, 5.0);
+        rain.follow(&Options::default(), 1, [WINDOW].into_iter(), 0.0);
+        assert!(over(&rain).is_empty());
+    }
+
+    #[test]
+    fn a_wet_window_keeps_its_drops_moving_and_never_has_too_many() {
+        let options = Options {
+            weather: RainWeather::Downpour,
+            amount: 1.0,
+            over_windows: true,
+            ..Options::default()
+        };
+        let mut rain = Rain::new(SIZE, &options, 4);
+        let large = Ledge {
+            left: 100.0,
+            top: 60.0,
+            width: 1000.0,
+            height: 640.0,
+            ..WINDOW
+        };
+        rain.follow(&options, 1, [large].into_iter(), 0.0);
+        run(&mut rain, &options, 60.0);
+        assert!(rain.wet(On::Window(7)) <= MOST_OVER);
+        let mut slid = 0;
+        for _ in 0..600 {
+            rain.step(&options, STEP);
+            let over = rain.drops.iter().filter(|drop| drop.on == On::Window(7));
+            slid += over.filter(|drop| drop.speed[1] > 5.0).count();
+        }
+        assert!(slid > 3000, "{slid}");
     }
 }

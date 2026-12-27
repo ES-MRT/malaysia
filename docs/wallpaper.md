@@ -172,7 +172,8 @@ windows.
 
 The desktop becomes a window on a rainy day, and any wallpaper is what you see
 through it. Drops hit the glass and stay, grow as they touch, slide when they
-are heavy and leave a clear trail in the fog. All of it is behind the windows.
+are heavy and leave a clear trail in the fog. All of it is behind the windows,
+unless you turn on Slide over the front of the windows.
 
 1. In the Shaders row, choose Rain.
 2. Press Options….
@@ -188,7 +189,9 @@ are heavy and leave a clear trail in the fog. All of it is behind the windows.
 | Wind | How far the rain leans. |
 | Drying | How soon the drops go and the fog comes back. |
 | Gather on windows and the Dock | Water collects on them and runs off their sides, not only at the bottom. |
-| Wipe the glass with the pointer | The pointer clears the fog and the drops it touches. |
+| Run down the sides of the windows | That water clings to the side, joins other drops and hangs from the lower corner until it is heavy enough to fall. Off, it falls free down the glass. |
+| Slide over the front of the windows | Some drops land on the windows and slide over what they show. Off at first, since they cover the text and cost more. |
+| Wipe the glass with the pointer | The pointer clears the fog and the drops it touches, also those on the front of a window. |
 
 The water on a window sways when you move it, and falls when you move it fast,
 minimize it or close it.
@@ -222,7 +225,7 @@ flowchart LR
   portal["Wallpaper portal"] --> wall
   crate["shaders crate"] --- wall
   comp["malaysia-compositor"] -->|"windows, Dock, pointer"| wall
-  wall -->|"height of the snow"| comp
+  wall -->|"height of the snow, drops"| comp
   wall -->|"background surface<br/>per display"| comp
   wall --> mini["wallpaper.png<br/>wallpaper.state"] --> shell["Menu bar and Settings"]
 ```
@@ -266,6 +269,11 @@ them, since any other program could watch what you do.
 - With Draw the snow with each window, the wallpaper answers with the height of
   each pile, two bytes for every three points. The compositor draws it with the
   window, because only it knows what is in front.
+- With Slide over the front of the windows, the wallpaper answers with the drops
+  on each window, 96 at most. The compositor draws each one as a small lens on
+  that window (`crates/compositor/src/effects/blur/water.rs`), so only what is
+  around a drop is drawn again. There are none on a full-screen window. With the
+  option on, the wallpaper keeps its pace even when the windows hide it.
 
 ### One display or Desktop alone
 

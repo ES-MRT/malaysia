@@ -749,10 +749,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   session ends. Below twenty frames a second it goes slower than real time.
 - The rain was seen only nested, with software rendering: neither its cost on a
   Linux GPU nor how smooth it looks there was measured, nor two displays or
-  scale 2. Its water is always behind the windows: a widget or a window behind
-  another hides what lies on the one in front. The preview in Settings shows
-  steady rain while the weather changes at random, and does not follow the
-  pointer.
+  scale 2, nor the cost of the drops over the windows. What gathers on a window
+  is behind the others: a widget or a window behind hides it. The preview in
+  Settings leaves out the drops over the windows, shows steady rain while the
+  weather changes at random, and does not follow the pointer.
 - Old wallpaper thumbnails stay in `~/.cache/malaysia/wallpaper-thumbnails`
   when their file changes or goes. Thumbnails are made one at a time, in the
   order of the gallery, when the daemon starts and when `wallpaper.domain`

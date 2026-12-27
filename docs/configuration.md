@@ -369,7 +369,8 @@ Both:
 | `rain.weather` | `changing`, `drizzle`, `steady`, `downpour` | `changing` |
 | `rain.amount`, `rain.size`, `rain.fall`, `rain.wind`, `rain.drying` | 0 to 1; a `size` of 0 is half as wide and 1 twice as wide | `0.5` |
 | `rain.fog` | 0 to 1 | `0.6` |
-| `rain.settles`, `rain.follows-pointer` | `true`, `false` | `true` |
+| `rain.settles`, `rain.runs-down-sides`, `rain.follows-pointer` | `true`, `false` | `true` |
+| `rain.over-windows` | `true`, `false` | `false` |
 | `black-hole.behind` | `wallpaper`, `stars`, `vortex`, `black` | `wallpaper` |
 | `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | `[255, 204, 153]` |
 | `black-hole.size`, `black-hole.bend` | 0 to 1 | `0.5`, `0.6` |

@@ -110,9 +110,10 @@ impl Component for RainSheet {
             });
             Row::new(title).control(Slider::new(title, value))
         };
-        let switch = |title: &'static str, key: &'static str, on: bool| {
+        let switch = |title: &'static str, key: &'static str, on: bool, disabled: bool| {
             let on = use_synced(on, move |on: bool| store_option(RAIN, key, on));
-            Row::new(title).control(Switch::new(title, on).size(ControlSize::Mini))
+            let switch = Switch::new(title, on).size(ControlSize::Mini);
+            Row::new(title).control(switch.disabled(disabled))
         };
         let section = Section::new()
             .row(
@@ -139,11 +140,29 @@ impl Component for RainSheet {
             .row(slider(tr!("rain-fall"), "fall", self.options.fall))
             .row(slider(tr!("snow-wind"), "wind", self.options.wind))
             .row(slider(tr!("rain-drying"), "drying", self.options.drying))
-            .row(switch(tr!("rain-settles"), "settles", self.options.settles))
+            .row(switch(
+                tr!("rain-settles"),
+                "settles",
+                self.options.settles,
+                false,
+            ))
+            .row(switch(
+                tr!("rain-runs-down-sides"),
+                "runs-down-sides",
+                self.options.runs_down_sides,
+                !self.options.settles,
+            ))
+            .row(switch(
+                tr!("rain-over-windows"),
+                "over-windows",
+                self.options.over_windows,
+                false,
+            ))
             .row(switch(
                 tr!("rain-follows-pointer"),
                 "follows-pointer",
                 self.options.follows_pointer,
+                false,
             ));
         let form = Form::new().section(section);
         previewed_sheet(SHEET_HEIGHT, self.preview(), form, self.presented)

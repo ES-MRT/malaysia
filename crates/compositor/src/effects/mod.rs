@@ -52,6 +52,7 @@ pub use badge::Badge;
 pub use bar::Light;
 pub use blur::Backdrop;
 pub use blur::glass::{Glass, Mask};
+pub use blur::water::{Water, drop_drops, keep_drops, wet};
 use clip::scaled_about;
 pub use clip::{Clipped, Magnified, round_edges};
 pub use genie::Genie;
@@ -99,6 +100,7 @@ pub struct Effects {
     pub display_filter: GlesTexProgram,
     clip: GlesTexProgram,
     pile: GlesTexProgram,
+    water: Option<GlesTexProgram>,
     play: GlesTexProgram,
     pub game: RefCell<Option<GameLook>>,
     game_bars: Id,
@@ -535,6 +537,7 @@ impl Effects {
             display_filter: crate::display_filter::compile(renderer)?,
             clip: clip::compile(renderer)?,
             pile: pile::compile(renderer)?,
+            water: blur::water::compile(renderer)?,
             play: play::compile(renderer)?,
             game: RefCell::default(),
             game_bars: Id::new(),
@@ -848,6 +851,9 @@ impl Effects {
                 self.lines.clone(),
             )));
         }
+        if roundness > 0.0 && blurred {
+            self.push_water(surface, shape.bounds.loc, scale, frame);
+        }
         if roundness > 0.0 {
             let mut lines = Lines::new(
                 drawn.lines.clone(),
@@ -911,6 +917,22 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         frame.extend(Pile::on(surface, corner, scale, opacity, &self.pile).map(Element::Pile));
+    }
+
+    fn push_water(
+        &self,
+        surface: &WlSurface,
+        corner: Point<i32, Physical>,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        if let Some(program) = &self.water
+            && let Some(blur) = &self.blur
+        {
+            Water::each_on(surface, corner, scale, (program, &blur.blur), |water| {
+                frame.push(Element::Water(water));
+            });
+        }
     }
 
     fn alert_lining(&self) -> Lining {

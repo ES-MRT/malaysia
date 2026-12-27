@@ -219,6 +219,7 @@ impl Wallpaper {
             self.size = (0, 0);
         }
         self.tell_piles(gpu.snow_with_windows());
+        self.tell_drops(gpu.rain_over_windows());
     }
 
     fn tell_piles(&mut self, with_windows: bool) {
@@ -228,6 +229,17 @@ impl Wallpaper {
         let snow = self.above.snow.as_ref().filter(|_| with_windows);
         self.above.piles.tell(snow, |frame, cells| {
             backdrop.pile(frame as i32, CELL as u32, BURIED as u32, cells.to_vec());
+        });
+    }
+
+    fn tell_drops(&mut self, over_windows: bool) {
+        let Some(backdrop) = &self.backdrop else {
+            return;
+        };
+        let rain = self.above.rain.as_ref().filter(|_| over_windows);
+        self.above.drops.tell_drops(rain, |frame, drops| {
+            let rained_on = u32::from(drops.is_some());
+            backdrop.drops(frame as i32, rained_on, drops.unwrap_or_default().to_vec());
         });
     }
 
@@ -250,6 +262,7 @@ impl Wallpaper {
         if let Some(backdrop) = self.backdrop.take() {
             backdrop.destroy();
             self.above.piles.clear();
+            self.above.drops.clear();
         }
     }
 }
@@ -1300,7 +1313,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         connection: connection.clone(),
         timers: event_loop.handle(),
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
-        backdrops: globals.bind(&qh, 2..=2, NoEvents).ok(),
+        backdrops: globals.bind(&qh, 3..=3, NoEvents).ok(),
         own_spots: Vec::new(),
         parent: None,
     };

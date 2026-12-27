@@ -71,10 +71,17 @@ fn the_output_it_is_drawn_on<'a>(
     drawn_on
 }
 
-pub fn send_wallpaper_frames(drawn: (&Output, Duration), pacing: &Pacing, time: Duration) {
+pub fn send_wallpaper_frames(
+    drawn: (&Output, Duration),
+    pacing: &Pacing,
+    rained_on: bool,
+    time: Duration,
+) {
     let (output, _) = drawn;
     for layer in layer_map_for_output(output).layers() {
-        let always_due = is_haibara(layer) || layer.namespace() == SCREENSHOT;
+        let always_due = is_haibara(layer)
+            || layer.namespace() == SCREENSHOT
+            || rained_on && layer.layer() == Layer::Background;
         layer.send_frame(
             output,
             time,
