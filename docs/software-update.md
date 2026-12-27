@@ -4,6 +4,8 @@ Tells you when there is a newer NixOS or Malaysia, shows what it changes and
 installs it. Your work goes on meanwhile, and the new system starts with the
 next restart.
 
+![Settings, Software Update](images/settings-software-update.webp)
+
 ## Use it
 
 ### Update the computer

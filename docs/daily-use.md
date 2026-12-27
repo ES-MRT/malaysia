@@ -26,6 +26,8 @@ gestures](keys-and-gestures.md).
 
 ## What is on the screen
 
+![The desktop, with the menu bar and the Dock](images/desktop.webp)
+
 - **Menu bar,** at the top: the menus of the app in front, then search, Control
   Center, the battery and the clock. See [Menu bar](menu-bar.md).
 - **Dock,** at the bottom: your apps, the open ones and the Trash. See
@@ -33,6 +35,8 @@ gestures](keys-and-gestures.md).
 - **Desktop:** your Desktop folder's files and the [widgets](widgets.md).
 
 ## Open an app
+
+![Haibara, the search](images/haibara.webp)
 
 1. Press Super+Space. This is [Haibara](haibara.md), the search.
 2. Type part of the app's name.
@@ -43,6 +47,8 @@ its icon; see [Dock](dock.md).
 
 ## Find a file
 
+![Fushi, the file manager](images/fushi.webp)
+
 - **From anywhere:** press Super+Space, type its name and press Return to open
   it, or Super+Return to see it in its folder.
 - **By folder:** click Fushi in the Dock. [Fushi](fushi.md) is the file manager:
@@ -50,6 +56,8 @@ its icon; see [Dock](dock.md).
   [look at a file](fushi.md#look-without-opening-quick-look) without opening it.
 
 ## Arrange your windows
+
+![Every window at once](images/expansion.webp)
 
 - Drag a window to the left or right edge of the screen to give it that half.
 - Press Ctrl+Up to see every window at once, and click the one you want.
@@ -61,6 +69,8 @@ the Dock. Super+Q quits it. See [Windows](windows.md).
 
 ## Change the volume and the Wi‑Fi
 
+![Control Center](images/control-center.webp)
+
 1. Click the two switches at the right of the menu bar. This is [Control
    Center](control-center.md).
 2. Click a round symbol to turn that thing on or off.
@@ -70,6 +80,8 @@ The volume and brightness keys of your keyboard work too. Settings › Menu Bar 
 put Wi‑Fi and other items in the menu bar.
 
 ## Take a picture of the screen
+
+![The Screenshot toolbar](images/screenshot-toolbar.webp)
 
 1. Press Shift+Super+5, or Print.
 2. Choose the whole screen, a window or a part of it.
@@ -110,13 +122,15 @@ Open **Settings** from Haibara:
 
 | Pane | Change |
 |---|---|
-| Appearance | Light, dark or automatic, and the accent color. |
+| [Appearance](settings/appearance.md) | Light, dark or automatic, and the accent color. |
 | Wallpaper | A picture, a video or a moving one; see [Wallpaper](wallpaper.md). |
-| Desktop & Dock | The Dock's size, place and hiding. |
+| [Desktop & Dock](settings/desktop-and-dock.md) | The Dock's size, place and hiding. |
 | Menu Bar | What shows at the top. |
 | Accessibility | Bigger text, zoom, less motion; see [Accessibility](accessibility.md). |
 
 [Settings](settings.md) covers every pane.
+
+![Settings, Appearance](images/settings-appearance.webp)
 
 ## Update
 

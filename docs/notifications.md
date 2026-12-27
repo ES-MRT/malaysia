@@ -32,6 +32,8 @@ their gallery.
 
 ### Choose what each app may do
 
+![Settings, Notifications](images/settings-notifications.webp)
+
 1. Open Settings › Notifications. An app is listed there after its first
    notification.
 2. Choose the app, then turn Allow notifications on or off.
@@ -49,8 +51,10 @@ their gallery.
 
 While a Focus is on, only the apps it allows show a banner, and urgent
 notifications too unless it says otherwise. The rest go straight to
-Notification Center, without a sound. Settings › [Focus](settings.md#focus) adds
+Notification Center, without a sound. Settings › [Focus](settings/focus.md) adds
 a Focus, chooses its apps and gives it a schedule.
+
+On a Mac: [Change Notifications settings](https://support.apple.com/guide/mac-help/mchl205da693/mac).
 
 ## How it is built
 

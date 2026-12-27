@@ -2,13 +2,21 @@ use bk::prelude::spawn;
 
 const GUIDE: &str = "https://github.com/ES-MRT/malaysia/blob/the-culling-branch/docs/";
 
-const TOPICS: [(&str, &str); 41] = [
+const TOPICS: [(&str, &str); 46] = [
     ("wifi", "network.md#join-a-wifi-network"),
     ("bluetooth", "network.md#pair-a-bluetooth-device"),
     ("network", "network.md#change-a-connection"),
     ("vpn", "network.md#connect-a-vpn"),
-    ("energy", "settings.md#energy-and-battery"),
-    ("general", "settings.md#general"),
+    (
+        "energy",
+        "settings/energy-and-battery.md#change-energy-or-battery-settings",
+    ),
+    ("general-about", "settings/general.md#about"),
+    ("general-storage", "settings/general.md#storage"),
+    ("general-date-time", "settings/general.md#date--time"),
+    ("general-language", "settings/general.md#language--region"),
+    ("general-login-items", "settings/general.md#login-items"),
+    ("general", "settings/general.md#change-general-settings"),
     ("software-update", "software-update.md#use-it"),
     ("accessibility-zoom", "accessibility.md#zoom-the-screen"),
     (
@@ -40,37 +48,68 @@ const TOPICS: [(&str, &str); 41] = [
         "portals.md#change-it-in-settings",
     ),
     ("accessibility", "accessibility.md#use-it"),
-    ("appearance", "settings.md#appearance"),
-    ("menubar", "settings.md#menu-bar"),
-    ("desktop-dock", "settings.md#desktop--dock"),
+    (
+        "appearance",
+        "settings/appearance.md#change-appearance-settings",
+    ),
+    ("menubar", "menu-bar.md#choose-what-the-bar-shows"),
+    (
+        "desktop-dock",
+        "settings/desktop-and-dock.md#change-desktop--dock-settings",
+    ),
     ("wallpaper", "wallpaper.md#use-it"),
     ("graphics", "graphics.md#use-it"),
-    ("displays", "settings.md#displays"),
-    ("assistant", "settings.md#assistant"),
+    ("displays", "displays.md#use-it"),
+    (
+        "assistant",
+        "settings/assistant.md#change-assistant-settings",
+    ),
     ("haibara", "haibara.md#choose-what-it-finds"),
     (
         "notifications",
         "notifications.md#choose-what-each-app-may-do",
     ),
-    ("sound-enhancements", "settings.md#sound-enhancements"),
-    ("sound", "settings.md#sound"),
-    ("focus", "settings.md#focus"),
-    ("screen-time", "settings.md#screen-time"),
+    ("sound-enhancements", "settings/sound.md#sound-enhancements"),
+    ("sound", "settings/sound.md#change-sound-settings"),
+    ("focus", "settings/focus.md#change-focus-settings"),
+    (
+        "screen-time",
+        "settings/screen-time.md#change-screen-time-settings",
+    ),
     ("lock-screen", "lock-and-login.md#lock-the-computer"),
-    ("privacy", "settings.md#privacy--security"),
-    ("password", "settings.md#password"),
-    ("users", "settings.md#users--groups"),
-    ("account", "settings.md#your-account"),
-    ("internet-accounts", "settings.md#internet-accounts"),
-    ("game-mode", "settings.md#game-mode"),
-    ("keyboard", INPUT),
-    ("mouse", INPUT),
-    ("trackpad", INPUT),
-    ("game-controllers", INPUT),
-    ("printers", "settings.md#printers--scanners"),
+    (
+        "privacy",
+        "settings/privacy-and-security.md#change-privacy--security-settings",
+    ),
+    (
+        "password",
+        "settings/password.md#change-your-password-and-fingerprints",
+    ),
+    (
+        "users",
+        "settings/users-and-groups.md#change-users--groups-settings",
+    ),
+    (
+        "account",
+        "settings/account.md#change-your-account-settings",
+    ),
+    ("internet-accounts", "settings/account.md#internet-accounts"),
+    (
+        "game-mode",
+        "settings/game-mode.md#change-game-mode-settings",
+    ),
+    ("keyboard", "settings/keyboard-and-pointers.md#keyboard"),
+    ("mouse", "settings/keyboard-and-pointers.md#mouse"),
+    ("trackpad", "settings/keyboard-and-pointers.md#trackpad"),
+    (
+        "game-controllers",
+        "settings/keyboard-and-pointers.md#game-controllers",
+    ),
+    (
+        "printers",
+        "settings/printers-and-scanners.md#change-printers--scanners-settings",
+    ),
 ];
-
-const INPUT: &str = "settings.md#keyboard-mouse-trackpad-and-controllers";
 
 pub fn topic(pane: &str) -> Option<&'static str> {
     TOPICS
@@ -123,9 +162,12 @@ mod tests {
     fn a_page_opens_its_own_topic_or_the_one_of_its_pane() {
         assert_eq!(
             topic("sound-enhancements"),
-            Some("settings.md#sound-enhancements")
+            Some("settings/sound.md#sound-enhancements")
         );
-        assert_eq!(topic("general-storage"), Some("settings.md#general"));
+        assert_eq!(
+            topic("account-shell"),
+            Some("settings/account.md#change-your-account-settings")
+        );
         assert_eq!(topic("unknown"), None);
     }
 }

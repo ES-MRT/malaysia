@@ -232,7 +232,7 @@ but the main has two switches:
   orbits, names and telescopes and probes, in the same space or in its own.
 
 The speed and the events are the same on all of them, since they show one
-universe. A display with [a wallpaper of its own](#give-a-display-or-a-desktop-its-own)
+universe. A display with [a wallpaper of its own](#give-a-display-its-own)
 has another universe.
 
 ### Snow
@@ -309,6 +309,8 @@ minimize it or close it.
 | One side brighter, as in reality | The gas that comes toward you shines more. |
 
 The hole does not follow the windows or the pointer.
+
+On a Mac: [Wallpaper settings](https://support.apple.com/guide/mac-help/mchlp1103/mac).
 
 ## How it is built
 

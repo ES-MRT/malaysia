@@ -172,7 +172,7 @@ flowchart LR
 | `ferricast` | Plays and encodes video in Rust, with VA-API: the GPU's own video unit. On an AMD Renoir, a 1080p loop went from 85 % of a CPU core to 13 % with it. Malaysia uses [a fork](patches.md#video-on-the-gpu-ferricast). | Sound of the wallpaper, which has none. |
 | OpenH264 | Encodes a recording on the CPU when the GPU cannot. | |
 | `opus-rs`, `shiguredo_mp4` | The microphone's sound in a recording, and the MP4 file around it. | |
-| `pactl` and PipeWire (programs) | Volume and devices go through `pactl`. [Sound Enhancements](settings.md#sound-enhancements) are a chain of filters PipeWire runs. | |
+| `pactl` and PipeWire (programs) | Volume and devices go through `pactl`. [Sound Enhancements](settings/sound.md#sound-enhancements) are a chain of filters PipeWire runs. | |
 
 The wallpaper is not written with `bk`: it needs a bare surface with no controls,
 so it uses `sctk` directly.

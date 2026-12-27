@@ -146,7 +146,7 @@ The server shows in Locations. The window keeps the last ten and your favorites.
 ### Cloud accounts
 
 Add the account in Settings › [Internet
-Accounts](settings.md#internet-accounts). The files of OneDrive, Nextcloud and
+Accounts](settings/account.md#internet-accounts). The files of OneDrive, Nextcloud and
 WebDAV accounts then show in Locations. If you eject one, it returns when Fushi
 starts again. Google Drive is not available.
 

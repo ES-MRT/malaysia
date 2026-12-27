@@ -4,6 +4,8 @@ See what your graphics card is doing, whether its driver and libraries are
 complete, and save its logs when something fails. Settings › Graphics works with
 AMD, Intel and NVIDIA cards, and with any other that the kernel lists.
 
+![Settings, Graphics](images/settings-graphics.webp)
+
 ## Use it
 
 ### See what the card is doing

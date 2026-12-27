@@ -1,0 +1,45 @@
+# Change Game Mode settings
+
+Game Mode gives the game in front the most of your computer and quiets the rest.
+It turns on when a game fills the screen, and off when you leave it.
+
+To open it, choose System Settings… in the system menu, then click Game Mode in
+the sidebar.
+
+![Settings, Game Mode](../images/settings-game-mode.webp)
+
+| Option | What it does |
+|---|---|
+| Turn on Game Mode | Automatically, Always or Never. |
+| High performance | Holds the performance power profile, which uses more energy. Low Power Mode comes first. |
+| Silence notifications | Turns on Do Not Disturb until you leave the game. |
+| Pause Haibara indexing | Files are indexed again when the game ends. |
+| GameMode service | Says whether the service that tunes the processor and the disk for a game is there. |
+
+## Picture
+
+These change how every game looks.
+
+| Option | What it does |
+|---|---|
+| On-screen information | Writes the frames per second in a corner, alone or with the use and temperature of the graphics card. |
+| Frame limit | Keeps a game from drawing more frames than you need, for less heat and noise. |
+| Scaling | Enlarges a game with a lower resolution than the display. Integer repeats each pixel, for pixel art, with black around it. Smooth and sharp is for the rest. |
+| Instant replay | Keeps the last 30 seconds with their sound in memory. |
+
+To save a replay, press Shift+Super+6, or choose Save the Last 30 Seconds in the
+Game Mode menu.
+
+## Change one game
+
+A game appears in Games after you play it in full screen. Options, beside it,
+leaves it out of Game Mode or gives it its own frame limit, vertical sync and
+sharpness.
+
+Vertical sync applies to a game opened from Malaysia, the next time it opens. For
+a Steam game, change it in Steam.
+
+## See also
+
+- [Choose the card for games](../graphics.md#choose-the-card-for-games)
+- On a Mac: [Use Game Mode](https://support.apple.com/en-us/105118)

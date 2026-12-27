@@ -57,8 +57,19 @@ the button does not show, and the step says why.
 - Press Ctrl+Super+Q, or choose Lock Screen in the system menu.
 - Or leave the computer idle: it locks by itself, and it locks before it sleeps.
 
-Settings › Lock Screen chooses when the display turns off, when the password is
-asked for, and whether your name and photo or a message show.
+Settings › Lock Screen has these:
+
+![Settings, Lock Screen](images/settings-lock-screen.webp)
+
+| Option | What it does |
+|---|---|
+| Turn display off when inactive | How long you can be away. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display. |
+| Require password after display is turned off | Immediately, after a while, or never. |
+| Show user name and photo | Yours, on the lock screen. |
+| Show message when locked | A text of your own, such as who to call if you lose the computer. Set… writes it. |
+| Show the Sleep, Restart, and Shut Down buttons | The buttons work without unlocking. |
+
+On a Mac: [Change Lock Screen settings](https://support.apple.com/guide/mac-help/mh11784/mac).
 
 ### Change the large clock
 
@@ -75,7 +86,7 @@ The lock screen has it the next time it locks.
 2. Press Return, or the round arrow that appears.
 
 The field dims while the password is checked and shakes when it is wrong. It also
-shakes when your [time limit](settings.md#users--groups) is up, which the screen
+shakes when your [time limit](settings/users-and-groups.md#limit-someones-time) is up, which the screen
 says.
 
 ### What works while locked
@@ -99,7 +110,7 @@ holds back what it silences.
 ### Several people on one computer
 
 Each person has an account, with its own files, look and Greetings. Settings ›
-[Users & Groups](settings.md#users--groups) adds and removes them, and there a
+[Users & Groups](settings/users-and-groups.md) adds and removes them, and there a
 press on the picture changes it. The lock screen shows the picture and the name
 of the account that locked it.
 

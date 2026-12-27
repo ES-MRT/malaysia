@@ -1,7 +1,15 @@
 # Malaysia documentation
 
 Each page has two halves: **Use it**, what you do and what happens, and **How it
-is built**, what is behind it, where the code is and why it is so.
+is built**, what is behind it, where the code is and why it is so. The pages of
+[Settings](settings.md) have only the first, and what is behind them all is in
+that page.
+
+The guide is laid out like Apple's [Mac User
+Guide](https://support.apple.com/guide/mac-help/welcome/mac): what the page is
+for, a picture, a table with every option, the steps of each task and where to go
+next. The words are ours. A page that has a match there links to it, as **On a
+Mac**.
 
 ## Start here
 
@@ -32,7 +40,19 @@ is built**, what is behind it, where the code is and why it is so.
 
 ## Make it yours
 
-- [Settings](settings.md): what each pane holds
+- [Settings](settings.md): open them, find an option, and one page for each:
+  [Your Account](settings/account.md),
+  [Energy or Battery](settings/energy-and-battery.md),
+  [General](settings/general.md), [Appearance](settings/appearance.md),
+  [Desktop & Dock](settings/desktop-and-dock.md),
+  [Assistant](settings/assistant.md), [Game Mode](settings/game-mode.md),
+  [Sound](settings/sound.md), [Focus](settings/focus.md),
+  [Screen Time](settings/screen-time.md),
+  [Privacy & Security](settings/privacy-and-security.md),
+  [Password](settings/password.md),
+  [Users & Groups](settings/users-and-groups.md),
+  [Keyboard, mouse, trackpad and controllers](settings/keyboard-and-pointers.md)
+  and [Printers & Scanners](settings/printers-and-scanners.md)
 - [Software Update](software-update.md): the system, Flatpak and Snap apps, and
   going back
 - [Accessibility](accessibility.md): zoom, assisted keys, colors and motion

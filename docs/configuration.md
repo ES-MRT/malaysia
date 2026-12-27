@@ -415,7 +415,7 @@ The tools AI apps use leave this domain out.
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
-| `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `rain`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-or-a-desktop-its-own) | none |
+| `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `rain`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-its-own) | none |
 
 The Solar System wins over everything. Without it, Fluid Ink shows when
 `fluid-ink.shown` is on or when there is neither a `color` nor a `picture`. Then

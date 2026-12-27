@@ -65,20 +65,34 @@ While any app captures the screen, a stop item ends every capture.
   larger page: the switch with the output's name, the presets, Bass, Treble and
   Boost, Night Mode, the preamp, the ten bands and Sound Enhancements Settings….
 - The chevron at its top left, or Escape, slides back. The [Sound
-  pane](settings.md#sound-enhancements) says what each does.
+  pane](settings/sound.md#sound-enhancements) says what each does.
 
 ### Choose what the bar shows
 
-Settings › Menu Bar turns each item on or off, live.
+Open Settings › Menu Bar. Each change shows at once.
 
-- By default Battery and Haibara show. Focus, Display, Sound, Now Playing and
-  Timer show only while active. The rest are off, Wi‑Fi included.
-- Show Percentage writes the battery's percentage inside it.
-- Clock Options… has the day of the week, the date, the 24-hour clock and AM/PM.
+![Settings, Menu Bar](images/settings-menu-bar.webp)
+
+| Option | What it does |
+|---|---|
+| Recent documents, applications and servers | How many the system menu's Recent Items shows. |
+| Clock Options… | The day of the week, the date, the 24-hour clock and AM/PM. |
+| Haibara, Wi‑Fi, Bluetooth, VPN, Keyboard Brightness, Graphics | Shows the item or not. |
+| Focus, Display, Sound, Now Playing, Timer | Show When Active or Always Show. |
+| Battery | Show Percentage writes it inside the battery. |
+| Fast User Switching | Your full name, your account name or an icon. |
+| Animated wallpaper | One icon with the options of [the wallpaper](wallpaper.md#options-of-an-animated-wallpaper). |
+
+- By default Battery and Haibara show, and the icon of an animated wallpaper. Focus,
+  Display, Sound, Now Playing and Timer show only while active. The rest are off,
+  Wi‑Fi included.
+- An app can add items of its own, and Malaysia shows them all.
 - A right click on a control in [Control Center's editor](control-center.md#edit-it)
   also adds it to the bar.
 
 A click on the clock opens [Notification Center](notifications.md).
+
+On a Mac: [Change Menu Bar settings](https://support.apple.com/guide/mac-help/mchlad96d366/mac).
 
 ### Now Playing
 

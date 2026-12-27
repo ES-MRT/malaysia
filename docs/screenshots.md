@@ -25,7 +25,7 @@ Add Ctrl to any of them to copy the picture instead of saving it.
 | Space, before that drag | Pick the window under the pointer instead. A click takes it alone with its shadow, or without the shadow with Alt held. |
 | Alt+Print, Ctrl+Alt+Print | Pick a window at once, to save or to copy it. |
 | Shift+Super+5, Print | Open the toolbar. |
-| Shift+Super+6 | Save the last 30 seconds of the game, with [Instant replay](settings.md#game-mode) on. |
+| Shift+Super+6 | Save the last 30 seconds of the game, with [Instant replay](settings/game-mode.md) on. |
 
 ### Use the toolbar
 

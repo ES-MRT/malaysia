@@ -60,6 +60,19 @@ the same way. A window halfway shows on both.
 | Split View | Stays on the main display. |
 | Wallpaper, Fushi's desktop | On each display. |
 
+### What each option does
+
+| Option | What it does |
+|---|---|
+| Use as | Main display, Extended display or a [mirror](#mirror-a-display) of another. |
+| Resolution | How large everything looks. |
+| Color profile | [Matches the colors](#match-the-colors-of-your-display) of your display. |
+| Refresh rate | How many times a second the picture changes. Variable follows the app, and Variable, Full Screen Only is for a display that flickers on the desktop. They show when the display can do it. |
+| Rotation | [Turns the picture](#rotate-a-display). |
+| Brightness | On a built-in display or a monitor that allows it. |
+| Night Shift… | [Warmer colors](#warm-the-colors-at-night-night-shift) at night. |
+| Advanced… | Range, depth, saturation and contrast. |
+
 ### Make things larger or smaller
 
 - **Resolution** is a row of up to five thumbnails, from Larger Text to More
@@ -152,6 +165,8 @@ and off too.
   nothing to show on.
 - Opening the lid lights the panel again as an extended display to the right. The
   external display stays the main one.
+
+On a Mac: [Displays settings](https://support.apple.com/guide/mac-help/mh40768/mac).
 
 ## How it is built
 

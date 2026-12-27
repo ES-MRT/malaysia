@@ -43,7 +43,7 @@ import replaced is kept as `gtk.css.bak`) and a color scheme to
 - They ask through the portals. The first time an app wants your wallpaper, or
   a picture of the screen without the toolbar, a question appears, and the
   answer is kept.
-- Settings › [Privacy & Security](settings.md#privacy--security) lists what each
+- Settings › [Privacy & Security](settings/privacy-and-security.md) lists what each
   app got. Only apps that ask through a portal are there.
 - They do not see the [private protocols](protocols.md#private-to-malaysia), the
   screen capture protocols or the lock screen's.

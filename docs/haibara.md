@@ -84,6 +84,8 @@ shows no Other section.
 
 ### Choose what it finds
 
+![Settings, Haibara](images/settings-haibara.webp)
+
 In Settings › Haibara, under Results from System, turn off the kinds you do not
 want. There you also clear the search history, turn Index files on or off and,
 in Search Privacy…, choose the folders that are never searched.
@@ -133,7 +135,7 @@ systems. Its settings are in [`haibara.domain`](configuration.md#haibara).
 
 - **Reading folders.** Two threads at idle CPU and I/O priority read them. No
   new crawl starts on battery, while paused, or during a game when [Game
-  Mode](settings.md) pauses indexing.
+  Mode](settings/game-mode.md) pauses indexing.
 - **Staying current.** fanotify, the kernel's notice of changed files, keeps it
   up to date, and inotify where fanotify refuses. Each takes up to 80 % of the
   user's limit. Folders past both are checked every 15 minutes.

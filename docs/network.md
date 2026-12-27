@@ -8,6 +8,8 @@ everyday part.
 
 ### Join a Wi‑Fi network
 
+![Settings, Wi‑Fi](images/settings-wifi.webp)
+
 Choose Wi‑Fi in the menu bar or in Settings and press the network. If it needs a
 password, a window asks for it, and asks again if it is wrong. Settings › Wi‑Fi
 also joins hidden networks and those of a company or university, which need a
@@ -32,6 +34,8 @@ address: see [If something does not work](#if-something-does-not-work).
 
 ### Change a connection
 
+![Settings, Network](images/settings-network.webp)
+
 Settings › Network lists each connection with its state. Press one to change its
 address, DNS servers, search domains, 802.1X sign-in, hardware address or MTU.
 Right-click it to rename, duplicate, deactivate or delete it.
@@ -47,6 +51,8 @@ It needs firewalld. With another firewall, such as the one of NixOS or ufw, the
 row only says whether it runs.
 
 ### Connect a VPN
+
+![Settings, VPN](images/settings-vpn.webp)
 
 1. Choose Settings › VPN and press +.
 2. Import a `.conf` or `.ovpn` file, or choose a type and fill in the form.
@@ -73,6 +79,8 @@ their app.
 
 ### Pair a Bluetooth device
 
+![Settings, Bluetooth](images/settings-bluetooth.webp)
+
 Settings › Bluetooth lists what is near; press Connect. If the device uses a code,
 a window shows it, asks for it, or asks whether both show the same one. The
 details of a paired device rename it, stop it from connecting by itself or
@@ -86,6 +94,9 @@ forget it.
 | The + menu of VPN has only WireGuard | Install the NetworkManager plugin of the type you need, such as `networkmanager-openvpn`. On NixOS, Malaysia's module brings all but Cisco IPsec, whose plugin nixpkgs removed as insecure. |
 | The firewall row has no switch | Install firewalld, or change your own firewall's configuration. |
 | Devices join your hotspot but get no address | Let DHCP (UDP 67) and DNS (53) in from the Wi‑Fi card. |
+
+On a Mac: [Wi‑Fi settings](https://support.apple.com/guide/mac-help/mh11935/mac) and
+[Connect a Bluetooth device](https://support.apple.com/guide/mac-help/blth1004/mac).
 
 ## How it is built
 

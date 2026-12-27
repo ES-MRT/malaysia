@@ -13,6 +13,8 @@ Command is Super and Option is Alt on a keyboard that is not Apple's.
 
 ### Zoom the screen
 
+![Settings, Zoom](images/settings-accessibility-zoom.webp)
+
 1. Open Settings › Accessibility › Zoom.
 2. Turn on Use keyboard shortcuts to zoom, Use scroll gesture with modifier keys
    to zoom, or both.
@@ -29,6 +31,8 @@ Maximum zoom and Minimum zoom go from 1 to 20 times. A minimum above 1 keeps the
 screen enlarged.
 
 ### Press one key at a time
+
+![Settings, Accessibility Keyboard](images/settings-accessibility-keyboard.webp)
 
 Sticky Keys is for shortcuts without holding two keys. Turn it on in Settings ›
 Accessibility › Keyboard.
@@ -50,6 +54,8 @@ nothing.
 
 ### Move the pointer with the keyboard
 
+![Settings, Pointer Control](images/settings-accessibility-pointer.webp)
+
 Turn on Mouse Keys in Settings › Accessibility › Pointer Control. Its keys stop
 typing while it is on.
 
@@ -66,6 +72,8 @@ than the click, stay shortcuts. With Press the Option key five times to toggle
 Mouse Keys, five quick taps of Option turn it on or off.
 
 ### Change the colors
+
+![Settings, color filters](images/settings-accessibility-colors.webp)
 
 These are in Settings › Accessibility › Display and change every display.
 
@@ -87,6 +95,8 @@ Invert colors and a filter that shifts hues turn each other off.
 
 ### Make things clearer
 
+![Settings, Accessibility, Display](images/settings-accessibility-display.webp)
+
 | Control | What it does |
 |---|---|
 | Increase contrast | Stronger borders and text. It reduces transparency too. |
@@ -107,6 +117,8 @@ still. Prefer non-blinking cursor keeps the insertion point lit.
 
 ### Turn features on and off anywhere
 
+![Settings, Accessibility Shortcut](images/settings-accessibility-shortcut.webp)
+
 Press Alt+Super+F5, or Accessibility Shortcuts in
 [Control Center](control-center.md). A window shows one switch for each feature
 you chose in Settings › Accessibility › Shortcut. Tab and Space work in it, and
@@ -124,6 +136,8 @@ Escape closes it.
 | Sticky Keys, Slow Keys | Work, but the tiles are hidden and five taps do nothing. | the keys of a password are not shown, and typing one changes no setting. |
 | Mouse Keys | Off: every key types, and a button held down is let go. | a password can hold any letter or digit. |
 | Accessibility Shortcuts | Does nothing. | unlock first. |
+
+On a Mac: [Change Accessibility settings](https://support.apple.com/guide/mac-help/mchlp1400/mac).
 
 ## How it is built
 
