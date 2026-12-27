@@ -30,7 +30,9 @@ pub use black_hole::{BlackHole, BlackHoleStage, HoleLayout, HoleSpot, place_on, 
 #[cfg(feature = "gpu")]
 pub use custom::Custom;
 #[cfg(feature = "gpu")]
-pub use draw::{SNAPSHOT, adding, clearing, connect, encode, render_pipeline, snapshot};
+pub use draw::{
+    SNAPSHOT, adding, clearing, connect, encode, render_pipeline, snapshot, snapshot_in,
+};
 #[cfg(feature = "gpu")]
 pub use glass::RainStage;
 #[cfg(feature = "gpu")]

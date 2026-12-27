@@ -14,7 +14,7 @@ and the round button at the top left goes back.
 
 | Step | What you do |
 |---|---|
-| 1. Hello | Nothing yet: the word is written in several languages over the wallpaper. |
+| 1. Hello | Nothing yet: the word is written in several languages over the wallpaper, which moves until you go on and then [stays still](wallpaper.md#keep-a-scene-you-like). |
 | 2. Language | Choose Español or English. Greetings starts again in that language. |
 | 3. Country or Region | Choose it in the list, which leads with the one of the system or of your time zone. It needs an administrator. On NixOS this step does not show, as the configuration holds it. |
 | 4. Transfer Your Data | Set up as new, or copy files: then Fushi, the file manager, opens at the end. On NixOS it says that the configuration restores the system and the apps. |

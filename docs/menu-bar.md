@@ -49,7 +49,7 @@ at that pane.
 | Game Mode | Only while it is on. |
 | Timer | The time left. A click starts or stops it. |
 | Graphics | How much the [graphics card](graphics.md) is used; with several, the busiest one or [the one you choose](graphics.md#show-it-in-the-menu-bar). Its menu has, for each card, the temperature, the power, the fan and the memory; the three programs that use them most; Show in Games, which turns on the figures over a game; and Graphics Settings…. |
-| Animated wallpaper | Only while one moves on a display, the main one first. Its menu is that of the wallpaper: with [Fluid Ink](wallpaper.md#fluid-ink), Drop Ink, Clear, the palette and the speed; with the [Solar System](wallpaper.md#explore-space), Explore Space, the place, the camera, the speed and the events. All have Play and Customize…. |
+| Animated wallpaper | Only while one moves on a display, the main one first. Its menu is that of the wallpaper: with [Fluid Ink](wallpaper.md#fluid-ink), Drop Ink, Clear, the palette and the speed; with the [Solar System](wallpaper.md#explore-space), Explore Space, the place, the camera, the speed and the events. All have Play, [Save to Desktop](wallpaper.md#keep-a-scene-you-like) and Customize…. |
 | Fast User Switching | The full name, account name or an icon. Its menu lists the accounts that can sign in, with their pictures, and Login Window…, which locks the session. |
 | Haibara, Control Center | Open or close [Haibara](haibara.md) and [Control Center](control-center.md). |
 | Apps' icons | The tray: icons that apps add, with their menus. |

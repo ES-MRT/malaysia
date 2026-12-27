@@ -23,6 +23,7 @@ pub struct Glsl {
     frame: wgpu::Buffer,
     drawn: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
     pub started: Instant,
+    pub shown: f32,
 }
 
 impl Glsl {
@@ -48,6 +49,7 @@ impl Glsl {
             }),
             drawn: None,
             started: Instant::now(),
+            shown: 0.0,
         };
         checked(device, || shader.set_format(SNAPSHOT))?;
         shader.drawn = None;

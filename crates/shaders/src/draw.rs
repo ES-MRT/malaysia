@@ -215,6 +215,16 @@ fn corner_inset(line: u32, radius: f32) -> usize {
 pub fn snapshot(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
+    size: (u32, u32),
+    draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    snapshot_in(SNAPSHOT, device, queue, size, draw)
+}
+
+pub fn snapshot_in(
+    format: wgpu::TextureFormat,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
     (width, height): (u32, u32),
     draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
 ) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -229,7 +239,7 @@ pub fn snapshot(
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: SNAPSHOT,
+        format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });

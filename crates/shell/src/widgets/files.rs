@@ -27,13 +27,6 @@ pub(super) fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> + use<> {
         .map(|entry| entry.path())
 }
 
-pub(super) fn user_folder(kind: &str, usual: &str) -> Option<PathBuf> {
-    ctappearance::xdg::user_dirs()
-        .into_iter()
-        .find_map(|(name, path)| (name == kind).then_some(path))
-        .or_else(|| Some(ctappearance::xdg::home()?.join(usual)))
-}
-
 fn folder_name(kind: WidgetKind) -> Option<&'static str> {
     Some(match kind {
         WidgetKind::UpNext | WidgetKind::Events => "Calendars",
@@ -49,7 +42,7 @@ fn folder_name(kind: WidgetKind) -> Option<&'static str> {
 
 pub(super) fn folder(kind: WidgetKind) -> Option<PathBuf> {
     let name = folder_name(kind)?;
-    Some(user_folder("DOCUMENTS", "Documents")?.join(name))
+    Some(config::user_folder("DOCUMENTS", "Documents")?.join(name))
 }
 
 pub(super) fn has_extension(path: &Path, extensions: &[&str]) -> bool {

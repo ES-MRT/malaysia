@@ -124,6 +124,7 @@ wallpaper-show-all = Show All ({ $count })
 wallpaper-show-less = Show Less
 wallpaper-display = Display
 wallpaper-all-spaces = Show on all Spaces
+wallpaper-save = Save to Desktop
 wallpaper-play = Play
 wallpaper-pause = Pause
 wallpaper-random-colors = Colors at Random

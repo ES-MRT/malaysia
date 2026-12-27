@@ -15,7 +15,7 @@ mod solar;
 use std::cell::Cell;
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
-use std::io::{Read, Write};
+use std::io::{BufWriter, Read, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Change, ShaderOptions, ShuffleEvery, SnowDetail, WallpaperScale, WallpaperShader,
+    Change, Moment, ShaderOptions, ShuffleEvery, SnowDetail, WallpaperScale, WallpaperShader,
     WallpaperSpot, display_identity, pick,
 };
 use design::SHADER_THUMBNAIL;
@@ -43,7 +43,7 @@ use sctk::output::{OutputHandler, OutputInfo, OutputState};
 use sctk::reexports::calloop::channel::{self, Event};
 use sctk::reexports::calloop::generic::Generic;
 use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
-use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode};
+use sctk::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
 use sctk::reexports::calloop_wayland_source::WaylandSource;
 use sctk::reexports::client::globals::registry_queue_init;
 use sctk::reexports::client::protocol::wl_output::{Transform, WlOutput};
@@ -65,7 +65,9 @@ use crate::detail::Judge;
 use crate::drawn::Drawn;
 use crate::explore::{Explorer, Explores, Seat};
 use crate::gpu::{Gpu, Picture, video_rgba};
+use crate::localize::tr;
 use crate::notices::Notices;
+use crate::portal::Request;
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const CALM_FRAMES_PER_SECOND: f32 = 30.0;
@@ -649,6 +651,51 @@ impl App {
         }
     }
 
+    fn save_scene(&mut self) {
+        for own in &mut self.own_spots {
+            if let Err(error) = own.stream.write_all(&[1]) {
+                tracing::warn!(%error, "a wallpaper of its own is not saved");
+            }
+        }
+        let desktop = config::current_desktop();
+        let several = self.outputs.outputs().count() > 1;
+        let mut offers = config::offers();
+        for wallpaper in self
+            .wallpapers
+            .iter_mut()
+            .filter(|shown| shown.configured())
+        {
+            let connector = self.outputs.info(&wallpaper.output).and_then(|it| it.name);
+            let here = WallpaperSpot {
+                desktop,
+                display: connector.as_deref().map(display_identity),
+            };
+            if here.chosen() != self.spot {
+                continue;
+            }
+            let display = connector.filter(|_| several).map(|connector| {
+                offers
+                    .remove(&connector)
+                    .map_or(connector, |offer| offer.name)
+            });
+            let size = wallpaper.buffer_size();
+            let output = wallpaper.output.id().protocol_id();
+            let pixels = self.gpu.scene(output, size, &mut wallpaper.above);
+            let pixels = match pixels {
+                Ok(pixels) => pixels,
+                Err(error) => {
+                    tracing::warn!(%error, "the wallpaper is not saved");
+                    continue;
+                }
+            };
+            std::thread::spawn(move || {
+                if let Err(error) = store_scene(pixels, size, display) {
+                    tracing::warn!(%error, "the wallpaper is not saved");
+                }
+            });
+        }
+    }
+
     fn leave_spots(&mut self) {
         let mut wallpapers = std::mem::take(&mut self.wallpapers);
         wallpapers.retain(|shown| self.draws(&self.spot, &shown.output));
@@ -1196,6 +1243,29 @@ fn store_png(path: &Path, image: &RgbaImage) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn store_scene(
+    pixels: Vec<u8>,
+    (width, height): (u32, u32),
+    display: Option<String>,
+) -> Result<(), Box<dyn Error>> {
+    let picture = RgbaImage::from_raw(width, height, pixels).ok_or("the picture is short")?;
+    let picture = DynamicImage::from(picture).into_rgb8();
+    let Moment {
+        date,
+        time,
+        evening,
+    } = Moment::now();
+    let name = tr!("scene", date = date, time = time, evening = evening);
+    let name = match display {
+        Some(display) => format!("{name} ({})", display.replace('/', "-")),
+        None => name,
+    };
+    let folder = config::user_folder("DESKTOP", "Desktop").ok_or("there is no home folder")?;
+    let (file, _) = config::create_named(&folder, &name, "png")?;
+    picture.write_to(&mut BufWriter::new(file), ImageFormat::Png)?;
+    Ok(())
+}
+
 fn with_still<T>(
     path: &Path,
     dark: bool,
@@ -1406,12 +1476,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map_err(|error| error.error)?;
     if !shared {
         let parent = std::io::stdin().as_fd().try_clone_to_owned()?;
-        app.parent = Some(UnixStream::from(parent.try_clone()?));
+        let parent = UnixStream::from(parent);
+        app.parent = Some(parent.try_clone()?);
         event_loop
             .handle()
             .insert_source(
                 Generic::new(parent, Interest::READ, Mode::Level),
-                |_, _, _| std::process::exit(0),
+                |_, parent, app: &mut App| {
+                    if !matches!((&**parent).read(&mut [0]), Ok(1)) {
+                        std::process::exit(0);
+                    }
+                    app.save_scene();
+                    Ok(PostAction::Continue)
+                },
             )
             .map_err(|error| error.error)?;
     }
@@ -1424,16 +1501,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     event_loop
         .handle()
         .insert_source(received, move |event, _, app: &mut App| {
-            if let Event::Msg((path, shown)) = event {
-                let dark = chosen(None, &WallpaperSpot::default()).dark;
-                let stored = app.show(&path, dark, &portal_qh)
-                    && config::Wallpaper::store_picture(&WallpaperSpot::default(), &path)
-                        .inspect_err(
-                            |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
-                        )
-                        .is_ok();
-                let _ = shown.send(stored);
-            }
+            let (path, shown) = match event {
+                Event::Msg(Request::Show(path, shown)) => (path, shown),
+                Event::Msg(Request::SaveScene) => return app.save_scene(),
+                Event::Closed => return,
+            };
+            let dark = chosen(None, &WallpaperSpot::default()).dark;
+            let stored = app.show(&path, dark, &portal_qh)
+                && config::Wallpaper::store_picture(&WallpaperSpot::default(), &path)
+                    .inspect_err(
+                        |error| tracing::warn!(%error, "the wallpaper is shown but not kept"),
+                    )
+                    .is_ok();
+            let _ = shown.send(stored);
         })
         .map_err(|error| error.error)?;
     let (changes, received) = channel::channel();

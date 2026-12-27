@@ -17,6 +17,7 @@ use config::{
 use shaders::{
     Above, BlackHole, Choices, Custom, Effect, Frame, Glsl, Ink, InkStage, Overlay, Presence, Rain,
     SNAPSHOT, SolarDisplay, adding, clearing, connect, encode, render_pipeline, snapshot,
+    snapshot_in,
 };
 
 use crate::solar::{self, Scene};
@@ -61,6 +62,7 @@ pub struct Gpu {
     window: [f32; 4],
     pub scale: WallpaperScale,
     pub crop: Option<[f32; 4]>,
+    format: Option<wgpu::TextureFormat>,
     pipeline: Option<wgpu::RenderPipeline>,
     bind_group: Option<wgpu::BindGroup>,
     shader: Option<Glsl>,
@@ -102,6 +104,7 @@ impl Gpu {
             window: [0.0; 4],
             scale: WallpaperScale::default(),
             crop: None,
+            format: None,
             pipeline: None,
             bind_group: None,
             shader: None,
@@ -477,6 +480,7 @@ impl Gpu {
             tracing::warn!("the surface has no format");
             return;
         };
+        self.format = Some(format);
         target.configure(
             &self.device,
             &wgpu::SurfaceConfiguration {
@@ -507,6 +511,14 @@ impl Gpu {
         }
     }
 
+    fn formatted(&self) -> bool {
+        self.pipeline.is_some()
+            && self.shader.as_ref().is_none_or(Glsl::formatted)
+            && self.ink.as_ref().is_none_or(Ink::formatted)
+            && self.solar.as_ref().is_none_or(|scene| scene.formatted())
+            && self.overlays().all(Overlay::formatted)
+    }
+
     pub fn draw(
         &mut self,
         (target, output): (&wgpu::Surface, u32),
@@ -515,17 +527,7 @@ impl Gpu {
         committing: impl FnOnce(),
     ) -> bool {
         self.advance();
-        let Some(pipeline) = &self.pipeline else {
-            return false;
-        };
-        if self
-            .shader
-            .as_ref()
-            .is_some_and(|shader| !shader.formatted())
-            || self.ink.as_ref().is_some_and(|ink| !ink.formatted())
-            || self.solar.as_ref().is_some_and(|scene| !scene.formatted())
-            || self.overlays().any(|overlay| !overlay.formatted())
-        {
+        if !self.formatted() {
             return false;
         }
         let frame = match target.get_current_texture() {
@@ -537,23 +539,69 @@ impl Gpu {
             }
         };
         let shown = frame.texture.create_view(&Default::default());
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.paint(&mut encoder, &shown, output, size, above);
+        self.queue.submit([encoder.finish()]);
+        committing();
+        self.queue.present(frame);
+        self.has_drawn = true;
+        true
+    }
+
+    pub fn scene(
+        &mut self,
+        output: u32,
+        size: (u32, u32),
+        above: &mut Above,
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let format = self.format.filter(|_| self.formatted());
+        let format = format.ok_or("nothing is drawn yet")?;
+        let reversed = match format {
+            wgpu::TextureFormat::Bgra8Unorm => true,
+            wgpu::TextureFormat::Rgba8Unorm => false,
+            other => return Err(format!("the display takes {other:?}").into()),
+        };
+        let (device, queue) = (self.device.clone(), self.queue.clone());
+        let still = std::mem::replace(&mut self.still, true);
+        let pixels = snapshot_in(format, &device, &queue, size, |encoder, shown| {
+            self.paint(encoder, shown, output, size, above);
+        });
+        self.still = still;
+        let mut pixels = pixels?;
+        if reversed {
+            let (pixels, _) = pixels.as_chunks_mut::<4>();
+            pixels.iter_mut().for_each(|pixel| pixel.swap(0, 2));
+        }
+        Ok(pixels)
+    }
+
+    fn paint(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        shown: &wgpu::TextureView,
+        output: u32,
+        size: (u32, u32),
+        above: &mut Above,
+    ) {
+        let Some(pipeline) = &self.pipeline else {
+            return;
+        };
         let effects = self.effects.iter();
         let grounds: Vec<Option<wgpu::TextureView>> = effects
             .map(|effect| effect.overlay.ground(above, size, output))
             .collect();
-        let over = |index: usize| grounds[index..].iter().flatten().next().unwrap_or(&shown);
+        let over = |index: usize| grounds[index..].iter().flatten().next().unwrap_or(shown);
         let view = over(0);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        let pass = match (&mut self.ink, &mut self.solar, &self.shader, self.color) {
-            (Some(ink), ..) => ink.draw(&mut encoder, view, size, above, (output, self.still)),
-            (None, Some(scene), ..) => {
-                scene.draw(&mut encoder, view, size, above, (output, self.still))
-            }
+        let pass = match (&mut self.ink, &mut self.solar, &mut self.shader, self.color) {
+            (Some(ink), ..) => ink.draw(encoder, view, size, above, (output, self.still)),
+            (None, Some(scene), ..) => scene.draw(encoder, view, size, above, (output, self.still)),
             (None, None, Some(shader), _) => {
-                let seconds = shader.started.elapsed().as_secs_f32();
-                shader.draw(&mut encoder, view, size, seconds)
+                if !self.still {
+                    shader.shown = shader.started.elapsed().as_secs_f32();
+                }
+                shader.draw(encoder, view, size, shader.shown)
             }
-            (None, None, None, Some(color)) => Some(clearing(&mut encoder, view, color)),
+            (None, None, None, Some(color)) => Some(clearing(encoder, view, color)),
             _ => {
                 let picture = match &self.source {
                     Source::Still(picture) | Source::Video { luma: picture, .. } => picture,
@@ -581,7 +629,7 @@ impl Gpu {
                         &self.uniforms,
                     )
                 });
-                Some(encode(&mut encoder, view, pipeline, bind_group))
+                Some(encode(encoder, view, pipeline, bind_group))
             }
         };
         let delta = above.delta(self.still);
@@ -597,31 +645,25 @@ impl Gpu {
                     let shape = above.size;
                     let snow = above.snowing(&painter.options, delta, presence);
                     let mut pass =
-                        wallpaper.unwrap_or_else(|| adding(&mut encoder, view).forget_lifetime());
+                        wallpaper.unwrap_or_else(|| adding(encoder, view).forget_lifetime());
                     painter.draw(&mut pass, shape, snow);
                 }
                 Overlay::Rain(glass) => {
                     drop(wallpaper);
-                    glass.draw(&mut encoder, view, above, delta, presence);
+                    glass.draw(encoder, view, above, delta, presence);
                 }
                 Overlay::BlackHole(hole) => {
                     drop(wallpaper);
                     if let Some(display) = hole.swarms.shown_on(output) {
-                        hole.draw(&mut encoder, view, above, display);
+                        hole.draw(encoder, view, above, display);
                     }
                 }
                 Overlay::Custom(custom) => {
                     drop(wallpaper);
-                    custom.draw(&mut encoder, view, above, delta, presence);
+                    custom.draw(encoder, view, above, delta, presence);
                 }
             }
         }
-        drop(pass);
-        self.queue.submit([encoder.finish()]);
-        committing();
-        self.queue.present(frame);
-        self.has_drawn = true;
-        true
     }
 }
 

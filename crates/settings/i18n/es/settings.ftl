@@ -124,6 +124,7 @@ wallpaper-show-all = Mostrar todo ({ $count })
 wallpaper-show-less = Mostrar menos
 wallpaper-display = Pantalla
 wallpaper-all-spaces = Mostrar en todos los espacios
+wallpaper-save = Guardar en el escritorio
 wallpaper-play = Reproducir
 wallpaper-pause = Pausar
 wallpaper-random-colors = Colores al azar

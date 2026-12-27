@@ -744,6 +744,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   60 frames a second under the wallpaper's 30; not checked directly on DRM. Under a full-screen or covering window they
   drop to one frame a second with the wallpaper. The snow on
   a window falls when it closes or is moved fast, not when it is resized.
+- Save to Desktop was seen on virtual displays, one turned and one with a
+  wallpaper of its own, with Fluid Ink. An HDR display, whose surface is not 8
+  bits, saves nothing and says so in the log. The Solar System, a `.frag` and a
+  real GPU are not checked.
+- With an empty cache `malaysia-wallpaper` makes every thumbnail before it shows
+  the wallpaper: over a minute without a GPU, so Hello starts over a plain
+  background there. How long a real GPU takes is not measured.
 - The entrances and exits of the effects were seen on one nested display. The
   cost of two effects at once on a real GPU, and several displays, are not
   checked. An effect that is on at login appears without an entrance.

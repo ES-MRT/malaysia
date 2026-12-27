@@ -1282,4 +1282,5 @@ wallpaper-ink-orchard = Huerto
 wallpaper-ink-palette = Paleta
 wallpaper-ink-seven-to-three = Siete a tres
 wallpaper-play = Reproducir
+wallpaper-save = Guardar en el escritorio
 wallpaper-solar-system = Sistema solar

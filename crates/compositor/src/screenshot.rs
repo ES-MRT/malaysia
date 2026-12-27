@@ -1,10 +1,9 @@
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use config::Screenshot;
-use ctappearance::xdg::{home, user_dirs};
+use config::{Moment, Screenshot, create_named, user_folder};
 use futures_channel::oneshot;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
@@ -63,22 +62,6 @@ impl Picture {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header()?.write_image_data(&self.rgba)
-    }
-}
-
-fn create_named(folder: &Path, name: &str, extension: &str) -> io::Result<(File, PathBuf)> {
-    std::fs::create_dir_all(folder)?;
-    let mut copy = 1;
-    loop {
-        let path = match copy {
-            1 => folder.join(format!("{name}.{extension}")),
-            _ => folder.join(format!("{name} ({copy}).{extension}")),
-        };
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => return Ok((file, path)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => copy += 1,
-            Err(error) => return Err(error),
-        }
     }
 }
 
@@ -171,13 +154,6 @@ fn around(
     ]
 }
 
-fn user_folder(name: &str, usual: &str) -> Option<PathBuf> {
-    let named = user_dirs().into_iter().find(|(key, _)| key == name);
-    named
-        .map(|(_, folder)| folder)
-        .or_else(|| Some(home()?.join(usual)))
-}
-
 fn save_folder() -> Option<PathBuf> {
     match Screenshot::load().location.as_str() {
         Screenshot::DOCUMENTS => user_folder("DOCUMENTS", "Documents"),
@@ -186,29 +162,12 @@ fn save_folder() -> Option<PathBuf> {
     }
 }
 
-fn local_now() -> libc::tm {
-    config::local_time(unsafe { libc::time(std::ptr::null_mut()) })
-}
-
 fn file_name(recording: bool) -> String {
-    let now = local_now();
-    let full_day = config::MenuBar::load().clock_24_hour;
-    let date = format!(
-        "{}-{:02}-{:02}",
-        now.tm_year + 1900,
-        now.tm_mon + 1,
-        now.tm_mday
-    );
-    let hour = match full_day {
-        true => now.tm_hour,
-        false => (now.tm_hour + 11) % 12 + 1,
-    };
-    let time = format!("{hour}.{:02}.{:02}", now.tm_min, now.tm_sec);
-    let evening = match (full_day, now.tm_hour >= 12) {
-        (true, _) => "none",
-        (false, true) => "yes",
-        (false, false) => "no",
-    };
+    let Moment {
+        date,
+        time,
+        evening,
+    } = Moment::now();
     match recording {
         true => tr!(
             "screen-recording",

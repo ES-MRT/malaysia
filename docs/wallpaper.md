@@ -45,7 +45,7 @@ first ends what it was doing while the second begins.
 |---|---|---|
 | Snow | The first flakes fall from the top. | No more flakes start, the ones in the air fall, and the piles melt. |
 | Rain | The glass mists over and the first drops arrive. | The rain stops, then the glass dries and clears. |
-| Black Hole | A star grows, turns red, bursts and leaves the hole. | It shrinks back to a point. |
+| Black Hole | It grows from a point, and then its rings light up. With Cinematic entrance, a star grows, turns red, bursts and leaves the hole. | It shrinks back to a point. |
 | Your shader | It fades in. | It fades out. |
 
 With [Reduce motion](accessibility.md) or Pause the change is at once. An effect
@@ -76,6 +76,8 @@ In the group under the displays:
   Fill Screen, Center (one picture pixel for each display pixel) or Custom….
 - **Pause**, beside the name, holds a video, an animated wallpaper or an effect
   still, and becomes Play. Reduce motion in [Accessibility](accessibility.md) does the same everywhere.
+- **Save to Desktop**, beside Pause, keeps the scene as it is: see
+  [Keep a scene you like](#keep-a-scene-you-like).
 
 Custom… opens Custom Framing. Drag the 16:10 frame over the picture or pull its
 corners, with Zoom up to 4 times and guides at the thirds. Review in shows it
@@ -113,6 +115,18 @@ wallpaper; its own is forgotten.
 
 Where several fit, the one of that display on that Desktop wins, then the
 display's, then the Desktop's.
+
+### Keep a scene you like
+
+Choose Save to Desktop in the menu of the animated wallpaper, in the menu bar, or
+in Settings › Wallpaper. Each display's wallpaper goes to the Desktop folder as a
+PNG at the full size of that display, without windows, Dock or menu bar. With
+several displays, each picture has the display's name. Pausing first is not
+needed. To use one as the wallpaper, add it in Settings › Wallpaper.
+
+A new account starts with the wallpaper moving. When [Greetings](lock-and-login.md#greetings)
+goes from Hello to its first question the wallpaper stops where it is, and stays
+so until you press Play in either of those places.
 
 ### Options of an animated wallpaper
 
@@ -465,6 +479,14 @@ has the steps to make another.
   `FluidInk::on` and `SolarSystem::on` put it over the shared ones.
 - **Right now** and **See Now** write `now`. The wallpaper does it and removes the
   key.
+
+### How a scene is saved
+
+The menu and Settings call `SaveScene` of `org.malaysia.Wallpaper` on the session
+bus. The shared wallpaper tells the processes that show a display's or a
+Desktop's own, through the socket that ties them. Each one paints its displays
+again, held still, into a texture of the size of the screen, and a thread writes
+the file. A `.frag` wallpaper keeps the second it last showed.
 
 ### Fluid Ink inside
 

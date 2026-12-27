@@ -585,8 +585,8 @@ impl Choices {
             }
             Step::Country => self.place.keep_region(),
             Step::Keyboard => self.place.keep_source(),
-            Step::Hello
-            | Step::Transfer
+            Step::Hello => store("wallpaper", "paused", true),
+            Step::Transfer
             | Step::Languages
             | Step::Wifi
             | Step::Privacy

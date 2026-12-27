@@ -787,6 +787,10 @@ impl Component for Header {
                     .spacing(HEADER_BUTTONS_GAP)
                     .cross_align(Alignment::Center)
                     .maybe_child(moves.then_some(play))
+                    .maybe_child(moves.then(|| {
+                        IconButton::new(Symbol::SquareAndArrowDown, tr!("wallpaper-save"))
+                            .on_press(|_| services::wallpaper::save_scene())
+                    }))
                     .maybe_child(control),
             )
         };

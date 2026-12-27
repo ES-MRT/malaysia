@@ -8,11 +8,15 @@ use zbus::message::Header;
 use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
-pub type Request = (PathBuf, mpsc::Sender<bool>);
+pub enum Request {
+    Show(PathBuf, mpsc::Sender<bool>),
+    SaveScene,
+}
 
 const SUCCESS: u32 = 0;
 const FAILED: u32 = 2;
 const PATH: &str = "/org/freedesktop/portal/desktop";
+const SCENE_PATH: &str = "/org/malaysia/Wallpaper";
 const SETTINGS_APPS: [&str; 1] = ["org.malaysia.Settings"];
 const INTERACTIVE: &str = "interactive";
 const FRONTEND: WellKnownName<'static> =
@@ -57,11 +61,20 @@ impl Portal {
             return Ok(FAILED);
         };
         let (reply, shown) = mpsc::channel();
-        if self.0.send((path, reply)).is_ok() && shown.recv() == Ok(true) {
+        if self.0.send(Request::Show(path, reply)).is_ok() && shown.recv() == Ok(true) {
             Ok(SUCCESS)
         } else {
             Ok(FAILED)
         }
+    }
+}
+
+struct Scene(Sender<Request>);
+
+#[zbus::interface(name = "org.malaysia.Wallpaper")]
+impl Scene {
+    fn save_scene(&self) {
+        let _ = self.0.send(Request::SaveScene);
     }
 }
 
@@ -74,6 +87,7 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
         .name("org.freedesktop.impl.portal.desktop.malaysia")?
         .allow_name_replacements(true)
         .replace_existing_names(true)
+        .serve_at(SCENE_PATH, Scene(requests.clone()))?
         .serve_at(PATH, Portal(requests))?
         .build()
 }

@@ -85,6 +85,7 @@ pub(super) fn rows(Animated { spot, wallpaper }: &Animated, open: Open) -> Vec<R
         checked(tr!("wallpaper-play"), !paused, move || {
             kept(Wallpaper::store_paused(&played, !paused));
         }),
+        Row::action(tr!("wallpaper-save"), services::wallpaper::save_scene),
         Row::action(tr!("wallpaper-customize"), || settings_pane("wallpaper")),
     ]);
     rows

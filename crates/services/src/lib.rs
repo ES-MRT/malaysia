@@ -43,3 +43,4 @@ pub mod time_limits;
 pub mod timedate;
 pub mod volumes;
 pub mod vpn;
+pub mod wallpaper;

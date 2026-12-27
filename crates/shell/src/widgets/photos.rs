@@ -17,7 +17,7 @@ use freya_engine::prelude::{SkData, SkImage};
 use torin::prelude::{Alignment, Position, Size};
 
 use super::cards::across;
-use super::files::{day_written, entries, has_extension, user_folder};
+use super::files::{day_written, entries, has_extension};
 use super::light::{OVER_PICTURES, edge_light};
 use super::listing::Tap;
 use super::{Tones, points};
@@ -36,7 +36,7 @@ fn hours() -> usize {
 }
 
 fn folder() -> Option<PathBuf> {
-    user_folder("PICTURES", "Pictures")
+    config::user_folder("PICTURES", "Pictures")
 }
 
 pub(super) fn decoded(picture: Bytes) -> Option<ImageHandle> {
