@@ -1037,7 +1037,7 @@ fn make_own_in(table: &mut toml::Table, spot: &WallpaperSpot) {
         && hole.remove("spread") == Some("own".into())
         && let Some(toml::Value::Table(scene)) = displays.remove(display)
     {
-        hole.retain(|key, _| key == "weather");
+        hole.retain(|key, _| ["weather", "cinematic"].contains(&key));
         hole.extend(scene);
     }
     let path = spot.path();

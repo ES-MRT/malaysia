@@ -320,7 +320,7 @@ The options are in four tabs.
 |---|---|
 | Style | Classic, Living Rings, Unstable, From a Film or Curved Sky. Each sets several of the options below at once. |
 | Behind the hole | Chosen Wallpaper, Stars, Full Sky, Vortex or Black. |
-| Color of the light | Gargantua, Ember, Ice, Violet, Aurora, or any color. |
+| Color of the light | The most vivid color of the wallpaper, until you choose Gargantua, Ember, Ice, Violet, Aurora or any other. A gray wallpaper, or one that is not seen, gives the warm light of Gargantua. |
 | Brightness | How strongly the gas shines. |
 | One side brighter, as in reality | The gas that comes toward you shines more. |
 
@@ -330,6 +330,7 @@ The options are in four tabs.
 | Speed | Of that path. |
 | Living rings | How much the rings of gas move. The pattern never repeats. |
 | Unstable light | The light swells and flickers at random. |
+| Cinematic entrance | The hole appears from a star that grows, reddens and bursts. Off, as it is until you turn it on, the hole appears right away. |
 | See it being born | The hole goes out and is born again from a dying star. |
 
 | Displays | What it does |
@@ -530,7 +531,7 @@ are seen in front of a misted glass.
 |---|---|---|
 | Snow | 2 | 14 |
 | Rain | 5 | 9 |
-| Black Hole | 7.2 | 3.7 |
+| Black Hole | 1.9, or 7.2 with its cinematic entrance | 3.7 |
 | Your shader | 1.2 | 1.2 |
 
 An effect chosen again before it has gone turns around where it was. One that is

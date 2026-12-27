@@ -1,4 +1,4 @@
-use config::{HoleLook, HolePath};
+use config::{HOLE_LIGHT, HoleLook, HolePath};
 
 use super::layout::{Layout, distance};
 use crate::ink::linear;
@@ -99,7 +99,7 @@ impl Trip {
             mass: 1.0,
             mapped: 0.0,
             beyond: 0.0,
-            light: look.light.map(linear),
+            light: look.light.unwrap_or(HOLE_LIGHT).map(linear),
             bounced: None,
             since_bounce: 9.0,
             slope: 0.68,
@@ -134,8 +134,8 @@ impl Trip {
         self.mapped = toward(self.mapped, on(look.path != HolePath::Still), 1.5 * delta);
         self.beyond = toward(self.beyond, on(look.path == HolePath::Wander), 1.5 * delta);
         self.since_bounce += delta;
-        let wanted = self.bounced.unwrap_or(look.light).map(linear);
-        for (part, wanted) in self.light.iter_mut().zip(wanted) {
+        let wanted = self.bounced.or(look.light).unwrap_or(HOLE_LIGHT);
+        for (part, wanted) in self.light.iter_mut().zip(wanted.map(linear)) {
             *part = toward(*part, wanted, 7.0 * delta);
         }
         let hurry = if layout.holds(*at) { 1.0 } else { 1.8 };

@@ -5,6 +5,7 @@ const LONG_AGO: f32 = 99.0;
 const SKY_SECONDS: f32 = 1.3;
 const SPARK_SECONDS: f32 = 1.0;
 const HOLE_LEAVES: f32 = 1.15;
+const HOLE_ENTERS: f32 = 2.0;
 const STAR_LEAVES: f32 = 2.4;
 const LEAST_MASS: f32 = 0.0005;
 const STAR: f32 = 5.2;
@@ -65,6 +66,10 @@ impl Life {
         }
     }
 
+    pub fn skip_star(&mut self) {
+        self.part = DIES;
+    }
+
     pub fn settle(&mut self) {
         let whole = match self.leaving && !self.again {
             true => 0.0,
@@ -87,7 +92,11 @@ impl Life {
         self.since_burst += delta;
         self.since_spark += delta;
         if !self.leaving {
-            self.part = (self.part + delta / BORN).min(1.0);
+            let pace = match star || self.since_burst < LONG_AGO {
+                true => 1.0,
+                false => HOLE_ENTERS,
+            };
+            self.part = (self.part + delta / BORN * pace).min(1.0);
             if star && self.part >= DIES {
                 self.since_burst = 0.0;
             }
@@ -179,6 +188,22 @@ mod tests {
         assert!(!life.gone());
         run(&mut life, 1.8);
         assert!(life.gone());
+    }
+
+    #[test]
+    fn a_hole_without_its_star_is_whole_in_two_seconds_and_nothing_bursts() {
+        let mut life = Life {
+            leaving: false,
+            ..Life::UNBORN
+        };
+        life.skip_star();
+        for _ in 0..120 {
+            life.advance(STEP);
+            let shape = life.shape(50.0, [1600.0, 1000.0]);
+            assert_eq!((shape.star[0], shape.burst[2]), (0.0, 0.0));
+            assert!(shape.burst[1] < 0.001);
+        }
+        assert!(!life.changing());
     }
 
     #[test]

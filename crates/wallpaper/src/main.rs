@@ -12,6 +12,7 @@ mod portal;
 mod power;
 mod solar;
 
+use std::cell::Cell;
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{Read, Write};
@@ -709,10 +710,22 @@ impl App {
 
     fn select(&mut self, qh: &QueueHandle<App>) {
         self.show_chosen(qh);
+        self.light_holes(qh);
         if self.gpu.solar.is_none() {
             self.stop_exploring();
         }
         self.remember_shader(false);
+    }
+
+    fn light_holes(&mut self, qh: &QueueHandle<App>) {
+        let still = self.gpu.still;
+        if let Some(hole) = self.gpu.black_holes()
+            && hole.swarms.set_wallpaper_light(WALLPAPER_LIGHT.get())
+            && still
+        {
+            hole.swarms.settle();
+            self.redraw(qh);
+        }
     }
 
     fn show_chosen(&mut self, qh: &QueueHandle<App>) {
@@ -1079,7 +1092,12 @@ fn remembers(spot: &WallpaperSpot) -> bool {
     WallpaperSpot::main_display().chosen() == *spot
 }
 
+thread_local! {
+    static WALLPAPER_LIGHT: Cell<[u8; 3]> = const { Cell::new(config::HOLE_LIGHT) };
+}
+
 fn remember_wallpaper(plane: &Plane<&[u8]>) {
+    WALLPAPER_LIGHT.set(config::hole_light(&sampled_rgba8(plane)));
     if !remembers(&own_spot()) {
         return;
     }

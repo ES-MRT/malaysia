@@ -42,8 +42,8 @@ pub use accessibility::{
 pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use arrangement::{Place, joined, overlaps, snapped};
 pub use black_hole::{
-    BLACK_HOLE, Behind, BlackHole, HoleEvent, HoleLook, HolePath, HoleScene, HoleSpread,
-    MOST_HOLES, OneHole,
+    BLACK_HOLE, Behind, BlackHole, HOLE_LIGHT, HoleEvent, HoleLook, HolePath, HoleScene,
+    HoleSpread, MOST_HOLES, OneHole, hole_light,
 };
 pub use color_profile::{
     ColorCorrection, ColorProfile, OWN_COLOR_PROFILE, RAMP_STEPS, SRGB_COLOR_PROFILE,

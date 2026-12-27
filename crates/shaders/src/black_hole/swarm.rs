@@ -1,4 +1,6 @@
-use config::{Behind, BlackHole as Options, HoleEvent, HoleLook, HoleScene, HoleSpread, OneHole};
+use config::{
+    Behind, BlackHole as Options, HOLE_LIGHT, HoleEvent, HoleLook, HoleScene, HoleSpread, OneHole,
+};
 
 use super::layout::{Area, Layout, SPAN, largeness};
 use super::life::{Life, Shape, smooth};
@@ -72,6 +74,7 @@ pub struct Swarms {
     seed: f32,
     chance: u64,
     whole: bool,
+    wallpaper_light: [u8; 3],
 }
 
 struct Light {
@@ -265,6 +268,7 @@ impl Swarms {
             seed: random(&mut chance) * SEEDS,
             chance,
             whole: false,
+            wallpaper_light: HOLE_LIGHT,
         };
         swarms.follow(options);
         swarms
@@ -331,6 +335,14 @@ impl Swarms {
         }
     }
 
+    pub fn set_wallpaper_light(&mut self, light: [u8; 3]) -> bool {
+        let changed = std::mem::replace(&mut self.wallpaper_light, light) != light;
+        if changed {
+            self.arrange();
+        }
+        changed
+    }
+
     fn arrange(&mut self) {
         let own = self.options.spread == HoleSpread::Own;
         let count = if own { self.displays.len().max(1) } else { 1 };
@@ -340,11 +352,12 @@ impl Swarms {
             let identity = self.displays.get(index).map(|display| &display.identity);
             let scene = identity
                 .filter(|_| own)
-                .map_or(&self.options.scene, |it| self.options.on(it));
+                .map_or(&self.options.scene, |it| self.options.on(it))
+                .lit(self.wallpaper_light);
             if index == self.swarms.len() {
-                self.swarms.push(Swarm::new(scene, layout.clone()));
+                self.swarms.push(Swarm::new(&scene, layout.clone()));
             }
-            self.swarms[index].follow(scene, layout, lives);
+            self.swarms[index].follow(&scene, layout, lives);
         }
     }
 
@@ -394,6 +407,9 @@ impl Swarms {
                     if !leaves && life.part == 0.0 {
                         life.waits = gap * born as f32;
                         born += 1;
+                        if !self.options.cinematic {
+                            life.skip_star();
+                        }
                     }
                 }
             }

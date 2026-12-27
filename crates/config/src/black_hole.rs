@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
 
+use ctdesign::Rgba;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::wallpaper::{WallpaperShader, part};
 
 pub const BLACK_HOLE: &str = "black-hole";
 pub const MOST_HOLES: usize = 99;
+pub const HOLE_LIGHT: [u8; 3] = [255, 204, 153];
+const LIGHTNESS: f32 = 0.7;
 
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "kebab-case")]
@@ -46,7 +49,7 @@ pub enum HoleEvent {
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct HoleLook {
-    pub light: [u8; 3],
+    pub light: Option<[u8; 3]>,
     #[serde(deserialize_with = "part")]
     pub size: f32,
     #[serde(deserialize_with = "part")]
@@ -75,7 +78,7 @@ pub struct HoleLook {
 impl Default for HoleLook {
     fn default() -> HoleLook {
         HoleLook {
-            light: [255, 204, 153],
+            light: None,
             size: 0.5,
             density: 0.5,
             bend: 0.6,
@@ -124,7 +127,33 @@ impl Default for HoleScene {
     }
 }
 
+pub fn hole_light(wallpaper: &[u8]) -> [u8; 3] {
+    let dominant = ctappearance::backdrop::dominant_from_pixels(wallpaper);
+    dominant.map_or(HOLE_LIGHT, |dominant| {
+        let (hue, saturation, _) = dominant.to_hsl();
+        let light = Rgba::from_hsl(hue, saturation, LIGHTNESS, 1.0).to_rgba8();
+        [light[0], light[1], light[2]]
+    })
+}
+
 impl HoleScene {
+    pub fn usual_light(&self, wallpaper: [u8; 3]) -> [u8; 3] {
+        match self.behind {
+            Behind::Wallpaper => wallpaper,
+            _ => HOLE_LIGHT,
+        }
+    }
+
+    pub fn lit(&self, wallpaper: [u8; 3]) -> HoleScene {
+        let light = self.usual_light(wallpaper);
+        let mut scene = self.clone();
+        let own = scene.holes.iter_mut().filter_map(|hole| hole.own.as_mut());
+        for look in own.chain([&mut scene.look]) {
+            look.light.get_or_insert(light);
+        }
+        scene
+    }
+
     pub fn shown(&self) -> Vec<OneHole> {
         match self.holes.is_empty() {
             true => vec![OneHole {
@@ -159,6 +188,7 @@ pub struct BlackHole {
     pub hidden_on: Vec<String>,
     pub displays: BTreeMap<String, HoleScene>,
     pub weather: WallpaperShader,
+    pub cinematic: bool,
     pub now: Option<HoleEvent>,
 }
 
@@ -245,6 +275,20 @@ mod tests {
         assert_eq!(read(&hole.changes().to_string()), hole);
         assert_eq!(hole.on("LG").look.size, 0.125);
         assert_eq!(hole.on("Dell"), &hole.scene);
+    }
+
+    #[test]
+    fn a_hole_takes_the_color_of_the_wallpaper_while_it_is_seen_and_no_color_was_chosen() {
+        let blue = hole_light(&[20, 40, 160, 255].repeat(64));
+        assert!(blue[2] > 200 && blue[2] > blue[0] + 40);
+        assert_eq!(hole_light(&[90, 90, 90, 255].repeat(64)), HOLE_LIGHT);
+        let light = |scene: &HoleScene| scene.lit(blue).look.light;
+        let mut scene = HoleScene::default();
+        assert_eq!(light(&scene), Some(blue));
+        scene.behind = Behind::Stars;
+        assert_eq!(light(&scene), Some(HOLE_LIGHT));
+        scene.look.light = Some([1, 2, 3]);
+        assert_eq!(light(&scene), Some([1, 2, 3]));
     }
 
     #[test]

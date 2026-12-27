@@ -403,7 +403,7 @@ The tools AI apps use leave this domain out.
 | `rain.over-windows` | `true`, `false` | `false` |
 | `black-hole.weather` | the effect drawn in front of the black hole: `none`, `snow`, `rain` | `none` |
 | `black-hole.behind` | `wallpaper`, `stars`, `full-sky`, `vortex`, `black` | `wallpaper` |
-| `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | `[255, 204, 153]` |
+| `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | unset: the color of the wallpaper, or `[255, 204, 153]` when it has none or is not seen |
 | `black-hole.size`, `black-hole.density`, `black-hole.bend` | 0 to 1 | `0.5`, `0.5`, `0.6` |
 | `black-hole.tilt` | 0 from below, 0.5 level with the disc, 1 from above | `0.525` |
 | `black-hole.disc-shown` | `true`, `false` | `true` |
@@ -417,6 +417,7 @@ The tools AI apps use leave this domain out.
 | `black-hole.spread` | `same`, `together`, `own` | `same` |
 | `black-hole.displays."ID"` | with `spread = "own"`, the keys above from `behind` to `holes` for one display | none |
 | `black-hole.hidden-on` | the displays without a hole, by their identity | `[]` |
+| `black-hole.cinematic` | the black hole appears from a star that grows and bursts, instead of right away | `false` |
 | `black-hole.now` | `birth` once to see it being born; the wallpaper removes it | unset |
 | `shader-options."Name.frag"` | the [options](shaders.md#make-its-options-menu) chosen for an added shader, by the name of each constant | none |
 | `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |

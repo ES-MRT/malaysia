@@ -775,7 +775,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   without its pop-up menus, the question above five holes or the arrow keys. Its
   preview opens a Vulkan device of its own and shows only the wallpaper where there is
   none. Behind it the preview shows the 320 px miniature, or a plain color while there
-  is none.
+  is none. The light takes one color from the whole wallpaper, not from what is behind
+  each hole: a video gives that of its first frames, and Fluid Ink with colors of your
+  own but no background keeps the last one.
 - The Solar System: the desktop has to be covered to move the camera on it, since
   a wallpaper takes no clicks. There are no buttons on the screen meanwhile: the
   place and the rest are changed in the menu bar or in Settings. The camera stops

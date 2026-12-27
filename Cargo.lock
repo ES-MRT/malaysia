@@ -808,6 +808,7 @@ version = "0.1.0"
 dependencies = [
  "calloop",
  "ctappearance",
+ "ctdesign",
  "libc",
  "serde",
  "toml 1.2.3+spec-1.1.0",

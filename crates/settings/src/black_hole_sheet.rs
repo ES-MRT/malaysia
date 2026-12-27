@@ -10,12 +10,13 @@ use bk::styles::StepperStyle;
 use bk::views::feedback::Alert;
 use config::{
     BLACK_HOLE, Behind, BlackHole, HoleEvent, HoleLook, HolePath, HoleScene, HoleSpread,
-    MOST_HOLES, OneHole, Wallpaper,
+    MOST_HOLES, OneHole, Wallpaper, hole_light,
 };
 use ctdesign::{Rgba, SPACE_2};
 use shaders::{HoleLayout, SolarDisplay, place_on, random, respread};
 
 use crate::animated::{animated_sheet, desk_displays, display_row, page, section};
+use crate::black_hole::{ground_key, ground_still};
 use crate::black_hole_desk::HoleDesk;
 use crate::controls::{saved, use_synced};
 use crate::localize::tr;
@@ -122,7 +123,7 @@ fn varied(general: &HoleLook, chance: &mut u64) -> HoleLook {
     let (style, light) = (any(styles().len() - 1), any(LIGHTS.len()));
     let side = [-1.0, 1.0][any(2)];
     HoleLook {
-        light: LIGHTS[light],
+        light: Some(LIGHTS[light]),
         size: 0.25 + 0.5 * random(chance),
         density: random(chance),
         tilt: 0.5 + side * (0.02 + 0.2 * random(chance)),
@@ -234,16 +235,28 @@ impl Component for Pick {
 
 #[derive(PartialEq)]
 struct Light {
-    light: [u8; 3],
-    store: Callback<[u8; 3], Result<()>>,
+    light: Option<[u8; 3]>,
+    behind: Behind,
+    ground: Option<Tile>,
+    dark: bool,
+    store: Callback<Option<[u8; 3]>, Result<()>>,
 }
 
 impl Component for Light {
     fn render(&self) -> impl IntoElement {
+        let wallpaper = use_hook(|| {
+            let still = ground_still(self.ground.as_ref(), self.dark);
+            hole_light(&still.pixels)
+        });
+        let scene = HoleScene {
+            behind: self.behind,
+            ..HoleScene::default()
+        };
+        let usual = scene.usual_light(wallpaper);
         let store = self.store.clone();
-        let mut light = use_synced(rgba(self.light), move |light: Rgba| {
+        let light = use_synced(rgba(self.light.unwrap_or(usual)), move |light: Rgba| {
             let [red, green, blue, _] = light.to_rgba8();
-            store.call([red, green, blue])
+            store.call(Some([red, green, blue]))
         });
         let names = [
             tr!("light-gargantua"),
@@ -252,14 +265,17 @@ impl Component for Light {
             tr!("light-violet"),
             tr!("light-aurora"),
         ];
-        let shown = light.read().to_rgba8();
-        let swatches = LIGHTS.into_iter().zip(names).map(|(preset, name)| {
-            let preset = rgba(preset);
-            let chosen = preset.to_rgba8() == shown;
-            swatch(LIGHT_SWATCH, ShapeStyle::Color(preset), None, chosen)
+        let lights = LIGHTS.map(Some).into_iter().zip(names);
+        let lights = std::iter::once((None, tr!("light-wallpaper"))).chain(lights);
+        let swatches = lights.map(|(preset, name)| {
+            let fill = ShapeStyle::Color(rgba(preset.unwrap_or(usual)));
+            let store = self.store.clone();
+            swatch(LIGHT_SWATCH, fill, None, preset == self.light)
                 .a11y_role(AccessibilityRole::RadioButton)
                 .a11y_alt(name)
-                .on_press(move |_| light.set(preset))
+                .on_press(move |_| {
+                    let _ = store.call(preset);
+                })
                 .into_element()
         });
         HStack::new()
@@ -267,6 +283,10 @@ impl Component for Light {
             .cross_align(Alignment::Center)
             .children(swatches.collect::<Vec<_>>())
             .child(ColorPicker::new(tr!("black-hole-light"), light))
+    }
+
+    fn render_key(&self) -> DiffKey {
+        ground_key(self.ground.as_ref(), self.dark)
     }
 }
 
@@ -392,6 +412,8 @@ struct Shown {
     look: HoleLook,
     behind: Behind,
     follows: bool,
+    ground: Option<Tile>,
+    dark: bool,
 }
 
 impl Shown {
@@ -579,10 +601,17 @@ impl Shown {
         let target = self.target.clone();
         let light = Light {
             light: self.look.light,
+            behind: self.behind,
+            ground: self.ground.clone(),
+            dark: self.dark,
             store: Callback::new(move |light| target.look(|look| look.light = light)),
         };
-        let light = Row::new(tr!("black-hole-light"))
-            .control(light.disabled(self.follows || !disc).into_element());
+        let row = Row::new(tr!("black-hole-light"));
+        let row = match self.look.light {
+            Some(_) => row,
+            None => row.detail(tr!("light-wallpaper-detail")),
+        };
+        let light = row.control(light.disabled(self.follows || !disc).into_element());
         self.with_target(self.form())
             .section(section(first))
             .section(section(vec![
@@ -617,6 +646,15 @@ impl Shown {
             births.with_mut(|mut births| *births += 1);
             let _ = edit_hole(|hole| hole.now = Some(HoleEvent::Birth));
         });
+        let title = tr!("black-hole-cinematic");
+        let cinematic = Row::new(title)
+            .detail(tr!("black-hole-cinematic-detail"))
+            .control(Toggle {
+                label: title.into(),
+                on: self.options.cinematic,
+                switch: Some(ControlSize::Mini),
+                on_change: Callback::new(|on: bool| edit_hole(|hole| hole.cinematic = on)),
+            });
         self.with_target(self.form())
             .section(section(vec![
                 path,
@@ -626,7 +664,7 @@ impl Shown {
                 self.slide(tr!("black-hole-living"), |it| &mut it.living, disc),
                 self.slide(tr!("black-hole-unstable"), |it| &mut it.unstable, disc),
             ]))
-            .section(section(vec![birth.control(watch)]))
+            .section(section(vec![cinematic, birth.control(watch)]))
     }
 
     fn spread(&self) -> Form {
@@ -842,6 +880,8 @@ impl Component for BlackHoleSheet {
             look: own.unwrap_or(scene.look),
             behind: scene.behind,
             follows: one.is_some() && own.is_none(),
+            ground: self.ground.clone(),
+            dark: self.dark,
             target: Target {
                 display,
                 hole: one.map(|hole| hole.id),

@@ -6,7 +6,7 @@ mod trip;
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
 
-use config::{Behind, BlackHole as Options, MOST_HOLES};
+use config::{Behind, BlackHole as Options, MOST_HOLES, hole_light};
 
 use crate::draw::{
     Pass, SNAPSHOT, bind_sources, desk, encode, field, fill, preview_gpu, refill, render_pipeline,
@@ -336,6 +336,7 @@ impl BlackHoleStage {
         let (device, queue) = preview_gpu()?;
         let mut hole = BlackHole::new(device, queue, options);
         hole.set_format(SNAPSHOT);
+        hole.swarms.set_wallpaper_light(hole_light(&wallpaper));
         hole.swarms.settle();
         let mut stage = BlackHoleStage {
             hole,

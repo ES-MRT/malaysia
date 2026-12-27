@@ -427,7 +427,7 @@ impl Wallpaper {
         Setting::new(
             "black-hole.light",
             ValueKind::List,
-            "The color of the light of the disc and the ring as [red, green, blue] from 0 to 255.",
+            "The color of the light of the disc and the ring as [red, green, blue] from 0 to 255; without it, the color of the wallpaper while it shows behind.",
         ),
         Setting::new(
             "black-hole.size",
@@ -523,6 +523,11 @@ impl Wallpaper {
             "black-hole.weather",
             ValueKind::Choice(&["none", "snow", "rain"]),
             "The snow or the rain that falls in front of the black holes.",
+        ),
+        Setting::new(
+            "black-hole.cinematic",
+            ValueKind::Switch,
+            "Whether a black hole appears from a star that grows and bursts, instead of just growing.",
         ),
         Setting::new(
             "black-hole.now",
