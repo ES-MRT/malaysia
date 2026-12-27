@@ -24,6 +24,7 @@ mod shortcuts;
 mod software_update;
 mod solar_system;
 mod sound;
+mod sun;
 mod trackpad;
 mod wallpaper;
 mod wallpaper_settings;
@@ -44,7 +45,7 @@ pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
-    ColorRange, Displays, Layout, Offer, RefreshRate, SATURATION, current_desktop,
+    ColorRange, Displays, Layout, Offer, RefreshRate, SATURATION, SDR_BRIGHTNESS, current_desktop,
     current_desktop_path, display_identity, local_date, local_minute, local_time, offers,
     publish_current_desktop, publish_offers, runtime_path, setup, wallpaper_miniature_path,
 };

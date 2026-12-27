@@ -62,7 +62,7 @@ sequenceDiagram
 - **It may not draw at all.** Directly on a display, the picture of a
   full-screen app can go to the screen as it is, which saves the GPU's work.
 - **The last step** is the [display filter](windows.md#display-filters), when
-  zoom, a color filter or Night Shift is on.
+  zoom, a color filter, Night Shift or HDR is on.
 
 [How a window is put together](windows.md#how-a-window-is-put-together) lists
 the layers of one window. Where a key goes is in [Keys and

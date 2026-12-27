@@ -27,13 +27,15 @@ uniform vec3 profile_green;
 uniform vec3 profile_blue;
 uniform sampler2D ramp;
 uniform float ramp_steps;
+uniform vec2 high_range;
 
-vec3 to_linear(vec3 encoded) {
-    return mix(encoded / 12.92, pow((encoded + 0.055) / 1.055, vec3(2.4)), step(0.04045, encoded));
-}
+vec3 to_linear(vec3 encoded);
+vec3 to_encoded(vec3 linear);
+vec3 linear_to_pq(vec3 linear);
+vec3 srgb_to_bt2020(vec3 linear);
 
-vec3 to_encoded(vec3 linear) {
-    return mix(linear * 12.92, 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, linear));
+vec3 limited(vec3 rgb) {
+    return high_range.x > 0.0 ? rgb : clamp(rgb, 0.0, 1.0);
 }
 
 float ramped(float value) {
@@ -53,11 +55,15 @@ vec3 to_display(vec3 rgb) {
 void main() {
     vec4 color = texture2D(tex, v_coords);
     vec3 rgb = to_linear(color.a > 0.0 ? color.rgb / color.a : vec3(0.0));
-    rgb = to_encoded(clamp(vec3(dot(red, rgb), dot(green, rgb), dot(blue, rgb)), 0.0, 1.0));
+    rgb = to_encoded(limited(vec3(dot(red, rgb), dot(green, rgb), dot(blue, rgb))));
     rgb = mix(rgb, vec3(1.0) - rgb, inverted);
-    rgb = clamp((rgb - 0.5) * contrast + 0.5, 0.0, 1.0);
+    rgb = limited((rgb - 0.5) * contrast + 0.5);
     if (profiled > 0.5) {
         rgb = to_display(rgb);
+    }
+    if (high_range.x > 0.0) {
+        rgb = min(srgb_to_bt2020(to_linear(rgb)) * high_range.x, high_range.y);
+        rgb = linear_to_pq(rgb / 10000.0);
     }
     gl_FragColor = vec4(rgb * color.a, color.a) * alpha;
 }

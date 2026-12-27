@@ -163,7 +163,8 @@ Resolution, Color profile, Refresh rate, Rotation, Advanced…, Night Shift… a
 on a built-in display or a monitor that allows it, Brightness.
 
 - Resolution lists the sizes a display can look like. The automatic one is
-  marked Default. Refresh rate has Variable when the display can do it.
+  marked Default. When the display can do it, Refresh rate has Variable, and
+  Variable, Full Screen Only for a display that flickers on the desktop.
 - After a change of resolution, rate, scale or rotation, an alert asks “Keep this
   display setting?”. Revert, Escape or 15 seconds without an answer bring the old
   one back, so a black screen fixes itself.

@@ -42,7 +42,7 @@ pub fn choose(
     modes: &[Mode],
     preferred: usize,
     wanted: Option<RefreshRate>,
-    variable_supported: bool,
+    variable: bool,
 ) -> (usize, bool) {
     let native = || {
         modes
@@ -61,7 +61,7 @@ pub fn choose(
                 .map_or(fastest, |(index, _)| index),
             false,
         ),
-        Some(RefreshRate::Variable) | None => (fastest, variable_supported),
+        Some(RefreshRate::Variable | RefreshRate::VariableFullScreen) | None => (fastest, variable),
     }
 }
 

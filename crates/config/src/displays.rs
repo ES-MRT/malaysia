@@ -8,6 +8,7 @@ use ctappearance::replace_file;
 use serde::{Deserialize, Serialize};
 
 const VARIABLE: &str = "variable";
+const VARIABLE_FULL_SCREEN: &str = "variable-full-screen";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -30,6 +31,10 @@ pub struct Displays {
     pub color_depth: BTreeMap<String, u8>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub saturation: BTreeMap<String, f32>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub hdr: BTreeMap<String, bool>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub sdr_brightness: BTreeMap<String, u16>,
     pub night_shift: NightShift,
     pub resolutions_as_list: bool,
 }
@@ -39,7 +44,7 @@ impl Displays {
         Setting::new(
             "refresh",
             ValueKind::Table,
-            "Refresh rate per display, by display id: millihertz, or \"variable\"; changed in Settings, where a wrong one can be undone.",
+            "Refresh rate per display, by display id: millihertz, \"variable\", or \"variable-full-screen\" to vary only while a window fills the screen; changed in Settings, where a wrong one can be undone.",
         ).read_only(),
         Setting::new(
             "scale",
@@ -82,9 +87,24 @@ impl Displays {
             "Color saturation per display, by display id, from 0 (gray) to 2 (vivid); 1 leaves colors as they are.",
         ).read_only(),
         Setting::new(
+            "hdr",
+            ValueKind::Table,
+            "HDR per display, by display id: true sends BT.2020 colors with the PQ curve; changed in Settings, where a wrong one can be undone.",
+        ).read_only(),
+        Setting::new(
+            "sdr-brightness",
+            ValueKind::Table,
+            "Brightness of white in what is not HDR while a display is in HDR, by display id, in nits from 80 to 500; 203 by default.",
+        ).read_only(),
+        Setting::new(
             "night-shift.scheduled",
             ValueKind::Switch,
-            "Night Shift turns on by itself from night-shift.from to night-shift.to.",
+            "Night Shift turns on by itself at the hours of night-shift.sunset-to-sunrise or night-shift.from and night-shift.to.",
+        ),
+        Setting::new(
+            "night-shift.sunset-to-sunrise",
+            ValueKind::Switch,
+            "Scheduled Night Shift follows the sun in the city of the time zone instead of night-shift.from and night-shift.to.",
         ),
         Setting::new(
             "night-shift.from",
@@ -120,6 +140,8 @@ impl Displays {
 }
 
 pub const SATURATION: RangeInclusive<f32> = 0.0..=2.0;
+pub const SDR_BRIGHTNESS: RangeInclusive<u16> = 80..=500;
+const REFERENCE_WHITE: u16 = 203;
 const NIGHT_SHIFT_KELVIN: RangeInclusive<f32> = 2700.0..=6000.0;
 const MINUTES_A_DAY: i64 = 24 * 60;
 
@@ -127,6 +149,7 @@ const MINUTES_A_DAY: i64 = 24 * 60;
 #[serde(default, rename_all = "kebab-case")]
 pub struct NightShift {
     pub scheduled: bool,
+    pub sunset_to_sunrise: bool,
     pub from: u16,
     pub to: u16,
     pub warmth: f32,
@@ -138,6 +161,7 @@ impl Default for NightShift {
     fn default() -> NightShift {
         NightShift {
             scheduled: false,
+            sunset_to_sunrise: false,
             from: 22 * 60,
             to: 7 * 60,
             warmth: 0.5,
@@ -183,11 +207,19 @@ impl NightShift {
         if now < self.manual_until {
             return self.manual_on;
         }
-        self.scheduled && within(self.from, self.to, minute)
+        let (from, to) = self.hours(now);
+        self.scheduled && within(from, to, minute)
+    }
+
+    pub fn hours(&self, now: i64) -> (u16, u16) {
+        self.sunset_to_sunrise
+            .then(|| crate::sun::night_here(now))
+            .flatten()
+            .unwrap_or((self.from, self.to))
     }
 
     pub fn schedule_end(&self, minute: u16, now: i64) -> i64 {
-        next_time(self.to, minute, now)
+        next_time(self.hours(now).1, minute, now)
     }
 
     pub fn tint(&self) -> [f32; 3] {
@@ -232,6 +264,7 @@ impl ColorRange {
 #[serde(try_from = "toml::Value", into = "toml::Value")]
 pub enum RefreshRate {
     Variable,
+    VariableFullScreen,
     Millihertz(u32),
 }
 
@@ -241,6 +274,9 @@ impl TryFrom<toml::Value> for RefreshRate {
     fn try_from(value: toml::Value) -> Result<RefreshRate, String> {
         match value {
             toml::Value::String(text) if text == VARIABLE => Ok(RefreshRate::Variable),
+            toml::Value::String(text) if text == VARIABLE_FULL_SCREEN => {
+                Ok(RefreshRate::VariableFullScreen)
+            }
             toml::Value::Integer(rate) => u32::try_from(rate)
                 .map(RefreshRate::Millihertz)
                 .map_err(|error| error.to_string()),
@@ -253,6 +289,7 @@ impl From<RefreshRate> for toml::Value {
     fn from(rate: RefreshRate) -> toml::Value {
         match rate {
             RefreshRate::Variable => VARIABLE.into(),
+            RefreshRate::VariableFullScreen => VARIABLE_FULL_SCREEN.into(),
             RefreshRate::Millihertz(rate) => i64::from(rate).into(),
         }
     }
@@ -278,6 +315,7 @@ pub struct Offer {
     pub own_color_profile: String,
     pub color_range: bool,
     pub color_depths: Vec<u8>,
+    pub hdr: bool,
 }
 
 impl Displays {
@@ -345,6 +383,25 @@ impl Displays {
         chosen_for(&self.saturation, identity, connector)
             .filter(|saturation| SATURATION.contains(saturation))
             .unwrap_or(1.0)
+    }
+
+    pub fn hdr_of(&self, identity: &str, connector: &str) -> bool {
+        chosen_for(&self.hdr, identity, connector).unwrap_or_default()
+    }
+
+    pub fn sdr_brightness_of(&self, identity: &str, connector: &str) -> u16 {
+        chosen_for(&self.sdr_brightness, identity, connector)
+            .filter(|nits| SDR_BRIGHTNESS.contains(nits))
+            .unwrap_or(REFERENCE_WHITE)
+    }
+
+    pub fn store_hdr(display: &str, on: bool) -> io::Result<()> {
+        crate::store_at("displays", &["hdr", display], on.into())
+    }
+
+    pub fn store_sdr_brightness(display: &str, nits: u16) -> io::Result<()> {
+        let nits = i64::from(nits);
+        crate::store_at("displays", &["sdr-brightness", display], nits.into())
     }
 
     pub fn store_color_range(display: &str, range: ColorRange) -> io::Result<()> {

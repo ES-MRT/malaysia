@@ -46,6 +46,7 @@ flowchart LR
 |---|---|
 | `wp_fractional_scale_v1`, `wp_viewporter` | A window's preferred scale is that of the display that shows most of it. |
 | `zxdg_output_manager_v1` (3) | The logical size of each display; `grim` and `slurp` need it. |
+| `wp_color_manager_v1` (1) | An app says that its picture is sRGB or BT.2020 with the gamma, sRGB or PQ curve, and its luminances, and is told what the display prefers. No ICC profiles, scRGB or mastering display. See [HDR](displays.md#hdr). |
 | `wp_presentation` | Hardware vblank times on a display, with a variable refresh under adaptive sync; nested, the time of the swap. |
 | `wp_fifo_manager_v1`, `wp_commit_timing_manager_v1` | One frame for each refresh, and frames held until the time they ask for. A surface out of view (minimized, hidden, on another Space, or with the display asleep) moves on once a second, so its app never waits forever. |
 | `zwp_linux_dmabuf_v1` (6) | Only with a hardware GPU. A commit waits until its buffer's GPU work is done. Directly on a display, a full-screen window is told the formats that the display shows without composing. |

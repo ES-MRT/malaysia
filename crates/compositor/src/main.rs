@@ -68,6 +68,7 @@ use smithay::input::{SeatState, keyboard::XkbConfig};
 use smithay::reexports::calloop::channel;
 use smithay::reexports::calloop::signals::{Signal, Signals};
 use smithay::reexports::calloop::{EventLoop, Interest, Mode, PostAction, generic::Generic};
+use smithay::reexports::wayland_protocols::wp::color_management::v1::server::wp_color_manager_v1::WpColorManagerV1;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
 use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
@@ -122,6 +123,7 @@ use crate::mouse_keys::MouseKeys;
 use crate::protocols::appmenu::AppmenuManager;
 use crate::protocols::arrange::Arrange;
 use crate::protocols::backdrop::Backdrop;
+use crate::protocols::color::ColorManager;
 use crate::protocols::effects::EffectsManager;
 use crate::protocols::expansion_toggle::ExpansionToggle;
 use crate::protocols::focus::{FocusManager, GlobalMenu};
@@ -271,6 +273,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     display_handle
         .create_global::<State, LimitlessEffectsV1, _>(protocols::effects::VERSION, EffectsManager);
+    display_handle
+        .create_global::<State, WpColorManagerV1, _>(protocols::color::VERSION, ColorManager);
     display_handle.create_global::<State, OrgKdeKwinAppmenuManager, _>(
         protocols::appmenu::VERSION,
         AppmenuManager,

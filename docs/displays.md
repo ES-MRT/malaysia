@@ -87,6 +87,8 @@ The rest of the Color section:
 
 | Setting | What it does |
 |---|---|
+| HDR | Brighter lights and more colors in the videos and games that have them. It shows only when the display, its cable and the driver can do it. |
+| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos while HDR is on, from 80 to 500 nits. |
 | RGB range | Change it when black looks gray or the shadows are lost. Automatic lets the driver choose. It shows only when the display's driver has it. |
 | Color depth | 8 or 10 bits per color. 10 bits gives smoother gradients. It shows only when the driver has it. |
 | Saturation | From gray to twice the color, on that display only. It adds to the color filter of Accessibility. |
@@ -99,7 +101,10 @@ The rest of the Color section:
    bar, Dock and windows follow.
 3. Press Keep.
 
-A new resolution, refresh rate, rotation, RGB range or color depth asks «Keep this display setting?». If
+While HDR is on, Color profile and Color depth are not shown: the display does its
+own correction, and gets 10 bits.
+
+A new resolution, refresh rate, rotation, HDR, RGB range or color depth asks «Keep this display setting?». If
 you do not answer, it goes back by itself after 15 seconds, so a picture you
 cannot see never stays.
 
@@ -117,8 +122,11 @@ display, an Extended display or a mirror of another.
 
 Press Night Shift… in Settings › Displays:
 
-- **Schedule** is Off or Custom, which shows from and to, in time fields with
-  arrows.
+- **Schedule** is Off, Custom, which shows from and to in time fields with
+  arrows, or Sunset to Sunrise. That one follows the sun in the city of your
+  time zone, so it needs no permission to know where you are; far from that city
+  it can be off by some minutes, and by over an hour in a very wide zone. One that
+  names no city, such as UTC, keeps the custom hours.
 - **Turn on until tomorrow** holds until the schedule's next end.
 - **Colour temperature** goes from Less Warm (6000 K) to More Warm (2700 K).
 
@@ -201,6 +209,9 @@ it. The drop applies on its own, as in GNOME and KDE.
 - Night Shift's tint is multiplied into the
   [display filter](windows.md#display-filters), checking the clock once a minute.
   Sharing it costs one pass over the picture, not two.
+- `crates/config/src/sun.rs` works out the hours of the sun for the coordinates
+  that `zone.tab`, of the time zone database, gives to the zone's city. GNOME
+  and KDE ask a location service instead.
 
 ### Color profiles
 
@@ -214,7 +225,22 @@ stays the display's own white, as in macOS.
 - The default is sRGB, as KWin's. macOS starts with the display's own profile.
 - Only profiles made of a matrix and curves work. Those made only of tables are
   left out of the list, as are files that would leave the picture dark.
-- Apps are taken as sRGB: `wp_color_manager_v1` and HDR are not offered.
+- An app that says nothing about its colors is taken as sRGB.
+
+### HDR
+
+- `backend/edid.rs` offers HDR when the monitor's EDID has the PQ curve and
+  BT.2020 colors, and reads its brightest level there. The connector also needs
+  `HDR_OUTPUT_METADATA`, `Colorspace` and a `max bpc` of 10.
+- `backend/signal.rs` sets those three. The picture is composed in 16-bit
+  floating point, where white is 1 and an HDR highlight is more, and the last step
+  of the [display filter](windows.md#display-filters) turns it into BT.2020 and PQ.
+  That is one more pass over the picture, and no direct scanout, while HDR is on.
+- An app gives its colors with [`wp_color_manager_v1`](protocols.md#drawing-and-displays).
+  Its reference white is drawn as bright as the white of the desktop, as in KWin.
+- What is brighter than the display is cut there, not compressed. Without HDR
+  that is at white, but apps are told the display is sRGB, so they can adapt.
+- Screenshots and recordings keep the ordinary range.
 
 ### Range, depth and saturation
 

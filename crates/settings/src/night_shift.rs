@@ -6,6 +6,10 @@ use ctdesign::SETTINGS;
 use crate::controls::{done_sheet, minutes, saved, time, time_field, use_synced};
 use crate::localize::tr;
 
+const OFF: usize = 0;
+const CUSTOM: usize = 1;
+const SUNSET_TO_SUNRISE: usize = 2;
+
 fn store_time(key: &'static str) -> impl Fn(CivilDateTime) -> std::io::Result<()> {
     move |time| {
         saved(
@@ -24,14 +28,21 @@ impl Component for NightShiftSheet {
     fn render(&self) -> impl IntoElement {
         let night = Displays::load().night_shift;
         let (minute, now) = local_minute();
-        let scheduled = use_synced(usize::from(night.scheduled), |chosen: usize| {
+        let schedule = match (night.scheduled, night.sunset_to_sunrise) {
+            (false, _) => OFF,
+            (true, false) => CUSTOM,
+            (true, true) => SUNSET_TO_SUNRISE,
+        };
+        let schedule = use_synced(schedule, |chosen: usize| {
             saved(
                 "night shift's schedule",
-                Displays::store_night_shift("scheduled", chosen == 1),
+                Displays::store_night_shift("sunset-to-sunrise", chosen == SUNSET_TO_SUNRISE)
+                    .and(Displays::store_night_shift("scheduled", chosen != OFF)),
             )
         });
-        let from = use_synced(time(night.from), store_time("from"));
-        let to = use_synced(time(night.to), store_time("to"));
+        let hours = night.hours(now);
+        let from = use_synced(time(hours.0), store_time("from"));
+        let to = use_synced(time(hours.1), store_time("to"));
         let manual = use_synced(night.on(minute, now), |on: bool| {
             let (minute, now) = local_minute();
             let ends = Displays::load().night_shift.schedule_end(minute, now);
@@ -47,7 +58,8 @@ impl Component for NightShiftSheet {
                 Displays::store_night_shift("warmth", f64::from(warmth)),
             )
         });
-        let custom = *scheduled.read() == 1;
+        let chosen = *schedule.read();
+        let follows_sun = chosen == SUNSET_TO_SUNRISE;
         let section = Section::new()
             .illustration(
                 rect()
@@ -61,23 +73,24 @@ impl Component for NightShiftSheet {
             )
             .row(
                 Row::new(tr!("night-shift-schedule")).control(
-                    PopUpButton::new(tr!("night-shift-schedule"), scheduled)
+                    PopUpButton::new(tr!("night-shift-schedule"), schedule)
                         .item(tr!("night-shift-off"))
-                        .item(tr!("night-shift-custom")),
+                        .item(tr!("night-shift-custom"))
+                        .item(tr!("night-shift-sunset-to-sunrise")),
                 ),
             );
-        let section = match custom {
-            true => section.row(
+        let section = match chosen {
+            OFF => section,
+            _ => section.row(
                 Row::new("").control(
                     HStack::new()
                         .spacing(SPACE_2)
                         .child(Text::new(tr!("night-shift-from")))
-                        .child(time_field(tr!("night-shift-from"), from))
+                        .child(time_field(tr!("night-shift-from"), from).disabled(follows_sun))
                         .child(Text::new(tr!("night-shift-to")))
-                        .child(time_field(tr!("night-shift-to"), to)),
+                        .child(time_field(tr!("night-shift-to"), to).disabled(follows_sun)),
                 ),
             ),
-            false => section,
         };
         let form = Form::new().section(
             section

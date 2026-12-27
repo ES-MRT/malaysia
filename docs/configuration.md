@@ -106,15 +106,17 @@ snake_case. A hand edit that breaks the file keeps the last good values.
 
 | Key | Values | Default |
 |---|---|---|
-| `refresh` | a table of monitor to `variable` or a rate in millihertz | `variable` when offered, else the fastest rate |
+| `refresh` | a table of monitor to `variable`, `variable-full-screen` or a rate in millihertz | `variable` when offered, else the fastest rate |
 | `mode`, `rotation` | tables of monitor to `[width, height]` in pixels, and to `0`, `90`, `180` or `270` degrees | the monitor's own, `0` |
 | `color-profile` | a table of monitor to `srgb`, `display` (its own), `display-p3`, `adobe-rgb` or the path of an ICC file | `srgb` |
 | `color-range`, `color-depth` | tables of monitor to `automatic`, `full` or `limited`, and to `0` (the driver's), `8` or `10` bits | `automatic`, `0` |
 | `saturation` | a table of monitor to 0 gray to 2 twice the color | `1` |
+| `hdr`, `sdr-brightness` | tables of monitor to `true` or `false`, and to the nits of white in what is not HDR, 80 to 500 | `false`, `203` |
 | `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
 | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | `layout` | a table of setup to `main` (a monitor), `at` (a table of monitor to `[x, y]` in logical pixels) and `mirror` (a table of monitor to the one it copies) | the main display at the top left, the others to its right |
 | `night-shift.scheduled`, `night-shift.from`, `night-shift.to` | `true`, `false`; minutes of the day | `false`, `1320`, `420` |
+| `night-shift.sunset-to-sunrise` | `true`, `false`: the schedule follows the sun in the time zone's city instead of `from` and `to` | `false` |
 | `night-shift.warmth` | 0 less warm to 1 more warm | `0.5` |
 | `night-shift.manual-on`, `night-shift.manual-until` | Night Shift turned on or off by hand, and when that ends, in seconds since 1970; the desktop keeps them | `false`, `0` |
 

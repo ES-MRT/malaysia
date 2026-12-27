@@ -20,8 +20,10 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
+use crate::backend::signal::HighRange;
 use crate::capture::transformed_size;
 use crate::displays::identity;
+use crate::protocols::color::{self, Description};
 use crate::state::{Backend, Element, State};
 use crate::zoom::Zoomed;
 
@@ -134,7 +136,10 @@ fn mix(matrix: Matrix, amount: f32) -> Matrix {
 
 pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError> {
     renderer.compile_custom_texture_shader(
-        include_str!("display_filter.frag"),
+        concat!(
+            include_str!("display_filter.frag"),
+            include_str!("effects/tone.glsl")
+        ),
         &[
             UniformName::new("red", UniformType::_3f),
             UniformName::new("green", UniformType::_3f),
@@ -147,6 +152,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
             UniformName::new("profile_blue", UniformType::_3f),
             UniformName::new("ramp", UniformType::_1i),
             UniformName::new("ramp_steps", UniformType::_1f),
+            UniformName::new("high_range", UniformType::_2f),
         ],
     )
 }
@@ -203,6 +209,7 @@ struct Profiled {
     choice: String,
     saturation: f32,
     correction: Option<Correction>,
+    high_range: Option<HighRange>,
 }
 
 struct Target {
@@ -221,10 +228,15 @@ impl Target {
         output: &Output,
         size: Size<i32, Physical>,
         scale: f64,
+        high_range: bool,
     ) -> Result<Target, GlesError> {
+        let format = match high_range {
+            true => Fourcc::Abgr16161616f,
+            false => Fourcc::Abgr8888,
+        };
         Ok(Target {
             output: output.downgrade(),
-            texture: renderer.create_buffer(Fourcc::Abgr8888, Size::from((size.w, size.h)))?,
+            texture: renderer.create_buffer(format, Size::from((size.w, size.h)))?,
             damage: OutputDamageTracker::new(size, scale, Transform::Normal),
             scale,
             id: Id::new(),
@@ -287,9 +299,17 @@ impl DisplayFilter {
             .profiled
             .iter()
             .find(|profiled| profiled.output == *output);
-        let correction = profiled.and_then(|profiled| profiled.correction.clone());
+        let high_range = profiled.and_then(|profiled| profiled.high_range);
+        let correction = profiled
+            .filter(|_| high_range.is_none())
+            .and_then(|profiled| profiled.correction.clone());
         let saturation = profiled.map_or(1.0, |profiled| profiled.saturation);
-        if self.filter.is_none() && zoomed.is_none() && correction.is_none() && saturation == 1.0 {
+        if self.filter.is_none()
+            && zoomed.is_none()
+            && correction.is_none()
+            && high_range.is_none()
+            && saturation == 1.0
+        {
             self.targets.retain(|target| target.output != *output);
             return None;
         }
@@ -302,7 +322,7 @@ impl DisplayFilter {
                 .is_some_and(|kept| kept != *output || target.fits(size, scale))
         });
         if !self.targets.iter().any(|target| target.output == *output) {
-            let target = Target::new(renderer, output, size, scale)
+            let target = Target::new(renderer, output, size, scale, high_range.is_some())
                 .inspect_err(|error| tracing::warn!(%error, "the display filter is off"))
                 .ok()?;
             self.targets.push(target);
@@ -336,6 +356,7 @@ impl DisplayFilter {
                 ..filter
             },
             correction,
+            high_range,
             view,
         };
         Some((Element::Filtered(filtered), states))
@@ -364,14 +385,22 @@ impl State {
                 .color_profile_of(&identity, &output.name())
                 .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned());
             let saturation = displays.saturation_of(&identity, &output.name());
+            let high_range = match &self.backend {
+                Backend::Drm(drm) => drm.high_range(&output),
+                Backend::Winit(_) => None,
+            };
+            let description = high_range.map_or_else(Description::default, |range| {
+                Description::high_range(range.white, range.peak)
+            });
+            color::describe(&output, description);
             let filter = &mut self.display_filter;
             if let Some(known) = filter
                 .profiled
                 .iter_mut()
                 .find(|known| known.output == output && known.choice == choice)
             {
-                if known.saturation != saturation {
-                    known.saturation = saturation;
+                if (known.saturation, known.high_range) != (saturation, high_range) {
+                    (known.saturation, known.high_range) = (saturation, high_range);
                     filter.targets.retain(|target| target.output != output);
                     self.needs_redraw = true;
                 }
@@ -409,6 +438,7 @@ impl State {
                 choice,
                 saturation,
                 correction,
+                high_range,
             });
             self.needs_redraw = true;
         }
@@ -423,6 +453,7 @@ pub struct Filtered {
     program: GlesTexProgram,
     filter: Filter,
     correction: Option<Correction>,
+    high_range: Option<HighRange>,
     view: Rectangle<f64, Buffer>,
 }
 
@@ -476,6 +507,11 @@ impl RenderElement<GlesRenderer> for Filtered {
             .correction
             .as_ref()
             .map_or(IDENTITY, |correction| correction.matrix);
+        let high_range = self
+            .high_range
+            .map_or([0.0; 2], |HighRange { white, peak }| {
+                [white, peak].map(f32::from)
+            });
         if let Some(correction) = &self.correction {
             frame.with_context(|gl| unsafe {
                 gl.ActiveTexture(ffi::TEXTURE0 + RAMP_UNIT as u32);
@@ -504,6 +540,7 @@ impl RenderElement<GlesRenderer> for Filtered {
                 Uniform::new("profile_blue", profile_blue),
                 Uniform::new("ramp", RAMP_UNIT),
                 Uniform::new("ramp_steps", RAMP_STEPS as f32),
+                Uniform::new("high_range", high_range),
             ],
         )
     }

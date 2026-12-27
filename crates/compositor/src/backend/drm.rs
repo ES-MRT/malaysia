@@ -36,11 +36,13 @@ use smithay::wayland::presentation::Refresh;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
-use config::{ColorProfile, Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
+use config::{
+    ColorProfile, Displays, Mouse, Offer, RefreshRate, SecondaryButton, SecondaryClick, Trackpad,
+};
 
 use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
-use crate::backend::signal::Signal;
+use crate::backend::signal::{HighRange, Signal};
 use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::{identity, publish, tell_twins_apart};
@@ -70,12 +72,15 @@ struct Monitor {
     modes: Vec<Mode>,
     preferred: usize,
     chosen: (usize, bool),
+    varies_in_full_screen: bool,
     offer: Offer,
     built_in: bool,
     scanout_feedback: Option<DmabufFeedback>,
     color_profile: Option<ColorProfile>,
     signal: Signal,
     format: Fourcc,
+    hdr_peak: Option<u16>,
+    high_range: Option<HighRange>,
 }
 
 pub struct Drm {
@@ -376,11 +381,16 @@ impl Drm {
             .as_deref()
             .and_then(|edid| ColorProfile::of_display(edid, &output.physical_properties().model));
         let signal = Signal::of(&self.device, connector.handle());
+        let hdr_peak = edid
+            .as_deref()
+            .and_then(edid::hdr_peak)
+            .filter(|_| signal.has_hdr());
         let offer = Offer {
             name: edid.as_deref().and_then(edid::name).unwrap_or_default(),
             television: edid.as_deref().is_some_and(edid::television),
             color_range: signal.has_color_range(),
             color_depths: signal.depths.clone(),
+            hdr: hdr_peak.is_some(),
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
             variable_minimum: edid.and_then(|edid| refresh::variable_minimum(&edid)),
@@ -406,12 +416,15 @@ impl Drm {
             modes: output_modes,
             preferred,
             chosen: (usize::MAX, false),
+            varies_in_full_screen: false,
             offer,
             built_in: BUILT_IN_PANELS.contains(&connector.interface()),
             scanout_feedback,
             color_profile,
             signal,
             format: Fourcc::Argb8888,
+            hdr_peak,
+            high_range: None,
         };
         monitor.format = monitor.compositor.format();
         monitor.apply_refresh();
@@ -460,8 +473,25 @@ impl Drm {
             .as_ref()
     }
 
+    pub fn high_range(&self, output: &Output) -> Option<HighRange> {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.output == *output)?
+            .high_range
+    }
+
     pub fn apply_refresh(&mut self, output: &Output) -> Option<bool> {
         self.monitor(output)?.apply_refresh()
+    }
+
+    pub fn follow_full_screen(
+        &mut self,
+        output: &Output,
+        full_screen: impl FnOnce() -> bool,
+    ) -> Option<bool> {
+        self.monitor(output)
+            .filter(|monitor| monitor.varies_in_full_screen)?
+            .follow_full_screen(full_screen())
     }
 
     pub fn apply_signal(&mut self) {
@@ -471,13 +501,24 @@ impl Drm {
             let range = displays.color_range_of(identity, &connector);
             monitor.signal.choose_range(&self.device, range);
             let depth = displays.color_depth_of(identity, &connector);
-            if !monitor.signal.choose_depth(&self.device, depth) {
-                continue;
-            }
+            let hdr_peak = monitor
+                .hdr_peak
+                .filter(|_| displays.hdr_of(identity, &connector));
+            let depth = hdr_peak.map_or(depth, |_| Some(10));
+            monitor.signal.choose_depth(&self.device, depth);
+            monitor.high_range = hdr_peak
+                .filter(|_| monitor.signal.choose_hdr(&self.device, hdr_peak))
+                .map(|peak| HighRange {
+                    white: displays.sdr_brightness_of(identity, &connector),
+                    peak,
+                });
             let code = match depth {
                 Some(10) => Fourcc::Xrgb2101010,
                 _ => monitor.format,
             };
+            if monitor.compositor.format() == code {
+                continue;
+            }
             let formats = self
                 .driver
                 .swapchain_formats(self.renderer.egl_context().dmabuf_render_formats());
@@ -586,7 +627,9 @@ impl Drm {
             if let Err(error) = monitor.compositor.frame_submitted() {
                 tracing::warn!(%error, "frame submit after resume failed");
             }
+            monitor.signal.forget_hdr();
         }
+        self.apply_signal();
         Ok(())
     }
 
@@ -636,7 +679,15 @@ impl Monitor {
             displays.mode_of(identity, &connector),
         );
         let wanted = displays.refresh_of(identity, &connector);
-        let chosen = refresh::choose(&self.modes, base, wanted, self.offer.variable);
+        let before = std::mem::replace(
+            &mut self.varies_in_full_screen,
+            self.offer.variable && wanted == Some(RefreshRate::VariableFullScreen),
+        );
+        let variable = match self.varies_in_full_screen {
+            true => before && self.chosen.1,
+            false => self.offer.variable,
+        };
+        let chosen = refresh::choose(&self.modes, base, wanted, variable);
         if chosen == self.chosen {
             return None;
         }
@@ -667,6 +718,18 @@ impl Monitor {
             "refresh chosen"
         );
         Some(variable)
+    }
+
+    fn follow_full_screen(&mut self, full_screen: bool) -> Option<bool> {
+        if self.chosen.1 == full_screen {
+            return None;
+        }
+        if let Err(error) = self.compositor.use_vrr(full_screen) {
+            tracing::warn!(%error, "adaptive sync refused");
+            self.varies_in_full_screen = false;
+        }
+        self.chosen.1 = full_screen;
+        Some(self.compositor.vrr_enabled())
     }
 
     fn flip_completed(&mut self) -> Option<OutputPresentationFeedback> {

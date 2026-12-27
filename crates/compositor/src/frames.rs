@@ -18,6 +18,7 @@ use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::compositor::SurfaceData;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 
+use crate::protocols::color;
 use crate::state::{Backend, State};
 use crate::wallpaper::update_wallpaper_scanout;
 use crate::windows::frame::Window;
@@ -272,6 +273,7 @@ pub fn scanout(
             );
             if surface_primary_scanout_output(surface, data).as_ref() == Some(output) {
                 with_fractional_scale(data, |fractional| fractional.set_preferred_scale(scale));
+                color::prefer(data, output);
             }
         });
         window.take_presentation_feedback(&mut feedback, surface_primary_scanout_output, flags);

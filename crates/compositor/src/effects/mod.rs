@@ -62,6 +62,7 @@ pub use play::{GameLook, Played};
 pub use shadow::Shadow;
 
 use crate::layers::is_haibara;
+use crate::protocols::color;
 use crate::protocols::effects::{self, MAX_RECTS};
 use crate::protocols::focus::{send_glass, sent_wallpaper};
 use crate::protocols::window_style::{self, corner_radius};
@@ -1705,7 +1706,9 @@ impl Effects {
                     .flatten()
                     .unzip();
                 frame.extend(lines.map(Element::Lines));
-                let element = match cut.window.filter(|_| cut.expansion == 1.0) {
+                let decoding = color::decoding(states);
+                let plays = cut.expansion == 1.0 && decoding.is_none();
+                let element = match cut.window.filter(|_| plays) {
                     Some(shape) => self.push_played(root, shape.bounds, element, scale, frame),
                     None => Some(element),
                 };
@@ -1714,7 +1717,7 @@ impl Effects {
                 };
                 let clip = cut.window.filter(|shape| {
                     let opaque = element.opaque_regions(scale.into());
-                    !shape.leaves_whole(geometry, &opaque, cut.expansion)
+                    decoding.is_some() || !shape.leaves_whole(geometry, &opaque, cut.expansion)
                 });
                 frame.push(match (clip, cut.grown_from) {
                     (Some(shape), _) => Element::Clipped(Clipped {
@@ -1722,6 +1725,7 @@ impl Effects {
                         shape,
                         origin: shape.bounds.loc,
                         factor: cut.expansion,
+                        decoding,
                         program: self.clip.clone(),
                         fill: self.badge.clone(),
                     }),

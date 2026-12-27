@@ -90,13 +90,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   blank instead of the picture stretched. Mirroring was checked nested only,
   where the compositor now offers its window and the unseen display to the
   pane at their one mode, 60 Hz and scale 1. Rotation was checked nested, so which way a real
-  panel turns is not verified. Night Shift has no Sunset to Sunrise schedule
-  and its tint cannot be seen in screenshots, which skip the display filter;
+  panel turns is not verified. Night Shift's Sunset to Sunrise uses the city of
+  the time zone, not where the computer is. Its tint cannot be seen in screenshots, which skip the display filter;
   it was checked through the filter the compositor chose. The
   brightness slider of the built-in display was not checked on real hardware.
   Color profile gives the colors ColorSync gives for six profiles, compared by
   number; it was not seen on a real display, nor was the profile read from an
-  EDID. It takes every app as sRGB, and has no HDR. RGB range and color depth
+  EDID. HDR was not seen on an HDR monitor, nor its signal sent by a real driver:
+  its colors were measured by number, in the shaders and nested with a client of
+  `wp_color_manager_v1`, and the monitor's EDID and the kernel's metadata in tests.
+  It cuts what is brighter than the display instead of compressing it as KWin
+  does, and does not read HDR from DisplayID, as some laptop panels say it. RGB range and color depth
   need a GPU whose driver has `Broadcast RGB` and `max bpc`: neither the change
   on a real display nor the 10-bit picture was seen. The brightness of a monitor
   over DDC/CI was tried only against a stand-in for the monitor's end of the
@@ -138,8 +142,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   scale; for the mode, the refresh rate and the rotation only what Settings
   stores and restores is checked. The countdown runs in Settings, so a change
   is not reverted if Settings dies before it ends. Adaptive sync is on for the whole
-  desktop, not only full screen as KWin's default, and its range comes only
-  from an EDID range-limits descriptor. Rates read with a point (59.94), not
+  desktop by default, where KWin's is only full screen, which is a choice here;
+  neither was seen on a display that varies. Its range comes only from an EDID range-limits descriptor. Rates read with a point (59.94), not
   the locale's comma. `wp_commit_timing` was checked only nested, where there
   are no vblank times, so whether a frame lands on the refresh it asks for is
   not seen on a display.

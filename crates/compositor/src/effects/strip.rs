@@ -18,6 +18,7 @@ use super::{
     Backdrop, Badge, Clipped, Effects, Lines, Lining, Placement, Shadow, blur, material_area,
     pixels, shadow, solid,
 };
+use crate::protocols::color;
 use crate::protocols::effects::{MAX_RECTS, committed};
 use crate::state::Element;
 use crate::workspaces::desktops::MAX_DESKTOPS;
@@ -136,6 +137,7 @@ impl Effects {
         } = placement;
         let location = geometry.loc.to_physical_precise_round(scale) + desktop_offset;
         let shape = self.shape(thumbnail, 0.0);
+        let decoding = with_states(surface, color::decoding);
         let tree = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<_>>(
             renderer,
             surface,
@@ -150,6 +152,7 @@ impl Effects {
                 shape,
                 origin: desktop_offset,
                 factor: expansion,
+                decoding,
                 program: self.clip.clone(),
                 fill: self.badge.clone(),
             };

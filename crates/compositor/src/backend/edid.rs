@@ -8,6 +8,15 @@ const DISPLAY_ID: u8 = 0x70;
 const DISPLAY_ID_2: u8 = 0x20;
 const DISPLAY_ID_TELEVISION: u8 = 4;
 const DISPLAY_ID_2_TELEVISION: u8 = 3;
+const CTA: u8 = 0x02;
+const CTA_BLOCKS: usize = 4;
+const CTA_LENGTH: u8 = 0b11111;
+const CTA_EXTENDED: u8 = 7;
+const CTA_COLORIMETRY: u8 = 5;
+const CTA_HDR: u8 = 6;
+const BT2020_RGB: u8 = 1 << 7;
+const PQ: u8 = 1 << 2;
+const UNSAID_PEAK: u16 = 1_000;
 const PNP_LETTER_BITS: u16 = 5;
 const PNP_LETTER_MASK: u16 = 0b11111;
 
@@ -60,6 +69,33 @@ pub fn television(edid: &[u8]) -> bool {
         })
 }
 
+fn extended(block: &[u8; EDID_BLOCK], wanted: u8) -> Option<&[u8]> {
+    let end = usize::from(block[2]).min(EDID_BLOCK - 1);
+    let mut blocks = block.get(CTA_BLOCKS..end).filter(|_| block[0] == CTA)?;
+    while let Some((header, rest)) = blocks.split_first() {
+        let (data, others) = rest.split_at_checked(usize::from(header & CTA_LENGTH))?;
+        match data.split_first() {
+            Some((tag, data)) if header >> 5 == CTA_EXTENDED && *tag == wanted => {
+                return Some(data);
+            }
+            _ => blocks = others,
+        }
+    }
+    None
+}
+
+pub fn hdr_peak(edid: &[u8]) -> Option<u16> {
+    let (blocks, _) = edid.as_chunks::<EDID_BLOCK>();
+    let find = |tag| blocks.iter().skip(1).find_map(|block| extended(block, tag));
+    let has = |data: &[u8], flag| data.first().is_some_and(|flags| flags & flag != 0);
+    let range = find(CTA_HDR).filter(|range| has(range, PQ))?;
+    find(CTA_COLORIMETRY).filter(|colors| has(colors, BT2020_RGB))?;
+    let peak = range.get(2).filter(|code| **code != 0);
+    Some(peak.map_or(UNSAID_PEAK, |code| {
+        (50.0 * (f32::from(*code) / 32.0).exp2()).round() as u16
+    }))
+}
+
 fn text(edid: &[u8], tag: u8) -> Option<String> {
     edid.get(EDID_DESCRIPTORS)?
         .as_chunks::<EDID_DESCRIPTOR_LENGTH>()
@@ -90,6 +126,24 @@ mod tests {
         assert!(!television(&edid));
         edid[EDID_BLOCK + 3] = 4;
         assert!(television(&edid));
+    }
+
+    #[test]
+    fn hdr_needs_pq_and_bt2020_and_its_peak_is_the_one_the_monitor_says() {
+        let mut edid = vec![0; 2 * EDID_BLOCK];
+        let blocks = [
+            0x23, 0x09, 0x07, 0x07, 0xE3, 0x05, 0x80, 0x00, 0xE6, 0x06, 0x05, 0x01, 0x8B, 0x73,
+            0x12,
+        ];
+        edid[EDID_BLOCK..EDID_BLOCK + 3].copy_from_slice(&[CTA, 3, 4 + blocks.len() as u8]);
+        edid[EDID_BLOCK + 4..][..blocks.len()].copy_from_slice(&blocks);
+        assert_eq!(hdr_peak(&edid), Some(1_015));
+        edid[EDID_BLOCK + 4 + 12] = 0;
+        assert_eq!(hdr_peak(&edid), Some(UNSAID_PEAK));
+        edid[EDID_BLOCK + 4 + 6] = 0;
+        assert_eq!(hdr_peak(&edid), None);
+        edid[EDID_BLOCK + 4] = 0x3F;
+        assert_eq!(hdr_peak(&edid), None);
     }
 
     #[test]

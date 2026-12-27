@@ -18,7 +18,8 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
     renderer.compile_custom_texture_shader(
         concat!(
             include_str!("clip.frag"),
-            include_str!("corner/coverage.glsl")
+            include_str!("corner/coverage.glsl"),
+            include_str!("tone.glsl")
         ),
         &[
             UniformName::new("frame_from_texture", UniformType::_4f),
@@ -26,6 +27,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
             UniformName::new("radius", UniformType::_1f),
             UniformName::new("curve", UniformType::_4f),
             UniformName::new("rise", UniformType::_1f),
+            UniformName::new("decoding", UniformType::_3f),
         ],
     )
 }
@@ -35,6 +37,7 @@ pub struct Clipped {
     pub(super) shape: Shape,
     pub(super) origin: Point<i32, Physical>,
     pub(super) factor: f64,
+    pub(super) decoding: Option<[f32; 3]>,
     pub(super) program: GlesTexProgram,
     pub(super) fill: GlesPixelProgram,
 }
@@ -194,7 +197,7 @@ impl RenderElement<GlesRenderer> for Clipped {
             damage,
             opaque_regions,
             self.surface.alpha(),
-            (self.shape, &self.program),
+            (self.shape, self.decoding, &self.program),
         )
     }
 }
@@ -250,7 +253,7 @@ impl RenderElement<GlesRenderer> for Magnified {
             damage,
             &[],
             1.0,
-            (self.shape, &self.program),
+            (self.shape, None, &self.program),
         );
         frame
             .renderer()
@@ -267,7 +270,7 @@ fn draw_clipped(
     damage: &[Rectangle<i32, Physical>],
     opaque_regions: &[Rectangle<i32, Physical>],
     alpha: f32,
-    (shape, program): (Shape, &GlesTexProgram),
+    (shape, decoding, program): (Shape, Option<[f32; 3]>, &GlesTexProgram),
 ) -> Result<(), GlesError> {
     let texture_size = texture.size().to_f64();
     let dst_per_src_x = dst.size.w as f64 / src.size.w;
@@ -292,6 +295,7 @@ fn draw_clipped(
             Uniform::new("radius", shape.radius),
             Uniform::new("curve", shape.curve.bezier),
             Uniform::new("rise", shape.curve.rise),
+            Uniform::new("decoding", decoding.unwrap_or_default()),
         ],
     )
 }

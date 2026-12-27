@@ -12,7 +12,8 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{
     Accessibility, ColorRange, Displays, Layout, OWN_COLOR_PROFILE, Offer, RefreshRate, SATURATION,
-    SRGB_COLOR_PROFILE, color_profile_choices, domain_path, import_color_profile, offers,
+    SDR_BRIGHTNESS, SRGB_COLOR_PROFILE, color_profile_choices, domain_path, import_color_profile,
+    offers,
 };
 use ctdesign::{SETTINGS, TABLE};
 use services::backlight::{self, Backlight};
@@ -21,7 +22,7 @@ use services::computer;
 use crate::accessibility::{DISPLAY_PAGE, DisplayContrast};
 use crate::arrange::{Arrangement, Screen, SingleDisplay, current_layout, main_at_origin, turned};
 use crate::controls::{
-    BLUE, between_symbols, done_sheet, saved, unavailable, use_synced, with_percent,
+    BLUE, LiveSwitch, between_symbols, done_sheet, saved, unavailable, use_synced, with_percent,
 };
 use crate::localize::tr;
 use crate::monitor::Kind;
@@ -218,15 +219,37 @@ fn display_form(
 }
 
 fn color(stored: &Displays, (display, offer): (&String, &Offer), contrast: f32) -> Section {
-    let mut section = Section::titled(tr!("display-color")).row(
-        Row::new(tr!("color-profile")).control(ColorProfileChoice {
-            display: offer.identity.clone(),
-            own: offer.own_color_profile.clone(),
-            chosen: stored
-                .color_profile_of(&offer.identity, display)
-                .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
-        }),
-    );
+    let hdr = offer.hdr && stored.hdr_of(&offer.identity, display);
+    let mut section = Section::titled(tr!("display-color"));
+    if offer.hdr {
+        section = section.row(
+            Row::new(tr!("hdr"))
+                .detail(tr!("hdr-note"))
+                .control(HdrSwitch {
+                    display: offer.identity.clone(),
+                    on: hdr,
+                }),
+        );
+    }
+    section = match hdr {
+        true => section.row(
+            Row::new(tr!("sdr-brightness"))
+                .detail(tr!("sdr-brightness-note"))
+                .control(SdrBrightness {
+                    display: offer.identity.clone(),
+                    nits: stored.sdr_brightness_of(&offer.identity, display),
+                }),
+        ),
+        false => section.row(
+            Row::new(tr!("color-profile")).control(ColorProfileChoice {
+                display: offer.identity.clone(),
+                own: offer.own_color_profile.clone(),
+                chosen: stored
+                    .color_profile_of(&offer.identity, display)
+                    .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
+            }),
+        ),
+    };
     if offer.color_range {
         let range = stored.color_range_of(&offer.identity, display);
         section = section.row(
@@ -238,7 +261,7 @@ fn color(stored: &Displays, (display, offer): (&String, &Offer), contrast: f32) 
                 }),
         );
     }
-    if offer.color_depths.len() > 1 {
+    if offer.color_depths.len() > 1 && !hdr {
         section = section.row(Row::new(tr!("color-depth")).control(ColorDepthChoice {
             display: offer.identity.clone(),
             depths: offer.color_depths.clone(),
@@ -348,10 +371,17 @@ fn choices(offer: &Offer) -> Vec<(RefreshRate, String)> {
             ),
             None => tr!("refresh-variable").to_owned(),
         };
-        (RefreshRate::Variable, label)
+        [
+            (RefreshRate::Variable, label),
+            (
+                RefreshRate::VariableFullScreen,
+                tr!("refresh-variable-full-screen").to_owned(),
+            ),
+        ]
     });
     variable
         .into_iter()
+        .flatten()
         .chain(offer.rates.iter().map(|rate| {
             (
                 RefreshRate::Millihertz(*rate),
@@ -863,6 +893,60 @@ impl Component for ColorDepthChoice {
             |popup, bits: &u8| popup.item(tr!("color-depth-bits", bits = bits)),
         );
         rect().child(popup).child(trial)
+    }
+}
+
+#[derive(PartialEq)]
+struct HdrSwitch {
+    display: String,
+    on: bool,
+}
+
+impl Component for HdrSwitch {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let (mut selection, trial) = use_trial(usize::from(self.on), move |chosen| {
+            saved("HDR", Displays::store_hdr(&display, chosen == 1))
+        });
+        let switch = LiveSwitch {
+            label: tr!("hdr").into(),
+            size: ControlSize::Mini,
+            on: *selection.read() == 1,
+            toggle: Callback::new(move |(on, _): (bool, State<bool>)| {
+                selection.set(usize::from(on))
+            }),
+        };
+        rect().child(switch).child(trial)
+    }
+}
+
+#[derive(PartialEq)]
+struct SdrBrightness {
+    display: String,
+    nits: u16,
+}
+
+impl Component for SdrBrightness {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let nits = use_synced(f32::from(self.nits), move |nits: f32| {
+            saved(
+                "the brightness in HDR",
+                Displays::store_sdr_brightness(&display, nits.round() as u16),
+            )
+        });
+        let (least, most) = SDR_BRIGHTNESS.into_inner();
+        Slider::new(tr!("sdr-brightness"), nits)
+            .range(f32::from(least)..=f32::from(most))
+            .continuous(false)
     }
 }
 
