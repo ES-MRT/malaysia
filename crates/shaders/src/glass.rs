@@ -6,11 +6,12 @@ use crate::draw::{
     Pass, SNAPSHOT, bind_sources, clearing, encode, field, fill, preview_gpu, refill, snapshot,
     sources_layout,
 };
-use crate::overlay::{Above, Frame};
+use crate::overlay::{Above, Frame, Presence};
 use crate::painter::marks_buffer;
 use crate::rain::{Mark, Rain};
 
 const FRAME_VALUES: usize = 12;
+const PRESENCE_AT: usize = 11;
 const CORNERS: u32 = 4;
 const FIRST_MARKS: u64 = 2048;
 const WATER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -297,8 +298,9 @@ impl Glass {
         view: &wgpu::TextureView,
         above: &mut Above,
         delta: f32,
+        presence: Presence,
     ) {
-        above.raining(&self.options, delta);
+        above.raining(&self.options, delta, presence);
         let (Some((glass, _)), Some(pane), Some(rain)) =
             (&self.drawn, &mut above.pane, &mut above.rain)
         else {
@@ -308,7 +310,8 @@ impl Glass {
             refill(encoder, pass);
         }
         let shown = pane.wallpaper.texture().height();
-        let values = frame_values(&self.options, pane, above.size, shown, rain);
+        let mut values = frame_values(&self.options, pane, above.size, shown, rain);
+        values[PRESENCE_AT] = presence.part;
         self.queue
             .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
         self.bytes.clear();
@@ -393,7 +396,7 @@ impl RainStage {
         let (device, queue) = (self.glass.device.clone(), self.glass.queue.clone());
         let (glass, above) = (&mut self.glass, &mut self.above);
         snapshot(&device, &queue, self.size, |encoder, view| {
-            glass.draw(encoder, view, above, delta);
+            glass.draw(encoder, view, above, delta, Presence::WHOLE);
         })
     }
 }

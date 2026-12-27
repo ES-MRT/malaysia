@@ -12,6 +12,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 iWindows[32];
     vec4 iWindowSpeeds[32];
     vec4 malaysia_options[32];
+    float malaysia_presence;
 };
 layout(set = 0, binding = 1) uniform sampler malaysia_sampler;
 layout(set = 0, binding = 2) uniform texture2D malaysia_wallpaper;

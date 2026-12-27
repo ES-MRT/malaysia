@@ -22,6 +22,7 @@ const POINTER_REACH: f32 = 80.0;
 const SWEEP_REACH: f32 = 18.0;
 const SWEEP_SPEED: f32 = 60.0;
 const GRAVITY: f32 = 520.0;
+const THAW_SECONDS: f32 = 3.0;
 
 pub fn random(chance: &mut u64) -> f32 {
     *chance ^= *chance << 13;
@@ -280,6 +281,8 @@ struct Pointer {
 
 pub struct Snow {
     pub detail: SnowDetail,
+    pub leaving: bool,
+    pub opacity: f32,
     size: [f32; 2],
     pace: f32,
     make: Make,
@@ -312,6 +315,8 @@ impl Snow {
         let mut chance = seed | 1;
         let mut snow = Snow {
             detail: options.detail,
+            leaving: false,
+            opacity: 1.0,
             size,
             pace,
             make: Make::of(options.kind),
@@ -331,6 +336,10 @@ impl Snow {
             snow.flakes.push(flake(size, y, &mut snow.chance));
         }
         snow
+    }
+
+    pub fn clear_the_air(&mut self) {
+        self.flakes.clear();
     }
 
     pub fn resize(&mut self, size: [f32; 2]) {
@@ -411,6 +420,9 @@ impl Snow {
     }
 
     fn wanted_flakes(&self, options: &Options) -> usize {
+        if self.leaving {
+            return 0;
+        }
         let screens = self.size[0] * self.size[1] / REFERENCE_AREA;
         let least = options.least_amount.min(options.amount);
         let amount = least + (options.amount - least) * self.weather.strength();
@@ -576,23 +588,27 @@ impl Snow {
             let wind = self.weather.wind(middle, now[1]) * breeze;
             drift.blow(wind, delta, clumps, chance);
             drift.slump(delta * self.pace, options.melting);
+            if self.leaving {
+                let kept = (-delta / THAW_SECONDS).exp();
+                drift.heights.iter_mut().for_each(|height| *height *= kept);
+            }
         }
     }
 
     pub fn marks(&self) -> impl Iterator<Item = Mark> {
-        let size = self.weather.air.size * self.make.size;
+        let (size, shown) = (self.weather.air.size * self.make.size, self.opacity);
         let flakes = self.flakes.iter().map(move |flake| Mark {
             center: flake.at,
             radius: flake.radius * size,
             angle: flake.angle,
-            opacity: 0.4 + flake.depth * 0.6,
+            opacity: (0.4 + flake.depth * 0.6) * shown,
             crystal: flake.radius * size > CRYSTAL_RADIUS,
         });
-        flakes.chain(self.clumps.iter().map(|clump| Mark {
+        flakes.chain(self.clumps.iter().map(move |clump| Mark {
             center: clump.at,
             radius: clump.radius,
             angle: 0.0,
-            opacity: 1.0,
+            opacity: shown,
             crystal: false,
         }))
     }
@@ -607,7 +623,7 @@ impl Snow {
     }
 
     pub fn haze(&self) -> f32 {
-        self.weather.air.haze
+        self.weather.air.haze * self.opacity
     }
 }
 
@@ -653,6 +669,21 @@ mod tests {
             assert!(highest(drift) > 2.0 && highest(drift) <= drift.limit);
             assert!(drift.heights.iter().all(|height| *height >= 0.0));
         }
+    }
+
+    #[test]
+    fn leaving_snow_brings_no_flake_melts_what_it_piled_up_and_snows_again_when_asked_back() {
+        let snowing = options(SnowWeather::Snowfall);
+        let mut snow = Snow::new(SIZE, &snowing, 1.0, 5);
+        snow.follow(1, [WINDOW].into_iter());
+        run(&mut snow, &snowing, 600.0);
+        let (flakes, piled) = (snow.flakes.len(), highest(&snow.drifts[1]));
+        snow.leaving = true;
+        run(&mut snow, &snowing, 14.0);
+        assert!(snow.flakes.len() < flakes / 2 && highest(&snow.drifts[1]) < piled * 0.05);
+        snow.leaving = false;
+        run(&mut snow, &snowing, 1.0);
+        assert!(snow.flakes.len() >= flakes / 2);
     }
 
     #[test]

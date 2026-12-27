@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use config::ShaderOptions;
 
@@ -8,11 +8,12 @@ use crate::draw::{
     sources_layout,
 };
 use crate::options::{MOST_OPTIONS, ShaderOption, declared};
-use crate::overlay::{Above, Frame};
+use crate::overlay::{Above, Frame, Presence};
 
 const MOST_WINDOWS: usize = 32;
 const OPTIONS_AT: usize = 20 + 8 * MOST_WINDOWS;
-const FRAME_VALUES: usize = OPTIONS_AT + 4 * MOST_OPTIONS;
+const PRESENCE_AT: usize = OPTIONS_AT + 4 * MOST_OPTIONS;
+const FRAME_VALUES: usize = PRESENCE_AT + 4;
 const DOCK: u32 = 0;
 const REMEMBERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const PRELUDE: &str = include_str!("custom.glsl");
@@ -21,7 +22,7 @@ void main() {
     vec2 at = vec2(gl_FragCoord.x, iResolution.y - gl_FragCoord.y);
     vec4 color = vec4(0.0);
     mainImage(color, at);
-    vec3 shown = mix(wallpaper(at).rgb, color.rgb, clamp(color.a, 0.0, 1.0));
+    vec3 shown = mix(wallpaper(at).rgb, color.rgb, clamp(color.a, 0.0, 1.0) * malaysia_presence);
     malaysia_color = vec4(clamp(shown, 0.0, 1.0), 1.0);
 }
 ";
@@ -34,6 +35,7 @@ void main() {
 ";
 
 pub struct Custom {
+    file: PathBuf,
     device: wgpu::Device,
     queue: wgpu::Queue,
     vertex: wgpu::ShaderModule,
@@ -81,6 +83,7 @@ impl Custom {
         let source = std::fs::read_to_string(file)?;
         let sources = sources_layout(device, 2);
         let mut custom = Custom {
+            file: file.to_owned(),
             device: device.clone(),
             queue: queue.clone(),
             vertex: glsl_module(device, VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
@@ -172,11 +175,7 @@ impl Custom {
         let Some((_, format)) = &self.drawn else {
             return;
         };
-        if above
-            .layers
-            .as_ref()
-            .is_some_and(|layers| layers.size == size)
-        {
+        if self.layers(above).is_some_and(|layers| layers.size == size) {
             return;
         }
         let texture = |size, format| {
@@ -198,7 +197,7 @@ impl Custom {
                 &[&wallpaper, &memories[index]],
             )
         });
-        above.layers = Some(Layers {
+        let layers = Layers {
             size,
             wallpaper,
             memories,
@@ -207,7 +206,12 @@ impl Custom {
             pointer: None,
             drawn: 0,
             time: 0.0,
-        });
+        };
+        above.layers.insert(self.file.clone(), layers);
+    }
+
+    pub fn layers<'a>(&self, above: &'a Above) -> Option<&'a Layers> {
+        above.layers.get(&self.file)
     }
 
     pub fn draw(
@@ -216,13 +220,16 @@ impl Custom {
         view: &wgpu::TextureView,
         above: &mut Above,
         delta: f32,
+        presence: Presence,
     ) {
-        let (Some((image, _)), Some(layers)) = (&self.drawn, &mut above.layers) else {
+        let layers = above.layers.get_mut(&self.file);
+        let (Some((image, _)), Some(layers)) = (&self.drawn, layers) else {
             return;
         };
         layers.time += delta;
         let mut values = frame_values(layers, above.size, &above.frames, above.pointer, delta);
-        values[OPTIONS_AT..].copy_from_slice(self.values.as_flattened());
+        values[OPTIONS_AT..PRESENCE_AT].copy_from_slice(self.values.as_flattened());
+        values[PRESENCE_AT] = presence.part;
         self.queue
             .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
         let moves = delta > 0.0 || layers.drawn == 0;

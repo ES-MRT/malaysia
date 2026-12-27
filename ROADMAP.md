@@ -743,6 +743,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   60 frames a second under the wallpaper's 30; not checked directly on DRM. Under a full-screen or covering window they
   drop to one frame a second with the wallpaper. The snow on
   a window falls when it closes or is moved fast, not when it is resized.
+- The entrances and exits of the effects were seen on one nested display. The
+  cost of two effects at once on a real GPU, and several displays, are not
+  checked. An effect that is on at login appears without an entrance.
   While Desktops slide, the one leaving shows a still of its wallpaper, so
   its flakes stop for that moment and, without `with-windows`, the Dock's
   snow slides with it. A window across two displays wears the snow of the one

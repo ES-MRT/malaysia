@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::path::Path;
 use std::ptr::NonNull;
+use std::time::Instant;
 
 use ferricast_core::{YuvColour, YuvMatrix};
 use ferricast_player::{PixelFormat, RawFrame};
@@ -10,12 +11,12 @@ use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use config::{
-    FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperAppearance, WallpaperScale,
+    Behind, FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperAppearance, WallpaperScale,
     WallpaperShader, uv_window,
 };
 use shaders::{
-    Above, Choices, Custom, Frame, Glsl, Ink, InkStage, Overlay, Rain, SNAPSHOT, SolarDisplay,
-    clearing, connect, encode, render_pipeline, snapshot,
+    Above, Choices, Custom, Effect, Frame, Glsl, Ink, InkStage, Overlay, Presence, Rain, SNAPSHOT,
+    SolarDisplay, adding, clearing, connect, encode, render_pipeline, snapshot,
 };
 
 use crate::solar::{self, Scene};
@@ -38,6 +39,7 @@ const SNAPSHOT_WINDOW: Frame = Frame {
 };
 const SNAPSHOT_FRAMES: usize = 90;
 const SNAPSHOT_STEP: f32 = 1.0 / 30.0;
+const LONGEST_ADVANCE: f32 = 0.1;
 
 enum Source {
     Still(wgpu::Texture),
@@ -64,7 +66,9 @@ pub struct Gpu {
     shader: Option<Glsl>,
     pub ink: Option<Ink>,
     pub solar: Option<Box<Scene>>,
-    overlay: Option<Overlay>,
+    effects: Vec<Effect>,
+    advanced: Instant,
+    has_drawn: bool,
     pub overlay_shown: WallpaperShader,
     pub still: bool,
 }
@@ -102,7 +106,9 @@ impl Gpu {
             shader: None,
             ink: None,
             solar: None,
-            overlay: None,
+            effects: Vec::new(),
+            advanced: Instant::now(),
+            has_drawn: false,
             overlay_shown: WallpaperShader::None,
             still: false,
         };
@@ -177,75 +183,151 @@ impl Gpu {
         self.shader.is_some()
             || self.ink.is_some()
             || self.solar.is_some()
-            || self.overlay.is_some()
+            || !self.effects.is_empty()
+    }
+
+    fn overlays(&self) -> impl Iterator<Item = &Overlay> {
+        self.effects.iter().map(|effect| &effect.overlay)
+    }
+
+    fn chosen(&self) -> Option<&Effect> {
+        self.effects.iter().find(|effect| !effect.presence.leaving)
     }
 
     pub fn follows_windows(&self) -> bool {
-        matches!(
-            self.overlay,
-            Some(Overlay::Snow(_) | Overlay::Rain(_) | Overlay::Custom(_))
-        ) || self
-            .solar
-            .as_ref()
-            .is_some_and(|scene| scene.follows_pointer())
+        self.overlays()
+            .any(|overlay| !matches!(overlay, Overlay::BlackHole(_)))
+            || self
+                .solar
+                .as_ref()
+                .is_some_and(|scene| scene.follows_pointer())
             || self.ink.as_ref().is_some_and(|ink| ink.follows_pointer())
     }
 
     pub fn snow_with_windows(&self) -> bool {
-        matches!(&self.overlay, Some(Overlay::Snow(snow)) if snow.options.with_windows)
+        self.overlays()
+            .any(|overlay| matches!(overlay, Overlay::Snow(snow) if snow.options.with_windows))
     }
 
     pub fn rain_over_windows(&self) -> bool {
-        matches!(&self.overlay, Some(Overlay::Rain(glass)) if glass.options.over_windows)
+        self.overlays()
+            .any(|overlay| matches!(overlay, Overlay::Rain(glass) if glass.options.over_windows))
     }
 
     pub fn detail(&self) -> Option<SnowDetail> {
-        match &self.overlay {
-            Some(Overlay::Snow(snow)) => Some(snow.options.detail),
-            Some(Overlay::Rain(glass)) => Some(glass.options.detail),
-            _ => (self.solar.is_some() || self.ink.is_some()).then_some(SnowDetail::Automatic),
-        }
+        let wanted = self
+            .effects
+            .iter()
+            .rev()
+            .find_map(|effect| match &effect.overlay {
+                Overlay::Snow(snow) => Some(snow.options.detail),
+                Overlay::Rain(glass) => Some(glass.options.detail),
+                _ => None,
+            });
+        let judged = self.solar.is_some() || self.ink.is_some();
+        wanted.or(judged.then_some(SnowDetail::Automatic))
     }
 
     pub fn follows_pointer(&self) -> bool {
-        match &self.overlay {
-            Some(Overlay::Snow(snow)) => snow.options.follows_pointer,
-            Some(Overlay::Rain(glass)) => glass.options.follows_pointer,
-            Some(Overlay::Custom(_)) => true,
-            _ => false,
-        }
+        self.overlays().any(|overlay| match overlay {
+            Overlay::Snow(snow) => snow.options.follows_pointer,
+            Overlay::Rain(glass) => glass.options.follows_pointer,
+            Overlay::Custom(_) => true,
+            Overlay::BlackHole(_) => false,
+        })
     }
 
     pub fn blustery(&self, above: &Above) -> bool {
-        match (&self.overlay, &above.snow) {
-            (Some(Overlay::Snow(painter)), Some(snow)) => snow.drifting(&painter.options),
-            (Some(Overlay::Rain(_)), _) => above.rain.as_ref().is_some_and(Rain::flowing),
-            _ => false,
-        }
+        self.effects.iter().any(|effect| match &effect.overlay {
+            Overlay::Snow(painter) => {
+                let snow = above.snow.as_ref();
+                snow.is_some_and(|snow| snow.drifting(&painter.options))
+            }
+            Overlay::Rain(_) => above.rain.as_ref().is_some_and(Rain::flowing),
+            Overlay::BlackHole(_) | Overlay::Custom(_) => {
+                effect.presence.leaving || effect.presence.part < 1.0
+            }
+        })
     }
 
     pub fn set_overlay(&mut self, chosen: &Choices) -> bool {
         if self.overlay_shown != chosen.shader {
             self.overlay_shown.clone_from(&chosen.shader);
-            self.overlay = Overlay::new(&self.device, &self.queue, &self.sampler, chosen);
+            for effect in &mut self.effects {
+                effect.presence.leaving = true;
+            }
+            self.enter(chosen);
             return true;
         }
-        match &mut self.overlay {
-            Some(Overlay::Snow(snow)) => snow.options.clone_from(&chosen.snow),
-            Some(Overlay::Rain(glass)) => glass.options.clone_from(&chosen.rain),
-            Some(Overlay::BlackHole(shown)) => shown.options.clone_from(&chosen.black_hole),
-            Some(Overlay::Custom(custom)) => {
-                if let Err(error) = custom.choose(&chosen.options) {
-                    tracing::warn!(%error, "the shader keeps its last options");
-                }
-            }
-            None => {}
+        if let Some(effect) = self
+            .effects
+            .iter_mut()
+            .find(|effect| !effect.presence.leaving)
+        {
+            effect.overlay.choose(chosen);
         }
         false
     }
 
+    fn enter(&mut self, chosen: &Choices) {
+        let mut shown = self.effects.iter_mut();
+        if let Some(effect) = shown.find(|effect| effect.shader == chosen.shader) {
+            effect.presence.leaving = false;
+            effect.overlay.choose(chosen);
+            return;
+        }
+        let overlay = Overlay::new(&self.device, &self.queue, &self.sampler, chosen);
+        self.effects.extend(overlay.map(|overlay| Effect {
+            shader: chosen.shader.clone(),
+            overlay,
+            presence: match self.has_drawn {
+                true => Presence::ENTERING,
+                false => Presence::WHOLE,
+            },
+        }));
+        self.effects
+            .sort_by_key(|effect| effect.shader == WallpaperShader::Snow);
+    }
+
+    pub fn covers_wallpaper(&self) -> bool {
+        self.chosen().is_some_and(|effect| {
+            effect.presence == Presence::WHOLE
+                && matches!(&effect.overlay, Overlay::BlackHole(hole) if hole.options.behind != Behind::Wallpaper)
+        })
+    }
+
+    pub fn stop_transitions(&mut self) -> Vec<WallpaperShader> {
+        let mut stopped = Vec::new();
+        self.effects.retain_mut(|effect| {
+            if effect.presence != Presence::WHOLE {
+                stopped.push(effect.shader.clone());
+            }
+            let kept = !effect.presence.leaving;
+            effect.presence = Presence::WHOLE;
+            kept
+        });
+        stopped
+    }
+
+    pub fn take_gone(&mut self) -> Vec<WallpaperShader> {
+        let gone = self.effects.extract_if(.., |effect| effect.presence.gone());
+        gone.map(|effect| effect.shader).collect()
+    }
+
+    fn advance(&mut self) {
+        let now = Instant::now();
+        let delta = (now - std::mem::replace(&mut self.advanced, now)).as_secs_f32();
+        if !self.still {
+            for effect in &mut self.effects {
+                effect.advance(delta.min(LONGEST_ADVANCE));
+            }
+        }
+    }
+
     pub fn follows_clock(&self) -> bool {
-        matches!(&self.overlay, Some(Overlay::Custom(custom)) if custom.dated)
+        self.chosen().is_some_and(
+            |effect| matches!(&effect.overlay, Overlay::Custom(custom) if custom.dated),
+        )
     }
 
     pub fn custom_snapshot(
@@ -266,7 +348,7 @@ impl Gpu {
             ..Above::default()
         };
         custom.fit(&mut above, size);
-        let layers = above.layers.as_ref().ok_or("no layers")?;
+        let layers = custom.layers(&above).ok_or("no layers")?;
         write(
             &self.queue,
             layers.wallpaper.texture(),
@@ -276,7 +358,7 @@ impl Gpu {
         let mut pixels = Vec::new();
         for _ in 0..SNAPSHOT_FRAMES {
             pixels = snapshot(&self.device, &self.queue, size, |encoder, view| {
-                custom.draw(encoder, view, &mut above, SNAPSHOT_STEP);
+                custom.draw(encoder, view, &mut above, SNAPSHOT_STEP, Presence::WHOLE);
             })?;
         }
         Ok(pixels)
@@ -393,8 +475,8 @@ impl Gpu {
         if let Some(scene) = &mut self.solar {
             scene.set_format(format);
         }
-        if let Some(overlay) = &mut self.overlay {
-            overlay.set_format(format);
+        for effect in &mut self.effects {
+            effect.overlay.set_format(format);
         }
     }
 
@@ -405,6 +487,7 @@ impl Gpu {
         above: &mut Above,
         committing: impl FnOnce(),
     ) -> bool {
+        self.advance();
         let Some(pipeline) = &self.pipeline else {
             return false;
         };
@@ -414,10 +497,7 @@ impl Gpu {
             .is_some_and(|shader| !shader.formatted())
             || self.ink.as_ref().is_some_and(|ink| !ink.formatted())
             || self.solar.as_ref().is_some_and(|scene| !scene.formatted())
-            || self
-                .overlay
-                .as_ref()
-                .is_some_and(|overlay| !overlay.formatted())
+            || self.overlays().any(|overlay| !overlay.formatted())
         {
             return false;
         }
@@ -430,41 +510,23 @@ impl Gpu {
             }
         };
         let shown = frame.texture.create_view(&Default::default());
-        let view = match &self.overlay {
-            Some(Overlay::Custom(custom)) => {
-                custom.fit(above, size);
-                match &above.layers {
-                    Some(layers) => layers.wallpaper.clone(),
-                    None => shown.clone(),
-                }
-            }
-            Some(Overlay::BlackHole(hole)) => {
-                hole.fit(above, size, size);
-                match &above.hole {
-                    Some(hole) => hole.wallpaper.clone(),
-                    None => shown.clone(),
-                }
-            }
-            Some(Overlay::Rain(glass)) => {
-                glass.fit(above, size, size);
-                match &above.pane {
-                    Some(pane) => pane.wallpaper.clone(),
-                    None => shown.clone(),
-                }
-            }
-            _ => shown.clone(),
-        };
+        let effects = self.effects.iter();
+        let grounds: Vec<Option<wgpu::TextureView>> = effects
+            .map(|effect| effect.overlay.ground(above, size))
+            .collect();
+        let over = |index: usize| grounds[index..].iter().flatten().next().unwrap_or(&shown);
+        let view = over(0);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let pass = match (&mut self.ink, &mut self.solar, &self.shader, self.color) {
-            (Some(ink), ..) => ink.draw(&mut encoder, &view, size, above, (output, self.still)),
+            (Some(ink), ..) => ink.draw(&mut encoder, view, size, above, (output, self.still)),
             (None, Some(scene), ..) => {
-                scene.draw(&mut encoder, &view, size, above, (output, self.still))
+                scene.draw(&mut encoder, view, size, above, (output, self.still))
             }
             (None, None, Some(shader), _) => {
                 let seconds = shader.started.elapsed().as_secs_f32();
-                shader.draw(&mut encoder, &view, size, seconds)
+                shader.draw(&mut encoder, view, size, seconds)
             }
-            (None, None, None, Some(color)) => Some(clearing(&mut encoder, &view, color)),
+            (None, None, None, Some(color)) => Some(clearing(&mut encoder, view, color)),
             _ => {
                 let picture = match &self.source {
                     Source::Still(picture) | Source::Video { luma: picture, .. } => picture,
@@ -492,34 +554,41 @@ impl Gpu {
                         &self.uniforms,
                     )
                 });
-                Some(encode(&mut encoder, &view, pipeline, bind_group))
+                Some(encode(&mut encoder, view, pipeline, bind_group))
             }
         };
         let delta = above.delta(self.still);
-        match &mut self.overlay {
-            Some(Overlay::Snow(painter)) => {
-                let shape = above.size;
-                let snow = above.snowing(&painter.options, delta);
-                pass.into_iter()
-                    .for_each(|mut pass| painter.draw(&mut pass, shape, snow));
+        let mut pass = pass.map(wgpu::RenderPass::forget_lifetime);
+        for (index, effect) in self.effects.iter_mut().enumerate() {
+            let (view, presence) = (over(index + 1), effect.presence);
+            let wallpaper = pass.take();
+            match &mut effect.overlay {
+                Overlay::Snow(painter) => {
+                    let shape = above.size;
+                    let snow = above.snowing(&painter.options, delta, presence);
+                    let mut pass =
+                        wallpaper.unwrap_or_else(|| adding(&mut encoder, view).forget_lifetime());
+                    painter.draw(&mut pass, shape, snow);
+                }
+                Overlay::Rain(glass) => {
+                    drop(wallpaper);
+                    glass.draw(&mut encoder, view, above, delta, presence);
+                }
+                Overlay::BlackHole(hole) => {
+                    drop(wallpaper);
+                    hole.draw(&mut encoder, view, above, delta, presence);
+                }
+                Overlay::Custom(custom) => {
+                    drop(wallpaper);
+                    custom.draw(&mut encoder, view, above, delta, presence);
+                }
             }
-            Some(Overlay::Custom(custom)) => {
-                drop(pass);
-                custom.draw(&mut encoder, &shown, above, delta);
-            }
-            Some(Overlay::BlackHole(hole)) => {
-                drop(pass);
-                hole.draw(&mut encoder, &shown, above, delta);
-            }
-            Some(Overlay::Rain(glass)) => {
-                drop(pass);
-                glass.draw(&mut encoder, &shown, above, delta);
-            }
-            None => drop(pass),
         }
+        drop(pass);
         self.queue.submit([encoder.finish()]);
         committing();
         self.queue.present(frame);
+        self.has_drawn = true;
         true
     }
 }

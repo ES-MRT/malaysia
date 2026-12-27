@@ -9,7 +9,7 @@ struct Frame {
     fog: f32,
     layers: f32,
     taps: f32,
-    spare: f32,
+    presence: f32,
 }
 
 struct Mark {
@@ -262,16 +262,16 @@ fn glass(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     );
     let mist = 1.0 - smoothstep(0.04, 0.8, clean.r);
     let uneven = 0.72 + 0.55 * cloud(at / 130.0) + 0.25 * smoothstep(0.55, 1.0, uv.y);
-    let fog = saturate(frame.fog * mist * uneven);
+    let fog = saturate(frame.fog * frame.presence * mist * uneven);
     let ripple = vec2<f32>(cloud(at / vec2<f32>(5.0, 13.0)), cloud(at / vec2<f32>(6.0, 15.0) + 9.0));
     let bend = slope * 7.0 + clean.g * (ripple - 0.5) * 5.0;
-    var color = seen(at + bend, mix(1.6, 30.0, fog * (2.0 - fog)));
+    var color = seen(at + bend, mix(1.6 * frame.presence, 30.0, fog * (2.0 - fog)));
     let light = dot(color, LUMA);
     let milky = mix(color, vec3<f32>(light), 0.25) * 0.82 + 0.13 + 0.05 * light;
     color = mix(color, milky, fog * 0.75);
     color = rained(at, color, 1.0 - fog * 0.55);
     color += clamp(-slope.x - slope.y, -0.4, 1.0) * 0.13 * (0.3 + light);
-    let beads = mist * smoothstep(0.02, 0.5, frame.fog);
+    let beads = mist * smoothstep(0.02, 0.5, frame.fog * frame.presence);
     if beads > 0.02 {
         color = beaded(at, color, beads);
     }
@@ -281,5 +281,6 @@ fn glass(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if solid > 0.0 {
         color = mix(color, lens(at, drop.rg / drop.b, drop.a / drop.b), solid);
     }
+    color = mix(textureSampleLevel(first, filtering, uv, 0.0).rgb, color, smoothstep(0.0, 0.25, frame.presence));
     return vec4<f32>(saturate(color + (grain(position.xy).x - 0.5) / 255.0), 1.0);
 }

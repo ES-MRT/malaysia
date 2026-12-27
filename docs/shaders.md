@@ -46,7 +46,7 @@ frame. Each run answers one question: what color goes here?
 | Part | What it means |
 |---|---|
 | `in vec2 at` | The pixel being drawn, counted from the bottom left corner. Every position below counts the same way. |
-| `out vec4 color` | Your answer: red, green, blue and alpha, each from 0 to 1. Alpha is how much it covers. At 0 the wallpaper stays as it is. |
+| `out vec4 color` | Your answer: red, green, blue and alpha, each from 0 to 1. Alpha is how much it covers. At 0 the wallpaper stays as it is. Malaysia lowers it while the shader [comes and goes](wallpaper.md#add-an-effect). |
 | `float`, `vec2`, `vec4` | One number, two numbers, four numbers. `window.xy` is the first two of `window`. |
 | The `for` loop | Looks at each window. `outside` is how far the pixel is from it. |
 | `exp(-length(outside) / …)` | 1 at the window's edge, and less the farther you go. |

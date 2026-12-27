@@ -34,6 +34,19 @@ An effect is drawn over any wallpaper. Press Effects… and choose [Snow](#snow)
 button then says which one is on. Options… changes the chosen effect, and None
 takes it away.
 
+Each effect comes and goes in its own way. When you change to another one, the
+first ends what it was doing while the second begins.
+
+| Effect | Comes in | Goes away |
+|---|---|---|
+| Snow | The first flakes fall from the top. | No more flakes start, the ones in the air fall, and the piles melt. |
+| Rain | The glass mists over and the first drops arrive. | The rain stops, then the glass dries and clears. |
+| Black Hole | It grows from a point, and what is behind it appears. | It shrinks back to a point. |
+| Your shader | It fades in. | It fades out. |
+
+With [Reduce motion](accessibility.md) or Pause the change is at once. An effect
+that was already on when you log in is there from the start.
+
 ### Add your own
 
 - **A photo or a video:** Add Photo…. A right-click on it offers Remove.
@@ -470,6 +483,26 @@ MiH and the noise are the only pictures it reads.
   any app (`notices.rs`). Your Earth has a number of its own, made from a hash
   of `/etc/machine-id`. The identifier itself is never shown.
 
+### Effects that come and go
+
+`Presence` in `overlay.rs` (`crates/shaders/src`) says how much of an effect is
+there, from 0 to 1, and whether it is leaving. `gpu.rs` in
+`crates/wallpaper/src` keeps every effect that has not gone yet, and draws each
+one over the result of the one before. Snow is always the last, so its flakes
+are seen in front of a misted glass.
+
+| Effect | Seconds to come in | Seconds to go away |
+|---|---|---|
+| Snow | 2 | 14 |
+| Rain | 5 | 9 |
+| Black Hole | 2.6 | 2 |
+| Your shader | 1.2 | 1.2 |
+
+An effect chosen again before it has gone turns around where it was. One that is
+gone frees its memory. A black hole with Stars, Vortex or Black hides the
+wallpaper only when it is whole, so the wallpaper is drawn while it comes and
+goes.
+
 ### Snow inside
 
 The flakes are simulated on the CPU once a frame, and drawn
@@ -526,7 +559,8 @@ The preview in Settings runs the same code, and stays still with Reduce motion.
 
 `black_hole.wgsl` follows light rays around a mass that does not spin. That is
 why the wallpaper bends into rings and the disc is seen above and below the hole
-at once. With Stars, Vortex or Black the chosen wallpaper is not drawn. The
+at once. With Stars, Vortex or Black the chosen wallpaper is not drawn once the
+hole is [whole](#effects-that-come-and-go). The
 preview in Settings runs the same shader on a thread of its own, over a small
 copy of the wallpaper, and stays still with Reduce motion.
 
@@ -559,6 +593,8 @@ wallpaper.
 
 ## Limits
 
-Screen Saver… opens Energy, since Malaysia has no screen saver. The cost of the
+While one effect ends and another begins, both are drawn, so those seconds cost
+more. Animated wallpapers have no entrance or exit: they change like any other
+wallpaper. Screen Saver… opens Energy, since Malaysia has no screen saver. The cost of the
 effects on a real GPU under Linux is not measured. The rest is in the
 [roadmap](../ROADMAP.md#layer-shell-wallpaper-and-private-globals).

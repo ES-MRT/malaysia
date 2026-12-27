@@ -23,7 +23,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Behind, Change, ShaderOptions, ShuffleEvery, SnowDetail, WallpaperScale, WallpaperShader,
+    Change, ShaderOptions, ShuffleEvery, SnowDetail, WallpaperScale, WallpaperShader,
     WallpaperSpot, display_identity, pick,
 };
 use design::SHADER_THUMBNAIL;
@@ -310,6 +310,7 @@ struct App {
     wallpapers: Vec<Wallpaper>,
     spot: WallpaperSpot,
     remembering: bool,
+    covered: bool,
     connection: Connection,
     timers: LoopHandle<'static, App>,
     window_style: Option<LimitlessWindowStyleV1>,
@@ -468,7 +469,10 @@ impl App {
     fn restyle(&mut self, scheme_changed: bool, qh: &QueueHandle<App>) {
         self.motion_reduced = config::appearance().reduced_motion;
         self.hold_still();
-        if scheme_changed {
+        if self.gpu.still && self.stop_transitions() {
+            self.redraw(qh);
+        }
+        if scheme_changed || self.gpu.covers_wallpaper() != self.covered {
             self.select(qh);
         }
     }
@@ -480,6 +484,32 @@ impl App {
                 true => video.clock.pause(),
                 false => video.clock.resume(),
             }
+        }
+    }
+
+    fn stop_transitions(&mut self) -> bool {
+        let stopped = self.gpu.stop_transitions();
+        self.forget(&stopped);
+        !stopped.is_empty()
+    }
+
+    fn forget(&mut self, effects: &[WallpaperShader]) {
+        for wallpaper in &mut self.wallpapers {
+            effects
+                .iter()
+                .for_each(|shader| wallpaper.above.forget(shader));
+        }
+    }
+
+    fn follow_transitions(&mut self, qh: &QueueHandle<App>) {
+        let gone = self.gpu.take_gone();
+        if !gone.is_empty() {
+            self.forget(&gone);
+            self.follow_backdrops(qh);
+            self.redraw(qh);
+        }
+        if self.gpu.covers_wallpaper() != self.covered {
+            self.select(qh);
         }
     }
 
@@ -701,18 +731,19 @@ impl App {
                 chosen = crate::chosen(self.fallback.as_deref(), &self.spot);
             }
         }
-        let scale = match chosen.color {
-            Some(_) => WallpaperScale::Stretch,
-            None => chosen.scale,
-        };
         self.options.clone_from(&chosen.overlay.options);
         self.paused = chosen.paused;
         self.hold_still();
         let with_windows = self.gpu.snow_with_windows();
-        if self.gpu.set_overlay(&chosen.overlay) {
-            for wallpaper in &mut self.wallpapers {
-                wallpaper.above.clear();
-            }
+        let changed = self.gpu.set_overlay(&chosen.overlay);
+        if self.gpu.still {
+            self.stop_transitions();
+        }
+        self.covered = self.gpu.covers_wallpaper();
+        if self.covered {
+            (chosen.color, chosen.drawn) = (Some([0, 0, 0]), None);
+        }
+        if changed {
             self.follow_backdrops(qh);
             self.redraw(qh);
         } else if self.gpu.still {
@@ -724,6 +755,10 @@ impl App {
             self.show_drawn(drawn, chosen.dark, qh);
             return;
         }
+        let scale = match chosen.color {
+            Some(_) => WallpaperScale::Stretch,
+            None => chosen.scale,
+        };
         let reframed = (scale, chosen.crop) != (self.gpu.scale, self.gpu.crop);
         self.gpu.scale = scale;
         self.gpu.crop = chosen.crop;
@@ -867,17 +902,12 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         true => scheme_dark,
         false => selection.dark(scheme_dark),
     };
-    let hidden = selection.shader == WallpaperShader::BlackHole
-        && selection.black_hole.behind != Behind::Wallpaper;
     let options = match &selection.shader {
         WallpaperShader::File(file) => selection.file_options(file),
         _ => ShaderOptions::new(),
     };
     Chosen {
-        color: selection
-            .color
-            .filter(|_| !hidden)
-            .or((hidden || path.is_none()).then_some([0, 0, 0])),
+        color: selection.color.or(path.is_none().then_some([0, 0, 0])),
         path,
         drawn: selection
             .solar()
@@ -886,8 +916,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
                 let ink = selection.ink();
                 ink.filter(|ink| ink.shown || fallback.is_none())
                     .map(|ink| Drawn::Ink(ink.clone()))
-            })
-            .filter(|_| !hidden),
+            }),
         dark,
         scale: selection.scale,
         crop: selection.crop,
@@ -1325,6 +1354,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         wallpapers: Vec::new(),
         spot,
         remembering: false,
+        covered: false,
         connection: connection.clone(),
         timers: event_loop.handle(),
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
@@ -1406,6 +1436,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     loop {
         app.tell_parent();
         event_loop.dispatch(app.next_draw(), &mut app)?;
+        app.follow_transitions(&qh);
         if app.next_draw() == Some(Duration::ZERO) {
             app.next_frame();
             event_loop.dispatch(Duration::ZERO, &mut app)?;

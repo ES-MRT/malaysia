@@ -37,6 +37,9 @@ const OVER_CHANCE: f32 = 0.3;
 const SMALLEST_OVER: f32 = 1.6;
 const LARGER_OVER: f32 = 1.5;
 const MOST_OVER: usize = 96;
+const CLEARING_SECONDS: f32 = 0.8;
+const DROPS_CLEARING: f32 = 40.0;
+const POOLS_CLEARING: f32 = 75.0;
 
 pub type Mark = [f32; 12];
 
@@ -497,6 +500,7 @@ impl Pool {
 
 pub struct Rain {
     pub detail: SnowDetail,
+    pub leaving: bool,
     size: [f32; 2],
     weather: Weather,
     drops: Vec<Drop>,
@@ -521,6 +525,7 @@ impl Rain {
         let mut chance = seed | 1;
         let mut rain = Rain {
             detail: options.detail,
+            leaving: false,
             size,
             weather: Weather::new(sky(options.weather), &mut chance),
             drops: Vec::new(),
@@ -741,8 +746,14 @@ impl Rain {
             &mut self.chance,
         );
         let eased = 1.0 - (-delta / 2.5).exp();
-        let amount = (options.amount * 2.0 * self.weather.strength().sqrt()).min(1.0);
-        self.amount += (amount - self.amount) * eased;
+        let (amount, follows) = match self.leaving {
+            true => (0.0, 1.0 - (-delta / CLEARING_SECONDS).exp()),
+            false => {
+                let strength = self.weather.strength().sqrt();
+                ((options.amount * 2.0 * strength).min(1.0), eased)
+            }
+        };
+        self.amount += (amount - self.amount) * follows;
         let blowing = self.weather.wind(self.size[0] / 2.0, 0.0) * options.wind * 2.0;
         self.wind += ((blowing / EVEN_WIND).clamp(-1.0, 1.0) - self.wind) * eased;
         self.fall(options, size, delta);
@@ -750,8 +761,12 @@ impl Rain {
         self.drops.retain(|drop| !drop.gone());
         self.join();
         self.drops.retain(|drop| !drop.gone());
+        let drying = match self.leaving {
+            true => POOLS_CLEARING,
+            false => options.drying,
+        };
         for pool in &mut self.pools {
-            pool.sway(options.drying, delta);
+            pool.sway(drying, delta);
             if !pool.floor() {
                 let runs = (size, options.runs_down_sides);
                 pool.spill(runs, delta, &mut self.drops, &mut self.chance);
@@ -823,7 +838,11 @@ impl Rain {
     fn slide(&mut self, options: &Options, size: f32, delta: f32) {
         let most = most_drops(self.detail);
         let crowded = 1.0 + 5.0 * (self.drops.len() as f32 / most as f32).powi(3);
-        let dried = delta * (0.02 + 0.22 * options.drying) * crowded;
+        let drying = match self.leaving {
+            true => DROPS_CLEARING,
+            false => options.drying,
+        };
+        let dried = delta * (0.02 + 0.22 * drying) * crowded;
         let clings = options.settles && options.runs_down_sides;
         for index in 0..self.drops.len() {
             let drop = &mut self.drops[index];
@@ -972,6 +991,25 @@ mod tests {
             pool.sway(0.0, STEP);
         }
         assert!(water(&pool) <= before * 1.001);
+    }
+
+    #[test]
+    fn leaving_rain_stops_falling_and_dries_the_glass_and_its_pools() {
+        let options = Options {
+            weather: RainWeather::Downpour,
+            amount: 1.0,
+            ..Options::default()
+        };
+        let mut rain = Rain::new(SIZE, &options, 3);
+        rain.follow(&options, 1, [WINDOW].into_iter(), 0.0);
+        run(&mut rain, &options, 60.0);
+        let water =
+            |rain: &Rain| -> f32 { rain.pools.iter().flat_map(|pool| pool.heights.iter()).sum() };
+        let (drops, pooled) = (rain.drops.len(), water(&rain));
+        rain.leaving = true;
+        run(&mut rain, &options, 9.0);
+        assert!(rain.amount < 0.001 && rain.drops.len() < drops / 20);
+        assert!(water(&rain) < pooled * 0.02);
     }
 
     #[test]

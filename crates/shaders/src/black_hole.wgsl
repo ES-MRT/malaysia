@@ -10,6 +10,7 @@ struct Frame {
     turn: f32,
     beamed: f32,
     behind: f32,
+    sky: f32,
 }
 
 struct Seen {
@@ -18,7 +19,6 @@ struct Seen {
 }
 
 const PI = 3.14159265;
-const WALLPAPER = 0.0;
 const STARS = 1.0;
 const VORTEX = 2.0;
 const DISTANCE = 37.0;
@@ -228,16 +228,17 @@ fn follow(seen: vec2<f32>, pixel: vec2<f32>) -> Seen {
             let change = (u.y * cos(back) + v.y * sin(back)) / (v.x * cos(back) - u.x * sin(back));
             let goal = away - frame.bend * (atan(away) - aside);
             let cover = vec2<f32>(mix(1.0, change, frame.bend), goal / away);
-            if frame.behind == WALLPAPER {
-                return Seen(vec4<f32>(light, 1.0), vec4<f32>(clear * wallpaper(seen / away, goal, cover), 1.0));
+            var behind = nothing;
+            if frame.sky < 1.0 {
+                behind = vec4<f32>(clear * (1.0 - frame.sky) * wallpaper(seen / away, goal, cover), 1.0);
             }
             if frame.behind == STARS {
-                light += clear * star_field(place / away, goal, cover * pixel);
+                light += clear * frame.sky * star_field(place / away, goal, cover * pixel);
             } else if frame.behind == VORTEX {
                 let gap = max(across * DISTANCE / slow - SHADOW, 0.0);
-                light += clear * frame.brightness * whirl(place / away, aside, gap);
+                light += clear * frame.sky * frame.brightness * whirl(place / away, aside, gap);
             }
-            return Seen(vec4<f32>(light, 1.0), nothing);
+            return Seen(vec4<f32>(light, 1.0), behind);
         }
         if u.x >= 1.0 {
             break;

@@ -7,7 +7,7 @@ use crate::draw::{
     snapshot, sources_layout,
 };
 use crate::ink::linear;
-use crate::overlay::Above;
+use crate::overlay::{Above, Presence};
 
 const FRAME_VALUES: usize = 16;
 const PERIOD: f32 = 896.0;
@@ -19,6 +19,7 @@ const WIDEST_DISC: f32 = 11.0;
 const DIMMEST: f32 = 0.2;
 const BRIGHTEST: f32 = 3.2;
 const DARKEST_LIGHT: f32 = 0.05;
+const SEED: f32 = 0.004;
 const MOST_ANISOTROPY: u16 = 16;
 const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const BEHIND: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -178,12 +179,13 @@ impl BlackHole {
         view: &wgpu::TextureView,
         above: &mut Above,
         delta: f32,
+        presence: Presence,
     ) {
         let (Some((develop, _)), Some(hole)) = (&self.drawn, &mut above.hole) else {
             return;
         };
         hole.turn = (hole.turn + delta / PERIOD).fract();
-        let values = frame_values(&self.options, hole.size, hole.turn);
+        let values = frame_values(&self.options, hole.size, hole.turn, presence.part);
         self.queue
             .write_buffer(&self.frame, 0, values.map(f32::to_ne_bytes).as_flattened());
         for pass in &hole.halves {
@@ -239,12 +241,19 @@ impl BlackHoleStage {
     pub fn picture(&mut self, delta: f32) -> Result<Vec<u8>, Box<dyn Error>> {
         let (hole, above) = (&self.hole, &mut self.above);
         snapshot(&hole.device, &hole.queue, self.size, |encoder, view| {
-            hole.draw(encoder, view, above, delta);
+            hole.draw(encoder, view, above, delta, Presence::WHOLE);
         })
     }
 }
 
-fn frame_values(options: &Options, size: (u32, u32), turn: f32) -> [f32; FRAME_VALUES] {
+fn frame_values(
+    options: &Options,
+    size: (u32, u32),
+    turn: f32,
+    presence: f32,
+) -> [f32; FRAME_VALUES] {
+    let shown = presence * presence * (3.0 - 2.0 * presence);
+    let grown = SEED + (1.0 - SEED) * shown;
     let [width, height] = [size.0 as f32, size.1 as f32];
     let light = options.light.map(linear);
     let strongest = light.into_iter().fold(DARKEST_LIGHT, f32::max);
@@ -264,14 +273,14 @@ fn frame_values(options: &Options, size: (u32, u32), turn: f32) -> [f32; FRAME_V
         green,
         blue,
         DIMMEST + options.brightness * options.brightness * BRIGHTEST,
-        (width / SPAN[0]).min(height / SPAN[1]) * (SMALLEST + options.size),
+        (width / SPAN[0]).min(height / SPAN[1]) * (SMALLEST + options.size) * grown,
         ((options.tilt - 0.5) * 2.0 * STEEPEST).to_radians(),
         INNERMOST_EDGE + options.disc * WIDEST_DISC,
         options.bend,
         turn,
         f32::from(u8::from(options.beamed)),
         behind,
-        0.0,
+        if behind > 0.0 { shown } else { 0.0 },
     ]
 }
 
@@ -307,7 +316,7 @@ mod tests {
                 light,
                 ..Options::default()
             };
-            frame_values(&options, (1280, 800), 0.0)[4..7]
+            frame_values(&options, (1280, 800), 0.0, 1.0)[4..7]
                 .iter()
                 .copied()
                 .fold(0.0, f32::max)

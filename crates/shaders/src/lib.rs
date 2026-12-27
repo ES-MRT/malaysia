@@ -30,7 +30,7 @@ pub use black_hole::{BlackHole, BlackHoleStage};
 #[cfg(feature = "gpu")]
 pub use custom::Custom;
 #[cfg(feature = "gpu")]
-pub use draw::{SNAPSHOT, clearing, connect, encode, render_pipeline, snapshot};
+pub use draw::{SNAPSHOT, adding, clearing, connect, encode, render_pipeline, snapshot};
 #[cfg(feature = "gpu")]
 pub use glass::RainStage;
 #[cfg(feature = "gpu")]
@@ -39,7 +39,7 @@ pub use glsl::Glsl;
 pub use ink::{Ink, InkStage};
 pub use options::{Control, ShaderOption, read_options, shown_options};
 #[cfg(feature = "gpu")]
-pub use overlay::{Above, Choices, Frame, Overlay};
+pub use overlay::{Above, Choices, Effect, Frame, Overlay, Presence};
 #[cfg(feature = "gpu")]
 pub use rain::Rain;
 pub use snow::{BURIED, CELL, Ledge, Snow};

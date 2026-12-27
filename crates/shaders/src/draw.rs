@@ -30,13 +30,28 @@ pub fn clearing<'e>(
     view: &wgpu::TextureView,
     color: wgpu::Color,
 ) -> wgpu::RenderPass<'e> {
+    loading(encoder, view, wgpu::LoadOp::Clear(color))
+}
+
+pub fn adding<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+) -> wgpu::RenderPass<'e> {
+    loading(encoder, view, wgpu::LoadOp::Load)
+}
+
+fn loading<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'e> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view,
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(color),
+                load,
                 store: wgpu::StoreOp::Store,
             },
         })],
@@ -349,18 +364,7 @@ pub(crate) struct Pass {
 }
 
 pub(crate) fn refill(encoder: &mut wgpu::CommandEncoder, pass: &Pass) {
-    let mut drawn = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &pass.target,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        ..Default::default()
-    });
+    let mut drawn = adding(encoder, &pass.target);
     drawn.set_pipeline(&pass.pipeline);
     drawn.set_bind_group(0, &pass.sources, &[]);
     drawn.draw(0..3, 0..1);
