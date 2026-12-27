@@ -76,13 +76,13 @@ pub(in crate::menubar) fn toggle_timer() {
         }
         running.timer_ends = None;
         drop(running);
-        if let Err(error) = notify(&app, &summary, &body) {
+        if let Err(error) = notify(&app, "", &summary, &body) {
             eprintln!("the timer notification was not posted: {error}");
         }
     });
 }
 
-pub(crate) fn notify(app: &str, summary: &str, body: &str) -> zbus::Result<()> {
+pub(crate) fn notify(app: &str, icon: &str, summary: &str, body: &str) -> zbus::Result<()> {
     super::super::bus::session()?
         .call_method(
             Some(FDO_NAME),
@@ -92,7 +92,7 @@ pub(crate) fn notify(app: &str, summary: &str, body: &str) -> zbus::Result<()> {
             &(
                 app,
                 0u32,
-                "",
+                icon,
                 summary,
                 body,
                 Vec::<&str>::new(),

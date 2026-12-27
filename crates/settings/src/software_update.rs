@@ -3,6 +3,7 @@ use std::process::Command;
 
 use bk::app::use_watched;
 use bk::date::CivilDate;
+use bk::patterns::settings::PageLink;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
 use bk::styles::SymbolTileStyle;
@@ -14,8 +15,8 @@ use design::{SETTINGS_UPDATE_ICON, SETTINGS_UPDATE_ICON_LARGE};
 use services::apps::themed_icon;
 use services::bus::{Feed, use_live};
 use services::software_update::{
-    Blocked, Change, Failure, Generation, Order, Source, Status, Step, Store, Update, Updates,
-    cancel, follow, order,
+    Blocked, Change, Failure, Family, GLIBC, Generation, KERNEL, MESA, NVIDIA, Order, SYSTEMD,
+    Source, Status, Step, Store, Update, Updates, cancel, follow, order,
 };
 use torin::prelude::Position;
 
@@ -23,101 +24,44 @@ use crate::apps::{app_row, named};
 use crate::controls::{
     GREEN, StoredSwitch, copied_row, done_row, done_sheet, embedded, spinner, trailing,
 };
+use crate::general::STORAGE;
 use crate::localize::tr;
 
 const SHOWN_ROWS: f32 = 7.0;
-const PLAIN_TILE: [&[u8]; 2] = [
-    include_bytes!("symbols/update-tile.svg"),
-    include_bytes!("symbols/update-tile-dark.svg"),
-];
-const TUX: Icon = Icon {
-    tile: [
-        include_bytes!("symbols/update-tile-kernel.svg"),
-        include_bytes!("symbols/update-tile-kernel-dark.svg"),
-    ],
-    mark: Mark::Drawn([include_bytes!("symbols/tux.svg"); 2]),
-};
-const GNU: Icon = Icon {
-    tile: PLAIN_TILE,
-    mark: Mark::Ink(include_bytes!("symbols/gnu.svg")),
-};
-const SYSTEMD: Icon = Icon {
-    tile: PLAIN_TILE,
-    mark: Mark::Drawn([
-        include_bytes!("symbols/systemd.svg"),
-        include_bytes!("symbols/systemd-dark.svg"),
-    ]),
-};
-const FLATPAK: Icon = Icon {
-    tile: PLAIN_TILE,
-    mark: Mark::Drawn([include_bytes!("symbols/flatpak.svg"); 2]),
-};
-const SNAPCRAFT: Icon = Icon {
-    tile: PLAIN_TILE,
-    mark: Mark::Drawn([include_bytes!("symbols/snapcraft.svg"); 2]),
-};
-const SYSTEM: Icon = Icon {
-    tile: [include_bytes!("symbols/update-system.svg"); 2],
-    mark: Mark::None,
-};
-const DRIVER: Icon = Icon {
-    tile: [
-        include_bytes!("symbols/update-driver.svg"),
-        include_bytes!("symbols/update-driver-dark.svg"),
-    ],
-    mark: Mark::None,
-};
-const PACKAGES: Icon = Icon {
-    tile: [
-        include_bytes!("symbols/update-packages.svg"),
-        include_bytes!("symbols/update-packages-dark.svg"),
-    ],
-    mark: Mark::None,
-};
-const MALAYSIA: Icon = Icon {
-    tile: [include_bytes!("../../shell/src/greetings/malaysia.svg"); 2],
-    mark: Mark::None,
-};
+const PLAIN_TILE: &[u8] = include_bytes!("symbols/update-tile.svg");
+const TUX: Icon = (PLAIN_TILE, Some(include_bytes!("symbols/tux.svg")));
+const GNU: Icon = (PLAIN_TILE, Some(include_bytes!("symbols/gnu.svg")));
+const SYSTEMD_LOGO: Icon = (PLAIN_TILE, Some(include_bytes!("symbols/systemd.svg")));
+const FLATPAK: Icon = (PLAIN_TILE, Some(include_bytes!("symbols/flatpak.svg")));
+const SNAPCRAFT: Icon = (PLAIN_TILE, Some(include_bytes!("symbols/snapcraft.svg")));
+const DRIVER: Icon = (include_bytes!("symbols/update-driver.svg"), None);
+const PACKAGES: Icon = (include_bytes!("symbols/update-packages.svg"), None);
+const MALAYSIA: Icon = (
+    include_bytes!("../../shell/src/greetings/malaysia.svg"),
+    None,
+);
 
 const DESKTOP: &str = "malaysia-compositor";
-const KERNEL: &str = "linux";
-const NVIDIA: &str = "nvidia-x11";
-const MESA: &str = "mesa";
-const HIGHLIGHTS: [&str; 6] = [KERNEL, NVIDIA, MESA, "systemd", "glibc", DESKTOP];
+const DRIVERS: [(&str, &str); 4] = [
+    (NVIDIA, "NVIDIA"),
+    (MESA, "Mesa"),
+    ("intel-media-driver", "Intel"),
+    ("linux-firmware", "Firmware"),
+];
 
-struct Icon {
-    tile: [&'static [u8]; 2],
-    mark: Mark,
-}
+type Icon = (&'static [u8], Option<&'static [u8]>);
 
-enum Mark {
-    None,
-    Drawn([&'static [u8]; 2]),
-    Ink(&'static [u8]),
-}
-
-fn drawing(icon: Icon, size: f32) -> Element {
-    let resolved = bk::theme::resolved();
-    let version = usize::from(resolved.scheme.is_dark() || resolved.icon_dark);
+fn drawing((tile, mark): Icon, size: f32) -> Element {
     let drawn = |bytes| Image::data(bytes).frame(size, size);
-    let mark = match icon.mark {
-        Mark::None => None,
-        Mark::Drawn(versions) => Some(drawn(versions[version])),
-        Mark::Ink(bytes) => Some(
-            drawn(bytes)
-                .rendering_mode(TemplateRenderingMode::Template)
-                .color(Palette::current().label),
-        ),
-    };
     rect()
         .width(Size::px(size))
         .height(Size::px(size))
-        .child(drawn(icon.tile[version]))
+        .child(drawn(tile))
         .maybe_child(mark.map(|mark| {
             rect()
                 .position(Position::new_absolute().top(0.0).left(0.0))
                 .layer(1)
-                .child(mark)
+                .child(drawn(mark))
         }))
         .into_element()
 }
@@ -127,7 +71,7 @@ fn logo(status: &Status, size: f32) -> Element {
         Some(file) => Image::contents_of_file(file)
             .frame(size, size)
             .into_element(),
-        None => drawing(SYSTEM, size),
+        None => drawing(TUX, size),
     }
 }
 
@@ -190,6 +134,8 @@ fn told(failure: &Failure) -> String {
         Failure::Offline => tr!("update-offline").to_owned(),
         Failure::Unanswered => tr!("update-unanswered").to_owned(),
         Failure::NotAuthorized => tr!("update-refused").to_owned(),
+        Failure::NoSpace => tr!("update-no-space").to_owned(),
+        Failure::Missing(package) => tr!("update-missing", package = package.to_owned()),
         Failure::SeveralConfigurations => tr!("update-several").to_owned(),
         Failure::Cancelled => String::new(),
         Failure::Told(text) => {
@@ -293,7 +239,8 @@ impl Component for SoftwareUpdates {
         }
         if nixos {
             let wanted = settings.read().clone();
-            let state = if status.installs_itself || wanted.download {
+            let downloads = wanted.download && matches!(status.source, Source::Flake { .. });
+            let state = if status.installs_itself || downloads {
                 tr!("on")
             } else if wanted.check {
                 tr!("update-automatic-check")
@@ -335,7 +282,6 @@ impl Component for SoftwareUpdates {
                 Section::new().child(
                     VStack::new()
                         .width(Size::fill())
-                        .padding(SPACE_3)
                         .spacing(SPACE_2)
                         .cross_align(Alignment::Start)
                         .child(small(tr!("update-previous-kept")))
@@ -389,8 +335,31 @@ impl Component for SoftwareUpdates {
     }
 }
 
-fn waiting(status: &Status) -> bool {
+pub(crate) fn waiting(status: &Status) -> bool {
     !status.newer.is_empty() || status.prepared.is_some()
+}
+
+fn could_not_check(status: &Status) -> bool {
+    let checking = match status.failure {
+        Some(Failure::Offline | Failure::Unanswered | Failure::Missing(_)) => true,
+        Some(Failure::Told(_)) => matches!(status.source, Source::Packages(_)),
+        _ => false,
+    };
+    checking && !waiting(status) && !status.needs_restart
+}
+
+fn unchecked_detail(status: &Status) -> String {
+    let why = match &status.failure {
+        Some(Failure::Offline) => tr!("update-check-connection").to_owned(),
+        failure => failure.as_ref().map(told).unwrap_or_default(),
+    };
+    match status.checked {
+        Some(checked) => format!(
+            "{why} {}",
+            tr!("update-last-check", date = date_of(checked))
+        ),
+        None => why,
+    }
 }
 
 fn main_section(status: &Status, details: State<bool>) -> Section {
@@ -399,6 +368,13 @@ fn main_section(status: &Status, details: State<bool>) -> Section {
     let check = || ask(tr!("update-check"), Order::Check).disabled(status.step != Step::Idle);
     let section = Section::new();
     let row = |title: String| Row::new(title).icon(icon());
+    let link = PageLink::current();
+    let no_space = status.failure == Some(Failure::NoSpace);
+    let unchecked = could_not_check(status);
+    let again = match (&status.source, &status.prepared) {
+        (Source::Flake { .. }, None) => Order::Prepare,
+        _ => Order::Install,
+    };
     let section = match (status.step, &status.source) {
         (Step::Checking, _) => section.row(
             row(current)
@@ -430,20 +406,38 @@ fn main_section(status: &Status, details: State<bool>) -> Section {
             }
             section
                 .row(preparing)
-                .child(rect().width(Size::fill()).padding(SPACE_3).child(bar))
+                .child(rect().width(Size::fill()).child(bar))
         }
         (Step::Installing, _) => section
             .row(row(current).detail(tr!("update-installing")))
             .child(
                 rect()
                     .width(Size::fill())
-                    .padding(SPACE_3)
                     .child(ProgressView::indeterminate(tr!("update-installing"))),
             ),
         (_, Source::Unknown) => section.row(
             row(current)
                 .detail(tr!("update-no-configuration"))
                 .control(check()),
+        ),
+        _ if no_space => section.row(
+            row(tr!("update-no-space").to_owned())
+                .detail(tr!("update-no-space-detail"))
+                .control(trailing(vec![
+                    Button::new(tr!("update-storage"))
+                        .on_press(move |_| {
+                            if let Some(link) = link {
+                                link.open(STORAGE);
+                            }
+                        })
+                        .into_element(),
+                    ask(tr!("update-retry"), again).into_element(),
+                ])),
+        ),
+        _ if unchecked => section.row(
+            row(tr!("update-unchecked").to_owned())
+                .detail(unchecked_detail(status))
+                .control(ask(tr!("update-retry"), Order::Check)),
         ),
         _ if waiting(status) => available(section, status, details),
         _ if status.needs_restart => {
@@ -485,15 +479,14 @@ fn main_section(status: &Status, details: State<bool>) -> Section {
         }
     };
     let section = match &status.failure {
-        Some(failure) => section.child(
+        Some(failure) if !no_space && !unchecked => section.child(
             Text::new(told(failure))
                 .font(SUBHEADLINE)
                 .foreground_style(ShapeStyle::System(SystemColor::Red))
                 .text_selection(true)
-                .width(Size::fill())
-                .padding(SPACE_3),
+                .width(Size::fill()),
         ),
-        None => section,
+        _ => section,
     };
     match status.unknown.is_empty() {
         true => section,
@@ -504,16 +497,61 @@ fn main_section(status: &Status, details: State<bool>) -> Section {
     }
 }
 
+fn drivers(status: &Status) -> Vec<(&'static str, &Change)> {
+    DRIVERS
+        .iter()
+        .filter_map(|(name, label)| Some((*label, change(status, name)?)))
+        .collect()
+}
+
+fn change<'a>(status: &'a Status, name: &str) -> Option<&'a Change> {
+    status.changes.iter().find(|change| change.name == name)
+}
+
+fn restart_asked(status: &Status) -> Option<&'static str> {
+    match status.source {
+        Source::Packages(Family::Fedora) => Some(tr!("update-installs-restarting")),
+        Source::Packages(family) if !family.asks_restart(&status.changes) => None,
+        _ => Some(tr!("update-asks-restart")),
+    }
+}
+
+fn brings(status: &Status) -> String {
+    let newer = |change: &Change| {
+        let after = change.after.clone();
+        after.filter(|version| !version.is_empty())
+    };
+    let kernel = change(status, KERNEL).and_then(newer);
+    let no_drivers = drivers(status)
+        .iter()
+        .all(|(_, driver)| newer(driver).is_none());
+    let brings = match (kernel, no_drivers) {
+        (Some(kernel), false) => Some(tr!("update-brings-both", version = first(&kernel))),
+        (Some(kernel), true) => Some(tr!("update-brings-kernel", version = first(&kernel))),
+        (None, false) => Some(tr!("update-brings-drivers").to_owned()),
+        (None, true) => None,
+    };
+    let told: Vec<String> = brings
+        .into_iter()
+        .chain(restart_asked(status).map(str::to_owned))
+        .collect();
+    told.join(" ")
+}
+
 fn available(section: Section, status: &Status, details: State<bool>) -> Section {
-    let known = status.prepared.is_some();
+    let packages = matches!(status.source, Source::Packages(_));
+    let known = packages || status.prepared.is_some();
     let idle = status.step == Step::Idle;
     let title = match &status.prepared {
         Some(version) => system(&status.name, version),
+        None if packages => system(&status.name, &status.version),
         None => tr!("update-newer", names = input_names(&status.newer, status)),
     };
     let bytes = status.changes.iter().map(|change| change.bytes).sum();
+    let count = packages.then(|| tr!("update-packages", count = status.changes.len()));
     let detail: Vec<String> = published(status)
         .into_iter()
+        .chain(count)
         .chain(size(bytes).filter(|_| known))
         .collect();
     let mut controls = Vec::new();
@@ -532,51 +570,17 @@ fn available(section: Section, status: &Status, details: State<bool>) -> Section
     if known {
         controls.push(info(tr!("update-more"), details));
     }
-    let after = |names: &[&str]| {
-        status
-            .changes
-            .iter()
-            .find(|change| known && names.contains(&change.name.as_str()))
-            .and_then(|change| change.after.as_deref())
-            .filter(|version| !version.is_empty())
-    };
-    let brings = match (after(&[KERNEL]), after(&[NVIDIA, MESA])) {
-        (Some(kernel), Some(_)) => Some(tr!("update-brings-both", version = first(kernel))),
-        (Some(kernel), None) => Some(tr!("update-brings-kernel", version = first(kernel))),
-        (None, Some(_)) => Some(tr!("update-brings-graphics").to_owned()),
-        (None, None) => None,
-    };
-    let news = status.home.clone().map(|home| {
-        let uri = home.clone();
-        VStack::new()
-            .cross_align(Alignment::Start)
-            .child(small(tr!("update-news", name = status.name.clone())))
-            .child(
-                Button::new(home)
-                    .style(ButtonStyle::link)
-                    .on_press(move |_| {
-                        let uri = uri.clone();
-                        spawn(async move { bk::portal::open_uri(&uri, false).await });
-                    }),
-            )
-    });
-    section
-        .row(
-            Row::new(title)
-                .icon(logo(status, SETTINGS_UPDATE_ICON))
-                .detail(detail.join(" — "))
-                .control(trailing(controls)),
-        )
-        .child(
-            VStack::new()
-                .width(Size::fill())
-                .padding(SPACE_3)
-                .spacing(SPACE_2)
-                .cross_align(Alignment::Start)
-                .maybe_child(brings.map(small))
-                .maybe_child(news)
-                .child(small(tr!("update-then-restart"))),
-        )
+    let section = section.row(
+        Row::new(title)
+            .icon(logo(status, SETTINGS_UPDATE_ICON))
+            .detail(detail.join(" — "))
+            .control(trailing(controls)),
+    );
+    let brings = brings(status);
+    match known && !brings.is_empty() {
+        true => section.child(small(brings)),
+        false => section,
+    }
 }
 
 fn store_row(store: Store, updates: &Updates, step: Step, shown: State<bool>) -> Option<Row> {
@@ -706,17 +710,29 @@ impl Component for Details {
         let (status, mut open) = (&self.status, self.open);
         let mut all = use_state(|| false);
         let shown = *all.read();
-        let (known, others): (Vec<&Change>, Vec<&Change>) = status
+        let drivers = drivers(status);
+        let parts = [KERNEL, SYSTEMD, GLIBC, DESKTOP];
+        let others: Vec<&Change> = status
             .changes
             .iter()
-            .partition(|change| HIGHLIGHTS.contains(&change.name.as_str()));
-        let highlight = |name: &str| known.iter().find(|change| change.name == name);
-        let rows = HIGHLIGHTS
-            .iter()
-            .filter_map(|name| highlight(name))
-            .fold(Section::new(), |section, change| {
-                section.row(change_row(change))
-            });
+            .filter(|change| {
+                let driver = drivers.iter().any(|(_, driver)| driver.name == change.name);
+                !driver && !parts.contains(&change.name.as_str())
+            })
+            .collect();
+        let row = |name| change(status, name).map(change_row);
+        let known: Vec<Row> = [
+            row(KERNEL),
+            drivers_row(&drivers),
+            row(SYSTEMD),
+            row(GLIBC),
+            row(DESKTOP),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let count = known.len() + usize::from(!others.is_empty());
+        let rows = known.into_iter().fold(Section::new(), Section::row);
         let rows = match others.is_empty() {
             true => rows,
             false => rows.row(
@@ -747,15 +763,10 @@ impl Component for Details {
             })
             .collect();
         let version = status.prepared.as_deref().unwrap_or(&status.version);
-        let summary = tr!(
-            "update-details-summary",
-            system = system(&status.name, version),
-            count = status.changes.len()
-        );
-        let bytes = status.changes.iter().map(|change| change.bytes).sum();
-        let summary = match size(bytes) {
-            Some(size) => format!("{summary}, {size}"),
-            None => summary,
+        let system = system(&status.name, version);
+        let summary = match restart_asked(status) {
+            Some(restart) => format!("{system} — {}", restart.trim_end_matches('.')),
+            None => system,
         };
         let header = HStack::new()
             .width(Size::fill())
@@ -768,14 +779,24 @@ impl Component for Details {
                     .child(Text::new(tr!("update-details")).font(HEADLINE))
                     .child(small(summary)),
             );
-        let installable = status.prepared.is_some() && status.step == Step::Idle;
+        let installable = waiting(status) && status.step == Step::Idle;
+        let news = status.home.clone().map(|home| {
+            let title = match status.source {
+                Source::Packages(Family::Arch) => tr!("update-news-arch").to_owned(),
+                _ => tr!("update-news", name = status.name.clone()),
+            };
+            Button::new(title)
+                .style(ButtonStyle::link)
+                .on_press(move |_| {
+                    let uri = home.clone();
+                    spawn(async move { bk::portal::open_uri(&uri, false).await });
+                })
+        });
         VStack::new()
             .spacing(SPACE_3)
+            .cross_align(Alignment::Start)
             .child(header)
-            .child(scrolling(
-                known.len() + usize::from(!others.is_empty()) + 2,
-                embedded(Form::new()).section(rows),
-            ))
+            .child(scrolling(count + 2, embedded(Form::new()).section(rows)))
             .maybe_child(shown.then(|| {
                 ScrollView::new()
                     .width(Size::fill())
@@ -787,7 +808,8 @@ impl Component for Details {
                             .width(Size::fill()),
                     )
             }))
-            .child(small(tr!("update-whole")))
+            .child(small(whole(&status.source)))
+            .maybe_child(news)
             .child(match installable {
                 true => SheetButtons::new(
                     tr!("cancel"),
@@ -804,13 +826,38 @@ impl Component for Details {
     }
 }
 
+fn whole(source: &Source) -> &'static str {
+    match source {
+        Source::Packages(Family::Fedora) => tr!("update-whole-fedora"),
+        Source::Packages(Family::Debian) => tr!("update-whole-debian"),
+        Source::Packages(Family::Arch) => tr!("update-whole-arch"),
+        _ => tr!("update-whole"),
+    }
+}
+
+fn drivers_row(drivers: &[(&str, &Change)]) -> Option<Row> {
+    let detail: Vec<String> = drivers
+        .iter()
+        .map(|(label, change)| match versions(change) {
+            Some(versions) => format!("{label} {versions}"),
+            None => (*label).to_owned(),
+        })
+        .collect();
+    let row = Row::new(tr!("update-drivers"))
+        .icon(drawing(DRIVER, SETTINGS_UPDATE_ICON))
+        .detail(detail.join(", "));
+    let bytes = drivers.iter().map(|(_, change)| change.bytes).sum();
+    (!drivers.is_empty()).then(|| match size(bytes) {
+        Some(size) => row.control(Text::new(size)),
+        None => row,
+    })
+}
+
 fn change_row(change: &Change) -> Row {
     let (title, drawn) = match change.name.as_str() {
         KERNEL => (tr!("update-kernel"), TUX),
-        NVIDIA => (tr!("update-nvidia"), DRIVER),
-        MESA => (tr!("update-mesa"), DRIVER),
-        "systemd" => (tr!("update-systemd"), SYSTEMD),
-        "glibc" => (tr!("update-glibc"), GNU),
+        SYSTEMD => (tr!("update-systemd"), SYSTEMD_LOGO),
+        GLIBC => (tr!("update-glibc"), GNU),
         _ => ("Malaysia", MALAYSIA),
     };
     let detail = match (change.name.as_str(), versions(change)) {
@@ -842,6 +889,7 @@ impl Component for Automatic {
             SoftwareUpdate::load,
         );
         let wanted = settings.read().clone();
+        let mut revealing = use_state(|| false);
         let status = &self.status;
         let switch = |key: &'static str, label: &'static str, on: bool| StoredSwitch {
             domain: SoftwareUpdate::DOMAIN,
@@ -849,51 +897,63 @@ impl Component for Automatic {
             label,
             on,
         };
-        let mut section = Section::titled(tr!("update-automatically"));
+        let mut form = Form::new();
         if status.source != Source::Unknown {
-            section = section.row(Row::new(tr!("update-auto-check")).control(switch(
-                "check",
-                tr!("update-auto-check"),
-                wanted.check,
-            )));
-        }
-        if matches!(status.source, Source::Flake { .. }) {
-            section = section.row(
-                Row::new(tr!("update-auto-download"))
-                    .detail(tr!("update-auto-download-detail"))
-                    .control(switch(
-                        "download",
-                        tr!("update-auto-download"),
-                        wanted.download,
-                    )),
+            let mut own = Section::titled(tr!("update-automatically")).row(
+                Row::new(tr!("update-auto-check")).control(switch(
+                    "check",
+                    tr!("update-auto-check"),
+                    wanted.check,
+                )),
             );
+            if matches!(status.source, Source::Flake { .. }) {
+                own = own.row(Row::new(tr!("update-auto-download")).control(switch(
+                    "download",
+                    tr!("update-auto-download"),
+                    wanted.download,
+                )));
+            }
+            form = form.section(own);
         }
-        let line = automatic_line(&status.source);
-        let state = match status.installs_itself {
+        let state = |on: bool| match on {
             true => tr!("on"),
             false => tr!("off"),
         };
-        let explained = match (status.installs_itself, line.is_some()) {
-            (true, _) => tr!("update-auto-on"),
-            (false, true) => tr!("update-auto-off"),
-            (false, false) => tr!("update-auto-unavailable"),
-        };
-        section = section.row(Row::value(tr!("update-auto-install"), state).detail(explained));
-        if let Some(line) = line.filter(|_| !status.installs_itself) {
-            section = section.row(copied_row(line));
+        let mut outside = Vec::new();
+        if !matches!(status.source, Source::Packages(_)) {
+            let line = automatic_line(&status.source).filter(|_| !status.installs_itself);
+            let revealed = *revealing.read();
+            let mut controls = vec![
+                Text::new(state(status.installs_itself))
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                    .into_element(),
+            ];
+            if line.is_some() && !revealed {
+                controls.push(
+                    Button::new(tr!("update-auto-how"))
+                        .on_press(move |_| revealing.set(true))
+                        .into_element(),
+                );
+            }
+            outside.push(
+                Row::new(tr!("update-auto-install"))
+                    .detail(tr!("update-auto-install-detail"))
+                    .control(trailing(controls)),
+            );
+            outside.extend(line.filter(|_| revealed).map(copied_row));
         }
         if let Some(by_itself) = status.snaps_update_themselves {
-            let (state, detail) = match by_itself {
-                true => (tr!("on"), tr!("update-auto-snap-on")),
-                false => (tr!("off"), tr!("update-auto-snap-held")),
+            let detail = match by_itself {
+                true => tr!("update-auto-snap-on"),
+                false => tr!("update-auto-snap-held"),
             };
-            section = section.row(
-                Row::value(tr!("update-auto-snap"), state)
-                    .detail(detail)
-                    .icon(drawing(SNAPCRAFT, SETTINGS.form_row_icon)),
-            );
+            outside.push(Row::value(tr!("update-auto-snap"), state(by_itself)).detail(detail));
         }
-        done_sheet(Form::new().section(section), self.open)
+        if !outside.is_empty() {
+            let titled = Section::titled(tr!("update-outside"));
+            form = form.section(outside.into_iter().fold(titled, Section::row));
+        }
+        done_sheet(form, self.open)
     }
 }
 

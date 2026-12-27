@@ -1,8 +1,13 @@
+mod arch;
 mod build;
 mod changes;
+mod debian;
+mod fedora;
 mod flatpak;
 mod inputs;
 mod install;
+mod packages;
+mod restart;
 mod snap;
 
 use std::io;
@@ -17,7 +22,9 @@ use futures_channel::mpsc::UnboundedSender;
 use serde_json::{Value, json};
 
 pub use build::cancel;
-pub use changes::Change;
+pub use changes::{Change, GLIBC, KERNEL, MESA, NVIDIA, SYSTEMD};
+pub use packages::Family;
+pub use restart::{Finished, finished};
 
 use crate::bus::Feed;
 use crate::computer::{os_release_field, os_release_text};
@@ -31,6 +38,15 @@ const RUNNING: &str = "/run/current-system";
 const NIXOS: &str = "/etc/nixos";
 const CHANNEL: &str = "/nix/var/nix/profiles/per-user/root/channels/nixos";
 const TIMER: &str = "nixos-upgrade.timer";
+const NO_SPACE: [&str; 5] = [
+    "No space left on device",
+    "enough free space",
+    "enough free disk space",
+    "enough disk space",
+    "more space on the",
+];
+const NO_NETWORK: [&str; 3] = ["resolve host", "Could not resolve", "failure resolving"];
+const ARCH_NEWS: &str = "https://archlinux.org/news/";
 const CHECK_AGAIN: i64 = 60 * 60;
 const WATCH: Duration = Duration::from_secs(2);
 
@@ -80,6 +96,7 @@ pub enum Source {
         belongs_to_root: bool,
     },
     Channel,
+    Packages(Family),
     Unknown,
     #[default]
     Elsewhere,
@@ -103,6 +120,8 @@ pub enum Failure {
     Offline,
     Unanswered,
     NotAuthorized,
+    NoSpace,
+    Missing(&'static str),
     SeveralConfigurations,
     Cancelled,
     Told(String),
@@ -146,11 +165,13 @@ pub fn order(order: Order) {
     let _ = ORDERS.0.send(order);
 }
 
+fn logo(release: &str) -> Option<String> {
+    os_release_field(release, "LOGO")
+        .or_else(|| Some(format!("emblem-{}", os_release_field(release, "ID")?)))
+}
+
 pub fn update_waiting() -> bool {
-    let Some(kept) = Kept::read() else {
-        return false;
-    };
-    !kept.newer.is_empty() && resolved(Path::new(PROFILE)) == Some(kept.profile)
+    Kept::current().is_some_and(|kept| !kept.newer.is_empty())
 }
 
 pub fn follow(sender: UnboundedSender<Feed<Status>>) {
@@ -178,6 +199,13 @@ fn resolved(path: &Path) -> Option<PathBuf> {
     path.canonicalize().ok()
 }
 
+fn installed() -> Option<PathBuf> {
+    match Family::here() {
+        Some(family) => family.installed(),
+        None => resolved(Path::new(PROFILE)),
+    }
+}
+
 fn cache(name: &str) -> Option<PathBuf> {
     Some(
         ctappearance::xdg::cache_home()?
@@ -190,6 +218,20 @@ fn told(error: io::Error) -> Failure {
     Failure::Told(error.to_string())
 }
 
+fn recognized(failure: Failure) -> Failure {
+    let Failure::Told(text) = &failure else {
+        return failure;
+    };
+    let says = |known: &[&str]| known.iter().any(|known| text.contains(known));
+    if says(&NO_SPACE) {
+        Failure::NoSpace
+    } else if says(&NO_NETWORK) {
+        Failure::Offline
+    } else {
+        failure
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Kept {
     profile: PathBuf,
@@ -197,10 +239,15 @@ struct Kept {
     newer: Vec<String>,
     unknown: Vec<String>,
     date: Option<String>,
+    changes: Vec<Change>,
 }
 
 impl Kept {
     const FILE: &str = "state.json";
+
+    fn current() -> Option<Kept> {
+        Kept::read().filter(|kept| installed().as_ref() == Some(&kept.profile))
+    }
 
     fn read() -> Option<Kept> {
         let kept: Value =
@@ -213,7 +260,17 @@ impl Kept {
                 .filter_map(|text| text.as_str().map(str::to_owned))
                 .collect()
         };
+        let changes = kept.get("changes").and_then(Value::as_array);
+        let changes = changes.into_iter().flatten().filter_map(|change| {
+            let name = change[0].as_str()?.to_owned();
+            Some(Change::versions(
+                name,
+                change[1].as_str(),
+                change[2].as_str()?,
+            ))
+        });
         Some(Kept {
+            changes: changes.collect(),
             profile: kept.get("profile")?.as_str()?.into(),
             checked: kept.get("checked")?.as_i64()?,
             newer: texts("newer"),
@@ -225,12 +282,18 @@ impl Kept {
     fn write(&self) -> io::Result<()> {
         let file = cache(Kept::FILE).ok_or(io::ErrorKind::NotFound)?;
         std::fs::create_dir_all(file.parent().ok_or(io::ErrorKind::NotFound)?)?;
+        let changes: Vec<_> = self
+            .changes
+            .iter()
+            .map(|change| json!([change.name, change.before, change.after]))
+            .collect();
         let kept = json!({
             "profile": self.profile,
             "checked": self.checked,
             "newer": self.newer,
             "unknown": self.unknown,
             "date": self.date,
+            "changes": changes,
         });
         std::fs::write(file, kept.to_string())
     }
@@ -262,7 +325,11 @@ impl Worker {
             Order::GoBack(number) => self.go_back(number),
             Order::UpdateApps(store) => self.update_apps(store),
         };
-        self.status.failure = done.err().filter(|failure| *failure != Failure::Cancelled);
+        let failure = done.err().filter(|failure| *failure != Failure::Cancelled);
+        self.status.failure = match order {
+            Order::UpdateApps(_) => failure,
+            _ => failure.map(recognized),
+        };
         self.refresh();
         self.at(Step::Idle);
     }
@@ -305,7 +372,7 @@ impl Worker {
         let status = &mut self.status;
         status.name = field("NAME").unwrap_or_default();
         status.version = field("VERSION_ID").unwrap_or_default();
-        status.logo = field("LOGO");
+        status.logo = logo(&release);
         status.home = field("HOME_URL").filter(|home| home.starts_with("https://"));
         let configuration = match &status.source {
             Source::Flake { configuration, .. } => configuration.clone(),
@@ -313,10 +380,12 @@ impl Worker {
         };
         status.source = match field("ID").as_deref() {
             Some("nixos") => source(&SoftwareUpdate::load().flake, configuration),
-            _ => Source::Elsewhere,
+            _ => Family::here().map_or(Source::Elsewhere, Source::Packages),
         };
-        if status.source == Source::Elsewhere {
-            return;
+        match status.source {
+            Source::Elsewhere => return,
+            Source::Packages(family) => return self.refresh_packages(family),
+            _ => {}
         }
         status.needs_restart = needs_restart(Path::new("/"));
         status.generations = generations(Path::new(PROFILES));
@@ -370,6 +439,18 @@ impl Worker {
         self.status.changes = pair
             .map(|(before, after)| self.compare(before, after))
             .unwrap_or_default();
+    }
+
+    fn refresh_packages(&mut self, family: Family) {
+        let kept = Kept::current();
+        let status = &mut self.status;
+        if family == Family::Arch {
+            status.home = Some(ARCH_NEWS.to_owned());
+        }
+        status.needs_restart = packages::needs_restart() || restart::waits();
+        status.checked = kept.as_ref().map(|kept| kept.checked);
+        let kept = kept.unwrap_or_default();
+        (status.newer, status.changes) = (kept.newer, kept.changes);
     }
 
     fn compare(&mut self, before: PathBuf, after: PathBuf) -> Vec<Change> {
@@ -450,6 +531,9 @@ impl Worker {
         if matches!(self.status.source, Source::Elsewhere | Source::Unknown) {
             return Ok(());
         }
+        if let Source::Packages(family) = self.status.source {
+            return self.check_packages(family);
+        }
         let Inputs {
             followed,
             mut unknown,
@@ -493,6 +577,26 @@ impl Worker {
             newer,
             unknown,
             date,
+            changes: Vec::new(),
+        };
+        kept.write().map_err(told)
+    }
+
+    fn check_packages(&mut self, family: Family) -> Result<(), Failure> {
+        if self.status.needs_restart {
+            return Ok(());
+        }
+        let changes = family.changes()?;
+        let newer = match changes.is_empty() {
+            true => Vec::new(),
+            false => vec![self.status.name.clone()],
+        };
+        let kept = Kept {
+            profile: family.installed().ok_or(Failure::Unanswered)?,
+            checked: now(),
+            newer,
+            changes,
+            ..Kept::default()
         };
         kept.write().map_err(told)
     }
@@ -566,6 +670,33 @@ impl Worker {
     }
 
     fn install(&mut self) -> Result<(), Failure> {
+        if let Source::Packages(family) = self.status.source {
+            return self.install_packages(family);
+        }
+        self.install_system()?;
+        let system = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
+        if resolved(Path::new(RUNNING)).as_ref() != Some(&system) {
+            restart::expect(&system, self.status.date.as_deref());
+        }
+        Ok(())
+    }
+
+    fn install_packages(&mut self, family: Family) -> Result<(), Failure> {
+        let before = family.installed().ok_or(Failure::Unanswered)?;
+        self.at(Step::Installing);
+        install::run(family.install(), || {})?;
+        if family.asks_restart(&self.status.changes) {
+            restart::expect(&before, None);
+        }
+        let kept = Kept {
+            profile: family.installed().ok_or(Failure::Unanswered)?,
+            checked: now(),
+            ..Kept::default()
+        };
+        kept.write().map_err(told)
+    }
+
+    fn install_system(&mut self) -> Result<(), Failure> {
         if self.status.source == Source::Channel {
             self.at(Step::Installing);
             return install::run(install::channel(), || {});
@@ -622,7 +753,9 @@ impl Worker {
             return Ok(());
         }
         self.at(Step::Installing);
-        install::run(install::generation(number), || {})
+        install::run(install::generation(number), || {})?;
+        restart::forget();
+        Ok(())
     }
 
     fn update_apps(&mut self, store: Store) -> Result<(), Failure> {

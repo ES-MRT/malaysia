@@ -310,7 +310,7 @@ fn tell_of_failed_recording(path: &Path, disk_filled: bool) {
             (tr!("screenshot-recording-failed"), reason.to_owned())
         }
     };
-    if let Err(error) = notify(tr!("screenshot-toolbar"), summary, &body) {
+    if let Err(error) = notify(tr!("screenshot-toolbar"), "", summary, &body) {
         eprintln!("the failed recording's notification was not posted: {error}");
     }
 }

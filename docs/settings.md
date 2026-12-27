@@ -104,7 +104,8 @@ shows only the rows your computer can carry out.
   memory, the system, the kernel, when it last started, and its displays and
   disks.
 - **Software Update:** newer versions of the system and of Flatpak and Snap
-  apps, and going back; see [Software Update](software-update.md).
+  apps, and going back; see [Software Update](software-update.md). While one
+  waits, the sidebar says so under your name.
 - **Storage:** what fills the startup disk, by kind of file. In NixOS, Previous
   System Versions counts the versions you can go back to, and Clean Up… deletes
   them. It asks for an administrator and cannot be undone. It keeps the current

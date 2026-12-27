@@ -1117,3 +1117,6 @@ offer-networks-detail = Este equipo no está conectado. Elige una red para conec
 offer-join-title = ¿Conectarse a “{ $network }”?
 offer-join-detail = No hay ninguna red Wi‑Fi conocida al alcance.
 connecting = Conectando…
+update-finished = { $name } se actualizó
+update-finished-date = Ya usas la versión del { $date }.
+update-finished-new = Ya usas la versión nueva.

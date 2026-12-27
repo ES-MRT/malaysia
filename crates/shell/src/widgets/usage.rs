@@ -74,7 +74,7 @@ fn remind(app: &str, notice: Notice) {
             tr!("screen-time-downtime-body", app = name),
         ),
     };
-    if let Err(error) = notify(tr!("screen-time"), summary, &body) {
+    if let Err(error) = notify(tr!("screen-time"), "", summary, &body) {
         eprintln!("the screen time notification was not posted: {error}");
     }
 }

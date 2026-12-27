@@ -1358,10 +1358,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Software Update checks, prepares, installs and goes back on NixOS, and
   updates Flatpak and Snap apps. It was seen in the box with stand-ins for
   `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,
-  Flatpak or snapd. Not verified: a Snap app's window joining its pinned Dock
-  icon. Missing: flake inputs that are not on GitHub are not checked; `-small`
-  channels are taken for the full ones; after going back, a newer Malaysia is
-  not offered until its branch changes.
+  Flatpak or snapd. On Debian, Fedora and Arch, in files of their own, it checks
+  and installs with their package manager; only the reading of its answers was
+  tested, and Malaysia has no package there. Not verified: a Snap app's window
+  joining its pinned Dock icon. Missing: flake inputs that are not on GitHub are
+  not checked; `-small` channels are taken for the full ones; after going back, a
+  newer Malaysia is not offered until its branch changes.
 - Graphics: the figures, the drivers' names, the power limit (AMD through hwmon,
   NVIDIA through `nvidia-smi`, until a restart) and the crash dump are not
   verified on AMD, Intel or NVIDIA hardware, nor with a hybrid laptop's card

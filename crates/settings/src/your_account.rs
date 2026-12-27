@@ -128,7 +128,7 @@ impl Component for YourAccount {
             false => internet_row,
         };
         let update_row =
-            Row::page(tr!("software-update"), SOFTWARE_UPDATE).symbol(Symbol::ArrowClockwise, GRAY);
+            Row::page(tr!("software-update"), SOFTWARE_UPDATE).symbol(Symbol::GearBadge, GRAY);
         let update_row = match update_waits {
             true => update_row
                 .detail(tr!("account-update-waiting"))

@@ -12,12 +12,21 @@ next restart.
 2. Press Update Now. The update is prepared first, which can take a while; you
    can go on working, or press Cancel.
 3. Type your password when it asks. Only this step needs an administrator.
-4. Press Restart… when you want to use it.
+4. Press Restart… when you want to use it. A notification says that the update
+   finished once you log in again.
 
 Press Download instead to prepare it and decide later. Once it is prepared, the
-ⓘ button lists what changes: the kernel, the graphics driver, the system
-services, the base library, Malaysia and every other package, with their
-versions and the disk space each one adds or frees.
+ⓘ button lists what changes: the kernel, the drivers, the system services, the
+base library, Malaysia and every other package, with their versions and the disk
+space each one adds or frees.
+
+While an update waits, Settings shows Update Available under your name in the
+sidebar. A press opens this page.
+
+| The page says | What to do |
+|---|---|
+| Could not check for updates | Check your connection and press Try Again. It also says when it last checked. |
+| Not enough disk space | Your system did not change. Show Storage… opens what fills the disk; then press Try Again. |
 
 ### Update apps
 
@@ -45,7 +54,7 @@ The ⓘ button beside Automatic Updates has these:
 |---|---|
 | Check for updates when this page opens | Asks at most once an hour. Turned off, it asks only with Check for Updates. |
 | Download new updates when available | Prepares an update as soon as this page finds it. It does not install it. |
-| Install system updates | Says whether NixOS updates itself. If not, it gives you the line to add to the configuration of NixOS: Malaysia does not edit that file. |
+| Install NixOS updates | Says whether NixOS updates itself. If not, How to Turn It On… gives you the line to add to the configuration of NixOS: Malaysia does not edit that file. |
 | Install Snap updates | Shown if you have Snap. Snap updates its apps by itself, and this says so, or that you put it on hold. |
 
 Flatpak has nothing that updates its apps by itself, so there is no option for
@@ -58,20 +67,38 @@ it.
 | NixOS with a flake in `/etc/nixos`, as in [Install on NixOS](install-nixos.md) | Everything above. |
 | NixOS with a flake in another folder | The same, once the folder is in the [`flake` key](configuration.md#software-update). |
 | NixOS with channels | Checks, installs and goes back. There is no Download and no list before installing; the list shows after it. |
-| Another distribution | Shows its version and the apps. The system is updated with the distribution's own tool. |
+| Debian, Fedora, Arch or one based on them | Checks, lists the packages and installs them. See [Other distributions](#other-distributions). |
+| Any other, and one whose system is a read-only image, such as Silverblue or SteamOS | Shows its version and the apps. The system is updated with its own tool. |
 
 If a flake has several computers, the page takes the one with this computer's
 name. If none has it, write yours in the same key, as `/etc/nixos#malaysia`.
 
+### Other distributions
+
+NixOS comes first; on these the page uses the package manager they already have.
+Malaysia itself has no package for them yet.
+
+| Yours | How it installs | Before you start |
+|---|---|---|
+| Fedora and based on it | Downloads now and installs while restarting, before the desktop opens | Nothing |
+| Debian, Ubuntu and based on them | With the desktop open. It never removes a package, and keeps the settings files you changed | Nothing |
+| Arch and based on it | Everything at once, with the desktop open | Install `pacman-contrib`, which looks for updates, and read the [Arch news](https://archlinux.org/news/), linked in the ⓘ list. Packages from the AUR are not updated |
+
+There is no Download, no going back and no automatic installation here: use the
+distribution's own tools for that.
+
 ## How it is built
 
 `crates/services/src/software_update.rs` does the work on one thread, and
-`crates/settings/src/software_update.rs` draws it.
+`crates/settings/src/software_update.rs` draws it. Each family of distributions
+has its own file beside the ones of Nix, in
+`crates/services/src/software_update/`: `debian.rs`, `fedora.rs` and `arch.rs`.
 
 ### What it reads
 
 - The name, version and logo come from `os-release`. The logo is its `LOGO`,
-  looked up in the icon theme; without one the page draws gears.
+  looked up in the icon theme. Debian writes none, so `emblem-` and its `ID` are
+  tried, which `desktop-base` installs. Without an icon the page draws Tux.
 - A restart is needed when `/nix/var/nix/profiles/system` is not the system
   running, or when the kernel, the initrd or the modules of
   `/run/booted-system` and `/run/current-system` differ.
@@ -119,6 +146,29 @@ It is always `boot`, never `switch`: `switch` would restart services under your
 open apps, and a new kernel needs a restart anyway. What it prints is in
 `/run/malaysia-software-update.log`.
 
+It then writes `restart.json` in the cache folder with the boot in which it was
+installed. At the next login `malaysia-shell notifications` reads it, checks that
+the computer runs that system and posts the notification.
+
+### Debian, Fedora and Arch
+
+`packages.rs` reads `ID` and `ID_LIKE` of `os-release` to choose the family, and
+leaves alone a `/usr` mounted read-only. Checking runs as you:
+
+| Family | Checks with | Installs with |
+|---|---|---|
+| Debian | `apt-get update` into a folder of lists of its own, then `apt-get -s --with-new-pkgs upgrade` | `apt-get update` and `apt-get -y --with-new-pkgs upgrade` |
+| Fedora | `dnf5 repoquery --upgrades`, compared with `rpm -qa` | `dnf5 upgrade --offline` and `dnf5 offline reboot`, told not to restart by itself |
+| Arch | `checkupdates` | `pacman -Syu --noconfirm`, always whole: Arch does not support a partial one |
+
+- The installation runs in the same unit as on NixOS.
+- Each file names its own packages of the kernel, the drivers, systemd and glibc,
+  so the list groups them the same way everywhere.
+- What was found is valid until the database of packages changes.
+- A restart is needed with `/system-update` (Fedora), `/run/reboot-required`
+  (Debian), when the modules of the running kernel are gone (Arch), or when the
+  update brought one of the packages above.
+
 ### Flatpak and Snap
 
 - Flatpak: `flatpak remote-ls --updates` and `flatpak update --noninteractive`.
@@ -135,7 +185,8 @@ Snap app ever installed shows after logging in again.
 ## Limits
 
 - Nothing here has run against a real update yet: NixOS, Flatpak and Snap were
-  tested with recorded answers and stand-in commands.
+  tested with recorded answers and stand-in commands. On Debian, Fedora and Arch
+  only the reading of what their tools print was tested.
 - There is no option to update at night: a timer is lost when the computer turns
   off, does not wake it, and restarting would close your work.
 - A `-small` channel is taken for the full one of the same version.

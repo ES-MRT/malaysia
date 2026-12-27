@@ -18,14 +18,14 @@ const NOT_ALLOWED: [&str; 2] = [
     "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
 ];
 
-type Commands = Vec<Vec<String>>;
+pub(super) type Commands = Vec<Vec<String>>;
 type Exec = Vec<(String, Vec<String>, Vec<String>)>;
 
 fn tool(name: &str) -> String {
     format!("{TOOLS}/{name}")
 }
 
-fn command(words: &[&str]) -> Vec<String> {
+pub(super) fn command(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
@@ -109,7 +109,7 @@ fn watch(bus: &Connection, commands: Commands, started: impl FnOnce()) -> zbus::
         .collect();
     let environment = vec![
         "HOME=/root".to_owned(),
-        format!("PATH=/run/wrappers/bin:{TOOLS}"),
+        format!("PATH=/run/wrappers/bin:{TOOLS}:/usr/sbin:/usr/bin:/sbin:/bin"),
         format!(
             "NIX_PATH=nixpkgs={CHANNELS}/nixos:nixos-config=/etc/nixos/configuration.nix:{CHANNELS}"
         ),

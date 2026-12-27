@@ -1,3 +1,8 @@
+pub const KERNEL: &str = "linux";
+pub const NVIDIA: &str = "nvidia-x11";
+pub const MESA: &str = "mesa";
+pub const SYSTEMD: &str = "systemd";
+pub const GLIBC: &str = "glibc";
 const ARROW: &str = " → ";
 const ABSENT: &str = "∅";
 const UNVERSIONED: &str = "ε";
@@ -15,6 +20,17 @@ pub struct Change {
     pub before: Option<String>,
     pub after: Option<String>,
     pub bytes: i64,
+}
+
+impl Change {
+    pub(super) fn versions(name: String, before: Option<&str>, after: &str) -> Change {
+        Change {
+            name,
+            before: before.map(str::to_owned),
+            after: Some(after.to_owned()),
+            bytes: 0,
+        }
+    }
 }
 
 pub(super) fn parse(told: &str) -> Vec<Change> {

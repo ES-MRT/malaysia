@@ -71,11 +71,12 @@ use bk::patterns::settings::{PaneGroup, SettingsWindow, view_items};
 use bk::prelude::*;
 use ctdesign::SETTINGS;
 use services::accounts;
-use services::bus::use_live;
+use services::bus::{Feed, use_live};
 use services::gamepads::use_gamepads;
 use services::gpu::{opengl, power_limit};
 use services::pointers::use_pointers;
 use services::power;
+use services::software_update::{Status, update_waiting};
 use simple::thumbnailing::sandbox::{RENDER, render};
 
 use crate::localize::tr;
@@ -185,7 +186,18 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         input = input.pane(game_controllers::pane(gamepads));
     }
     let input = input.pane(printers::pane());
-    SettingsWindow::new()
+    let updates = use_live::<Status>();
+    let kept_update = use_hook(update_waiting);
+    let update_waits = use_memo(move || match &*updates.feed.read() {
+        Feed::Ready(status) => software_update::waiting(status),
+        _ => kept_update,
+    });
+    let window = SettingsWindow::new();
+    let window = match *update_waits.read() {
+        true => window.notice(tr!("account-update-waiting"), "1", general::SOFTWARE_UPDATE),
+        false => window,
+    };
+    window
         .restoration(APP_ID)
         .account(account.initials, account.name, tr!("local-account"))
         .account_picture(picture)

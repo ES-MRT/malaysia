@@ -1117,3 +1117,6 @@ offer-networks-detail = This computer is not connected. Choose a network to join
 offer-join-title = Join “{ $network }”?
 offer-join-detail = No known Wi‑Fi network is in range.
 connecting = Connecting…
+update-finished = { $name } was updated
+update-finished-date = You are now using the version of { $date }.
+update-finished-new = You are now using the new version.

@@ -12,9 +12,12 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
 use design::NOTIFICATION_ICON;
+use services::software_update::finished;
 
 use super::store::{Alert, Notification, Picture, Raw, plain_text};
 use crate::apps::{App, themed_icon};
+use crate::localize::tr;
+use crate::menubar::control_center::notify;
 use crate::menubar::tray::{MAX_PICTURE_BYTES, file_within};
 
 pub const FDO_NAME: &str = "org.freedesktop.Notifications";
@@ -198,6 +201,28 @@ impl Center {
     ) -> zbus::Result<()>;
 }
 
+fn tell_finished_update() {
+    let Some(update) = finished() else {
+        return;
+    };
+    let date = update.date.as_deref().and_then(|date| {
+        let mut parts = date.split('-').skip(1).map(str::parse::<u32>);
+        Some((parts.next()?.ok()?, parts.next()?.ok()?))
+    });
+    let body = match date {
+        Some((month, day)) => {
+            let date = tr!("clock-date", month = month, day = day);
+            tr!("update-finished-date", date = date)
+        }
+        None => tr!("update-finished-new").to_owned(),
+    };
+    let title = tr!("update-finished", name = update.name.clone());
+    let logo = update.logo.unwrap_or_default();
+    if let Err(error) = notify(&update.name, &logo, &title, &body) {
+        eprintln!("the finished update was not told: {error}");
+    }
+}
+
 pub async fn serve(
     incoming: UnboundedSender<Incoming>,
     mut replies: UnboundedReceiver<Reply>,
@@ -219,6 +244,7 @@ pub async fn serve(
     if owned != RequestNameReply::PrimaryOwner {
         return Err(zbus::fdo::Error::AddressInUse(FDO_NAME.to_owned()).into());
     }
+    std::thread::spawn(tell_finished_update);
     let emitter = SignalEmitter::new(&connection, FDO_PATH)?;
     let center = SignalEmitter::new(&connection, PATH)?;
     while let Some(reply) = replies.next().await {

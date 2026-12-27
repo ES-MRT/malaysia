@@ -95,7 +95,7 @@ fn warn(warning: u32, percent: &str) {
         WARNING_LOW => tr!("battery-low-body", percent = percent),
         _ => critical(&system().and_then(|bus| power::critical_action(&bus))).to_owned(),
     };
-    if let Err(error) = notify(tr!("battery"), tr!("battery-low"), &body) {
+    if let Err(error) = notify(tr!("battery"), "", tr!("battery-low"), &body) {
         eprintln!("the low battery notification was not posted: {error}");
     }
 }

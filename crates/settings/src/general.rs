@@ -51,7 +51,7 @@ pub fn pane() -> Pane {
                 .row(link(
                     tr!("software-update"),
                     SOFTWARE_UPDATE,
-                    Symbol::ArrowClockwise,
+                    Symbol::GearBadge,
                 ))
                 .row(link(tr!("storage"), STORAGE, Symbol::InternalDrive)),
         )
@@ -74,7 +74,7 @@ pub fn pane() -> Pane {
             page(
                 SOFTWARE_UPDATE,
                 tr!("software-update"),
-                Symbol::ArrowClockwise,
+                Symbol::GearBadge,
                 pane_form(SoftwareUpdates),
             )
             .topic(tr!("update-automatic"))
