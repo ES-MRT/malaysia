@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bk::app::use_watched;
 use bk::prelude::*;
-use config::{MenuBar, Wallpaper, domain_path, offers};
+use config::{MenuBar, domain_path, offers};
 use ctdesign::{LIST_GROUP, SPACE_2};
 use shaders::SolarDisplay;
 use torin::prelude::{Content, Position};
@@ -12,7 +12,7 @@ use crate::controls::{StoredSwitch, embedded, saved};
 use crate::displays::screens;
 use crate::localize::tr;
 use crate::monitor::{BareScreens, bare_screen};
-use crate::wallpaper::{DisplayPopup, choose_display, edited_spot, sharing_displays};
+use crate::wallpaper::{DisplayPopup, choose_display, sharing_displays};
 
 pub const DESK: (f32, f32) = (500.0, 170.0);
 const DESK_GAP: f32 = 4.0;
@@ -164,14 +164,11 @@ impl Component for Desk {
 pub fn animated_sheet(
     desk: impl IntoElement,
     tabs: TabView,
-    wallpaper: &'static str,
     mut presented: State<bool>,
+    restore: impl Fn() -> std::io::Result<()> + 'static,
 ) -> VStack {
     let restore = Button::new(tr!("animated-restore")).on_press(move |_| {
-        let _ = saved(
-            wallpaper,
-            Wallpaper::restore_animated(&edited_spot(), wallpaper),
-        );
+        let _ = saved("the wallpaper's options", restore());
     });
     VStack::new()
         .spacing(LIST_GROUP.radius)

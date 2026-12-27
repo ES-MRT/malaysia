@@ -814,6 +814,8 @@ impl Component for SolarSheet {
             launched,
             dark: self.dark,
         };
-        animated_sheet(desk, tabs, SOLAR_SYSTEM, self.presented)
+        animated_sheet(desk, tabs, self.presented, || {
+            Wallpaper::restore_animated(&edited_spot(), SOLAR_SYSTEM)
+        })
     }
 }

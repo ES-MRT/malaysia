@@ -490,6 +490,7 @@ pub fn pane(
         dark,
         effects: Effects {
             shader: gallery.selection.shader.clone(),
+            weather: gallery.selection.weather().cloned().unwrap_or_default(),
             snow: gallery.selection.snow.clone(),
             rain: gallery.selection.rain.clone(),
             black_hole: gallery.selection.black_hole.clone(),
@@ -500,6 +501,7 @@ pub fn pane(
             files: gallery.shaders.clone(),
             ground: gallery.chosen.clone(),
             dark,
+            display: chosen.display,
         },
     };
     let shuffle = gallery.selection.shuffle.clone().map(Source::Shuffle);

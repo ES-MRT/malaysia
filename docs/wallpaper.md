@@ -31,8 +31,12 @@ collection. Click it again to close it.
 
 An effect is drawn over any wallpaper. Press Effects… and choose [Snow](#snow),
 [Rain](#rain), [Black Hole](#black-hole) or your own [shader](shaders.md). The
-button then says which one is on. Options… changes the chosen effect, and None
-takes it away.
+button then says which one is on. Press an effect again to take it away, or None
+to take away all. Options… changes the chosen effect.
+
+The black hole can be on together with Snow or Rain: the hole bends the
+wallpaper, and the snow or the rain falls in front. Options… then asks which of
+the two you want to change. Any other pair takes turns.
 
 Each effect comes and goes in its own way. When you change to another one, the
 first ends what it was doing while the second begins.
@@ -41,7 +45,7 @@ first ends what it was doing while the second begins.
 |---|---|---|
 | Snow | The first flakes fall from the top. | No more flakes start, the ones in the air fall, and the piles melt. |
 | Rain | The glass mists over and the first drops arrive. | The rain stops, then the glass dries and clears. |
-| Black Hole | It grows from a point, and what is behind it appears. | It shrinks back to a point. |
+| Black Hole | A star grows, turns red, bursts and leaves the hole. | It shrinks back to a point. |
 | Your shader | It fades in. | It fades out. |
 
 With [Reduce motion](accessibility.md) or Pause the change is at once. An effect
@@ -307,19 +311,50 @@ minimize it or close it.
 ![A black hole over the wallpaper](images/black-hole.webp)
 
 1. Press Effects… and choose Black Hole.
-2. Press Options… and drag the hole to its place, or move it with the arrow
-   keys, 2 % at a time.
+2. Press Options… and drag the hole to its place in the drawing of your
+   displays, or move it with the arrow keys, 2 % at a time.
 
-| Option | What it does |
+The options are in four tabs.
+
+| Colors | What it does |
 |---|---|
-| Behind the hole | Chosen Wallpaper, Stars, Vortex or Black. |
+| Style | Classic, Living Rings, Unstable, From a Film or Curved Sky. Each sets several of the options below at once. |
+| Behind the hole | Chosen Wallpaper, Stars, Full Sky, Vortex or Black. |
 | Color of the light | Gargantua, Ember, Ice, Violet, Aurora, or any color. |
-| Size | How much of the display it takes. |
-| Bend | How far the light behind it bends. Only for the wallpaper and the stars. |
-| Tilt | Where you look from: below, level with the disc in the middle, or above. |
-| Size of the disc | How far the ring of hot gas reaches. |
 | Brightness | How strongly the gas shines. |
 | One side brighter, as in reality | The gas that comes toward you shines more. |
+
+| Motion | What it does |
+|---|---|
+| Path of the hole | Still; Aimless, which may leave by one side and come back by another; Within the Screen; or Color Bounce, which hits the edges and changes color with each hit. |
+| Speed | Of that path. |
+| Living rings | How much the rings of gas move. The pattern never repeats. |
+| Unstable light | The light swells and flickers at random. |
+| See it being born | The hole goes out and is born again from a dying star. |
+
+| Displays | What it does |
+|---|---|
+| Hole | The same on every display, one across all of them, or one for each. One across all can be between two displays, and passes from one to another. |
+| Show on | Which displays have it. |
+| Copy to the others | With one for each, gives every display what this one has. |
+
+| Hole | What it does |
+|---|---|
+| How many holes | Up to 99. More than five asks first, since the wallpaper then uses more power. |
+| Size | How much of the display it takes. |
+| Density | A denser one bends more light and has a larger shadow. |
+| Bend | How far the light behind it bends. Not with Vortex or Black. |
+| Tilt | Where you look from: below, level with the disc in the middle, or above. |
+| Show the disc, Size of the disc | The ring of hot gas, and how far it reaches. |
+| Gas in chunks | Breaks the smooth gas into pieces. |
+
+#### Several holes
+
+Touch a hole in the drawing to choose it. Every hole follows the general
+settings until you turn off Use the general settings for it; from then on it has
+its own. With none chosen, Make them different gives each one a look at random,
+and Use the general settings on all takes those looks away. With more holes, each
+one is smaller so that they fit.
 
 The hole does not follow the windows or the pointer.
 
@@ -495,7 +530,7 @@ are seen in front of a misted glass.
 |---|---|---|
 | Snow | 2 | 14 |
 | Rain | 5 | 9 |
-| Black Hole | 2.6 | 2 |
+| Black Hole | 7.2 | 3.7 |
 | Your shader | 1.2 | 1.2 |
 
 An effect chosen again before it has gone turns around where it was. One that is
@@ -559,16 +594,24 @@ The preview in Settings runs the same code, and stays still with Reduce motion.
 
 `black_hole.wgsl` follows light rays around a mass that does not spin. That is
 why the wallpaper bends into rings and the disc is seen above and below the hole
-at once. With Stars, Vortex or Black the chosen wallpaper is not drawn once the
-hole is [whole](#effects-that-come-and-go). The
-preview in Settings runs the same shader on a thread of its own, over a small
-copy of the wallpaper, and stays still with Reduce motion.
+at once. The star it is born from is drawn by the same program, with its grains,
+its flares and the light it throws on the wallpaper; no picture is loaded. With
+Stars, Full Sky, Vortex or Black the chosen wallpaper is not drawn once the
+hole is [whole](#effects-that-come-and-go).
+
+`crates/shaders/src/black_hole/` has one file for each task: `swarm.rs` keeps the
+holes of every display, `life.rs` their birth and end, `trip.rs` their paths and
+`layout.rs` their size and place on the displays. Each hole passes the light it
+bent to the next one, so a display with many costs more. The preview in Settings
+runs the same code on a thread of its own, over a small copy of the wallpaper,
+and stays still with Reduce motion.
 
 ### Frame rate and memory
 
 | When | It draws |
 |---|---|
 | An animated wallpaper in view | About thirty frames a second. |
+| A black hole on the move | About sixty frames a second. |
 | Strong snow wind or rain with High [detail](#snow-inside), windows moving under a shader, the pointer over one that follows it | One for each refresh of the display. |
 | Under a full-screen window, or with less than a fifth of the display in view | One a second. |
 

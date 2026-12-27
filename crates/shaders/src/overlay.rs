@@ -57,16 +57,32 @@ pub struct Effect {
 
 impl Effect {
     pub fn advance(&mut self, delta: f32) {
+        if let Overlay::BlackHole(hole) = &mut self.overlay {
+            hole.swarms.advance(delta, self.presence.leaving);
+            self.presence.part = match (hole.swarms.changing(), self.presence.leaving) {
+                (true, _) => 0.5,
+                (false, leaving) => f32::from(u8::from(!leaving)),
+            };
+            return;
+        }
         self.presence.advance(self.overlay.seconds(), delta);
     }
 }
 
 pub struct Choices {
     pub shader: WallpaperShader,
+    pub weather: WallpaperShader,
     pub snow: Options,
     pub rain: RainOptions,
     pub black_hole: HoleOptions,
     pub options: ShaderOptions,
+}
+
+impl Choices {
+    pub fn shown(&self) -> impl Iterator<Item = &WallpaperShader> {
+        let shaders = [&self.shader, &self.weather].into_iter();
+        shaders.filter(|shader| **shader != WallpaperShader::None)
+    }
 }
 
 pub enum Overlay {
@@ -82,8 +98,9 @@ impl Overlay {
         queue: &wgpu::Queue,
         sampler: &wgpu::Sampler,
         chosen: &Choices,
+        shader: &WallpaperShader,
     ) -> Option<Overlay> {
-        match &chosen.shader {
+        match shader {
             WallpaperShader::None => None,
             WallpaperShader::Snow => {
                 Some(Overlay::Snow(SnowPainter::new(device, queue, &chosen.snow)))
@@ -113,12 +130,16 @@ impl Overlay {
         match self {
             Overlay::Snow(_) => [2.0, 14.0],
             Overlay::Rain(_) => [5.0, 9.0],
-            Overlay::BlackHole(_) => [2.6, 2.0],
-            Overlay::Custom(_) => [1.2, 1.2],
+            Overlay::BlackHole(_) | Overlay::Custom(_) => [1.2, 1.2],
         }
     }
 
-    pub fn ground(&self, above: &mut Above, size: (u32, u32)) -> Option<wgpu::TextureView> {
+    pub fn ground(
+        &self,
+        above: &mut Above,
+        size: (u32, u32),
+        output: u32,
+    ) -> Option<wgpu::TextureView> {
         match self {
             Overlay::Snow(_) => None,
             Overlay::Rain(glass) => {
@@ -126,6 +147,7 @@ impl Overlay {
                 above.pane.as_ref().map(|pane| pane.wallpaper.clone())
             }
             Overlay::BlackHole(hole) => {
+                hole.swarms.shown_on(output)?;
                 hole.fit(above, size, size);
                 above.hole.as_ref().map(|hole| hole.wallpaper.clone())
             }
@@ -140,7 +162,7 @@ impl Overlay {
         match self {
             Overlay::Snow(snow) => snow.options.clone_from(&chosen.snow),
             Overlay::Rain(glass) => glass.options.clone_from(&chosen.rain),
-            Overlay::BlackHole(shown) => shown.options.clone_from(&chosen.black_hole),
+            Overlay::BlackHole(shown) => shown.swarms.follow(&chosen.black_hole),
             Overlay::Custom(custom) => {
                 if let Err(error) = custom.choose(&chosen.options) {
                     tracing::warn!(%error, "the shader keeps its last options");

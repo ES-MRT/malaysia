@@ -262,7 +262,7 @@ them anywhere. How often it is drawn is in
 | `solar/` | The Solar System: its planets, camera, events and displays, and the shader that draws them. |
 | `snow.rs`, `weather.rs`, `piles.rs`, `painter.rs`, `snow.wgsl` | Snow: the flakes, the spells, the piles and how they are drawn. |
 | `rain.rs`, `glass.rs`, `rain.wgsl` | Rain: the drops and the water that gathers, and how the glass is drawn. |
-| `black_hole.rs`, `black_hole.wgsl` | The black hole. |
+| `black_hole/` | The black hole: its birth, paths and displays, and the shader that draws it. |
 | `draw.rs` | What they share to talk to the graphics card. |
 
 It is a crate of its own because Settings uses it too, for the live previews of

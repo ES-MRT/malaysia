@@ -26,7 +26,7 @@ mod rain;
 mod solar;
 
 #[cfg(feature = "gpu")]
-pub use black_hole::{BlackHole, BlackHoleStage};
+pub use black_hole::{BlackHole, BlackHoleStage, HoleLayout, HoleSpot, place_on, respread};
 #[cfg(feature = "gpu")]
 pub use custom::Custom;
 #[cfg(feature = "gpu")]
@@ -42,6 +42,6 @@ pub use options::{Control, ShaderOption, read_options, shown_options};
 pub use overlay::{Above, Choices, Effect, Frame, Overlay, Presence};
 #[cfg(feature = "gpu")]
 pub use rain::Rain;
-pub use snow::{BURIED, CELL, Ledge, Snow};
+pub use snow::{BURIED, CELL, Ledge, Snow, random};
 #[cfg(feature = "gpu")]
 pub use solar::{Solar, SolarDisplay, SolarLabel, SolarName, SolarNotice, SolarStage, Universe};

@@ -11,12 +11,12 @@ use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use config::{
-    Behind, FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperAppearance, WallpaperScale,
+    FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperAppearance, WallpaperScale,
     WallpaperShader, uv_window,
 };
 use shaders::{
-    Above, Choices, Custom, Effect, Frame, Glsl, Ink, InkStage, Overlay, Presence, Rain, SNAPSHOT,
-    SolarDisplay, adding, clearing, connect, encode, render_pipeline, snapshot,
+    Above, BlackHole, Choices, Custom, Effect, Frame, Glsl, Ink, InkStage, Overlay, Presence, Rain,
+    SNAPSHOT, SolarDisplay, adding, clearing, connect, encode, render_pipeline, snapshot,
 };
 
 use crate::solar::{self, Scene};
@@ -70,6 +70,7 @@ pub struct Gpu {
     advanced: Instant,
     has_drawn: bool,
     pub overlay_shown: WallpaperShader,
+    weather_shown: WallpaperShader,
     pub still: bool,
 }
 
@@ -110,6 +111,7 @@ impl Gpu {
             advanced: Instant::now(),
             has_drawn: false,
             overlay_shown: WallpaperShader::None,
+            weather_shown: WallpaperShader::None,
             still: false,
         };
         if let Picture::Video { frame, .. } = picture {
@@ -190,8 +192,22 @@ impl Gpu {
         self.effects.iter().map(|effect| &effect.overlay)
     }
 
-    fn chosen(&self) -> Option<&Effect> {
-        self.effects.iter().find(|effect| !effect.presence.leaving)
+    fn chosen(&self) -> impl Iterator<Item = &Effect> {
+        let effects = self.effects.iter();
+        effects.filter(|effect| !effect.presence.leaving)
+    }
+
+    pub fn black_holes(&mut self) -> Option<&mut BlackHole> {
+        let mut effects = self.effects.iter_mut();
+        effects.find_map(|effect| match &mut effect.overlay {
+            Overlay::BlackHole(hole) => Some(hole),
+            _ => None,
+        })
+    }
+
+    pub fn travels(&self) -> bool {
+        self.overlays()
+            .any(|overlay| matches!(overlay, Overlay::BlackHole(hole) if hole.swarms.travels()))
     }
 
     pub fn follows_windows(&self) -> bool {
@@ -224,7 +240,8 @@ impl Gpu {
                 Overlay::Rain(glass) => Some(glass.options.detail),
                 _ => None,
             });
-        let judged = self.solar.is_some() || self.ink.is_some();
+        let holes = |overlay: &Overlay| matches!(overlay, Overlay::BlackHole(_));
+        let judged = self.solar.is_some() || self.ink.is_some() || self.overlays().any(holes);
         wanted.or(judged.then_some(SnowDetail::Automatic))
     }
 
@@ -251,49 +268,57 @@ impl Gpu {
     }
 
     pub fn set_overlay(&mut self, chosen: &Choices) -> bool {
-        if self.overlay_shown != chosen.shader {
+        let shown = (&self.overlay_shown, &self.weather_shown);
+        let changed = shown != (&chosen.shader, &chosen.weather);
+        if changed {
             self.overlay_shown.clone_from(&chosen.shader);
+            self.weather_shown.clone_from(&chosen.weather);
             for effect in &mut self.effects {
                 effect.presence.leaving = true;
             }
-            self.enter(chosen);
-            return true;
+            for shader in chosen.shown() {
+                self.enter(chosen, shader);
+            }
+            self.effects.sort_by_key(|effect| match effect.shader {
+                WallpaperShader::BlackHole => 0,
+                WallpaperShader::Snow => 2,
+                _ => 1,
+            });
         }
-        if let Some(effect) = self
-            .effects
-            .iter_mut()
-            .find(|effect| !effect.presence.leaving)
-        {
+        let effects = self.effects.iter_mut();
+        for effect in effects.filter(|effect| !effect.presence.leaving) {
             effect.overlay.choose(chosen);
         }
-        false
+        changed
     }
 
-    fn enter(&mut self, chosen: &Choices) {
+    fn enter(&mut self, chosen: &Choices, shader: &WallpaperShader) {
         let mut shown = self.effects.iter_mut();
-        if let Some(effect) = shown.find(|effect| effect.shader == chosen.shader) {
+        if let Some(effect) = shown.find(|effect| effect.shader == *shader) {
             effect.presence.leaving = false;
-            effect.overlay.choose(chosen);
             return;
         }
-        let overlay = Overlay::new(&self.device, &self.queue, &self.sampler, chosen);
+        let gpu = (&self.device, &self.queue);
+        let mut overlay = Overlay::new(gpu.0, gpu.1, &self.sampler, chosen, shader);
+        if let Some(Overlay::BlackHole(hole)) = &mut overlay
+            && !self.has_drawn
+        {
+            hole.swarms.settle();
+        }
         self.effects.extend(overlay.map(|overlay| Effect {
-            shader: chosen.shader.clone(),
+            shader: shader.clone(),
             overlay,
             presence: match self.has_drawn {
                 true => Presence::ENTERING,
                 false => Presence::WHOLE,
             },
         }));
-        self.effects
-            .sort_by_key(|effect| effect.shader == WallpaperShader::Snow);
     }
 
     pub fn covers_wallpaper(&self) -> bool {
-        self.chosen().is_some_and(|effect| {
-            effect.presence == Presence::WHOLE
-                && matches!(&effect.overlay, Overlay::BlackHole(hole) if hole.options.behind != Behind::Wallpaper)
-        })
+        self.chosen().any(
+            |effect| matches!(&effect.overlay, Overlay::BlackHole(hole) if hole.swarms.covers()),
+        )
     }
 
     pub fn stop_transitions(&mut self) -> Vec<WallpaperShader> {
@@ -303,6 +328,9 @@ impl Gpu {
                 stopped.push(effect.shader.clone());
             }
             let kept = !effect.presence.leaving;
+            if let Overlay::BlackHole(hole) = &mut effect.overlay {
+                hole.swarms.settle();
+            }
             effect.presence = Presence::WHOLE;
             kept
         });
@@ -325,9 +353,8 @@ impl Gpu {
     }
 
     pub fn follows_clock(&self) -> bool {
-        self.chosen().is_some_and(
-            |effect| matches!(&effect.overlay, Overlay::Custom(custom) if custom.dated),
-        )
+        self.chosen()
+            .any(|effect| matches!(&effect.overlay, Overlay::Custom(custom) if custom.dated))
     }
 
     pub fn custom_snapshot(
@@ -512,7 +539,7 @@ impl Gpu {
         let shown = frame.texture.create_view(&Default::default());
         let effects = self.effects.iter();
         let grounds: Vec<Option<wgpu::TextureView>> = effects
-            .map(|effect| effect.overlay.ground(above, size))
+            .map(|effect| effect.overlay.ground(above, size, output))
             .collect();
         let over = |index: usize| grounds[index..].iter().flatten().next().unwrap_or(&shown);
         let view = over(0);
@@ -561,6 +588,9 @@ impl Gpu {
         let mut pass = pass.map(wgpu::RenderPass::forget_lifetime);
         for (index, effect) in self.effects.iter_mut().enumerate() {
             let (view, presence) = (over(index + 1), effect.presence);
+            if matches!(effect.overlay, Overlay::BlackHole(_)) && grounds[index].is_none() {
+                continue;
+            }
             let wallpaper = pass.take();
             match &mut effect.overlay {
                 Overlay::Snow(painter) => {
@@ -576,7 +606,9 @@ impl Gpu {
                 }
                 Overlay::BlackHole(hole) => {
                     drop(wallpaper);
-                    hole.draw(&mut encoder, view, above, delta, presence);
+                    if let Some(display) = hole.swarms.shown_on(output) {
+                        hole.draw(&mut encoder, view, above, display);
+                    }
                 }
                 Overlay::Custom(custom) => {
                     drop(wallpaper);

@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ctappearance::xdg;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::black_hole::{BLACK_HOLE, BlackHole};
 use crate::displays::{display_identity, offers};
 use crate::fluid_ink::{FLUID_INK, FluidInk, INK_LOOK, fluid_ink_thumbnail};
 use crate::solar_system::{
@@ -39,7 +40,6 @@ const SHUFFLE: &str = "shuffle";
 const OWN_ON_DISPLAYS: &str = "displays";
 pub const SNOW: &str = "snow";
 pub const RAIN: &str = "rain";
-pub const BLACK_HOLE: &str = "black-hole";
 const SHADER_OPTIONS: &str = "shader-options";
 pub const FOLDER_POOL: &str = "folder:";
 pub const COLLECTION_POOL: &str = "collection:";
@@ -350,60 +350,6 @@ impl Default for Rain {
     }
 }
 
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum Behind {
-    #[default]
-    Wallpaper,
-    Stars,
-    Vortex,
-    Black,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(default, rename_all = "kebab-case")]
-pub struct BlackHole {
-    pub behind: Behind,
-    pub light: [u8; 3],
-    #[serde(deserialize_with = "part")]
-    pub size: f32,
-    #[serde(deserialize_with = "part")]
-    pub bend: f32,
-    #[serde(deserialize_with = "part")]
-    pub tilt: f32,
-    #[serde(deserialize_with = "part")]
-    pub disc: f32,
-    #[serde(deserialize_with = "part")]
-    pub brightness: f32,
-    pub beamed: bool,
-    #[serde(deserialize_with = "place")]
-    pub place: [f32; 2],
-}
-
-impl Default for BlackHole {
-    fn default() -> BlackHole {
-        BlackHole {
-            behind: Behind::default(),
-            light: [255, 204, 153],
-            size: 0.5,
-            bend: 0.6,
-            tilt: 0.525,
-            disc: 0.64,
-            brightness: 0.5,
-            beamed: false,
-            place: [0.5, 0.47],
-        }
-    }
-}
-
-fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 2], D::Error> {
-    let place = <[f32; 2]>::deserialize(deserializer)?;
-    match place.iter().any(|side| side.is_nan()) {
-        true => Err(serde::de::Error::custom("not a place")),
-        false => Ok(place.map(|side| side.clamp(0.0, 1.0))),
-    }
-}
-
 pub(crate) fn part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, 0.0..=1.0)
 }
@@ -637,7 +583,7 @@ impl Wallpaper {
     pub fn restore_animated(spot: &WallpaperSpot, wallpaper: &str) -> io::Result<()> {
         edit_on(spot, |table| {
             if let Some(options) = table_of(table, wallpaper) {
-                options.retain(|key, _| key == "shown");
+                options.retain(|key, _| ["shown", "weather"].contains(&key));
             }
         })
     }
@@ -650,9 +596,37 @@ impl Wallpaper {
         })
     }
 
+    pub fn forget_hole_event(spot: &WallpaperSpot) -> io::Result<()> {
+        edit_on(spot, |table| {
+            if let Some(hole) = table_of(table, BLACK_HOLE) {
+                hole.remove("now");
+            }
+        })
+    }
+
     pub fn store_shader(spot: &WallpaperSpot, shader: &WallpaperShader) -> io::Result<()> {
         edit_on(spot, |table| {
             table.insert("shader".into(), String::from(shader.clone()).into());
+        })
+    }
+
+    pub fn edit_black_hole(
+        spot: &WallpaperSpot,
+        change: impl FnOnce(&mut BlackHole),
+    ) -> io::Result<()> {
+        edit_on(spot, |table| {
+            let stored = table_of(table, BLACK_HOLE).map(|table| table.clone());
+            let mut hole = crate::tolerant(stored.unwrap_or_default());
+            change(&mut hole);
+            table.insert(BLACK_HOLE.into(), hole.changes().into());
+        })
+    }
+
+    pub fn weather(&self) -> Option<&WallpaperShader> {
+        let weather = Some(&self.black_hole.weather);
+        weather.filter(|weather| {
+            self.shader == WallpaperShader::BlackHole
+                && matches!(weather, WallpaperShader::Snow | WallpaperShader::Rain)
         })
     }
 
@@ -1056,6 +1030,15 @@ fn make_own_in(table: &mut toml::Table, spot: &WallpaperSpot) {
         {
             wallpaper.extend(options);
         }
+    }
+    if let Some(display) = &spot.display
+        && let Some(hole) = table_of(&mut own, BLACK_HOLE)
+        && let Some(toml::Value::Table(mut displays)) = hole.remove(OWN_ON_DISPLAYS)
+        && hole.remove("spread") == Some("own".into())
+        && let Some(toml::Value::Table(scene)) = displays.remove(display)
+    {
+        hole.retain(|key, _| key == "weather");
+        hole.extend(scene);
     }
     let path = spot.path();
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
@@ -1674,19 +1657,6 @@ mod tests {
         ] {
             assert_eq!(read(refused), None);
         }
-    }
-
-    #[test]
-    fn a_black_hole_stays_on_the_screen_and_one_nowhere_keeps_the_default_place() {
-        let place = |place: &str| {
-            let table = format!("shader = 'black-hole'\nblack-hole.place = {place}");
-            let read = crate::tolerant::<Wallpaper>(table.parse().unwrap());
-            assert_eq!(read.shader, WallpaperShader::BlackHole);
-            read.black_hole.place
-        };
-        assert_eq!(place("[0.25, 1]"), [0.25, 1.0]);
-        assert_eq!(place("[-2, 7.5]"), [0.0, 1.0]);
-        assert_eq!(place("[nan, 0.5]"), BlackHole::default().place);
     }
 
     #[test]

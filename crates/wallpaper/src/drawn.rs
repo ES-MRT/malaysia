@@ -184,11 +184,13 @@ impl App {
     }
 
     pub fn tell_displays(&mut self) {
-        if self.gpu.solar.is_none() && self.gpu.ink.is_none() || self.ink_awaits_displays() {
+        let holes = self.gpu.black_holes().is_some();
+        let drawn = self.gpu.solar.is_some() || self.gpu.ink.is_some();
+        if !(holes || drawn) || self.ink_awaits_displays() {
             return;
         }
         let mut offers = config::offers();
-        let displays = self
+        let displays: Vec<_> = self
             .wallpapers
             .iter()
             .filter(|wallpaper| wallpaper.configured())
@@ -198,6 +200,9 @@ impl App {
                 solar::display(id, info.as_ref(), wallpaper.size, &mut offers)
             })
             .collect();
+        if let Some(hole) = self.gpu.black_holes() {
+            hole.swarms.set_displays(displays.clone());
+        }
         match (&mut self.gpu.solar, &mut self.gpu.ink) {
             (Some(scene), _) => scene.solar.universe.set_displays(displays),
             (None, Some(ink)) => ink.set_displays(displays),

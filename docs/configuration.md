@@ -401,13 +401,23 @@ The tools AI apps use leave this domain out.
 | `rain.fog` | 0 to 1 | `0.6` |
 | `rain.settles`, `rain.runs-down-sides`, `rain.follows-pointer` | `true`, `false` | `true` |
 | `rain.over-windows` | `true`, `false` | `false` |
-| `black-hole.behind` | `wallpaper`, `stars`, `vortex`, `black` | `wallpaper` |
+| `black-hole.weather` | the effect drawn in front of the black hole: `none`, `snow`, `rain` | `none` |
+| `black-hole.behind` | `wallpaper`, `stars`, `full-sky`, `vortex`, `black` | `wallpaper` |
 | `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | `[255, 204, 153]` |
-| `black-hole.size`, `black-hole.bend` | 0 to 1 | `0.5`, `0.6` |
+| `black-hole.size`, `black-hole.density`, `black-hole.bend` | 0 to 1 | `0.5`, `0.5`, `0.6` |
 | `black-hole.tilt` | 0 from below, 0.5 level with the disc, 1 from above | `0.525` |
+| `black-hole.disc-shown` | `true`, `false` | `true` |
 | `black-hole.disc`, `black-hole.brightness` | 0 to 1 | `0.64`, `0.5` |
 | `black-hole.beamed` | `true`, `false`: the side that comes closer is brighter | `false` |
-| `black-hole.place` | its middle, `[across, down]` from the top left, 0 to 1 | `[0.5, 0.47]` |
+| `black-hole.living`, `black-hole.unstable`, `black-hole.grain` | how much the rings move, the light flickers and the gas breaks into chunks, 0 to 1 | `0.7`, `0`, `0` |
+| `black-hole.path` | `still`, `wander`, `stay-on-screen`, `bounce` | `still` |
+| `black-hole.speed` | of the path, 0 to 1 | `0.4` |
+| `black-hole.place` | its middle, `[across, down]` from the top left, 0 to 1; of all the displays together with `spread = "together"` | `[0.5, 0.47]` |
+| `black-hole.holes` | when there are several, up to 99 tables of `id`, `place` and, for one with a look of its own, `own` with the keys above from `light` to `speed` | `[]` |
+| `black-hole.spread` | `same`, `together`, `own` | `same` |
+| `black-hole.displays."ID"` | with `spread = "own"`, the keys above from `behind` to `holes` for one display | none |
+| `black-hole.hidden-on` | the displays without a hole, by their identity | `[]` |
+| `black-hole.now` | `birth` once to see it being born; the wallpaper removes it | unset |
 | `shader-options."Name.frag"` | the [options](shaders.md#make-its-options-menu) chosen for an added shader, by the name of each constant | none |
 | `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |
 | `collections` | tables of `name`, `folders` and `images` | `[]` |

@@ -165,10 +165,10 @@ impl Wallpaper {
         }
     }
 
-    fn pace(&self) -> Pace {
+    fn pace(&self, travels: bool) -> Pace {
         let frames = match self.above.detail {
             SnowDetail::Low => LOW_FRAMES_PER_SECOND,
-            _ if self.explored => EXPLORED_FRAMES_PER_SECOND,
+            _ if self.explored || travels => EXPLORED_FRAMES_PER_SECOND,
             _ => CALM_FRAMES_PER_SECOND,
         };
         pace(self.refresh, frames)
@@ -213,7 +213,7 @@ impl Wallpaper {
         self.above.size = [self.size.0 as f32, self.size.1 as f32];
         self.stirred = false;
         self.drawn_at = Instant::now();
-        self.rested_at = self.drawn_at + self.pace().after_draw;
+        self.rested_at = self.drawn_at + self.pace(gpu.travels()).after_draw;
         let above = &mut self.above;
         let target = (&self.target, self.output.id().protocol_id());
         self.awaiting_frame = gpu.draw(target, buffer, above, request_frame) || {
@@ -736,6 +736,12 @@ impl App {
         self.hold_still();
         let with_windows = self.gpu.snow_with_windows();
         let changed = self.gpu.set_overlay(&chosen.overlay);
+        self.tell_displays();
+        if chosen.overlay.black_hole.now.is_some()
+            && let Err(error) = config::Wallpaper::forget_hole_event(&self.spot)
+        {
+            tracing::warn!(%error, "what the black holes were asked in Settings happens again");
+        }
         if self.gpu.still {
             self.stop_transitions();
         }
@@ -906,6 +912,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         WallpaperShader::File(file) => selection.file_options(file),
         _ => ShaderOptions::new(),
     };
+    let weather = selection.weather().cloned().unwrap_or_default();
     Chosen {
         color: selection.color.or(path.is_none().then_some([0, 0, 0])),
         path,
@@ -923,6 +930,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         paused: selection.paused,
         shuffle: selection.shuffle,
         overlay: Choices {
+            weather,
             shader: selection.shader,
             snow: selection.snow,
             rain: selection.rain,
@@ -1596,7 +1604,7 @@ impl CompositorHandler for App {
         wallpaper.rested_at = match calm {
             true => wallpaper
                 .rested_at
-                .max(Instant::now() + wallpaper.pace().after_frame),
+                .max(Instant::now() + wallpaper.pace(self.gpu.travels()).after_frame),
             false => Instant::now(),
         };
         if wallpaper.stale() {

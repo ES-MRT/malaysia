@@ -444,6 +444,8 @@ impl Component for InkSheet {
             display: self.display,
             picks: !self.options.same_colors,
         };
-        animated_sheet(desk, tabs, FLUID_INK, self.presented)
+        animated_sheet(desk, tabs, self.presented, || {
+            Wallpaper::restore_animated(&edited_spot(), FLUID_INK)
+        })
     }
 }

@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-26.
+Last update: 2026-12-27.
 
 ## Status
 
@@ -705,8 +705,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its own. With the strip grown, the wallpaper in the row and in a thumbnail
   share one element id and are damaged whole each frame.
 - Fluid Ink and the Solar System have the tabs of an animated wallpaper (Colors,
-  Motion, Displays, and Events in the second). Snow and the Black hole still
-  have one list, and an added shader shows its options as its file orders them.
+  Motion, Displays, and Events in the second), and so has the black hole, with its
+  own things in a fourth. Snow and rain still have one list, and an added shader
+  shows its options as its file orders them.
   With other ink colors on each display, all the menu bars follow those of the
   main one.
 - Fluid Ink and the Solar System over several displays were seen on virtual
@@ -762,12 +763,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   a Linux GPU. It reads the
   frames of 32 windows at most. The menu bar's text
   follows how the shader looks three seconds in, not what it does later.
-- The black hole's cost was measured only on an Apple M4 with Metal, 7 to 9 ms
-  a frame at 1280×800 with the picture read back; not on a Linux GPU, at 4K,
-  with two displays or at scale 2. Its preview in Settings opens a Vulkan
-  device of its own and shows only the wallpaper where there is none. Behind
-  it the preview shows the 320 px miniature, or a plain color while there is
-  none.
+- The black hole's cost was measured only on an Apple M4 with Metal at 1600×1000
+  with the picture read back: 6 to 10 ms a frame with one hole or its star, 10 with
+  five holes and 58 with 99, or 70 while they are born; not on a Linux GPU, at 4K,
+  or at scale 2. The wallpaper was seen with software rendering on one and two
+  virtual displays: the birth, the end, snow or rain over it, one hole across both
+  displays, Bounce and 99 holes. Wander, holes of their own on each display and three
+  displays were not. On two displays that share a hole, the first drawing after login
+  shows it on the display that comes first, until the other one is known. The Settings
+  sheet was seen and pressed only in a test window with three made-up displays,
+  without its pop-up menus, the question above five holes or the arrow keys. Its
+  preview opens a Vulkan device of its own and shows only the wallpaper where there is
+  none. Behind it the preview shows the 320 px miniature, or a plain color while there
+  is none.
 - The Solar System: the desktop has to be covered to move the camera on it, since
   a wallpaper takes no clicks. There are no buttons on the screen meanwhile: the
   place and the rest are changed in the menu bar or in Settings. The camera stops

@@ -1,6 +1,7 @@
 mod accessibility;
 mod appearance;
 mod arrangement;
+mod black_hole;
 mod color_profile;
 mod control_center;
 mod displays;
@@ -40,6 +41,10 @@ pub use accessibility::{
 };
 pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use arrangement::{Place, joined, overlaps, snapped};
+pub use black_hole::{
+    BLACK_HOLE, Behind, BlackHole, HoleEvent, HoleLook, HolePath, HoleScene, HoleSpread,
+    MOST_HOLES, OneHole,
+};
 pub use color_profile::{
     ColorCorrection, ColorProfile, OWN_COLOR_PROFILE, RAMP_STEPS, SRGB_COLOR_PROFILE,
     color_profile_choices, import_color_profile,
@@ -101,12 +106,11 @@ pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
-    BLACK_HOLE, Behind, BlackHole, COLLECTION_POOL, FOLDER_POOL, RAIN, Rain, RainWeather, SNOW,
-    ShaderOptions, ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather,
-    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice, WallpaperCollection,
-    WallpaperScale, WallpaperShader, WallpaperSpot, crop_window, frame_path, is_shader, is_video,
-    pick, shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
-    uv_window, wallpapers_in,
+    COLLECTION_POOL, FOLDER_POOL, RAIN, Rain, RainWeather, SNOW, ShaderOptions, ShuffleEvery, Snow,
+    SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather, WALLPAPER_COLORS, Wallpaper,
+    WallpaperAppearance, WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader,
+    WallpaperSpot, crop_window, frame_path, is_shader, is_video, pick, shaders, shaders_folder,
+    system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window, wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinNetworks, Wifi};

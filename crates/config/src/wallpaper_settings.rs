@@ -421,8 +421,8 @@ impl Wallpaper {
         ),
         Setting::new(
             "black-hole.behind",
-            ValueKind::Choice(&["wallpaper", "stars", "vortex", "black"]),
-            "What shows behind the black hole; all but wallpaper hide the chosen one.",
+            ValueKind::Choice(&["wallpaper", "stars", "full-sky", "vortex", "black"]),
+            "What shows behind the black holes; all but wallpaper hide the chosen one.",
         ),
         Setting::new(
             "black-hole.light",
@@ -432,7 +432,12 @@ impl Wallpaper {
         Setting::new(
             "black-hole.size",
             ValueKind::Number(0.0, 1.0),
-            "How large the black hole is on the screen.",
+            "How large a black hole is on the screen; with several, each one is drawn smaller so that they fit.",
+        ),
+        Setting::new(
+            "black-hole.density",
+            ValueKind::Number(0.0, 1.0),
+            "How much mass it has for its size: a dense one bends more what is behind and its gas is thicker.",
         ),
         Setting::new(
             "black-hole.bend",
@@ -443,6 +448,11 @@ impl Wallpaper {
             "black-hole.tilt",
             ValueKind::Number(0.0, 1.0),
             "From where the disc is seen: 0 from below, 0.5 edge-on, 1 from above.",
+        ),
+        Setting::new(
+            "black-hole.disc-shown",
+            ValueKind::Switch,
+            "The disc of gas shows; off, only the hole and what it bends.",
         ),
         Setting::new(
             "black-hole.disc",
@@ -460,9 +470,64 @@ impl Wallpaper {
             "The side of the disc that turns towards you shines more, as in reality.",
         ),
         Setting::new(
+            "black-hole.living",
+            ValueKind::Number(0.0, 1.0),
+            "How much comets, rings, arms and sparks move at random in the disc, from 0 (a calm disc).",
+        ),
+        Setting::new(
+            "black-hole.unstable",
+            ValueKind::Number(0.0, 1.0),
+            "How much its light fails, swells and bursts, from 0 (steady).",
+        ),
+        Setting::new(
+            "black-hole.grain",
+            ValueKind::Number(0.0, 1.0),
+            "How broken in pieces the gas is, from 0 (smooth) to 1.",
+        ),
+        Setting::new(
+            "black-hole.path",
+            ValueKind::Choice(&["still", "wander", "stay-on-screen", "bounce"]),
+            "Whether it stays, wanders and at times leaves by one side and comes back by another, wanders without leaving, or bounces off the edges and changes color.",
+        ),
+        Setting::new(
+            "black-hole.speed",
+            ValueKind::Number(0.0, 1.0),
+            "How fast it moves along its path.",
+        ),
+        Setting::new(
             "black-hole.place",
             ValueKind::List,
-            "Where its middle is as [across, down], each from 0 to 1 of the screen.",
+            "Where the middle of the only hole is as [across, down], each from 0 to 1 of the screen, or of all the displays with spread together.",
+        ),
+        Setting::new(
+            "black-hole.holes",
+            ValueKind::List,
+            "The black holes when there are several, at most 99, each {id, place, own}; own is a table with a look of its own, and without it the hole uses the general one.",
+        ),
+        Setting::new(
+            "black-hole.spread",
+            ValueKind::Choice(&["same", "together", "own"]),
+            "With several displays: the same holes on every one, holes that share all of them as one space, or the holes of each one from black-hole.displays.",
+        ),
+        Setting::new(
+            "black-hole.hidden-on",
+            ValueKind::List,
+            "The displays without black holes, by display.",
+        ),
+        Setting::new(
+            "black-hole.displays",
+            ValueKind::Table,
+            "The holes and options of each display with spread own, by display.",
+        ),
+        Setting::new(
+            "black-hole.weather",
+            ValueKind::Choice(&["none", "snow", "rain"]),
+            "The snow or the rain that falls in front of the black holes.",
+        ),
+        Setting::new(
+            "black-hole.now",
+            ValueKind::Choice(&["birth"]),
+            "The holes go and are born again from a star; the wallpaper removes it.",
         ),
         Setting::new(
             "shader-options",

@@ -6,6 +6,8 @@ mod apps;
 mod arrange;
 mod assistant;
 mod black_hole;
+mod black_hole_desk;
+mod black_hole_sheet;
 mod bluetooth;
 mod clock_appearance;
 mod collection;
