@@ -22,8 +22,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
-    Behind, BlackHole, Change, ShaderOptions, ShuffleEvery, Snow, SnowDetail, WallpaperScale,
-    WallpaperShader, WallpaperSpot, display_identity, pick,
+    Behind, Change, ShaderOptions, ShuffleEvery, SnowDetail, WallpaperScale, WallpaperShader,
+    WallpaperSpot, display_identity, pick,
 };
 use design::SHADER_THUMBNAIL;
 use ferricast_core::{AutoSelect, BackendSelection, Codec, CodecTarget, YuvColour};
@@ -55,7 +55,7 @@ use sctk::shell::wlr_layer::{
     Anchor, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
 };
 use sctk::{delegate_dispatch2, delegate_registry, registry_handlers};
-use shaders::{Above, BURIED, CELL};
+use shaders::{Above, BURIED, CELL, Choices};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
@@ -680,16 +680,11 @@ impl App {
             Some(_) => WallpaperScale::Stretch,
             None => chosen.scale,
         };
-        self.options.clone_from(&chosen.options);
+        self.options.clone_from(&chosen.overlay.options);
         self.paused = chosen.paused;
         self.hold_still();
         let with_windows = self.gpu.snow_with_windows();
-        if self.gpu.set_overlay(
-            &chosen.shader,
-            &chosen.snow,
-            &chosen.black_hole,
-            &chosen.options,
-        ) {
+        if self.gpu.set_overlay(&chosen.overlay) {
             for wallpaper in &mut self.wallpapers {
                 wallpaper.above.clear();
             }
@@ -832,10 +827,7 @@ struct Chosen {
     scale: WallpaperScale,
     crop: Option<[f32; 4]>,
     paused: bool,
-    shader: WallpaperShader,
-    snow: Snow,
-    black_hole: BlackHole,
-    options: ShaderOptions,
+    overlay: Choices,
 }
 
 fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
@@ -857,7 +849,6 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         _ => ShaderOptions::new(),
     };
     Chosen {
-        options,
         color: selection
             .color
             .filter(|_| !hidden)
@@ -877,9 +868,13 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         crop: selection.crop,
         paused: selection.paused,
         shuffle: selection.shuffle,
-        shader: selection.shader,
-        snow: selection.snow,
-        black_hole: selection.black_hole,
+        overlay: Choices {
+            shader: selection.shader,
+            snow: selection.snow,
+            rain: selection.rain,
+            black_hole: selection.black_hole,
+            options,
+        },
     }
 }
 

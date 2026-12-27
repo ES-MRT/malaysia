@@ -3,8 +3,8 @@ use std::error::Error;
 use config::{Behind, BlackHole as Options};
 
 use crate::draw::{
-    Pass, SNAPSHOT, bind_sources, encode, field, preview_gpu, refill, render_pipeline, snapshot,
-    sources_layout,
+    Pass, SNAPSHOT, bind_sources, encode, field, fill, preview_gpu, refill, render_pipeline,
+    snapshot, sources_layout,
 };
 use crate::ink::linear;
 use crate::overlay::Above;
@@ -232,17 +232,7 @@ impl BlackHoleStage {
         hole.set_format(SNAPSHOT);
         let mut above = Above::default();
         hole.fit(&mut above, size, shown);
-        let texture = above.hole.as_ref()?.wallpaper.texture();
-        queue.write_texture(
-            texture.as_image_copy(),
-            wallpaper,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(shown.0 * 4),
-                rows_per_image: None,
-            },
-            texture.size(),
-        );
+        fill(queue, &above.hole.as_ref()?.wallpaper, wallpaper);
         Some(BlackHoleStage { hole, size, above })
     }
 

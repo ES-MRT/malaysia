@@ -1,8 +1,8 @@
 # Wallpaper
 
 A picture, a video, a color, ink that flows or the Solar System, on every
-Desktop and display, with snow, a black hole or your own [shader](shaders.md)
-over it. A new account starts with Fluid Ink.
+Desktop and display, with snow, rain, a black hole or your own
+[shader](shaders.md) over it. A new account starts with Fluid Ink.
 
 ![Settings, Wallpaper](images/settings-wallpaper.webp)
 
@@ -21,7 +21,7 @@ video, and a code badge an animated one.
 |---|---|
 | Dynamic Wallpapers | Pictures with a light and a dark version. |
 | Animated | [Fluid Ink](#fluid-ink) and the [Solar System](#solar-system) first, then installed `.frag` files. |
-| Shaders | What is drawn over the wallpaper: None, [Snow](#snow), [Black Hole](#black-hole), and your own [shaders](shaders.md). |
+| Shaders | What is drawn over the wallpaper: None, [Snow](#snow), [Rain](#rain), [Black Hole](#black-hole), and your own [shaders](shaders.md). |
 | Your Photos | The pictures and videos you added. |
 | Each added folder | Its pictures, with a Remove button. |
 | Each collection | A named set of folders and single pictures, with an Edit… button. |
@@ -166,6 +166,33 @@ A pile slumps, melts and drifts in a strong wind. It falls when you move
 its window fast, minimize it or close it. Falling flakes are always behind the
 windows.
 
+### Rain
+
+![Rain on the glass of the desktop](images/rain.webp)
+
+The desktop becomes a window on a rainy day, and any wallpaper is what you see
+through it. Drops hit the glass and stay, grow as they touch, slide when they
+are heavy and leave a clear trail in the fog. All of it is behind the windows.
+
+1. In the Shaders row, choose Rain.
+2. Press Options….
+
+| Option | What it does |
+|---|---|
+| Detail | As in [snow](#snow): Low, Medium, High or Automatic. |
+| Weather | Changing at Random, Drizzle, Steady Rain or Downpour. |
+| Amount of rain | How much it rains, whatever the weather. |
+| Size of the drops | From half as wide to twice as wide. |
+| Fog on the glass | How much the glass mists up and blurs the wallpaper. |
+| Speed of the falling drops | How fast the heavy ones slide. |
+| Wind | How far the rain leans. |
+| Drying | How soon the drops go and the fog comes back. |
+| Gather on windows and the Dock | Water collects on them and runs off their sides, not only at the bottom. |
+| Wipe the glass with the pointer | The pointer clears the fog and the drops it touches. |
+
+The water on a window sways when you move it, and falls when you move it fast,
+minimize it or close it.
+
 ### Black hole
 
 ![A black hole over the wallpaper](images/black-hole.webp)
@@ -225,7 +252,7 @@ the time back, so a restart inside the interval keeps the picture.
 
 ### Sharing windows, Dock and pointer
 
-An effect such as snow has to know what lies over it, and Wayland tells no
+An effect such as snow or rain has to know what lies over it, and Wayland tells no
 client where other windows are. So a private protocol,
 `limitless_backdrop_manager_v1`, sends the wallpaper the frames of the windows
 and the Dock and the place of the pointer
@@ -234,7 +261,7 @@ them, since any other program could watch what you do.
 
 - They come just before a frame, only when something changed, and only while an
   effect needs them.
-- Each window has a number that stays while it lives, so the snow knows whether
+- Each window has a number that stays while it lives, so the effect knows whether
   it moved, closed or is only on another Desktop.
 - With Draw the snow with each window, the wallpaper answers with the height of
   each pile, two bytes for every three points. The compositor draws it with the
@@ -317,6 +344,31 @@ delays, and waits twice as long after each fall, up to an hour. On battery it
 does not pass Medium unless High Power is on, and in Low Power Mode it stays at
 Low (`power.rs`). A level chosen by hand is kept whatever happens.
 
+### Rain inside
+
+The CPU moves the drops and the water that gathers, sixty steps a second
+(`rain.rs` in `crates/shaders/src`). A drop slides when it is heavier than the
+grip of the glass under it, which changes from place to place, so its way is
+never straight. Two that touch become one with the water of both. The weather is
+the one of the snow, with its spells and gusts.
+
+The GPU draws it over the wallpaper in three passes (`glass.rs`, `rain.wgsl`):
+
+1. The water. Drops add up, so near ones merge with a round neck.
+2. What is wiped. A half-size picture that stays from frame to frame, where the
+   fog slowly comes back.
+3. The glass: the wallpaper blurred under the fog, the rain that falls behind
+   it, and each drop as a lens that shows the wallpaper upside down.
+
+| Detail | Most drops on a display | Layers of falling rain | Frames a second |
+|---|---|---|---|
+| Low | 500 | 1 | About twenty. |
+| Medium | 1000 | 2 | About thirty. |
+| High | 2000 | 3 | Every refresh of the display while it rains, about thirty when it is dry. |
+
+With the most drops on the glass, new rain feeds the ones that are there.
+The preview in Settings runs the same code, and stays still with Reduce motion.
+
 ### Black hole inside
 
 `black_hole.wgsl` follows light rays around a mass that does not spin. That is
@@ -330,7 +382,7 @@ copy of the wallpaper, and stays still with Reduce motion.
 | When | It draws |
 |---|---|
 | An animated wallpaper in view | About thirty frames a second. |
-| Strong snow wind with High [detail](#snow-inside), windows moving under a shader, the pointer over one that follows it | One for each refresh of the display. |
+| Strong snow wind or rain with High [detail](#snow-inside), windows moving under a shader, the pointer over one that follows it | One for each refresh of the display. |
 | Under a full-screen window, or with less than a fifth of the display in view | One a second. |
 
 A picture at least twice as wide and as high as every display is averaged down

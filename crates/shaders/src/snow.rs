@@ -1,11 +1,11 @@
 use config::{Snow as Options, SnowDetail, SnowKind, SnowMelting};
 
-use crate::weather::{STRONGEST, Weather};
+use crate::weather::Weather;
 
 pub const CELL: f32 = 3.0;
 pub const BURIED: f32 = 11.0;
 const REFERENCE_AREA: f32 = 1280.0 * 800.0;
-const FLAKES: f32 = 900.0;
+const FLAKES: f32 = 4500.0;
 const MOST_CLUMPS: usize = 600;
 const MOST_AWAY: usize = 64;
 const CRYSTAL_RADIUS: f32 = 3.3;
@@ -413,9 +413,8 @@ impl Snow {
     fn wanted_flakes(&self, options: &Options) -> usize {
         let screens = self.size[0] * self.size[1] / REFERENCE_AREA;
         let least = options.least_amount.min(options.amount);
-        let strength = self.weather.air.flakes / STRONGEST;
-        let amount = least + (options.amount - least) * strength;
-        let wanted = screens * FLAKES * STRONGEST * amount;
+        let amount = least + (options.amount - least) * self.weather.strength();
+        let wanted = screens * FLAKES * amount;
         (wanted as usize).min(most_flakes(self.detail))
     }
 
@@ -432,8 +431,13 @@ impl Snow {
         for drift in &mut self.drifts {
             drift.limit = drift.deepest() * self.make.depth;
         }
-        self.weather
-            .advance(options, delta, self.pace, &mut self.chance);
+        self.weather.advance(
+            options.weather,
+            options.changes,
+            delta,
+            self.pace,
+            &mut self.chance,
+        );
         self.pointer.speed = match (self.pointer.at, self.pointer.seen_at) {
             (Some(now), Some(before)) => {
                 std::array::from_fn(|axis| (now[axis] - before[axis]) / delta)
@@ -776,11 +780,12 @@ mod tests {
             amount,
             ..Options::default()
         };
-        let whole = SIZE[0] * SIZE[1] / REFERENCE_AREA * FLAKES * STRONGEST;
+        let whole = SIZE[0] * SIZE[1] / REFERENCE_AREA * FLAKES;
         let between = limits(0.1, 0.3);
         let mut snow = Snow::new(SIZE, &between, 1.0, 5);
         for _ in 0..3 * 3600 {
-            snow.weather.advance(&between, 1.0, 1.0, &mut snow.chance);
+            snow.weather
+                .advance(between.weather, between.changes, 1.0, 1.0, &mut snow.chance);
             let wanted = snow.wanted_flakes(&between) as f32;
             assert!((whole * 0.1 - 1.0..=whole * 0.3 + 1.0).contains(&wanted));
             assert!(snow.wanted_flakes(&limits(0.9, 0.2)) as f32 <= whole * 0.2 + 1.0);

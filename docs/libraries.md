@@ -62,7 +62,7 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
 | `shell` | Every panel and small window of the desktop. | `malaysia-shell` |
 | `settings` | The panes, the service that writes the settings, and the sound engine with its effects as a LADSPA plugin. | `malaysia-settings`, `malaysia-prefsd`, `malaysia-sound`, `libmalaysia_effects.so` |
 | `wallpaper` | The picture, video or shader behind everything. | `malaysia-wallpaper` |
-| `shaders` | Every [shader](shaders.md): Fluid Ink, the Solar System, the snow, the black hole, the `.frag` files and what they read of the windows, the Dock and the pointer. | |
+| `shaders` | Every [shader](shaders.md): Fluid Ink, the Solar System, the snow, the rain, the black hole, the `.frag` files and what they read of the windows, the Dock and the pointer. | |
 | `haibara` | The index of your files and the sandboxed reader of documents. | `haibarad`, `haibara-extract` |
 | `record` | Frames in, MP4 out. | `malaysia-record` |
 | `darling` | The bridge to macOS apps. | `malaysia-darling` |
@@ -77,8 +77,8 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
   the menu bar share it, so both show the same thing.
 - **`shaders` has a switch.** Its `gpu` feature adds drawing. Without it, the
   simulation and the check of a custom shader build with no graphics library.
-  `malaysia-wallpaper` draws with it, and so does the preview of the black hole
-  in Settings; the preview of the snow uses the simulation alone.
+  `malaysia-wallpaper` draws with it, and so do the previews of the rain and
+  the black hole in Settings; the preview of the snow uses the simulation alone.
 - **`record` is a program of its own** so that the video encoders are not loaded
   into every panel of the shell.
 - **Twelve, not seventeen.** The helpers that serve one crate's data are built by
@@ -154,7 +154,7 @@ Malaysia is MIT, so their code is read to learn and never copied.
 flowchart LR
   heic["HEIC file"] --> heif["libheif"] --> wall["malaysia-wallpaper"]
   video["MP4, MKV, WebM"] --> ferri["ferricast"] --> wall
-  shader["Fluid Ink, snow,<br/>.frag file"] --> crate["shaders"] --> wall
+  shader["Fluid Ink, snow, rain,<br/>.frag file"] --> crate["shaders"] --> wall
   wall --> wgpu["wgpu on Vulkan"]
   frames["Captured frames"] --> rec["malaysia-record"]
   rec --> enc["ferricast, OpenH264,<br/>opus-rs"] --> mp4["shiguredo_mp4"]

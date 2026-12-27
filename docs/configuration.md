@@ -356,7 +356,7 @@ Both:
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
 | `paused` | `true`, `false`: what moves is held still | `false` |
-| `shader` | what is drawn over the wallpaper: `none`, `snow`, `black-hole` or the path of a [shader](shaders.md) | `none` |
+| `shader` | what is drawn over the wallpaper: `none`, `snow`, `rain`, `black-hole` or the path of a [shader](shaders.md) | `none` |
 | `snow.detail` | `automatic`, `low`, `medium`, `high` | `automatic` |
 | `snow.weather` | `changing`, `flurries`, `snowfall`, `storm` | `changing` |
 | `snow.changes` | how often a changing weather goes on: `calm`, `normal`, `quick` | `normal` |
@@ -365,6 +365,11 @@ Both:
 | `snow.kind` | `dry`, `normal`, `wet` | `normal` |
 | `snow.melting` | `fast`, `slow`, `never` | `slow` |
 | `snow.settles`, `snow.with-windows`, `snow.follows-pointer` | `true`, `false` | `true` |
+| `rain.detail` | `automatic`, `low`, `medium`, `high` | `automatic` |
+| `rain.weather` | `changing`, `drizzle`, `steady`, `downpour` | `changing` |
+| `rain.amount`, `rain.size`, `rain.fall`, `rain.wind`, `rain.drying` | 0 to 1; a `size` of 0 is half as wide and 1 twice as wide | `0.5` |
+| `rain.fog` | 0 to 1 | `0.6` |
+| `rain.settles`, `rain.follows-pointer` | `true`, `false` | `true` |
 | `black-hole.behind` | `wallpaper`, `stars`, `vortex`, `black` | `wallpaper` |
 | `black-hole.light` | the gas, `[red, green, blue]`, 0 to 255 | `[255, 204, 153]` |
 | `black-hole.size`, `black-hole.bend` | 0 to 1 | `0.5`, `0.6` |
@@ -379,7 +384,7 @@ Both:
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
-| `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-or-a-desktop-its-own) | none |
+| `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `rain`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-or-a-desktop-its-own) | none |
 
 The Solar System wins over everything. Without it, Fluid Ink shows when
 `fluid-ink.shown` is on or when there is neither a `color` nor a `picture`. Then

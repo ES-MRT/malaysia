@@ -229,7 +229,7 @@ pub fn snapshot(
 pub(crate) fn sources_layout(device: &wgpu::Device, fields: u32) -> wgpu::BindGroupLayout {
     let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
+        visibility: wgpu::ShaderStages::all(),
         ty,
         count: None,
     };
@@ -298,6 +298,20 @@ pub(crate) fn field(
         usage: written | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     })
+}
+
+pub(crate) fn fill(queue: &wgpu::Queue, picture: &wgpu::TextureView, pixels: &[u8]) {
+    let texture = picture.texture();
+    queue.write_texture(
+        texture.as_image_copy(),
+        pixels,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(texture.width() * 4),
+            rows_per_image: None,
+        },
+        texture.size(),
+    );
 }
 
 #[derive(Clone)]

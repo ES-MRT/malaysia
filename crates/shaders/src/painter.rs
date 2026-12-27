@@ -27,7 +27,7 @@ pub struct SnowPainter {
     drawn: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
 }
 
-fn marks_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
+pub(crate) fn marks_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size,

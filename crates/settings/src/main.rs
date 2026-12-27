@@ -48,6 +48,7 @@ mod picture;
 mod pointers;
 mod printers;
 mod privacy;
+mod rain;
 mod screen_time;
 mod service_details;
 mod shader_options;

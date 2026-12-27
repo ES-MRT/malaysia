@@ -185,7 +185,7 @@ impl Wallpaper {
         Setting::new(
             "shader",
             ValueKind::Text,
-            "The effect drawn over the wallpaper, whichever it is: none, snow, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
+            "The effect drawn over the wallpaper, whichever it is: none, snow, rain, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
         ),
         Setting::new(
             "snow.detail",
@@ -241,6 +241,56 @@ impl Wallpaper {
             "snow.follows-pointer",
             ValueKind::Switch,
             "The pointer pushes the flakes away and sweeps the snow it touches.",
+        ),
+        Setting::new(
+            "rain.detail",
+            ValueKind::Choice(&["automatic", "low", "medium", "high"]),
+            "How many drops and frames the rain may use: automatic starts high and goes down when the computer falls behind, on battery and in Low Power Mode.",
+        ),
+        Setting::new(
+            "rain.weather",
+            ValueKind::Choice(&["changing", "drizzle", "steady", "downpour"]),
+            "How it rains: changing goes at random from dry spells to downpours; the others stay.",
+        ),
+        Setting::new(
+            "rain.amount",
+            ValueKind::Number(0.0, 1.0),
+            "How much it rains, from 0 (not at all) to 1.",
+        ),
+        Setting::new(
+            "rain.size",
+            ValueKind::Number(0.0, 1.0),
+            "How large the drops are, from 0 (half as wide) to 1 (twice as wide).",
+        ),
+        Setting::new(
+            "rain.fog",
+            ValueKind::Number(0.0, 1.0),
+            "How much the glass mists up where no drop has passed, from 0 (clear) to 1.",
+        ),
+        Setting::new(
+            "rain.fall",
+            ValueKind::Number(0.0, 1.0),
+            "How fast the heavy drops slide down.",
+        ),
+        Setting::new(
+            "rain.wind",
+            ValueKind::Number(0.0, 1.0),
+            "How strongly the wind and its gusts push the rain, from 0 (still air) to 1.",
+        ),
+        Setting::new(
+            "rain.drying",
+            ValueKind::Number(0.0, 1.0),
+            "How soon the drops dry and the glass mists up again behind them.",
+        ),
+        Setting::new(
+            "rain.settles",
+            ValueKind::Switch,
+            "Water gathers on the windows and the Dock and runs off their sides, not only at the bottom of the screen.",
+        ),
+        Setting::new(
+            "rain.follows-pointer",
+            ValueKind::Switch,
+            "The pointer wipes the mist and the drops it touches.",
         ),
         Setting::new(
             "black-hole.behind",

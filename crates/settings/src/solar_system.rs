@@ -9,13 +9,12 @@ use config::{
     SOLAR_LOOK, SOLAR_SPEEDS, SOLAR_VIEW, SOLAR_ZOOM, SolarCamera, SolarEvent, SolarNames,
     SolarOrbits, SolarPalette, SolarPlace, SolarScenes, SolarSystem, Wallpaper,
 };
-use ctdesign::{LIST_GROUP, Rgba, SETTINGS, SPACE_2};
+use ctdesign::{LIST_GROUP, Rgba};
 use design::SOLAR_SYSTEM_ORBITS;
 use serde::Serialize;
 use shaders::SolarStage;
-use torin::prelude::Content;
 
-use crate::controls::{done, embedded, saved, trailing, use_synced};
+use crate::controls::{previewed_sheet, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::wallpaper::{
@@ -491,26 +490,11 @@ impl Component for SolarSheet {
             true => form.section(section(drawn).footer(tr!("solar-displays-footer"))),
             false => form.section(section(drawn)).section(section(happens)),
         };
-        VStack::new()
-            .height(Size::px(SHEET_HEIGHT))
-            .content(Content::flex())
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .center()
-                    .padding(SETTINGS.card_gap as f32)
-                    .child(SolarPreview {
-                        options: options.clone(),
-                        launched,
-                        dark: self.dark,
-                    }),
-            )
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::flex(1.0))
-                    .child(ScrollView::new().expanded().child(embedded(form))),
-            )
-            .child(rect().padding(SPACE_2).child(done(self.presented)))
+        let preview = SolarPreview {
+            options: options.clone(),
+            launched,
+            dark: self.dark,
+        };
+        previewed_sheet(SHEET_HEIGHT, preview, form, self.presented)
     }
 }

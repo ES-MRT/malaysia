@@ -33,7 +33,7 @@ const LIGHT_SWATCH: f32 = 18.0;
 const SHEET_HEIGHT: f32 = 555.0;
 const KEY_STEP: f32 = 0.02;
 const HINT_SHADE: f32 = 0.55;
-const ABOVE_THE_PICTURE: i16 = 8;
+pub const ABOVE_THE_PICTURE: i16 = 8;
 
 #[derive(Clone, PartialEq)]
 pub struct BlackHoleView {
@@ -44,19 +44,20 @@ pub struct BlackHoleView {
     pub dark: bool,
 }
 
-impl BlackHoleView {
-    fn wallpaper(&self) -> Still {
-        let tile = self.ground.as_ref();
-        tile.and_then(|tile| decoded(&std::fs::read(tile.still(self.dark)?).ok()?))
-            .unwrap_or_else(|| {
-                let [red, green, blue] = tile.map(Tile::flat).unwrap_or_default();
-                Still {
-                    width: 1,
-                    height: 1,
-                    pixels: vec![red, green, blue, 255].into(),
-                }
-            })
-    }
+pub fn ground_still(tile: Option<&Tile>, dark: bool) -> Still {
+    tile.and_then(|tile| decoded(&std::fs::read(tile.still(dark)?).ok()?))
+        .unwrap_or_else(|| {
+            let [red, green, blue] = tile.map(Tile::flat).unwrap_or_default();
+            Still {
+                width: 1,
+                height: 1,
+                pixels: vec![red, green, blue, 255].into(),
+            }
+        })
+}
+
+pub fn ground_key(tile: Option<&Tile>, dark: bool) -> DiffKey {
+    DiffKey::from(&(tile.and_then(|tile| tile.still(dark)), tile.map(Tile::flat)))
 }
 
 fn decoded(picture: &[u8]) -> Option<Still> {
@@ -74,7 +75,7 @@ impl Stage for BlackHoleView {
             width,
             height,
             pixels,
-        } = self.wallpaper();
+        } = ground_still(self.ground.as_ref(), self.dark);
         BlackHoleStage::new(&self.options, self.pixels(), &pixels, (width, height))
     }
 
@@ -95,11 +96,7 @@ impl Stage for BlackHoleView {
     }
 
     fn key(&self) -> DiffKey {
-        let tile = self.ground.as_ref();
-        DiffKey::from(&(
-            tile.and_then(|tile| tile.still(self.dark)),
-            tile.map(Tile::flat),
-        ))
+        ground_key(self.ground.as_ref(), self.dark)
     }
 }
 

@@ -550,6 +550,7 @@ pub fn pane() -> Pane {
         Some(Section::new().header(ShaderRow {
             shader: gallery.selection.shader.clone(),
             snow: gallery.selection.snow.clone(),
+            rain: gallery.selection.rain.clone(),
             black_hole: gallery.selection.black_hole.clone(),
             options: match &gallery.selection.shader {
                 WallpaperShader::File(file) => gallery.selection.file_options(file),
@@ -607,6 +608,7 @@ pub fn pane() -> Pane {
         tr!("wallpaper-animated"),
         tr!("wallpaper-shaders"),
         tr!("shader-snow"),
+        tr!("shader-rain"),
         tr!("shader-black-hole"),
         tr!("wallpaper-your-photos"),
         tr!("wallpaper-pictures"),

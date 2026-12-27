@@ -1,4 +1,4 @@
-use config::{Snow as Options, SnowChanges, SnowWeather};
+use config::{SnowChanges, SnowWeather};
 
 use crate::snow::random;
 
@@ -22,7 +22,7 @@ const NEXT: [[f32; SPELLS]; SPELLS] = [
     [0.0, 0.1, 0.4, 0.0, 0.5],
     [0.1, 0.3, 0.3, 0.3, 0.0],
 ];
-pub(crate) const STRONGEST: f32 = 5.0;
+const STRONGEST: f32 = 5.0;
 const EASING_SECONDS: f32 = 18.0;
 const GUST_WIDTH: f32 = 700.0;
 
@@ -148,9 +148,19 @@ impl Weather {
         };
     }
 
-    pub fn advance(&mut self, options: &Options, delta: f32, pace: f32, chance: &mut u64) {
-        let kind = options.weather;
-        let hurry = match options.changes {
+    pub fn strength(&self) -> f32 {
+        self.air.flakes / STRONGEST
+    }
+
+    pub fn advance(
+        &mut self,
+        kind: SnowWeather,
+        changes: SnowChanges,
+        delta: f32,
+        pace: f32,
+        chance: &mut u64,
+    ) {
+        let hurry = match changes {
             SnowChanges::Calm => 0.4,
             SnowChanges::Normal => 1.0,
             SnowChanges::Quick => 4.0,
@@ -196,14 +206,14 @@ mod tests {
         let mut chance = 7;
         let mut changing = Weather::new(SnowWeather::Changing, &mut chance);
         let mut storm = Weather::new(SnowWeather::Storm, &mut chance);
-        let storming = Options {
-            weather: SnowWeather::Storm,
-            ..Options::default()
-        };
         let mut seen = [false; SPELLS];
         for _ in 0..6 * 3600 {
-            changing.advance(&Options::default(), 1.0, 1.0, &mut chance);
-            storm.advance(&storming, 1.0, 1.0, &mut chance);
+            for (weather, kind) in [
+                (&mut changing, SnowWeather::Changing),
+                (&mut storm, SnowWeather::Storm),
+            ] {
+                weather.advance(kind, SnowChanges::Normal, 1.0, 1.0, &mut chance);
+            }
             seen[changing.spell] = true;
             assert_eq!(storm.spell, STORM);
             assert!(changing.air.flakes <= STRONGEST && storm.air.flakes <= STRONGEST);

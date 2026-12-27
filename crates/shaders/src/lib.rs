@@ -9,6 +9,8 @@ mod custom;
 #[cfg(feature = "gpu")]
 mod draw;
 #[cfg(feature = "gpu")]
+mod glass;
+#[cfg(feature = "gpu")]
 mod glsl;
 #[cfg(feature = "gpu")]
 mod ink;
@@ -19,6 +21,8 @@ mod painter;
 #[cfg(feature = "gpu")]
 mod piles;
 #[cfg(feature = "gpu")]
+mod rain;
+#[cfg(feature = "gpu")]
 mod solar;
 
 #[cfg(feature = "gpu")]
@@ -28,12 +32,16 @@ pub use custom::Custom;
 #[cfg(feature = "gpu")]
 pub use draw::{SNAPSHOT, clearing, connect, encode, render_pipeline, snapshot};
 #[cfg(feature = "gpu")]
+pub use glass::RainStage;
+#[cfg(feature = "gpu")]
 pub use glsl::Glsl;
 #[cfg(feature = "gpu")]
 pub use ink::{Ink, THUMBNAIL_ROWS};
 pub use options::{Control, ShaderOption, read_options, shown_options};
 #[cfg(feature = "gpu")]
-pub use overlay::{Above, Frame, Overlay};
+pub use overlay::{Above, Choices, Frame, Overlay};
+#[cfg(feature = "gpu")]
+pub use rain::Rain;
 pub use snow::{BURIED, CELL, Ledge, Snow};
 #[cfg(feature = "gpu")]
 pub use solar::{Solar, SolarDisplay, SolarLabel, SolarName, SolarNotice, SolarStage, Universe};

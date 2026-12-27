@@ -127,7 +127,7 @@ same speed on a fast and on a slow display.
 
 ### Make its options menu
 
-Snow and the black hole have a sheet of options, and yours can too. You write no
+Snow, rain and the black hole have a sheet of options, and yours can too. You write no
 window: you mark constants of the program, and Settings draws a control for each
 one.
 
@@ -261,11 +261,12 @@ them anywhere. How often it is drawn is in
 | `ink.rs`, `ink.wgsl` | Fluid Ink. |
 | `solar/` | The Solar System: its planets, camera, events and displays, and the shader that draws them. |
 | `snow.rs`, `weather.rs`, `piles.rs`, `painter.rs`, `snow.wgsl` | Snow: the flakes, the spells, the piles and how they are drawn. |
+| `rain.rs`, `glass.rs`, `rain.wgsl` | Rain: the drops and the water that gathers, and how the glass is drawn. |
 | `black_hole.rs`, `black_hole.wgsl` | The black hole. |
 | `draw.rs` | What they share to talk to the graphics card. |
 
 It is a crate of its own because Settings uses it too, for the live previews of
-the snow, the black hole and the Solar System.
+the snow, the rain, the black hole and the Solar System.
 
 ## Limits
 

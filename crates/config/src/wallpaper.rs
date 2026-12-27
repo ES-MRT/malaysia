@@ -16,7 +16,7 @@ const DOMAIN: &str = "wallpaper";
 const DESKTOPS: &str = "desktop";
 const DISPLAYS: &str = "display";
 const DESKTOP_DISPLAYS: &str = "desktop-display";
-const OWN: [&str; 15] = [
+const OWN: [&str; 16] = [
     "picture",
     "color",
     FLUID_INK,
@@ -27,6 +27,7 @@ const OWN: [&str; 15] = [
     "paused",
     "shader",
     SNOW,
+    RAIN,
     BLACK_HOLE,
     SHADER_OPTIONS,
     SHUFFLE,
@@ -37,6 +38,7 @@ const SHUFFLE: &str = "shuffle";
 const SOLAR_DISPLAYS: &str = "displays";
 const FLUID_INK: &str = "fluid-ink";
 pub const SNOW: &str = "snow";
+pub const RAIN: &str = "rain";
 pub const BLACK_HOLE: &str = "black-hole";
 const SHADER_OPTIONS: &str = "shader-options";
 pub const MOST_INKS: usize = 6;
@@ -168,6 +170,7 @@ pub struct Wallpaper {
     pub paused: bool,
     pub shader: WallpaperShader,
     pub snow: Snow,
+    pub rain: Rain,
     pub black_hole: BlackHole,
     pub shader_options: BTreeMap<String, ShaderOptions>,
     pub photos: Vec<PathBuf>,
@@ -219,6 +222,7 @@ pub enum WallpaperShader {
     #[default]
     None,
     Snow,
+    Rain,
     BlackHole,
     File(PathBuf),
 }
@@ -228,6 +232,7 @@ impl From<String> for WallpaperShader {
         match name.as_str() {
             "none" => WallpaperShader::None,
             SNOW => WallpaperShader::Snow,
+            RAIN => WallpaperShader::Rain,
             BLACK_HOLE => WallpaperShader::BlackHole,
             _ => WallpaperShader::File(name.into()),
         }
@@ -239,6 +244,7 @@ impl From<WallpaperShader> for String {
         match shader {
             WallpaperShader::None => "none".into(),
             WallpaperShader::Snow => SNOW.into(),
+            WallpaperShader::Rain => RAIN.into(),
             WallpaperShader::BlackHole => BLACK_HOLE.into(),
             WallpaperShader::File(file) => file.to_string_lossy().into_owned(),
         }
@@ -324,6 +330,54 @@ impl Default for Snow {
             melting: SnowMelting::default(),
             settles: true,
             with_windows: true,
+            follows_pointer: true,
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum RainWeather {
+    #[default]
+    Changing,
+    Drizzle,
+    Steady,
+    Downpour,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Rain {
+    pub detail: SnowDetail,
+    pub weather: RainWeather,
+    #[serde(deserialize_with = "part")]
+    pub amount: f32,
+    #[serde(deserialize_with = "part")]
+    pub size: f32,
+    #[serde(deserialize_with = "part")]
+    pub fog: f32,
+    #[serde(deserialize_with = "part")]
+    pub fall: f32,
+    #[serde(deserialize_with = "part")]
+    pub wind: f32,
+    #[serde(deserialize_with = "part")]
+    pub drying: f32,
+    pub settles: bool,
+    pub follows_pointer: bool,
+}
+
+impl Default for Rain {
+    fn default() -> Rain {
+        Rain {
+            detail: SnowDetail::default(),
+            weather: RainWeather::default(),
+            amount: 0.5,
+            size: 0.5,
+            fog: 0.6,
+            fall: 0.5,
+            wind: 0.5,
+            drying: 0.5,
+            settles: true,
             follows_pointer: true,
         }
     }

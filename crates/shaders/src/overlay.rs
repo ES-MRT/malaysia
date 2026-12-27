@@ -2,19 +2,32 @@ use std::hash::{BuildHasher, RandomState};
 use std::time::Instant;
 
 use config::{
-    BlackHole as HoleOptions, ShaderOptions, Snow as Options, SnowDetail, WallpaperShader,
+    BlackHole as HoleOptions, Rain as RainOptions, ShaderOptions, Snow as Options, SnowDetail,
+    WallpaperShader,
 };
 
 use crate::black_hole::{BlackHole, Hole};
 use crate::custom::{Custom, Layers};
+use crate::glass::{Glass, Pane};
 use crate::painter::SnowPainter;
 use crate::piles::Piles;
+use crate::rain::Rain;
 use crate::snow::{Ledge, Snow};
 
 const LONGEST_STEP: f32 = 1.0 / 20.0;
+const RAINED_SECONDS: f32 = 20.0;
+
+pub struct Choices {
+    pub shader: WallpaperShader,
+    pub snow: Options,
+    pub rain: RainOptions,
+    pub black_hole: HoleOptions,
+    pub options: ShaderOptions,
+}
 
 pub enum Overlay {
     Snow(SnowPainter),
+    Rain(Glass),
     BlackHole(BlackHole),
     Custom(Custom),
 }
@@ -24,31 +37,38 @@ impl Overlay {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         sampler: &wgpu::Sampler,
-        shader: &WallpaperShader,
-        options: &Options,
-        hole: &HoleOptions,
-        chosen: &ShaderOptions,
+        chosen: &Choices,
     ) -> Option<Overlay> {
-        match shader {
+        match &chosen.shader {
             WallpaperShader::None => None,
             WallpaperShader::Snow => {
-                Some(Overlay::Snow(SnowPainter::new(device, queue, options)))
+                Some(Overlay::Snow(SnowPainter::new(device, queue, &chosen.snow)))
             }
-            WallpaperShader::BlackHole => {
-                Some(Overlay::BlackHole(BlackHole::new(device, queue, hole)))
-            }
-            WallpaperShader::File(file) => Custom::read(device, queue, sampler, file, chosen)
-                .inspect_err(|error| {
-                    tracing::warn!(file = %file.display(), %error, "the shader is not shown")
-                })
-                .ok()
-                .map(Overlay::Custom),
+            WallpaperShader::Rain => Some(Overlay::Rain(Glass::new(device, queue, &chosen.rain))),
+            WallpaperShader::BlackHole => Some(Overlay::BlackHole(BlackHole::new(
+                device,
+                queue,
+                &chosen.black_hole,
+            ))),
+            WallpaperShader::File(file) => Custom::read(
+                device,
+                queue,
+                sampler,
+                file,
+                &chosen.options,
+            )
+            .inspect_err(
+                |error| tracing::warn!(file = %file.display(), %error, "the shader is not shown"),
+            )
+            .ok()
+            .map(Overlay::Custom),
         }
     }
 
     pub fn set_format(&mut self, format: wgpu::TextureFormat) {
         match self {
             Overlay::Snow(snow) => snow.set_format(format),
+            Overlay::Rain(glass) => glass.set_format(format),
             Overlay::BlackHole(hole) => hole.set_format(format),
             Overlay::Custom(custom) => custom.set_format(format),
         }
@@ -57,6 +77,7 @@ impl Overlay {
     pub fn formatted(&self) -> bool {
         match self {
             Overlay::Snow(snow) => snow.formatted(),
+            Overlay::Rain(glass) => glass.formatted(),
             Overlay::BlackHole(hole) => hole.formatted(),
             Overlay::Custom(custom) => custom.formatted(),
         }
@@ -67,6 +88,19 @@ impl Overlay {
 pub struct Frame {
     pub id: u32,
     pub area: [f32; 4],
+}
+
+impl Frame {
+    pub fn ledge(&self) -> Ledge {
+        let [left, top, width, height] = self.area;
+        Ledge {
+            id: self.id,
+            left,
+            top,
+            width,
+            height,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -80,6 +114,8 @@ pub struct Above {
     pub piles: Piles,
     pub layers: Option<Layers>,
     pub hole: Option<Hole>,
+    pub rain: Option<Rain>,
+    pub pane: Option<Pane>,
     pub stepped: Option<Instant>,
 }
 
@@ -88,6 +124,8 @@ impl Above {
         self.snow = None;
         self.layers = None;
         self.hole = None;
+        self.rain = None;
+        self.pane = None;
         self.stepped = None;
     }
 
@@ -117,19 +155,30 @@ impl Above {
         let snow = self.snow.get_or_insert_with(|| {
             Snow::new(self.size, options, 1.0, RandomState::new().hash_one(0))
         });
-        let ledges = self.frames.iter().map(|frame| Ledge {
-            id: frame.id,
-            left: frame.area[0],
-            top: frame.area[1],
-            width: frame.area[2],
-            height: frame.area[3],
-        });
+        let ledges = self.frames.iter().map(Frame::ledge);
         snow.detail = self.detail;
         snow.resize(self.size);
         snow.follow(self.space, ledges);
         snow.point_at(self.pointer);
         snow.step(options, delta);
         snow
+    }
+
+    pub fn raining(&mut self, options: &RainOptions, delta: f32) {
+        let still = self.rain.is_none() && self.stepped.is_none();
+        let rain = self
+            .rain
+            .get_or_insert_with(|| Rain::new(self.size, options, RandomState::new().hash_one(0)));
+        rain.detail = self.detail;
+        rain.resize(self.size);
+        rain.follow(
+            options,
+            self.space,
+            self.frames.iter().map(Frame::ledge),
+            delta,
+        );
+        rain.point_at(options, self.pointer);
+        rain.step(options, if still { RAINED_SECONDS } else { delta });
     }
 }
 

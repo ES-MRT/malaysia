@@ -10,12 +10,11 @@ use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use config::{
-    BlackHole, FluidInk, ShaderOptions, Snow, SnowDetail, SolarSystem, WallpaperScale,
-    WallpaperShader, uv_window,
+    FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperScale, WallpaperShader, uv_window,
 };
 use shaders::{
-    Above, Custom, Frame, Glsl, Ink, Overlay, SNAPSHOT, THUMBNAIL_ROWS, clearing, connect, encode,
-    render_pipeline, snapshot,
+    Above, Choices, Custom, Frame, Glsl, Ink, Overlay, Rain, SNAPSHOT, THUMBNAIL_ROWS, clearing,
+    connect, encode, render_pipeline, snapshot,
 };
 
 use crate::solar::{self, Scene};
@@ -180,11 +179,13 @@ impl Gpu {
     }
 
     pub fn follows_windows(&self) -> bool {
-        matches!(self.overlay, Some(Overlay::Snow(_) | Overlay::Custom(_)))
-            || self
-                .solar
-                .as_ref()
-                .is_some_and(|scene| scene.follows_pointer())
+        matches!(
+            self.overlay,
+            Some(Overlay::Snow(_) | Overlay::Rain(_) | Overlay::Custom(_))
+        ) || self
+            .solar
+            .as_ref()
+            .is_some_and(|scene| scene.follows_pointer())
     }
 
     pub fn snow_with_windows(&self) -> bool {
@@ -194,6 +195,7 @@ impl Gpu {
     pub fn detail(&self) -> Option<SnowDetail> {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => Some(snow.options.detail),
+            Some(Overlay::Rain(glass)) => Some(glass.options.detail),
             _ => self.solar.as_ref().map(|_| SnowDetail::Automatic),
         }
     }
@@ -201,6 +203,7 @@ impl Gpu {
     pub fn follows_pointer(&self) -> bool {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => snow.options.follows_pointer,
+            Some(Overlay::Rain(glass)) => glass.options.follows_pointer,
             Some(Overlay::Custom(_)) => true,
             _ => false,
         }
@@ -209,35 +212,23 @@ impl Gpu {
     pub fn blustery(&self, above: &Above) -> bool {
         match (&self.overlay, &above.snow) {
             (Some(Overlay::Snow(painter)), Some(snow)) => snow.drifting(&painter.options),
+            (Some(Overlay::Rain(_)), _) => above.rain.as_ref().is_some_and(Rain::flowing),
             _ => false,
         }
     }
 
-    pub fn set_overlay(
-        &mut self,
-        shader: &WallpaperShader,
-        options: &Snow,
-        hole: &BlackHole,
-        chosen: &ShaderOptions,
-    ) -> bool {
-        if self.overlay_shown != *shader {
-            self.overlay_shown.clone_from(shader);
-            self.overlay = Overlay::new(
-                &self.device,
-                &self.queue,
-                &self.sampler,
-                shader,
-                options,
-                hole,
-                chosen,
-            );
+    pub fn set_overlay(&mut self, chosen: &Choices) -> bool {
+        if self.overlay_shown != chosen.shader {
+            self.overlay_shown.clone_from(&chosen.shader);
+            self.overlay = Overlay::new(&self.device, &self.queue, &self.sampler, chosen);
             return true;
         }
         match &mut self.overlay {
-            Some(Overlay::Snow(snow)) => snow.options.clone_from(options),
-            Some(Overlay::BlackHole(shown)) => shown.options.clone_from(hole),
+            Some(Overlay::Snow(snow)) => snow.options.clone_from(&chosen.snow),
+            Some(Overlay::Rain(glass)) => glass.options.clone_from(&chosen.rain),
+            Some(Overlay::BlackHole(shown)) => shown.options.clone_from(&chosen.black_hole),
             Some(Overlay::Custom(custom)) => {
-                if let Err(error) = custom.choose(chosen) {
+                if let Err(error) = custom.choose(&chosen.options) {
                     tracing::warn!(%error, "the shader keeps its last options");
                 }
             }
@@ -446,6 +437,13 @@ impl Gpu {
                     None => shown.clone(),
                 }
             }
+            Some(Overlay::Rain(glass)) => {
+                glass.fit(above, size, size);
+                match &above.pane {
+                    Some(pane) => pane.wallpaper.clone(),
+                    None => shown.clone(),
+                }
+            }
             _ => shown.clone(),
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -504,6 +502,10 @@ impl Gpu {
             Some(Overlay::BlackHole(hole)) => {
                 drop(pass);
                 hole.draw(&mut encoder, &shown, above, delta);
+            }
+            Some(Overlay::Rain(glass)) => {
+                drop(pass);
+                glass.draw(&mut encoder, &shown, above, delta);
             }
             None => drop(pass),
         }

@@ -7,19 +7,20 @@ use bk::menu::MenuItem;
 use bk::prelude::*;
 use bk::trash::trash_item;
 use config::{
-    BlackHole, SNOW, ShaderOptions, Snow as Options, SnowChanges, SnowDetail, SnowKind,
-    SnowMelting, SnowWeather, Wallpaper, WallpaperShader,
+    BlackHole, Rain, RainWeather, SNOW, ShaderOptions, Snow as Options, SnowChanges, SnowDetail,
+    SnowKind, SnowMelting, SnowWeather, Wallpaper, WallpaperShader,
 };
 use ctdesign::{BUTTON, LIST_GROUP, SETTINGS};
 use design::{SNOW_SHADE, SNOW_WHITE};
 use freya_engine::prelude::{Color4f, Paint, SkRect};
-use shaders::{CELL, Ledge, Snow, read_options};
+use shaders::{CELL, Frame, Snow, read_options};
 use torin::prelude::{Content, Gaps, Position};
 
 use crate::black_hole::{BlackHoleSheet, BlackHoleView};
-use crate::controls::{done, embedded, saved, use_synced};
+use crate::controls::{previewed_sheet, saved, use_synced};
 use crate::live::Live;
 use crate::localize::tr;
+use crate::rain::{RainSheet, RainView};
 use crate::shader_options::FileSheet;
 use crate::wallpaper::{
     GAP, INK_SHEET_PREVIEW, NOT_IN_ROW, ROW_BOTTOM, TILE, Tile, add_tile, edited_spot,
@@ -31,7 +32,7 @@ const WEATHERS: [(SnowWeather, &str); 4] = [
     (SnowWeather::Snowfall, "snowfall"),
     (SnowWeather::Storm, "storm"),
 ];
-const DETAILS: [(SnowDetail, &str); 4] = [
+pub const DETAILS: [(SnowDetail, &str); 4] = [
     (SnowDetail::Automatic, "automatic"),
     (SnowDetail::Low, "low"),
     (SnowDetail::Medium, "medium"),
@@ -52,7 +53,7 @@ const MELTINGS: [(SnowMelting, &str); 3] = [
     (SnowMelting::Slow, "slow"),
     (SnowMelting::Never, "never"),
 ];
-const SHEET_HEIGHT: f32 = 580.0;
+pub const SHEET_HEIGHT: f32 = 580.0;
 const PREVIEW_REDUCTION: f32 = 0.5;
 const TILE_REDUCTION: f32 = 0.35;
 const PREVIEW_PACE: f32 = 8.0;
@@ -60,7 +61,7 @@ const SETTLED_STEPS: usize = 300;
 const SETTLED_STEP: f32 = 1.0 / 20.0;
 const HALO: f32 = 1.5;
 const HALO_OPACITY: f32 = 0.4;
-const WINDOW: Place = Place {
+pub const WINDOW: Place = Place {
     id: 1,
     left: 84.0,
     top: 58.0,
@@ -77,6 +78,7 @@ pub const DOCK: Place = Place {
     radius: 6.0,
 };
 
+#[derive(PartialEq)]
 pub struct Place {
     id: u32,
     left: f32,
@@ -87,13 +89,11 @@ pub struct Place {
 }
 
 impl Place {
-    fn ledge(&self) -> Ledge {
-        Ledge {
+    pub fn frame(&self) -> Frame {
+        Frame {
             id: self.id,
-            left: self.left / PREVIEW_REDUCTION,
-            top: self.top / PREVIEW_REDUCTION,
-            width: self.width / PREVIEW_REDUCTION,
-            height: self.height / PREVIEW_REDUCTION,
+            area: [self.left, self.top, self.width, self.height]
+                .map(|side| side / PREVIEW_REDUCTION),
         }
     }
 
@@ -123,7 +123,7 @@ impl SnowScene {
     ) -> SnowScene {
         let size = [width / reduction, height / reduction];
         let mut snow = Snow::new(size, options, PREVIEW_PACE, 1);
-        snow.follow(1, places.iter().map(Place::ledge));
+        snow.follow(1, places.iter().map(|place| place.frame().ledge()));
         for _ in 0..SETTLED_STEPS {
             snow.step(options, SETTLED_STEP);
         }
@@ -263,6 +263,7 @@ fn remove(file: &Path, chosen: bool) {
 pub struct ShaderRow {
     pub shader: WallpaperShader,
     pub snow: Options,
+    pub rain: Rain,
     pub black_hole: BlackHole,
     pub options: ShaderOptions,
     pub files: Vec<(PathBuf, Tile)>,
@@ -277,6 +278,7 @@ impl Component for ShaderRow {
         let own = [
             WallpaperShader::None,
             WallpaperShader::Snow,
+            WallpaperShader::Rain,
             WallpaperShader::BlackHole,
         ];
         let shaders: Vec<WallpaperShader> = own
@@ -301,6 +303,17 @@ impl Component for ShaderRow {
                 ..Options::default()
             },
         };
+        let raining = RainView {
+            options: Rain {
+                weather: RainWeather::Downpour,
+                ..Rain::default()
+            },
+            places: &[],
+            moving: false,
+            size: TILE,
+            ground: self.ground.clone(),
+            dark: self.dark,
+        };
         let bending = BlackHoleView {
             options: self.black_hole.clone(),
             moving: false,
@@ -319,6 +332,7 @@ impl Component for ShaderRow {
             .width(Size::flex(1.0))
             .option(tr!("none"), plain())
             .option(tr!("shader-snow"), plain().child(over(snowing)))
+            .option(tr!("shader-rain"), plain().child(over(Live(raining))))
             .option(tr!("shader-black-hole"), plain().child(over(Live(bending))));
         let cards = self.files.iter().fold(cards, |cards, (file, tile)| {
             let chosen = self.shader == WallpaperShader::File(file.clone());
@@ -335,7 +349,7 @@ impl Component for ShaderRow {
         };
         let has_options = match &self.shader {
             WallpaperShader::None => false,
-            WallpaperShader::Snow | WallpaperShader::BlackHole => true,
+            WallpaperShader::Snow | WallpaperShader::Rain | WallpaperShader::BlackHole => true,
             WallpaperShader::File(_) => !declared.is_empty(),
         };
         let options = has_options.then(|| {
@@ -343,7 +357,8 @@ impl Component for ShaderRow {
                 .style(ButtonStyle::borderless)
                 .on_press(move |_| presented.set(true))
         });
-        let (snow, black_hole) = (self.snow.clone(), self.black_hole.clone());
+        let (snow, rain) = (self.snow.clone(), self.rain.clone());
+        let black_hole = self.black_hole.clone();
         let (shader, stored) = (self.shader.clone(), self.options.clone());
         let (tile, dark) = (self.ground.clone(), self.dark);
         VStack::new()
@@ -386,6 +401,13 @@ impl Component for ShaderRow {
                     presented,
                 }
                 .into_element(),
+                WallpaperShader::Rain => RainSheet {
+                    options: rain.clone(),
+                    ground: tile.clone(),
+                    dark,
+                    presented,
+                }
+                .into_element(),
                 WallpaperShader::BlackHole => BlackHoleSheet {
                     options: black_hole.clone(),
                     ground: tile.clone(),
@@ -412,31 +434,40 @@ struct SnowSheet {
     presented: State<bool>,
 }
 
-fn store(key: &str, value: impl Into<config::StoredValue>) -> std::io::Result<()> {
+pub fn store_option(
+    shader: &str,
+    key: &str,
+    value: impl Into<config::StoredValue>,
+) -> std::io::Result<()> {
     saved(
-        "the snow",
-        Wallpaper::store_shader_option(&edited_spot(), SNOW, key, value),
+        "the shader's options",
+        Wallpaper::store_shader_option(&edited_spot(), shader, key, value),
     )
 }
 
-fn use_choice<T: PartialEq + 'static, const CHOICES: usize>(
+fn store(key: &str, value: impl Into<config::StoredValue>) -> std::io::Result<()> {
+    store_option(SNOW, key, value)
+}
+
+pub fn use_choice<T: PartialEq + 'static, const CHOICES: usize>(
+    shader: &'static str,
     key: &'static str,
     choices: &'static [(T, &'static str); CHOICES],
     chosen: &T,
 ) -> State<usize> {
     let index = choices.iter().position(|(choice, _)| choice == chosen);
     use_synced(index.unwrap_or_default(), move |index: usize| {
-        store(key, choices[index].1)
+        store_option(shader, key, choices[index].1)
     })
 }
 
 impl Component for SnowSheet {
     fn render(&self) -> impl IntoElement {
-        let detail = use_choice("detail", &DETAILS, &self.options.detail);
-        let weather = use_choice("weather", &WEATHERS, &self.options.weather);
-        let changes = use_choice("changes", &CHANGES, &self.options.changes);
-        let kind = use_choice("kind", &KINDS, &self.options.kind);
-        let melting = use_choice("melting", &MELTINGS, &self.options.melting);
+        let detail = use_choice(SNOW, "detail", &DETAILS, &self.options.detail);
+        let weather = use_choice(SNOW, "weather", &WEATHERS, &self.options.weather);
+        let changes = use_choice(SNOW, "changes", &CHANGES, &self.options.changes);
+        let kind = use_choice(SNOW, "kind", &KINDS, &self.options.kind);
+        let melting = use_choice(SNOW, "melting", &MELTINGS, &self.options.melting);
         let (least, most) = (self.options.least_amount, self.options.amount);
         let least_amount = use_synced(least, move |least: f32| {
             if least > most {
@@ -522,27 +553,12 @@ impl Component for SnowSheet {
                 ),
             )
             .row(switch(tr!("snow-follows-pointer"), follows_pointer));
-        VStack::new()
-            .height(Size::px(SHEET_HEIGHT))
-            .content(Content::flex())
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .center()
-                    .padding(SETTINGS.card_gap as f32)
-                    .child(SnowPreview {
-                        options: self.options.clone(),
-                        ground: self.ground.clone(),
-                        dark: self.dark,
-                    }),
-            )
-            .child(
-                rect().width(Size::fill()).height(Size::flex(1.0)).child(
-                    ScrollView::new()
-                        .expanded()
-                        .child(embedded(Form::new().section(section))),
-                ),
-            )
-            .child(rect().padding(SPACE_2).child(done(self.presented)))
+        let preview = SnowPreview {
+            options: self.options.clone(),
+            ground: self.ground.clone(),
+            dark: self.dark,
+        };
+        let form = Form::new().section(section);
+        previewed_sheet(SHEET_HEIGHT, preview, form, self.presented)
     }
 }

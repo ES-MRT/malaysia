@@ -15,10 +15,10 @@ use bk::sidebar::SymbolTile;
 use bk::styles::{MenuButtonStyle, SliderStyle, SymbolTileStyle};
 use bk::views::table::Visibility;
 use config::{MenuBar, wallpaper_miniature_path};
-use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
+use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS, SPACE_2};
 use design::{SETTINGS_EQUALIZER_VALUE, SETTINGS_GRAPHICS_TILE};
 use services::bus::{report, run_authorized};
-use torin::prelude::Position;
+use torin::prelude::{Content, Position};
 use zbus::blocking::Connection;
 
 use crate::localize::tr;
@@ -312,6 +312,31 @@ pub fn done(mut open: State<bool>) -> HStack {
 
 pub fn done_sheet(form: Form, open: State<bool>) -> Element {
     embedded(form.section(Section::new().header(done(open)))).into_element()
+}
+
+pub fn previewed_sheet(
+    height: f32,
+    preview: impl IntoElement,
+    form: Form,
+    open: State<bool>,
+) -> VStack {
+    VStack::new()
+        .height(Size::px(height))
+        .content(Content::flex())
+        .child(
+            rect()
+                .width(Size::fill())
+                .center()
+                .padding(SETTINGS.card_gap as f32)
+                .child(preview),
+        )
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::flex(1.0))
+                .child(ScrollView::new().expanded().child(embedded(form))),
+        )
+        .child(rect().padding(SPACE_2).child(done(open)))
 }
 
 pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {
