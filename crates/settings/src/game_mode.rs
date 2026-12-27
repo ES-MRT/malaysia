@@ -9,7 +9,7 @@ use services::bus::{Feed, Live, Presence, presence, run_while_shown, session};
 use services::power::{self, PERFORMANCE, Profiles};
 
 use crate::controls::{
-    INDIGO, LiveSwitch, StoredChoice, StoredSwitch, app_icon, embedded, keep, pane_form, saved,
+    BLUE, LiveSwitch, StoredChoice, StoredSwitch, app_icon, embedded, keep, pane_form, saved,
     use_synced,
 };
 use crate::localize::tr;
@@ -22,8 +22,8 @@ pub fn pane(profiles: Live<Profiles>) -> Pane {
     Pane::new(
         DOMAIN,
         tr!("game-mode"),
-        Symbol::Play,
-        INDIGO,
+        Symbol::GameController,
+        BLUE,
         pane_form(Options { profiles }),
     )
     .topic(tr!("game-mode-performance"))
@@ -164,7 +164,7 @@ impl Component for Options {
                     .row(
                         Row::new(tr!("game-mode"))
                             .detail(tr!("game-mode-description"))
-                            .symbol(Symbol::Play, INDIGO),
+                            .symbol(Symbol::GameController, BLUE),
                     )
                     .row(
                         Row::new(tr!("game-mode-turn-on")).control(StoredChoice {
@@ -199,7 +199,7 @@ fn game_row(id: &str, game: &Game, mut opened: State<Option<String>>) -> Row {
     );
     match &game.icon {
         Some(icon) => row.icon(app_icon(icon)),
-        None => row.symbol(Symbol::Play, INDIGO),
+        None => row.symbol(Symbol::GameController, BLUE),
     }
 }
 

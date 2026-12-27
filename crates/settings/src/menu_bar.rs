@@ -6,7 +6,7 @@ use config::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 use ctdesign::Rgba;
 
 use crate::controls::{
-    BLUE, CYAN, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, WHITE, embedded, keep,
+    BLUE, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, TEAL, WHITE, embedded, keep,
     use_synced,
 };
 use crate::localize::tr;
@@ -102,7 +102,7 @@ impl Item {
             Item::NowPlaying => (Symbol::Waveform, WHITE),
             Item::FastUserSwitching => (Symbol::PersonCropCircle, GRAY),
             Item::Timer => (Symbol::Timer, ORANGE),
-            Item::Graphics => (Symbol::SquareStack3dUpFill, CYAN),
+            Item::Graphics => (Symbol::GraphicsCard, TEAL),
         }
     }
 

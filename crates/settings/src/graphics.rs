@@ -10,7 +10,7 @@ use services::gpu::libraries::{self, Libraries, Support};
 use services::gpu::{self, Brand, Card, Kind};
 use services::poll::use_polled_while_drawn;
 
-use crate::controls::{CYAN, embedded, pane_form, secondary, spinner, trailing, unavailable};
+use crate::controls::{TEAL, embedded, pane_form, secondary, spinner, trailing, unavailable};
 use crate::graphics_cards::{ManyCards, WhichCard, card_list, use_game_card};
 use crate::graphics_driver::Driver;
 use crate::graphics_live::Live;
@@ -21,7 +21,7 @@ pub const DRIVER: &str = "graphics-driver";
 const CARD: &str = "graphics-card";
 const INLINE: usize = 2;
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
-const GLYPH: Symbol = Symbol::SquareStack3dUpFill;
+const GLYPH: Symbol = Symbol::GraphicsCard;
 
 macro_rules! drawings {
     ($maker:literal) => {
@@ -48,7 +48,7 @@ pub fn pane() -> Pane {
         "graphics",
         tr!("graphics"),
         GLYPH,
-        CYAN,
+        TEAL,
         pane_form(Overview(shared)),
     )
     .topic(tr!("graphics-which-card"))
@@ -59,7 +59,7 @@ pub fn pane() -> Pane {
         CARD,
         tr!("graphics-unknown"),
         GLYPH,
-        CYAN,
+        TEAL,
         pane_form(OneCard(shared)),
     ))
     .page(
@@ -67,7 +67,7 @@ pub fn pane() -> Pane {
             DRIVER,
             tr!("graphics-driver"),
             GLYPH,
-            CYAN,
+            TEAL,
             pane_form(Driver(shared)),
         )
         .topic(tr!("graphics-libraries")),

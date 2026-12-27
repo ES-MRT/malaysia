@@ -16,7 +16,7 @@ use bk::styles::{MenuButtonStyle, SliderStyle, SymbolTileStyle};
 use bk::views::table::Visibility;
 use config::{MenuBar, wallpaper_miniature_path};
 use ctdesign::{ICON_PLATE, PROGRESS, Rgba, SETTINGS};
-use design::SETTINGS_EQUALIZER_VALUE;
+use design::{SETTINGS_EQUALIZER_VALUE, SETTINGS_GRAPHICS_TILE};
 use services::bus::{report, run_authorized};
 use torin::prelude::Position;
 use zbus::blocking::Connection;
@@ -35,6 +35,7 @@ pub const PINK: Rgba = SETTINGS.tile_pink;
 pub const WHITE: Rgba = SETTINGS.tile_white;
 pub const CYAN: Rgba = SETTINGS.tile_cyan;
 pub const BLACK: Rgba = SETTINGS.tile_black;
+pub const TEAL: Rgba = SETTINGS_GRAPHICS_TILE;
 
 pub fn app_icon(path: &std::path::Path) -> Rect {
     let tile = SETTINGS.form_row_icon;
